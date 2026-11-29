@@ -180,6 +180,34 @@ them. -->
 
 ## P2
 
+- [ ] Block agent edits of the guard-limits file
+  - **ID**: guard-limits-file-write-hook
+  - **Tags**: agents, guard, security
+  - **Details**: `dotfiles guard-limits set` needs the owner's approval, but an agent with a shell can still edit `~/.config/dotfiles/guard-limits.env` by hand and raise a limit up to its 4x ceiling without a log line. Add a PreToolUse rule (agentbrew hook source or a dotfiles agent hook) that refuses Edit, Write and shell redirects that target that file, and a doctor warning when the file changed without a matching `decision=approved-*` line in `~/.local/state/dotfiles/guard-limits.log`.
+  - **Files**: `agent-hooks/`, `modules/claude/doctor.sh`, `docs/model-configuration.md`, Bats cases.
+  - **Output**: code
+  - **Acceptance**: an agent Write to the file is refused with a message naming `dotfiles guard-limits set`; a hand edit makes `dotfiles doctor --module claude` warn; an approved change passes.
+  - **Hypothesis**: closing the direct-write path brings unapproved limit changes from "possible without trace" to 0 detected in 30 days, because every write path is either refused or flagged.
+  - **Measurement**: `dotfiles doctor --module claude` warn count for the new check over 30 days, plus `rg -c 'decision=approved' ~/.local/state/dotfiles/guard-limits.log` against changes in `~/.config/dotfiles/guard-limits.env`.
+  - **Success**: 0 unapproved changes, 0 false refusals of `dotfiles guard-limits set`.
+  - **Pivot**: 2 or more false refusals in a week -> keep only the doctor warning.
+  - **Anchor**: Saltzer and Schroeder 1975 (complete mediation); Basili, Caldiera, Rombach 1994 (GQM).
+  - **In-use number**: doctor warn count for the check.
+
+- [ ] Keep PostHog off on corporate machines in code
+  - **ID**: telemetry-corporate-posthog-off
+  - **Tags**: telemetry, privacy, org-overlay
+  - **Details**: Owner rule 2026-11-29 (docs/observability.md "Org log sink"): on a corporate-role machine, dotfiles never sends to PostHog; usage goes only to the `<org-overlay>` sink. Today only the docs state it. Make `bin/dotfiles-telemetry` resolve the PostHog kind to `off` when the machine role is corporate (enterprise mode) and no org sink file exists, and show the reason in `dotfiles telemetry status`. agentbrew and careerbrew need the same rule in their repos.
+  - **Files**: `bin/dotfiles-telemetry`, `tests/telemetry.bats`, `docs/observability.md`.
+  - **Output**: code
+  - **Acceptance**: with enterprise mode on and no sink file, a send makes 0 requests to `eu.i.posthog.com` and status says why; with a sink file, events go only to the sink.
+  - **Hypothesis**: PostHog requests from corporate-role machines drop to 0, because the sender refuses that host in that role.
+  - **Measurement**: a Bats case with a fake curl that counts PostHog URLs in enterprise mode; field check `dotfiles telemetry status` on a corporate Mac.
+  - **Success**: 0 PostHog requests in enterprise mode in tests and in the field.
+  - **Pivot**: if the role cannot be detected reliably (false corporate on a personal Mac), require the org sink file to set `kind: off` instead.
+  - **Anchor**: GDPR Art. 25 (data protection by default); Basili, Caldiera, Rombach 1994 (GQM).
+  - **In-use number**: PostHog request count from enterprise-mode machines (0).
+
 - [ ] Set up the Mergiraf merge driver in the git module
   - **ID**: git-mergiraf-merge-driver-setup
   - **Tags**: git, conflicts, doctor

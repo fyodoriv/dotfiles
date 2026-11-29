@@ -1432,6 +1432,7 @@ dotfiles contribute [--repo agentbrew|PATH] [--yes] Open a PR upstream from your
 dotfiles edit                                     Open dotfiles repo in $EDITOR
 dotfiles cheat                                    Command reference card
 dotfiles plugin <subcommand>                      Company plugins: add, update, remove, list, verify, trust (docs/plugins.md)
+dotfiles guard-limits [set <KEY> <value>]         Agent-usage-guard limits; agents propose, only the owner approves (docs/model-configuration.md)
 dotfiles leak allow --once [<sha>]                A person allows one leak-gate bypass (needs a terminal; never an agent)
 dotfiles memory <subcommand>                      Deprecated: forwards to `agentbrew memory`
 dotfiles --help                                   Show the command list

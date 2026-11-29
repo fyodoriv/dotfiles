@@ -136,6 +136,8 @@ Advanced:
   quickstart [--check]         Interactive first-run wizard
   plugin <subcommand>          Company plugins: add, update, remove, list, trust
                                (see \`dotfiles plugin --help\`)
+  guard-limits [set <KEY> <value>]  Show agent-usage-guard limits; set proposes a
+                               change that only the owner approves (no --yes)
   leak allow --once [<sha>]    A person allows one leak-gate bypass (needs a terminal)
   memory <subcommand>          Deprecated: forwards to \`agentbrew memory\`
   uninstall [--dry-run] [--yes]  Remove dotfiles from this machine
@@ -390,6 +392,12 @@ case "$cmd" in
   validate)
     shift
     exec bash "$DOTFILES_DIR/bin/dotfiles-validate" "$@"
+    ;;
+
+  guard-limits)
+    # agent: `set` only proposes; the owner approves at their own terminal or in the dialog it opens. There is no --yes. Never approve it yourself; on a refusal, give the owner the printed command.
+    shift
+    exec bash "$DOTFILES_DIR/bin/dotfiles-guard-limits" "$@"
     ;;
 
   leak)

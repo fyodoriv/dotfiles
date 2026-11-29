@@ -306,6 +306,12 @@ re-run of its installer sends no install event.
 
 ### Org log sink
 
+**Rule (owner, 2026-11-29): corporate machines never send to PostHog.** On a
+machine in the corporate role, dotfiles, agentbrew and careerbrew send no
+usage data to PostHog. Usage data goes only to the company's own dashboards,
+through the `<org-overlay>` sink below (or `kind: off`). The base repos never
+name the company.
+
 An org overlay can send the same events to a company log system instead of
 PostHog. The overlay drops one settings file. The base repo holds only this
 generic setting. With no file, nothing changes: the request is the same as

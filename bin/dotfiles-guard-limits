@@ -1,0 +1,229 @@
+#!/bin/bash
+# Show the agent-usage-guard limits, or propose a change the owner approves.
+#
+# Usage:
+#   dotfiles guard-limits                          Each limit: value, default, ceiling, source
+#   dotfiles guard-limits set <KEY> <value> [...]  Propose new values; applies only after the owner approves
+#   dotfiles guard-limits log                      The proposal log (one content-free line each)
+#
+# Keys: AGENT_GUARD_AGENT_MAX, AGENT_GUARD_AGENT_TOKENS_MAX,
+# AGENT_GUARD_DEPTH_MAX, AGENT_GUARD_ROLLING_MAX. Each has a hard ceiling
+# (4x its default) that no approval can pass.
+#
+# An agent may run `set` to propose a change. Only the owner can approve it:
+#   - at their own terminal: type "approve" (refused in an agent shell), or
+#   - in a macOS dialog this command opens: click Approve.
+# There is no --yes flag, env var, or file that approves a change. With no
+# terminal and no dialog answer, `set` refuses and changes nothing.
+# After approval it saves ~/.config/dotfiles/guard-limits.env and writes the
+# values into ~/.claude/settings.json (run_after_claude-settings-env.sh).
+
+set -euo pipefail
+{ [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
+
+DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ENV_SCRIPT="$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-env.sh"
+LIMITS_FILE="$HOME/.config/dotfiles/guard-limits.env"
+LOG_FILE="$HOME/.local/state/dotfiles/guard-limits.log"
+OSASCRIPT=/usr/bin/osascript
+
+die() { echo "✗ $1" >&2; exit "${2:-1}"; }
+
+# The limits table and current values, from the env script (one source).
+# State owner: this process.
+KEYS=() VALS=() DEFS=() CEILS=() SRCS=() NEW_VALS=()
+while IFS=$'\t' read -r k v d c s; do
+  KEYS+=("$k") VALS+=("$v") DEFS+=("$d") CEILS+=("$c") SRCS+=("$s")
+done < <(bash "$ENV_SCRIPT" --print-limits)
+[ "${#KEYS[@]}" -gt 0 ] || die "could not read the limits table from $ENV_SCRIPT"
+
+_index() {
+  local i
+  for i in "${!KEYS[@]}"; do
+    [ "${KEYS[$i]}" = "$1" ] && { printf '%s' "$i"; return 0; }
+  done
+  return 1
+}
+
+# _log <id> <decision> <changes>: one line, numbers and key names only.
+# Fails (with a warning) when the log cannot be written; an approval is
+# saved only after its log line is written.
+_log() {
+  if { mkdir -p "$(dirname "$LOG_FILE")" &&
+    printf '%s id=%s decision=%s changes=%s\n' \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" >> "$LOG_FILE"; } 2>/dev/null; then
+    return 0
+  fi
+  echo "⚠ could not write $LOG_FILE" >&2
+  return 1
+}
+
+# _agent_context: prints why this looks like an agent shell, or fails.
+# Env markers match bin/land. Then the process tree: an agent ancestor, or a
+# tree we cannot read (agent sandboxes hide it), counts as an agent.
+_agent_context() {
+  local var pid comm ppid depth=0
+  for var in AGENT_PUBLIC_WRITE_GUARD DEVIN_SESSION_ID CLAUDE_CODE_SSE_PORT CLAUDECODE \
+    CLAUDE_CODE_ENTRYPOINT CODEX_AGENT CODEX_SANDBOX OPENCODE; do
+    if [ -n "${!var:-}" ]; then
+      printf '%s is set' "$var"
+      return 0
+    fi
+  done
+  pid=$$
+  while [ "$pid" -gt 1 ] && [ "$depth" -lt 40 ]; do
+    ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')" || ppid=""
+    comm="$(ps -o comm= -p "$pid" 2>/dev/null)" || comm=""
+    if [ -z "$ppid" ] || [ -z "$comm" ]; then
+      printf 'the process tree cannot be read'
+      return 0
+    fi
+    # Claude Code runs as ~/.local/share/claude/versions/<version>.
+    case "$comm" in
+      claude | */claude | claude-code | */claude-code | */claude/versions/* | */Claude.app/* \
+        | codex | */codex | opencode | */opencode)
+        printf 'it runs under an agent (%s)' "$(basename "$comm")"
+        return 0
+        ;;
+    esac
+    pid="$ppid" depth=$((depth + 1))
+  done
+  return 1
+}
+
+_show() {
+  local i
+  printf '%-30s %12s %12s %12s  %s\n' KEY VALUE DEFAULT CEILING SOURCE
+  for i in "${!KEYS[@]}"; do
+    printf '%-30s %12s %12s %12s  %s\n' "${KEYS[$i]}" "${VALS[$i]}" "${DEFS[$i]}" "${CEILS[$i]}" "${SRCS[$i]}"
+  done
+  echo
+  echo "Change: dotfiles guard-limits set <KEY> <value>   (the owner approves it)"
+}
+
+_set() {
+  [ $# -gt 0 ] || die "give at least one <KEY> <value> pair. Run: dotfiles guard-limits --help" 2
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --yes | -y | --force | --approve)
+        die "$arg is not accepted: only the owner approves, at their terminal or in the dialog." 2 ;;
+      -*) die "unknown flag: $arg" 2 ;;
+    esac
+  done
+  [ $(( $# % 2 )) -eq 0 ] || die "give <KEY> <value> pairs" 2
+
+  local id changes="" summary="" i key val
+  NEW_VALS=("${VALS[@]}")
+  id="$(date +%s)-$$"
+  while [ $# -gt 0 ]; do
+    key="$1" val="$2"
+    shift 2
+    i="$(_index "$key")" || die "unknown key: $key. Keys: ${KEYS[*]}" 2
+    [[ "$val" =~ ^[1-9][0-9]{0,11}$ ]] || die "$key: give a whole number from 1 to ${CEILS[$i]}" 2
+    if [ "$val" -gt "${CEILS[$i]}" ]; then
+      _log "$id" refused-ceiling "$key:${VALS[$i]}>$val" || true
+      die "$key=$val is above its hard ceiling ${CEILS[$i]}. No approval can pass the ceiling." 2
+    fi
+    NEW_VALS[$i]="$val"
+  done
+  for i in "${!KEYS[@]}"; do
+    [ "${NEW_VALS[$i]}" = "${VALS[$i]}" ] && continue
+    changes="${changes:+$changes,}${KEYS[$i]}:${VALS[$i]}>${NEW_VALS[$i]}"
+    summary="$summary  ${KEYS[$i]}: ${VALS[$i]} -> ${NEW_VALS[$i]} (ceiling ${CEILS[$i]})"$'\n'
+  done
+  if [ -z "$changes" ]; then
+    echo "Nothing to change: the limits already have these values."
+    return 0
+  fi
+  _log "$id" proposed "$changes" || true
+  printf 'Proposed agent-usage-guard limits:\n%s' "$summary"
+
+  local decision="" reason=""
+  if reason="$(_agent_context)"; then
+    :
+  elif [ -t 0 ] && { : </dev/tty; } 2>/dev/null; then
+    local answer=""
+    printf 'Type "approve" to apply, anything else to cancel: ' >/dev/tty
+    read -r answer </dev/tty || answer=""
+    if [ "$answer" = approve ]; then decision=approved-tty; else decision=denied-tty; fi
+  fi
+  if [ -z "$decision" ]; then
+    decision="$(_dialog "$summary")"
+  fi
+
+  case "$decision" in
+    approved-*)
+      _log "$id" "$decision" "$changes" || die "Approved, but the log line could not be written; nothing changed." 1
+      _save
+      echo "✓ Approved. Saved $LIMITS_FILE."
+      bash "$ENV_SCRIPT"
+      ;;
+    denied-*)
+      _log "$id" "$decision" "$changes" || true
+      die "Not approved; nothing changed." 1
+      ;;
+    *)
+      _log "$id" refused-no-approver "$changes" || true
+      echo "✗ No owner approval: ${reason:-stdin is not a terminal} and no dialog answer came. Nothing changed." >&2
+      echo "  The owner approves it by running this in their own terminal:" >&2
+      local args=""
+      for i in "${!KEYS[@]}"; do
+        [ "${NEW_VALS[$i]}" = "${VALS[$i]}" ] || args="$args ${KEYS[$i]} ${NEW_VALS[$i]}"
+      done
+      echo "  dotfiles guard-limits set$args" >&2
+      exit 3
+      ;;
+  esac
+}
+
+# _dialog <summary>: prints approved-dialog, denied-dialog, or unavailable.
+# Off in CI and when DOTFILES_GUARD_LIMITS_NO_DIALOG=1; turning it off can
+# only refuse, never approve. The path is absolute, so PATH cannot swap it.
+_dialog() {
+  if [ -n "${CI:-}" ] || [ "${DOTFILES_GUARD_LIMITS_NO_DIALOG:-0}" = 1 ] || [ ! -x "$OSASCRIPT" ]; then
+    echo unavailable
+    return 0
+  fi
+  local text out rc=0
+  text="An agent asks to change the agent-usage-guard limits:"$'\n\n'"$1"$'\n'"Approve only if you asked for this."
+  out="$("$OSASCRIPT" - "$text" 2>&1 <<'OSA'
+on run argv
+  set r to display dialog (item 1 of argv) with title "dotfiles guard limits" buttons {"Deny", "Approve"} default button "Deny" cancel button "Deny" with icon caution giving up after 600
+  if gave up of r then return "timeout"
+  return button returned of r
+end run
+OSA
+)" || rc=$?
+  if [ "$rc" -eq 0 ] && [ "$out" = Approve ]; then
+    echo approved-dialog
+  elif [ "$rc" -eq 0 ] || [[ "$out" == *"-128"* ]]; then
+    echo denied-dialog
+  else
+    echo unavailable
+  fi
+}
+
+# _save: writes every non-default value of NEW_VALS, atomically, mode 600.
+_save() {
+  local i v tmp
+  mkdir -p "$(dirname "$LIMITS_FILE")"
+  tmp="$(mktemp "$(dirname "$LIMITS_FILE")/.guard-limits.XXXXXX")"
+  {
+    echo "# agent-usage-guard limits the owner approved (dotfiles guard-limits set)."
+    echo "# Change them only with that command; values above the ceiling are ignored."
+    for i in "${!KEYS[@]}"; do
+      v="${NEW_VALS[$i]}"
+      [ "$v" = "${DEFS[$i]}" ] || printf '%s=%s\n' "${KEYS[$i]}" "$v"
+    done
+  } > "$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$LIMITS_FILE"
+}
+
+case "${1:-show}" in
+  show) _show ;;
+  set) shift; _set "$@" ;;
+  log) [ -f "$LOG_FILE" ] && cat "$LOG_FILE" || echo "No proposals yet." ;;
+  *) die "unknown subcommand: $1. Run: dotfiles guard-limits --help" 2 ;;
+esac

@@ -18,6 +18,9 @@
 # wind-down notice moves to 98% too. The burn rule still applies.
 # AGENT_GUARD_ROLLING_MAX=40 allows 40 agent starts per 10 minutes, not 12.
 # One review fan-out (8 reviewers + 3 fixers) used all 12 (2026-11-08).
+# The values above are defaults. The owner can approve other values for the
+# AGENT_MAX, AGENT_TOKENS_MAX, DEPTH_MAX and ROLLING_MAX limits with
+# `dotfiles guard-limits set` (2026-11-29); see GUARD_LIMITS_TABLE below.
 #
 # CLAUDE_CODE_AUTO_COMPACT_WINDOW=350000 makes Claude Code compact a
 # conversation near 350k tokens. The guard refuses tool calls above 400k
@@ -33,7 +36,56 @@
 set -euo pipefail
 
 SETTINGS="$HOME/.claude/settings.json"
-DESIRED_ENV='{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000"}'
+
+# Guard limits the owner approves with `dotfiles guard-limits set`
+# (bin/dotfiles-guard-limits). One row per limit: key, default, hard ceiling.
+# The ceiling is 4x the default; no approved value may pass it. Approved
+# values live in ~/.config/dotfiles/guard-limits.env as KEY=VALUE lines. A
+# missing file, an unknown key, or a value that is not a whole number from 1
+# to the ceiling means the default. Only HOME locates the file: no env var
+# can point this script at another file.
+GUARD_LIMITS_TABLE='AGENT_GUARD_AGENT_MAX 10 40
+AGENT_GUARD_AGENT_TOKENS_MAX 25000000 100000000
+AGENT_GUARD_DEPTH_MAX 2 8
+AGENT_GUARD_ROLLING_MAX 40 160'
+GUARD_LIMITS_FILE="$HOME/.config/dotfiles/guard-limits.env"
+
+# _guard_limit <key>: prints "<value> <default> <ceiling> <source>", where
+# source is default, approved, or ignored (the file has a bad value).
+_guard_limit() {
+  local want="$1" key def ceil line val source
+  while read -r key def ceil; do
+    [ "$key" = "$want" ] || continue
+    val="$def" source=default
+    if [ -f "$GUARD_LIMITS_FILE" ]; then
+      while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in "$key="*) ;; *) continue ;; esac
+        line="${line#"$key="}"
+        if [[ "$line" =~ ^[1-9][0-9]{0,11}$ ]] && [ "$line" -le "$ceil" ]; then
+          val="$line" source=approved
+        else
+          val="$def" source=ignored
+        fi
+      done < "$GUARD_LIMITS_FILE"
+    fi
+    printf '%s %s %s %s\n' "$val" "$def" "$ceil" "$source"
+    return 0
+  done <<< "$GUARD_LIMITS_TABLE"
+  return 1
+}
+
+_guard_value() { local v _; read -r v _ < <(_guard_limit "$1"); printf '%s' "$v"; }
+
+if [ "${1:-}" = "--print-limits" ]; then
+  # key, value, default, ceiling, source; tab-separated, for the CLI.
+  while read -r key _ _; do
+    read -r v d c s < <(_guard_limit "$key")
+    printf '%s\t%s\t%s\t%s\t%s\n' "$key" "$v" "$d" "$c" "$s"
+  done <<< "$GUARD_LIMITS_TABLE"
+  exit 0
+fi
+
+DESIRED_ENV="{\"AGENT_GUARD_AGENT_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_MAX)\",\"AGENT_GUARD_AGENT_TOKENS_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_TOKENS_MAX)\",\"AGENT_GUARD_DEPTH_MAX\":\"$(_guard_value AGENT_GUARD_DEPTH_MAX)\",\"AGENT_GUARD_LIMIT_ASK_PERCENT\":\"95\",\"AGENT_GUARD_LIMIT_DENY_PERCENT\":\"98\",\"AGENT_GUARD_ROLLING_MAX\":\"$(_guard_value AGENT_GUARD_ROLLING_MAX)\",\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"350000\"}"
 
 if [ "${1:-}" = "--print-desired" ]; then
   printf '%s\n' "$DESIRED_ENV"

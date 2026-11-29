@@ -20,7 +20,7 @@ from that constitution.
 
 3. **Never hardcode `$HOME` paths** — use `~`, environment variables, helper resolvers, or chezmoi templates. Absolute operator paths make the repo non-forkable and can leak private layout. **Agentbrew counterpart**: global source-routing and generated-output boundary rules. **Orchestrator-constitution anchor**: rule #2 "Every dependency behind an interface" applied to filesystem locations. **CS anchor**: Twelve-Factor config separation and portability-by-configuration. **Gate/status**: `make check` runs `tests/smoke.bats` and `tests/chezmoiscripts.bats`, which catch hardcoded operator paths in scripts and chezmoi lifecycle files.
 
-4. **Hosted CI runs `make check` on every pull request; merge only when it is green.** `make check` is the default verification gate: shellcheck + TASKS.md lint + affected Bats tests. **Lint local, tests on CI (owner decision 2026-11-16):** agents run only `make lint` (and `shellcheck`, `bash -n`) on this Mac. The hook `agent-hooks/block-local-tests.sh` refuses Bats, `bin/bats-affected`, `make check`, `make test*` and `make e2e` inside a dotfiles checkout and tells the agent to push and read CI. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Never merge on a pending or red hosted check. **Agentbrew counterpart**: global "Verification" rule. **Orchestrator-constitution anchor**: rule #3 "Test-first, metric-first, doc-first" and rule #10 deterministic enforcement. **CS anchor**: red/green/refactor and continuous integration. **Gate/status**: hosted CI runs `make check` on every pull request and every push to `feat/chezmoi` (see README "Where tests run").
+4. **Hosted CI runs `make check` on every pull request; merge only when it is green.** `make check` is the default verification gate: shellcheck + task-source check + affected Bats tests. **Lint local, tests on CI (owner decision 2026-11-16):** agents run only `make lint` (and `shellcheck`, `bash -n`) on this Mac. The hook `agent-hooks/block-local-tests.sh` refuses Bats, `bin/bats-affected`, `make check`, `make test*` and `make e2e` inside a dotfiles checkout and tells the agent to push and read CI. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Never merge on a pending or red hosted check. **Agentbrew counterpart**: global "Verification" rule. **Orchestrator-constitution anchor**: rule #3 "Test-first, metric-first, doc-first" and rule #10 deterministic enforcement. **CS anchor**: red/green/refactor and continuous integration. **Gate/status**: hosted CI runs `make check` on every pull request and every push to `feat/chezmoi` (see README "Where tests run").
 
 5. **Update docs with every behavior change, in the same PR.** Doc drift is a bug: the README is the front door for setup, troubleshooting, and adoption, and `AGENTS.md` is the front door for agents. Behavior changes that affect user-facing commands, modules, LaunchAgents, safety gates, or agent config update the doc that the `AGENTS.md` routing table names, in the same PR. A gotcha that cost time goes into `AGENTS.md` § Gotchas or becomes a test. Every PR body has a `## Docs` section (the docs changed, or `Docs: none — <reason>`), and a new top-level `docs/*.md` gets a row in `docs/README.md`. **Agentbrew counterpart**: global "Output quality is UX" belief. **Orchestrator-constitution anchor**: rule #3 doc-first. **CS anchor**: executable documentation / living documentation discipline. **Gate/status**: `tests/docs-contract.bats` (agent guide sections and size, docs map, README opening) and the agentbrew `gh-pr-body-requires-docs` hook; partially gated by `tests/user-stories.bats` for claim drift; docs carry no counts to keep in sync; semantic README drift is reviewer/advisory until a deterministic assertion exists.
 
@@ -79,26 +79,34 @@ proof is blocked, record the exact blocker and do not claim the PR is ready.
 
 ## Task Queue
 
-All pending work lives in `TASKS.md` and must follow the
-[tasks.md](https://github.com/tasksmd/tasks.md) shape used by the shared
-agent-tool repos:
+One repo has one task source. dotfiles keeps all pending work in **GitHub
+issues** on `fyodoriv/dotfiles` with the label `tasks.md`. `Agentfile.yaml`
+declares it (`task_backend: github-issues`, `repo: fyodoriv/dotfiles`).
+There is no `TASKS.md` here. Parallel agent sessions that edit one shared
+file conflict; issues do not.
 
-- First line is `# Tasks`, followed by `## P0`, `## P1`, `## P2`, `## P3`.
-- Tasks are checkbox lines (`- [ ] ...`) with indented bold metadata labels
-  such as `**ID**:`, `**Tags**:`, `**Details**:`, `**Files**:`,
-  `**Acceptance**:`, and `**Blocked by**:`.
-- Every task must also include single-line `**Hypothesis**:`,
-  `**Success**:`, `**Pivot**:`, `**Measurement**:`, and `**Anchor**:`
-  fields. Claimed or blocked tasks are not exempt. For example,
-  `bin/add-task --priority P1` requires `--hypothesis`, `--success`,
-  `--pivot`, `--measurement`, and `--anchor`.
-- Completed tasks are removed entirely in the same commit as the fix; do not
-  mark them `[x]`.
-- Read `<!-- policy: ... -->` comments before editing; file-level policies
-  apply across the queue.
-- Validate queue edits with `make lint-tasks` (wraps
-  `npx -y @tasks-md/lint@<version> TASKS.md`, with `<version>` pinned in
-  `.tasks-lint-version`, then runs `.github/scripts/check-tasks-rule9-fields.sh`).
+- List: `gh issue list --repo fyodoriv/dotfiles --label tasks.md --state open`.
+- Add: `bin/add-task --title "…" --priority P2 …` (it runs
+  `gh issue create`), or by hand:
+  `gh issue create --title "<title>" --label tasks.md --label priority/P2 --body "<field lines>"`.
+- The issue title is the task title. The body holds the task's field lines,
+  one per line: `- **ID**: …`, `- **Tags**: …`, `- **Details**: …`,
+  `- **Files**: …`, `- **Acceptance**: …`.
+- Every task also needs single-line `- **Hypothesis**:`, `- **Success**:`,
+  `- **Pivot**:`, `- **Measurement**:`, and `- **Anchor**:` lines (rule 11).
+  `bin/add-task` refuses a task without them.
+- Priority is a label: `priority/P0` to `priority/P3`.
+- Claim: assign yourself (`gh issue edit <N> --add-assignee @me`).
+- Done: the fix PR body says `Closes #<N>`; the merge closes the issue.
+- Never create or edit `TASKS.md` here. The agent hook
+  `block-tasks-md-edit.sh` refuses the edit, and `make lint-tasks` fails
+  when the file comes back
+  (`.github/scripts/check-one-task-source.sh`).
+- A fork that wants the file back sets `task_backend: tasks-md` and adds a
+  `TASKS.md` in the [tasks.md](https://github.com/tasksmd/tasks.md) shape.
+  Then `make lint-tasks` also runs the pinned
+  `npx -y @tasks-md/lint@<version>` (`.tasks-lint-version`) and the rule-9
+  field gate.
 - Non-trivial tasks (`/next-task` queue mode) need a plan at
   `docs/plans/<task-id>.md` copied from
   [`docs/templates/plan-template.md`](templates/plan-template.md) and
@@ -157,9 +165,10 @@ directly.
   tests) on every pull request and the full suite on every push to
   `feat/chezmoi` and nightly. Agents do not run tests on this Mac; the hook
   `block-local-tests.sh` refuses them (`docs/agent-hooks.md`).
-- `make lint-tasks` is required for `TASKS.md` edits; it runs the pinned
-  `npx -y @tasks-md/lint@<version> TASKS.md` command from
-  `.tasks-lint-version` and the rule-9 metadata gate (every priority).
+- `make lint-tasks` checks that the repo has one task source (GitHub issues
+  here, so no `TASKS.md`). In a fork that uses the file, it also runs the
+  pinned `npx -y @tasks-md/lint@<version>` from `.tasks-lint-version` and
+  the rule-9 metadata gate (every priority).
 - Prove a bug with CI: push the failing test first (a red run is the proof),
   then push the fix.
 - For `Agentfile.yaml` edits, also run `dotfiles apply` or the lifecycle fallback

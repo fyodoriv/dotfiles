@@ -11,6 +11,8 @@ setup() {
   TARGET_REPO_TASKS_MD="$WORKDIR/target-tasks-md"
   mkdir -p "$TARGET_REPO_TASKS_MD/bin"
   cp "$REPO_ROOT/bin/add-task" "$TARGET_REPO_TASKS_MD/bin/add-task"
+  mkdir -p "$TARGET_REPO_TASKS_MD/agent-hooks"
+  cp "$REPO_ROOT/agent-hooks/task-backend.sh" "$TARGET_REPO_TASKS_MD/agent-hooks/task-backend.sh"
   chmod +x "$TARGET_REPO_TASKS_MD/bin/add-task"
   cat <<'EOF' > "$TARGET_REPO_TASKS_MD/TASKS.md"
 # Tasks
@@ -29,6 +31,8 @@ EOF
   TARGET_REPO_GITHUB="$WORKDIR/target-github-issues"
   mkdir -p "$TARGET_REPO_GITHUB/bin"
   cp "$REPO_ROOT/bin/add-task" "$TARGET_REPO_GITHUB/bin/add-task"
+  mkdir -p "$TARGET_REPO_GITHUB/agent-hooks"
+  cp "$REPO_ROOT/agent-hooks/task-backend.sh" "$TARGET_REPO_GITHUB/agent-hooks/task-backend.sh"
   chmod +x "$TARGET_REPO_GITHUB/bin/add-task"
   cat <<'EOF' > "$TARGET_REPO_GITHUB/.tasksmd.json"
 {
@@ -89,34 +93,65 @@ JQMOCK
   grep -q "TASKS.md task" "$TARGET_REPO_TASKS_MD/TASKS.md"
 }
 
-@test "github-issues backend delegates to 'tasks create' with priority + backend flags" {
+@test "github-issues backend opens an issue with the template body and labels" {
   mkdir -p "$WORKDIR/mocks"
   export PATH="$WORKDIR/mocks:$PATH"
-  export TASKS_ARGS_FILE="$WORKDIR/tasks-args.txt"
-  cat > "$WORKDIR/mocks/tasks" <<'TASKSMOCK'
+  export GH_ARGS_FILE="$WORKDIR/gh-args.txt"
+  cat > "$WORKDIR/mocks/gh" <<'GHMOCK'
 #!/bin/bash
-echo "$@" > "$TASKS_ARGS_FILE"
+printf '%s\n' "$@" > "$GH_ARGS_FILE"
 exit 0
-TASKSMOCK
-  chmod +x "$WORKDIR/mocks/tasks"
+GHMOCK
+  chmod +x "$WORKDIR/mocks/gh"
 
   run "$TARGET_REPO_GITHUB/bin/add-task" --title "Delegated issue" --priority P1 --tags infra,backend \
     --hypothesis h --success s --pivot p --measurement m --anchor a
   [ "$status" -eq 0 ]
-  [[ "$output" == *"created GitHub Issue"* ]]
-  grep -q "create" "$TASKS_ARGS_FILE"
-  grep -q -- "--priority P1" "$TASKS_ARGS_FILE"
-  grep -q -- "--backend github-issues" "$TASKS_ARGS_FILE"
-  grep -q -- "--tag infra" "$TASKS_ARGS_FILE"
-  grep -q -- "--tag backend" "$TASKS_ARGS_FILE"
+  [[ "$output" == *"created GitHub Issue in owner/test-repo"* ]]
+  grep -qx "issue" "$GH_ARGS_FILE"
+  grep -qx "create" "$GH_ARGS_FILE"
+  grep -qx "owner/test-repo" "$GH_ARGS_FILE"
+  grep -qx "Delegated issue" "$GH_ARGS_FILE"
+  grep -qx "tasks.md" "$GH_ARGS_FILE"
+  grep -qx "priority/P1" "$GH_ARGS_FILE"
+  grep -qx -- "- \*\*ID\*\*: delegated-issue" "$GH_ARGS_FILE"
+  grep -qx -- "- \*\*Tags\*\*: infra,backend" "$GH_ARGS_FILE"
+  grep -qx -- "- \*\*Hypothesis\*\*: h" "$GH_ARGS_FILE"
+  grep -qx -- "- \*\*Anchor\*\*: a" "$GH_ARGS_FILE"
+  # The body is not a TASKS.md block: no checkbox line.
+  ! grep -q -- "- \[ \]" "$GH_ARGS_FILE"
+}
+
+@test "reads the backend from Agentfile.yaml task_backend first" {
+  TARGET="$WORKDIR/target-agentfile"
+  mkdir -p "$TARGET/bin" "$TARGET/agent-hooks"
+  cp "$REPO_ROOT/bin/add-task" "$TARGET/bin/add-task"
+  cp "$REPO_ROOT/agent-hooks/task-backend.sh" "$TARGET/agent-hooks/task-backend.sh"
+  printf 'task_backend: github-issues\nrepo: owner/from-agentfile\n' > "$TARGET/Agentfile.yaml"
+  run "$TARGET/bin/add-task" --title "From Agentfile" --priority P2 "${RULE9[@]}" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Would create GitHub Issue in owner/from-agentfile"* ]]
+  [[ "$output" == *"Labels: tasks.md, priority/P2"* ]]
+  [ ! -e "$TARGET/TASKS.md" ]
+}
+
+@test "refuses to write TASKS.md in a jira repo" {
+  TARGET="$WORKDIR/target-jira"
+  mkdir -p "$TARGET/bin" "$TARGET/agent-hooks"
+  cp "$REPO_ROOT/bin/add-task" "$TARGET/bin/add-task"
+  cp "$REPO_ROOT/agent-hooks/task-backend.sh" "$TARGET/agent-hooks/task-backend.sh"
+  printf 'task_backend: jira\n' > "$TARGET/Agentfile.yaml"
+  run "$TARGET/bin/add-task" --title "Jira task" --priority P2 "${RULE9[@]}"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"keeps its tasks in 'jira'"* ]]
+  [ ! -e "$TARGET/TASKS.md" ]
 }
 
 @test "github-issues backend queues issue-intent file when tasks CLI fails (offline)" {
   mkdir -p "$WORKDIR/mocks"
   export PATH="$WORKDIR/mocks:$PATH"
-  printf '#!/bin/bash\nexit 1\n' > "$WORKDIR/mocks/tasks"
-  printf '#!/bin/bash\nexit 1\n' > "$WORKDIR/mocks/npx"
-  chmod +x "$WORKDIR/mocks/tasks" "$WORKDIR/mocks/npx"
+  printf '#!/bin/bash\nexit 1\n' > "$WORKDIR/mocks/gh"
+  chmod +x "$WORKDIR/mocks/gh"
   
   run "$TARGET_REPO_GITHUB/bin/add-task" --title "GitHub issue fallback" --priority P1 \
     --hypothesis h --success s --pivot p --measurement m --anchor a

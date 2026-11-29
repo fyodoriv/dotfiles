@@ -284,7 +284,7 @@ EOF
   [[ "$output" == *"dotfiles-validate"* ]]
 }
 
-@test "validate full fails when TASKS.md lint fails" {
+@test "validate full fails when the task queue lint fails" {
   local repo
   repo="$(mktemp -d)"
   create_validate_fixture_repo "$repo"
@@ -304,7 +304,7 @@ MAKE
 
   rm -rf "$repo"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"TASKS.md lint failed"* ]]
+  [[ "$output" == *"Task queue lint failed"* ]]
 }
 
 @test "dotfiles validate dispatches to dotfiles-validate" {

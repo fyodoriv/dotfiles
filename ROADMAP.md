@@ -1,6 +1,6 @@
 # Roadmap
 
-> Capability tracker for dotfiles. See [`VISION.md`](VISION.md) for the strategic frame, [`docs/user-stories/`](docs/user-stories/) for per-capability acceptance criteria, and [`TASKS.md`](TASKS.md) for active work.
+> Capability tracker for dotfiles. See [`VISION.md`](VISION.md) for the strategic frame, [`docs/user-stories/`](docs/user-stories/) for per-capability acceptance criteria, and [GitHub issues](https://github.com/fyodoriv/dotfiles/issues?q=is%3Aissue+is%3Aopen+label%3Atasks.md) for active work.
 
 This file is the root-level milestone summary the `load-project-context` rule expects. Calendar-driven sweeps and quarterly reviews are tracked separately — see the agentbrew-managed shared rules under `~/.config/agentbrew/shared-rules.md`.
 
@@ -41,7 +41,7 @@ The 10 numbered user stories under [`docs/user-stories/`](docs/user-stories/) ar
 
 The repo is feature-stable for the documented user stories. Current operating mode is **hardening + drift detection**:
 
-1. **Doctor-check coverage on recurring issues.** Every manually-fixed drift becomes a `modules/<name>/doctor.sh` check. The bar is "you should never fix the same thing twice." Tracked in [`TASKS.md`](TASKS.md) (P2 unless the drift is user-visible regularly, then P1).
+1. **Doctor-check coverage on recurring issues.** Every manually-fixed drift becomes a `modules/<name>/doctor.sh` check. The bar is "you should never fix the same thing twice." Tracked in [GitHub issues](https://github.com/fyodoriv/dotfiles/issues?q=is%3Aissue+is%3Aopen+label%3Atasks.md) (P2 unless the drift is user-visible regularly, then P1).
 2. **Local-LLM watch list.** [`docs/local-ai-roadmap.md`](docs/local-ai-roadmap.md) tracks upstream Ollama PRs that would unlock qwen3-coder MLX support and structured tool-call decoding. Reviewed monthly.
 
 ## Out-of-scope (won't do)
@@ -65,7 +65,7 @@ Each entry below that shapes the repo has a full record in [docs/decisions/](doc
 
 | Surface | Authoritative file | Cadence |
 |---|---|---|
-| Open tasks | [`TASKS.md`](TASKS.md) | Continuous |
+| Open tasks | [GitHub issues, label `tasks.md`](https://github.com/fyodoriv/dotfiles/issues?q=is%3Aissue+is%3Aopen+label%3Atasks.md) | Continuous |
 | User stories | [`docs/user-stories/`](docs/user-stories/) (10 numbered) | New US per shipped capability |
 | Architecture | [`ARCHITECTURE.md`](ARCHITECTURE.md) + [`docs/architecture.md`](docs/architecture.md) | Updated in same commit as behavior changes |
 | Privacy contract | [`SECURITY.md`](SECURITY.md) | Each new identifier → overlay pattern + bats coverage; each new contributor → public-safe `user.email` |

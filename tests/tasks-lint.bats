@@ -15,10 +15,52 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
-@test "make lint-tasks validates the queue" {
+@test "make lint-tasks says this repo's tasks live in GitHub issues" {
   run make -C "$DOTFILES_DIR" lint-tasks
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Checked 1 file(s), found 0 error(s)"* ]]
+  [[ "$output" == *"tasks live in GitHub issues (fyodoriv/dotfiles)"* ]]
+  [[ "$output" == *"gh issue list --repo fyodoriv/dotfiles --label tasks.md --state open"* ]]
+  [[ "$output" != *"TASKS.md lint"* ]]
+}
+
+@test "this repo declares github-issues and has no TASKS.md" {
+  grep -Eq '^task_backend: github-issues$' "$DOTFILES_DIR/Agentfile.yaml"
+  grep -Eq '^repo: fyodoriv/dotfiles$' "$DOTFILES_DIR/Agentfile.yaml"
+  [ ! -e "$DOTFILES_DIR/TASKS.md" ]
+}
+
+ONE_SOURCE="$DOTFILES_DIR/.github/scripts/check-one-task-source.sh"
+
+@test "one-source check fails when a github-issues repo has a TASKS.md" {
+  printf 'task_backend: github-issues\nrepo: owner/repo\n' > "$TEST_DIR/Agentfile.yaml"
+  printf '# Tasks\n' > "$TEST_DIR/TASKS.md"
+  run env TASK_SOURCE_ROOT="$TEST_DIR" "$ONE_SOURCE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"backend is github-issues, but TASKS.md exists"* ]]
+}
+
+@test "one-source check fails when a jira repo has a TASKS.md" {
+  printf '{"backend": "jira"}\n' > "$TEST_DIR/.tasksmd.json"
+  printf '# Tasks\n' > "$TEST_DIR/TASKS.md"
+  run env TASK_SOURCE_ROOT="$TEST_DIR" "$ONE_SOURCE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"backend is jira, but TASKS.md exists"* ]]
+}
+
+@test "one-source check fails when declarations disagree" {
+  printf 'task_backend: github-issues\n' > "$TEST_DIR/Agentfile.yaml"
+  mkdir -p "$TEST_DIR/.agents"
+  printf 'task_backend: tasks-md\n' > "$TEST_DIR/.agents/tasks.config.yaml"
+  run env TASK_SOURCE_ROOT="$TEST_DIR" "$ONE_SOURCE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"declarations disagree"* ]]
+}
+
+@test "one-source check passes a tasks-md repo with its TASKS.md" {
+  printf '# Tasks\n' > "$TEST_DIR/TASKS.md"
+  run env TASK_SOURCE_ROOT="$TEST_DIR" "$ONE_SOURCE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"tasks live in TASKS.md (backend tasks-md)"* ]]
 }
 
 @test "make check includes TASKS.md linting" {

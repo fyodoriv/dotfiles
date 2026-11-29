@@ -117,7 +117,7 @@ A company plugin adds an org Agentfile (`contributes.agentbrew`, [docs/plugins.m
 | Surface | Gate |
 |---|---|
 | Scripts (`bin/*`, `modules/*`, `.chezmoiscripts/*`) | `make lint` (shellcheck) |
-| `TASKS.md` edits | `make lint-tasks` (tasks-md spec linter) |
+| Task source (GitHub issues; no `TASKS.md`) | `make lint-tasks` |
 | Doctor modules | `make test` (bats suite, cached) |
 | Full pre-commit gate | `make check` (lint + lint-tasks + test) |
 | `Agentfile.yaml` edits | `agentbrew sync --agentfile ~/apps/dotfiles/Agentfile.yaml` |

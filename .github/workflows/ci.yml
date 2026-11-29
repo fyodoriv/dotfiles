@@ -57,7 +57,7 @@ jobs:
       - name: Shellcheck all scripts
         # lint-full: the cached `make lint` needs macOS `md5`.
         run: make lint-full
-      - name: Validate TASKS.md
+      - name: Check the task source (GitHub issues, no TASKS.md)
         run: make lint-tasks
       - name: Audit tasks-lint pin freshness
         run: make lint-tasks-freshness

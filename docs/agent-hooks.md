@@ -254,6 +254,31 @@ exits 2 and tells the agent to run `make lint`, push, and read CI
 
 Tests: `tests/agent-hooks-block-local-tests.bats`.
 
+## block-tasks-md-edit (dotfiles hook)
+
+`agent-hooks/block-tasks-md-edit.sh` is a `PreToolUse` hook for Claude Code
+`Edit`, `Write` and `MultiEdit`. Owner decision 2026-11-29: one repo has one
+task source. Parallel sessions that edit a shared `TASKS.md` conflict and lose
+work.
+
+- It blocks (exit 2) an edit to a repo's **root** `TASKS.md` when that repo
+  declares `github-issues` or `jira` as its task backend. The message gives
+  the `gh issue list`, `gh issue create`, claim and close commands.
+- The backend comes from the first file that names one, at the repo root:
+  `Agentfile.yaml` `task_backend:`, then `.agents/tasks.config.yaml`
+  `task_backend:`, then `.tasksmd.json` `backend`. Files that disagree also
+  block. The reader is `agent-hooks/task-backend.sh`; `bin/add-task` and
+  `make lint-tasks` use the same reader.
+- Allowed: every other file, a `TASKS.md` below the repo root (a test
+  fixture), and repos that use the file (`tasks-md`, the default, or
+  `git-native`). It works in every repo on the machine, not only dotfiles.
+- It does not read shell commands. `make lint-tasks` is the backstop in
+  dotfiles: it fails when a `TASKS.md` comes back.
+- `DOTFILES_ALLOW_TASKS_MD_EDIT=1` turns it off. Export it before Claude Code
+  starts.
+
+Tests: `tests/agent-hooks-block-tasks-md-edit.bats`.
+
 ## require-heavy-run (dotfiles hook)
 
 The heavy-run controller creates private queue records. A wrapped program

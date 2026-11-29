@@ -10,7 +10,7 @@
 
 ```bash
 make lint                      # shellcheck (the only local gate for agents)
-make lint-tasks                # TASKS.md only
+make lint-tasks                # one task source (no TASKS.md)
 # Tests run on hosted CI: push, then gh run watch <run-id> --exit-status (docs/ci-setup.md)
 ~/apps/tooling/dotfiles/bin/dotfiles-doctor   # doctor checks
 ```

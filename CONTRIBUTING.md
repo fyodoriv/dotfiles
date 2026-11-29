@@ -88,10 +88,10 @@ The typical edit cycle: change a file in the repo, run `make test` to verify, ru
 ```bash
 make install-deps # install local validation tools
 make lint         # shellcheck all scripts
-make lint-tasks   # validate TASKS.md queue format
+make lint-tasks   # one task source: GitHub issues here, so no TASKS.md
 make test         # affected bats tests (skips tests that passed with the same inputs)
 make test-all     # full bats suite (cached)
-make check        # lint + TASKS.md lint + affected tests (hosted CI runs it on each pull request)
+make check        # lint + task-source check + affected tests (hosted CI runs it on each pull request)
 make fmt          # format shell scripts with shfmt
 make coverage     # run bats through bin/dotfiles-coverage line coverage
 ```
@@ -121,8 +121,8 @@ skip instead of failing when the 1-minute load is above the CPU count
 (`host_is_saturated` in `tests/test_helper.bash`). Run that file alone to
 time it.
 `make coverage` is handled by the in-tree `bin/dotfiles-coverage` harness, so
-no extra Homebrew formula is required for coverage. `make lint-tasks` also
-needs Node/npm for the pinned
+no extra Homebrew formula is required for coverage. In a fork that keeps a
+`TASKS.md`, `make lint-tasks` also needs Node/npm for the pinned
 `npx -y @tasks-md/lint@<version>` package in `.tasks-lint-version`; use your
 normal Node manager for that.
 

@@ -1628,11 +1628,11 @@ See [AGENTS.md](AGENTS.md) for the detailed repo layout with ownership boundarie
 ```bash
 make lint           # shellcheck all scripts (skips scripts that passed unchanged)
 make lint-full      # shellcheck all scripts, no cache
-make lint-tasks     # validate TASKS.md queue format + rule-9 fields on every task
+make lint-tasks     # one task source: tasks are GitHub issues, so no TASKS.md
 make test           # affected tests only; skips a test that passed with the same inputs
 make test-all       # full suite (cached)
 make test-force     # full suite, no cache
-make check          # lint + TASKS.md lint + perf gate + test + e2e when needed (hosted CI runs it on each pull request)
+make check          # lint + task-source check + perf gate + test + e2e when needed (hosted CI runs it on each pull request)
 make perf-gate      # fail when a tracked command got over 10% slower than the merge-base (part of make check)
 make install-deps   # install dev dependencies (required + optional tools)
 make fmt            # format shell scripts with shfmt
@@ -1641,7 +1641,7 @@ make coverage       # run tests via bin/dotfiles-coverage and enforce .shell-cov
 make clean          # remove test cache and tmp artifacts
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture and editing rules. See [TASKS.md](TASKS.md) for the backlog.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture and editing rules. The backlog is [GitHub issues with the `tasks.md` label](https://github.com/fyodoriv/dotfiles/issues?q=is%3Aissue+is%3Aopen+label%3Atasks.md).
 
 ### Where tests run
 
@@ -1660,7 +1660,7 @@ for `make fmt`.
 no extra Homebrew formula is required there. The shared coverage floor lives
 in `.shell-coverage-floor`; set it from the latest full `make coverage`
 percentage with at most a 1.0 point buffer, then raise it only in changes that
-add or strengthen tests. `make lint-tasks` uses the pinned
+add or strengthen tests. In a fork that keeps a `TASKS.md`, `make lint-tasks` uses the pinned
 `@tasks-md/lint` version from `.tasks-lint-version` and then enforces
 single-line `Hypothesis`, `Success`, `Pivot`, `Measurement`, and `Anchor`
 fields on every task, so keep Node/npm available through your normal

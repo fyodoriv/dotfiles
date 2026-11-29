@@ -52,7 +52,7 @@ The repo's bet is that **documentation rots; check scripts don't.** Every "you s
 Three derived rules:
 
 1. **Every recurring issue earns a doctor check.** If you fixed it manually once, the next person should never have to — wire the detection + fix into a module's `doctor.sh`.
-2. **No documented "you should" lines.** If a doc says "you should set X" without an automated check, that's a doctor-check task in [`TASKS.md`](TASKS.md) (P2 or P3 depending on impact).
+2. **No documented "you should" lines.** If a doc says "you should set X" without an automated check, that's a doctor-check task in [GitHub issues](https://github.com/fyodoriv/dotfiles/issues?q=is%3Aissue+is%3Aopen+label%3Atasks.md) (P2 or P3 depending on impact).
 3. **README drift is a bug.** Every behavior change updates the README in the same commit. The README is the front door; if it's wrong, contributors solve the wrong problem.
 
 ## Strategy: agent config is agentbrew's job, not dotfiles'
@@ -63,7 +63,7 @@ dotfiles owns the **shell environment, git hooks, doctor checks, and the `Agentf
 
 `github.com/fyodoriv/dotfiles` is the only canonical home. Nothing rewrites history. The repo has a **strict no-leak contract**: no `@company.example` email, no configured private identifier outside the configured private-reference gate, no hardcoded secret ever reaches github.com. The contract is enforced by `git-hooks/pre-commit` (secret + identifier + private committer email scan), `git-hooks/pre-push` (blocks private author and committer emails on pushes to github.com), and `bats tests/no-internal-refs.bats` + `oss-readiness-lib.bats`. The private patterns come from the org overlay. Full design in [`SECURITY.md`](SECURITY.md).
 
-Every machine uses the same flow: feature branch, `git push origin <branch>`, PR on github.com, merge. A task can be added from a phone through the github.com web UI, or from any clone with `bin/add-task`.
+Every machine uses the same flow: feature branch, `git push origin <branch>`, PR on github.com, merge. A task is a GitHub issue with the `tasks.md` label. Add one from a phone in the github.com web UI, or from any clone with `bin/add-task`.
 
 ## Capability frame (per user-story numbering)
 

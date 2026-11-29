@@ -167,9 +167,9 @@ if ! $QUICK_MODE; then
   echo -e "  ${BLUE}─── Share gates ───${NC}"
 
   if make -C "$DOTFILES_DIR" lint-tasks >/dev/null 2>&1; then
-    pass "TASKS.md lint passes"
+    pass "Task queue lint passes"
   else
-    fail "TASKS.md lint failed (run: make lint-tasks)"
+    fail "Task queue lint failed (run: make lint-tasks)"
   fi
 
   if make -C "$DOTFILES_DIR" lint >/dev/null 2>&1; then

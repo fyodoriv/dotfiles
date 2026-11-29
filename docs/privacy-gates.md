@@ -64,21 +64,22 @@ short version every contributor needs:
    Adding a configured private identifier to the base repo fails the
    build.
 
-5. **Adding tasks from any machine.** Two valid paths:
-   (a) edit TASKS.md via the github.com web UI on a feature branch and
-   open a PR — zero setup, works from a phone; (b) use `bin/add-task`
-   from a local clone — it generates a properly-formatted entry, runs
-   `make lint-tasks`, and prints the git commands for you.
+5. **Adding tasks from any machine.** Tasks are GitHub issues with the
+   label `tasks.md`. Two valid paths: (a) open an issue in the github.com
+   web UI with the template field lines — zero setup, works from a phone;
+   (b) use `bin/add-task` from a local clone — it builds the field lines
+   and runs `gh issue create` with the `tasks.md` and `priority/P<N>`
+   labels.
 
 The regex source of truth is `lib/oss-readiness.sh::OSS_READINESS_INTERNAL_PATTERN`.
 Adding a new identifier to scrub requires updating that file, running
 `bats tests/no-internal-refs.bats`, and either moving matches to the
 overlay or generalizing the base repo text.
 
-**Public-safe TASKS.md:** Base-repo task entries must pass
-`tests/no-internal-refs.bats` before you push.
+**Public-safe tasks:** Base-repo task issues are public. Run the leak
+check on the text before you open one.
 Use generic project tags like `PROJ-123` — not org ticket prefixes — in
-base `TASKS.md`. Org-specific vendor names, ticket keys, and
+base-repo task issues. Org-specific vendor names, ticket keys, and
 hostnames belong in the org overlay or in operator-only docs, not in
 tracked base-repo queue text. A failure of that gate after merge means
 ship-it is incomplete until the gate passes.

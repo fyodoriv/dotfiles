@@ -122,12 +122,21 @@ EOF
   rm -f "$tmp"
 }
 
-@test "loop: --dry-run end-to-end against the real repo TASKS.md" {
-  # Just confirm the binary parses + plans without invoking the agent.
-  # Output should mention at least one task from the real queue.
+@test "loop: --dry-run end-to-end against the real repo (tasks in GitHub issues)" {
+  # This repo keeps its tasks in GitHub issues and has no TASKS.md, so the
+  # loop stops cleanly and names where the tasks live.
   run "$REPO_ROOT/bin/local-ai-loop" --dry-run --deadline 1m --max-tasks 1
   [ "$status" -eq 0 ]
-  [[ "$output" == *"loop: picked"* ]] || [[ "$output" == *"no pickable tasks"* ]]
+  [[ "$output" == *"no pickable tasks"* ]]
+  [[ "$output" == *"keeps its tasks in github-issues"* ]]
+}
+
+@test "loop: a missing TASKS.md is still fatal in a repo that uses the file" {
+  local repo="$BATS_TEST_TMPDIR/file-repo"
+  mkdir -p "$repo"
+  run python3 "$LIB" --dry-run --cwd "$repo" --deadline 1m
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FATAL"*"TASKS.md not found"* ]]
 }
 
 _remove_block() {

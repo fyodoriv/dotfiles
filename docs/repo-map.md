@@ -60,7 +60,6 @@ dotfiles/
 ├── tests/                       bats test suite
 ├── docs/                        Documentation (onboarding, troubleshooting, architecture, security, migration, FAQ)
 ├── Agentfile.yaml               AI agent config manifest (synced by agentbrew)
-├── TASKS.md                     Task queue
 └── README.md
 ```
 ## Agent Tool Source Boundaries

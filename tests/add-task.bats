@@ -9,6 +9,8 @@ setup() {
   WORKDIR="$BATS_TEST_TMPDIR/add-task-test"
   mkdir -p "$WORKDIR/bin"
   cp "$REPO_ROOT/bin/add-task" "$WORKDIR/bin/add-task"
+  mkdir -p "$WORKDIR/agent-hooks"
+  cp "$REPO_ROOT/agent-hooks/task-backend.sh" "$WORKDIR/agent-hooks/task-backend.sh"
   chmod +x "$WORKDIR/bin/add-task"
   cat <<'EOF' > "$WORKDIR/TASKS.md"
 # Tasks

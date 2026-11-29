@@ -1,5 +1,10 @@
 #!/bin/bash
-# add-task — append a properly-formatted task entry to TASKS.md.
+# add-task — add a properly-formatted task to the repo's one task source.
+#
+# The repo declares its backend (agent-hooks/task-backend.sh reads
+# Agentfile.yaml `task_backend:`, then .agents/tasks.config.yaml, then
+# .tasksmd.json). github-issues: open an issue with the template body and the
+# labels `tasks.md` + `priority/P<N>`. Otherwise: append to TASKS.md.
 #
 # Use it from any local clone of this repo when you want to add a task
 # without remembering the format, and you want the result lint-clean.
@@ -88,23 +93,27 @@ case "$PRIORITY" in
   *) echo "--priority must be one of P0 / P1 / P2 / P3 (got: $PRIORITY)" >&2; exit 2 ;;
 esac
 
-# Detect backend from .tasksmd.json if present
+# Detect the declared backend (one task source per repo).
+# shellcheck source=../agent-hooks/task-backend.sh
+source "$DOTFILES_DIR/agent-hooks/task-backend.sh"
 detect_backend() {
-  local config_file="$DOTFILES_DIR/.tasksmd.json"
-  if [ -f "$config_file" ]; then
-    # Try to read with jq first (preferred), fall back to grep if jq is unavailable
-    if command -v jq >/dev/null 2>&1; then
-      BACKEND=$(jq -r '.backend // "tasks-md"' "$config_file" 2>/dev/null || echo "tasks-md")
-      BACKEND_REPO=$(jq -r '.repo // ""' "$config_file" 2>/dev/null || echo "")
-    else
-      # Fallback: use grep to extract backend field
-      BACKEND=$(grep -o '"backend"[[:space:]]*:[[:space:]]*"[^"]*"' "$config_file" 2>/dev/null | sed 's/.*"\([^"]*\)".*/\1/' || echo "tasks-md")
-      BACKEND_REPO=$(grep -o '"repo"[[:space:]]*:[[:space:]]*"[^"]*"' "$config_file" 2>/dev/null | sed 's/.*"\([^"]*\)".*/\1/' || echo "")
-    fi
+  if ! BACKEND="$(task_backend_declared "$DOTFILES_DIR")"; then
+    echo "✗ fix the task backend declarations first: keep one source of tasks" >&2
+    exit 2
   fi
+  BACKEND_REPO="$(task_backend_repo "$DOTFILES_DIR")"
 }
 
 detect_backend
+
+case "$BACKEND" in
+  tasks-md|github-issues) ;;
+  *)
+    echo "✗ this repo keeps its tasks in '$BACKEND'; add-task supports tasks-md and github-issues." >&2
+    echo "  Add the task there (for git-native: tasks create \"<title>\")." >&2
+    exit 2
+    ;;
+esac
 
 # Interactive prompts for missing required fields
 if [ -z "$TITLE" ] && [ -t 0 ]; then
@@ -170,45 +179,16 @@ create_github_issue() {
   local anchor="${11}"
   local repo="${12}"
   
-  # Build the issue body with metadata
-  local body="**Priority**: $priority"
-  [ -n "$tags" ] && body="$body"$'\n'"**Tags**: $tags"
-  [ -n "$details" ] && body="$body"$'\n'"**Details**: $details"
-  [ -n "$files" ] && body="$body"$'\n'"**Files**: $files"
-  [ -n "$acceptance" ] && body="$body"$'\n'"**Acceptance**: $acceptance"
-  [ -n "$hypothesis" ] && body="$body"$'\n'"**Hypothesis**: $hypothesis"
-  [ -n "$success" ] && body="$body"$'\n'"**Success**: $success"
-  [ -n "$pivot" ] && body="$body"$'\n'"**Pivot**: $pivot"
-  [ -n "$measurement" ] && body="$body"$'\n'"**Measurement**: $measurement"
-  [ -n "$anchor" ] && body="$body"$'\n'"**Anchor**: $anchor"
-  
-  # Resolve the tasks CLI (prefer an installed `tasks`, else npx). Delegating
-  # to `tasks create` — not a raw `gh issue create` — keeps the github-issues
-  # label/priority mapping in one place: it applies the marker label AND the
-  # `priority/PN` label so `tasks list`/`pick` can see and rank the issue.
-  local -a tasks_cmd
-  if command -v tasks >/dev/null 2>&1; then
-    tasks_cmd=(tasks)
-  else
-    tasks_cmd=(npx -y @tasks-md/cli)
-  fi
+  # The issue body is the task template: the field lines without the
+  # checkbox title, dedented (`- **ID**: …`, Hypothesis, Measurement, …).
+  local body
+  body="$(build_entry | tail -n +2 | sed 's/^  //')"
 
-  # Expand comma-separated tags into repeatable --tag flags.
-  local -a tag_args=()
-  if [ -n "$tags" ]; then
-    local -a _tags
-    IFS=',' read -ra _tags <<<"$tags"
-    local _t
-    for _t in "${_tags[@]}"; do
-      _t="$(printf '%s' "$_t" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-      [ -n "$_t" ] && tag_args+=(--tag "$_t")
-    done
-  fi
-
-  # Online path: delegate to `tasks create` from the repo root so it resolves
-  # the github-issues backend + repo from .tasksmd.json. On a no-network /
-  # no-SSO personal machine this fails — fall through to the issue-intent queue.
-  if (cd "$DOTFILES_DIR" && "${tasks_cmd[@]}" create "$title" --backend github-issues --priority "$priority" --body "$body" ${tag_args[@]+"${tag_args[@]}"}) >/dev/null 2>&1; then
+  # Online path: open the issue with the marker label and the priority label,
+  # so `gh issue list --label tasks.md` and `tasks list` see and rank it.
+  # Priority labels must exist in the repo (`priority/P0`..`priority/P3`).
+  if gh issue create --repo "$repo" --title "$title" --body "$body" \
+      --label tasks.md --label "priority/$priority" >/dev/null 2>&1; then
     echo "✓ created GitHub Issue in $repo: $title"
     return 0
   fi
@@ -243,6 +223,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
     echo "Would create GitHub Issue in $BACKEND_REPO:"
     echo "  Title: $TITLE"
     echo "  Priority: $PRIORITY"
+    echo "  Labels: tasks.md, priority/$PRIORITY"
     [ -n "$TAGS" ] && echo "  Tags: $TAGS"
     [ -n "$DETAILS" ] && echo "  Details: $DETAILS"
     [ -n "$FILES" ] && echo "  Files: $FILES"
@@ -264,7 +245,7 @@ fi
 if [ "$BACKEND" = "github-issues" ]; then
   # GitHub Issues backend: create an issue instead of editing TASKS.md
   if [ -z "$BACKEND_REPO" ]; then
-    echo "✗ backend is github-issues but .tasksmd.json missing 'repo' field" >&2
+    echo "✗ backend is github-issues but no 'repo: owner/name' is declared (Agentfile.yaml or .tasksmd.json)" >&2
     exit 1
   fi
   create_github_issue "$TITLE" "$PRIORITY" "$TAGS" "$DETAILS" "$FILES" "$ACCEPTANCE" "$HYPOTHESIS" "$SUCCESS" "$PIVOT" "$MEASUREMENT" "$ANCHOR" "$BACKEND_REPO"

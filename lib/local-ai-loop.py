@@ -710,6 +710,32 @@ def abandon_task_branch(cwd: str, base: str, branch: str, outcome: str) -> None:
           + ("; branch kept for inspection" if kept else ""), flush=True)
 
 
+def declared_backend(repo: str) -> str:
+    """The task backend a repo declares (one task source per repo).
+
+    Same order as agent-hooks/task-backend.sh: Agentfile.yaml
+    `task_backend:`, then .agents/tasks.config.yaml, then .tasksmd.json
+    `backend`. Default: tasks-md (the TASKS.md file).
+    """
+    for rel in ("Agentfile.yaml", os.path.join(".agents", "tasks.config.yaml")):
+        try:
+            with open(os.path.join(repo, rel), encoding="utf-8") as fh:
+                for line in fh:
+                    m = re.match(r"""^task_backend:\s*["']?([A-Za-z0-9._-]+)""", line)
+                    if m:
+                        return m.group(1)
+        except OSError:
+            pass
+    try:
+        with open(os.path.join(repo, ".tasksmd.json"), encoding="utf-8") as fh:
+            m = re.search(r'"backend"\s*:\s*"([^"]*)"', fh.read())
+            if m:
+                return m.group(1)
+    except OSError:
+        pass
+    return "tasks-md"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--deadline", default="8h", help="e.g. 8h, 30m, 3600")
@@ -735,6 +761,13 @@ def main() -> int:
             print(f"FATAL: --queue {queue_dir} is not a directory", file=sys.stderr)
             return 1
     elif not os.path.exists(tasks_md):
+        backend = declared_backend(repo)
+        if backend not in ("tasks-md", "git-native"):
+            # One task source per repo: this repo's queue is not a file.
+            print(f"loop: no pickable tasks in TASKS.md; {repo} keeps its tasks "
+                  f"in {backend} (gh issue list --label tasks.md). "
+                  "Use --queue <dir> for a local grind.")
+            return 0
         print(f"FATAL: {tasks_md} not found", file=sys.stderr)
         return 1
     if not args.dry_run and not os.access(agent_bin, os.X_OK):

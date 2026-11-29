@@ -78,7 +78,7 @@ const legacy = [
   'SessionStart:* ~/.config/dotfiles/hooks/session-endpoint-path.sh',
 ];
 const claude = filterHooksForTarget(hooks, 'claude-code');
-assert.equal(claude.length, 7, 'Claude keeps all seven dotfiles handlers');
+assert.equal(claude.length, 8, 'Claude keeps all eight dotfiles handlers');
 assert.deepEqual(claude.map(identity), hooks.map(identity));
 const native = filterHooksForTarget(hooks, 'codex');
 assert.deepEqual(native.filter(hook => legacy.includes(identity(hook))).map(identity), [], 'no legacy native handlers');
@@ -101,7 +101,7 @@ assert.equal(nativeSynced.length, 5, 'native sync keeps exactly five supported p
 assert.ok(nativeSynced.every(hook => hook.event === 'PreToolUse' && hook.matcher === 'Bash'));
 const claudeSynced = flatten(JSON.parse(readFileSync(join(process.env.HOME, '.claude/settings.json'), 'utf8')).hooks);
 assert.deepEqual(claudeSynced.filter(hook => hooks.some(source => identity(source) === identity(hook))).map(identity).sort(), hooks.map(identity).sort(), 'Claude sync keeps every original source hook');
-assert.equal(claudeSynced.length, 8, 'Claude sync also retains the manifest policy');
+assert.equal(claudeSynced.length, 9, 'Claude sync also retains the manifest policy');
 console.log('legacy Codex 0; native policies 4; Claude source handlers 6; real sync passed');
 NODE
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }

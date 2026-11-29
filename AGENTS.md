@@ -16,7 +16,7 @@ Always loaded: open only the doc the routing table names.
 |---|---|
 | Local gate (the only one) | `make lint` |
 | Tests | Push, then `gh run watch <id> --exit-status` ([by ID](docs/ci-setup.md)) and `gh run view <id> --log-failed`. CI runs `make check` (affected) per PR and `make test-all` on push to `feat/chezmoi` and nightly |
-| TASKS.md only | `make lint-tasks` |
+| Task source | `make lint-tasks` |
 | Review the task queue | `/review-tasks` |
 | Apply to this Mac | `dotfiles apply` (after `Agentfile.yaml` edits) |
 | Codex runtime | `dotfiles doctor --full --module codex` |
@@ -118,7 +118,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 3. Open a PR to `feat/chezmoi`. PR body: `## Summary` (why + what), `## Details`, `## Docs`, then validation and `## Visual proof`. Template: [docs/ship-it-reference.md](docs/ship-it-reference.md).
 4. Squash-merge on green CI, remove the worktree and branch, `git pull` the live checkout.
 
-Tasks: `TASKS.md` (tasks.md shape); delete a task block in the same commit as its fix; non-trivial tasks get `docs/plans/<task-id>.md`. [docs/constitution.md](docs/constitution.md#task-queue).
+Tasks: GitHub issues (`gh issue list --label tasks.md`), no TASKS.md (hook blocks it). Claim: self-assign. PR: `Closes #N`. Plans: `docs/plans/<id>.md`. [More](docs/constitution.md#task-queue).
 
 ## Docs upkeep
 

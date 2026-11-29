@@ -19,6 +19,7 @@ hook-require-heavy-run	120	agent-hooks/require-heavy-run.sh	{"tool_input":{"comm
 hook-block-dangerous-git	120	agent-hooks/block-dangerous-git.sh	{"tool_input":{"command":"git status"},"cwd":"/tmp"}
 hook-block-dangerous-git-repo-query	100	tests/fixtures/guard-repo-query-timing.sh
 hook-block-local-tests	120	agent-hooks/block-local-tests.sh	{"tool_input":{"command":"git status"},"cwd":"/tmp"}
+hook-block-tasks-md-edit	120	agent-hooks/block-tasks-md-edit.sh	{"tool_input":{"file_path":"/tmp/notes.md"},"cwd":"/tmp"}
 
 # Runtime paths: the gate times the commands only when the diff touches one.
 # The gate uses this list and the list at the merge-base together. config/ is

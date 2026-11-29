@@ -5,6 +5,12 @@
 # under ~/.claude, ~/.config/devin, or other installed mirrors.
 # See: https://www.npmjs.com/package/agentbrew
 
+# One task source: this repo's tasks are GitHub issues with the label
+# `tasks.md` (plus `priority/P0`..`priority/P3`). There is no TASKS.md here.
+# agentbrew keeps these two repo-scoped keys out of the merged host Agentfile.
+task_backend: github-issues
+repo: fyodoriv/dotfiles
+
 # Keep this manifest explicit. Hidden recommended sets can add optional MCP servers
 # with required env vars and make unattended dotfiles sync fail noisy.
 
@@ -32,6 +38,10 @@ hooks:
   - event: SessionStart
     matcher: "*"
     command: "~/.config/dotfiles/hooks/session-endpoint-path.sh"
+    agents: [claude-code]
+  - event: PreToolUse
+    matcher: "Edit|Write|MultiEdit"
+    command: "~/.config/dotfiles/hooks/block-tasks-md-edit.sh"
     agents: [claude-code]
 
 # Default model for agents with a file-managed model setting (AGENTS.md §

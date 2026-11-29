@@ -64,13 +64,17 @@ lint-full: ## Shellcheck all scripts, no cache (slow)
 	@$(FULLPOWER) shellcheck $(LINT_FLAGS) $(SCRIPTS) && echo "✓ All scripts pass shellcheck" || exit 1
 
 # ── Lint: task queue format ──────────────────────────────────────────
-lint-tasks: ## Validate TASKS.md queue format
-	@echo "═══ TASKS.md lint ═══"
-	@$(TASKS_LINT) $(TASKS_FILE)
-	@echo "═══ tasks-stability priority ═══"
-	@.github/scripts/check-tasks-stability.sh
-	@echo "═══ tasks-rule9 fields ═══"
-	@TASKS_RULE9_FILE="$(TASKS_FILE)" .github/scripts/check-tasks-rule9-fields.sh
+# This repo keeps its tasks in GitHub issues (Agentfile.yaml task_backend), so
+# there is no TASKS.md and only the one-source check runs. A fork that declares
+# tasks-md and keeps a TASKS.md gets the full file lint.
+lint-tasks: ## Check the task source (one per repo); lint TASKS.md when the repo uses it
+	@echo "═══ Task source ═══"
+	@.github/scripts/check-one-task-source.sh
+	@if [ -f "$(TASKS_FILE)" ]; then \
+	  echo "═══ TASKS.md lint ═══" && $(TASKS_LINT) $(TASKS_FILE) && \
+	  echo "═══ tasks-stability priority ═══" && .github/scripts/check-tasks-stability.sh && \
+	  echo "═══ tasks-rule9 fields ═══" && TASKS_RULE9_FILE="$(TASKS_FILE)" .github/scripts/check-tasks-rule9-fields.sh; \
+	fi
 
 # ── Lint: tasks-md/lint pin freshness (advisory, never fails) ────────
 lint-tasks-freshness: ## Warn if .tasks-lint-version is behind npm

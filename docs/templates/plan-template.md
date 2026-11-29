@@ -6,7 +6,7 @@
      must not be omitted. The reviewer subagent will use missing sections
      as concerns. -->
 
-- **Task**: <task-id (matches the `**ID**:` field in TASKS.md)>
+- **Task**: <task-id (matches the `**ID**:` line of the task issue)>
 - **Repo**: <repo-path>
 - **Author**: <agent-id> session <YYYY-MM-DD>
 - **Status**: draft | validated | implemented

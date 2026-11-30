@@ -97,14 +97,14 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 - Root helpers need .chezmoiignore entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).
-- **Worktrees**: use `~/apps/tooling/wt/<name>`. Never edit the live checkout: `dotfiles-sync` auto-commits its tracked changes every 30 minutes.
+- **Worktrees**: use `~/apps/tooling/wt/<name>`; never edit the live checkout: `dotfiles-sync` auto-commits it every 30 min.
 - **Global hooks**: `core.hooksPath` points at the live checkout's `git-hooks/`. To commit a hook change, run `git -c core.hooksPath=$PWD/git-hooks commit`.
-- **Local tests are blocked on purpose**: the hook refuses Bats and `make check`/`test*`/`e2e` in a dotfiles checkout. A human sets `DOTFILES_ALLOW_LOCAL_TESTS=1` in a terminal; an agent never does. Prove a bug with a red CI run, then push the fix.
+- **Local tests are blocked on purpose**: the hook refuses Bats and `make check`/`test*`/`e2e` in a dotfiles checkout. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Prove bugs with a red CI run.
 - **npm in the sandbox** prints `failed to copy trust settings`: harmless; use `env -u NODE_USE_SYSTEM_CA`.
 - FIFO tests hold through observations; teardown releases/waits; keep the queue guard.
 - Tests: [Bash, PATH, serial Bats, line greps](docs/constitution.md#test-command-shims).
-- Hooks: [execute access](docs/plugins.md#migrating-from-the-v1-overlay).
-- Pin Claude fixture IDs.
+- Hooks: [execute access](docs/plugins.md#migrating-from-the-v1-overlay). Pin Claude fixture IDs.
+- **Synced skills**: use `skillOverrides`, never delete `skills/synced`.
 - **`sed -i`**: GNU sed may be first. Use `sed -i.bak … && rm -f "$f.bak"`.
 - **Global gitignore lists `TASKS.md`**: fixture git repos in tests need `GIT_CONFIG_GLOBAL=/dev/null`.
 - **Agent perf `project`** is the session start repo, not a `cd` target; use `--all` across repos.

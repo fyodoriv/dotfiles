@@ -204,6 +204,11 @@ settings:
     type: list
     default: prisma@synced
     description: Claude Code plugins that dotfiles apply keeps off in ~/.claude/settings.json, comma-separated. Empty = none.
+  claude_shadowed_skills:
+    type: enum:manage,keep
+    default: manage
+    optional: true
+    description: manage turns off account-synced and Claude Desktop copies of skills agentbrew installs (skillOverrides "off"); keep leaves them alone.
   claude_mods:
     type: list
     default: ""

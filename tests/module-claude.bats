@@ -73,7 +73,7 @@ WRAPPER
 
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
 
-  [ "$pass_count" -eq 7 ]
+  [ "$pass_count" -eq 8 ]
   [ "$fail_count" -eq 0 ]
 }
 
@@ -88,14 +88,14 @@ WRAPPER
 
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
 
-  [ "$pass_count" -eq 4 ]
+  [ "$pass_count" -eq 5 ]
   [ "$fail_count" -eq 3 ]
 }
 
 @test "claude: wrapper check fails when unmanaged wrapper is missing" {
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
 
-  [ "$pass_count" -eq 4 ]
+  [ "$pass_count" -eq 5 ]
   [ "$fail_count" -eq 3 ]
 }
 
@@ -106,14 +106,15 @@ WRAPPER
   collected=()
   check() { collected+=("$1"); }
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
-  [ "${#collected[@]}" -eq 7 ]
+  [ "${#collected[@]}" -eq 8 ]
   [ "${collected[0]}" = "claude.model_wrapper" ]
   [ "${collected[1]}" = "claude.model_default" ]
   [ "${collected[2]}" = "claude.env_pins" ]
   [ "${collected[3]}" = "claude.observe_plugin_server" ]
   [ "${collected[4]}" = "claude.disabled_plugins" ]
-  [ "${collected[5]}" = "claude.mods" ]
-  [ "${collected[6]}" = "claude.no_context7_mcp" ]
+  [ "${collected[5]}" = "claude.shadowed_skills" ]
+  [ "${collected[6]}" = "claude.mods" ]
+  [ "${collected[7]}" = "claude.no_context7_mcp" ]
 }
 
 @test "claude: observe check fails when the plugin is enabled and its server is down" {

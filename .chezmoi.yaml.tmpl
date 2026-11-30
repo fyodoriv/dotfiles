@@ -90,6 +90,12 @@
 {{- if hasKey . "claude_disabled_plugins" -}}
 {{-   $claudeDisabledPlugins = .claude_disabled_plugins -}}
 {{- end -}}
+{{/* claude_shadowed_skills: manage (default) turns off account-synced and
+     Desktop copies of agentbrew skills (run_after_claude-shadowed-skills.sh). */ -}}
+{{- $claudeShadowedSkills := "manage" -}}
+{{- if hasKey . "claude_shadowed_skills" -}}
+{{-   $claudeShadowedSkills = .claude_shadowed_skills -}}
+{{- end -}}
 {{/* claude_mods: agentbrew Claude Code mods installed on every apply
      (.chezmoiscripts/run_after_claude-mods.sh). */ -}}
 {{- $claudeMods := list -}}
@@ -318,6 +324,9 @@ data:
 {{- end }}
 {{- if ne $claudePermissions "manage" }}
   claude_permissions: {{ $claudePermissions | quote }}
+{{- end }}
+{{- if ne $claudeShadowedSkills "manage" }}
+  claude_shadowed_skills: {{ $claudeShadowedSkills | quote }}
 {{- end }}
   claude_disabled_plugins:
 {{- range $claudeDisabledPlugins }}

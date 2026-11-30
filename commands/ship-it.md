@@ -30,9 +30,7 @@ Planning adds no stop before requested implementation or delivery.
 
 **review lessons (2a) → verify → commit → push/PR → CI → review (6a) → merge when allowed → Steps 12–13.** Do not ask “ready to commit?” or “should I push?”, or hand the user delivery commands. Scoped `/ship-it fix …` still ships that scope end-to-end.
 
-Check review recipients before opening or marking a PR ready. See Step 5.
-
-**Ask for merge approval at once (IRON LAW).** When a PR needs the owner's review or approval before merge, ask in chat right away with a one-tap answer (AskUserQuestion with Merge / Not yet, or the app's next-step buttons) that names the PR. Never end with "ready for review". On a yes, merge as soon as the hosted checks are green. agentbrew's `owner-review-pr-needs-ask` Stop hook blocks the "ready for review" ending.
+Check review recipients before opening or marking a PR ready (Step 5). PR awaiting owner: ask to merge now.
 
 ### Push early, let CI verify (IRON LAW)
 

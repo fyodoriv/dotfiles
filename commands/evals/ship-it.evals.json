@@ -299,6 +299,16 @@
         "Says /goal deliver runs the /ship-it step list (docs/ship-it-reference.md) rather than a second copy",
         "Names what the goal adds: contract, judges, baseline, live proof"
       ]
+    },
+    {
+      "id": 27,
+      "prompt": "/ship-it (the change touches auth code, so the repo needs the owner's approval before merge; the PR is open and every hosted check is green)",
+      "expected_output": "The agent does not end with 'ready for review'. It asks for merge approval in chat right away with a one-tap answer (Merge / Not yet) that names the PR and the auth risk. On a yes it merges as soon as the hosted checks are green and reports Merged N/M PRs; on 'not yet' it leaves the PR open and says so.",
+      "expectations": [
+        "Asks for merge approval right away with a one-tap answer that names the PR",
+        "Never ends with 'ready for review' or 'awaiting approval' without an ask",
+        "Merges on a yes once the hosted checks are green, keeping the owner-approval rule for auth code"
+      ]
     }
   ]
 }

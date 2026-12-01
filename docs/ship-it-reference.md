@@ -103,6 +103,15 @@ Already shipped: dotfiles PR #1234 merged; agentbrew PR #567 merged
 Remaining: tasks-md release v1.2.3 (npm publish blocked)
 ```
 
+## Ask for merge approval at once (IRON LAW)
+
+When a PR needs the owner's review or approval before merge, ask in chat
+right away with a one-tap answer (AskUserQuestion with Merge / Not yet, or
+the app's next-step buttons) that names the PR. Never end with "ready for
+review". On a yes, merge as soon as the hosted checks are green. agentbrew's
+`owner-review-pr-needs-ask` Stop hook blocks the "ready for review" ending.
+Owner rule, 2026-11-30.
+
 ## Delivery report honesty (IRON LAW)
 
 `/ship-it` delivery reports must reflect **actual merge outcomes**, not aspirational completion.

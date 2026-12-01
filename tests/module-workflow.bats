@@ -263,6 +263,21 @@ fake_df() {
   ! PATH="$TEST_HOME/fakebin:$PATH" eval "$test_cmd"
 }
 
+@test "workflow: disk.repo_worktrees passes at 40 worktrees and fails at 41" {
+  source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  test_cmd="$(awk -F'\t' '$1=="disk.repo_worktrees"{print $2}' "$ADVISORY_LOG")"
+  [ -n "$test_cmd" ]
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+  export AGENT_SCRATCH_REPO_ROOTS="$TEST_DIR/apps"
+  git init -q -b main "$TEST_DIR/apps/app"
+  git -C "$TEST_DIR/apps/app" commit -q --allow-empty -m init
+  for i in $(seq 1 40); do git -C "$TEST_DIR/apps/app" worktree add -q --detach "$TEST_DIR/wt/$i"; done
+  eval "$test_cmd"
+  git -C "$TEST_DIR/apps/app" worktree add -q --detach "$TEST_DIR/wt/41"
+  ! eval "$test_cmd"
+}
+
 @test "workflow on core leaves an explicitly disabled Dock guard alone" {
   cp "$BATS_TEST_DIRNAME/../lib/chrome-purpose-options.sh" "$TEST_DOTFILES/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/dotfiles-agent-node.sh" "$TEST_DOTFILES/lib/"

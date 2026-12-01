@@ -22,6 +22,15 @@
 #      change for TMP_IDLE_DAYS (default 3, the age macOS itself uses).
 #      App entries (com.*, .com.*, TemporaryItems) and sockets are skipped. Agents
 #      left 37 GB there in one week on the owner's Mac.
+#   2b. Repo worktrees: every worktree that a git repo directly under
+#      AGENT_SCRATCH_REPO_ROOTS registered (default ~/apps ~/apps/tooling),
+#      wherever it lives (.claude/worktrees, wt.noindex, ~/apps/tooling/wt).
+#      Same rules as step 2, removed with `git worktree remove`, then
+#      `git worktree prune` drops entries whose folder is already gone.
+#      On 2026-12-01 these held 567 worktrees and the disk had 1.6 GB free.
+#   1b. Claude Code scratch: build output under /private/tmp/claude-<uid>
+#      (session scratchpads), with the step 1 rules. One session left 14
+#      Cargo target folders (31 GB) there.
 #   5. Unreserved Ollama models: `local-models prune` removes models no app
 #      lists in .agents/local-models, LOCAL_MODELS_PRUNE_DAYS after download
 #      (setting local_models_prune_days, 14 in the LaunchAgent). Off when 0
@@ -43,6 +52,8 @@
 #   AGENT_SCRATCH_DIR_IDLE_DAYS        default 30
 #   AGENT_SCRATCH_TMP_DIR              default: getconf DARWIN_USER_TEMP_DIR
 #   AGENT_SCRATCH_TMP_IDLE_DAYS        default 3
+#   AGENT_SCRATCH_REPO_ROOTS           space-separated, default ~/apps ~/apps/tooling
+#   AGENT_SCRATCH_CLAUDE_TMP_DIR       default /private/tmp/claude-<uid>
 
 set -euo pipefail
 
@@ -59,6 +70,9 @@ _settings() {
   TMP_DIR="${AGENT_SCRATCH_TMP_DIR:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)}"
   TMP_DIR="${TMP_DIR%/}"
   TMP_IDLE_DAYS="${AGENT_SCRATCH_TMP_IDLE_DAYS:-3}"
+  REPO_ROOTS="${AGENT_SCRATCH_REPO_ROOTS-$HOME/apps $HOME/apps/tooling}"
+  CLAUDE_TMP_DIR="${AGENT_SCRATCH_CLAUDE_TMP_DIR-/private/tmp/claude-$(id -u)}"
+  CLAUDE_TMP_DIR="${CLAUDE_TMP_DIR%/}"
 }
 
 _kb() { du -sk "$1" 2>/dev/null | awk '{print $1+0}'; }
@@ -79,7 +93,7 @@ _recent() {
 _under_root() {
   local target root resolved
   target="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)/$(basename "$1")" || return 1
-  for root in "$STATE_DIR" $WORKTREE_ROOTS ${TMP_DIR:+"$TMP_DIR"}; do
+  for root in "$STATE_DIR" $WORKTREE_ROOTS ${TMP_DIR:+"$TMP_DIR"} ${CLAUDE_TMP_DIR:+"$CLAUDE_TMP_DIR"}; do
     resolved="$(cd "$root" 2>/dev/null && pwd -P)" || continue
     case "$target" in "$resolved"/*) return 0 ;; esac
   done
@@ -178,6 +192,37 @@ prune_worktrees() {
       fi
       freed_kb=$((freed_kb + kb))
       removed_count=$((removed_count + 1))
+    done
+  done
+}
+
+# 2b. Repo worktrees ──────────────────────────────────────────────────────
+# Worktrees that repos under REPO_ROOTS registered. The main checkout is
+# never a candidate; neither is anything step 2's safety check refuses.
+prune_repo_worktrees() {
+  local root repo checkout kb
+  for root in $REPO_ROOTS; do
+    [ -d "$root" ] || continue
+    for repo in "$root"/*; do
+      [ -d "$repo/.git" ] && [ ! -L "$repo" ] || continue
+      $DRY_RUN || git -C "$repo" worktree prune 2>/dev/null || true
+      while IFS= read -r checkout; do
+        [ -n "$checkout" ] && [ -d "$checkout" ] || continue
+        [ "$(cd "$checkout" && pwd -P)" = "$(cd "$repo" && pwd -P)" ] && continue
+        _worktree_safe_to_remove "$checkout" || continue
+        kb="$(_kb "$checkout")"
+        if $DRY_RUN; then
+          echo "[dry-run] would remove clean, pushed repo worktree: $checkout ($((kb / 1024)) MiB)"
+        else
+          git -C "$repo" worktree remove "$checkout" 2>/dev/null || {
+            echo "kept (git worktree remove refused): $checkout" >&2
+            continue
+          }
+          echo "removed clean, pushed repo worktree: $checkout ($((kb / 1024)) MiB)"
+        fi
+        freed_kb=$((freed_kb + kb))
+        removed_count=$((removed_count + 1))
+      done < <(git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
     done
   done
 }
@@ -286,7 +331,9 @@ agent_scratch_prune_main() {
   removed_count=0
 
   prune_worktrees
+  prune_repo_worktrees
   prune_build_output "$STATE_DIR"
+  [ -n "$CLAUDE_TMP_DIR" ] && prune_build_output "$CLAUDE_TMP_DIR"
   local root
   for root in $WORKTREE_ROOTS; do prune_build_output "$root"; done
   prune_old_scratch

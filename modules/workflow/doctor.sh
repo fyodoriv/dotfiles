@@ -121,3 +121,21 @@ fi
 check_advisory "disk.free_space" "the home volume has at least 10% free space" \
   "[ \"\$(df -k \"\$HOME\" | awk 'NR==2{print int(\$4*100/\$2)}')\" -ge 10 ]" \
   "run: $DOTFILES_DIR/bin/agent-scratch-prune --dry-run, then without --dry-run; then look at large folders with: du -sh ~/.cache/* ~/.local/state/* ~/.codex/* ~/.ollama 2>/dev/null | sort -h | tail"
+
+# ── Agent worktree count ──────────────────────────────────────────────
+# On 2026-12-01 repos under ~/apps held 567 agent worktrees and the disk
+# had 1.6 GB free. agent-scratch-prune removes the clean, pushed, idle
+# ones; this check warns when more than 40 are still registered.
+_wf_repo_worktree_count() {
+  local root repo n=0
+  for root in ${AGENT_SCRATCH_REPO_ROOTS-$HOME/apps $HOME/apps/tooling}; do
+    for repo in "$root"/*; do
+      [ -d "$repo/.git" ] && [ ! -L "$repo" ] || continue
+      n=$((n + $(git -C "$repo" worktree list 2>/dev/null | wc -l) - 1))
+    done
+  done
+  echo "$n"
+}
+check_advisory "disk.repo_worktrees" "repos under ~/apps hold at most 40 agent worktrees" \
+  "[ \"\$(_wf_repo_worktree_count)\" -le 40 ]" \
+  "run: $DOTFILES_DIR/bin/agent-scratch-prune --dry-run, then without --dry-run; it keeps dirty, unpushed and recently used worktrees"

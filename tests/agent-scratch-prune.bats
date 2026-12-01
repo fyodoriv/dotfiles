@@ -25,6 +25,10 @@ setup() {
   mkdir -p "$TMPD"
   # Never let a test reach the real per-user temp folder.
   export AGENT_SCRATCH_STATE_DIR="$STATE" AGENT_SCRATCH_WORKTREE_ROOTS="$WT_ROOT" AGENT_SCRATCH_TMP_DIR="$TMPD"
+  # Never let a test reach real repos or the real Claude temp folder.
+  CTMP="$TEST_DIR/claude-tmp"
+  mkdir -p "$CTMP"
+  export AGENT_SCRATCH_REPO_ROOTS="$TEST_DIR/apps" AGENT_SCRATCH_CLAUDE_TMP_DIR="$CTMP"
 }
 
 teardown() {
@@ -266,4 +270,54 @@ make_worktree() {
   [ ! -f "$TEST_DIR/rm.log" ]
   LOCAL_MODELS_PRUNE_DAYS=14 run "$SCRIPT"
   [ "$(cat "$TEST_DIR/rm.log")" = "rm big:1b" ]
+}
+
+# A repo at $TEST_DIR/apps/app with a bare remote and a worktree at $1.
+make_repo_worktree() {
+  git init -q --bare "$TEST_DIR/app-remote.git" 2>/dev/null || true
+  if [ ! -d "$TEST_DIR/apps/app" ]; then
+    git init -q -b main "$TEST_DIR/apps/app"
+    echo a > "$TEST_DIR/apps/app/f"
+    git -C "$TEST_DIR/apps/app" add f
+    git -C "$TEST_DIR/apps/app" commit -qm init
+    git -C "$TEST_DIR/apps/app" remote add origin "$TEST_DIR/app-remote.git"
+    git -C "$TEST_DIR/apps/app" push -q origin main
+  fi
+  git -C "$TEST_DIR/apps/app" worktree add -q --detach "$1" origin/main
+}
+
+@test "removes a clean, pushed, idle repo worktree and keeps the main checkout" {
+  make_repo_worktree "$TEST_DIR/apps/app/.claude/worktrees/old"
+  age "$TEST_DIR/apps/app" 10
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -d "$TEST_DIR/apps/app/.claude/worktrees/old" ]
+  [ -f "$TEST_DIR/apps/app/f" ]
+  [ "$(git -C "$TEST_DIR/apps/app" worktree list | wc -l | tr -d ' ')" = "1" ]
+}
+
+@test "keeps a dirty repo worktree, an unpushed one, and a recent one" {
+  make_repo_worktree "$TEST_DIR/wt/dirty"
+  make_repo_worktree "$TEST_DIR/wt/unpushed"
+  make_repo_worktree "$TEST_DIR/wt/recent"
+  echo x > "$TEST_DIR/wt/dirty/new"
+  git -C "$TEST_DIR/wt/unpushed" commit -q --allow-empty -m local
+  age "$TEST_DIR/wt/dirty" 10; age "$TEST_DIR/wt/unpushed" 10
+  age "$TEST_DIR/apps/app/.git/worktrees/dirty" 10; age "$TEST_DIR/apps/app/.git/worktrees/unpushed" 10
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -d "$TEST_DIR/wt/dirty" ]
+  [ -d "$TEST_DIR/wt/unpushed" ]
+  [ -d "$TEST_DIR/wt/recent" ]
+}
+
+@test "removes idle Cargo target in a Claude scratchpad, keeps notes beside it" {
+  mkdir -p "$CTMP/proj/sess/scratchpad/target-x"
+  touch "$CTMP/proj/sess/scratchpad/target-x/CACHEDIR.TAG" "$CTMP/proj/sess/scratchpad/target-x/.rustc_info.json"
+  echo notes > "$CTMP/proj/sess/scratchpad/notes.md"
+  age "$CTMP/proj" 5
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -d "$CTMP/proj/sess/scratchpad/target-x" ]
+  [ -f "$CTMP/proj/sess/scratchpad/notes.md" ]
 }

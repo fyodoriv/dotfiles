@@ -495,6 +495,7 @@ STALE
   resolved_dotfiles="$(cd "$TEST_DOTFILES" && pwd)"
   cat > "$MOCK_BIN/agentbrew" <<'MOCK'
 #!/bin/bash
+case " $* " in *" lint "*) exit 0 ;; esac
 printf '%s\n' "$*" > "$HOME/agentbrew-args"
 MOCK
   chmod +x "$MOCK_BIN/agentbrew"
@@ -512,6 +513,7 @@ MOCK
   mkdir -p "$HOME/apps/agentbrew/node_modules/.bin" "$HOME/apps/agentbrew/src"
   cat > "$HOME/apps/agentbrew/node_modules/.bin/tsx" <<'MOCK'
 #!/bin/bash
+case " $* " in *" lint "*) exit 0 ;; esac
 printf '%s\n' "$*" > "$HOME/tsx-args"
 MOCK
   chmod +x "$HOME/apps/agentbrew/node_modules/.bin/tsx"
@@ -552,6 +554,7 @@ MOCK
   cat > "$MOCK_BIN/node" <<'MOCK'
 #!/bin/bash
 shift
+case " $* " in *" lint "*) exit 0 ;; esac
 printf '%s' "$*" > "$HOME/dist-args"
 MOCK
   chmod +x "$MOCK_BIN/node"
@@ -571,6 +574,7 @@ MOCK
   cat > "$MOCK_BIN/node" <<'MOCK'
 #!/bin/bash
 shift  # drop the cli.js path
+case " $* " in *" lint "*) exit 0 ;; esac
 printf '%s' "$*" > "$HOME/dist-args"
 MOCK
   chmod +x "$MOCK_BIN/node"
@@ -603,6 +607,7 @@ MOCK
   cat > "$MOCK_BIN/node" <<'MOCK'
 #!/bin/bash
 shift
+case " $* " in *" lint "*) exit 0 ;; esac
 printf '%s' "$*" > "$HOME/dist-args"
 MOCK
   chmod +x "$MOCK_BIN/node"

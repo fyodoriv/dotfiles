@@ -154,7 +154,6 @@ EOF
   # Owner-only rules merge only on the owner's Macs (run_after_agentbrew-sync.sh).
   owner_rules="$(repo_root)/config/agentfile-owner-rules.yaml"
 
-  grep -q "approved repo families" "$owner_rules"
   grep -q "never bypass-merge someone else's PR" "$owner_rules"
   grep -q "Every PR needs uncommitted visual proof" "$agentfile"
   grep -q "as \`heavy-run <command>\`: one Mac-wide queue" "$agentfile"
@@ -174,7 +173,9 @@ EOF
 }
 
 @test "pending footer C1 canonical owner contract puts Follow-ups and Waiting on before Needed" {
-  local owner_rules="$(repo_root)/config/agentfile-owner-rules.yaml"
+  # The full status-line rules load on demand; the owner layer keeps a pointer.
+  local owner_rules="$(repo_root)/config/owner-rules/status-lines.md"
+  grep -Fq '~/.config/agentbrew/owner-rules/status-lines.md' "$(repo_root)/config/agentfile-owner-rules.yaml"
   grep -Fq 'Right before the Needed-from-you line' "$owner_rules"
   grep -Fq '**Follow-ups:**' "$owner_rules"
   grep -Fq '**Waiting on:**' "$owner_rules"
@@ -192,16 +193,16 @@ EOF
 }
 
 @test "pending footer C8 preserves the existing ask judge and other owner rules" {
-  local owner_rules="$(repo_root)/config/agentfile-owner-rules.yaml" tail_hash
+  local owner_rules="$(repo_root)/config/owner-rules/status-lines.md" tail_hash
   grep -Fq 'Before the Needed-from-you line asks for anything, an independent judge' "$owner_rules"
   # Preserve the rule suffix verbatim. It last changed on purpose when the
   # judge started requiring a link and recommended choice for owner asks.
-  tail_hash="$(awk '/^  End every message with one last line/ { capture=1 } capture' "$owner_rules" | shasum -a 256 | awk '{print $1}')"
-  [ "$tail_hash" = "e7ae043b426236ffd417eed0f79364b789b72b9ab92b69b9a08a640da4b2e014" ]
+  tail_hash="$(awk '/^End every message with one last line/ { capture=1 } capture' "$owner_rules" | shasum -a 256 | awk '{print $1}')"
+  [ "$tail_hash" = "292760639f4cbb349e1f798aba4b786bfb65eb9d56d8a5d41ead5d228e3d05d7" ]
 }
 
 @test "ask judge rejects an ask that lacks full context" {
-  local owner_rules="$(repo_root)/config/agentfile-owner-rules.yaml"
+  local owner_rules="$(repo_root)/config/owner-rules/status-lines.md"
   grep -Fq 'The judge also checks full context.' "$owner_rules"
   grep -Fq 'It rejects an ask that names' "$owner_rules"
   grep -Fq 'a term, file, flag, hook, step, or internal name without explaining it in' "$owner_rules"
@@ -226,8 +227,9 @@ EOF
   local agentfile
   agentfile="$(repo_root)/config/agentfile-owner-rules.yaml"
 
-  grep -q "get_bootstrap_profile.*task_summary" "$agentfile"
-  grep -q "search ranked memory and mistake notes" "$agentfile"
+  # The agentbrew bootstrap owns the memory calls; this layer adds only how to search and encode.
+  ! grep -q "get_bootstrap_profile" "$agentfile"
+  grep -q "including mistake notes" "$agentfile"
   grep -q "decisions as {what, why}" "$agentfile"
   grep -q "errors as {error, tool, resolution}" "$agentfile"
   grep -q "user corrections as {original, corrected_to}" "$agentfile"

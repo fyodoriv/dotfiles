@@ -230,6 +230,15 @@ if [ "${#AGENTFILE_PATHS[@]}" -gt 0 ]; then
   fi
 fi
 
+# Owner rule docs that the owner layer points at, then the rule-ownership
+# check (agentbrew docs/rule-ownership.md). Both are non-fatal.
+owner_rules_docs_install "$DOTFILES_DIR"
+if grep -q -- '--rules-only' <<< "$($AGENTBREW_CMD lint --help 2>&1 || true)"; then
+  if ! $AGENTBREW_CMD lint --rules-only >/dev/null 2>&1; then
+    echo "⚠ agent rules repeat or conflict; run: agentbrew lint --rules-only"
+  fi
+fi
+
 # Jobs that sync just rewrote onto the approved agent Node can now be enabled,
 # also when safe mode is off (the shim runs agentbrew on that Node anyway).
 if $_agent_node_active || { [ -f "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" ] \

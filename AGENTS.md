@@ -15,7 +15,7 @@ Always loaded: open only the doc the routing table names.
 | Task | Command (from the repo root) |
 |---|---|
 | Local gate (the only one) | `make lint` |
-| Tests | Push, then `gh run watch <id> --exit-status` ([by ID](docs/ci-setup.md)) and `gh run view <id> --log-failed`. CI runs `make check` (affected) per PR and `make test-all` on push to `feat/chezmoi` and nightly |
+| Tests | Push, then watch the run by ID: the agentbrew watcher `ci-watch-fail-fast.sh` where its hook is on, else `gh run watch <id> --exit-status` ([by ID](docs/ci-setup.md)) and `gh run view <id> --log-failed`. CI runs `make check` (affected) per PR and `make test-all` on push to `feat/chezmoi` and nightly |
 | Task source | `make lint-tasks` |
 | Review the task queue | `/review-tasks` |
 | Apply to this Mac | `dotfiles apply` (after `Agentfile.yaml` edits) |

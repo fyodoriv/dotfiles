@@ -1,4 +1,7 @@
 #!/usr/bin/env bats
+# The iteration-speed rule has one owner: agentbrew templates/AGENTS.md
+# ("Fast, safe iterations"), deployed to every agent. The dotfiles Agentfile
+# must not repeat it (agentbrew docs/rule-ownership.md).
 
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -6,19 +9,12 @@ setup() {
   RULES="$(yq -r '.rules' "$ROOT/Agentfile.yaml")"
 }
 
-@test "the owner rule makes iteration speed proactive" {
-  [[ "$RULES" == *"During each iteration"* ]]
-  [[ "$RULES" == *"affected checks"* ]]
+@test "the base Agentfile leaves the iteration-speed rule to its agentbrew owner" {
+  [[ "$RULES" != *"During each iteration"* ]]
+  [[ "$RULES" != *"measure recurring slow steps"* ]]
 }
 
-@test "cache reuse needs known inputs and fails closed" {
-  [[ "$RULES" == *"unknown dependencies"* ]]
-  [[ "$RULES" == *"cache invalidation"* ]]
-  [[ "$RULES" == *"external state"* ]]
-  [[ "$RULES" == *"without exposing values"* ]]
-}
-
-@test "the owner rule keeps the required final gate" {
-  [[ "$RULES" == *"required final gate"* ]]
-  [[ "$RULES" == *"measure"* ]]
+@test "the base Agentfile still requires the heavy-run queue for slow checks" {
+  [[ "$RULES" == *"heavy-run <command>"* ]]
+  [[ "$RULES" == *"Keep required local-only checks queued"* ]]
 }

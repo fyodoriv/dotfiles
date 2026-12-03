@@ -394,8 +394,8 @@
   local command_file="$BATS_TEST_DIRNAME/../commands/ship-it.md"
   local reference_file="$BATS_TEST_DIRNAME/../docs/ship-it-reference.md"
 
-  grep -q "Approved-family /ship-it delivery" "$agentfile"
-  grep -q "shared-rules.md sections \"Git and delivery\"" "$agentfile"
+  # ship-it owns the family scope; the always-loaded owner layer does not repeat it.
+  ! grep -q "Approved-family" "$agentfile"
   grep -q "~/apps/tooling/\\*\\*" "$command_file"
   grep -q "approved repo families" "$command_file"
   grep -q "Prefer the PR that already has human" "$reference_file"

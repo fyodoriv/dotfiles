@@ -104,7 +104,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 - FIFO tests hold through observations; teardown releases/waits; keep the queue guard.
 - Tests: [Bash, PATH, serial Bats, line greps](docs/constitution.md#test-command-shims).
 - Hooks: [execute access](docs/plugins.md#migrating-from-the-v1-overlay). Pin Claude fixture IDs.
-- **Synced skills**: use `skillOverrides`, never delete `skills/synced`.
+- **Synced skills**: use `skillOverrides`, never delete `~/.claude/skills/synced`.
 - **`sed -i`**: GNU sed may be first. Use `sed -i.bak … && rm -f "$f.bak"`.
 - **Global gitignore lists `TASKS.md`**: fixture git repos in tests need `GIT_CONFIG_GLOBAL=/dev/null`.
 - **Agent perf `project`** is the session start repo, not a `cd` target; use `--all` across repos.

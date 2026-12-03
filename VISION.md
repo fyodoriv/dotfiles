@@ -1,7 +1,7 @@
 ---
 schema: vision-v1
 version: 1
-last_reviewed: 2026-05-23
+last_reviewed: 2026-12-03
 goals:
   - id: G1
     name: Self-healing > documented manual steps
@@ -137,9 +137,20 @@ prints them all. The headline ones:
 
 ## Kill criteria
 
-dotfiles is a set of wrappers around tools that exist without it. Each wrapper
-must earn its place against the plain tool. A missed date below means the
-wrapper goes, not a new deadline.
+dotfiles is a set of wrappers around tools that exist without it. The rule:
+we always must be a wrapper on top of the best tool that fits us. Never a
+rebuild.
+
+- Each capability names the upstream tool it wraps (chezmoi for files,
+  Homebrew for packages, Ollama and LM Studio for local models). It delegates
+  to that tool and adds only what the tool lacks.
+- Code that duplicates the wrapped tool is a defect.
+- Re-check each choice every quarter, or when a stronger tool appears, with
+  the [scorecard](docs/competition/scorecard.md). When a better tool fits,
+  switch to it and delete our copy.
+
+Each wrapper must also earn its place against the plain tool. A missed date
+below means the wrapper goes, not a new deadline.
 
 - **`dotfiles apply` (wraps chezmoi)**: if the north star is still 0 of 5 on
   2027-04-30, deprecate the wrapper and document plain `chezmoi apply` plus

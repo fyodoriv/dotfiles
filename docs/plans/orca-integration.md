@@ -25,6 +25,7 @@ So Orca writes into files that agentbrew owns, and no doctor check sees it.
 | The runtime socket is refused inside the agent sandbox | sandboxed `orca skills installed` prints `Permission denied connecting to Orca (EPERM)` |
 | Homebrew's `orca` cask is a different app | `brew info --cask orca` prints "Generate images of interactive plotly charts" |
 | The 9 tasks exist with label `tasks.md` | `gh issue list --label tasks.md --search "orca in:title"` lists #926–#934 (exit 0, 2026-12-03) |
+| Runtime file holds an auth token in plain JSON | `~/Library/Application Support/orca/orca-runtime.json` (never print it) |
 
 ## Not checked
 
@@ -44,7 +45,6 @@ So Orca writes into files that agentbrew owns, and no doctor check sees it.
 - **Hypothesis**: after items 1–8, an agent in Orca spends fewer turns on setup failures than today.
 - **Measurement**: count blocked or failed tool calls caused by Orca (EPERM on the socket, missing `orca`, untrusted Codex project, duplicate hooks) per session, from the agentbrew session time report (`SessionStart` "Blocked calls" line) for sessions whose cwd is under `~/orca/workspaces/`.
 - **Baseline**: this planning session hit 1 Orca-caused failure (socket EPERM on `orca skills installed`). It also hit 2 sandbox failures not caused by Orca (`gh` TLS, a hook-script write); those do not count. **Target**: 0 Orca-caused failures per session over 10 sessions. **Pivot**: still ≥1 per session after items 1–8 → open an Orca upstream issue for the remaining cause.
-| Runtime file holds an auth token in plain JSON | `~/Library/Application Support/orca/orca-runtime.json` (never print it) |
 
 ## Work items
 

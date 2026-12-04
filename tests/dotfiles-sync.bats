@@ -629,7 +629,7 @@ setup_orca_worktree() {
   local head_before; head_before="$(git -C "$ORCA_WT" rev-parse HEAD)"
   run "$ORCA_WT/bin/dotfiles-sync"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Orca worktree"* ]]
+  [[ "$output" == *"Skipping auto-sync"*"is an Orca worktree"* ]]
   [ "$(git -C "$ORCA_WT" rev-parse HEAD)" = "$head_before" ]
   [ -n "$(git -C "$ORCA_WT" status --porcelain)" ]
 }
@@ -662,6 +662,19 @@ setup_orca_worktree() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"Orca worktree"* ]]
   [[ "$output" == *"[dry-run] Would commit"* ]]
+}
+
+# The guard compares physical paths, so a root reached through a symlink still
+# matches a worktree whose cwd resolves to the real folder.
+@test "sync --dry-run skips a worktree when the Orca root is a symlink" {
+  mkdir -p "$TEST_DIR/real-root"
+  ln -s "$TEST_DIR/real-root" "$TEST_DIR/link-root"
+  export DOTFILES_ORCA_WORKSPACES_DIR="$TEST_DIR/link-root"
+  setup_orca_worktree "$TEST_DIR/real-root/dotfiles/w1"
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"Orca worktree"* ]]
+  [[ "$output" != *"Would commit"* ]]
 }
 
 @test "sync --dry-run skips a worktree under DOTFILES_ORCA_WORKSPACES_DIR" {

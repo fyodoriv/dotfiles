@@ -63,10 +63,13 @@ Other ways in:
 ## Use cases
 
 - Set up a new Mac in one command, with a backup and an automatic restore.
-- Keep a Mac in step with the source: a sync every 30 minutes and a weekly doctor that repairs drift.
+- Catch configuration drift with weekly doctor repairs. Enable background sync to pick up source changes.
 - Roll one setup out to a team with the `core` profile and an org overlay.
 - Give AI coding agents (Claude Code, Codex) one shared, local memory and safe defaults.
 - See how much time the automation saves with `dotfiles stats`.
+
+The [ranked feature guide](docs/feature-guide.md) shows what each feature buys
+you, what turns it on, and how much attention it takes.
 
 ## Sponsor
 
@@ -85,15 +88,15 @@ Settings drift. Scripts break. Nobody notices until something is slow again.
 - **One command setup** — `bin/dotfiles-install run --yes` goes from stock macOS to fully configured, with a backup and automatic restore.
 - **Self-healing** — `dotfiles doctor --fix` auto-discovers every module's checks and repairs drift. Only the configured chezmoi source checkout can apply fixes or reload Home LaunchAgents; other checkouts audit without mutating the machine. Runs weekly via LaunchAgent.
 - **Durable local agent memory** — one loopback-only `mcp-memory-service`
-  daemon serves every agent; `dotfiles memory` provides status, repair,
+  daemon serves every agent; `agentbrew memory` provides status, repair,
   transaction-safe backup verification, scheduled maintenance, and an
   on-demand localhost dashboard.
-- **Two profiles** — `core` (7 baseline modules, team-friendly) and `full`
-  (all 35 discovered modules, subject to feature gates). Selected at init time.
-- **149 macOS defaults** applied via lifecycle scripts — key repeat, Spotlight pruning/exclusions, 15-minute idle lock, Finder, animations, analytics, power management. See [notable changes](docs/onboarding.md#step-2-initialize-chezmoi).
+- **Two profiles** — `core` for a team-friendly setup and `full` for more apps,
+  preferences, and jobs. Individual features have their own gates.
+- **Managed macOS defaults** applied via lifecycle scripts — key repeat, Spotlight pruning/exclusions, 15-minute idle lock, Finder, animations, analytics, power management. See [notable changes](docs/onboarding.md#step-2-initialize-chezmoi).
 - **298 ms median shell startup** across seven daily samples on one Mac. The CI budget is 200 ms.
 - **bats tests** + shellcheck on every script. hosted CI runs `make check` on each pull request; see [Where tests run](#where-tests-run).
-- **LaunchAgents** — sync, doctor, cleanup, git-maintain, app-priority, morning, and more.
+- **LaunchAgents** — doctor, Git maintenance, and eligible jobs such as sync, App Priority, and morning.
 - **Time tracking** — `dotfiles stats` shows runs, time saved, and streak.
 - **Anonymous performance telemetry, with your yes** — asked at install; on only after you say yes (Enter counts as yes). `dotfiles telemetry off` or `DO_NOT_TRACK=1` stops it ([what is sent](#telemetry)).
 - **Metrics and contributing back** — `dotfiles metrics` shows agent time, hook blocks, MCP health, and machine load on your Mac. `--share FILE` writes a privacy-safe snapshot. `--table` prints every [outcome metric](docs/metrics.md) with its goal and pivot. `--baseline` prints the zsh start, free disk, and LaunchAgent lines that `dotfiles-install plan` showed before the install. `dotfiles contribute` opens a PR to `fyodoriv/dotfiles` (or `--repo agentbrew`) from your branch, forking it for you; it asks first (`--yes` skips the question).
@@ -141,12 +144,12 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Prompt | Variable | Default | What it does |
 |--------|----------|---------|-------------|
 | Glove80 profile | `glove80_profile` | `unset` | User-asserted profile (0–3); `custom-0` through `custom-3` also record that a custom layout is needed. |
-| Profile | `profile` | `core` | `core` = 7 baseline modules, team-friendly (the default for a new Mac). `full` = all 35 discovered modules, subject to feature gates. |
+| Profile | `profile` | `core` | `core` provides the base setup. `full` adds more apps and preferences. Applicable doctor checks depend on installed tools and feature gates. |
 | Enterprise mode | `is_enterprise` | `false` | Adds generic enterprise tools (AWS CLI, K8s, Gradle, Java 21, enterprise SSH). Organization-specific tools belong in the org overlay repo, not the base repo. |
 | AI tooling | `use_ai_tools` | `false` | Deploys `~/.zshrc.ai-tools` (tmux agent launchers, agent-browser tuning) — see [`AGENTS.md` § Model Configuration](AGENTS.md#model-configuration) for the default-model policy |
 | OpenCode Desktop | `opencode_desktop` | `false` | Installs the optional desktop cask; a failed optional install does not stop apply |
 | Local AI | `use_local_ai` | `false` | Installs the local-LLM fallback stack (`pipx`, `aider-chat`, `huggingface_hub[cli]`, and `mlx-lm` on native Apple Silicon). Local health checks never spawn models; the Ollama supervisor skips startup when another healthy owner already serves `:11434`. The ~30 GB model download still requires the sentinel in [docs/local-llm.md](docs/local-llm.md). |
-| *(not prompted)* | `auto_sync` | `owner_machine` | Scheduled `dotfiles-sync` (30 min, auto-commits this checkout; pushes to a public remote only when a person runs `dotfiles sync`) and `tooling-sync` (60 min) LaunchAgents. Off on a new user's Mac so a fork never gets unreviewed pushes. Set `true` or `false` in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
+| *(not prompted)* | `auto_sync` | `owner_machine` | Schedules dotfiles sync every 30 minutes and tooling sync hourly. Defaults off for new non-owner users. The applied checkout fast-forwards and reapplies. Public pushes require a person. Set `true` or `false` in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `podman_idle_machine` | empty (off) | Local Podman machine eligible for an idle stop. See [idle container VMs](docs/what-gets-changed.md#idle-container-vms). |
 | *(not prompted)* | `podman_idle_minutes` | 30 | Minimum idle time for an opted-in Podman machine. |
 | *(not prompted)* | `owner_machine` | `true` only for the repo owner's git email | Turns on owner-only parts: the `personal-machine` doctor module, the owner-only agent rules (`config/agentfile-owner-rules.yaml`), and the `auto_sync` default. Derived from your git identity, so a new user gets `false`. Override it in `~/.config/chezmoi/chezmoi.yaml`. |
@@ -221,24 +224,25 @@ Then run `dotfiles apply` — the listed packages will be excluded from `brew bu
 
 | | **core** | **full** |
 |---|---|---|
-| **Modules** | 7 baseline | 35 discovered (feature-gated) |
+| **Doctor** | Baseline and applicable checks | Includes full-profile checks when their feature gates pass |
 | **Brew packages** | essentials set (`make count` with `core`) | full profile set (`make count` with `full`) |
-| **What's included** | git, macOS defaults, SSH, CLI tools, workflow automation, sync, security | Everything in core + shell config, editor, terminal, prompt, IDE, AI tools, extras |
-| **What's NOT included** | Shell customization, IDE config, AI tools, visual tweaks | — |
+| **What's included** | Shell, prompt, Git, macOS defaults, SSH, CLI tools, and eligible jobs | Core plus visual and app settings, more terminals and editors, and full-profile jobs |
 | **Best for** | Team rollouts, new users, shared machines | Power users, solo machines |
 
-**Which should I choose?** Start with `core` if you're new to the team, evaluating these dotfiles, or deploying across multiple machines. It gives you solid git config, macOS defaults, and automation without changing your shell or editor setup. Choose `full` if you want the complete experience: Ghostty terminal, starship prompt, tmux, AI agent tooling, and all the visual tweaks. You can switch at any time with `dotfiles profile core` or `dotfiles profile full`, then `dotfiles apply`.
+**Which should I choose?** Start with `core` to evaluate dotfiles or roll it out
+to a team. Choose `full` for Ghostty, tmux, IDE support, and visual tweaks.
+`dotfiles profile core` and `dotfiles profile full` apply the new profile.
+Review [what changes](docs/what-gets-changed.md) first.
 
 ### Profile module list
 
-The `core` profile includes 7 baseline modules — the essentials that most
-developers agree on. The `full` profile enables all 35 discovered modules;
-enterprise, local-AI, browser, and similar modules still apply their own
-feature-specific gates.
+The doctor discovers modules from source. Profile, flags, installed tools,
+and settings determine which checks apply. See the [complete module
+reference](docs/module-reference.md) and run `dotfiles doctor --list` for this Mac.
 
 | Module | Profile | What it checks |
 |--------|---------|----------------|
-| git | core | gitconfig symlink, local identity, delta pager, performance settings |
+| git | core | managed Git config, local identity, delta pager, performance settings |
 | macos | core | Finder, Dock, Spotlight, keyboard, trackpad defaults |
 | security | core | SSH permissions, secrets, age encryption, managed Git guard parser |
 | ssh | core | SSH config, known_hosts, agent forwarding |
@@ -269,8 +273,6 @@ FPATH="${(j.:.)fpath}" /bin/zsh -df "$(chezmoi source-path)/lib/zsh-completion-a
 ```
 
 The startup change does not verify where zsh loads `compinit` itself from.
-
-Switch profiles at any time: `dotfiles profile core` or `dotfiles profile full`, then `dotfiles apply`.
 
 The Git guard advisory recognizes a direct Bash hook in Claude Code or Codex
 at the managed path and checks both deployed files against the local managed
@@ -677,7 +679,7 @@ Every automated task records how much manual time it saved:
 |------|----------|-----------------|----------------|
 | `sync` | LaunchAgent (every 30 min) | 3s | — |
 | `doctor` | LaunchAgent (weekly) | 2s (flat) | — |
-| `cleanup` | LaunchAgent (weekly) | 10s / cache | Number of cache locations cleaned |
+| `cleanup` | On demand or after Topgrade | 10s / cache | Number of cache locations cleaned |
 | `git-maintain` | LaunchAgent (daily) | 5s / repo | Number of repos in `~/apps` |
 | `app-priority` | LaunchAgent (every 60s) | 0 (bookkeeping) | — |
 | `morning` | Manual (daily) | 15s / repo | Number of repos pulled |
@@ -880,7 +882,7 @@ Profile selection happens at `chezmoi init` time. Each module provides health ch
 | **macos** | Fastest key repeat, no autocorrect/smart quotes, Finder improvements, Spotlight pruning/exclusions, 15-minute idle lock, analytics off |
 | **ssh** | macOS Keychain agent, connection multiplexing, keep-alive |
 | **tools** | bat, eza, fd, ripgrep, jq, btop, gum, fastfetch, htop, tealdeer, tree, coreutils (`gtimeout`) |
-| **workflow** | Scripts + LaunchAgents (sync, doctor, cleanup, git-maintain, capslock-control, gui-path) |
+| **workflow** | Scripts + LaunchAgents (sync, doctor, agent-scratch-prune, git-maintain, capslock-control, gui-path) |
 | **sync** | Dotfiles auto-sync health: launchagent loaded, recent sync, clean working tree |
 | **security** | SSH key permissions, secrets scanning, git credential audit, endpoint-security signing checks |
 
@@ -1049,21 +1051,21 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 
 ## LaunchAgents
 
-After `dotfiles apply`, these agents run in the background. All are per-user (`~/Library/LaunchAgents/`) — no root privileges.
+Apply deploys eligible per-user jobs to `~/Library/LaunchAgents/`. See the
+[full job inventory and activation rules](docs/what-gets-changed.md#4-launchagents).
 
 **Periodic tasks**
 
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
 | `com.dotfiles.app-priority` | `app-priority` | Every 60s | Prioritize interactive apps; background agent/model and verification workers so they yield under contention |
-| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | Auto-commit tracked/staged changes + push/pull dotfiles repo; re-applies chezmoi only on new commits, a failed last apply, or drift |
-| `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Pull agentbrew; push agentbrew TASKS.md edits |
+| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift |
+| `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh eligible tooling checkouts when automatic sync is enabled |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
 | `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
 | `com.dotfiles.git-maintain` | `git-maintain` | Daily 4:00 AM | git gc, prune branches in `~/apps` repos. The LaunchAgent drift check verifies Git before repair. |
 | `com.dotfiles.morning` | `morning` | Daily 8:30 AM | Fast-forward repos, check health, and show a system summary. The LaunchAgent drift check verifies its startup tools before repair. |
 | `com.dotfiles.dotfiles-doctor` | `dotfiles-doctor --fix` | Monday 9:00 AM | Auto-repair config drift and warn about stale Amphetamine Single-Use sleep blockers |
-| `com.dotfiles.cleanup` | `cleanup` | Sunday 3:00 AM | Clear caches, logs, build artifacts |
 | `com.dotfiles.telemetry` | `dotfiles-telemetry daily` | Every 15 minutes, and at load | Send the anonymous performance numbers at most once a day (a failed try is repeated after 10 minutes, then an hour, then 6 hours; an HTTP 4xx waits for the next day). Installed only while your telemetry answer is yes (or an org policy manages consent): `dotfiles telemetry on` loads it, `off` removes it ([telemetry](#telemetry)) |
 | `com.dotfiles.agent-scratch-prune` | `agent-scratch-prune` | Every 6 hours, and at load | Remove what AI agents leave behind: idle build output (2 days), clean pushed agent worktrees (7 days, including every worktree a repo under `~/apps` or `~/apps/tooling` registered), build output in Claude session scratchpads (`/private/tmp/claude-<uid>`), old scratch folders (`agent_scratch_idle_days`, 30), temp-folder entries (3 days), Ollama models no app reserves (`local_models_prune_days`, 14) (`logs/agent-scratch-prune.log`) |
 | `com.dotfiles.dotfiles-upgrade` | `dotfiles-upgrade` | Sunday 9:00 AM | Topgrade: Homebrew, casks, tools; company plugins to their newest signed release (opt-in: `auto_upgrade: true`) |
@@ -1320,7 +1322,7 @@ Files you should customize are kept separate and never overwritten:
 | **macOS defaults** | 149 `defaults write` via lifecycle scripts | Not included | Not included | Via nix-darwin (separate tool) |
 | **Profile picker** | Interactive prompt at init time | Manual `.chezmoiignore` editing | Manual stow/unstow | Declarative config file |
 | **Time tracking** | Automated stats (runs, time saved, streak) | Not included | Not included | Not included |
-| **LaunchAgents** | Sync, cleanup, maintenance | Not included | Not included | Via launchd module |
+| **LaunchAgents** | Doctor, sync, maintenance | Not included | Not included | Via launchd module |
 | **Secrets** | age encryption (builtin, zero deps) | age/gpg encryption | Not included | agenix/sops-nix |
 | **Cross-platform** | macOS only (focused) | Linux + macOS + Windows | Linux + macOS | Linux + macOS |
 
@@ -1475,8 +1477,8 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 
 | Script | Description | Schedule |
 |--------|-------------|----------|
-| `cleanup` | Reclaim disk from caches, logs, and build artifacts | Weekly (Sun 3 AM) |
-| `local-models` | Keep only the Ollama models your apps reserve in `.agents/local-models`: `status`, `check`, `ensure` (installs Ollama and pulls missing reserved models only when needed), `prune --yes` (removes unreserved ones; dry run without `--yes`). See [local AI models](#local-ai-models) | On demand; prune every 6 hours |
+| `cleanup` | Reclaim disk from caches, logs, and build artifacts | On demand or after Topgrade |
+| `local-models` | Track the Ollama models your apps reserve in `.agents/local-models`: `status`, `check`, `ensure` (installs Ollama and pulls missing reserved models only when needed), `prune --yes` (removes unreserved ones; dry run without `--yes`). See [local AI models](#local-ai-models) | On demand; prune every 6 hours |
 | `agent-scratch-prune` | Reclaim disk that AI agents leave behind: idle `node_modules`/`.venv`/Cargo `target`, clean pushed worktrees in `~/.codex/worktrees`, old scratch folders in `~/.local/state`, and agent temp entries in the macOS per-user temp folder idle 3 days. Never touches dirty, unpushed, locked, or recent work. `--dry-run` lists what would go | Every 6 hours (LaunchAgent) |
 | `app-priority` | Prioritize interactive apps and background agent/model workers | Every 60 seconds |
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |

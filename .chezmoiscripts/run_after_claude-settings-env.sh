@@ -28,6 +28,12 @@
 # /goal runs (2026-10-25). Compacting first keeps a run below that line.
 # Keep it at least 30k below the guard's line (tests/claude-settings-env.bats).
 #
+# CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 turns on Claude Code agent teams
+# (https://code.claude.com/docs/en/agent-teams): a lead session can start
+# teammates that share a task list and message each other. Owner choice
+# 2026-12-03. Side effect: a named subagent starts as a teammate in an
+# interactive session. Set it to "0" here to turn teams off.
+#
 # Claude Code owns settings.json and writes other keys into it, so this script
 # merges only the keys below with jq and keeps every other field. It writes
 # through a symlink to its real target and keeps the file mode. Runs after
@@ -85,7 +91,7 @@ if [ "${1:-}" = "--print-limits" ]; then
   exit 0
 fi
 
-DESIRED_ENV="{\"AGENT_GUARD_AGENT_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_MAX)\",\"AGENT_GUARD_AGENT_TOKENS_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_TOKENS_MAX)\",\"AGENT_GUARD_DEPTH_MAX\":\"$(_guard_value AGENT_GUARD_DEPTH_MAX)\",\"AGENT_GUARD_LIMIT_ASK_PERCENT\":\"95\",\"AGENT_GUARD_LIMIT_DENY_PERCENT\":\"98\",\"AGENT_GUARD_ROLLING_MAX\":\"$(_guard_value AGENT_GUARD_ROLLING_MAX)\",\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"350000\"}"
+DESIRED_ENV="{\"AGENT_GUARD_AGENT_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_MAX)\",\"AGENT_GUARD_AGENT_TOKENS_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_TOKENS_MAX)\",\"AGENT_GUARD_DEPTH_MAX\":\"$(_guard_value AGENT_GUARD_DEPTH_MAX)\",\"AGENT_GUARD_LIMIT_ASK_PERCENT\":\"95\",\"AGENT_GUARD_LIMIT_DENY_PERCENT\":\"98\",\"AGENT_GUARD_ROLLING_MAX\":\"$(_guard_value AGENT_GUARD_ROLLING_MAX)\",\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"350000\",\"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS\":\"1\"}"
 
 if [ "${1:-}" = "--print-desired" ]; then
   printf '%s\n' "$DESIRED_ENV"

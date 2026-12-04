@@ -53,7 +53,8 @@ check "claude.model_default" "Claude Code config pinned to Opus 5.5 xhigh (or th
   "bash '$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-model.sh'"
 
 # Env pins (AGENT_GUARD_AGENT_MAX, AGENT_GUARD_AGENT_TOKENS_MAX: agent limits; AGENT_GUARD_DEPTH_MAX: depth; AGENT_GUARD_LIMIT_ASK/DENY_PERCENT=95/98: plan-limit cutoffs; AGENT_GUARD_ROLLING_MAX: starts per 10 min;
-# CLAUDE_CODE_AUTO_COMPACT_WINDOW=350000: compact before the guard's 400k line). The
+# CLAUDE_CODE_AUTO_COMPACT_WINDOW=350000: compact before the guard's 400k line;
+# CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1: agent teams on). The
 # expected values come from the fix script's --print-desired, so the check
 # and the fix never disagree. The four guard limits are the owner's approved
 # values (`dotfiles guard-limits`, ~/.config/dotfiles/guard-limits.env), or

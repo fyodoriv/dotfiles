@@ -69,9 +69,11 @@ If `orca account select --help` lists `codex` among its agents, you can also
 run `orca account select --agent codex --account system`.
 
 Codex checks the trust of each worktree when loading its local settings.
-Orca can set that trust when it launches Codex. If Codex still prompts,
-confirm the worktree only if you trust its contents. Keep any explicit
-untrusted entries in place.
+Orca can set that trust when it launches Codex. For repos that should stay
+untrusted, set **Agent Folder Trust** to **Let agents ask** in the repository
+settings before launching Codex. Otherwise Orca can replace an explicit
+untrusted entry. If Codex prompts, confirm the worktree only if you trust
+its contents.
 
 To trust a session opened directly in `~/orca/workspaces`, use its absolute
 path in `~/.codex/config.toml`. This entry applies to the root directory.

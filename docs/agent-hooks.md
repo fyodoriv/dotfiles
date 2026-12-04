@@ -371,9 +371,10 @@ The [Orca](https://github.com/stablyai/orca) app adds its own status hooks to
 `~/.claude/settings.json` and `~/.codex/hooks.json`. agentbrew owns both files.
 Each Orca command names a script in `~/.orca/agent-hooks/` (the Codex command
 tries `$ORCA_AGENT_HOOK_ROOT/agent-hooks/` first and names that path as its
-fallback), and the check finds Orca hooks by that path. A string naming the
-path outside a hook entry fails the check, so an Orca hook in an unexpected
-shape is never skipped without a word. Orca's command forms differ by event: the
+fallback), and the check finds Orca hooks by that path. A string under
+`hooks` that names the path outside a hook entry fails the check, so an Orca
+hook in an unexpected shape is never skipped without a word. The path outside
+`hooks` (a permission rule, for example) is not a hook. Orca's command forms differ by event: the
 `PostCompact` hook names no `ORCA_AGENT_HOOK_*` variable, so a check on that
 name missed it. agentbrew sync keeps hooks it did
 not deploy, one hook at a time. A gap remains when the manifest has no hook ID
@@ -385,9 +386,13 @@ Run `orca-hook-check` to check both files (#926):
   so a before-and-after run around `agentbrew sync` shows that none were lost.
 - **Fail open**: it runs each Orca command in a clean environment on every
   event the command is wired to, twice: outside Orca, and with Orca quit (no
-  endpoint file, a closed port). `SessionStart` is sent as a resumed session
-  (`source: resume`). Each run must exit 0, print nothing or `{}`, and finish
-  within `--budget` seconds (default 2).
+  endpoint file, a closed port). A command that reads `$ORCA_AGENT_HOOK_ROOT`
+  (the Codex form) runs a third time: Orca quit with that root set to
+  `~/.orca` (`ORCA_HOOK_CHECK_ROOT` changes it). Each payload carries the
+  fields its event sends (`prompt`, `tool_response`, `message`), and
+  `SessionStart` is sent as a resumed session (`source: resume`). Each run must
+  exit 0, print nothing or `{}`, and finish within `--budget` seconds
+  (default 2).
 
 A missing default file is skipped. A file named with `--claude` or `--codex`
 must exist. `--no-probe` checks ownership only. Exit codes: 0 when every check

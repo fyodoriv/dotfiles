@@ -251,3 +251,59 @@ write_settings() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage: orca-hook-check"* ]]
 }
+
+# codex_root_cmd: Orca's Codex command form, reduced: it runs
+# $ORCA_AGENT_HOOK_ROOT/agent-hooks/codex-hook.sh only when the root is set.
+# shellcheck disable=SC2016 # expanded by the hook's shell, not here
+codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${ORCA_AGENT_HOOK_ROOT-}" ]; then /bin/sh "${ORCA_AGENT_HOOK_ROOT}/agent-hooks/codex-hook.sh"; fi'; }
+
+@test "a command that reads ORCA_AGENT_HOOK_ROOT is probed with Orca quit and the root set" {
+  mkdir -p "$HOME/.orca/agent-hooks"
+  cp "$FIX/decides-without-socket.sh" "$HOME/.orca/agent-hooks/codex-hook.sh"
+  jq -n --arg c "$(codex_root_cmd)" '{hooks: {Stop: [{hooks: [{type: "command", command: $c}]}]}}' > "$TEST_DIR/hooks.json"
+  run "$CLI" --codex "$TEST_DIR/hooks.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL codex hook 1 orca-quit-root/Stop: printed '{\"decision\":\"block\""* ]]
+  cp "$FIX/fail-open.sh" "$HOME/.orca/agent-hooks/codex-hook.sh"
+  run "$CLI" --codex "$TEST_DIR/hooks.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca and with Orca quit, also with its root set)"* ]]
+}
+
+@test "each event's payload carries the field that event sends" {
+  jq -n --arg c "$(orca_cmd needs-event-fields.sh)" '{hooks: {
+    UserPromptSubmit: [{hooks: [{type: "command", command: $c}]}],
+    PostToolUse: [{hooks: [{type: "command", command: $c}]}],
+    Notification: [{hooks: [{type: "command", command: $c}]}]
+  }}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok claude: 1 Orca hook command(s) fail open on 3 event(s)"* ]]
+}
+
+@test "a permission rule that names Orca's path is not a hook" {
+  jq -n --arg c "$(orca_cmd fail-open.sh)" '{permissions: {allow: ["Read(~/.orca/agent-hooks/**)"]},
+    hooks: {Stop: [{hooks: [{type: "command", command: $c}]}]}}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok claude: 1 Orca hooks on 1 events, one per event; 0 other hooks kept"* ]]
+}
+
+@test "the ok line names the resume probe only when SessionStart was probed" {
+  write_one Stop fail-open.sh
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca and with Orca quit)"* ]]
+  [[ "$output" != *"SessionStart"* ]]
+}
+
+@test "--help works after other arguments" {
+  run "$CLI" --no-probe --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage: orca-hook-check"* ]]
+}

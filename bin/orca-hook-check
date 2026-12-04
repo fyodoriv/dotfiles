@@ -1,0 +1,153 @@
+#!/bin/bash
+# Check that Orca's agent hooks share the hook files safely with agentbrew
+# (#926). agentbrew owns ~/.claude/settings.json and ~/.codex/hooks.json; the
+# Orca app adds its own entries there (their command names ORCA_AGENT_HOOK).
+#   ownership  at most one Orca hook per event; other hooks are counted
+#   fail open  each Orca hook exits 0 and prints nothing or {} within the
+#              budget, outside Orca, with Orca quit (no endpoint file, a
+#              closed port), and on a resumed session
+# The probe never reads orca-runtime.json and sends no real token.
+#
+# Usage: orca-hook-check [--claude FILE] [--codex FILE] [--budget SECONDS] [--no-probe]
+#   Defaults: ~/.claude/settings.json, ~/.codex/hooks.json, a 2 second budget.
+#   ORCA_HOOK_CHECK_PORT sets the closed port for "Orca quit" (default 9).
+#   Exit 0 when every check passes or no file holds Orca hooks, 1 otherwise.
+
+set -uo pipefail
+{ [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; s/^# \{0,1\}//p' "$0"; exit 0; }
+
+claude_file="$HOME/.claude/settings.json"
+codex_file="$HOME/.codex/hooks.json"
+budget=2
+probe=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --claude) claude_file="${2:?--claude needs a file}"; shift 2 ;;
+    --codex) codex_file="${2:?--codex needs a file}"; shift 2 ;;
+    --budget) budget="${2:?--budget needs seconds}"; shift 2 ;;
+    --no-probe) probe=0; shift ;;
+    *) echo "orca-hook-check: unknown argument: $1 (see --help)" >&2; exit 2 ;;
+  esac
+done
+case "$budget" in
+  ''|*[!0-9.]*|*.*.*|.) echo "orca-hook-check: --budget must be a number of seconds, got: $budget" >&2; exit 2 ;;
+esac
+case "$budget" in
+  *[1-9]*) ;;
+  *) echo "orca-hook-check: --budget must be more than 0 seconds" >&2; exit 2 ;;
+esac
+command -v jq >/dev/null 2>&1 || { echo "orca-hook-check: jq is required" >&2; exit 2; }
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/orca-hook-check.XXXXXX")" || exit 2
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+fail() { echo "FAIL $*"; failed=$((failed + 1)); }
+
+# Payloads Claude Code and Codex send on the events that matter most: a
+# resumed session (#926 fixture b), the end of a turn, and a tool call.
+payload_session_start_resume='{"hook_event_name":"SessionStart","source":"resume","session_id":"orca-hook-check","cwd":"/"}'
+payload_stop='{"hook_event_name":"Stop","session_id":"orca-hook-check","stop_hook_active":false}'
+payload_pre_tool_use='{"hook_event_name":"PreToolUse","session_id":"orca-hook-check","tool_name":"Bash","tool_input":{"command":"true"}}'
+
+# Run one hook command in a clean environment; kill its process group when
+# the budget runs out. Prints nothing; sets probe_rc and probe_timed_out.
+run_hook() { # command payload [VAR=value ...]
+  local cmd="$1" payload="$2" pid watchdog
+  shift 2
+  rm -f "$tmp/fired" "$tmp/out"
+  printf '%s\n' "$payload" > "$tmp/in"
+  set -m
+  # Keep the real HOME: Orca's command finds its script in ~/.orca/agent-hooks.
+  env -i HOME="$HOME" PATH="/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$tmp" "$@" \
+    /bin/sh -c "$cmd" < "$tmp/in" > "$tmp/out" 2>/dev/null &
+  pid=$!
+  (sleep "$budget"; kill -0 "$pid" 2>/dev/null && { : > "$tmp/fired"; kill -KILL -- "-$pid" 2>/dev/null; }) >/dev/null 2>&1 &
+  watchdog=$!
+  set +m
+  { wait "$pid"; } 2>/dev/null
+  probe_rc=$?
+  kill -KILL -- "-$watchdog" 2>/dev/null
+  { wait "$watchdog"; } 2>/dev/null
+  probe_timed_out=0
+  [ -f "$tmp/fired" ] && probe_timed_out=1
+  return 0
+}
+
+# Fail open means: exit 0, in time, and stdout empty or {} (no decision).
+probe_command() { # label command
+  local label="$1" cmd="$2" scenario payload_name payload out
+  local port="${ORCA_HOOK_CHECK_PORT:-9}"
+  for scenario in outside-orca orca-quit; do
+    for payload_name in session-start-resume stop pre-tool-use; do
+      case "$payload_name" in
+        session-start-resume) payload="$payload_session_start_resume" ;;
+        stop) payload="$payload_stop" ;;
+        *) payload="$payload_pre_tool_use" ;;
+      esac
+      if [ "$scenario" = orca-quit ]; then
+        run_hook "$cmd" "$payload" ORCA_PANE_KEY=orca-hook-check ORCA_TAB_ID=orca-hook-check \
+          ORCA_AGENT_HOOK_PORT="$port" ORCA_AGENT_HOOK_TOKEN=orca-hook-check \
+          ORCA_AGENT_HOOK_ENDPOINT="$tmp/orca-gone/endpoint.env"
+      else
+        run_hook "$cmd" "$payload"
+      fi
+      out="$(tr -d ' \n\r\t' < "$tmp/out" 2>/dev/null)"
+      if [ "$probe_timed_out" -eq 1 ]; then
+        fail "$label $scenario/$payload_name: still running after ${budget}s"
+      elif [ "$probe_rc" -ne 0 ]; then
+        fail "$label $scenario/$payload_name: exit $probe_rc (must fail open with exit 0)"
+      elif [ -n "$out" ] && [ "$out" != "{}" ]; then
+        fail "$label $scenario/$payload_name: printed '$(printf '%s' "$out" | cut -c1-80)' (must print nothing or {})"
+      fi
+    done
+  done
+}
+
+# Every hook item as {e: event, command, orca}; entries of an unexpected
+# shape (a string, a non-array event) are skipped, not fatal.
+# shellcheck disable=SC2016 # $e and $c are jq variables
+jq_items='def items: (.hooks // {}) | objects | to_entries[] | .key as $e
+  | .value | arrays[] | objects | (.hooks // []) | arrays[] | objects
+  | ((.command // "") | strings) as $c | {e: $e, command: $c, orca: ($c | test("ORCA_AGENT_HOOK"))};'
+
+check_file() { # label file
+  local label="$1" file="$2" counts orca events other dupes cmds n=0 cmd before="$failed"
+  if [ ! -f "$file" ]; then
+    echo "skip $label: $file not found"
+    return 0
+  fi
+  if ! jq empty "$file" 2>/dev/null; then
+    fail "$label: $file is not valid JSON"
+    return 0
+  fi
+  if ! jq -e 'type == "object"' "$file" >/dev/null 2>&1; then
+    fail "$label: $file is not a JSON object"
+    return 0
+  fi
+  counts="$(jq -r "$jq_items"'
+      [items] | "\(map(select(.orca)) | length) \(map(select(.orca) | .e) | unique | length) \(map(select(.orca | not)) | length)"' "$file")"
+  read -r orca events other <<< "$counts"
+  if [ "$orca" -eq 0 ]; then
+    echo "ok $label: no Orca hooks ($other other hooks)"
+    return 0
+  fi
+  dupes="$(jq -r "$jq_items"'
+      [items | select(.orca)] | group_by(.e)[] | select(length > 1) | "\(.[0].e) (\(length))"' "$file")"
+  if [ -n "$dupes" ]; then
+    fail "$label: duplicate Orca hooks on $(printf '%s' "$dupes" | paste -sd ',' - | sed 's/,/, /g')"
+  else
+    echo "ok $label: $orca Orca hooks on $events events, one per event; $other other hooks kept"
+  fi
+  [ "$probe" -eq 1 ] || return 0
+  cmds="$tmp/cmds-$label"
+  jq -j "$jq_items"'[items | select(.orca) | .command] | unique[] | ., "\u0000"' "$file" > "$cmds"
+  while IFS= read -r -d '' cmd; do
+    n=$((n + 1))
+    probe_command "$label hook $n" "$cmd"
+  done < "$cmds"
+  [ "$failed" -ne "$before" ] || echo "ok $label: $n Orca hook command(s) fail open within ${budget}s (outside Orca, Orca quit, resumed session)"
+}
+
+check_file claude "$claude_file"
+check_file codex "$codex_file"
+[ "$failed" -eq 0 ]

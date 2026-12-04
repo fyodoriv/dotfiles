@@ -81,6 +81,8 @@ setup() {
 }
 
 teardown() {
+  # The unreadable-Orca-root test sets mode 000; restore it so rm can clean up.
+  chmod 755 "$HOME/orca/workspaces" 2>/dev/null || true
   rm -rf "$TEST_DIR"
 }
 
@@ -632,6 +634,7 @@ setup_orca_worktree() {
 }
 
 @test "sync still runs in the live checkout when the Orca root cannot be entered" {
+  [ "$(id -u)" -ne 0 ] || skip "root ignores chmod 000"
   mkdir -p "$HOME/orca/workspaces"
   chmod 000 "$HOME/orca/workspaces"
   run "$TEST_DOTFILES/bin/dotfiles-sync"

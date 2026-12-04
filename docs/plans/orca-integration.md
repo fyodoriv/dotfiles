@@ -16,10 +16,10 @@ So Orca writes into files that agentbrew owns, and no doctor check sees it.
 | App at `/Applications/Orca.app`, version 1.4.287 | `defaults read /Applications/Orca.app/Contents/Info.plist CFBundleShortVersionString` |
 | CLI is on `PATH` only inside Orca terminals | Inside Orca, `command -v orca` prints `/Applications/Orca.app/Contents/Resources/bin/orca`. Outside, `env -i HOME=$HOME PATH=/usr/bin:/bin zsh -lc 'command -v orca'` prints nothing |
 | Orca adds 15 hook entries to `~/.claude/settings.json` | `rg -c ORCA_AGENT_HOOK ~/.claude/settings.json` |
-| Orca adds 18 lines to `~/.codex/hooks.json` | `rg -c -i orca ~/.codex/hooks.json` |
+| Orca adds its own entries to `~/.codex/hooks.json` | `rg -c -i orca ~/.codex/hooks.json` |
 | Orca runs Codex with its own home and trust list | `~/Library/Application Support/orca/codex-runtime-home/home/config.toml` trusts `~`, dotfiles, agentbrew; not `~/orca/workspaces/*` |
 | Orca puts worktrees under `~/orca/workspaces/<repo>/<name>` | this session runs in `~/orca/workspaces/dotfiles/salp` |
-| Orca ships 11 bundled skills (`orca-cli`, `orchestration`, …) | `orca skills list` (11 lines on 1.4.287) |
+| Orca ships bundled skills (`orca-cli`, `orchestration`, …) | `orca skills list` |
 | Orca's Claude status hooks also exist as a plugin folder | `ls ~/Library/Application\ Support/orca/claude-hook-plugin/orca-status-hooks/hooks` shows `hooks.json` |
 | The runtime socket is `o-<pid>-<id>.sock` in the Orca support folder | `ls ~/Library/Application\ Support/orca/*.sock`; path also in `orca-runtime.json` `transports` |
 | The runtime socket is refused inside the agent sandbox | sandboxed `orca skills installed` prints `Permission denied connecting to Orca (EPERM)` |

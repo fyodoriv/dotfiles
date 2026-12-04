@@ -68,7 +68,7 @@ review	.shellcheckrc	cda404e6640efe5956d3def84bb06b0f8f4b8673	rule-classificatio
 review	.sync-protect	030dd5548ecfb3505d0a23db846393c8acf40e20	rule-classification	docs/plans/rust-source-classification.md
 review	.tasks-lint-version	faef31a4357c48d6e4c55e84c8be8e3bc9055e20	rule-classification	docs/plans/rust-source-classification.md
 review	.tasks-stability-allowlist	0425f5c4d18ed68deacf3d985ca33d947ffd2f37	rule-classification	docs/plans/rust-source-classification.md
-review	AGENTS.md	7ee73b4294a7f0bde1838f2a5bfd8ac1b1aa7a12	rule-classification	docs/plans/rust-source-classification.md
+review	AGENTS.md	4db54e581551662795869462d1819942902c2c35	rule-classification	docs/plans/rust-source-classification.md
 review	ARCHITECTURE.md	371d660c085712730bf4667b2a181f770d925f62	rule-classification	docs/plans/rust-source-classification.md
 review	Agentfile.yaml	29968b9ed53f5342d80e33bc43d79abe5a8ae973	rule-classification	docs/plans/rust-source-classification.md
 review	CHANGELOG.md	37c904b6091347c863169e49a593e510701d7e14	rule-classification	docs/plans/rust-source-classification.md
@@ -77,7 +77,7 @@ review	CONTRIBUTING.md	d29dc687a3c75e44249c62f62e6987da44ee57bb	rule-classificat
 review	INSTALL.md	332e10381b169de3c03de71b72f5c863c36dc06c	rule-classification	docs/plans/rust-source-classification.md
 review	LICENSE	bbdc7862942cde25efe2dfe1f68bc66fceddff75	rule-classification	docs/plans/rust-source-classification.md
 review	Makefile	dbb476b45cfdfa29b144d652ae61452b82283eb3	rule-classification	docs/plans/rust-source-classification.md
-review	README.md	acf82a00676bbe5e6cddc2775f741e97f67cbf96	rule-classification	docs/plans/rust-source-classification.md
+review	README.md	5f54f8089fb76e2f108e4bff9d89d9b127222159	rule-classification	docs/plans/rust-source-classification.md
 review	ROADMAP.md	1a949e72b458331b95a5f46c73339923de9e710c	rule-classification	docs/plans/rust-source-classification.md
 review	SECURITY.md	2aedf93d2f74470308c4b47769489ccd8251e270	rule-classification	docs/plans/rust-source-classification.md
 review	VISION.md	12b90c06b193557dd57096f387fa86e1ec666043	rule-classification	docs/plans/rust-source-classification.md
@@ -188,7 +188,7 @@ review	bin/dotfiles-restore-focus-after-chrome	b20b9e2f6d8d72c82f6e7d193936cca77
 review	bin/dotfiles-set-persistent-chrome-themes	a73d3eac5b3c2657c86ae06d05487ceb26bb51d8	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-start	ee0524c63405773e8b587e98a783090c5eabbf2b	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-stats	3ba0070542e3cc5c2d009a0992c61865f470b73b	rule-classification	docs/plans/rust-source-classification.md
-review	bin/dotfiles-sync	697b51c0a8096b6293108c5e3067f19fa2413753	rule-classification	docs/plans/rust-source-classification.md
+review	bin/dotfiles-sync	61756ac7e65be378cd9153e5debbc4d5e965393e	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-telemetry	51b9596b563878d2dd18a11f6e2b733acc6b0ff1	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-uninstall	de2d50a177b854e7ad3a8c6e86f08808db361a18	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-unmanage	3c1bb3a58c31d69039737a83ad7b36d3715269d2	rule-classification	docs/plans/rust-source-classification.md
@@ -289,7 +289,7 @@ review	docs/audits/spotlight-wt-noindex-mdworker-2026-10-16.md	b9a35dd3aa7e747d7
 review	docs/changelog-archive.md	36bab51c1b91a3a2fe47371873acddaff2576170	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/ci-setup.md	aa1b6ff1bc863581e92c4151ce1b024a21b827ad	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/competition/scorecard.md	d0c17e731b1f18e4e5f12ac3ceaa5d417504271b	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
-review	docs/constitution.md	4f2ebd50ac8c5332f458e64a96874f326c73f83e	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
+review	docs/constitution.md	7e24937a191af8327ecb2814eb52f84aa2ab6550	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/decisions/0001-canonical-branch-feat-chezmoi.md	b83faeb5dd5e7da1eff2e4c113937efbf73d9492	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/decisions/0002-canonical-docs-at-repo-root.md	2f385719fe42ca31b6cc7ab0daa2ccfdab57ac6a	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/decisions/0003-single-public-home-with-leak-gates.md	946e13976204477352c81ea1ba114a78f3114e44	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
@@ -1980,7 +1980,7 @@ review	tests/dotfiles-reload-launchagents.bats	cf3c1f33394d50ac5f9eadfcd81adda99
 review	tests/dotfiles-restore-focus-after-chrome.bats	0b77d53c8cb3112f8e877c899ca4313e10958546	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-start.bats	d20cf0f95df5b2ef964aa3ff532f9df5d8a50260	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-sync-self-reload.bats	b49672be6af07b65cfd9a930bbc35c3717d3e15b	rule-classification	docs/plans/rust-source-classification.md
-review	tests/dotfiles-sync.bats	8ac547dc6ed429c36c66dcd69ae7e178d8f1fb4d	rule-classification	docs/plans/rust-source-classification.md
+review	tests/dotfiles-sync.bats	2f1f34fa59e5ed2e4a789bb22b972ee7aac5b2b0	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-upgrade-plugins.bats	8d7655681e5c99d54f620da32c9fb32f1d4ca77a	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-upgrade.bats	054f1b4b03cc3fc589f0ba520104fd53bdd7c520	rule-classification	docs/plans/rust-source-classification.md
 review	tests/e2e/dotfiles-install-e2e.bats	c266f4b2f4b469f087e08760292b91097dc9d5bc	rule-classification	docs/plans/rust-source-classification.md
@@ -2438,7 +2438,7 @@ observation	embedded	bin/dotfiles-set-persistent-chrome-themes	bytes:3982-4463:j
 observation	embedded	bin/dotfiles-stats	bytes:1479-1890:jq	3ba0070542e3cc5c2d009a0992c61865f470b73b
 observation	embedded	bin/dotfiles-stats	bytes:3196-3823:jq	3ba0070542e3cc5c2d009a0992c61865f470b73b
 observation	embedded	bin/dotfiles-stats	bytes:4054-4179:jq	3ba0070542e3cc5c2d009a0992c61865f470b73b
-observation	embedded	bin/dotfiles-sync	bytes:2581-2610:perl	697b51c0a8096b6293108c5e3067f19fa2413753
+observation	embedded	bin/dotfiles-sync	bytes:3479-3508:perl	61756ac7e65be378cd9153e5debbc4d5e965393e
 observation	embedded	bin/dotfiles-telemetry	bytes:13483-14019:jq	51b9596b563878d2dd18a11f6e2b733acc6b0ff1
 observation	embedded	bin/dotfiles-telemetry	bytes:15560-17222:jq	51b9596b563878d2dd18a11f6e2b733acc6b0ff1
 observation	embedded	bin/dotfiles-telemetry	bytes:34867-34879:jq	51b9596b563878d2dd18a11f6e2b733acc6b0ff1

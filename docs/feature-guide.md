@@ -25,7 +25,7 @@ prompts, review, maintenance, and recovery. The initial installation is counted
 in the installer row. Disk space, battery use, and CPU matter here when they
 create choices or repair work for the user.
 
-The table describes checked-in behavior at `fa80d41a` as reviewed on
+The table describes checked-in behavior at `1b46eb65`, the default branch reviewed on
 2026-12-03. Installed apps, profile, machine settings, and plugins determine
 what actually runs. Use [configuration](../config/settings.yaml),
 [the deployment rules](../.chezmoiscripts/run_onchange_launchagents.sh.tmpl),
@@ -43,9 +43,9 @@ and [the doctor reference](module-reference.md) for the exact gates.
 
 | Feature | U/A | Benefit | Activation and attention | Source |
 |---|---|---|---|---|
-| Installer and backup restore | 5/2 | Set up or refresh a Mac with a baseline, backup, and critical-error recovery. | Preview with `plan`, choose a profile, then run the installer. Restore covers backed-up settings and files. Review packages and lifecycle tools separately after a restore. | [Installer](../bin/dotfiles-install), [install guide](../INSTALL.md) |
+| Installer and backup restore | 5/2 | Set up or refresh a Mac with a baseline, backup, and critical-error recovery. | Preview with `plan`, choose a profile, then run the installer. Quickstart offers a guided path. Restore covers backed-up settings and files. Review packages and lifecycle tools separately after a restore. | [Installer](../bin/dotfiles-install), [install guide](../INSTALL.md) |
 | Managed files and personal overrides | 5/2 | Reproduce shared config across Macs and keep identity, aliases, and secrets specific to a machine. | Use `managed` and `diff` to review files, then `apply`. Review lifecycle changes too. Use `--if-changed` for a guarded skip. | [Dispatcher](../bin/dotfiles), [change inventory](what-gets-changed.md) |
-| Git defaults and publishing safeguards | 5/2 | Use a consistent diff, merge, commit, and credential setup. Catch accidental secrets, private references, and unsafe Git operations early. | Set your local Git identity. Global hook installation defaults on. Hook and wrapper enforcement depends on the route, target, and local policy. Investigate a block before retrying. | [Git template](../dot_gitconfig.tmpl), [Git and GitHub wrappers](agent-hooks.md), [privacy gates](privacy-gates.md) |
+| Git defaults and publishing safeguards | 5/2 | Use a consistent diff, merge, commit, and credential setup. Catch accidental secrets, private references, and unsafe Git operations early. | Set your local Git identity. Global hook installation defaults on. Hook and wrapper enforcement depends on the route, target, and local policy. Investigate a block before retrying. A one-time leak-gate exception requires a person at a terminal. | [Git template](../dot_gitconfig.tmpl), [Git and GitHub wrappers](agent-hooks.md), [privacy gates](privacy-gates.md) |
 | Package and runtime provisioning | 4/1 | Replace manual tool installs with a repeatable package set. | Apply runs the profile's Homebrew bundle and other lifecycle installers. Use `brew_skip` for exceptions. A foreign-owned app can require cask adoption. | [Brew manifest](../.chezmoiscripts/run_onchange_brew.sh.tmpl), [uv tools](../.chezmoiscripts/run_after_uv-tools.sh), [Python setup](../.chezmoiscripts/run_after_uv-python-setup.sh) |
 | LaunchAgent and PATH health | 4/1 | Detect job drift, preserve intended launchd disables, and give GUI jobs a usable tool path. | Apply reconciles selected jobs. Use the workflow doctor check when a job is absent or stopped. | [Job reconciliation](../.chezmoiscripts/run_onchange_launchagents.sh.tmpl), [drift check](../bin/dotfiles-launchagent-drift), [GUI PATH](../bin/dotfiles-ensure-gui-path) |
 | Routine disk and Git care | 4/1 | Recover space and reduce stale branches or worktree records. Protect active agent work during pruning. | Scheduled agent scratch pruning and Git maintenance use age and state checks. Use `agent-scratch-prune --dry-run` or `cleanup --dry-run` to review. Cleanup is manual or a Topgrade post-hook. | [Scratch pruning](../bin/agent-scratch-prune), [Git maintenance](../bin/git-maintain), [cleanup](../bin/cleanup) |
@@ -59,7 +59,7 @@ and [the doctor reference](module-reference.md) for the exact gates.
 | Security audit and SSH | 4/2 | Surface weak permissions, missing credentials, and unsafe repo settings. Use a consistent SSH configuration. | Run `dotfiles audit` for findings. Review flagged items. Set up keys and credentials as needed. Optional age encryption requires key management. | [Audit](../bin/dotfiles-audit), [SSH config](../private_dot_ssh), [security model](security-model.md) |
 | Background sync | 4/2 | Pull and apply changes without remembering to revisit the config checkout. Track tooling updates. | `auto_sync` defaults to owner machines. The applied checkout fast-forwards and reapplies as needed. Check for local divergence or an apply error. | [Sync](../bin/dotfiles-sync), [tooling sync](../bin/tooling-sync), [multi-Mac guide](multi-machine.md) |
 | Common agent configuration | 4/2 | Give Claude Code and Codex a versioned starting point for skills, commands, rules, hooks, and MCP tools. | Install Agentbrew, then apply. Agentbrew generates runtime files. Support for specific hooks varies by agent. Doctor can flag a stale merge. | [Agentfile](../Agentfile.yaml), [apply-time sync](../.chezmoiscripts/run_after_agentbrew-sync.sh), [setup](agentbrew-setup.md) |
-| Agent workflow guardrails | 4/2 | Catch unsafe Git actions, wrong task backends, unqueued heavy runs, and repo-specific test commands that belong in CI. | Installed with the agent workflow. Check which runtime and operation a hook covers. Resolve the cause if a hook fails closed. | [Agent hooks](../agent-hooks), [hook guide](agent-hooks.md) |
+| Agent workflow guardrails | 4/2 | Catch unsafe Git actions, wrong task backends, unqueued heavy runs, and repo-specific test commands that belong in CI. | Installed with the agent workflow. Check which runtime and operation a hook covers. Resolve the cause if a hook fails closed. Only the owner can approve proposed changes to managed agent usage limits. | [Agent hooks](../agent-hooks), [hook guide](agent-hooks.md) |
 | Build and app responsiveness | 4/2 | Queue expensive jobs and give interactive work CPU priority over background work. | Use `heavy-run` and check its queue when a run waits. Full profile App Priority needs Ghostty or WebStorm and a verified native binary. | [Build queue](../bin/heavy-run), [App Priority](../bin/app-priority), [native lifecycle](../bin/app-priority-native) |
 | Wake and network recovery | 4/2 | Check connectivity and recover eligible stalled agent sessions after a Mac wakes. | Network monitoring runs as a job. Wake recovery uses sleepwatcher when the feature is enabled and the dependency is present. VPN and DNS recovery depend on the machine. | [Network watchdog](../bin/network-watchdog), [wake hook](../home/wakeup), [agent wake recovery](../bin/dotfiles-agent-wake-recover) |
 | Shared memory and repo learning | 4/2 | Carry decisions between sessions and reuse repo knowledge with source freshness checks. | Agentbrew owns memory, readiness, backup, and maintenance. Dotfiles declares integration and schedules project-memory sync. Recheck stale source fingerprints and failed syncs. | [Memory forwarder](../bin/dotfiles-memory), [project sync](../bin/dotfiles-memory-sync-projects), [repo learning](learn-repos-reference.md) |
@@ -140,6 +140,17 @@ The [job inventory](what-gets-changed.md#4-launchagents) gives each job its
 schedule and gate, including retired jobs. The [CLI reference](../README.md#cli-reference)
 pairs the user-facing routes with their commands. Use the sources below to
 look up the file, setting, or maintainer helper behind a ranked workflow.
+
+### CLI actions by workflow
+
+| Workflow | Actions |
+|---|---|
+| Start and discover | `start` (also bare `dotfiles`), `quickstart`, `help`, `version`, `actions`, `cheat` |
+| Install and manage | `install`, `init`, `apply`, `diff`, `defaults-preview`, `managed`, `config`, `profile`, `uninstall` |
+| Protect and diagnose | `doctor`, `audit`, `validate`, `leak`, `guard-limits`, `hook-native` |
+| Update and maintain | `sync`, `update`, `upgrade`, `priority-native`, `stats`, `metrics`, `telemetry` |
+| Find and edit source | `status`, `cd`, `edit`, `add`, `unmanage`, `brew-add`, `defaults-add`, `new-module`, `contribute` |
+| Use optional integrations | `plugin`, `enterprise`, `memory`, `browser-connect`, `glove80` |
 
 ## Source inventories
 

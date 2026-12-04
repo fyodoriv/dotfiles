@@ -61,6 +61,7 @@ solve one task, reference lists facts, explanation gives the reasons.
 | [architecture.md](architecture.md) | How do the parts fit together, and why? | both |
 | [security-model.md](security-model.md) | What does the security design protect against? | both |
 | [local-ai-roadmap.md](local-ai-roadmap.md) | Which upstream work does the local-AI stack wait for? | both |
+| [upstream-consolidation.md](upstream-consolidation.md) | Which open-source projects can take over dotfiles code, and how much would that save? | both |
 
 ## Folders
 

@@ -204,16 +204,14 @@ mod tests {
     }
 
     #[test]
-    fn agents_stay_interactive_under_any_parent() {
-        // Orca, launchd, or no known app: the parent no longer matters.
-        for parent in ["/Applications/Orca.app/Contents/MacOS/orca-provider-exec\n", "launchd\n", ""] {
-            for agent in ["claude", "codex"] {
-                let mut backend = Fake::default();
-                backend.ids.insert(key(false, agent), vec![101]);
-                let _ = parent; // parent is never inspected any more
-                defaults(&mut backend);
-                assert_eq!(backend.actions, vec![(101, "foreground".into())]);
-            }
+    fn agents_are_lifted_whatever_launched_them() {
+        // The backend has no parent lookup, so Orca-, launchd- and
+        // terminal-launched agents all get the same lift.
+        for agent in ["claude", "codex", "opencode"] {
+            let mut backend = Fake::default();
+            backend.ids.insert(key(false, agent), vec![101]);
+            defaults(&mut backend);
+            assert_eq!(backend.actions, vec![(101, "foreground".into())]);
         }
     }
 
@@ -308,6 +306,7 @@ mod tests {
         let pri = |pid: u32| String::from_utf8(Command::new("/bin/ps").args(["-o", "pri=", "-p", &pid.to_string()])
             .stdin(Stdio::null()).stderr(Stdio::null()).output().unwrap().stdout).unwrap().trim().to_owned();
         assert_eq!(pri(native_pid), "4", "setup did not throttle");
+        assert_eq!(pri(reference_pid), "4", "setup did not throttle the reference");
         let status = Command::new("/usr/sbin/taskpolicy").args(["-B", "-t", "0", "-l", "0", "-p", &reference_pid.to_string()])
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
         assert!(status.success(), "reference lift failed");

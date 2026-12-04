@@ -21,6 +21,7 @@ REPO="$BATS_TEST_DIRNAME/.."
     -e 'taskpolicy.*[[:space:]]-b([[:space:]]|$|")' \
     -e 'taskpolicy.*[[:space:]]-c[[:space:]]' \
     -e 'renice[[:space:]]+\+?[1-9]' \
+    -e 'renice[[:space:]]+-n[[:space:]]*\+?[1-9]' \
     -e 'PRIO_DARWIN_BG' \
     -- . ':(exclude)rust/vendor' ':(exclude)*.md' \
     ':(exclude)tests/no-process-throttling.bats' \
@@ -29,8 +30,12 @@ REPO="$BATS_TEST_DIRNAME/.."
 }
 
 @test "app-priority shipped code has no demote path" {
-  # Everything before the test module ships in the binary.
-  run awk '/^#\[cfg\(test\)\]/{exit} /PRIO_DARWIN_BG|setpriority|fn nice|background\(/{print FILENAME": "$0}' \
-    "$REPO/rust/app-priority/src/main.rs" "$REPO/rust/app-priority/src/platform.rs"
-  [ -z "$output" ] || { echo "demote path found: $output"; return 1; }
+  # Everything before the test module ships in the binary. Scan each file on
+  # its own: awk's exit would stop the whole run, not just the current file.
+  local file found=""
+  for file in "$REPO"/rust/app-priority/src/*.rs; do
+    found+=$(awk '/^#\[cfg\(test\)\]/{exit}
+      /PRIO_DARWIN_BG|setpriority|fn nice|background\(|renice|"nice"|nice\(|"-b"|"-c"/{print FILENAME": "$0}' "$file")
+  done
+  [ -z "$found" ] || { echo "demote path found: $found"; return 1; }
 }

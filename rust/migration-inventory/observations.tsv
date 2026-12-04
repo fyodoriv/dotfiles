@@ -837,7 +837,7 @@ review	rust/.cargo/config.toml	02369289646870f6c7d21289a01ad26c8983a4ea	rule-cla
 review	rust/app-priority/.gitignore	b83d22266ac8aa2f8df2edef68082c789727841d	rule-classification	docs/plans/rust-source-classification.md
 review	rust/app-priority/Cargo.lock	d0ba71bad4ccd29eb6488f81da03a64dde5b8ff7	rule-classification	docs/plans/rust-source-classification.md
 review	rust/app-priority/Cargo.toml	21e2fb56f29d032306a48f65b7dc83dc2ee43df4	rule-classification	docs/plans/rust-source-classification.md
-review	rust/app-priority/src/main.rs	257c77cc7cf8cd2f6b884851a0bc7cfc4c6fe980	rule-classification	docs/plans/rust-source-classification.md
+review	rust/app-priority/src/main.rs	f2c4abb7cb29497801201f01d8985bf6247f29fa	rule-classification	docs/plans/rust-source-classification.md
 review	rust/app-priority/src/platform.rs	fcd2191f4596b8ea3e997a0771a367805242ef6a	rule-classification	docs/plans/rust-source-classification.md
 review	rust/app-priority/src/selector.rs	f09eabbeaf17b2d3f7c7c988dbf4d02ce1ef3379	rule-classification	docs/plans/rust-source-classification.md
 review	rust/hook-status/.gitignore	b83d22266ac8aa2f8df2edef68082c789727841d	rule-classification	docs/plans/rust-source-classification.md
@@ -2187,7 +2187,7 @@ review	tests/network-watchdog.bats	884a4e4c33ce5dfb22d2992255a7ca72554f11a8	rule
 review	tests/new-project.bats	dcf79598c23ea3e0f183c0b89155a6d597131bc6	rule-classification	docs/plans/rust-source-classification.md
 review	tests/no-cursor-grok.bats	4ce5d84e6cf5e8752f0e60f887895812765d073c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/no-internal-refs.bats	a904bf3bf1c27ef0e01921c4843fdd395cb2d789	rule-classification	docs/plans/rust-source-classification.md
-review	tests/no-process-throttling.bats	8e30d7bd0e977769c5c00b80a1bfc082010d031a	rule-classification	docs/plans/rust-source-classification.md
+review	tests/no-process-throttling.bats	40c97a17b1319306935f820fe5fdff43acad404c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/node-endpoint-safe-mode.bats	866488aeb45bcf819a32cd223e4c18e0a88b4134	rule-classification	docs/plans/rust-source-classification.md
 review	tests/note.bats	dafce532150294f84fe0e7351e36dd2d02ed0f7d	rule-classification	docs/plans/rust-source-classification.md
 review	tests/npm-global-allow-scripts.bats	832d54b3b0ba05c064142ff629848d813a58522a	rule-classification	docs/plans/rust-source-classification.md

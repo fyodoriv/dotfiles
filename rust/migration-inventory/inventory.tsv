@@ -1105,7 +1105,7 @@ file	rust/.cargo/config.toml	tracked-file	02369289646870f6c7d21289a01ad26c8983a4
 file	rust/app-priority/.gitignore	tracked-file	b83d22266ac8aa2f8df2edef68082c789727841d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	rust/app-priority/Cargo.lock	tracked-file	d0ba71bad4ccd29eb6488f81da03a64dde5b8ff7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	rust/app-priority/Cargo.toml	tracked-file	21e2fb56f29d032306a48f65b7dc83dc2ee43df4	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	rust/app-priority/src/main.rs	tracked-file	257c77cc7cf8cd2f6b884851a0bc7cfc4c6fe980	dotfiles	launchd job	ported	Rust app-priority; ported 2026-11-15 (fixture ratio 0.267, live median 302 ms vs 920 ms).
+file	rust/app-priority/src/main.rs	tracked-file	f2c4abb7cb29497801201f01d8985bf6247f29fa	dotfiles	launchd job	ported	Rust app-priority; ported 2026-11-15 (fixture ratio 0.267, live median 302 ms vs 920 ms).
 file	rust/app-priority/src/platform.rs	tracked-file	fcd2191f4596b8ea3e997a0771a367805242ef6a	dotfiles	launchd job	ported	Rust app-priority; ported 2026-11-15 (fixture ratio 0.267, live median 302 ms vs 920 ms).
 file	rust/app-priority/src/selector.rs	tracked-file	f09eabbeaf17b2d3f7c7c988dbf4d02ce1ef3379	dotfiles	launchd job	ported	Rust app-priority; ported 2026-11-15 (fixture ratio 0.267, live median 302 ms vs 920 ms).
 file	rust/hook-status/.gitignore	tracked-file	b83d22266ac8aa2f8df2edef68082c789727841d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -2455,7 +2455,7 @@ file	tests/network-watchdog.bats	tracked-file	884a4e4c33ce5dfb22d2992255a7ca7255
 file	tests/new-project.bats	tracked-file	dcf79598c23ea3e0f183c0b89155a6d597131bc6	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/no-cursor-grok.bats	tracked-file	4ce5d84e6cf5e8752f0e60f887895812765d073c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/no-internal-refs.bats	tracked-file	a904bf3bf1c27ef0e01921c4843fdd395cb2d789	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/no-process-throttling.bats	tracked-file	8e30d7bd0e977769c5c00b80a1bfc082010d031a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/no-process-throttling.bats	tracked-file	40c97a17b1319306935f820fe5fdff43acad404c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/node-endpoint-safe-mode.bats	tracked-file	866488aeb45bcf819a32cd223e4c18e0a88b4134	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/note.bats	tracked-file	dafce532150294f84fe0e7351e36dd2d02ed0f7d	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/npm-global-allow-scripts.bats	tracked-file	832d54b3b0ba05c064142ff629848d813a58522a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.

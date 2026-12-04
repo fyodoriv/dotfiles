@@ -82,7 +82,7 @@ setup() {
 
 teardown() {
   # The unreadable-Orca-root test sets mode 000; restore it so rm can clean up.
-  chmod 755 "$HOME/orca/workspaces" 2>/dev/null || true
+  [ -z "${TEST_DIR:-}" ] || chmod 755 "$TEST_DIR/home/orca/workspaces" 2>/dev/null || true
   rm -rf "$TEST_DIR"
 }
 

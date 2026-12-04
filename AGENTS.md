@@ -97,7 +97,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 - Root helpers need .chezmoiignore entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).
-- **Worktrees**: use `~/apps/tooling/wt/<name>`; never edit the live checkout: `dotfiles-sync` auto-commits it every 30 min.
+- **Worktrees**: `~/apps/tooling/wt/` or Orca's `~/orca/workspaces/`; never edit the live checkout: `dotfiles-sync` commits it.
 - **Global hooks**: `core.hooksPath` points at the live checkout's `git-hooks/`. To commit a hook change, run `git -c core.hooksPath=$PWD/git-hooks commit`.
 - **Local tests are blocked on purpose**: the hook refuses Bats and `make check`/`test*`/`e2e` in a dotfiles checkout. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Prove bugs with a red CI run.
 - **npm in the sandbox** prints `failed to copy trust settings`: harmless; use `env -u NODE_USE_SYSTEM_CA`.

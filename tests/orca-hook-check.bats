@@ -230,6 +230,15 @@ write_settings() {
   [[ "$output" == *"unknown argument: --bogus"* ]]
 }
 
+@test "a flag with no value exits 2" {
+  for flag in --claude --codex --budget; do
+    run "$CLI" "$flag"
+    echo "$flag: $output"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"orca-hook-check: $flag needs a value (see --help)"* ]]
+  done
+}
+
 @test "the hook counts are read without a here-string" {
   # A here-string needs a temp file; when bash could not write one, the
   # counts came back blank and the file passed as ok.

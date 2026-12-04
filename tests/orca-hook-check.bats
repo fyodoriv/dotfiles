@@ -19,7 +19,7 @@ setup() {
 teardown() { rm -rf "$TEST_DIR"; }
 
 # orca_cmd FIXTURE: the hook command line, marked the way Orca marks its own.
-orca_cmd() { printf ': ORCA_AGENT_HOOK; /bin/sh %s' "$FIX/$1"; }
+orca_cmd() { printf ": ORCA_AGENT_HOOK; /bin/sh '%s'" "$FIX/$1"; }
 
 # write_settings FILE ORCA_FIXTURE [EXTRA_ORCA_STOP_FIXTURE]
 # agentbrew and Orca hooks share PreToolUse (same "*" group) and Stop.
@@ -101,6 +101,24 @@ write_settings() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"ok claude: no Orca hooks (1 other hooks)"* ]]
   [[ "$output" == *"FAIL codex: $TEST_DIR/hooks.json is not valid JSON"* ]]
+}
+
+@test "hook entries of an unexpected shape are skipped, not called invalid JSON" {
+  jq -n --arg orca "$(orca_cmd fail-open.sh)" '{hooks: {
+    Stop: [{hooks: ["not an object", {type: "command", command: $orca}]}, "not a group"],
+    Notification: "not an array",
+    SessionStart: [{hooks: [{type: "prompt", prompt: "summarize"}]}]
+  }}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --codex "$TEST_DIR/none.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok claude: 1 Orca hooks on 1 events, one per event; 1 other hooks kept"* ]]
+}
+
+@test "--budget must be a number" {
+  run "$CLI" --budget abc
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--budget must be a number of seconds, got: abc"* ]]
 }
 
 @test "--help prints usage" {

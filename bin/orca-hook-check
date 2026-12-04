@@ -29,6 +29,9 @@ while [ $# -gt 0 ]; do
     *) echo "orca-hook-check: unknown argument: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
+case "$budget" in
+  ''|*[!0-9.]*|*.*.*|.) echo "orca-hook-check: --budget must be a number of seconds, got: $budget" >&2; exit 2 ;;
+esac
 command -v jq >/dev/null 2>&1 || { echo "orca-hook-check: jq is required" >&2; exit 2; }
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/orca-hook-check.XXXXXX")" || exit 2
@@ -50,6 +53,7 @@ run_hook() { # command payload [VAR=value ...]
   rm -f "$tmp/fired" "$tmp/out"
   printf '%s\n' "$payload" > "$tmp/in"
   set -m
+  # Keep the real HOME: Orca's command finds its script in ~/.orca/agent-hooks.
   env -i HOME="$HOME" PATH="/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$tmp" "$@" \
     /bin/sh -c "$cmd" < "$tmp/in" > "$tmp/out" 2>/dev/null &
   pid=$!
@@ -95,26 +99,32 @@ probe_command() { # label command
   done
 }
 
+# Every hook item as {e: event, command, orca}; entries of an unexpected
+# shape (a string, a non-array event) are skipped, not fatal.
+# shellcheck disable=SC2016 # $e and $c are jq variables
+jq_items='def items: (.hooks // {}) | objects | to_entries[] | .key as $e
+  | .value | arrays[] | objects | (.hooks // []) | arrays[] | objects
+  | ((.command // "") | strings) as $c | {e: $e, command: $c, orca: ($c | test("ORCA_AGENT_HOOK"))};'
+
 check_file() { # label file
   local label="$1" file="$2" counts orca events other dupes cmds n=0 cmd before="$failed"
   if [ ! -f "$file" ]; then
     echo "skip $label: $file not found"
     return 0
   fi
-  if ! counts="$(jq -r '
-      [(.hooks // {}) | to_entries[] | .key as $e | .value[]?.hooks[]? | {e: $e, orca: ((.command // "") | test("ORCA_AGENT_HOOK"))}]
-      | "\(map(select(.orca)) | length) \(map(select(.orca) | .e) | unique | length) \(map(select(.orca | not)) | length)"' "$file" 2>/dev/null)"; then
+  if ! jq empty "$file" 2>/dev/null; then
     fail "$label: $file is not valid JSON"
     return 0
   fi
+  counts="$(jq -r "$jq_items"'
+      [items] | "\(map(select(.orca)) | length) \(map(select(.orca) | .e) | unique | length) \(map(select(.orca | not)) | length)"' "$file")"
   read -r orca events other <<< "$counts"
   if [ "$orca" -eq 0 ]; then
     echo "ok $label: no Orca hooks ($other other hooks)"
     return 0
   fi
-  dupes="$(jq -r '(.hooks // {}) | to_entries[] | .key as $e
-      | [.value[]?.hooks[]? | select((.command // "") | test("ORCA_AGENT_HOOK"))]
-      | select(length > 1) | "\($e) (\(length))"' "$file")"
+  dupes="$(jq -r "$jq_items"'
+      [items | select(.orca)] | group_by(.e)[] | select(length > 1) | "\(.[0].e) (\(length))"' "$file")"
   if [ -n "$dupes" ]; then
     fail "$label: duplicate Orca hooks on $(printf '%s' "$dupes" | paste -sd ',' - | sed 's/,/, /g')"
   else
@@ -122,7 +132,7 @@ check_file() { # label file
   fi
   [ "$probe" -eq 1 ] || return 0
   cmds="$tmp/cmds-$label"
-  jq -j '[(.hooks // {})[][]?.hooks[]? | .command // "" | select(test("ORCA_AGENT_HOOK"))] | unique[] | ., "\u0000"' "$file" > "$cmds"
+  jq -j "$jq_items"'[items | select(.orca) | .command] | unique[] | ., "\u0000"' "$file" > "$cmds"
   while IFS= read -r -d '' cmd; do
     n=$((n + 1))
     probe_command "$label hook $n" "$cmd"

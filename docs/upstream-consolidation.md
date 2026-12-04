@@ -8,16 +8,17 @@ Input: the [feature guide](https://github.com/fyodoriv/dotfiles/blob/ce50f67b1d1
 ## Answer
 
 **No single open-source project can replace dotfiles.** The best plan
-found retires about 6,000 of 53,233 owned lines. Most of the rest is
+found retires about 4,800 of 53,377 owned lines net (5,800 gross, before
+new glue). Most of the rest is
 agent integration, the agent build queue and wake tools, company glue,
-local AI, browsers, and Git privacy wrappers (about 57% of owned lines in
-the table below). No upstream project does those jobs as a whole.
+local AI, browsers, and Git privacy wrappers (about 57% of the 55,392
+lines in the area table below). No upstream project does those jobs as a whole.
 
 **Recommended: five engines.** chezmoi, Homebrew, topgrade, osquery, and
 pueue. You already use the first three. Moving the listed jobs onto them,
 with a few config-only tools (Finicky, keymap-drawer, mise), retires:
 
-- **9% of owned runtime lines** (net 4,817 of 53,233);
+- **9% of owned runtime lines** (net 4,817 of 53,377);
 - **21% of the commits** that touched runtime code in the last 90 days
   (89 of 430), and 20% of the fixes (44 of 218).
 
@@ -40,7 +41,7 @@ adds 9% of commits. With the five engines this reaches 30% of commits
 results are measured. The time saved per commit is an estimate.
 
 **Result against the goal's metric.** The target was 40% of lines retired.
-The best measured plan reaches 28% of lines gross (Nix plus the scope cut,
+The best measured plan reaches 27.9% of lines gross (Nix plus the scope cut,
 before glue). This misses the target. The pivot rule applies: a full merge
 into one to five projects is not worth it today. Do the narrower wins in
 [Rollout](#rollout-and-rollback), which remove a fifth to a third of the
@@ -49,18 +50,19 @@ maintenance commits.
 ## Where the code and the work are
 
 Owned runtime is `bin`, `lib`, `modules`, `agent-hooks`, `scripts`,
-`.chezmoiscripts`, `launchagents`, `home`, and `dot_config`: 53,233 lines.
-The table also counts the root macOS scripts, the defaults data, and the
-settings file (55,579 lines, 405 files). Commits are counted once per area
-over the 90 days before `d47936e4`.
+`.chezmoiscripts`, `launchagents`, `home`, and `dot_config`, plus the four
+root macOS scripts: 53,377 lines at `d47936e4`. The area table also counts
+the defaults data and the settings file (55,392 lines, 405 files). Commits
+are counted once per area over the 90 days before `d47936e4`. `areas.py`
+prints this table.
 
 | Area | Files | Lines | Commits | Fix commits |
 |---|---:|---:|---:|---:|
 | Doctor and repair | 79 | 8,651 | 167 | 93 |
 | Agent performance (queue, priority, wake) | 41 | 6,741 | 90 | 35 |
 | Shell, CLI, Git wrappers | 41 | 6,228 | 63 | 25 |
-| Agent integration (Claude, Codex, memory) | 44 | 5,909 | 81 | 40 |
 | Company overlay and endpoint shims | 51 | 5,888 | 58 | 27 |
+| Agent integration (Claude, Codex, memory) | 44 | 5,722 | 81 | 40 |
 | Observability, telemetry, benchmarks | 25 | 5,234 | 59 | 15 |
 | Chrome browsers | 35 | 3,630 | 33 | 20 |
 | Local AI | 14 | 3,553 | 9 | 1 |
@@ -73,7 +75,7 @@ over the 90 days before `d47936e4`.
 | Terminal | 6 | 371 | 3 | 0 |
 
 Runtime code is not the only cost. In the same 90 days, 581 commits touched
-`tests/`, 307 touched `docs/plans/`, and 95 commits touched only
+`tests/`, 307 touched `docs/plans/`, and 75 commits touched only
 `docs/plans/` or `rust/` and no runtime file. Every retired feature also
 retires its tests and plan docs, so the real saving is larger than the
 runtime numbers show.
@@ -89,7 +91,7 @@ breaks a gate is rejected.
 | 2 | Stable shell and CLI | Open a terminal and get PATH, runtimes, history, and prompt | Median startup stays under the 300 ms kill criterion in [VISION.md](../VISION.md#kill-criteria) |
 | 3 | Install with backup | Run one command on a new Mac; restore what it replaced | Every file the installer overwrites can be restored |
 | 4 | Overrides | Keep personal and machine settings over the shared base | Machine settings win over base and company settings |
-| 5 | System defaults | Get the chosen macOS defaults on apply | The 149 defaults in `data/macos-defaults.json` keep applying |
+| 5 | System defaults | Get the chosen macOS defaults on apply | The 150 defaults in `data/macos-defaults.json` keep applying |
 | 6 | macOS performance for agents | Run many agents and builds without the Mac freezing | Heavy runs never exceed the slot count, also after a crash |
 | 7 | Stability | Jobs, network, and wake recover by themselves | No job is silently disabled |
 | 8 | Terminal | Ghostty and tmux open with the shared config | Config reloads without a manual copy |
@@ -148,15 +150,15 @@ Labels follow the workflow:
 
 | # | Feature | Plan B pick (chezmoi stack) | Label | Stays owned | Better than today |
 |---|---|---|---|---|---|
-| 1 | Doctor and repair | osquery SQL for checks; `chezmoi verify`; `brew bundle check` | **requires adaptation**. Checks verified (F1). osquery has no repair. | Runner, the check-to-fix map, about 110 agent checks | Defaults checks are generated from the same JSON the apply uses, so the check and the apply cannot drift. The company layer reuses the same SQL in Fleet. |
+| 1 | Doctor and repair | osquery SQL for checks; `chezmoi verify`; `brew bundle check` | **requires adaptation**. launchd, preferences, and Homebrew checks verified (F1); security checks assumed, not run. osquery has no repair. | Runner, the check-to-fix map, about 110 agent checks | Defaults checks are generated from the same JSON the apply uses, so the check and the apply cannot drift. The company layer reuses the same SQL in Fleet. |
 | 2 | Stable shell and CLI | zsh config plus Starship, Atuin, fzf, zoxide (in use); mise replaces fnm and direnv | **documented** ([mise direnv guide](https://mise.jdx.dev/direnv.html)) | `home/zshrc`, Git and GitHub wrappers (privacy gates) | One runtime manager instead of two. Running both direnv and mise is unsupported, so switch both at once. |
 | 3 | Install with backup | chezmoi `init --apply` | **missing** in chezmoi. F3-B: `apply --force` kept no backup. | Backup step before apply, restore command | Back up every target that `chezmoi status` reports as changing, not a fixed list |
 | 4 | Overrides | `.chezmoidata` layers plus local `chezmoi.toml` data | **verified** (F3: machine config won over company data, and company data won over base data) | `~/.zshrc.local`, precedence docs | One written order: base, then company, then machine |
 | 5 | System defaults | Keep `data/macos-defaults.json` and the one applier; adopt mSCP rules for security defaults | **verified** for reading the state (F1 `preferences` table); mSCP **documented** | The JSON and the applier | The NIST baseline replaces hand-picked security defaults |
 | 6 | Performance for agents | pueue group `heavy` with N slots | **requires adaptation**. Limit verified (F2). A crash case failed (F2 negative). | Memory-pressure pause and start, orphan check after a daemon restart, `app-priority` (no maintained upstream) | Persistent queue, JSON status, slot count changed live |
 | 7 | Stability | launchd `KeepAlive` and osquery `launchd` table checks | **requires adaptation** | Network watchdog, wake recovery | One SQL check for every job instead of a drift script |
-| 8 | Terminal | Ghostty and tmux config files (in use) | **verified** (installed: Ghostty 1.4.0, tmux 3.8) | Config only | Pin one Ghostty config path. The macOS app-support file silently overrides `~/.config/ghostty`. |
-| 9 | Update scheduler | topgrade, run by the existing upgrade LaunchAgent | **verified** dry run (F4); no built-in scheduler | One LaunchAgent, one status file | Run the doctor after each upgrade and hold the version (`brew pin`) when it fails |
+| 8 | Terminal | Ghostty and tmux config files (in use) | **documented** (installed: Ghostty 1.4.0, tmux 3.8; no fixture ran them) | Config only | Pin one Ghostty config path. The macOS app-support file silently overrides `~/.config/ghostty`. |
+| 9 | Update scheduler | topgrade, run by the existing upgrade LaunchAgent | **verified** for brew formulas (F4 dry run); App Store, npm, pnpm, and mise steps **documented**; no built-in scheduler | One LaunchAgent, one status file | Run the doctor after each upgrade and hold the version (`brew pin`) when it fails |
 | 10 | Observability | osquery scheduled queries; macmon for power and heat | **documented** | Hook counters and stats | Standard export (osquery JSON logs) instead of custom formats |
 | 11 | Company overlay | Second chezmoi source with its own config; `.chezmoidata` layering; signed Git tags; Fleet in the company | **requires adaptation**. Data layering verified (F3). A shared target is refused (F3-A). | Trust check, endpoint shims, one owner per target | No custom signer format: Git signs the company source |
 | 12 | Glove80 helper | keymap-drawer for key lookup; blueutil for connection state | **documented** | About 60 lines that map a Bluetooth device to a ZMK profile slot | Key lookup renders from the real keymap file |
@@ -181,10 +183,13 @@ scratchpad. The real HOME was read but never written. Pinned artifacts:
 - pueue 4.0.5 (`pueue` sha256 `7b3bedb2…`, `pueued` sha256 `18c377cd…`);
 - osquery 5.24.1 macOS arm64 tarball (sha256 `318c722a…`), run unprivileged
   as `osqueryd -S`;
-- chezmoi 2.74.1 and topgrade 17.16.0 (installed).
+- chezmoi 2.74.1 and topgrade 17.16.0 (installed). These are one release
+  behind the candidate table; the fixtures ran the installed versions.
+- The pueue runtime directory is a short `/tmp` path, because macOS caps
+  socket paths at 104 bytes and `$TMPDIR` is long.
 
 **F1. osquery as a doctor (verified).**
-`select count(*) from launchd where label like 'com.dotfiles.%'` returned
+`select count(*) from launchd where label like 'com.dotfiles.%' and path like '%/LaunchAgents/%'` returned
 `25`. The `preferences` table returned
 `com.apple.dock autohide = true, tilesize = 44`. `homebrew_packages`
 returned `chezmoi 2.74.1, starship 1.27.0, atuin 18.24.8`.
@@ -197,13 +202,18 @@ so a runner must treat an empty or zero result as a failure.
 
 - Slot limit: group `heavy` was set to `parallel 2`, and four 30-second jobs
   were added. Status was `Queued, Queued, Running, Running`. **Verified.**
-- Negative case, a daemon crash: one job ran `sleep 4; touch finished`, and
-  the daemon got `kill -9` mid-run. After restart, pueue reported
-  `crashprobe Done Killed`, but the orphaned command kept running and
-  created `finished`. **Failed.**
+- Negative case, a daemon crash: a fresh daemon with `parallel 1` ran one
+  job (`crashprobe`) that saved its PID, slept 6 seconds, and touched
+  `finished`. The script printed `before crash: [('crashprobe', 'Running')]`
+  first, so the job really ran. Then the daemon got `kill -9`. After the
+  restart, status was `crashprobe Done` (result `Killed`). A second job
+  added then printed
+  `orphan pid … alive=yes, queue: [('crashprobe', 'Done'), ('second', 'Running')]`,
+  and the orphan later created `finished`. **Failed.**
 
-  So after a crash, pueue frees the slot while the work still runs. A new
-  heavy job can start next to it, and the slot limit breaks. The adapter
+  So after a crash, pueue frees the slot while the work still runs. The
+  fixture shows a second job starting next to the orphan, so the slot
+  limit breaks. The adapter
   must check for live orphans before admitting new work, or launchd must
   keep `pueued` alive with a cleanup step. This is the
   [contribution](#upstream-contribution) below.
@@ -221,7 +231,8 @@ so a runner must treat an empty or zero result as a failure.
   exit 1. This is good: two owners of one file are refused. The company
   layer must own separate files or feed data into the base templates.
 - Negative case B: a hand-edited `~/.zshrc` was overwritten by
-  `apply --force`, and no backup file existed afterwards. **Missing**
+  `apply --force`. A list of every file under the scratch HOME, taken before
+  and after, showed no new file (`new files after apply: none`). **Missing**
   backup, so dotfiles keeps its backup step.
 
 **F4. topgrade dry run (verified).** The config was
@@ -238,12 +249,12 @@ To reproduce, run `docs/upstream-consolidation/fixtures.sh`; see
 The saving is the work these files caused in the last 90 days. The added
 work is the glue each plan keeps, plus upstream update reviews.
 
-| Option | One-time migration | Runtime commits avoided per 90 days | Added recurring work | Net |
+| Option | One-time migration (estimate) | Runtime commits avoided per 90 days (measured) | Added recurring work (estimate) | Net (estimate) |
 |---|---|---|---|---|
 | Keep as is | 0 | 0 | 0 | 430 runtime commits per 90 days, 218 of them fixes |
-| Plan B: five engines | 8 to 12 PRs (one per row in the retirement map) | about 89 (21%) | about 10 to 15 update reviews per 90 days for pueue, osquery, and Finicky, plus glue fixes | **saves about 75 commits per 90 days** |
+| Plan B: five engines | about 11 PRs, one per row in the retirement map | about 89 (21%) | about 10 to 15 update reviews per 90 days for pueue, osquery, and Finicky, plus glue fixes | **saves about 75 commits per 90 days** |
 | Plan B plus scope cut | plus 5 PRs to remove or move features | about 127 (30%) | same | **saves about 110** |
-| Plan A: Nix | 25 to 40 PRs plus a pilot; learning the Nix language | about 133 (31%) | flake input updates, and repair after each major macOS upgrade (`/etc/zshrc` is rewritten) | **saves about 100**, if the pilot passes |
+| Plan A: Nix | 25 to 40 PRs plus a pilot; learning the Nix language | about 133 (31%) | flake input updates, and repair after each major macOS upgrade (`/etc/zshrc` is rewritten): about 2 to 4 fixes per upgrade | **saves about 100**, if the pilot passes |
 | Plan A plus scope cut | as above, plus 5 PRs | about 162 (38%) | same | **saves about 135** |
 
 Assumptions:
@@ -258,8 +269,9 @@ Assumptions:
 
 ### Retirement map
 
-Measured with `retire_map.py` (see the appendix). "Removed" is the current
-file lines. "Added" is the estimated glue, SQL, or config that replaces them.
+Measured with `retire_map.py` (see the appendix). "Removed" is measured:
+the file lines at `d47936e4`. "Added" is an estimate of the glue, SQL, or
+config that replaces them, so "Net" is an estimate too.
 
 | Feature | Removed | Added | Net | Takes the job |
 |---|---:|---:|---:|---|
@@ -274,12 +286,12 @@ file lines. "Added" is the estimated glue, SQL, or config that replaces them.
 | Glove80 helper | 434 | 60 | 374 | keymap-drawer, blueutil |
 | Load sampler | 131 | 20 | 111 | osquery scheduled query |
 | Company plugin loader and signers | 1,332 | 250 | 1,082 | second chezmoi source, signed Git tags |
-| **Plan B total** | **5,792** | **975** | **4,817** | 9.0% of 53,233 lines |
+| **Plan B total** | **5,792** | **975** | **4,817** | 9.0% of 53,377 lines |
 | Nix: defaults scripts | 630 | 120 | 510 | `system.defaults` |
 | Nix: launchd scripts | 715 | 60 | 655 | `launchd.user.agents` |
 | Nix: brew, apply state, uninstall | 520 | 80 | 440 | `homebrew` module, generations |
 | Nix: plugin extensions | 626 | 40 | 586 | flake inputs |
-| **Plan A total** | **8,283** | **1,275** | **7,008** | 13.2% |
+| **Plan A total** | **8,283** | **1,275** | **7,008** | 13.1% |
 
 The scope cut removes 6,602 lines in 30 files:
 
@@ -359,7 +371,7 @@ docs.
 
 ## Upstream contribution
 
-**pueue: after a daemon crash, a task marked `Killed` can still be running.**
+**pueue: after a daemon crash, a task marked `Done` (result `Killed`) can still be running.**
 
 - **Repro:** the F2 negative case. It takes 10 seconds and needs no root.
 - **Prior work:** issue
@@ -397,9 +409,12 @@ Run these from the repo root. They are research tools, not runtime code.
 
 - **Retirement map**: `python3 docs/upstream-consolidation/retire_map.py`
   ([source](upstream-consolidation/retire_map.py)). It counts the named
-  files at `HEAD`, subtracts the estimated glue, and divides by the
-  53,233-line baseline. The baseline command is
-  `git ls-files bin lib modules agent-hooks scripts .chezmoiscripts launchagents home dot_config | xargs cat | wc -l`.
+  files at `d47936e4`, subtracts the estimated glue, and divides by the
+  53,377-line baseline. The anchor commit, the 90-day window, and the
+  baseline file list live in [`common.py`](upstream-consolidation/common.py),
+  so reruns on a later checkout give the same numbers.
+- **Area table**: `python3 docs/upstream-consolidation/areas.py`
+  ([source](upstream-consolidation/areas.py)).
 - **Churn**: `python3 docs/upstream-consolidation/churn.py`
   ([source](upstream-consolidation/churn.py)). It counts commits in the last
   90 days that touch each file set, and counts subjects that start with
@@ -415,7 +430,8 @@ Fresh run on 2026-12-03, crash case:
 ```text
 ### F2 negative: daemon crash while a task runs (fresh daemon and state)
 before crash: [('crashprobe', 'Running')]
-after restart:
-crashprobe {'Done': {... 'result': 'Killed'}}
+after restart: [('crashprobe', 'Done')]
+slot check: orphan pid 66872 alive=yes, queue: [('crashprobe', 'Done'), ('second', 'Running')]
+RESULT: over-admission: 'second' runs while the orphan still holds the only slot
 RESULT: the orphaned command kept running and finished
 ```

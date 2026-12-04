@@ -2,16 +2,15 @@
 
 Usage, from the repo root: python3 docs/upstream-consolidation/churn.py
 A commit counts once per set; a commit whose subject starts with "fix" is a fix.
+The window and baseline come from common.py, so reruns give the same numbers.
 """
 import glob
 import os
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
 import retire_map  # noqa: E402
-
-OWNED = ["bin", "lib", "modules", "agent-hooks", "scripts", ".chezmoiscripts", "launchagents", "home", "dot_config"]
 
 # Features outside the owner's must-keep list that score 0 or less in docs/feature-guide.md.
 SCOPE_CUT = [
@@ -32,25 +31,12 @@ def files(rows):
     return expand(f for row in rows for f in row[2])
 
 
-def stats(paths):
-    log = subprocess.check_output(
-        ["git", "log", "--since=90 days ago", "--format=@@%s", "--name-only", "--", *paths], text=True)
-    commits = fixes = 0
-    for line in log.splitlines():
-        if line.startswith("@@"):
-            commits += 1
-            fixes += line[2:].startswith("fix")
-    lines = 0
-    for p in paths:
-        with open(p, errors="ignore") as fh:
-            lines += sum(1 for _ in fh)
-    return commits, fixes, lines
-
-
 def main():
-    owned = subprocess.check_output(["git", "ls-files", *OWNED], text=True).split()
-    tc, tf, tl = stats(owned)
-    print(f"owned runtime: {tl} lines, {tc} commits, {tf} fix commits (90 days)")
+    owned = common.owned_files()
+    tc, tf = common.commit_stats(owned)
+    tl = common.count_lines(owned)
+    print(f"window: 90 days ending at {common.ANCHOR} (since {common.SINCE})")
+    print(f"owned runtime: {tl} lines, {tc} commits, {tf} fix commits")
     plan_b = files(retire_map.PLAN_B)
     plan_a = files(retire_map.PLAN_B + retire_map.PLAN_A_EXTRA)
     cut = expand(SCOPE_CUT)
@@ -62,8 +48,14 @@ def main():
         "A+cut": sorted(set(plan_a) | set(cut)),
     }
     for name, paths in sets.items():
-        c, f, n = stats(paths)
-        print(f"{name:10} files={len(paths):3} lines={n:6} commits={c:4} ({100*c/tc:4.1f}%) fixes={f:3} ({100*f/tf:4.1f}%)")
+        c, f = common.commit_stats(paths)
+        n = common.count_lines(paths)
+        print(f"{name:10} files={len(paths):3} lines={n:6} ({100*n/tl:4.1f}%) commits={c:4} ({100*c/tc:4.1f}%) fixes={f:3} ({100*f/tf:4.1f}%)")
+    print("\nwork outside runtime code, same window:")
+    for path in ("tests", "docs/plans", "rust"):
+        print(f"  commits touching {path}/: {common.commit_stats([path])[0]}")
+    only = sum(1 for _, fs in common.log() if fs and all(f.startswith(("rust/", "docs/plans/")) for f in fs))
+    print(f"  commits touching only docs/plans/ or rust/: {only}")
 
 
 if __name__ == "__main__":

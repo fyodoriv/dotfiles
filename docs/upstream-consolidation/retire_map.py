@@ -1,13 +1,19 @@
 """Retirement map for docs/upstream-consolidation.md.
 
-Usage, from the repo root: python3 docs/upstream-consolidation/retire_map.py [baseline-lines]
+Usage, from the repo root: python3 docs/upstream-consolidation/retire_map.py
+"Removed" is measured at the anchor commit; "added" is an estimate of the glue.
 
 Each entry: files removed, the upstream that takes the job, and the owned
 lines that remain or get added (glue, SQL, config). Run from the repo root.
 Prints removed, added, and net lines per feature for plan B (chezmoi stack)
 and the extra rows plan A (Nix stack) adds on top of B.
 """
-import glob, sys
+import glob
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
 
 def n(path):
     total = 0
@@ -73,9 +79,10 @@ def run(rows, label):
 def main():
     b = run(PLAN_B, "Plan B: chezmoi + Homebrew Bundle + topgrade + osquery + pueue")
     a = run(PLAN_A_EXTRA, "Plan A extra: nix-darwin + home-manager on top of plan B rows")
-    base = int(sys.argv[1]) if len(sys.argv) > 1 else 53233
+    base = common.count_lines(common.owned_files())
+    print(f"\nbaseline: {base} owned runtime lines at {common.ANCHOR}")
     for name, (r, ad) in (("B", b), ("A", (b[0] + a[0], b[1] + a[1]))):
-        print(f"plan {name}: net {r-ad} lines = {100*(r-ad)/base:.1f}% of {base}")
+        print(f"plan {name}: removed {r} ({100*r/base:.1f}%), net {r-ad} lines = {100*(r-ad)/base:.1f}% of {base}")
 
 
 if __name__ == "__main__":

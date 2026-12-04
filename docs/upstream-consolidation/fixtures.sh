@@ -5,7 +5,8 @@
 # Usage: bash docs/upstream-consolidation/fixtures.sh   (Apple Silicon Mac)
 set -u
 FX=$(mktemp -d "${TMPDIR:-/tmp}/upstream-fx.XXXX")
-# macOS caps socket paths at 104 bytes, so the pueue runtime dir stays short.
+# macOS caps socket paths at 104 bytes and $TMPDIR is long, so the pueue
+# runtime dir uses a short /tmp path. It is removed at the end.
 PQRUN=$(mktemp -d /tmp/pq.XXXX)
 say() { printf '\n### %s\n' "$*"; }
 fetch() { # url sha256 dest
@@ -46,14 +47,21 @@ say "F2 negative: daemon crash while a task runs (fresh daemon and state)"
 # kill --all pauses the groups, so the crash case gets its own daemon.
 printf 'shared:\n  pueue_directory: %s/pq-crash\n  runtime_directory: %s\n  use_unix_socket: true\nclient: {}\ndaemon: {}\n' "$FX" "$PQRUN" > "$FX/pueue.yml"
 "$FX/pueued" -c "$FX/pueue.yml" -d >/dev/null 2>&1; sleep 1
-P add -l crashprobe -- "sleep 4; touch $FX/finished" >/dev/null; sleep 1
+P parallel 1 >/dev/null   # one slot: a second job must wait while the first runs
+P add -l crashprobe -- "echo \$\$ > $FX/orphan.pid; sleep 6; touch $FX/finished" >/dev/null; sleep 1
 echo "before crash: $(states)"
 kill -9 "$(cat "$PQRUN/pueue.pid")"; sleep 1
 "$FX/pueued" -c "$FX/pueue.yml" -d >/dev/null 2>&1; sleep 1
-echo "after restart:"; P status --json | python3 -I -c 'import json,sys
-d=json.load(sys.stdin)
-for t in d["tasks"].values(): print(t["label"], t["status"])'
-sleep 5
+echo "after restart: $(states)"
+P add -l second -- sleep 3 >/dev/null; sleep 1
+orphan=$(cat "$FX/orphan.pid")
+if kill -0 "$orphan" 2>/dev/null; then alive=yes; else alive=no; fi
+echo "slot check: orphan pid $orphan alive=$alive, queue: $(states)"
+case "$alive $(states)" in
+  "yes "*"'second', 'Running'"*) echo "RESULT: over-admission: 'second' runs while the orphan still holds the only slot" ;;
+  *) echo "RESULT: no over-admission observed" ;;
+esac
+sleep 6
 [ -e "$FX/finished" ] && echo "RESULT: the orphaned command kept running and finished" || echo "RESULT: the command was stopped"
 P shutdown >/dev/null 2>&1
 
@@ -74,12 +82,13 @@ chezmoi --source "$S" --destination "$H" apply --force 2>&1 | tail -1; echo "exi
 rm "$S/.chezmoiexternal.toml"
 say "F3 negative B: is a hand-edited file backed up before overwrite?"
 printf 'hand edit\n' > "$H/.zshrc"
+find "$H" -type f | sort > "$FX/before.txt"
 chezmoi --source "$S" --destination "$H" apply --force
-backups=0
-for f in "$H"/.zshrc*; do
-  case "$f" in *bak*|*orig*|*backup*) backups=$((backups + 1)) ;; esac
-done
-echo "backup files: $backups"
+find "$H" -type f | sort > "$FX/after.txt"
+# Any new file anywhere under the scratch HOME (XDG dirs included) would be a backup.
+new_files=$(comm -13 "$FX/before.txt" "$FX/after.txt")
+echo "new files after apply: ${new_files:-none}"
+grep -q 'hand edit' "$H/.zshrc" && echo "hand edit kept" || echo "hand edit overwritten"
 
 say "F4 topgrade $(topgrade --version | cut -d' ' -f2): dry run, brew formulas only"
 printf '[misc]\nassume_yes = true\nno_retry = true\nonly = ["brew_formula"]\n' > "$FX/topgrade.toml"

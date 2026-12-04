@@ -655,6 +655,7 @@ setup_orca_worktree() {
 # The guard matches the Orca root as a path prefix plus "/", so a sibling
 # folder whose name only starts with the root's name is not an Orca worktree.
 @test "sync --dry-run does not skip a sibling of the Orca root" {
+  # The guard runs only when the root exists; without it this passes vacuously.
   mkdir -p "$HOME/orca/workspaces"
   setup_orca_worktree "$HOME/orca/workspaces-old/dotfiles"
   run "$ORCA_WT/bin/dotfiles-sync" --dry-run

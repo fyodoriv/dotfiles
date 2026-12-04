@@ -190,9 +190,12 @@ directory under `$TMPDIR`. The real HOME was read but never written. Pinned arti
 
 **F1. osquery as a doctor (verified).**
 `select count(*) as dotfiles_jobs from launchd where label like 'com.dotfiles.%' and path like '%/LaunchAgents/%'` returned
-`25`. The `preferences` table returned
-`com.apple.dock autohide = true, tilesize = 44`. `homebrew_packages`
-returned `chezmoi 2.74.1, starship 1.27.0, atuin 18.24.8`.
+`{"dotfiles_jobs":"25"}`. The `preferences` table returned
+`{"domain":"com.apple.dock","key":"autohide","value":"true"}` and
+`{"domain":"com.apple.dock","key":"tilesize","value":"44"}`.
+`homebrew_packages` returned `{"name":"atuin","version":"18.24.8"}`,
+`{"name":"chezmoi","version":"2.74.1"}`, and
+`{"name":"starship","version":"1.27.0"}`.
 
 Negative case: a check for a job that does not exist returned
 `{"present":"0"}` with exit 0. A missing item is a failed row, not an error,

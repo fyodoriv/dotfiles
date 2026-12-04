@@ -18,8 +18,15 @@ setup() {
 }
 teardown() { rm -rf "$TEST_DIR"; }
 
-# orca_cmd FIXTURE: the hook command line, marked the way Orca marks its own.
-orca_cmd() { printf ": ORCA_AGENT_HOOK; /bin/sh '%s'" "$FIX/$1"; }
+# orca_cmd FIXTURE: a hook command that names Orca's script path, as Orca's
+# own command does, and runs the fixture in its place. Tests leave out
+# --codex or --claude to skip a file: HOME is empty, so the default is missing.
+orca_cmd() { printf ": ~/.orca/agent-hooks/claude-hook.sh; /bin/sh '%s'" "$FIX/$1"; }
+
+# write_one EVENT FIXTURE: a settings file with one Orca hook on one event.
+write_one() {
+  jq -n --arg e "$1" --arg c "$(orca_cmd "$2")" '{hooks: {($e): [{hooks: [{type: "command", command: $c}]}]}}' > "$TEST_DIR/settings.json"
+}
 
 # write_settings FILE ORCA_FIXTURE [EXTRA_ORCA_STOP_FIXTURE]
 # agentbrew and Orca hooks share PreToolUse (same "*" group) and Stop.
@@ -36,17 +43,17 @@ write_settings() {
 
 @test "shared event: agentbrew and Orca hooks on one event pass, one Orca hook per event" {
   write_settings "$TEST_DIR/settings.json" fail-open.sh
-  run "$CLI" --claude "$TEST_DIR/settings.json" --codex "$TEST_DIR/none.json" --budget 3
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"ok claude: 3 Orca hooks on 3 events, one per event; 2 other hooks kept"* ]]
-  [[ "$output" == *"ok claude: 1 Orca hook command(s) fail open within 3s"* ]]
+  [[ "$output" == *"ok claude: 1 Orca hook command(s) fail open on 3 event(s) within 3s"* ]]
   [[ "$output" == *"skip codex"* ]]
 }
 
 @test "shared event: a second Orca hook on Stop is a duplicate" {
   write_settings "$TEST_DIR/settings.json" fail-open.sh fail-open.sh
-  run "$CLI" --claude "$TEST_DIR/settings.json" --codex "$TEST_DIR/none.json" --no-probe
+  run "$CLI" --claude "$TEST_DIR/settings.json" --no-probe
   echo "$output"
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL claude: duplicate Orca hooks on Stop (2)"* ]]
@@ -54,32 +61,32 @@ write_settings() {
 
 @test "resumed session: an Orca hook that blocks a resumed session fails the check" {
   write_settings "$TEST_DIR/settings.json" blocks-on-resume.sh
-  run "$CLI" --claude "$TEST_DIR/settings.json" --codex "$TEST_DIR/none.json" --budget 3
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
   echo "$output"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"outside-orca/session-start-resume: exit 2 (must fail open with exit 0)"* ]]
-  [[ "$output" == *"orca-quit/session-start-resume: exit 2"* ]]
-  [[ "$output" != *"/stop:"* ]]
+  [[ "$output" == *"outside-orca/SessionStart: exit 2 (must fail open with exit 0)"* ]]
+  [[ "$output" == *"orca-quit/SessionStart: exit 2"* ]]
+  [[ "$output" != *"/Stop:"* ]]
 }
 
 @test "missing socket: an Orca hook that waits for a quit Orca is stopped at the budget" {
   write_settings "$TEST_DIR/settings.json" hangs-without-socket.sh
   start=$SECONDS
-  run "$CLI" --claude "$TEST_DIR/settings.json" --codex "$TEST_DIR/none.json" --budget 1
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 1
   echo "$output"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"orca-quit/stop: still running after 1s"* ]]
+  [[ "$output" == *"orca-quit/Stop: still running after 1s"* ]]
   [[ "$output" != *"outside-orca/"* ]]
-  # 3 payloads hit the 1s budget; the 30s sleep never runs out.
+  # 3 events hit the 1s budget; the 30s sleep never runs out.
   [ $((SECONDS - start)) -lt 20 ]
 }
 
 @test "missing socket: an Orca hook that blocks the tool call instead of failing open fails" {
   write_settings "$TEST_DIR/settings.json" decides-without-socket.sh
-  run "$CLI" --claude "$TEST_DIR/settings.json" --codex "$TEST_DIR/none.json" --budget 3
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
   echo "$output"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"orca-quit/pre-tool-use: printed '{\"decision\":\"block\""*"(must print nothing or {})"* ]]
+  [[ "$output" == *"orca-quit/PreToolUse: printed '{\"decision\":\"block\""*"(must print nothing or {})"* ]]
 }
 
 @test "codex hooks.json: one Orca hook per event passes" {
@@ -87,7 +94,7 @@ write_settings() {
     PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: "bash guard.sh"}]}, {hooks: [{type: "command", command: $orca}]}],
     Stop: [{hooks: [{type: "command", command: $orca}]}]
   }}' > "$TEST_DIR/hooks.json"
-  run "$CLI" --claude "$TEST_DIR/none.json" --codex "$TEST_DIR/hooks.json" --budget 3
+  run "$CLI" --codex "$TEST_DIR/hooks.json" --budget 3
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"ok codex: 2 Orca hooks on 2 events, one per event; 1 other hooks kept"* ]]
@@ -109,7 +116,7 @@ write_settings() {
     Notification: "not an array",
     SessionStart: [{hooks: [{type: "prompt", prompt: "summarize"}]}]
   }}' > "$TEST_DIR/settings.json"
-  run "$CLI" --claude "$TEST_DIR/settings.json" --codex "$TEST_DIR/none.json" --no-probe
+  run "$CLI" --claude "$TEST_DIR/settings.json" --no-probe
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"ok claude: 1 Orca hooks on 1 events, one per event; 1 other hooks kept"* ]]
@@ -132,6 +139,94 @@ write_settings() {
   run "$CLI" --budget 0.0
   [ "$status" -eq 2 ]
   [[ "$output" == *"--budget must be more than 0 seconds"* ]]
+}
+
+@test "--no-probe checks ownership only" {
+  write_settings "$TEST_DIR/settings.json" blocks-on-resume.sh
+  run "$CLI" --claude "$TEST_DIR/settings.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok claude: 3 Orca hooks on 3 events"* ]]
+  [[ "$output" != *"FAIL"* ]]
+  [[ "$output" != *"fail open"* ]]
+}
+
+@test "a command that only names an Orca variable is not an Orca hook" {
+  jq -n '{hooks: {Stop: [{hooks: [
+    {type: "command", command: "echo ORCA_AGENT_HOOK >/dev/null"},
+    {type: "command", command: "test -n \"${ORCA_AGENT_HOOKS_X:-}\" || true"}]}]}}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok claude: no Orca hooks (2 other hooks)"* ]]
+}
+
+@test "every wired event is probed: a hook that blocks UserPromptSubmit fails" {
+  jq -n --arg c "$(orca_cmd blocks-on-prompt.sh)" '{hooks: {
+    UserPromptSubmit: [{hooks: [{type: "command", command: $c}]}],
+    Stop: [{hooks: [{type: "command", command: $c}]}]
+  }}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"outside-orca/UserPromptSubmit: exit 2 (must fail open with exit 0)"* ]]
+  [[ "$output" == *"orca-quit/UserPromptSubmit: exit 2"* ]]
+  [[ "$output" != *"/Stop:"* ]]
+}
+
+@test "printed text outside Orca and exit 1 with Orca quit both fail" {
+  write_one Stop noisy.sh
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"outside-orca/Stop: printed 'hello' (must print nothing or {})"* ]]
+  [[ "$output" == *"orca-quit/Stop: exit 1 (must fail open with exit 0)"* ]]
+}
+
+@test "a slow hook passes inside the budget and fails past it" {
+  write_one Stop slow.sh
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 5
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok claude: 1 Orca hook command(s) fail open on 1 event(s) within 5s"* ]]
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 0.5
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"outside-orca/Stop: still running after 0.5s"* ]]
+}
+
+@test "codex hooks.json: a second Orca hook on Stop is a duplicate" {
+  jq -n --arg orca "$(orca_cmd fail-open.sh)" '{hooks: {
+    Stop: [{hooks: [{type: "command", command: $orca}]}, {hooks: [{type: "command", command: $orca}]}]
+  }}' > "$TEST_DIR/hooks.json"
+  run "$CLI" --codex "$TEST_DIR/hooks.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL codex: duplicate Orca hooks on Stop (2)"* ]]
+}
+
+@test "a missing --claude file fails; missing default files are skipped" {
+  run "$CLI" --claude "$TEST_DIR/typo.json"
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude: $TEST_DIR/typo.json not found"* ]]
+  [[ "$output" == *"skip codex"* ]]
+  run "$CLI"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skip claude"* ]]
+}
+
+@test "an unknown argument exits 2" {
+  run "$CLI" --bogus
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"unknown argument: --bogus"* ]]
+}
+
+@test "the hook counts are read without a here-string" {
+  # A here-string needs a temp file; when bash could not write one, the
+  # counts came back blank and the file passed as ok.
+  run grep -c '<<<' "$CLI"
+  [ "$output" = 0 ]
 }
 
 @test "--help prints usage" {

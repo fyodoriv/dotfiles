@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pinned, isolated fixtures F1-F4 for docs/upstream-consolidation.md.
+# Pinned, isolated fixtures F1-F5 for docs/upstream-consolidation.md.
 # Downloads pinned pueue and osquery into a temp folder, checks sha256, and
 # runs every case under a throwaway HOME. The real HOME is read by F1 only.
 # Usage: bash docs/upstream-consolidation/fixtures.sh   (Apple Silicon Mac)
@@ -89,6 +89,35 @@ find "$H" -type f | sort > "$FX/after.txt"
 new_files=$(comm -13 "$FX/before.txt" "$FX/after.txt")
 echo "new files after apply: ${new_files:-none}"
 grep -q 'hand edit' "$H/.zshrc" && echo "hand edit kept" || echo "hand edit overwritten"
+
+say "F5 company overlay: a second chezmoi source pinned by a signed Git tag"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+CO="$FX/co"; mkdir -p "$CO/dot_config/company"
+ssh-keygen -q -t ed25519 -N "" -C company -f "$FX/company_key"
+ssh-keygen -q -t ed25519 -N "" -C other -f "$FX/other_key"
+printf 'company@example.com %s\n' "$(cat "$FX/company_key.pub")" > "$FX/allowed_signers"
+g() { git -C "$CO" -c user.name=company -c user.email=company@example.com -c gpg.format=ssh \
+  -c gpg.ssh.allowedSignersFile="$FX/allowed_signers" -c user.signingkey="$FX/company_key.pub" "$@"; }
+co_apply() { chezmoi --source "$CO" --destination "$H" --config "$FX/co.toml" \
+  --persistent-state "$FX/co-state.boltdb" apply --force; }
+: > "$FX/co.toml"
+g init -q; printf 'export COMPANY_PROXY=v1\n' > "$CO/dot_config/company/env.zsh"
+g add -A; g commit -q -m v1; g tag -s v1 -m v1
+printf 'export COMPANY_PROXY=v2\n' > "$CO/dot_config/company/env.zsh"
+g commit -q -am v2; g tag -s v2 -m v2
+g tag -v v2 >/dev/null 2>&1; echo "verify signed tag v2: exit=$?"
+g -c user.signingkey="$FX/other_key.pub" tag -s v3-other -m v3; g tag -v v3-other >/dev/null 2>&1
+echo "negative C, tag signed by an unknown key: exit=$?"
+g tag v4-unsigned; g tag -v v4-unsigned >/dev/null 2>&1; echo "negative D, unsigned tag: exit=$?"
+g checkout -q v2; co_apply; echo "apply v2: exit=$? -> $(cat "$H/.config/company/env.zsh")"
+echo "base file untouched: $(head -1 "$H/.zshrc")"
+g checkout -q v1; co_apply; echo "rollback to v1: exit=$? -> $(cat "$H/.config/company/env.zsh")"
+say "F5 negative E: both sources manage .zshrc (separate state, no shared check)"
+g checkout -q v2; printf 'company zshrc\n' > "$CO/dot_zshrc"
+chezmoi --source "$S" --destination "$H" apply --force; co_apply; echo "company apply exit=$?"
+echo ".zshrc after base then company: $(head -1 "$H/.zshrc")"
+chezmoi --source "$S" --destination "$H" verify >/dev/null 2>&1; echo "base verify exit=$?"
+rm "$CO/dot_zshrc"
 
 say "F4 topgrade $(topgrade --version | cut -d' ' -f2): dry run, brew formulas only"
 printf '[misc]\nassume_yes = true\nno_retry = true\nonly = ["brew_formula"]\n' > "$FX/topgrade.toml"

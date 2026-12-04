@@ -40,7 +40,9 @@ def main():
     plan_b = files(retire_map.PLAN_B)
     plan_a = files(retire_map.PLAN_B + retire_map.PLAN_A_EXTRA)
     cut = expand(SCOPE_CUT)
+    verified = files(r for r in retire_map.PLAN_B if r[1] in retire_map.VERIFIED_BY)
     sets = {
+        "mediator": verified,
         "plan B": plan_b,
         "plan A": plan_a,
         "scope cut": cut,

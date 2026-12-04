@@ -16,11 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
 def n(path):
-    total = 0
-    for p in glob.glob(path):
-        with open(p, errors="ignore") as fh:
-            total += sum(1 for _ in fh)
-    return total
+    return common.count_lines(sorted(glob.glob(path)))
 
 # (feature, upstream, [removed files/globs], added lines estimate, note)
 PLAN_B = [
@@ -50,6 +46,15 @@ PLAN_B = [
   "requires adaptation: verified for data layering, files still need one owner"),
 ]
 
+# Rows whose replacement behavior a fixture in fixtures.sh ran (upstream -> fixture).
+# Every other row rests on docs only.
+VERIFIED_BY = {
+    "osquery preferences table, generated from data/macos-defaults.json": "F1",
+    "osquery launchd table": "F1",
+    "pueue (group heavy, parallel N)": "F2",
+    "second chezmoi source + .chezmoidata layering + git signed tags": "F3, F5",
+}
+
 # Extra rows only plan A (nix-darwin + home-manager) retires.
 PLAN_A_EXTRA = [
  ("system-defaults", "nix-darwin system.defaults + CustomUserPreferences",
@@ -63,26 +68,30 @@ PLAN_A_EXTRA = [
 ]
 
 def run(rows, label):
-    rem = add = 0
+    rem = add = vnet = 0
     print(f"\n{label}")
-    print(f"{'feature':18} {'removed':>7} {'added':>5} {'net':>6}  upstream")
+    print(f"{'feature':18} {'removed':>7} {'added':>5} {'net':>6} {'fixture':>7}  upstream")
     for feat, up, files, added, note in rows:
         r = sum(n(f) for f in files)
         missing = [f for f in files if not glob.glob(f)]
         if missing:
             sys.exit(f"missing file in map: {missing}")
         rem += r; add += added
-        print(f"{feat:18} {r:7} {added:5} {r-added:6}  {up}")
+        fx = VERIFIED_BY.get(up, "-")
+        if fx != "-":
+            vnet += r - added
+        print(f"{feat:18} {r:7} {added:5} {r-added:6} {fx:>7}  {up}")
     print(f"{'TOTAL':18} {rem:7} {add:5} {rem-add:6}")
-    return rem, add
+    return rem, add, vnet
 
 def main():
     b = run(PLAN_B, "Plan B: chezmoi + Homebrew Bundle + topgrade + osquery + pueue")
     a = run(PLAN_A_EXTRA, "Plan A extra: nix-darwin + home-manager on top of plan B rows")
     base = common.count_lines(common.owned_files())
     print(f"\nbaseline: {base} owned runtime lines at {common.ANCHOR}")
-    for name, (r, ad) in (("B", b), ("A", (b[0] + a[0], b[1] + a[1]))):
+    for name, (r, ad, _) in (("B", b), ("A", (b[0] + a[0], b[1] + a[1], 0))):
         print(f"plan {name}: removed {r} ({100*r/base:.1f}%), net {r-ad} lines = {100*(r-ad)/base:.1f}% of {base}")
+    print(f"plan B, fixture-verified rows only: net {b[2]} lines = {100*b[2]/base:.1f}% of {base}")
 
 
 if __name__ == "__main__":

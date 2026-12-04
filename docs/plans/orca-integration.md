@@ -50,6 +50,8 @@ So Orca writes into files that agentbrew owns, and no doctor check sees it.
 
 Order: risk first. Items 1 and 2 can break existing setup; the rest add value.
 
+Status (2026-12-04): shipped items 1 (#942), 2 (#940), 3 (#938) and 6 (#939). Open: items 4, 5, 7, 8, 9, plus follow-ups #941 (prune deletes idle Orca worktrees), #943 (Orca setup runs `pnpm install`) and #944 (bats test for the CLI link).
+
 ### 1. Hook ownership: agentbrew and Orca both write agent hooks ([#926](https://github.com/fyodoriv/dotfiles/issues/926))
 
 - **Change**: decide one owner per hook file. Recommended: agentbrew keeps `~/.claude/settings.json` and `~/.codex/hooks.json`; Orca hooks reach Claude through its plugin (`claude-hook-plugin/orca-status-hooks`) and agentbrew sync preserves entries marked `ORCA_AGENT_HOOK`. Add bats fixtures: (a) agentbrew and Orca hooks on the same event, (b) a resumed session, (c) Orca quit, so the socket is missing. Each Orca hook must time out within 2 s and fail open (exit 0, `{}`), never block a Stop.

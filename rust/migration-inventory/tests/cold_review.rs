@@ -8,7 +8,7 @@ fn cold_boundary_review_matches_the_committed_sources() {
         path.starts_with(".chezmoiscripts/") || (path.starts_with("modules/") && path.ends_with("/doctor.sh"))
     });
     check_review(&root, "rust-shell-tooling-boundary-review.json", 16, |path| {
-        path.starts_with(".github/scripts/") || matches!(path, "scripts/app-priority-candidate.sh" | "scripts/benchmark-run.sh" | "scripts/proof.sh")
+        path.starts_with(".github/scripts/") || matches!(path, "scripts/benchmark-run.sh" | "scripts/proof.sh")
     });
     check_review(&root, "rust-setup-service-boundary-review.json", 23, |path| {
         matches!(path, "lib/apply-defaults.sh" | "lib/brew-cask-adoption.sh" | "lib/mac-baseline.sh" | "lib/launchagent-args.sh" | "lib/launchagent-duplicates.sh" | "macos-apps.sh")

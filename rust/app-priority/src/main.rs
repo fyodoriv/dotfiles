@@ -10,15 +10,15 @@ mod selector;
 
 trait Backend {
     fn find(&mut self, query: &OsStr, full: bool) -> Vec<u32>;
-    fn info(&mut self, pid: u32, field: &str) -> Vec<u8>;
-    fn background(&mut self, pid: u32, enabled: bool);
-    fn nice(&mut self, pid: u32, value: i32);
+    /// Move a process out of the darwin background band. There is no
+    /// demote method on purpose: this job must never slow a process down.
+    fn lift(&mut self, pid: u32);
 }
 
 /// Per-step wall time and call counts. Printed to stderr only when
 /// `DOTFILES_APP_PRIORITY_TRACE` is set; the run owns it (per-run scope).
 #[derive(Default)]
-struct Trace { find: (u32, u128), info: (u32, u128), background: (u32, u128), nice: (u32, u128), pgrep_fallbacks: u32 }
+struct Trace { find: (u32, u128), lift: (u32, u128), pgrep_fallbacks: u32 }
 impl Trace {
     fn time<T>(slot: &mut (u32, u128), work: impl FnOnce() -> T) -> T {
         let start = std::time::Instant::now();
@@ -29,9 +29,8 @@ impl Trace {
     }
     fn report(&self) {
         let step = |name: &str, slot: (u32, u128)| format!("{name}={} total={}.{:03}ms", slot.0, slot.1 / 1000, slot.1 % 1000);
-        eprintln!("app-priority-trace {} {} {} {} pgrep_fallbacks={}",
-            step("find", self.find), step("info", self.info), step("background", self.background),
-            step("nice", self.nice), self.pgrep_fallbacks);
+        eprintln!("app-priority-trace {} {} pgrep_fallbacks={}",
+            step("find", self.find), step("lift", self.lift), self.pgrep_fallbacks);
     }
 }
 
@@ -50,21 +49,10 @@ impl Backend for System {
         self.trace.find = slot;
         result
     }
-    fn info(&mut self, pid: u32, field: &str) -> Vec<u8> {
-        let mut slot = self.trace.info;
-        let result = Trace::time(&mut slot, || System::info_inner(pid, field));
-        self.trace.info = slot;
-        result
-    }
-    fn background(&mut self, pid: u32, enabled: bool) {
-        let mut slot = self.trace.background;
-        Trace::time(&mut slot, || if self.current(pid) { platform::background(pid, enabled); });
-        self.trace.background = slot;
-    }
-    fn nice(&mut self, pid: u32, value: i32) {
-        let mut slot = self.trace.nice;
-        Trace::time(&mut slot, || if self.current(pid) { platform::nice(pid, value); });
-        self.trace.nice = slot;
+    fn lift(&mut self, pid: u32) {
+        let mut slot = self.trace.lift;
+        Trace::time(&mut slot, || if self.current(pid) { platform::lift(pid); });
+        self.trace.lift = slot;
     }
 }
 impl System {
@@ -86,11 +74,6 @@ impl System {
                 .filter_map(|line| std::str::from_utf8(line).ok()?.parse::<u32>().ok())
                 .filter(|pid| *pid > 0).collect()).unwrap_or_default()
     }
-    fn info_inner(pid: u32, field: &str) -> Vec<u8> {
-        Command::new("ps").args(["-p", &pid.to_string(), "-o", field])
-            .stdin(Stdio::null()).stderr(Stdio::null()).output()
-            .map(|out| out.stdout).unwrap_or_default()
-    }
 }
 impl System {
     fn current(&self, pid: u32) -> bool {
@@ -103,41 +86,10 @@ impl System {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Action { Foreground, Background, Nice, Agent }
-
-fn interactive<B: Backend>(backend: &mut B, pid: u32) -> bool {
-    let mut current = pid;
-    for _ in 0..16 {
-        if current <= 1 { break; }
-        let command = backend.info(current, "comm=");
-        if ["WebStorm", "Ghostty", "Terminal", "iTerm", "WezTerm", "kitty", "Alacritty", "Warp", "Claude", "ChatGPT", "Codex"]
-            .iter().any(|name| command.windows(name.len() + 6).any(|part| {
-                part.starts_with(b"/") && &part[1..1 + name.len()] == name.as_bytes()
-                    && &part[1 + name.len()..] == b".app/"
-            })) { return true; }
-        let parent = backend.info(current, "ppid=");
-        let digits: Vec<u8> = parent.into_iter().filter(|b| !b.is_ascii_whitespace()).collect();
-        let Some(next) = std::str::from_utf8(&digits).ok().and_then(|v| v.parse::<u32>().ok()) else { break };
-        if next == current { break; }
-        current = next;
-    }
-    false
-}
-
-fn apply<B: Backend>(backend: &mut B, name: &OsStr, full: bool, action: Action) {
-    for pid in backend.find(name, full) {
-        match action {
-            Action::Foreground => backend.background(pid, false),
-            Action::Background => { backend.background(pid, true); backend.nice(pid, 10); }
-            Action::Nice => backend.nice(pid, 10),
-            Action::Agent => {
-                let fg = interactive(backend, pid);
-                backend.background(pid, !fg);
-                backend.nice(pid, if fg { 0 } else { 10 });
-            }
-        }
-    }
+/// Lift every matching process out of the darwin background band.
+/// This job never demotes a process: it only undoes throttling.
+fn apply<B: Backend>(backend: &mut B, name: &OsStr, full: bool) {
+    for pid in backend.find(name, full) { backend.lift(pid); }
 }
 
 fn custom<B: Backend>(backend: &mut B, bytes: &[u8]) {
@@ -148,22 +100,29 @@ fn custom<B: Backend>(backend: &mut B, bytes: &[u8]) {
         let end = line.iter().rposition(|b| *b != b' ').map_or(start, |p| p + 1);
         let line = &line[start..end];
         if !line.is_empty() {
-            apply(backend, OsStr::from_bytes(line), line.contains(&b'*') || line.contains(&b'.'), Action::Foreground);
+            apply(backend, OsStr::from_bytes(line), line.contains(&b'*') || line.contains(&b'.'));
         }
     }
 }
 
+/// Work apps, AI apps, agent CLIs, model servers, and dev tools.
+/// Matched by exact process name.
+const APPS: &[&str] = &[
+    "Slack", "Google Chrome", "Microsoft Outlook",
+    "ghostty", "Terminal", "iTerm2", "wezterm-gui", "kitty", "alacritty", "Warp",
+    "WebStorm", "Code", "Cursor", "zed", "Xcode",
+    "Orca", "Orca Agents", "orca-provider-exec", "Claude", "ChatGPT", "Codex",
+    "claude", "codex", "opencode", "ollama", "Ollama", "LM Studio",
+    "bats", "shellcheck", "parallel",
+];
+/// Matched against the full command line.
+const COMMANDS: &[&str] = &[
+    "mlx_lm.server", "node_modules/vitest", "node_modules/typescript/bin/tsc", "bats-core", "/biome ",
+];
+
 fn defaults<B: Backend>(backend: &mut B) {
-    for name in ["Slack", "Google Chrome", "Microsoft Outlook", "ghostty", "WebStorm"] {
-        apply(backend, OsStr::new(name), false, Action::Foreground);
-    }
-    for name in ["claude", "codex"] { apply(backend, OsStr::new(name), false, Action::Agent); }
-    apply(backend, OsStr::new("ollama"), false, Action::Background);
-    for name in ["mlx_lm.server"] { apply(backend, OsStr::new(name), true, Action::Background); }
-    for name in ["bats", "shellcheck", "parallel"] { apply(backend, OsStr::new(name), false, Action::Background); }
-    for name in ["node_modules/vitest", "node_modules/typescript/bin/tsc", "bats-core", "/biome "] {
-        apply(backend, OsStr::new(name), true, Action::Nice);
-    }
+    for name in APPS { apply(backend, OsStr::new(name), false); }
+    for name in COMMANDS { apply(backend, OsStr::new(name), true); }
 }
 
 fn run() -> std::io::Result<()> {
@@ -196,7 +155,6 @@ mod tests {
     #[derive(Default)]
     struct Fake {
         ids: HashMap<Vec<u8>, Vec<u32>>,
-        info: HashMap<(u32, String), Vec<u8>>,
         actions: Vec<(u32, String)>,
     }
     impl Backend for Fake {
@@ -205,15 +163,7 @@ mod tests {
             key.extend_from_slice(query.as_bytes());
             self.ids.get(&key).cloned().unwrap_or_default()
         }
-        fn info(&mut self, pid: u32, field: &str) -> Vec<u8> {
-            self.info.get(&(pid, field.into())).cloned().unwrap_or_default()
-        }
-        fn background(&mut self, pid: u32, enabled: bool) {
-            self.actions.push((pid, if enabled { "background" } else { "foreground" }.into()));
-        }
-        fn nice(&mut self, pid: u32, value: i32) {
-            self.actions.push((pid, format!("nice:{value}")));
-        }
+        fn lift(&mut self, pid: u32) { self.actions.push((pid, "foreground".into())); }
     }
     fn key(full: bool, name: &str) -> Vec<u8> {
         let mut result = vec![u8::from(full)];
@@ -221,18 +171,15 @@ mod tests {
         result
     }
     #[test]
-    fn default_rules_preserve_order_and_ancestry() {
+    fn defaults_lift_every_listed_process_in_order() {
         let mut b = Fake::default();
-        for (name, pid) in [("Slack", 301), ("claude", 101), ("codex", 201), ("bats", 401)] {
+        for (name, pid) in [("Slack", 301), ("claude", 101), ("codex", 201), ("bats", 401), ("ollama", 501)] {
             b.ids.insert(key(false, name), vec![pid]);
         }
         b.ids.insert(key(true, "node_modules/vitest"), vec![601]);
-        b.info.insert((101, "comm=".into()), b"/Applications/Terminal.app/Contents/MacOS/Terminal\n".to_vec());
-        b.info.insert((201, "ppid=".into()), b"1\n".to_vec());
         defaults(&mut b);
-        let expected = [(301,"foreground"),(101,"foreground"),(101,"nice:0"),
-            (201,"background"),(201,"nice:10"),
-            (401,"background"),(401,"nice:10"),(601,"nice:10")];
+        let expected = [(301,"foreground"),(101,"foreground"),(201,"foreground"),
+            (501,"foreground"),(401,"foreground"),(601,"foreground")];
         assert_eq!(b.actions, expected.into_iter().map(|(pid, action)| (pid, action.to_owned())).collect::<Vec<_>>());
     }
     #[test]
@@ -246,74 +193,36 @@ mod tests {
     }
 
     #[test]
-    fn default_apps_and_test_runners_keep_their_ordered_actions() {
+    fn defaults_never_demote_any_process() {
         let mut backend = Fake::default();
-        for (pid, query) in [(1, "Google Chrome"), (2, "ghostty"), (3, "WebStorm"), (4, "ollama")] {
-            backend.ids.insert(key(false, query), vec![pid]);
-        }
-        for (pid, query) in [
-            (5, "node_modules/vitest"),
-            (6, "node_modules/typescript/bin/tsc"),
-            (7, "bats-core"),
-            (8, "/biome "),
-        ] {
-            backend.ids.insert(key(true, query), vec![pid]);
-        }
+        let mut pid = 0;
+        for name in APPS { pid += 1; backend.ids.insert(key(false, name), vec![pid]); }
+        for name in COMMANDS { pid += 1; backend.ids.insert(key(true, name), vec![pid]); }
         defaults(&mut backend);
-        let expected = [
-            (1, "foreground"), (2, "foreground"), (3, "foreground"),
-            (4, "background"), (4, "nice:10"), (5, "nice:10"),
-            (6, "nice:10"), (7, "nice:10"), (8, "nice:10"),
-        ];
-        assert_eq!(
-            backend.actions,
-            expected.into_iter().map(|(pid, action)| (pid, action.to_owned())).collect::<Vec<_>>(),
-        );
+        assert_eq!(backend.actions.len(), pid as usize);
+        assert!(backend.actions.iter().all(|(_, action)| action == "foreground"), "{:?}", backend.actions);
     }
 
     #[test]
-    fn desktop_and_terminal_ancestors_keep_agents_interactive() {
-        for (agent, desktop) in [
-            ("codex", "ChatGPT"),
-            ("codex", "Codex"),
-            ("codex", "Terminal"),
-            ("claude", "WebStorm"),
-            ("claude", "Terminal"),
-            ("claude", "Claude"),
-        ] {
-            let mut backend = Fake::default();
-            backend.ids.insert(key(false, agent), vec![101]);
-            backend.info.insert((101, "ppid=".into()), b"202\n".to_vec());
-            let command = format!("/Applications/{desktop}.app/Contents/MacOS/{desktop}\n");
-            backend.info.insert((202, "comm=".into()), command.into_bytes());
-            defaults(&mut backend);
-            assert_eq!(backend.actions, vec![(101, "foreground".into()), (101, "nice:0".into())]);
-        }
-        for agent in ["claude", "codex"] {
-            let mut backend = Fake::default();
-            backend.ids.insert(key(false, agent), vec![101]);
-            backend.info.insert((101, "ppid=".into()), b"1\n".to_vec());
-            defaults(&mut backend);
-            assert_eq!(backend.actions, vec![(101, "background".into()), (101, "nice:10".into())]);
+    fn agents_stay_interactive_under_any_parent() {
+        // Orca, launchd, or no known app: the parent no longer matters.
+        for parent in ["/Applications/Orca.app/Contents/MacOS/orca-provider-exec\n", "launchd\n", ""] {
+            for agent in ["claude", "codex"] {
+                let mut backend = Fake::default();
+                backend.ids.insert(key(false, agent), vec![101]);
+                let _ = parent; // parent is never inspected any more
+                defaults(&mut backend);
+                assert_eq!(backend.actions, vec![(101, "foreground".into())]);
+            }
         }
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
-    fn native_background_changes_only_owned_child() {
-        const CHILD: &str = "DOTFILES_PRIORITY_OWNED_CHILD";
-        if std::env::var_os(CHILD).is_some() {
-            unsafe extern "C" { fn getpriority(which: i32, who: u32) -> i32; }
-            let pid = std::process::id();
-            platform::background(pid, true);
-            // SAFETY: who=0 queries this child, not another process.
-            assert!(unsafe { getpriority(4, 0) } > 0);
-            return;
+    fn ai_apps_and_dev_tools_are_listed() {
+        for name in ["Orca", "orca-provider-exec", "Claude", "ChatGPT", "Codex", "claude", "codex",
+            "opencode", "ollama", "LM Studio", "ghostty", "Code", "Cursor", "zed", "Xcode", "WebStorm"] {
+            assert!(APPS.contains(&name), "{name} missing");
         }
-        let status = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "tests::native_background_changes_only_owned_child"])
-            .env(CHILD, "1").stdin(Stdio::null()).status().unwrap();
-        assert!(status.success());
     }
 
     #[cfg(target_os = "macos")]
@@ -348,7 +257,6 @@ mod tests {
     fn cross_process_policy_matches_on_owned_children() {
         use std::io::{BufRead, BufReader, Write};
         use std::process::{Child, ChildStdout};
-        unsafe extern "C" { fn getpriority(which: i32, who: u32) -> i32; }
         struct ChildOwner { child: Child, output: BufReader<ChildStdout> }
         impl ChildOwner {
             fn spawn() -> Self {
@@ -388,25 +296,25 @@ mod tests {
         let mut native = ChildOwner::spawn();
         let reference_pid = reference.child.id();
         let native_pid = native.child.id();
-        for (args, enabled) in [(vec!["-b"], true), (vec!["-B", "-t", "0", "-l", "0"], false)] {
-            let status = Command::new("/usr/sbin/taskpolicy").args(args).args(["-p", &reference_pid.to_string()])
-                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
-            assert!(status.success(), "reference action failed");
-            platform::background(native_pid, enabled);
-            let expected = reference.state();
-            let actual = native.state();
-            assert_eq!(expected, actual, "owned child policy differs");
+        // Throttle both owned children with the system tool, then lift one
+        // with taskpolicy -B and one with the native lift: states must match.
+        for pid in [reference_pid, native_pid] {
+            // SAFETY: scalar inputs; both PIDs are owned children of this test.
+            // Test-only setup: the shipped binary has no way to do this.
+            let rc = unsafe { libc::setpriority(libc::PRIO_DARWIN_PROCESS, pid as libc::id_t, libc::PRIO_DARWIN_BG) };
+            assert_eq!(rc, 0, "test setup throttle failed");
         }
-        for value in [19, 10] {
-            let _ = Command::new("/usr/bin/renice").args([&value.to_string(), "-p", &reference_pid.to_string()])
-                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
-            platform::nice(native_pid, value);
-            // SAFETY: both PIDs are owned children retained without reaping.
-            let expected = unsafe { getpriority(0, reference_pid) };
-            let actual = unsafe { getpriority(0, native_pid) };
-            assert!(expected >= 0 && actual >= 0, "nice state unavailable");
-            assert_eq!(expected, actual, "owned child nice value differs");
-        }
+        // `ps` PRI 4 is the darwin background band; 31 is the normal band.
+        let pri = |pid: u32| String::from_utf8(Command::new("/bin/ps").args(["-o", "pri=", "-p", &pid.to_string()])
+            .stdin(Stdio::null()).stderr(Stdio::null()).output().unwrap().stdout).unwrap().trim().to_owned();
+        assert_eq!(pri(native_pid), "4", "setup did not throttle");
+        let status = Command::new("/usr/sbin/taskpolicy").args(["-B", "-t", "0", "-l", "0", "-p", &reference_pid.to_string()])
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
+        assert!(status.success(), "reference lift failed");
+        platform::lift(native_pid);
+        assert_ne!(pri(native_pid), "4", "native lift left the process throttled");
+        assert_eq!(pri(reference_pid), pri(native_pid), "native lift differs from taskpolicy -B");
+        assert_eq!(reference.state(), native.state(), "owned child policy differs");
         assert!(reference.finish());
         assert!(native.finish());
     }

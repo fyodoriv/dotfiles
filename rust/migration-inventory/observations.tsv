@@ -1795,13 +1795,9 @@ review	rust/vendor/zmij/src/traits.rs	22d89fef587aa40073f219bf2d5d1b2335256bcb	o
 review	rust/vendor/zmij/tests/exhaustive.rs	fec958208c176d8b7e37a44aecb661db3ed3d4dc	ownership-review	docs/plans/rust-vendor-ownership-review.json
 review	rust/vendor/zmij/tests/ryu_comparison.rs	e370817e5992eec1f56bd751715185803f9135de	ownership-review	docs/plans/rust-vendor-ownership-review.json
 review	rust/vendor/zmij/tests/test.rs	7ed01e03409be6728d5f619b3a4b1b04401db9e7	ownership-review	docs/plans/rust-vendor-ownership-review.json
-review	scripts/app-priority-candidate.sh	9e6fcfa9f859d9542bbf13a9448b805d4562fc4c	rule-classification	docs/plans/rust-source-classification.md
 review	scripts/app-priority-native-probe/Cargo.lock	14d4dbccf192629251ec18efe02eaadc6e241956	rule-classification	docs/plans/rust-source-classification.md
 review	scripts/app-priority-native-probe/Cargo.toml	905637fca0f616dcfd86ab012e1f61a8938c04a2	rule-classification	docs/plans/rust-source-classification.md
 review	scripts/app-priority-native-probe/src/main.rs	20d6b086a6369b0a32e6c65491f9d3af2fbbfc96	rule-classification	docs/plans/rust-source-classification.md
-review	scripts/app-priority-owned-benchmark.py	3d7232c26d8a5be2da1c439d623a51c9f0a99254	rule-classification	docs/plans/rust-source-classification.md
-review	scripts/app-priority-rust-fixture.rs	6446cb93a271d84f549819310bc3e372b1ee6c54	rule-classification	docs/plans/rust-source-classification.md
-review	scripts/app-priority-synthetic-benchmark.py	5f1706bfd3271e4026e362f8ea1c85ee36e870a0	rule-classification	docs/plans/rust-source-classification.md
 review	scripts/benchmark-bats-affected.py	bd6b15d07c0c8cb0de77c4d062551dc8f601434a	rule-classification	docs/plans/rust-source-classification.md
 review	scripts/benchmark-run.sh	986bb77803c3ff7bb6129ccb826dce464b546145	rule-classification	docs/plans/rust-source-classification.md
 review	scripts/changelog.sh	4dd2f639320abca17a0d156d38d21c89420d2452	rule-classification	docs/plans/rust-source-classification.md
@@ -1894,7 +1890,6 @@ review	tests/app-priority-isolation.bats	85995aeb82902b6c971e925b69d8efd2feb36f0
 review	tests/app-priority-native-refresh.bats	c4361f681e9ce1de136eaec1caf355959b7609dc	rule-classification	docs/plans/rust-source-classification.md
 review	tests/app-priority-native.bats	6868ab10f07812b648760fb0b70ae4fb0f4d22d8	rule-classification	docs/plans/rust-source-classification.md
 review	tests/app-priority.bats	1f3ad7af83b0278794c171457b54460087053b5c	rule-classification	docs/plans/rust-source-classification.md
-review	tests/app_priority_synthetic_benchmark_test.py	efd63ba6a7dd7d36ef0e254b8cd74c618022cf5f	rule-classification	docs/plans/rust-source-classification.md
 review	tests/apply-defaults.bats	0c2b592440200656ba1154f84915f069dfaf0c90	rule-classification	docs/plans/rust-source-classification.md
 review	tests/audit.bats	154f30e2ecc9425436a55705ee1c08f4b429709f	rule-classification	docs/plans/rust-source-classification.md
 review	tests/bash32/bash	db1b81f7dc339d0270d3d89cd9567d856c6004ca	rule-classification	docs/plans/rust-source-classification.md
@@ -2573,7 +2568,6 @@ observation	embedded	modules/security/doctor.sh	bytes:29301-29624:jq	5091a08d88b
 observation	embedded	modules/security/doctor.sh	bytes:29899-30222:jq	c0b74923ca212ec1f7e09ebb25d1c96c6d390dcf
 observation	embedded	modules/vscode/doctor.sh	bytes:1901-2849:python	825a5a6f0ee6f5498e9f9f5fc6b33aa1cbf04096
 observation	embedded	private_dot_agent-browser/modify_config.json	bytes:408-423:jq	6fdb467685edcf632a59468e73dd0e648e738e85
-observation	embedded	scripts/app-priority-candidate.sh	bytes:371-427:perl	9bb32793d91435af584444b1fbcdc7847f46ee2d
 observation	embedded	scripts/benchmark-run.sh	bytes:11317-11569:jq	986bb77803c3ff7bb6129ccb826dce464b546145
 observation	embedded	scripts/benchmark-run.sh	bytes:13011-13341:jq	986bb77803c3ff7bb6129ccb826dce464b546145
 observation	embedded	scripts/benchmark-run.sh	bytes:14060-15402:jq	986bb77803c3ff7bb6129ccb826dce464b546145

@@ -96,7 +96,7 @@ Settings drift. Scripts break. Nobody notices until something is slow again.
 - **Managed macOS defaults** applied via lifecycle scripts — key repeat, Spotlight pruning/exclusions, 15-minute idle lock, Finder, animations, analytics, power management. See [notable changes](docs/onboarding.md#step-2-initialize-chezmoi).
 - **298 ms median shell startup** across seven daily samples on one Mac. The CI budget is 200 ms.
 - **bats tests** + shellcheck on every script. hosted CI runs `make check` on each pull request; see [Where tests run](#where-tests-run).
-- **LaunchAgents** — sync, doctor, cleanup, git-maintain, app-priority, morning, and more.
+- **LaunchAgents** — doctor, Git maintenance, and eligible jobs such as sync, App Priority, and morning.
 - **Time tracking** — `dotfiles stats` shows runs, time saved, and streak.
 - **Anonymous performance telemetry, with your yes** — asked at install; on only after you say yes (Enter counts as yes). `dotfiles telemetry off` or `DO_NOT_TRACK=1` stops it ([what is sent](#telemetry)).
 - **Metrics and contributing back** — `dotfiles metrics` shows agent time, hook blocks, MCP health, and machine load on your Mac. `--share FILE` writes a privacy-safe snapshot. `--table` prints every [outcome metric](docs/metrics.md) with its goal and pivot. `--baseline` prints the zsh start, free disk, and LaunchAgent lines that `dotfiles-install plan` showed before the install. `dotfiles contribute` opens a PR to `fyodoriv/dotfiles` (or `--repo agentbrew`) from your branch, forking it for you; it asks first (`--yes` skips the question).
@@ -882,7 +882,7 @@ Profile selection happens at `chezmoi init` time. Each module provides health ch
 | **macos** | Fastest key repeat, no autocorrect/smart quotes, Finder improvements, Spotlight pruning/exclusions, 15-minute idle lock, analytics off |
 | **ssh** | macOS Keychain agent, connection multiplexing, keep-alive |
 | **tools** | bat, eza, fd, ripgrep, jq, btop, gum, fastfetch, htop, tealdeer, tree, coreutils (`gtimeout`) |
-| **workflow** | Scripts + LaunchAgents (sync, doctor, cleanup, git-maintain, capslock-control, gui-path) |
+| **workflow** | Scripts + LaunchAgents (sync, doctor, agent-scratch-prune, git-maintain, capslock-control, gui-path) |
 | **sync** | Dotfiles auto-sync health: launchagent loaded, recent sync, clean working tree |
 | **security** | SSH key permissions, secrets scanning, git credential audit, endpoint-security signing checks |
 
@@ -1322,7 +1322,7 @@ Files you should customize are kept separate and never overwritten:
 | **macOS defaults** | 149 `defaults write` via lifecycle scripts | Not included | Not included | Via nix-darwin (separate tool) |
 | **Profile picker** | Interactive prompt at init time | Manual `.chezmoiignore` editing | Manual stow/unstow | Declarative config file |
 | **Time tracking** | Automated stats (runs, time saved, streak) | Not included | Not included | Not included |
-| **LaunchAgents** | Sync, cleanup, maintenance | Not included | Not included | Via launchd module |
+| **LaunchAgents** | Doctor, sync, maintenance | Not included | Not included | Via launchd module |
 | **Secrets** | age encryption (builtin, zero deps) | age/gpg encryption | Not included | agenix/sops-nix |
 | **Cross-platform** | macOS only (focused) | Linux + macOS + Windows | Linux + macOS | Linux + macOS |
 

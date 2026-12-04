@@ -4,7 +4,7 @@ This text moved here from `AGENTS.md` so the always-loaded file stays short. `AG
 
 ## Main use cases — first-class AI coding agents
 
-This dotfiles repo + agentbrew together support two **primary AI coding agents** as equal first-class citizens: **Claude Code and Codex**. Every agent-config surface (skills, MCP, rules, commands, agents, hooks, instructions) syncs to both automatically every 30 minutes via the auto-repair launchagent. Long-tail agents (OpenCode, Kiro, Amp, Goose, Cline, Roo Code, Gemini CLI, GitHub Copilot, …) are best-effort: they get every category their underlying API supports, but new first-party features ship for the primary agents first.
+This dotfiles repo + agentbrew together support two **primary AI coding agents** as equal first-class citizens: **Claude Code and Codex**. Apply hands the merged Agentfile to Agentbrew. Agentbrew generates each runtime’s supported configuration. Individual hooks can target one agent. Long-tail agents (OpenCode, Kiro, Amp, Goose, Cline, Roo Code, Gemini CLI, GitHub Copilot, …) are best-effort: they get every category their underlying API supports, but new first-party features ship for the primary agents first.
 
 - A new dotfiles feature that touches agent config but only works for Claude Code is a P0 regression. File a follow-up before merge. Deprecated agents (below) are exempt.
 
@@ -40,7 +40,7 @@ dotfiles/
 ├── bin/                         Scripts (38+ — added to PATH)
 │   ├── dotfiles                 Unified CLI (delegates to chezmoi + subcommands)
 │   ├── dotfiles-doctor          Self-healing audit (auto-discovers module checks; macOS banners opt-in via DOTFILES_DOCTOR_NOTIFY=1)
-│   ├── dotfiles-sync            Auto git commit + push
+│   ├── dotfiles-sync            Scheduled or manual sync, with applied-checkout and public-push guards
 │   ├── dotfiles-stats           Time-saved tracking
 │   └── ...                      morning, cleanup, git-maintain, cheat, etc.
 ├── modules/                     Health check modules
@@ -96,7 +96,7 @@ Agentfile.yaml + overlay     →  run_after_agentbrew-sync.sh   →  canonical g
 
 | Target | Owner | Notes |
 |--------|-------|-------|
-| `~/.zshrc`, `~/.zshenv`, `~/.gitconfig` | **dotfiles** | Symlinked to `home/*` |
+| `~/.zshrc`, `~/.zshenv`, `~/.gitconfig` | **dotfiles** | Links for zsh, rendered template for Git |
 | `~/.config/ghostty/`, `~/.config/starship.toml` | **dotfiles** | Copy-mode via `dot_config/` |
 | macOS defaults (Finder, Spotlight, keyboard, etc.) | **dotfiles** | Via `macos*.sh` lifecycle scripts |
 | `~/Library/LaunchAgents/com.dotfiles.*` | **dotfiles** | Via `launchagents/` templates |

@@ -4,19 +4,27 @@
 
 Running `chezmoi apply` (or `dotfiles apply`) will:
 
-- Symlink shell config files (`~/.zshrc`, `~/.zshenv`, `~/.gitconfig`, etc.) to the repo's `home/` directory
+- Symlink shell config files (`~/.zshrc`, `~/.zshenv`, and other shell files) to the repo's `home/` directory
 - Deploy config files to `~/.config/` (ghostty, starship, lazygit, atuin, fastfetch)
 - Deploy `~/.gitconfig` via chezmoi template (with machine-specific hooksPath)
 - Deploy `~/.ssh/config` with restricted permissions (0600)
 - Apply macOS `defaults write` settings (keyboard, Finder, Dock, animations, etc.)
-- Install 34-54 Homebrew packages (depending on profile)
+- Install the Homebrew bundle for the selected profile
 - Load LaunchAgents into `~/Library/LaunchAgents/com.dotfiles.*`
 - Cache shell tool init scripts to `~/.cache/zsh/`
 - Create directories: `~/.cache/zsh`, `~/.cache/node-compile`, `~/.notes`
 
-> **Preview before applying:** Run `dotfiles diff` to see exactly what chezmoi will write, modify, or create -- without making any changes.
->
-> **Remove everything:** Run `dotfiles uninstall` to unload LaunchAgents and remove symlinks. Personal files (`~/.zshrc.local`, `~/.gitconfig.local`, `~/.zshenv.secrets`) are never touched.
+> **Preview before applying.** Run `dotfiles install plan` for the install
+> overview, `dotfiles diff` for pending managed-file changes, and
+> `dotfiles defaults-preview` for managed preferences. These previews
+> cover different parts of apply.
+
+> **Undo.** Run `dotfiles uninstall --dry-run` to review job and symlink
+> removal. Use the installer’s `restore` command for backed-up files and
+> macOS preferences. Packages and other lifecycle side effects can remain.
+
+See the [ranked feature guide](feature-guide.md) for the benefit and upkeep of
+each workflow.
 
 ---
 
@@ -28,17 +36,16 @@ These files in the repo's `home/` directory are symlinked into `~/`:
 |---|---|---|
 | `home/zshrc` | `~/.zshrc` | Shell config: aliases, PATH, completions, fzf, plugins |
 | `home/zshenv` | `~/.zshenv` | Pre-shell env: fnm (Node), dotfiles env, secrets loading |
-| `home/gitconfig` | `~/.gitconfig` | Git config: delta pager, aliases, performance, LFS, credential helpers, github.com SSH URLs over HTTPS (gh login) |
 | `home/gitignore_global` | `~/.gitignore_global` | Global gitignore: macOS, Node, Python, IDE artifacts |
 | `home/git-editor` | `~/.git-editor` | Smart git editor: detects VS Code/nano, skips in non-interactive |
 | `home/gitcommit_template` | `~/.gitcommit_template` | Conventional commit template |
 | `home/tmux.conf` | `~/.tmux.conf` | tmux config: Ctrl-A prefix, vim keys, Dracula theme (full only) |
 | `home/ideavimrc` | `~/.ideavimrc` | IdeaVim config: 275 keybindings for JetBrains IDEs (full only) |
-| `home/sleep` | `~/.sleep` | Sleepwatcher hook: logs sleep events (full only) |
-| `home/wakeup` | `~/.wakeup` | Sleepwatcher hook: runs network watchdog on wake (full only) |
+| `home/sleep` | `~/.sleep` | Sleepwatcher hook: logs sleep events when sleepwatcher runs |
+| `home/wakeup` | `~/.wakeup` | Sleepwatcher hook: runs wake recovery when sleepwatcher runs |
 | `home/zshrc.ai-tools` | `~/.zshrc.ai-tools` | AI agent tooling: tmux launchers, agent-browser tuning (opt-in) |
 
-**Note:** `~/.gitconfig` is also deployed via chezmoi template (`dot_gitconfig.tmpl`) which adds a machine-specific `core.hooksPath` pointing to the repo's `git-hooks/` directory. The symlinked version in `home/gitconfig` does not include this path.
+Chezmoi renders [the Git template](../dot_gitconfig.tmpl) as `~/.gitconfig`. It includes your local identity file and can set `core.hooksPath` to the managed hooks.
 
 ---
 
@@ -98,21 +105,23 @@ To keep one of your own settings, list it in `~/.config/dotfiles/macos-defaults-
 | Zoom | 16 | Disable auto-update, start muted + no video, show elapsed time, hide non-video participants, disable spell check |
 | Chrome | 10 | Disable background mode, freeze tabs, no swipe navigation, show full URLs, always-open checkbox for protocols |
 | Maccy | 2 | 200-item history, paste by default |
-| Gatekeeper | 1 | Disable download quarantine (`LSQuarantine = false`) |
+| Download quarantine | 1 | Disable the managed download-quarantine preference (`LSQuarantine = false`) |
 
 ---
 
 ## 3. Homebrew Packages
 
-Installed via `run_onchange_brew.sh.tmpl`. Re-runs automatically when the Brewfile content changes.
+The [Brewfile template](../.chezmoiscripts/run_onchange_brew.sh.tmpl) is the
+complete package manifest. Apply reruns the bundle when its inputs change.
+These tables show representative packages. The [uv lifecycle script](../.chezmoiscripts/run_after_uv-tools.sh) provisions Python tools such as Poetry, HTTPie and jrnl.
 
 ### Core packages (all profiles)
 
 | Category | Packages |
 |---|---|
 | Git | `git-delta`, `gh` |
-| Shell | `atuin`, `direnv`, `fnm`, `fzf`, `poetry`, `pyenv`, `uv`, `yarn`, `zoxide`, `zsh-autosuggestions`, `zsh-fast-syntax-highlighting`, `zsh-history-substring-search`, `zsh-syntax-highlighting` |
-| Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `httpie`, `jq`, `ripgrep`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
+| Shell | `atuin`, `direnv`, `fnm`, `fzf`, `pyenv`, `uv`, `yarn`, `zoxide`, `zsh-autosuggestions`, `zsh-fast-syntax-highlighting`, `zsh-history-substring-search`, `zsh-syntax-highlighting` |
+| Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `jq`, `ripgrep`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
 | Prompt | `starship` |
 
 ### Full profile additions
@@ -120,7 +129,7 @@ Installed via `run_onchange_brew.sh.tmpl`. Re-runs automatically when the Brewfi
 | Category | Packages |
 |---|---|
 | Terminal | `tmux`, `ghostty` (cask), `font-jetbrains-mono-nerd-font` (cask) |
-| Extras | `difftastic`, `dockutil`, `duf`, `dust`, `duti`, `git-trim`, `hyperfine`, `jrnl`, `lazygit`, `poppler`, `procs`, `tig`, `watchexec`, `yazi`, `hiddenbar` (cask), `maccy` (cask) |
+| Extras | `difftastic`, `dockutil`, `duf`, `dust`, `duti`, `git-trim`, `hyperfine`, `lazygit`, `poppler`, `procs`, `tig`, `watchexec`, `yazi`, `hiddenbar` (cask), `maccy` (cask) |
 | Checked tools | `agent-browser`, `visual-studio-code` (cask): the agent-browser and vscode doctor modules run on full and need them |
 
 Before the bundle, dotfiles checks unregistered app casks using Homebrew
@@ -142,9 +151,11 @@ retry for the deferred cask.
 
 | Category | Packages |
 |---|---|
-| Cloud & infra | `awscli`, `cloudflared`, `kubernetes-cli`, `tailscale` |
+| Cloud & infra | `cloudflared`, `kubernetes-cli`, `tailscale` |
 | JVM | `gradle`, `openjdk@21`, `temurin@21` (cask) |
 | Tap | `cloudflare/cloudflare` |
+
+An [apply-time installer](../.chezmoiscripts/run_after_aws-gcloud.sh.tmpl) sets up AWS CLI v2 and Google Cloud SDK separately when enterprise mode is on.
 
 Packages can be excluded via the `brew_skip` config in `~/.config/chezmoi/chezmoi.yaml`.
 
@@ -152,14 +163,13 @@ Packages can be excluded via the `brew_skip` config in `~/.config/chezmoi/chezmo
 
 ## 4. LaunchAgents
 
-Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagents.sh.tmpl`. Each agent is conditionally loaded based on profile and tool availability.
+Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagents.sh.tmpl`. The [deployment template](../.chezmoiscripts/run_onchange_launchagents.sh.tmpl) resolves settings, dependencies and profile gates before loading each job.
 
 | Agent | Schedule | Profile | Purpose |
 |---|---|---|---|
-| `dotfiles-sync` | Every 30 min + at load | all | Auto-commit local changes and pull remote (skipped when `auto_sync: false`) |
-| `tooling-sync` | Every 60 min + at load | all | Fast-forward the tooling repos (skipped when `auto_sync: false`) |
+| `dotfiles-sync` | Every 30 min + at load | `auto_sync` | Refresh and reapply the applied checkout. See [sync behavior](multi-machine.md#how-sync-works) for canonical checkout commits and public push rules. |
+| `tooling-sync` | Every 60 min + at load | `auto_sync` | Refresh eligible tooling checkouts. |
 | `dotfiles-doctor` | Monday 9:00 AM | all | Weekly health check with `--fix` |
-| `cleanup` | Periodic | all | Clean caches, logs, and temp files |
 | `telemetry` | Every 15 minutes, at load | all | Sends the anonymous performance numbers at most once a day. Installed only while your telemetry answer is yes (or an org policy manages consent); `dotfiles telemetry off` removes it ([telemetry](observability.md#telemetry)) |
 | `agent-scratch-prune` | Every 6 hours, at load | all | Removes idle AI-agent build output, clean pushed agent worktrees, old agent scratch folders, and temp entries idle 3+ days |
 | `git-maintain` | Periodic | all | Git gc, prune, and maintenance across repos |
@@ -173,10 +183,23 @@ Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagen
 | `pmset-drift-watch` | On power-plist write + every 5 min | all | Read-only log of power-settings changes and the processes alive at that moment |
 | `load-sampler` | Every 30s | all | Read-only 7-day load, memory, and top-process history in `~/.local/state/dotfiles/load-samples.tsv` |
 | `morning` | Configurable (default 8:30 AM) | full | Morning briefing |
-| `sleepwatcher` | At load | full | Run scripts on sleep/wake events |
-| `app-priority` | At load | full | Keep interactive apps and terminal-launched agents responsive; background agent and model workers |
+| `sleepwatcher` | At load | `keep_awake_tools` and sleepwatcher installed | Run sleep and wake hooks. |
+| `app-priority` | At load and every 60 seconds | full with Ghostty or WebStorm | Keep interactive apps and terminal-launched agents responsive; background agent and model workers |
 | `agent-browser-chrome` | At load, not kept alive | full | The one agents Chrome with remote debugging on port 9223; manual close for logout/shutdown is respected |
 | `dotfiles-upgrade` | Sunday 9:00 AM | opt-in | Topgrade upgrade of Homebrew, casks and tools, and company plugins to their newest signed release (requires `auto_upgrade: true`) |
+| `adhoc-sign-bottles` | At load and daily | Script checks `endpoint_hardening` | Sign eligible Homebrew tooling for the approved endpoint setup. |
+| `endpoint-bootstrap` | At load | `endpoint_hardening` | Prepare endpoint-safe command paths for jobs. |
+| `agent-keepawake` | At load and every 5 seconds | `keep_awake_tools` and Claude present | Manage an active Claude session’s idle sleep protection. |
+| `claude-remote-control` | Persistent while enabled | `claude_remote_control` and Claude present | Keep the local Claude runtime available to Remote Control. |
+| `chrome-profile` | At load and hourly | enterprise | Check and heal Chrome’s work-profile setup. |
+| `local-ai-warmup` | At load and every 30 minutes | `local_ai_agents` | Prepare eligible locally installed models for use. |
+| `ollama` | At load, restart on failure | `local_ai_agents` | Start the managed Ollama service when available. |
+| `opencode-serve` | At load | `local_ai_agents` and OpenCode 1 | Start the legacy OpenCode 1 server for local attach. |
+| `memory-sync-projects` | Daily 5:30 AM | Agentbrew integration | Forward project-memory sync to Agentbrew. |
+
+Agentbrew owns the live shared memory daemon and its maintenance job. Apply
+retires `com.dotfiles.mcp-memory` and `com.dotfiles.mcp-memory-maintain`.
+The standalone `cleanup` command runs on demand or after Topgrade.
 
 Logs are written to `~/.local/share/dotfiles/logs/<agent-name>.log`.
 

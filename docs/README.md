@@ -7,6 +7,9 @@ only the doc its routing table names.
 Groups follow [Diátaxis](https://diataxis.fr/): tutorials teach, how-to guides
 solve one task, reference lists facts, explanation gives the reasons.
 
+Start with the [ranked feature guide](feature-guide.md) when you want to
+choose which parts of dotfiles to use.
+
 ## Tutorials — learn by doing
 
 | Doc | What it answers | Audience |
@@ -39,6 +42,7 @@ solve one task, reference lists facts, explanation gives the reasons.
 
 | Doc | What it answers | Audience |
 |---|---|---|
+| [feature-guide.md](feature-guide.md) | Which features offer the most benefit for the attention they need? | both |
 | [changelog-archive.md](changelog-archive.md) | What changed before CHANGELOG.md became generated (2026-10-16)? | human |
 | [learnings.md](learnings.md) | What did we predict for each change, and what happened? | both |
 | [metrics.md](metrics.md) | Is dotfiles working? Each metric with its goal, pivot, and command | both |

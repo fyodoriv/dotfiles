@@ -255,24 +255,6 @@
       "audit_state": "unclassified"
     },
     {
-      "path": "scripts/app-priority-candidate.sh",
-      "source_object": "9bb32793d91435af584444b1fbcdc7847f46ee2d",
-      "language": "perl",
-      "start": 368,
-      "end": 370,
-      "source_review": "option token, not embedded program",
-      "audit_state": "unclassified"
-    },
-    {
-      "path": "scripts/app-priority-candidate.sh",
-      "source_object": "9bb32793d91435af584444b1fbcdc7847f46ee2d",
-      "language": "perl",
-      "start": 371,
-      "end": 427,
-      "source_review": "embedded expression or interpreter body",
-      "audit_state": "unclassified"
-    },
-    {
       "path": "scripts/benchmark-run.sh",
       "source_object": "986bb77803c3ff7bb6129ccb826dce464b546145",
       "language": "perl",

@@ -7,7 +7,7 @@ fn cold_boundary_review_matches_the_committed_sources() {
     check_review(&root, "rust-shell-cold-boundary-review.json", 41, |path| {
         path.starts_with(".chezmoiscripts/") || (path.starts_with("modules/") && path.ends_with("/doctor.sh"))
     });
-    check_review(&root, "rust-shell-tooling-boundary-review.json", 16, |path| {
+    check_review(&root, "rust-shell-tooling-boundary-review.json", 15, |path| {
         path.starts_with(".github/scripts/") || matches!(path, "scripts/benchmark-run.sh" | "scripts/proof.sh")
     });
     check_review(&root, "rust-setup-service-boundary-review.json", 23, |path| {

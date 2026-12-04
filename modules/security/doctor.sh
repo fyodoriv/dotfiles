@@ -1192,6 +1192,8 @@ for _hooks_scan_dir in \
       *bootstrap-endpoint-path.sh|*with-endpoint-path.sh|*prepend-endpoint-path.sh|*session-endpoint-path.sh) continue ;;
     esac
     head -1 "$_hook_script" 2>/dev/null | grep -q '^#!' || continue
+    # A sourced library is not a hook: its callers set PATH (#918).
+    grep -q '^# dotfiles: sourced-library' "$_hook_script" && continue
     grep -qE 'bootstrap-endpoint-path|with-endpoint-path|prepend-endpoint-path|dotfiles_prepend_endpoint_tool_paths' "$_hook_script" && continue
     grep -qE '\bjq\b|\bggrep\b|\bgrep\b|\bfind\b|\bcurl\b|\bawk\b|\bsed\b|\bpython3\b|\bnpx\b|\bnode\b' "$_hook_script" || continue
     _hooks_bootstrap_bad=1

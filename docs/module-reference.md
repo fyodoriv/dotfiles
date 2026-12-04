@@ -123,6 +123,7 @@ Runs as `dotfiles audit`. Uses direct pass/fail/warn calls (no `check()` wrapper
 | Homebrew Mach-O bottles have an ad-hoc signature | Warn if unsigned or unverifiable |
 | `security.agent_node_jobs_enabled`: with an approved agent Node (`DOTFILES_AGENT_NODE_BIN`), no `com.agentbrew.*` job that runs only that Node is disabled in launchd. A failure reads `com.agentbrew.check disabled while an approved agent Node exists`. Fix: `dotfiles-disable-blocked-node-automation`. | Fail if disabled |
 | `security.deployed_la_locale`: deployed LaunchAgents of other owners (not `com.dotfiles.*`) that set `PATH` also set `LANG` or `LC_ALL`. One warning names them all. Fix each in its owning repo; dotfiles never edits them. | Warn if missing |
+| `security.hooks_use_bootstrap`: every agent hook in `agent-hooks/` and `~/.config/dotfiles/hooks/` that calls `jq`, `grep`, `sed` or a similar tool sources `bootstrap-endpoint-path.sh` or runs through `with-endpoint-path.sh`. A sourced library whose callers set `PATH` (for example `agent-hooks/task-backend.sh`) carries the line `# dotfiles: sourced-library` and is skipped. `tests/agent-hooks-endpoint-bootstrap.bats` runs the same rule on CI. | Fail if missing |
 
 The Homebrew signature scan caches only successful results for 24 hours.
 Cellar inventory changes, `DOTFILES_DOCTOR_REFRESH=1`, and

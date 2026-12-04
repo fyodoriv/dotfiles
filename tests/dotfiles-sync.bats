@@ -609,6 +609,36 @@ push_remote_commit() {
   [[ "$output" == *"Skipping auto-sync"* ]]
 }
 
+# An Orca worktree that holds the canonical branch passes the branch gate, so
+# only the Orca guard keeps its edits out of a `sync: auto-update` commit.
+setup_orca_worktree() {
+  local canon
+  canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  git -C "$TEST_DOTFILES" checkout --quiet -b chore/live-elsewhere
+  ORCA_WT="$HOME/orca/workspaces/dotfiles/orca-1"
+  mkdir -p "$(dirname "$ORCA_WT")"
+  git -C "$TEST_DOTFILES" worktree add --quiet "$ORCA_WT" "$canon"
+  printf '\n# agent edit in progress\n' >> "$ORCA_WT/lib/colors.sh"
+}
+
+@test "sync never commits in an Orca worktree, even on the canonical branch" {
+  setup_orca_worktree
+  local head_before; head_before="$(git -C "$ORCA_WT" rev-parse HEAD)"
+  run "$ORCA_WT/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Orca worktree"* ]]
+  [ "$(git -C "$ORCA_WT" rev-parse HEAD)" = "$head_before" ]
+  [ -n "$(git -C "$ORCA_WT" status --porcelain)" ]
+}
+
+@test "sync --dry-run reports an Orca worktree as skipped" {
+  setup_orca_worktree
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"Orca worktree"* ]]
+  [[ "$output" != *"Would commit"* ]]
+}
+
 @test "sync fast-forwards the applied checkout and re-applies chezmoi" {
   setup_applied_worktree
   local remote_head; remote_head="$(push_remote_commit)"

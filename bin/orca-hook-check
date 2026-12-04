@@ -14,7 +14,8 @@
 #   Defaults: ~/.claude/settings.json, ~/.codex/hooks.json, a 2 second budget.
 #   ORCA_HOOK_CHECK_PORT sets the closed port for "Orca quit" (default 9).
 #   A missing default file is skipped; a missing --claude or --codex file fails.
-#   Exit 0 when every check passes or no file holds Orca hooks, 1 otherwise.
+#   Exit 0 when every check passes or no file holds Orca hooks, 1 when a check
+#   fails, 2 on a usage error (unknown argument, missing or bad value).
 
 set -uo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; s/^# \{0,1\}//p' "$0"; exit 0; }
@@ -25,13 +26,17 @@ budget=2
 probe=1
 claude_required=0
 codex_required=0
+usage_error() { echo "orca-hook-check: $* (see --help)" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
-    --claude) claude_file="${2:?--claude needs a file}"; claude_required=1; shift 2 ;;
-    --codex) codex_file="${2:?--codex needs a file}"; codex_required=1; shift 2 ;;
-    --budget) budget="${2:?--budget needs seconds}"; shift 2 ;;
+    --claude|--codex|--budget) [ -n "${2:-}" ] || usage_error "$1 needs a value" ;;
+  esac
+  case "$1" in
+    --claude) claude_file="$2"; claude_required=1; shift 2 ;;
+    --codex) codex_file="$2"; codex_required=1; shift 2 ;;
+    --budget) budget="$2"; shift 2 ;;
     --no-probe) probe=0; shift ;;
-    *) echo "orca-hook-check: unknown argument: $1 (see --help)" >&2; exit 2 ;;
+    *) usage_error "unknown argument: $1" ;;
   esac
 done
 case "$budget" in

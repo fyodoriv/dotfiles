@@ -390,7 +390,8 @@ Run `orca-hook-check` to check both files (#926):
   within `--budget` seconds (default 2).
 
 A missing default file is skipped. A file named with `--claude` or `--codex`
-must exist. `--no-probe` checks ownership only.
+must exist. `--no-probe` checks ownership only. Exit codes: 0 when every check
+passes, 1 when one fails, 2 on a usage error.
 
 The probe never reads `orca-runtime.json` and sends no real token. Under heavy
 load (load average near 100), the "Orca quit" runs of Orca 1.4.287 took 2–5 s.

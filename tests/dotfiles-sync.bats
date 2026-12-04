@@ -74,7 +74,7 @@ setup() {
   export XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CONFIG_HOME="$HOME/.config"
   export DOTFILES_LOCK="$TEST_DIR/dotfiles.lock"
-  unset DOTFILES_REPOS_DIR
+  unset DOTFILES_REPOS_DIR DOTFILES_ORCA_WORKSPACES_DIR
   git config --global user.email "test@test.com"
   git config --global user.name "Test"
   export DOTFILES_STATS_FILE="$TEST_DIR/stats.jsonl"
@@ -613,11 +613,12 @@ push_remote_commit() {
 
 # An Orca worktree that holds the canonical branch passes the branch gate, so
 # only the Orca guard keeps its edits out of a `sync: auto-update` commit.
+# $1 overrides the worktree path (default: under the default Orca root).
 setup_orca_worktree() {
   local canon
   canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
   git -C "$TEST_DOTFILES" checkout --quiet -b chore/live-elsewhere
-  ORCA_WT="$HOME/orca/workspaces/dotfiles/orca-1"
+  ORCA_WT="${1:-$HOME/orca/workspaces/dotfiles/orca-1}"
   mkdir -p "$(dirname "$ORCA_WT")"
   git -C "$TEST_DOTFILES" worktree add --quiet "$ORCA_WT" "$canon"
   printf '\n# agent edit in progress\n' >> "$ORCA_WT/lib/colors.sh"
@@ -645,6 +646,27 @@ setup_orca_worktree() {
 
 @test "sync --dry-run reports an Orca worktree as skipped" {
   setup_orca_worktree
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"Orca worktree"* ]]
+  [[ "$output" != *"Would commit"* ]]
+}
+
+# The guard matches the Orca root as a path prefix plus "/", so a sibling
+# folder whose name only starts with the root's name is not an Orca worktree.
+@test "sync --dry-run does not skip a sibling of the Orca root" {
+  # The guard runs only when the root exists; without it this passes vacuously.
+  mkdir -p "$HOME/orca/workspaces"
+  setup_orca_worktree "$HOME/orca/workspaces-old/dotfiles"
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Orca worktree"* ]]
+  [[ "$output" == *"[dry-run] Would commit"* ]]
+}
+
+@test "sync --dry-run skips a worktree under DOTFILES_ORCA_WORKSPACES_DIR" {
+  export DOTFILES_ORCA_WORKSPACES_DIR="$TEST_DIR/orca-root"
+  setup_orca_worktree "$DOTFILES_ORCA_WORKSPACES_DIR/dotfiles/w1"
   run "$ORCA_WT/bin/dotfiles-sync" --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"[dry-run] Would skip auto-sync"*"Orca worktree"* ]]

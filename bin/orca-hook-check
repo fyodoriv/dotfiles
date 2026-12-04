@@ -32,6 +32,10 @@ done
 case "$budget" in
   ''|*[!0-9.]*|*.*.*|.) echo "orca-hook-check: --budget must be a number of seconds, got: $budget" >&2; exit 2 ;;
 esac
+case "$budget" in
+  *[1-9]*) ;;
+  *) echo "orca-hook-check: --budget must be more than 0 seconds" >&2; exit 2 ;;
+esac
 command -v jq >/dev/null 2>&1 || { echo "orca-hook-check: jq is required" >&2; exit 2; }
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/orca-hook-check.XXXXXX")" || exit 2
@@ -114,6 +118,10 @@ check_file() { # label file
   fi
   if ! jq empty "$file" 2>/dev/null; then
     fail "$label: $file is not valid JSON"
+    return 0
+  fi
+  if ! jq -e 'type == "object"' "$file" >/dev/null 2>&1; then
+    fail "$label: $file is not a JSON object"
     return 0
   fi
   counts="$(jq -r "$jq_items"'

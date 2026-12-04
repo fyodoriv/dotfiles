@@ -115,10 +115,23 @@ write_settings() {
   [[ "$output" == *"ok claude: 1 Orca hooks on 1 events, one per event; 1 other hooks kept"* ]]
 }
 
-@test "--budget must be a number" {
+@test "a top-level array or an empty file is not a JSON object" {
+  printf '[]' > "$TEST_DIR/settings.json"
+  : > "$TEST_DIR/hooks.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --codex "$TEST_DIR/hooks.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude: $TEST_DIR/settings.json is not a JSON object"* ]]
+  [[ "$output" == *"FAIL codex: $TEST_DIR/hooks.json is not a JSON object"* ]]
+}
+
+@test "--budget must be a number above 0" {
   run "$CLI" --budget abc
   [ "$status" -eq 2 ]
   [[ "$output" == *"--budget must be a number of seconds, got: abc"* ]]
+  run "$CLI" --budget 0.0
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--budget must be more than 0 seconds"* ]]
 }
 
 @test "--help prints usage" {

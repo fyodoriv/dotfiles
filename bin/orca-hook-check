@@ -6,19 +6,20 @@
 #   ownership  at most one Orca hook per event; other hooks are counted
 #   fail open  each Orca hook exits 0 and prints nothing or {} within the
 #              budget on every event it is wired to, outside Orca and with
-#              Orca quit (no endpoint file, a closed port); SessionStart is
-#              sent as a resumed session
+#              Orca quit (no endpoint file, a closed port); a command that
+#              reads $ORCA_AGENT_HOOK_ROOT also runs with Orca quit and that
+#              root set; SessionStart is sent as a resumed session
 # The probe never reads orca-runtime.json and sends no real token.
 #
 # Usage: orca-hook-check [--claude FILE] [--codex FILE] [--budget SECONDS] [--no-probe]
 #   Defaults: ~/.claude/settings.json, ~/.codex/hooks.json, a 2 second budget.
 #   ORCA_HOOK_CHECK_PORT sets the closed port for "Orca quit" (default 9).
+#   ORCA_HOOK_CHECK_ROOT sets the Orca root for that run (default ~/.orca).
 #   A missing default file is skipped; a missing --claude or --codex file fails.
 #   Exit 0 when every check passes or no file holds Orca hooks, 1 when a check
 #   fails, 2 on a usage error (unknown argument, missing or bad value).
 
 set -uo pipefail
-{ [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; s/^# \{0,1\}//p' "$0"; exit 0; }
 
 claude_file="$HOME/.claude/settings.json"
 codex_file="$HOME/.codex/hooks.json"
@@ -36,6 +37,7 @@ while [ $# -gt 0 ]; do
     --codex) codex_file="$2"; codex_required=1; shift 2 ;;
     --budget) budget="$2"; shift 2 ;;
     --no-probe) probe=0; shift ;;
+    --help|-h) sed -n '/^#!/d; /^$/q; /^[^#]/q; s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) usage_error "unknown argument: $1" ;;
   esac
 done
@@ -53,13 +55,16 @@ trap 'rm -rf "$tmp"' EXIT
 failed=0
 fail() { echo "FAIL $*"; failed=$((failed + 1)); }
 
-# The payload Claude Code and Codex send on an event, with the fields Orca's
-# script reads. SessionStart is a resumed session (#926 fixture b).
+# The payload Claude Code and Codex send on an event, with the fields each
+# event carries. SessionStart is a resumed session (#926 fixture b).
 payload_for() { # event
   jq -cn --arg e "$1" '{hook_event_name: $e, session_id: "orca-hook-check", cwd: "/"}
     + (if $e == "SessionStart" then {source: "resume"} else {} end)
     + (if $e == "Stop" or $e == "SubagentStop" then {stop_hook_active: false} else {} end)
-    + (if ($e | test("ToolUse|PermissionRequest")) then {tool_name: "Bash", tool_input: {command: "true"}} else {} end)'
+    + (if $e == "UserPromptSubmit" then {prompt: "orca-hook-check"} else {} end)
+    + (if $e == "Notification" or $e == "Elicitation" then {message: "orca-hook-check"} else {} end)
+    + (if ($e | test("ToolUse|PermissionRequest")) then {tool_name: "Bash", tool_input: {command: "true"}} else {} end)
+    + (if $e == "PostToolUse" then {tool_response: {stdout: "", stderr: "", exit_code: 0}} else {} end)'
 }
 
 # Run one hook command in a clean environment; kill its process group when
@@ -87,17 +92,22 @@ run_hook() { # command payload [VAR=value ...]
 }
 
 # Fail open means: exit 0, in time, and stdout empty or {} (no decision).
+# A command that reads $ORCA_AGENT_HOOK_ROOT has a branch that runs only
+# when the root is set, so it gets a third run: Orca quit, root set.
 probe_command() { # label command event
-  local label="$1" cmd="$2" event="$3" scenario payload out
+  local label="$1" cmd="$2" event="$3" scenario scenarios="outside-orca orca-quit" payload out root
   local port="${ORCA_HOOK_CHECK_PORT:-9}"
+  case "$cmd" in *ORCA_AGENT_HOOK_ROOT*) scenarios="$scenarios orca-quit-root" ;; esac
   payload="$(payload_for "$event")"
-  for scenario in outside-orca orca-quit; do
-    if [ "$scenario" = orca-quit ]; then
+  for scenario in $scenarios; do
+    if [ "$scenario" = outside-orca ]; then
+      run_hook "$cmd" "$payload"
+    else
+      root=""
+      [ "$scenario" = orca-quit-root ] && root="ORCA_AGENT_HOOK_ROOT=${ORCA_HOOK_CHECK_ROOT:-$HOME/.orca}"
       run_hook "$cmd" "$payload" ORCA_PANE_KEY=orca-hook-check ORCA_TAB_ID=orca-hook-check \
         ORCA_AGENT_HOOK_PORT="$port" ORCA_AGENT_HOOK_TOKEN=orca-hook-check \
-        ORCA_AGENT_HOOK_ENDPOINT="$tmp/orca-gone/endpoint.env"
-    else
-      run_hook "$cmd" "$payload"
+        ORCA_AGENT_HOOK_ENDPOINT="$tmp/orca-gone/endpoint.env" ${root:+"$root"}
     fi
     out="$(tr -d ' \n\r\t' < "$tmp/out" 2>/dev/null)"
     if [ "$probe_timed_out" -eq 1 ]; then
@@ -120,6 +130,7 @@ jq_items='def items: (.hooks // {}) | objects | to_entries[] | .key as $e
 
 check_file() { # label file required
   local label="$1" file="$2" required="$3" counts orca events other dupes pairs n=0 probed=0 cmd event prev="" before="$failed"
+  local how="outside Orca and with Orca quit" rooted=0 resumed=0
   if [ ! -f "$file" ]; then
     if [ "$required" -eq 1 ]; then
       fail "$label: $file not found"
@@ -136,10 +147,11 @@ check_file() { # label file required
     fail "$label: $file is not a JSON object"
     return 0
   fi
-  # The 4th count is every string in the file that names Orca's script path:
+  # The 4th count is every string under .hooks that names Orca's script path:
   # more than the Orca hooks found means some sit in a shape this check skips.
+  # The path elsewhere (a permission rule) is not a hook.
   counts="$(jq -r "$jq_items"'
-      . as $doc | [items] | "\(map(select(.orca)) | length) \(map(select(.orca) | .e) | unique | length) \(map(select(.orca | not)) | length) \([$doc | .. | strings | select(test("\\.orca/agent-hooks/"))] | length)"' "$file")"
+      . as $doc | [items] | "\(map(select(.orca)) | length) \(map(select(.orca) | .e) | unique | length) \(map(select(.orca | not)) | length) \([$doc | (.hooks // {}) | .. | strings | select(test("\\.orca/agent-hooks/"))] | length)"' "$file")"
   # No here-string: bash writes those to a temp file, and a failed write
   # left the counts blank and the file reported as ok.
   # shellcheck disable=SC2086 # split the three counts
@@ -171,12 +183,16 @@ check_file() { # label file required
     [ "$cmd" = "$prev" ] || n=$((n + 1))
     prev="$cmd"
     probed=$((probed + 1))
+    case "$cmd" in *ORCA_AGENT_HOOK_ROOT*) rooted=1 ;; esac
+    [ "$event" = SessionStart ] && resumed=1
     probe_command "$label hook $n" "$cmd" "$event"
   done < "$pairs"
+  [ "$rooted" -eq 1 ] && how="$how, also with its root set"
+  [ "$resumed" -eq 1 ] && how="$how; SessionStart as a resume"
   if [ "$probed" -eq 0 ]; then
     fail "$label: could not probe its Orca hooks"
   elif [ "$failed" -eq "$before" ]; then
-    echo "ok $label: $n Orca hook command(s) fail open on $probed event(s) within ${budget}s (outside Orca and with Orca quit; SessionStart as a resume)"
+    echo "ok $label: $n Orca hook command(s) fail open on $probed event(s) within ${budget}s ($how)"
   fi
 }
 

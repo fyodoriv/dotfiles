@@ -369,7 +369,13 @@ The doctor check is the net for these.
 
 The [Orca](https://github.com/stablyai/orca) app adds its own status hooks to
 `~/.claude/settings.json` and `~/.codex/hooks.json`. agentbrew owns both files.
-Each Orca command contains `ORCA_AGENT_HOOK`. agentbrew sync keeps hooks it did
+Each Orca command names a script in `~/.orca/agent-hooks/` (the Codex command
+tries `$ORCA_AGENT_HOOK_ROOT/agent-hooks/` first and names that path as its
+fallback), and the check finds Orca hooks by that path. A string naming the
+path outside a hook entry fails the check, so an Orca hook in an unexpected
+shape is never skipped without a word. Orca's command forms differ by event: the
+`PostCompact` hook names no `ORCA_AGENT_HOOK_*` variable, so a check on that
+name missed it. agentbrew sync keeps hooks it did
 not deploy, one hook at a time. A gap remains when the manifest has no hook ID
 list: [agentbrew#1586](https://github.com/fyodoriv/agentbrew/issues/1586).
 
@@ -377,10 +383,14 @@ Run `orca-hook-check` to check both files (#926):
 
 - **Ownership**: at most one Orca hook per event. It counts the other hooks too,
   so a before-and-after run around `agentbrew sync` shows that none were lost.
-- **Fail open**: it runs each Orca command in a clean environment three ways:
-  outside Orca, with Orca quit (no endpoint file, a closed port), and on a
-  resumed session (`SessionStart` with `source: resume`). Each run must exit 0,
-  print nothing or `{}`, and finish within `--budget` seconds (default 2).
+- **Fail open**: it runs each Orca command in a clean environment on every
+  event the command is wired to, twice: outside Orca, and with Orca quit (no
+  endpoint file, a closed port). `SessionStart` is sent as a resumed session
+  (`source: resume`). Each run must exit 0, print nothing or `{}`, and finish
+  within `--budget` seconds (default 2).
+
+A missing default file is skipped. A file named with `--claude` or `--codex`
+must exist. `--no-probe` checks ownership only.
 
 The probe never reads `orca-runtime.json` and sends no real token. Under heavy
 load (load average near 100), the "Orca quit" runs of Orca 1.4.287 took 2–5 s.

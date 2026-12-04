@@ -216,6 +216,14 @@ write_settings() {
   [[ "$output" == *"skip claude"* ]]
 }
 
+@test "an Orca hook in an unexpected shape fails instead of being skipped" {
+  jq -n --arg c "$(orca_cmd fail-open.sh)" '{hooks: {Stop: [{type: "command", command: $c}]}}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json"
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude: 1 Orca hook(s) in an unexpected shape were not checked"* ]]
+}
+
 @test "an unknown argument exits 2" {
   run "$CLI" --bogus
   [ "$status" -eq 2 ]

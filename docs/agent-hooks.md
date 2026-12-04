@@ -369,8 +369,11 @@ The doctor check is the net for these.
 
 The [Orca](https://github.com/stablyai/orca) app adds its own status hooks to
 `~/.claude/settings.json` and `~/.codex/hooks.json`. agentbrew owns both files.
-Each Orca command runs a script in `~/.orca/agent-hooks/`, and the check finds
-Orca hooks by that path. Orca's command forms differ by event: the
+Each Orca command names a script in `~/.orca/agent-hooks/` (the Codex command
+tries `$ORCA_AGENT_HOOK_ROOT/agent-hooks/` first and names that path as its
+fallback), and the check finds Orca hooks by that path. A string naming the
+path outside a hook entry fails the check, so an Orca hook in an unexpected
+shape is never skipped without a word. Orca's command forms differ by event: the
 `PostCompact` hook names no `ORCA_AGENT_HOOK_*` variable, so a check on that
 name missed it. agentbrew sync keeps hooks it did
 not deploy, one hook at a time. A gap remains when the manifest has no hook ID

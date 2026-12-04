@@ -131,17 +131,23 @@ check_file() { # label file required
     fail "$label: $file is not a JSON object"
     return 0
   fi
+  # The 4th count is every string in the file that names Orca's script path:
+  # more than the Orca hooks found means some sit in a shape this check skips.
   counts="$(jq -r "$jq_items"'
-      [items] | "\(map(select(.orca)) | length) \(map(select(.orca) | .e) | unique | length) \(map(select(.orca | not)) | length)"' "$file")"
+      . as $doc | [items] | "\(map(select(.orca)) | length) \(map(select(.orca) | .e) | unique | length) \(map(select(.orca | not)) | length) \([$doc | .. | strings | select(test("\\.orca/agent-hooks/"))] | length)"' "$file")"
   # No here-string: bash writes those to a temp file, and a failed write
   # left the counts blank and the file reported as ok.
   # shellcheck disable=SC2086 # split the three counts
   set -- $counts
-  if [ $# -ne 3 ]; then
+  if [ $# -ne 4 ]; then
     fail "$label: could not count the hooks in $file"
     return 0
   fi
   orca="$1" events="$2" other="$3"
+  if [ "$4" -gt "$orca" ]; then
+    fail "$label: $(($4 - orca)) Orca hook(s) in an unexpected shape were not checked"
+    return 0
+  fi
   if [ "$orca" -eq 0 ]; then
     echo "ok $label: no Orca hooks ($other other hooks)"
     return 0

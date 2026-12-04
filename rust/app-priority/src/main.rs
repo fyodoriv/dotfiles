@@ -110,7 +110,7 @@ fn custom<B: Backend>(backend: &mut B, bytes: &[u8]) {
 const APPS: &[&str] = &[
     "Slack", "Google Chrome", "Microsoft Outlook",
     "ghostty", "Terminal", "iTerm2", "wezterm-gui", "kitty", "alacritty", "Warp",
-    "WebStorm", "Code", "Cursor", "zed", "Xcode",
+    "WebStorm", "Code", "zed", "Xcode",
     "Orca", "Orca Agents", "orca-provider-exec", "Claude", "ChatGPT", "Codex",
     "claude", "codex", "opencode", "ollama", "Ollama", "LM Studio",
     "bats", "shellcheck", "parallel",
@@ -220,7 +220,7 @@ mod tests {
     #[test]
     fn ai_apps_and_dev_tools_are_listed() {
         for name in ["Orca", "orca-provider-exec", "Claude", "ChatGPT", "Codex", "claude", "codex",
-            "opencode", "ollama", "LM Studio", "ghostty", "Code", "Cursor", "zed", "Xcode", "WebStorm"] {
+            "opencode", "ollama", "LM Studio", "ghostty", "Code", "zed", "Xcode", "WebStorm"] {
             assert!(APPS.contains(&name), "{name} missing");
         }
     }

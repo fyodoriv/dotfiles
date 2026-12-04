@@ -110,6 +110,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 - **Agent perf `project`** is the session start repo, not a `cd` target; use `--all` across repos.
 - **Install e2e** (`tests/e2e/`): call OS-changing tools (`brew`, `defaults`, …) by name; writes outside `$HOME` fail it.
 - **Human-only**: `sudo` and `bin/land` need a human terminal.
+- **Never throttle another app**: `app-priority` only lifts; no `taskpolicy -b`, `renice +N`, or background band on other processes. Guard: `tests/no-process-throttling.bats`.
 
 ## Delivery
 

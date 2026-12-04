@@ -631,6 +631,15 @@ setup_orca_worktree() {
   [ -n "$(git -C "$ORCA_WT" status --porcelain)" ]
 }
 
+@test "sync still runs in the live checkout when the Orca root cannot be entered" {
+  mkdir -p "$HOME/orca/workspaces"
+  chmod 000 "$HOME/orca/workspaces"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  chmod 755 "$HOME/orca/workspaces"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"No changes"* ]]
+}
+
 @test "sync --dry-run reports an Orca worktree as skipped" {
   setup_orca_worktree
   run "$ORCA_WT/bin/dotfiles-sync" --dry-run

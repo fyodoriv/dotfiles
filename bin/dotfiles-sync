@@ -57,8 +57,7 @@ cd "$DOTFILES_DIR" || { warn "[sync] Cannot cd to dotfiles dir"; exit 1; }
 # unset, or the worktree holds the canonical branch). Only the live checkout
 # is auto-synced. DOTFILES_ORCA_WORKSPACES_DIR overrides the root (tests).
 _orca_root="${DOTFILES_ORCA_WORKSPACES_DIR:-$HOME/orca/workspaces}"
-if [ -d "$_orca_root" ]; then
-  _orca_root="$(cd "$_orca_root" && pwd -P)"
+if [ -d "$_orca_root" ] && _orca_root="$(cd "$_orca_root" 2>/dev/null && pwd -P)"; then
   case "$(pwd -P)/" in
     "$_orca_root"/*)
       if $DRY_RUN; then

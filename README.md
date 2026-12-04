@@ -1539,6 +1539,7 @@ scratch work.
 | `kimi-usage` | Show remaining Kimi subscription quota and an optional 5-hour exhaustion forecast; see [model-configuration.md](docs/model-configuration.md#kimi-code-plan-in-opencode) |
 | `dotfiles-lock-checked` | Run a dotfiles command; treat a `[lock] Skipping`/`Timed out` run as not applied, wait, re-run, exit 75 if still locked. `--log FILE` checks a `dotfiles-upgrade` log (lock skip or no Summary = did not run) |
 | `cheat` | Quick cheatsheet for all custom commands and shortcuts; the `dotfiles` commands come from `dotfiles actions` |
+| `orca-hook-check` | Check the Orca app's hooks in `~/.claude/settings.json` and `~/.codex/hooks.json`: one per event, and each fails open (exit 0, `{}`) within 2 s when Orca is quit or a session resumes. `--budget`, `--no-probe`. See [agent-hooks.md](docs/agent-hooks.md#orca-hooks-in-the-shared-hook-files) |
 | `note` | Append timestamped notes to a daily markdown file |
 | `status` | System dashboard: fastfetch, dotfiles version, agent status |
 | `timer` | Pomodoro-style countdown timer with macOS notification |

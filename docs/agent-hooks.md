@@ -365,6 +365,27 @@ Still not seen by the hook: `yarn workspace <pkg> <script>`, a single spec run t
 with `--filter` (it reads as a full run), a program started by a script (`node run.js`), and `eval`.
 The doctor check is the net for these.
 
+## Orca hooks in the shared hook files
+
+The [Orca](https://github.com/stablyai/orca) app adds its own status hooks to
+`~/.claude/settings.json` and `~/.codex/hooks.json`. agentbrew owns both files.
+Each Orca command contains `ORCA_AGENT_HOOK`. agentbrew sync keeps hooks it did
+not deploy, one hook at a time. A gap remains when the manifest has no hook ID
+list: [agentbrew#1586](https://github.com/fyodoriv/agentbrew/issues/1586).
+
+Run `orca-hook-check` to check both files (#926):
+
+- **Ownership**: at most one Orca hook per event. It counts the other hooks too,
+  so a before-and-after run around `agentbrew sync` shows that none were lost.
+- **Fail open**: it runs each Orca command in a clean environment three ways:
+  outside Orca, with Orca quit (no endpoint file, a closed port), and on a
+  resumed session (`SessionStart` with `source: resume`). Each run must exit 0,
+  print nothing or `{}`, and finish within `--budget` seconds (default 2).
+
+The probe never reads `orca-runtime.json` and sends no real token. Under heavy
+load (load average near 100), the "Orca quit" runs of Orca 1.4.287 took 2–5 s.
+Use `--budget 5` to tell a slow Mac apart from a hang.
+
 ## PATH hook output
 
 `prepend-endpoint-path.sh` recognizes Codex hook input by its nonempty

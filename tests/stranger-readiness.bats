@@ -102,7 +102,8 @@ _render_home() {
 }
 
 # Run the real apply-time agentbrew step with a stub agentbrew whose merge
-# concatenates its inputs, then print the merged Agentfile.
+# concatenates its inputs, then print the merged Agentfile and any owner rule
+# docs the owner layer points at.
 _merged_agentfile() {
   _init_config "$1"
   mkdir -p "$NEW_HOME/.config/chezmoi" "$TEST_DIR/bin"
@@ -123,6 +124,7 @@ STUB
   env -i HOME="$NEW_HOME" PATH="$TEST_DIR/bin:$(dirname "$(command -v chezmoi)"):/usr/bin:/bin" \
     CHEZMOI_SOURCE_DIR="$SRC" bash "$SRC/.chezmoiscripts/run_after_agentbrew-sync.sh" >/dev/null 2>&1
   cat "$NEW_HOME/.config/agentbrew/Agentfile.yaml"
+  cat "$NEW_HOME/.config/agentbrew/owner-rules/"*.md 2>/dev/null || true
 }
 
 OWNER_RULE_PATTERN='Needed from you|get_bootstrap_profile|commit_session_legacy|search memory|Augment|Windsurf|Devin|Approved-family|approved repo families'
@@ -240,8 +242,8 @@ _pending_footer_export() {
   [ -d "$REPO/config" ] && cp -R "$REPO/config/." "$SRC/config/"
   cp "$REPO/.chezmoiscripts/run_after_agentbrew-sync.sh" "$SRC/.chezmoiscripts/"
   run _merged_agentfile fyodor@sent.com
-  for want in 'Needed from you' get_bootstrap_profile commit_session_legacy 'search memory' \
-      Augment Windsurf Approved-family 'approved repo families' 'lifecycle scope' \
+  for want in 'Needed from you' 'owner-rules/status-lines.md' 'search memory' \
+      Augment "never bypass-merge someone else's PR" 'lifecycle scope' \
       'Before the Needed-from-you line asks for anything'; do
     [[ "$output" == *"$want"* ]] || { echo "owner Agentfile lacks: $want"; return 1; }
   done

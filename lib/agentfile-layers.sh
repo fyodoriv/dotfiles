@@ -34,6 +34,22 @@ agentfile_optional_layers() {
   printf '%s\n' "$local_layer"
 }
 
+# owner_rules_docs_install <dotfiles_dir>
+#   On an owner machine, copies config/owner-rules/*.md to
+#   ~/.config/agentbrew/owner-rules/. The owner Agentfile rules keep a short
+#   pointer to each file, so the long text loads only when an agent needs it.
+owner_rules_docs_install() {
+  local dir="$1" owner dest file
+  owner="${DOTFILES_OWNER_MACHINE:-$(chezmoi execute-template '{{ dig "owner_machine" true . }}' 2>/dev/null || echo true)}"
+  [ "$owner" = "true" ] && [ -d "$dir/config/owner-rules" ] || return 0
+  dest="${AGENTBREW_DIR:-$HOME/.config/agentbrew}/owner-rules"
+  mkdir -p "$dest" || return 0
+  for file in "$dir"/config/owner-rules/*.md; do
+    [ -f "$file" ] && cp "$file" "$dest/$(basename "$file")"
+  done
+  return 0
+}
+
 # Prints the path of this Mac's local Agentfile layer. lib/apply-state.sh
 # hashes the same path, so `dotfiles apply --if-changed` sees an edit.
 agentfile_local_layer_path() {

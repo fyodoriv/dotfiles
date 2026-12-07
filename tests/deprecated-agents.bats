@@ -18,7 +18,8 @@ DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
 }
 
 @test "owner Agentfile rules carry the removal and freeze policy to the owner's agents" {
-  grep -q 'Windsurf and Devin support was removed on 2026-10-08' "$DOTFILES_DIR/config/agentfile-owner-rules.yaml"
+  # The removal is history; the always-loaded rules keep only the live freeze.
+  ! grep -q 'Windsurf and Devin support was removed' "$DOTFILES_DIR/config/agentfile-owner-rules.yaml"
   grep -q 'Augment (Auggie) is deprecated and frozen' "$DOTFILES_DIR/config/agentfile-owner-rules.yaml"
 }
 

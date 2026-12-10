@@ -27,7 +27,7 @@ esac
 PROBE
   chmod 700 "$BATS_RT_PROBE_ROOT/bin/pgrep"
   export PATH="$BATS_RT_PROBE_ROOT/bin:$PATH"
-  export HEAVY_RUN_PAUSE_APPS=queue-probe-fixture HEAVY_RUN_SLOTS=2 HEAVY_RUN_PROJECT_SLOTS=2
+  export HEAVY_RUN_PAUSE_APPS=queue-probe-fixture HEAVY_RUN_PAUSE_CPU=0 HEAVY_RUN_SLOTS=2 HEAVY_RUN_PROJECT_SLOTS=2
   BATS_RT_PROBE_CHILDREN=""
   rt_probe_mode clear
 }

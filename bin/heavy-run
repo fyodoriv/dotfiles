@@ -92,6 +92,10 @@
 #   HEAVY_RUN_PAUSE_APPS  real-time apps (process names, comma-separated) that
 #                       hold every run: none starts, and a running one is stopped
 #                       until they quit (default GeForceNOW; empty = off)
+#   HEAVY_RUN_PAUSE_CPU  CPU percent (the app and its helpers together) at or
+#                       above which a listed app holds runs; below it, an app
+#                       that is only open is idle and holds nothing (default 8;
+#                       0 = hold whenever the app runs)
 #   HEAVY_RUN_KEEP_ORPHAN  1 = a waiter keeps its place after its caller dies (default 0)
 #   HEAVY_RUN_PROBE     a command whose non-empty output is a reason to wait;
 #                       replaces the built-in memory pressure check (and,
@@ -112,6 +116,7 @@ elif [ -n "${HEAVY_RUN_DIR:-}" ]; then waitlog="$dir/waits.log"
 else waitlog="$HOME/.local/state/dotfiles/heavy-run-waits.log"; fi
 level="${HEAVY_RUN_NICE:-15}"
 export HEAVY_RUN_PAUSE_APPS="${HEAVY_RUN_PAUSE_APPS-GeForceNOW}"
+export HEAVY_RUN_PAUSE_CPU="${HEAVY_RUN_PAUSE_CPU-8}"
 
 usage() {
   echo "Usage: heavy-run [--exclusive | --no-pause] <command...> | heavy-run status (or --status)"
@@ -230,9 +235,31 @@ common_code='
     for my $app (grep { $_ ne "" } split /,/, $ENV{HEAVY_RUN_PAUSE_APPS} // "") {
       my $presence = app_presence($app);
       if ($presence eq "unknown") { $rt_why = "real-time app probe unavailable"; last; }
-      if ($presence eq "present") { $rt_why = "$app is running (a real-time app)"; last; }
+      next unless $presence eq "present";
+      my $cpu = app_cpu($app);
+      if (!defined $cpu) { $rt_why = "real-time app probe unavailable"; last; }
+      my $min = $ENV{HEAVY_RUN_PAUSE_CPU} // 8;
+      $min = 8 unless $min =~ /\A[0-9]+(?:\.[0-9]+)?\z/;
+      if ($min == 0 || $cpu >= $min) { $rt_why = "$app is running (a real-time app)"; last; }
     }
     return $rt_why;
+  }
+  # CPU percent of an app and its helpers: every process whose program name
+  # starts with the app name. An open but idle launcher stays under the
+  # threshold; a stream (video decode, input, network) goes over it.
+  # undef when ps fails, so a broken probe still holds runs.
+  sub app_cpu {
+    my ($app) = @_;
+    my $out = `ps -A -o pcpu= -o comm= 2>/dev/null`;
+    return undef if $? != 0 || !defined $out || $out eq "";
+    my $sum = 0;
+    for (split /\n/, $out) {
+      next unless /^\s*([0-9.]+)\s+(.*)$/;
+      my ($pct, $comm) = ($1, $2);
+      $comm =~ s{.*/}{};
+      $sum += $pct if index($comm, $app) == 0;
+    }
+    return $sum;
   }
   # A process and all its descendants, for pausing a run as a whole.
   sub tree {

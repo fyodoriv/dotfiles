@@ -453,7 +453,8 @@ for the entire time the client is open.
 
 The periodic jobs `dotfiles-sync`, `tooling-sync` and `agent-scratch-prune` use the same
 list and focus setting through `lib/realtime-hold.sh`. Each job probes `lsappinfo` in its
-own launchd session. If it cannot read the front PID, a running listed app holds the job.
+own launchd session. A job submitted in a logged-in Aqua session could read the front PID
+on 2026-12-10. If a job cannot read it, a running listed app holds the job.
 A held job prints `skipped: <app> is running` and retries next interval. On 2026-11-15 a `git` process at
 about six cores ran beside GeForce NOW and the stream lagged. `DOTFILES_REALTIME_HOLD=0`
 turns this skip off; `tooling-sync --force` ignores it. Two differences from

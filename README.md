@@ -1452,6 +1452,9 @@ dotfiles uninstall [--dry-run] [--yes]            Remove dotfiles from this mach
 dotfiles cd                                       Print dotfiles directory (use: cd $(dotfiles cd))
 ```
 
+The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
+
+
 ### Glove80 keyboard
 
 Use `dotfiles glove80 keys`, `status`, or `switch` for guidance. The bundled

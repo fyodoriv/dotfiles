@@ -18,9 +18,8 @@
 # both run without a tty. No prompts, no tmux, just go.
 run_in_tmux       = false
 assume_yes        = true
-no_retry          = false  # ask topgrade to auto-retry transient failures
+ask_retry         = false  # unattended upgrades cannot answer retry prompts
 display_time      = true
-no_self_update    = false  # let topgrade self-update — pairs with brew's topgrade formula
 
 # ── Deliberately disabled steps ─────────────────────────────────────
 # Each of these has a dedicated dotfiles lifecycle that already owns the

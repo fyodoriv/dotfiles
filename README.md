@@ -185,8 +185,8 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `browser_connect_attempts` | `3` | Maximum readiness probes for a browser connection. |
 | *(not prompted)* | `heavy_run_slots` | 1 | How many heavy commands `heavy-run` runs at once on this Mac. Raise it only if the Mac has memory to spare: 4 at once froze a 32 GB Mac twice. `dotfiles config set heavy_run_slots 2`; the scheduler applies the new count to runs already waiting within about a second. The `HEAVY_RUN_SLOTS` env var wins. |
 | *(not prompted)* | `heavy_run_ramp_seconds` | `15` | Seconds between `heavy-run` starts while other runs are active, so each new gate shows its memory use before the next starts. The `HEAVY_RUN_RAMP` env var wins. |
-| *(env only)* | `HEAVY_RUN_PAUSE_APPS` | `GeForceNOW` | Real-time apps (process names, comma-separated) that hold `heavy-run`: no run starts while one runs, and a running one is stopped until the app quits. The periodic `dotfiles-sync`, `tooling-sync` and `agent-scratch-prune` jobs also skip their run while one runs (`DOTFILES_REALTIME_HOLD=0` turns that off). A game stream next to heavy runs crashed a Mac 5 times (2026-11-01). Empty turns it off. |
-| *(env only)* | `HEAVY_RUN_PAUSE_FOCUS` | `1` | `1`: a listed real-time app holds only while it is the app in front (an app left open in the background holds nothing); if the front app cannot be read, a running app holds. `0`: hold whenever it runs. |
+| *(env only)* | `HEAVY_RUN_PAUSE_APPS` | `GeForceNOW` | Comma-separated process names. During a hold, new heavy runs wait and active runs pause. Periodic `dotfiles-sync`, `tooling-sync` and `agent-scratch-prune` jobs skip one interval. An empty list disables the hold. `DOTFILES_REALTIME_HOLD=0` disables the periodic-job hold. |
+| *(env only)* | `HEAVY_RUN_PAUSE_FOCUS` | `1` | At `1`, even an idle listed app in front holds runs. A background stream releases them when another front app is visible to the probe. If focus is unreadable, a running listed app holds. Set `0` to hold whenever a listed app runs, including in the background. |
 | *(not prompted)* | `heavy_run_exclusive_wait_seconds` | 900 | Seconds an exclusive run waits before returning retry status 75. The `HEAVY_RUN_EXCLUSIVE_WAIT` env var wins. |
 | *(not prompted)* | `heavy_run_max_load` | off | 1-minute load average above which `heavy-run` starts no extra run (memory pressure always applies). `auto` lets heavy-run set and tune the cap ([how](docs/agent-hooks.md#auto-load-cap)). The `HEAVY_RUN_MAX_LOAD` env var wins. |
 | *(not prompted)* | `heavy_run_min_free_pct` | 25 | Free memory, in percent of RAM, below which `heavy-run` starts no extra run while others run; the first run always starts. 0 = off. The `HEAVY_RUN_MIN_FREE_PCT` env var wins. |
@@ -196,6 +196,10 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `obsidian` | `false` | Install Obsidian (full profile) and run the `obsidian` doctor checks. Opt-in. |
 | *(not prompted)* | `home_theater` | `false` | Install Plex Media Server, VLC and `duti` (full profile) and run the `home-theater` checks for 4K movies from the Mac on a TV. Opt-in. See [home-theater.md](docs/home-theater.md). |
 | *(not prompted)* | `samsung_tv_host` | _(empty)_ | Samsung TV IP or hostname. The `home-theater` doctor checks the TV is on wired Ethernet. |
+
+With a waiting run, check its reason with `heavy-run --status | grep -E 'GeForceNOW is (running|in front)'`.
+A focus match says `GeForceNOW is in front`. Presence-only mode and unreadable focus say `GeForceNOW is running`.
+When macOS reports `loginwindow` as the front app on a locked screen, GeForce NOW counts as background.
 
 Enterprise-only prompts (when `is_enterprise: true`):
 

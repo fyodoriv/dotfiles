@@ -227,8 +227,7 @@ common_code='
     return "unknown";
   }
   # The pid of the app in front (macOS lsappinfo), or "" when it cannot be read
-  # (no GUI session, not macOS). An app open in the background does not stream
-  # a game, so with HEAVY_RUN_PAUSE_FOCUS=1 (default) only the front one holds.
+  # (for example, outside a GUI session). Focus alone cannot identify a stream.
   sub front_pid {
     my $out = `lsappinfo info -only pid "\$(lsappinfo front 2>/dev/null)" 2>/dev/null`;
     return ($? == 0 && defined $out && $out =~ /\bpid = ([1-9][0-9]*)\b/) ? $1 : "";

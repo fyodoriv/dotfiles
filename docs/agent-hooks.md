@@ -445,6 +445,11 @@ A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the sam
 (WindowServer watchdog panic). So `heavy-run` holds every run while an app in
 `HEAVY_RUN_PAUSE_APPS` runs (default `GeForceNOW`): no new run starts, and a running one
 gets SIGSTOP until the app quits. Set `HEAVY_RUN_PAUSE_APPS=""` to turn it off.
+Since 2026-12-09 a listed app holds runs only while it is the app in front
+(`lsappinfo front`): GeForce NOW left open behind other apps held a sidequest gate for
+hours while nothing streamed. When the front app cannot be read (no GUI session, not
+macOS), a running app holds, as before. `HEAVY_RUN_PAUSE_FOCUS=0` holds whenever the app
+runs. Switching to the app pauses runs within about two seconds; switching away resumes them.
 
 The periodic jobs `dotfiles-sync`, `tooling-sync` and `agent-scratch-prune` use the same
 list through `lib/realtime-hold.sh`: while a listed app runs, each skips its run and prints

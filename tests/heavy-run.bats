@@ -834,7 +834,47 @@ make_fake_app() {
   command -v cc >/dev/null || skip "needs a C compiler"
   APP="fake-game-$$-$BATS_TEST_NUMBER"
   printf '#include <unistd.h>\nint main(void){sleep(%s);return 0;}\n' "$1" | cc -x c - -o "$BATS_TEST_TMPDIR/$APP"
+  # These tests hold on presence alone; the CPU tests below set a threshold.
+  export HEAVY_RUN_PAUSE_APPS="$APP" HEAVY_RUN_PAUSE_CPU=0
+}
+
+# A stand-in app that keeps one core busy for $1 seconds (a game that streams).
+make_busy_app() {
+  command -v cc >/dev/null || skip "needs a C compiler"
+  APP="busy-game-$$-$BATS_TEST_NUMBER"
+  printf '#include <unistd.h>\nint main(void){alarm(%s);for(;;){}}\n' "$1" | cc -x c - -o "$BATS_TEST_TMPDIR/$APP"
   export HEAVY_RUN_PAUSE_APPS="$APP"
+}
+
+@test "heavy-run: realtime: an idle listed app does not hold a run (below the CPU threshold)" {
+  make_fake_app 30
+  export HEAVY_RUN_PAUSE_CPU=8
+  "$BATS_TEST_TMPDIR/$APP" &
+  local app=$! i
+  "$SCRIPT" sh -c "echo ran > '$BATS_TEST_TMPDIR/ran'"
+  kill "$app"; wait "$app" 2>/dev/null || true
+  [ "$(cat "$BATS_TEST_TMPDIR/ran")" = ran ]
+}
+
+@test "heavy-run: realtime: a busy listed app holds a run (at or above the CPU threshold)" {
+  make_busy_app 30
+  export HEAVY_RUN_PAUSE_CPU=8
+  "$BATS_TEST_TMPDIR/$APP" &
+  local app=$!
+  sleep 2  # ps reports a decaying CPU average; give it time to rise
+  "$SCRIPT" sh -c "echo ran > '$BATS_TEST_TMPDIR/ran'" &
+  local run_pid=$!
+  sleep 1.5
+  [ ! -e "$BATS_TEST_TMPDIR/ran" ]
+  run "$SCRIPT" --status
+  kill "$app"; wait "$app" 2>/dev/null || true
+  [[ "$output" == *"waiting: $APP is running (a real-time app)"* ]]
+  wait "$run_pid"
+  [ "$(cat "$BATS_TEST_TMPDIR/ran")" = ran ]
+}
+
+@test "heavy-run: realtime: the CPU threshold defaults to 8 percent" {
+  grep -q 'HEAVY_RUN_PAUSE_CPU="${HEAVY_RUN_PAUSE_CPU-8}"' "$SCRIPT"
 }
 
 @test "heavy-run: realtime: no run starts while a listed app runs" {

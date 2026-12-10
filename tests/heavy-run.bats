@@ -860,8 +860,12 @@ make_busy_app() {
   make_busy_app 30
   export HEAVY_RUN_PAUSE_CPU=8
   "$BATS_TEST_TMPDIR/$APP" &
-  local app=$!
-  sleep 2  # ps reports a decaying CPU average; give it time to rise
+  local app=$! i
+  # ps reports a decaying CPU average: wait until it shows the app busy.
+  for i in $(seq 100); do
+    [ "$(ps -o pcpu= -p "$app" | awk '{print int($1)}')" -ge 10 ] && break
+    sleep 0.1
+  done
   "$SCRIPT" sh -c "echo ran > '$BATS_TEST_TMPDIR/ran'" &
   local run_pid=$!
   sleep 1.5
@@ -869,6 +873,38 @@ make_busy_app() {
   run "$SCRIPT" --status
   kill "$app"; wait "$app" 2>/dev/null || true
   [[ "$output" == *"waiting: $APP is running (a real-time app)"* ]]
+  wait "$run_pid"
+  [ "$(cat "$BATS_TEST_TMPDIR/ran")" = ran ]
+}
+
+@test "heavy-run: realtime: an idle app that holds a power assertion holds a run" {
+  make_fake_app 30
+  export HEAVY_RUN_PAUSE_CPU=8
+  mkdir -p "$BATS_TEST_TMPDIR/pmbin"
+  printf '#!/bin/sh\necho "   pid 4242(%s): [0x1] 00:00:10 PreventUserIdleDisplaySleep named: \\"stream\\""\n' "$APP" > "$BATS_TEST_TMPDIR/pmbin/pmset"
+  chmod 700 "$BATS_TEST_TMPDIR/pmbin/pmset"
+  export PATH="$BATS_TEST_TMPDIR/pmbin:$PATH"
+  "$BATS_TEST_TMPDIR/$APP" &
+  local app=$!
+  "$SCRIPT" sh -c "echo ran > '$BATS_TEST_TMPDIR/ran'" &
+  local run_pid=$!
+  sleep 1.5
+  [ ! -e "$BATS_TEST_TMPDIR/ran" ]
+  kill "$app"; wait "$app" 2>/dev/null || true
+  wait "$run_pid"
+  [ "$(cat "$BATS_TEST_TMPDIR/ran")" = ran ]
+}
+
+@test "heavy-run: realtime: an app pgrep finds but ps does not list still holds" {
+  rt_probe_setup
+  export HEAVY_RUN_PAUSE_CPU=8
+  rt_probe_mode present
+  "$SCRIPT" sh -c "echo ran > '$BATS_TEST_TMPDIR/ran'" &
+  local run_pid=$!
+  BATS_RT_PROBE_CHILDREN="$BATS_RT_PROBE_CHILDREN $run_pid"
+  sleep 1.5
+  [ ! -e "$BATS_TEST_TMPDIR/ran" ]
+  rt_probe_mode clear
   wait "$run_pid"
   [ "$(cat "$BATS_TEST_TMPDIR/ran")" = ran ]
 }

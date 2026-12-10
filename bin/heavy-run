@@ -93,9 +93,10 @@
 #                       hold every run: none starts, and a running one is stopped
 #                       until they quit (default GeForceNOW; empty = off)
 #   HEAVY_RUN_PAUSE_CPU  CPU percent (the app and its helpers together) at or
-#                       above which a listed app holds runs; below it, an app
-#                       that is only open is idle and holds nothing (default 8;
-#                       0 = hold whenever the app runs)
+#                       above which a listed app holds runs; a power assertion
+#                       the app holds (pmset) also counts as busy. An app that
+#                       is only open holds nothing (default 8; 0 = hold
+#                       whenever the app runs)
 #   HEAVY_RUN_KEEP_ORPHAN  1 = a waiter keeps its place after its caller dies (default 0)
 #   HEAVY_RUN_PROBE     a command whose non-empty output is a reason to wait;
 #                       replaces the built-in memory pressure check (and,
@@ -236,30 +237,33 @@ common_code='
       my $presence = app_presence($app);
       if ($presence eq "unknown") { $rt_why = "real-time app probe unavailable"; last; }
       next unless $presence eq "present";
-      my $cpu = app_cpu($app);
-      if (!defined $cpu) { $rt_why = "real-time app probe unavailable"; last; }
       my $min = $ENV{HEAVY_RUN_PAUSE_CPU} // 8;
       $min = 8 unless $min =~ /\A[0-9]+(?:\.[0-9]+)?\z/;
-      if ($min == 0 || $cpu >= $min) { $rt_why = "$app is running (a real-time app)"; last; }
+      if ($min == 0 || app_busy($app, $min)) { $rt_why = "$app is running (a real-time app)"; last; }
     }
     return $rt_why;
   }
-  # CPU percent of an app and its helpers: every process whose program name
-  # starts with the app name. An open but idle launcher stays under the
-  # threshold; a stream (video decode, input, network) goes over it.
-  # undef when ps fails, so a broken probe still holds runs.
-  sub app_cpu {
-    my ($app) = @_;
+  # Is a running app busy, not just open? Busy when it holds a power
+  # assertion (a stream keeps the display awake; an idle launcher holds
+  # none), or when it and its helpers (program names that start with the
+  # app name) use $min CPU percent or more. Every doubt holds: ps failing,
+  # or ps listing none of the processes pgrep found.
+  sub app_busy {
+    my ($app, $min) = @_;
+    my $asserts = `pmset -g assertions 2>/dev/null` // "";
+    return 1 if $asserts =~ /^\s*pid \d+\(\Q$app\E[^)]*\):/m;
     my $out = `ps -A -o pcpu= -o comm= 2>/dev/null`;
-    return undef if $? != 0 || !defined $out || $out eq "";
-    my $sum = 0;
+    return 1 if $? != 0 || !defined $out || $out eq "";
+    my ($sum, $seen) = (0, 0);
     for (split /\n/, $out) {
       next unless /^\s*([0-9.]+)\s+(.*)$/;
       my ($pct, $comm) = ($1, $2);
       $comm =~ s{.*/}{};
-      $sum += $pct if index($comm, $app) == 0;
+      next unless index($comm, $app) == 0;
+      $sum += $pct; $seen++;
     }
-    return $sum;
+    return 1 if !$seen;
+    return $sum >= $min ? 1 : 0;
   }
   # A process and all its descendants, for pausing a run as a whole.
   sub tree {

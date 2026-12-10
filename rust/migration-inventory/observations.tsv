@@ -316,6 +316,7 @@ review	docs/multi-machine.md	bec2c2ab9ace353232d1a9684943e330f6c74c0e	documentat
 review	docs/observability.md	ceaee262b7c92f1b23edd454a8e29bf0d0474026	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/obsidian.md	7078e129f76daabcd1bf0ed169581df2f40dd687	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/onboarding.md	b8b73d4ddc66674feac5f17b62c29ac60a1e647b	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
+review	docs/plans/947-bats-inventory.md	74063663fd100469f3de4f25f49f6f2e4315f47e	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/plans/action-parity.md	ba54bfb0f1ac4bbdf68f64443f8a0d3eff8c9b3c	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/plans/adopt-minsky-constitutional-rules-link.md	38c631eed78c33c73ba41c1822b0861dfba95612	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/plans/affected-test-entrypoint.md	d684792e935d8c52a7da8de6bd835ac88c197ce7	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
@@ -2096,7 +2097,7 @@ review	tests/headless-chrome-unlocked.bats	bbfb6052b5ec4238d59a597d9c24f2aa2c2c7
 review	tests/heal-stuck-agents.bats	3ffcde193ac373bdb88a59df400cf3937f35467c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/heavy-run-discovery-json.bats	6779e417035beb0323fd1ee028c78825358951b0	rule-classification	docs/plans/rust-source-classification.md
 review	tests/heavy-run-project-identity.bats	328bba0704d1b57e193e66df92b8707240739a3e	rule-classification	docs/plans/rust-source-classification.md
-review	tests/heavy-run.bats	6faa26a34866b744f507836ba007651df05a26a3	rule-classification	docs/plans/rust-source-classification.md
+review	tests/heavy-run.bats	2b56d496455bfe4babe40a36384a03976392bfda	rule-classification	docs/plans/rust-source-classification.md
 review	tests/helpers/doctor-status-diagnostic.bash	504745341f11502fa470d926a406f286155c8ea9	rule-classification	docs/plans/rust-source-classification.md
 review	tests/helpers/duplicate_identity.py	b11d9c3cbb8b53c5f0c60a431956663890af08f0	rule-classification	docs/plans/rust-source-classification.md
 review	tests/helpers/heavy-run-legacy-handoff.pl	0f415d074f27ec85d28faaa033de2b468544a1e2	rule-classification	docs/plans/rust-source-classification.md
@@ -2245,7 +2246,7 @@ review	tests/public-push-allowlist.bats	2690c80cdc5c97d7a3c4aaadc13eda6934b9ee9e
 review	tests/python-endpoint-safe-mode.bats	cfb5f71872a25634d3685dba28ac1321848bcd8b	rule-classification	docs/plans/rust-source-classification.md
 review	tests/quickstart.bats	ce140069177e724d5094a85602007ee70cd8f772	rule-classification	docs/plans/rust-source-classification.md
 review	tests/rancher-desktop.bats	7ffd143988d413824631c1a719d62e3f9d994586	rule-classification	docs/plans/rust-source-classification.md
-review	tests/realtime-hold.bats	7bf1ff2230beeab39b14d0e15b1194141b1e2c2e	rule-classification	docs/plans/rust-source-classification.md
+review	tests/realtime-hold.bats	99d55084576f598e5ca1726ac82a5ef3ffa2e5ea	rule-classification	docs/plans/rust-source-classification.md
 review	tests/remove-framework-python.bats	5634ebec494be2aee6c32555b993e00e9a9bfc52	rule-classification	docs/plans/rust-source-classification.md
 review	tests/report-problems-upstream.bats	c2ba6ff2c4c4a8fdd99cc15070c32f43f05f4b3f	rule-classification	docs/plans/rust-source-classification.md
 review	tests/resilience-setup.bats	77f7e4fd3037f03d5c3bf2121bd097046c4de824	rule-classification	docs/plans/rust-source-classification.md

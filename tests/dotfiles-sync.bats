@@ -811,6 +811,17 @@ setup_orca_worktree() {
   [ "$(wc -l < "$TEST_DIR/chezmoi-apply.log")" -eq 2 ]
 }
 
+@test "sync --dry-run preserves the live log byte for byte" {
+  local log="$HOME/.local/share/dotfiles/logs/dotfiles-sync.log"
+  mkdir -p "$(dirname "$log")"
+  seq 1 600 > "$log"
+  cp "$log" "$TEST_DIR/log.before"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  cmp "$TEST_DIR/log.before" "$log"
+}
+
 @test "sync output still reaches the log after the log is trimmed" {
   local log="$HOME/.local/share/dotfiles/logs/dotfiles-sync.log"
   mkdir -p "$(dirname "$log")"

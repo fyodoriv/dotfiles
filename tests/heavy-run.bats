@@ -835,6 +835,53 @@ make_fake_app() {
   APP="fake-game-$$-$BATS_TEST_NUMBER"
   printf '#include <unistd.h>\nint main(void){sleep(%s);return 0;}\n' "$1" | cc -x c - -o "$BATS_TEST_TMPDIR/$APP"
   export HEAVY_RUN_PAUSE_APPS="$APP"
+  # The stand-in is never the app in front; tests of the front rule opt back in.
+  export HEAVY_RUN_PAUSE_FOCUS=0
+}
+
+# A stub lsappinfo: the app in front has the pid in $BATS_TEST_TMPDIR/front.
+stub_front() {
+  mkdir -p "$BATS_TEST_TMPDIR/stub"
+  cat > "$BATS_TEST_TMPDIR/stub/lsappinfo" <<EOF
+#!/bin/sh
+f="$BATS_TEST_TMPDIR/front"
+[ -s "\$f" ] || exit 0
+case "\$1" in
+  front) echo "ASN:0x0-0x1:" ;;
+  info) echo "    pid = \$(cat "\$f") !cgsConnection" ;;
+esac
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/stub/lsappinfo"
+  export PATH="$BATS_TEST_TMPDIR/stub:$PATH" HEAVY_RUN_PAUSE_FOCUS=1
+}
+
+@test "heavy-run: realtime: a listed app open behind another app holds nothing" {
+  make_fake_app 30
+  stub_front
+  echo 1 > "$BATS_TEST_TMPDIR/front"
+  "$BATS_TEST_TMPDIR/$APP" &
+  local app=$!
+  run timeout 10 "$SCRIPT" echo ran
+  kill "$app"; wait "$app" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  [ "$output" = ran ]
+}
+
+@test "heavy-run: realtime: a listed app in front holds runs" {
+  make_fake_app 30
+  stub_front
+  "$BATS_TEST_TMPDIR/$APP" &
+  local app=$!
+  echo "$app" > "$BATS_TEST_TMPDIR/front"
+  "$SCRIPT" sh -c "echo ran > '$BATS_TEST_TMPDIR/ran'" &
+  local run_pid=$!
+  sleep 1.5
+  [ ! -e "$BATS_TEST_TMPDIR/ran" ]
+  run "$SCRIPT" --status
+  kill "$app"; wait "$app" 2>/dev/null || true
+  [[ "$output" == *"waiting: $APP is in front (a real-time app)"* ]]
+  wait "$run_pid"
+  [ "$(cat "$BATS_TEST_TMPDIR/ran")" = ran ]
 }
 
 @test "heavy-run: realtime: no run starts while a listed app runs" {

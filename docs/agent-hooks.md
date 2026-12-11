@@ -442,18 +442,20 @@ The memory guard stops every run but the oldest while memory pressure is high, s
 oldest finishes and frees memory; the rest go on when pressure clears.
 
 A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the same day
-(WindowServer watchdog panic). So `heavy-run` holds every run while an app in
-`HEAVY_RUN_PAUSE_APPS` runs (default `GeForceNOW`): no new run starts, and a running one
-gets SIGSTOP until the app quits. Set `HEAVY_RUN_PAUSE_APPS=""` to turn it off.
-Since 2026-12-09 a listed app holds runs only while it is the app in front
-(`lsappinfo front`): GeForce NOW left open behind other apps held a sidequest gate for
-hours while nothing streamed. When the front app cannot be read (no GUI session, not
-macOS), a running app holds, as before. `HEAVY_RUN_PAUSE_FOCUS=0` holds whenever the app
-runs. Switching to the app pauses runs within about two seconds; switching away resumes them.
+(WindowServer watchdog panic). By default, `heavy-run` pauses active runs and queues new runs
+while a listed app is in front. The list defaults to `GeForceNOW`. Set
+`HEAVY_RUN_PAUSE_APPS=""` to disable it. Focus changes take effect within about two seconds.
+
+An idle foreground client holds runs. A background client can still stream, but it releases
+the queue when another app is known to be in front. This includes a locked screen when
+macOS reports `loginwindow`. Set `HEAVY_RUN_PAUSE_FOCUS=0` to protect background streams
+for the entire time the client is open.
 
 The periodic jobs `dotfiles-sync`, `tooling-sync` and `agent-scratch-prune` use the same
-list through `lib/realtime-hold.sh`: while a listed app runs, each skips its run and prints
-`skipped: <app> is running`; the next interval retries. On 2026-11-15 a `git` process at
+list and focus setting through `lib/realtime-hold.sh`. Each job probes `lsappinfo` in its
+own launchd session. A job submitted in a logged-in Aqua session could read the front PID
+on 2026-12-10. If a job cannot read it, a running listed app holds the job.
+A held job prints `skipped: <app> is running` and retries next interval. On 2026-11-15 a `git` process at
 about six cores ran beside GeForce NOW and the stream lagged. `DOTFILES_REALTIME_HOLD=0`
 turns this skip off; `tooling-sync --force` ignores it. Two differences from
 `heavy-run`: if the `pgrep` probe fails, the job runs (heavy-run holds), so a broken probe

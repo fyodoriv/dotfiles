@@ -61,18 +61,6 @@ for dir in "$REPOS_DIR"/*/; do
     fi
 
     # ── Index health ─────────────────────────────────────────────────
-    # Detect truncated index (< 1KB usually means corruption)
-    index_file=".git/index"
-    if [ -f "$index_file" ]; then
-      index_size=$(wc -c < "$index_file" | tr -d ' ')
-      if [ "$index_size" -lt 1024 ]; then
-        echo -e "  ${YELLOW}⚠${NC} $name — index looks truncated (${index_size}B), rebuilding..."
-        rm -f "$index_file"
-        git reset 2>/dev/null
-        issues="${issues}rebuilt index, "
-      fi
-    fi
-
     # Clean up stale sharedindex files (leftover from splitIndex)
     shared_cleaned=0
     for f in .git/sharedindex.* .git/worktrees/*/sharedindex.*; do

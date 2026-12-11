@@ -499,7 +499,7 @@ review	docs/plans/rust-cold-profile-fixture-audit.md	3d3a75acad0c58ee32302e02d3b
 review	docs/plans/rust-current-bin-receipt.md	9517fe075640714245759a09b40b013bbcb7b78c	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/plans/rust-current-bin-source-receipt.json	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	rule-classification	docs/plans/rust-source-classification.md
 review	docs/plans/rust-document-ledger-prediction.md	58c2799cd78db29e5226fd7557eab2756be598ef	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
-review	docs/plans/rust-embedded-discovery-review.json	b9fbd011d377b45adacb627aa7d6709fe864bba5	rule-classification	docs/plans/rust-source-classification.md
+review	docs/plans/rust-embedded-discovery-review.json	7696c0e749c883063ef12777203bca700ea620e2	rule-classification	docs/plans/rust-source-classification.md
 review	docs/plans/rust-git-hook-receipt.md	86ae0ea9d4d3fbb7fa2b73358251a9aea9c2a720	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/plans/rust-git-hook-source-receipt.json	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	rule-classification	docs/plans/rust-source-classification.md
 review	docs/plans/rust-hook-baseline-2026-11-11.md	75eb068fd8337981b9492fe5642c06f1f37c72e7	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
@@ -2492,7 +2492,7 @@ observation	embedded	bin/gh	bytes:4350-4402:python	d79b11d5e4ccaf0333d2a592934df
 observation	embedded	bin/git	bytes:4101-4153:python	8eb125e2db6517375027408b572f7fe05c9373fc
 observation	embedded	bin/git	bytes:4470-4522:python	8eb125e2db6517375027408b572f7fe05c9373fc
 observation	embedded	bin/graceful-restart	bytes:2684-2721:osascript	7cd31b951eb5f6f6ffd1e637cdc8056605256751
-observation	embedded	bin/heavy-run	bytes:19906-20010:perl	1d21f355ac78fd69f22d78b5a5bbe1163d0171e5
+observation	embedded	bin/heavy-run	bytes:20915-21019:perl	f427887eb2c33f8997da7d6026d0b4930022f4a5
 observation	embedded	bin/kimi-usage	bytes:1216-1221:jq	293dcadb0843af29ab3c587f54a21b9f233d401e
 observation	embedded	bin/kimi-usage	bytes:1385-1423:jq	293dcadb0843af29ab3c587f54a21b9f233d401e
 observation	embedded	bin/kimi-usage	bytes:1501-1548:jq	293dcadb0843af29ab3c587f54a21b9f233d401e
@@ -2594,4 +2594,4 @@ observation	embedded	tests/fixtures/guard-repo-query-timing.sh	bytes:156-193:jq	
 observation	embedded	tests/fixtures/guard-repo-query-timing.sh	bytes:251-686:jq	a891fdcf530ed1575d790d84553ad67f4a701f6b
 observation	embedded	tests/fixtures/heavy-run-429	bytes:11476-11580:perl	f7c345a9c6fd4eac7bec36a36e918cddc740c5c5
 observation	embedded	tests/fixtures/heavy-run-430	bytes:14417-14521:perl	32e591a590f56d4a4c1d8c7784082cbd125c2f05
-observation	embedded	tests/helpers/realtime-probe.bash	bytes:2471-2548:perl	47d609d6968a62fc66a0ae5bec1f75ddc88e66d6
+observation	embedded	tests/helpers/realtime-probe.bash	bytes:2578-2655:perl	7989f947e6181cf51db78fcde0eb0f4a7a3ee7d3

@@ -652,7 +652,7 @@ The structural deletion guard remains active for `bin/`, `tests/`, `lib/`,
 - retiring `lib/dotfiles-memory.sh` while the AgentBrew compatibility shim
   is present.
 
-`dotfiles-sync --dry-run` preserves the live sync log. A regular sync keeps the last 500 lines before adding new output.
+`dotfiles-sync --dry-run` preserves the live sync log. A regular sync trims older entries before adding new output.
 
 Scheduled `dotfiles-sync` pushes to the configured remotes (normally only
 `origin`). Every push passes the same pre-push gate.

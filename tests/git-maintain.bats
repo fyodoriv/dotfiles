@@ -46,66 +46,17 @@ _create_repo() {
   grep -q '(  *$' "$SCRIPT" || grep -q '($' "$SCRIPT" || grep -qP '^\s+\(' "$SCRIPT"
 }
 
-# ── Index corruption detection ────────────────────────────────────
-
-@test "detects truncated index file (< 1KB)" {
-  _create_repo "test-repo"
-  local repo="$REPOS_DIR/test-repo"
-
-  # Truncate the index to simulate corruption
-  echo "x" > "$repo/.git/index"
-  local size
-  size=$(wc -c < "$repo/.git/index" | tr -d ' ')
-  [ "$size" -lt 1024 ]
-
-  # Run the index detection logic
-  run bash -c "
-    source '$BATS_TEST_DIRNAME/../lib/colors.sh'
-    cd '$repo'
-    index_file='.git/index'
-    index_size=\$(wc -c < \"\$index_file\" | tr -d ' ')
-    if [ \"\$index_size\" -lt 1024 ]; then
-      echo 'truncated'
-      rm -f \"\$index_file\"
-      git reset 2>/dev/null
-      echo 'rebuilt'
-    fi
-  "
+@test "maintenance preserves staged content in a small valid index" {
+  _create_repo small
+  repo="$REPOS_DIR/small"
+  echo staged > "$repo/README.md"
+  git -C "$repo" add README.md
+  echo unstaged > "$repo/README.md"
+  [ "$(wc -c < "$repo/.git/index")" -lt 1024 ]
+  run "$SCRIPT" --quick
   [ "$status" -eq 0 ]
-  [[ "$output" == *"truncated"* ]]
-  [[ "$output" == *"rebuilt"* ]]
-
-  # Index should be rebuilt
-  [ -f "$repo/.git/index" ]
-}
-
-@test "healthy index is not touched" {
-  _create_repo "healthy-repo"
-  local repo="$REPOS_DIR/healthy-repo"
-
-  # Add enough files to push the index well over 1KB
-  for i in $(seq 1 50); do
-    echo "file $i content" > "$repo/file-$i.txt"
-  done
-  git -C "$repo" add .
-  git -C "$repo" commit -m "bulk files" --quiet
-
-  local orig_size
-  orig_size=$(wc -c < "$repo/.git/index" | tr -d ' ')
-  [ "$orig_size" -ge 1024 ]
-
-  run bash -c "
-    cd '$repo'
-    index_file='.git/index'
-    index_size=\$(wc -c < \"\$index_file\" | tr -d ' ')
-    if [ \"\$index_size\" -lt 1024 ]; then
-      echo 'would rebuild'
-    else
-      echo 'ok'
-    fi
-  "
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"ok"* ]]
+  [ "$(git -C "$repo" show :README.md)" = staged ]
+  [ "$(cat "$repo/README.md")" = unstaged ]
 }
 
 # ── Stale sharedindex cleanup ─────────────────────────────────────

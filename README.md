@@ -539,7 +539,9 @@ agentbrew memory dashboard       # open the upstream local browser UI
 
 `dotfiles memory ...` remains a compatibility shim to the same AgentBrew
 commands; it never starts a second daemon. Dotfiles apply unloads and removes
-retired `com.dotfiles.mcp-memory*` agents. The readiness gate
+retired `com.dotfiles.mcp-memory*` agents. Apply saves and verifies each installed plist under
+`~/.local/share/dotfiles/retired-launchagents/` before removal. To recover a plist,
+copy it from its backup directory to `~/Library/LaunchAgents/`. The readiness gate
 accepts JSON or SSE MCP responses and requires a non-empty `tools/list`; URL
 probe failures remain visible to the AgentBrew heal/snapshot path.
 

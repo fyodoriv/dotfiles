@@ -2,6 +2,7 @@ name: App priority build budget
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
     paths:
       - rust/app-priority/**
@@ -13,6 +14,7 @@ permissions:
 
 jobs:
   build-budget:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 10
     steps:

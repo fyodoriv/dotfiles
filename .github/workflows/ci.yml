@@ -5,7 +5,7 @@ name: CI
 # larger (billed) runner. See docs/ci-setup.md.
 #
 # When what runs:
-# - Pull request: lint, `make check` (the affected tests), audit.
+# - Ready pull request (drafts skip macOS): lint, `make check` (the affected tests), audit.
 # - Push to feat/chezmoi and nightly: the full suite (`make test-all`, not
 #   `make check`), doctor, audit.
 # - Weekly (Sunday): shell coverage, which traces the full suite (so the plain
@@ -21,6 +21,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
   push:
     branches: [feat/chezmoi]
@@ -33,10 +34,8 @@ permissions:
   contents: read
 
 concurrency:
-  # A scheduled run has its own group (the cron line), so it never replaces a
-  # pending push run of the same ref.
-  group: ci-${{ github.event.pull_request.number || github.event.schedule || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}-${{ github.event.schedule || (github.event_name == 'push' && 'push') || 'review' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' }}
 
 env:
   DOTFILES_CI: "1"
@@ -65,7 +64,7 @@ jobs:
 
   test:
     # Not on the weekly coverage cron: that run traces the full suite already.
-    if: github.event.schedule != '53 6 * * 0'
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && github.event.schedule != '53 6 * * 0'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:

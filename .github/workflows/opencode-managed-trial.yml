@@ -2,6 +2,7 @@ name: OpenCode managed service trial
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
     paths:
       - .github/workflows/opencode-managed-trial.yml
@@ -14,8 +15,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   isolated-service:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 8
     steps:

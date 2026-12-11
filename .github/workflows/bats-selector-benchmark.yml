@@ -2,6 +2,7 @@ name: Affected-test selector benchmark
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
     paths:
       - bin/bats-affected
@@ -14,6 +15,7 @@ permissions:
 
 jobs:
   selector:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

@@ -244,3 +244,12 @@ EOF
   grep -q "admin/bypass PR merges" "$root/AGENTS.md"
   grep -q "someone else's PR" "$root/AGENTS.md"
 }
+
+@test "owner rules keep long procedures in the served reference" {
+  local root="$(repo_root)"
+  local owner="$root/config/agentfile-owner-rules.yaml"
+  local reference=".config/agentbrew/owner-rules/workflow.md"
+  [ "$(yq -r '.rules' "$owner" | wc -m)" -le 1500 ]
+  grep -Fq "~/$reference" "$owner"
+  test -s "$root/dot_config/${reference#.config/}"
+}

@@ -65,7 +65,7 @@ review	.gitignore	ae536178e81e2fd0195ae3d8c15e940f15fd0911	rule-classification	d
 review	.oss-readiness-allow	d4cd3d2abdcfa3086045ee34c2bc6203ab902695	rule-classification	docs/plans/rust-source-classification.md
 review	.overrides	46b999111f52e7126fd599181b00f4c32fcc4010	rule-classification	docs/plans/rust-source-classification.md
 review	.shell-coverage-floor	58eede2a6208606fe21787294d1869767d137077	rule-classification	docs/plans/rust-source-classification.md
-review	.shellcheckrc	cda404e6640efe5956d3def84bb06b0f8f4b8673	rule-classification	docs/plans/rust-source-classification.md
+review	.shellcheckrc	bc1496e9e6188867f1f7323d7415cc03e7c3eeb5	rule-classification	docs/plans/rust-source-classification.md
 review	.sync-protect	030dd5548ecfb3505d0a23db846393c8acf40e20	rule-classification	docs/plans/rust-source-classification.md
 review	.tasks-lint-version	faef31a4357c48d6e4c55e84c8be8e3bc9055e20	rule-classification	docs/plans/rust-source-classification.md
 review	.tasks-stability-allowlist	0425f5c4d18ed68deacf3d985ca33d947ffd2f37	rule-classification	docs/plans/rust-source-classification.md
@@ -102,7 +102,7 @@ review	bin/agent-browser-temp-route	5d017b1a2ef52234bb3b7cca02fbaed52d893cef	rul
 review	bin/agent-scratch-prune	36e05598b37c721e05fc68f1cd75932acb28bee4	rule-classification	docs/plans/rust-source-classification.md
 review	bin/agent-tab	eb9ca287bc3ec9c3766d643d799975d20c20e20e	rule-classification	docs/plans/rust-source-classification.md
 review	bin/agent-tmux	9b7007fcd4fe8b9a474c99a22257a2eb4fc6ba78	rule-classification	docs/plans/rust-source-classification.md
-review	bin/agentbrew	4d794c21d1c3e237f41097da5e7b15e6b9ad1f9a	rule-classification	docs/plans/rust-source-classification.md
+review	bin/agentbrew	7b8833ea15b5f03a8e9c292aa3e96c7fc04130f9	rule-classification	docs/plans/rust-source-classification.md
 review	bin/app-priority	c279f199e9328760688cef6c38f91b767369e0e1	rule-classification	docs/plans/rust-source-classification.md
 review	bin/app-priority-native	f59244733531d2fff751a43f5de485fe8c0076a6	rule-classification	docs/plans/rust-source-classification.md
 review	bin/bats-affected	9853025835ca2240d79c24e59ce28b2bcb9448a8	rule-classification	docs/plans/rust-source-classification.md

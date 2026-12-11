@@ -38,6 +38,8 @@ was under 60 seconds. CI still uses `make lint-full`.
 
 ## How CI works in this repo
 
+Draft PRs run Linux only. Mark the PR ready to start eligible macOS jobs. Use one manual repro run per branch. In the Actions job list, expect zero macOS allocations on a draft and a queued or running macOS `test` job after marking it ready. Revisit the filters if either check fails.
+
 The workflow (`.github/workflows/ci.yml`) runs on every pull request to `feat/chezmoi`, on every push to `feat/chezmoi`, nightly, weekly, and by hand (`gh workflow run ci.yml --ref <branch>`; a manual run starts every job):
 
 | Job | Runner | When | What it does |

@@ -23,8 +23,13 @@ def main():
     modified = guard.read_bytes()
     command = ["/bin/bash", str(guard)]
 
+    def is_base(label):
+        # One test for every base sample: "base" in the parity and timing
+        # loops, "base_first" and "base_second" in the memory loop (#1029).
+        return label.startswith("base")
+
     def invoke(label, payload, env, *, memory=False):
-        guard.write_bytes(original if label == "base" else modified)
+        guard.write_bytes(original if is_base(label) else modified)
         argv = ["/usr/bin/time", "-l", *command] if memory else command
         return subprocess.run(argv, input=payload, env=env_for(label, env), capture_output=True, check=False)
 
@@ -32,7 +37,7 @@ def main():
         # The base is the shell guard. The default-branch copy also dispatches
         # to the installed shortcut since #680, so switch that off for it, as
         # the shortcut's own fallback does (issue #1020).
-        return {**env, "DOTFILES_NATIVE_GUARD_BYPASS": "1"} if label.startswith("base") else env
+        return {**env, "DOTFILES_NATIVE_GUARD_BYPASS": "1"} if is_base(label) else env
     inputs = [b'{"tool_input":{"command":"git status"},"cwd":"/tmp"}',
               b'{"tool_input":{"command":"git status --short"}}',
               b'{"tool_input":{"command":"git status; echo safe"}}',
@@ -57,7 +62,7 @@ def main():
             times[index] = {"base": [], "candidate": []}
             for pair in range(15):
                 for label in (("base", "candidate") if pair % 2 == 0 else ("candidate", "base")):
-                    guard.write_bytes(original if label == "base" else modified)
+                    guard.write_bytes(original if is_base(label) else modified)
                     start = time.monotonic_ns()
                     result = subprocess.run(command, input=inputs[index], env=env_for(label, env), capture_output=True, check=False)
                     times[index][label].append((time.monotonic_ns() - start) / 1_000_000)

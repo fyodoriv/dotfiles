@@ -133,6 +133,9 @@ slowdown. Ceilings, setup errors, and other gate problems still fail the fixture
 The owned benchmark (`scripts/hook-status-owned-benchmark.py`) runs its base
 with `DOTFILES_NATIVE_GUARD_BYPASS=1`. The default-branch guard also dispatches
 to the shortcut, so without that switch it would compare native with native.
+Every base sample (parity, timing, and both memory baselines) runs the
+default-branch guard copy; one `is_base` test picks both the file and the
+switch (#1029).
 
 The bats suite includes `tests/docs-links.bats`, which validates local Markdown
 links in `README.md` and `docs/*.md` so onboarding links fail fast in CI.

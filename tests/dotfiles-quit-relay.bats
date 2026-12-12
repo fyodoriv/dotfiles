@@ -34,9 +34,12 @@ EOF2
 }
 
 teardown() {
-  for f in chrome.pid watcher.pid relay.pid; do
-    [ -f "$TEST_DIR/$f" ] && kill "$(cat "$TEST_DIR/$f")" 2>/dev/null || true
-  done
+  if [ -s "$TEST_DIR/relay.pid" ]; then
+    local relay_pid
+    relay_pid="$(cat "$TEST_DIR/relay.pid")"
+    kill -TERM "$relay_pid" 2>/dev/null || true
+    wait "$relay_pid" 2>/dev/null || true
+  fi
   rm -rf "$TEST_DIR"
 }
 

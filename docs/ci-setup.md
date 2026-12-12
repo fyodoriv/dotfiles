@@ -119,6 +119,21 @@ before dispatch: the fixture PATH is not an operating-system sandbox.
 For the fixture-only batched selector, set `fixture_candidate=true`; the
 workflow copies it into a disposable candidate tree, not the installed path.
 
+The native hook fixture (`hook-status-fixture.yml`) runs
+`.github/scripts/hook-status-fixture.sh` on hosted macOS for pushes, nightly,
+and manual runs. A ready PR that touches `rust/hook-status/**` runs the same
+script in the `CI / test` macOS smoke, so the check runs before merge. The
+script installs the native shortcut, runs the guard suites, and times the
+perf-gate rows. It judges the step check only for `hook-block-dangerous-git`
+(the native row must take at most half the shell time). With the shortcut
+installed, every other command pays a fixed dispatch cost before the shell
+guard runs again. That cost is about +17-22% on the repo-query row (#1020).
+`make check` times every row without the shortcut, so it still catches a real
+slowdown. Ceilings, setup errors, and other gate problems still fail the fixture.
+The owned benchmark (`scripts/hook-status-owned-benchmark.py`) runs its base
+with `DOTFILES_NATIVE_GUARD_BYPASS=1`. The default-branch guard also dispatches
+to the shortcut, so without that switch it would compare native with native.
+
 The bats suite includes `tests/docs-links.bats`, which validates local Markdown
 links in `README.md` and `docs/*.md` so onboarding links fail fast in CI.
 

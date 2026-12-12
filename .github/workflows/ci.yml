@@ -33,9 +33,12 @@ on:
 permissions:
   contents: read
 
+# Each cron has its own group, so the nightly run, the weekly run and a push
+# run never cancel each other (#1022). Only a newer push to a pull request
+# cancels a run in progress. scripts/lint-workflow-runners.rb enforces this.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.schedule || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTFILES_CI: "1"

@@ -35,12 +35,8 @@ python3 -c 'import os,shlex; from pathlib import Path; marker="set -euo pipefail
 status=0
 PATH="$GITHUB_WORKSPACE/bin:$PATH" heavy-run --exclusive scripts/perf-gate.sh --force --json > "$report" || status=$?
 [ "$status" -le 1 ] || { echo "hook fixture: perf gate setup error (exit $status)" >&2; exit "$status"; }
-jq -r '.commands[] | "\(.name)\t\(.verdict)\tratio \(.ratio)\tpaired \(.paired_delta_ms) ms"' "$report"
-jq '.commands[] | select(.name == "hook-block-dangerous-git")' "$report"
-jq -e '.commands[] | select(.name == "hook-block-dangerous-git") | .ratio <= 0.50' "$report"
-jq -e 'all(.commands[]; .verdict != "over-ceiling")' "$report"
-# Every problem must be a `slower` row; any other kind fails.
-jq -e '(.problems | length) == ([.commands[] | select(.verdict == "slower")] | length)' "$report"
+# The verdict lives in its own script so a Linux test pins it (issue #1030).
+bash .github/scripts/hook-fixture-verdict.sh "$report"
 
 HOOK_STATUS_INSTALLED=1 PATH="$GITHUB_WORKSPACE/bin:$PATH" heavy-run --exclusive python3 scripts/hook-status-owned-benchmark.py
 ./bin/hook-status-native rollback

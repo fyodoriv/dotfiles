@@ -13,6 +13,8 @@ on:
       - rust/vendor/**
       - scripts/hook-status-owned-benchmark.py
       - .github/scripts/hook-status-fixture.sh
+      - .github/scripts/hook-fixture-verdict.sh
+      - tests/hook-fixture-verdict.bats
       - .github/workflows/hook-status-fixture.yml
   workflow_dispatch:
 
@@ -35,6 +37,12 @@ jobs:
       - name: Install guard test tools on macOS
         if: runner.os == 'macOS'
         run: brew install bats-core jq shfmt
+      - name: Install verdict test tools on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y bats jq
+      - name: Pin the fixture verdict on sample reports
+        # Needs only jq, so a PR gets this result on Linux (issue #1030).
+        run: ./bin/heavy-run bats --print-output-on-failure --tap tests/hook-fixture-verdict.bats
       - name: Test the offline native guard candidate
         run: |
           export CARGO_HOME="$RUNNER_TEMP/empty-cargo"

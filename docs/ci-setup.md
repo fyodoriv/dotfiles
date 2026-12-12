@@ -130,6 +130,11 @@ installed, every other command pays a fixed dispatch cost before the shell
 guard runs again. That cost is about +17-22% on the repo-query row (#1020).
 `make check` times every row without the shortcut, so it still catches a real
 slowdown. Ceilings, setup errors, and other gate problems still fail the fixture.
+The verdict lives in `.github/scripts/hook-fixture-verdict.sh <report.json>`
+(exit 0 pass, 1 fail with each reason on stderr, 2 unreadable report). It needs
+only jq, so `tests/hook-fixture-verdict.bats` pins every verdict path. The
+fixture workflow runs that file in its Linux PR job, before the build. The native row needs a measured ratio: a row with no base
+(`ratio: null`) fails, and so does a skipped gate run or a missing row (#1030).
 The owned benchmark (`scripts/hook-status-owned-benchmark.py`) runs its base
 with `DOTFILES_NATIVE_GUARD_BYPASS=1`. The default-branch guard also dispatches
 to the shortcut, so without that switch it would compare native with native.

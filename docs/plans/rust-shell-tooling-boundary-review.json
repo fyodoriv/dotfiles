@@ -1,5 +1,5 @@
 {
-  "baseline_revision": "c781ed657bf1b2edc8f591dfdababfd7eb31808f",
+  "baseline_revision": "2c4c17bd9cbfdecc26f467de1e015ff46d3816b5",
   "scope": "Scanner candidates in selected CI and measurement scripts; not complete discovery or proof of execution.",
   "entries": [
     {
@@ -59,7 +59,7 @@
     },
     {
       "path": "scripts/app-priority-candidate.sh",
-      "source_object": "9bb32793d91435af584444b1fbcdc7847f46ee2d",
+      "source_object": "9e6fcfa9f859d9542bbf13a9448b805d4562fc4c",
       "language": "perl",
       "start": 371,
       "end": 427,

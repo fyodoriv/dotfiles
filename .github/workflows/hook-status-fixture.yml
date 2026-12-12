@@ -1,27 +1,38 @@
 name: Native hook fixture
 
 on:
+  push:
+    branches: [feat/chezmoi]
+  schedule:
+    - cron: "33 7 * * *"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
     paths:
       - rust/hook-status/**
       - rust/vendor/**
       - scripts/hook-status-owned-benchmark.py
       - .github/workflows/hook-status-fixture.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   fixture:
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install guard test tools
+      - name: Install guard test tools on macOS
+        if: runner.os == 'macOS'
         run: brew install bats-core jq shfmt
       - name: Test the offline native guard candidate
         run: |
@@ -31,6 +42,7 @@ jobs:
           ../bin/heavy-run cargo test --locked --offline --manifest-path hook-status/Cargo.toml
           ../bin/heavy-run cargo build --locked --offline --release --manifest-path hook-status/Cargo.toml
       - name: Check the installed entry point and performance row
+        if: runner.os == 'macOS'
         run: |
           export XDG_DATA_HOME="$RUNNER_TEMP/native-hook-data"
           ./bin/hook-status-native install

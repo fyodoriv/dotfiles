@@ -1,7 +1,12 @@
 name: App priority native selection probe
 
 on:
+  push:
+    branches: [feat/chezmoi]
+  schedule:
+    - cron: "9 7 * * *"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
     paths:
       - scripts/app-priority-native-probe/**
@@ -17,8 +22,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   native-probe:
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

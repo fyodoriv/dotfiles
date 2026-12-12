@@ -1,27 +1,44 @@
 name: Migration inventory
 
 on:
+  push:
+    branches: [feat/chezmoi]
+  schedule:
+    - cron: "41 7 * * *"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
     paths:
       - rust/migration-inventory/**
       - scripts/inventory-ledger.py
       - docs/plans/rust-*-review.json
       - .github/workflows/migration-inventory.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   offline-core:
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install shell parser
+      - name: Install shell parser on macOS
+        if: runner.os == 'macOS'
         run: brew install shfmt
+      - name: Install shell parser on Linux
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_amd64 -o "$RUNNER_TEMP/shfmt"
+          echo "76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf  $RUNNER_TEMP/shfmt" | sha256sum -c -
+          sudo install -m 755 "$RUNNER_TEMP/shfmt" /usr/local/bin/shfmt
       - name: Check the pinned source offline
         run: |
           export INVENTORY_SHFMT="$(command -v shfmt)"

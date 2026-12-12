@@ -68,7 +68,7 @@ class OwnedBenchmarkTests(unittest.TestCase):
 
 
 class BenchmarkTests(unittest.TestCase):
-    def test_workflow_cancels_only_superseded_pull_request_runs(self):
+    def test_workflow_cancels_superseded_branch_runs(self):
         workflow = SCRIPT.parents[1] / ".github/workflows/app-priority-fixture.yml"
         data = subprocess.check_output([
             "ruby", "-rjson", "-ryaml", "-e",
@@ -76,8 +76,8 @@ class BenchmarkTests(unittest.TestCase):
         ], text=True)
         concurrency = json.loads(data).get("concurrency")
         self.assertEqual(concurrency, {
-            "group": "app-priority-fixture-${{ github.event.pull_request.number || github.run_id }}",
-            "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+            "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+            "cancel-in-progress": True,
         })
 
     def test_only_hosted_macos_is_admitted(self):

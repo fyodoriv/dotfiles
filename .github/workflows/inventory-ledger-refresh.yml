@@ -15,11 +15,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: inventory-ledger-refresh
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   refresh:
+    # All dispatch refs write to the same ledger branch. Serialize writers.
+    concurrency: inventory-ledger-writer
     runs-on: macos-latest
     timeout-minutes: 20
     permissions:

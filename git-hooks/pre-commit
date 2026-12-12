@@ -251,8 +251,7 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
     git cat-file -e ":bin/dotfiles-memory" 2>/dev/null || return 1
     shim_mode="$(git ls-files --stage -- bin/dotfiles-memory | cut -d ' ' -f1)"
     [ "$shim_mode" = "100755" ] || return 1
-    git show ":bin/dotfiles-memory" 2>/dev/null |
-      grep -Fq 'exec "$agentbrew_bin" memory'
+    grep -Fq 'exec "$agentbrew_bin" memory' < <(git show ":bin/dotfiles-memory" 2>/dev/null)
   }
   # `git rm --cached` of a path .gitignore lists fixes a file that was
   # tracked by mistake. The file stays on disk, so nothing is lost.
@@ -310,7 +309,7 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
   # ── 5. TASKS.md format check (dotfiles repo only) ────────────────────
   # When TASKS.md is staged, validate it against the @tasks-md/lint spec
   # so malformed entries can't land. Same npx pinning as `make lint-tasks`.
-  if printf '%s\n' "${STAGED[@]}" | grep -qx 'TASKS.md' 2>/dev/null; then
+  if grep -qx 'TASKS.md' < <(printf '%s\n' "${STAGED[@]}") 2>/dev/null; then
     # Skip only where endpoint policy blocks the Node.js Foundation publisher.
     # bin/dotfiles-disable-blocked-node-automation writes this marker.
     node_block_marker="$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked"

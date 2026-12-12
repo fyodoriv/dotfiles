@@ -118,7 +118,7 @@ _sync_remote_is_public() {
   url="$(git remote get-url "$1" 2>/dev/null)" || return 1
   key="$(printf '%s' "$url" | sed -E 's#^[a-z+]+://##; s#^[^@/]+@##; s#:#/#; s#/$##; s#\.git$##' | tr '[:upper:]' '[:lower:]')"
   list="${DOTFILES_PUBLIC_PUSH_ALLOWLIST:-$DOTFILES_DIR/config/public-push-remotes.txt}"
-  [ -r "$list" ] && sed 's/#.*//; s/[[:space:]]//g' "$list" | tr '[:upper:]' '[:lower:]' | grep -qxF -- "$key"
+  [ -r "$list" ] && grep -qxF -- "$key" < <(sed 's/#.*//; s/[[:space:]]//g' "$list" | tr '[:upper:]' '[:lower:]')
 }
 
 # Pick a pull remote — prefer origin, fall back to first available
@@ -352,7 +352,7 @@ if [ -n "$(git status --porcelain)" ]; then
       # Skip comments and blank lines
       [[ "$protected" =~ ^[[:space:]]*# ]] && continue
       [[ -z "$protected" ]] && continue
-      if git diff --cached --name-only 2>/dev/null | grep -qx "$protected"; then
+      if grep -qx "$protected" < <(git diff --cached --name-only 2>/dev/null); then
         git reset HEAD --quiet -- "$protected" 2>/dev/null || true
         warn "[sync] Skipped protected file: $protected"
       fi

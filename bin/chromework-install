@@ -193,19 +193,19 @@ needs_rebuild() {
   [ "$ui_element" = "true" ] || return 0
   local decompiled
   decompiled="$(osadecompile "$APP_DIR" 2>/dev/null || true)"
-  echo "$decompiled" | grep -q -- "on routeURL" || return 0
-  echo "$decompiled" | grep -Fq "$OPEN_URL_HELPER" || return 0
-  echo "$decompiled" | grep -q 'chromework-open-url' || return 0
-  echo "$decompiled" | grep -q 'on activateWorkChrome' || return 0
-  echo "$decompiled" | grep -Fq "$ACTIVATE_HELPER" || return 0
-  echo "$decompiled" | grep -q 'chromework-activate' || return 0
-  echo "$decompiled" | grep -q -- '--survive-handoff' || return 0
-  echo "$decompiled" | grep -q -- '--no-activate' || return 0
-  echo "$decompiled" | grep -q -- "--user-data-dir=" && return 0
-  echo "$decompiled" | grep -q 'on workChromeHasVisibleWindows' && return 0
+  grep -q -- "on routeURL" <<<"$decompiled" || return 0
+  grep -Fq "$OPEN_URL_HELPER" <<<"$decompiled" || return 0
+  grep -q 'chromework-open-url' <<<"$decompiled" || return 0
+  grep -q 'on activateWorkChrome' <<<"$decompiled" || return 0
+  grep -Fq "$ACTIVATE_HELPER" <<<"$decompiled" || return 0
+  grep -q 'chromework-activate' <<<"$decompiled" || return 0
+  grep -q -- '--survive-handoff' <<<"$decompiled" || return 0
+  grep -q -- '--no-activate' <<<"$decompiled" || return 0
+  grep -q -- "--user-data-dir=" <<<"$decompiled" && return 0
+  grep -q 'on workChromeHasVisibleWindows' <<<"$decompiled" && return 0
   # Only the activate helper may run in the background (it must outlive the
   # applet); a backgrounded open-url call is the legacy async form.
-  echo "$decompiled" | grep ' >/dev/null 2>&1 &' | grep -vq -- '--survive-handoff' && return 0
+  grep -vq -- '--survive-handoff' < <(grep ' >/dev/null 2>&1 &' <<<"$decompiled") && return 0
   return 1
 }
 

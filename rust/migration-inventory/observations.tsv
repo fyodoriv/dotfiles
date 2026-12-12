@@ -50,14 +50,14 @@ review	.github/scripts/check-tasks-stability.sh	86e069c72a63423573594dfeaab35b38
 review	.github/workflows/app-priority-build-budget.yml	d04edab57d2d26e0dec3ecab37ab366b421089e8	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/app-priority-fixture.yml	034e24bec28e4d1ff84e4b869278e91856c99d94	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/app-priority-native-probe.yml	47deb376aca26e88f3dbb2c43dc82adec1f6e37b	rule-classification	docs/plans/rust-source-classification.md
-review	.github/workflows/bats-selector-benchmark.yml	0af0bf2350591e9828555f6a61afb374ebb9d464	rule-classification	docs/plans/rust-source-classification.md
+review	.github/workflows/bats-selector-benchmark.yml	cdf0980cfa09e9d1e470860f974fc43406b22d5c	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/brew-audit.yml	38301baf51d4ea9496bead01fd689365c8a1b953	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/ci.yml	dc8eaf05da3b30814d764d29f9e24069e00af307	rule-classification	docs/plans/rust-source-classification.md
-review	.github/workflows/guard-standalone.yml	ed159810359f63c24bd42961e973f5b8c9ade6a5	rule-classification	docs/plans/rust-source-classification.md
+review	.github/workflows/guard-standalone.yml	927c479cd7f2cb83a5081491e82206ccbd947a6a	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/hook-build-budget.yml	67ea75578002e6f407cf14afb50fccfb8cf83164	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/hook-status-fixture.yml	34f8fe36d2bddaf1d227d82a66e5df48acb0e91d	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/inventory-ledger-refresh.yml	1f7bebcabc4fed243d365871b0671cb711bd555c	rule-classification	docs/plans/rust-source-classification.md
-review	.github/workflows/migration-inventory.yml	93e01dfb5f636148cfa0067559118c833d3914c0	rule-classification	docs/plans/rust-source-classification.md
+review	.github/workflows/migration-inventory.yml	5386c8f5c7cf7cce6dd7dd1d8a9aaa6fc1d45cce	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/opencode-managed-trial.yml	4039dd350fc4ffaccc420986f7c2e68a46f35f66	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/oss-readiness.yml	64b7ce707955c599dbd761308520c2d3766605be	rule-classification	docs/plans/rust-source-classification.md
 review	.github/workflows/release.yml	4640b4e24bb753ffd2bc6d9e70ce713b5e61a60e	rule-classification	docs/plans/rust-source-classification.md

@@ -35,7 +35,10 @@ jobs:
         run: brew install shfmt
       - name: Install shell parser on Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y shfmt
+        run: |
+          curl -fsSL https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_amd64 -o "$RUNNER_TEMP/shfmt"
+          echo "76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf  $RUNNER_TEMP/shfmt" | sha256sum -c -
+          sudo install -m 755 "$RUNNER_TEMP/shfmt" /usr/local/bin/shfmt
       - name: Check the pinned source offline
         run: |
           export INVENTORY_SHFMT="$(command -v shfmt)"

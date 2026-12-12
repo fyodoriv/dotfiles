@@ -20,7 +20,7 @@ DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # Trim in place: launchd opens this file for stdout/stderr before the script
 # starts, so replacing it with mv would send this run's output to a deleted file.
 _log="$HOME/.local/share/dotfiles/logs/dotfiles-sync.log"
-if [ -f "$_log" ]; then
+if ! $DRY_RUN && [ -f "$_log" ]; then
   if tail -n 500 "$_log" > "$_log.tmp"; then
     cat "$_log.tmp" > "$_log"
   fi

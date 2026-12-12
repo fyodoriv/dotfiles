@@ -502,7 +502,7 @@ file	commands/evals/learn-repos.evals.json	tracked-file	2dc280067de0b09bc774a580
 file	commands/evals/learn-repos.golden.json	tracked-file	aac1b3ee111f1a1b4ee022699ebb2cccf35aa9e4	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/evals/research-url.evals.json	tracked-file	f54b5ea38bafc883719dce77c44ddaafc9851a8a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/evals/ship-it.evals.json	tracked-file	9b47c4a794896299abecb15c714bba6817e323eb	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	commands/kimi-usage.md	tracked-file	41f6cc00b0c664c71d3d0bcd1dbe983cbfae2f24	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	commands/kimi-usage.md	tracked-file	af1cd9f6f1c923e53f404b0ddedb8448ceac0427	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/learn-repos.md	tracked-file	34f9c86835db8a52aea803b1dd8af72e9ec9e0a7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/research-url.md	tracked-file	259c5fd31bc6b9fc0921efaea6a6a6ab9a3a0085	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/ship-it.md	tracked-file	8df1fc93ed7761873a5f7077188fc38f61a30aee	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.

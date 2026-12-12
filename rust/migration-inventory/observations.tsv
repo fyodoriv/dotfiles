@@ -247,7 +247,7 @@ review	commands/evals/learn-repos.evals.json	2dc280067de0b09bc774a580ad3346eca4f
 review	commands/evals/learn-repos.golden.json	aac1b3ee111f1a1b4ee022699ebb2cccf35aa9e4	rule-classification	docs/plans/rust-source-classification.md
 review	commands/evals/research-url.evals.json	f54b5ea38bafc883719dce77c44ddaafc9851a8a	rule-classification	docs/plans/rust-source-classification.md
 review	commands/evals/ship-it.evals.json	9b47c4a794896299abecb15c714bba6817e323eb	rule-classification	docs/plans/rust-source-classification.md
-review	commands/kimi-usage.md	41f6cc00b0c664c71d3d0bcd1dbe983cbfae2f24	rule-classification	docs/plans/rust-source-classification.md
+review	commands/kimi-usage.md	af1cd9f6f1c923e53f404b0ddedb8448ceac0427	rule-classification	docs/plans/rust-source-classification.md
 review	commands/learn-repos.md	34f9c86835db8a52aea803b1dd8af72e9ec9e0a7	rule-classification	docs/plans/rust-source-classification.md
 review	commands/research-url.md	259c5fd31bc6b9fc0921efaea6a6a6ab9a3a0085	rule-classification	docs/plans/rust-source-classification.md
 review	commands/ship-it.md	8df1fc93ed7761873a5f7077188fc38f61a30aee	rule-classification	docs/plans/rust-source-classification.md

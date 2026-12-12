@@ -1,32 +1,52 @@
 name: Standalone Git guard suite
 
 on:
+  push:
+    branches: [feat/chezmoi]
+  schedule:
+    - cron: "25 7 * * *"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
     paths:
       - tests/agent-hooks-block-dangerous-git.bats
+      - tests/fixtures/plutil-extract-json.sh
       - tests/fixtures/guard-*.sh.txt
       - tests/fixtures/guard-repo-query-timing.sh
       - agent-hooks/block-dangerous-git.sh
       - agent-hooks/plain-document-write.jq
       - agent-hooks/python-document-boundaries.py
       - .github/workflows/guard-standalone.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   standalone:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install guard test tools
+      - name: Install guard test tools on macOS
+        if: runner.os == 'macOS'
         run: brew install bats-core jq shfmt
+      - name: Install guard test tools on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y bats jq shfmt ripgrep
+          # The hook reads two JSON strings with Apple's plutil on macOS.
+          # Supply just that interface and its trusted tool paths on this runner.
+          sudo install -m 755 tests/fixtures/plutil-extract-json.sh /usr/bin/plutil
+          for tool in shfmt jq rg; do
+            sudo ln -sf "/usr/bin/$tool" "/usr/local/bin/$tool"
+          done
       - name: Run all standalone guard tests
         run: |
           status=0

@@ -95,7 +95,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 ## Gotchas
 
-- Draft PRs run Linux only. Mark ready to get macOS. Use one manual repro run per branch.
+- Draft PRs run Linux only. Mark ready for one macOS smoke job. Use one manual repro run per branch.
 
 - Root helpers need .chezmoiignore entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).

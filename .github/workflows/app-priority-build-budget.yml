@@ -1,6 +1,10 @@
 name: App priority build budget
 
 on:
+  push:
+    branches: [feat/chezmoi]
+  schedule:
+    - cron: "1 7 * * *"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
@@ -8,14 +12,18 @@ on:
       - rust/app-priority/**
       - rust/vendor/**
       - .github/workflows/app-priority-build-budget.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-budget:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

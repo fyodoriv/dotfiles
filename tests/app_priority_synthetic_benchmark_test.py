@@ -76,7 +76,7 @@ class BenchmarkTests(unittest.TestCase):
         ], text=True)
         concurrency = json.loads(data).get("concurrency")
         self.assertEqual(concurrency, {
-            "group": "${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}",
+            "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
             "cancel-in-progress": True,
         })
 

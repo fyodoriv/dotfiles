@@ -2169,7 +2169,7 @@ file	tests/app_priority_synthetic_benchmark_test.py	tracked-file	cb8dcaa185bd874
 file	tests/apply-defaults.bats	tracked-file	0c2b592440200656ba1154f84915f069dfaf0c90	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/audit.bats	tracked-file	154f30e2ecc9425436a55705ee1c08f4b429709f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/bash32/bash	tracked-file	db1b81f7dc339d0270d3d89cd9567d856c6004ca	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
-file	tests/bats-affected.bats	tracked-file	ef7e487a60ed18ef096a4bc2f208e5c9b286dd18	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/bats-affected.bats	tracked-file	db22f974f68737a91f4892ecb5e5d2a4d2d8e989	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/benchmark-run.bats	tracked-file	b9c6e1751cd0af06f1e275f59df1be0c8d2ae874	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/bin-dotfiles-update.bats	tracked-file	d2843505d70ab824d1c26dd5e09f6f874baebcaa	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/bin-land.bats	tracked-file	b4f02a0fb2fd3cc0579f79ce973cdb8c0f9e8352	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.

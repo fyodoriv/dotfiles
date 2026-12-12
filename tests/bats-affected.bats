@@ -552,7 +552,8 @@ test:
 EOF
 
   proof_file="$TEST_REPO/tmp/untracked-proof-ran"
-  run bash -c "cd '$TEST_REPO' && PROOF_FILE='$proof_file' PATH='$TEST_REPO/tmp/fake-bin':\$PATH make test"
+  # Start nested Bats through its public launcher, outside the outer run's libexec PATH.
+  run env PROOF_FILE="$proof_file" PATH="$TEST_REPO/tmp/fake-bin:${BATS_SAVED_PATH:-$PATH}" make -C "$TEST_REPO" test
   [ "$status" -eq 0 ]
   [ -f "$proof_file" ]
   [[ "$output" != *"No affected test files"* ]]

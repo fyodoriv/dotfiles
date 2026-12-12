@@ -130,6 +130,9 @@ installed, every other command pays a fixed dispatch cost before the shell
 guard runs again. That cost is about +17-22% on the repo-query row (#1020).
 `make check` times every row without the shortcut, so it still catches a real
 slowdown. Ceilings, setup errors, and other gate problems still fail the fixture.
+The owned benchmark (`scripts/hook-status-owned-benchmark.py`) runs its base
+with `DOTFILES_NATIVE_GUARD_BYPASS=1`. The default-branch guard also dispatches
+to the shortcut, so without that switch it would compare native with native.
 
 The bats suite includes `tests/docs-links.bats`, which validates local Markdown
 links in `README.md` and `docs/*.md` so onboarding links fail fast in CI.

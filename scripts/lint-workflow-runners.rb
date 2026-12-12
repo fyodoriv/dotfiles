@@ -3,6 +3,8 @@ require "yaml"
 
 NON_PR = "github.event_name != 'pull_request'"
 DRAFT_GUARD = "#{NON_PR} || !github.event.pull_request.draft"
+PER_CRON = { "group" => "${{ github.workflow }}-${{ github.event.pull_request.number || github.event.schedule || github.ref }}",
+             "cancel-in-progress" => "${{ github.event_name == 'pull_request' }}" }
 PR_LINUX = "${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}"
 
 def requires?(expression, condition)
@@ -28,7 +30,12 @@ Dir[".github/workflows/*.{yaml,yml}"].sort.each do |path|
 
   expected = { "group" => "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
                "cancel-in-progress" => true }
-  errors << "#{path}: stale PR runs must cancel" unless workflow["concurrency"] == expected
+  # Crons share the default-branch ref. With several crons, one group would
+  # let a cron or a push cancel another cron's run (#1022).
+  crons = triggers.is_a?(Hash) ? Array(triggers["schedule"]).size : 0
+  expected = PER_CRON if crons > 1
+  rule = crons > 1 ? "each cron needs its own group; only stale PR runs cancel" : "stale PR runs must cancel"
+  errors << "#{path}: #{rule}" unless workflow["concurrency"] == expected
   types = triggers.is_a?(Hash) && (triggers["pull_request"] || {})["types"]
   errors << "#{path}: missing ready_for_review" unless Array(types).include?("ready_for_review")
 

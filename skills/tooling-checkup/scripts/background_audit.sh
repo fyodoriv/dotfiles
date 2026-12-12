@@ -51,7 +51,7 @@ owner_of() {
   # labels in <state>/dotfiles/plugins/<name>.launchagents. Fix it in the plugin.
   local plugin_state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/plugins"
   if ls "$plugin_state"/*.launchagents >/dev/null 2>&1 \
-      && cat "$plugin_state"/*.launchagents 2>/dev/null | grep -qxF -- "$label"; then
+      && grep -qxF -- "$label" < <(cat "$plugin_state"/*.launchagents 2>/dev/null); then
     echo dotfiles-plugin
     return
   fi

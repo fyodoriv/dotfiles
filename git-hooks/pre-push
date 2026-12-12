@@ -104,15 +104,15 @@ PUBLIC_REPO_ALLOWLIST="${DOTFILES_PUBLIC_PUSH_ALLOWLIST:-$DOTFILES_DIR/config/pu
 PRIVATE_REPO_ALLOWLIST="${DOTFILES_PRIVATE_PUSH_ALLOWLIST:-${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/private-push-remotes.txt}"
 remote_key="$(printf '%s' "$remote_url" | sed -E 's#^[a-z+]+://##; s#^[^@/]+@##; s#:#/#; s#/$##; s#\.git$##')"
 if [ "$gated_repo" -eq 0 ] && [ -n "$remote_key" ] && [ -r "$PUBLIC_REPO_ALLOWLIST" ] &&
-  sed 's/#.*//; s/[[:space:]]//g' "$PUBLIC_REPO_ALLOWLIST" | grep -qixF -- "$remote_key"; then
+  grep -qixF -- "$remote_key" < <(sed 's/#.*//; s/[[:space:]]//g' "$PUBLIC_REPO_ALLOWLIST"); then
   gated_repo=1
 fi
 
 is_private_repo=0
 if [ -n "$remote_key" ] && [ -r "$PRIVATE_REPO_ALLOWLIST" ] &&
-  sed 's/#.*//; s/[[:space:]]//g' "$PRIVATE_REPO_ALLOWLIST" | grep -qixF -- "$remote_key" &&
-  ! sed 's/#.*//; s/[[:space:]]//g' "$DOTFILES_DIR/config/public-push-remotes.txt" 2>/dev/null | grep -qixF -- "$remote_key" &&
-  ! sed 's/#.*//; s/[[:space:]]//g' "$PUBLIC_REPO_ALLOWLIST" 2>/dev/null | grep -qixF -- "$remote_key"; then
+  grep -qixF -- "$remote_key" < <(sed 's/#.*//; s/[[:space:]]//g' "$PRIVATE_REPO_ALLOWLIST") &&
+  ! grep -qixF -- "$remote_key" < <(sed 's/#.*//; s/[[:space:]]//g' "$DOTFILES_DIR/config/public-push-remotes.txt" 2>/dev/null) &&
+  ! grep -qixF -- "$remote_key" < <(sed 's/#.*//; s/[[:space:]]//g' "$PUBLIC_REPO_ALLOWLIST" 2>/dev/null); then
   is_private_repo=1
   gated_repo=1
 fi

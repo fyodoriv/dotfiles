@@ -107,12 +107,12 @@ fi
 if _lmstudio_up; then
   EXPECTED_PRIMARY="qwen/qwen3-${BUCKET}"
   EXPECTED_SMALL="qwen/qwen3-0.6b"
-  if "$HOME/.lmstudio/bin/lms" ls 2>/dev/null | grep -q "$EXPECTED_PRIMARY"; then
+  if grep -q "$EXPECTED_PRIMARY" < <("$HOME/.lmstudio/bin/lms" ls 2>/dev/null); then
     ok "LM Studio: $EXPECTED_PRIMARY (primary) on disk"
   else
     fail "LM Studio: $EXPECTED_PRIMARY NOT on disk — \`lms get qwen3-${BUCKET} --mlx -y\`"
   fi
-  if "$HOME/.lmstudio/bin/lms" ls 2>/dev/null | grep -q "$EXPECTED_SMALL"; then
+  if grep -q "$EXPECTED_SMALL" < <("$HOME/.lmstudio/bin/lms" ls 2>/dev/null); then
     ok "LM Studio: $EXPECTED_SMALL (small_model) on disk"
   else
     fail "LM Studio: $EXPECTED_SMALL NOT on disk — \`lms get qwen3-0.6b --mlx -y\`"
@@ -120,12 +120,12 @@ if _lmstudio_up; then
 elif _ollama_up; then
   EXPECTED_PRIMARY="qwen3:${BUCKET}"
   EXPECTED_SMALL="qwen3:0.6b"
-  if ollama list 2>/dev/null | grep -q "^$EXPECTED_PRIMARY"; then
+  if grep -q "^$EXPECTED_PRIMARY" < <(ollama list 2>/dev/null); then
     ok "Ollama: $EXPECTED_PRIMARY (primary) on disk"
   else
     fail "Ollama: $EXPECTED_PRIMARY NOT on disk — \`ollama pull $EXPECTED_PRIMARY\`"
   fi
-  if ollama list 2>/dev/null | grep -q "^$EXPECTED_SMALL"; then
+  if grep -q "^$EXPECTED_SMALL" < <(ollama list 2>/dev/null); then
     ok "Ollama: $EXPECTED_SMALL (small_model) on disk"
   else
     fail "Ollama: $EXPECTED_SMALL NOT on disk — \`ollama pull $EXPECTED_SMALL\`"

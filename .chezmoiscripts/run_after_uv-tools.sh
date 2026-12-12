@@ -36,7 +36,7 @@ fi
 _uv_bin_dir="$(uv tool dir --bin 2>/dev/null || echo "$HOME/.local/bin")"
 _uv_tool_dir="$(uv tool dir 2>/dev/null || true)"
 for tool in poetry jrnl httpie pipx; do
-  if uv tool list 2>/dev/null | grep -q "^${tool} "; then
+  if grep -q "^${tool} " < <(uv tool list 2>/dev/null); then
     continue
   fi
   if ! $_allow_python_install; then

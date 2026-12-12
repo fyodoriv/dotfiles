@@ -155,7 +155,7 @@ cmd_add() {
   [ "$dev" = 1 ] || echo "Ref:    $ref ($(git -C "$STAGING/src" rev-parse HEAD))"
   [ "$dev" = 0 ] || echo "Dev:    yes (not pinned; doctor warns on every run)"
   [ -z "$signer" ] || echo "Signer: $signer"
-  if [ -n "$signer" ] && ! plugin_signers_for "$name" | grep -qxF -- "$signer"; then
+  if [ -n "$signer" ] && ! grep -qxF -- "$signer" < <(plugin_signers_for "$name"); then
     echo "        (new signer: approving also trusts it for plugin $name)"
   fi
   show_capabilities "$name" "$manifest"

@@ -519,8 +519,8 @@ _validate_pr_create_body() {
          { [ -n "${repo_host:-${GH_HOST:-}}" ] && [ "${repo_host:-${GH_HOST:-}}" != "$current_host" ]; }; then
         _block_pr_body 'omit ## Vision trace or run from the target checkout to verify its gate'
       fi
-      if ! git ls-files --full-name -- ':(top).github/workflows/pr-vision-trace.y*ml' \
-          ':(top)scripts/check-pr-vision-trace.mjs' ':(top)scripts/verify-vision-trace.sh' | grep -q .; then
+      if ! grep -q . < <(git ls-files --full-name -- ':(top).github/workflows/pr-vision-trace.y*ml' \
+          ':(top)scripts/check-pr-vision-trace.mjs' ':(top)scripts/verify-vision-trace.sh'); then
         _block_pr_body 'omit ## Vision trace when the target repository has no check'
       fi
     fi
@@ -559,10 +559,10 @@ _validate_pr_create_body() {
     title_sha="$(_sha256_text "$title_arg")"
     required="repo=$repo_arg base=$base_arg title=$title_arg title_sha256=$title_sha body_sha256=$body_sha"
     approval="${AGENT_PUBLIC_WRITE_APPROVAL:-}"
-    if ! printf '%s' "$approval" | grep -Fq "repo=$repo_arg" ||
-       ! printf '%s' "$approval" | grep -Fq "base=$base_arg" ||
-       ! printf '%s' "$approval" | grep -Fq "title=$title_arg" ||
-       ! printf '%s' "$approval" | grep -Fq "body_sha256=$body_sha"; then
+    if ! grep -Fq "repo=$repo_arg" <<<"$approval" ||
+       ! grep -Fq "base=$base_arg" <<<"$approval" ||
+       ! grep -Fq "title=$title_arg" <<<"$approval" ||
+       ! grep -Fq "body_sha256=$body_sha" <<<"$approval"; then
       echo "gh wrapper: blocked agent-authored PR create without current-session approval." >&2
       echo "gh wrapper: set AGENT_PUBLIC_WRITE_APPROVAL to include:" >&2
       echo "  $required" >&2

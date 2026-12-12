@@ -159,7 +159,7 @@ fi
 section "Setup"
 
 # Check if dotfiles are already applied
-if [ -L "$HOME/.zshrc" ] && readlink "$HOME/.zshrc" 2>/dev/null | grep -q dotfiles; then
+if [ -L "$HOME/.zshrc" ] && grep -q dotfiles < <(readlink "$HOME/.zshrc" 2>/dev/null); then
   ok "Dotfiles already applied"
   echo ""
   read -rp "Re-run chezmoi apply? [y/N] " reapply

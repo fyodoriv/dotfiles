@@ -413,9 +413,9 @@ if _git_wrapper_is_agent_context && [ "$git_command" = "push" ]; then
     done
     remote="${remote:-origin}"
     approval="${AGENT_PUBLIC_WRITE_APPROVAL:-}"
-    if ! printf '%s' "$approval" | grep -Fq "command=git push --no-verify" ||
-       ! printf '%s' "$approval" | grep -Fq "remote=$remote" ||
-       { [ -n "$ref" ] && ! printf '%s' "$approval" | grep -Fq "ref=$ref"; }; then
+    if ! grep -Fq "command=git push --no-verify" <<<"$approval" ||
+       ! grep -Fq "remote=$remote" <<<"$approval" ||
+       { [ -n "$ref" ] && ! grep -Fq "ref=$ref" <<<"$approval"; }; then
       echo "git wrapper: blocked agent-authored 'git push --no-verify' without current-session approval." >&2
       echo "git wrapper: set AGENT_PUBLIC_WRITE_APPROVAL to include:" >&2
       echo "  command=git push --no-verify remote=$remote ref=$ref" >&2

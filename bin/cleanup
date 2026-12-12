@@ -102,12 +102,12 @@ prune_old_dirs() {
   if $DRY_RUN; then
     local would_prune=0
     while IFS= read -r item; do
-      fd -t d -d 0 --changed-before "${MIN_AGE_DAYS}d" "$item" 2>/dev/null | grep -q . && would_prune=$((would_prune + 1))
+      grep -q . < <(fd -t d -d 0 --changed-before "${MIN_AGE_DAYS}d" "$item" 2>/dev/null) && would_prune=$((would_prune + 1))
     done <<< "$candidates"
     [ "$would_prune" -gt 0 ] && echo -e "${YELLOW}[dry-run]${NC} Would prune $would_prune old $label (>${MIN_AGE_DAYS}d)"
   else
     while IFS= read -r item; do
-      if fd -t d -d 0 --changed-before "${MIN_AGE_DAYS}d" "$item" 2>/dev/null | grep -q .; then
+      if grep -q . < <(fd -t d -d 0 --changed-before "${MIN_AGE_DAYS}d" "$item" 2>/dev/null); then
         rm -rf "$item"
         pruned=$((pruned + 1))
       fi

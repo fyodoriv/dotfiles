@@ -2,7 +2,3 @@
 # make lint uses explicit -S warning flag for reliable severity filtering.
 shell=bash
 external-sources=true
-# SC2337 (grep -q under pipefail races with SIGPIPE) arrived in a newer
-# ShellCheck on the CI runners and flags code nobody changed. Disabled so
-# CI matches the pinned local 0.11.0; real fixes are tracked in an issue.
-disable=SC2337

@@ -69,7 +69,7 @@ review	.shellcheckrc	bc1496e9e6188867f1f7323d7415cc03e7c3eeb5	rule-classificatio
 review	.sync-protect	030dd5548ecfb3505d0a23db846393c8acf40e20	rule-classification	docs/plans/rust-source-classification.md
 review	.tasks-lint-version	faef31a4357c48d6e4c55e84c8be8e3bc9055e20	rule-classification	docs/plans/rust-source-classification.md
 review	.tasks-stability-allowlist	0425f5c4d18ed68deacf3d985ca33d947ffd2f37	rule-classification	docs/plans/rust-source-classification.md
-review	AGENTS.md	b9c9603460a12b40e0517db7307f4ff71931c663	rule-classification	docs/plans/rust-source-classification.md
+review	AGENTS.md	ea3e53b6f82c83e271ce9efc088d204ae72a40ed	rule-classification	docs/plans/rust-source-classification.md
 review	ARCHITECTURE.md	371d660c085712730bf4667b2a181f770d925f62	rule-classification	docs/plans/rust-source-classification.md
 review	Agentfile.yaml	5c4a68171ab049711ad12074903ef6e328b5802d	rule-classification	docs/plans/rust-source-classification.md
 review	CHANGELOG.md	37c904b6091347c863169e49a593e510701d7e14	rule-classification	docs/plans/rust-source-classification.md

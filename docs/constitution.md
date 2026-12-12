@@ -165,6 +165,11 @@ directly.
   tests) on every pull request and the full suite on every push to
   `feat/chezmoi` and nightly. Agents do not run tests on this Mac; the hook
   `block-local-tests.sh` refuses them (`docs/agent-hooks.md`).
+- The macOS runner installs the newest Homebrew ShellCheck, which can be
+  ahead of this Mac's. Under `set -o pipefail`, never end a pipe in
+  `grep -q` or `grep -m`: grep exits early, the writer gets SIGPIPE, and the
+  pipe fails even on a match (SC2337, ShellCheck 0.12.0). Write
+  `grep -q pat < <(cmd)` or `grep -q pat <<<"$var"` instead (issue #1005).
 - `make lint-tasks` checks that the repo has one task source (GitHub issues
   here, so no `TASKS.md`). In a fork that uses the file, it also runs the
   pinned `npx -y @tasks-md/lint@<version>` from `.tasks-lint-version` and

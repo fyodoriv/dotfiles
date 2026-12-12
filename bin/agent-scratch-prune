@@ -233,8 +233,8 @@ prune_repo_worktrees() {
 _is_mktemp_name() {
   local suffix="${1##*.}"
   [ "$suffix" != "$1" ] || return 1
-  printf '%s' "$suffix" | grep -Eq '^[A-Za-z0-9]{6,12}$' || return 1
-  printf '%s' "$suffix" | grep -q '[A-Z0-9]'
+  grep -Eq '^[A-Za-z0-9]{6,12}$' <<<"$suffix" || return 1
+  grep -q '[A-Z0-9]' <<<"$suffix"
 }
 
 prune_old_scratch() {

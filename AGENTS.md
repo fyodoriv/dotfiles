@@ -23,7 +23,7 @@ Always loaded: open only the doc the routing table names.
 
 ### Verification gates
 
-Lint local, tests on CI: agents never run Bats, `make check`, `make test*` or `make e2e` here (hook `block-local-tests.sh` refuses them). Name known pre-existing failures. No completion claim without fresh lint output and a green CI run. Full text: [docs/constitution.md](docs/constitution.md#verification-gates).
+Run `make lint` locally. CI runs Bats, `make check`, `make test*` and `make e2e`. Report pre-existing failures. Require fresh lint and green CI. [docs/constitution.md](docs/constitution.md#verification-gates).
 
 ## Where to change what
 
@@ -95,11 +95,13 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 ## Gotchas
 
+- Draft PRs run Linux only. Mark ready for one macOS smoke job. Use one manual repro run per branch.
+
 - Root helpers need .chezmoiignore entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).
 - **Worktrees**: `~/apps/tooling/wt/` or Orca's `~/orca/workspaces/`; never edit the live checkout: `dotfiles-sync` commits it.
 - **Global hooks**: `core.hooksPath` points at the live checkout's `git-hooks/`. To commit a hook change, run `git -c core.hooksPath=$PWD/git-hooks commit`.
-- **Local tests are blocked on purpose**: the hook refuses Bats and `make check`/`test*`/`e2e` in a dotfiles checkout. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Prove bugs with a red CI run.
+- **Local tests**: `block-local-tests.sh` enforces hosted testing. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Prove bugs with a red CI run.
 - **npm in the sandbox** prints `failed to copy trust settings`: harmless; use `env -u NODE_USE_SYSTEM_CA`.
 - FIFO tests hold through observations; teardown releases/waits; keep the queue guard.
 - Tests: [Bash, PATH, serial Bats, line greps](docs/constitution.md#test-command-shims).

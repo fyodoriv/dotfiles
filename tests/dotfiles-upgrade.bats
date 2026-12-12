@@ -24,6 +24,7 @@ setup_file() {
   cat > "$stub_bin/topgrade" <<'STUB'
 #!/bin/bash
 echo "[topgrade-stub] would run upgrades"
+echo "[topgrade-stub] skip breaking changes: ${TOPGRADE_SKIP_BRKC_NOTIFY:-unset}"
 case " $* " in
   *" --dry-run "*) echo "[topgrade-stub] --dry-run passed" ;;
 esac
@@ -122,6 +123,14 @@ teardown() {
 }
 
 # ── Dry run ──────────────────────────────────────────────────────────
+
+@test "headless upgrade skips the major-release prompt and logs release notes" {
+  unset TOPGRADE_SKIP_BRKC_NOTIFY
+  run "$SCRIPT" --dry-run </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[topgrade-stub] skip breaking changes: true"* ]]
+  grep -Fq 'https://github.com/topgrade-rs/topgrade/releases' "$TEST_HOME/.local/share/dotfiles/logs/dotfiles-upgrade.log"
+}
 
 @test "--dry-run exits 0 with topgrade available" {
   run "$SCRIPT" --dry-run

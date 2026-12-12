@@ -108,7 +108,7 @@
 }
 
 @test "Agentfile automatically retrieves grounded repository procedures" {
-  local agentfile="$BATS_TEST_DIRNAME/../config/agentfile-owner-rules.yaml"
+  local agentfile="$BATS_TEST_DIRNAME/../dot_config/agentbrew/owner-rules/workflow.md"
 
   grep -q "automatically search memory" "$agentfile"
   grep -q "current-revision repo-procedure" "$agentfile"

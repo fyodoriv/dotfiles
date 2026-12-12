@@ -1,5 +1,5 @@
 {
-  "baseline_revision": "c781ed657bf1b2edc8f591dfdababfd7eb31808f",
+  "baseline_revision": "2c4c17bd9cbfdecc26f467de1e015ff46d3816b5",
   "scope": "Confirmed scanner candidates in lifecycle scripts and doctor modules only; not complete discovery or proof of execution.",
   "entries": [
     {

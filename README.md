@@ -1452,6 +1452,9 @@ dotfiles uninstall [--dry-run] [--yes]            Remove dotfiles from this mach
 dotfiles cd                                       Print dotfiles directory (use: cd $(dotfiles cd))
 ```
 
+The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
+
+
 ### Glove80 keyboard
 
 Use `dotfiles glove80 keys`, `status`, or `switch` for guidance. The bundled
@@ -1482,7 +1485,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `app-priority` | Prioritize interactive apps and background agent/model workers | Every 60 seconds |
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 
-| `git-maintain` | git gc, fetch, prune branches and fix worktrees in `~/apps` repos | Daily |
+| `git-maintain` | git gc, fetch, prune branches and fix worktrees in `~/apps` repos. Small indexes keep their staged changes. | Daily |
 | `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Daily (8:30 AM) |
 | `network-watchdog` | Verify and restore connectivity with signed native TCP probes | Every 5 min + after wake |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |

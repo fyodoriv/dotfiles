@@ -239,11 +239,42 @@ write_settings() {
   done
 }
 
-@test "the hook counts are read without a here-string" {
-  # A here-string needs a temp file; when bash could not write one, the
-  # counts came back blank and the file passed as ok.
-  run grep -c '<<<' "$CLI"
-  [ "$output" = 0 ]
+# fake_jq CALL: put a jq first on PATH that runs the real one but prints
+# nothing for the call whose first argument is CALL (-r: the hook counts,
+# -j: the hooks to probe), as a failed temp-file write once did.
+fake_jq() {
+  local real
+  real="$(command -v jq)"
+  mkdir -p "$TEST_DIR/bin"
+  printf '#!/bin/bash\n[ "$1" = "%s" ] && exit 0\nexec "%s" "$@"\n' "$1" "$real" > "$TEST_DIR/bin/jq"
+  chmod +x "$TEST_DIR/bin/jq"
+  PATH="$TEST_DIR/bin:$PATH"
+}
+
+@test "blank hook counts fail the file instead of passing it" {
+  write_one Stop fail-open.sh
+  fake_jq -r
+  run "$CLI" --claude "$TEST_DIR/settings.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude: could not count the hooks in $TEST_DIR/settings.json"* ]]
+}
+
+@test "Orca hooks that cannot be listed for the probe fail the file" {
+  write_one Stop fail-open.sh
+  fake_jq -j
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude: could not probe its Orca hooks"* ]]
+}
+
+@test "a missing jq exits 2" {
+  mkdir -p "$TEST_DIR/empty-path"
+  run env PATH="$TEST_DIR/empty-path" "$CLI"
+  echo "$output"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"orca-hook-check: jq is required"* ]]
 }
 
 @test "--help prints usage" {
@@ -269,7 +300,7 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   run "$CLI" --codex "$TEST_DIR/hooks.json" --budget 3
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca and with Orca quit, also with its root set)"* ]]
+  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca, with Orca quit and after a crash, also with its root set)"* ]]
 }
 
 @test "each event's payload carries the field that event sends" {
@@ -298,8 +329,73 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca and with Orca quit)"* ]]
+  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca, with Orca quit and after a crash)"* ]]
   [[ "$output" != *"SessionStart"* ]]
+}
+
+@test "stale endpoint: a hook that blocks when a crashed Orca left endpoint.env fails" {
+  write_one Stop stale-endpoint.sh
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude hook 1 orca-crashed/Stop: exit 2 (must fail open with exit 0)"* ]]
+  [[ "$output" != *"outside-orca/Stop"* ]]
+  [[ "$output" != *"orca-quit/Stop"* ]]
+}
+
+@test "background child: a hook that exits but keeps stdout open fails at the budget" {
+  write_one Stop background-child.sh
+  start=$SECONDS
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 1
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"outside-orca/Stop: exited, but a background child kept stdout open after 1s"* ]]
+  [[ "$output" == *"orca-crashed/Stop: exited, but a background child kept stdout open after 1s"* ]]
+  # 3 runs hit the 1s budget; the 20s child never runs out.
+  [ $((SECONDS - start)) -lt 15 ]
+}
+
+@test "stdout: nothing and { } pass; {}{} fails" {
+  jq -n --arg silent "$(orca_cmd silent.sh)" --arg spaced "$(orca_cmd spaced-object.sh)" '{hooks: {
+    Stop: [{hooks: [{type: "command", command: $silent}]}],
+    SessionStart: [{hooks: [{type: "command", command: $spaced}]}]
+  }}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok claude: 2 Orca hook command(s) fail open on 2 event(s)"* ]]
+  write_one Stop two-objects.sh
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"outside-orca/Stop: printed '{}{}' (must print nothing or {})"* ]]
+}
+
+@test "a missing --codex file fails" {
+  run "$CLI" --codex "$TEST_DIR/typo.json"
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL codex: $TEST_DIR/typo.json not found"* ]]
+  [[ "$output" == *"skip claude"* ]]
+}
+
+@test "two different Orca commands on one event are a duplicate" {
+  jq -n --arg a "$(orca_cmd fail-open.sh)" --arg b "$(orca_cmd silent.sh)" '{hooks: {
+    Stop: [{hooks: [{type: "command", command: $a}]}, {hooks: [{type: "command", command: $b}]}]
+  }}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude: duplicate Orca hooks on Stop (2)"* ]]
+}
+
+@test "a top-level note that names Orca's path is not a hook" {
+  jq -n --arg c "$(orca_cmd fail-open.sh)" '{note: "Orca writes ~/.orca/agent-hooks/claude-hook.sh",
+    hooks: {Stop: [{hooks: [{type: "command", command: $c}]}]}}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"unexpected shape"* ]]
 }
 
 @test "--help works after other arguments" {

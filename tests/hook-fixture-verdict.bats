@@ -2,7 +2,7 @@
 # .github/scripts/hook-fixture-verdict.sh: the pass or fail verdict of the
 # native hook fixture, pinned on sample perf-gate reports (issue #1030).
 # The fixture itself needs hosted macOS; the verdict needs only jq, so this
-# file runs in the Linux PR job.
+# file runs in the Linux PR job of hook-status-fixture.yml.
 
 REPO_ROOT="$BATS_TEST_DIRNAME/.."
 JUDGE="$REPO_ROOT/.github/scripts/hook-fixture-verdict.sh"
@@ -109,4 +109,10 @@ judge() {
 @test "hook fixture verdict: the fixture calls the judge and keeps no inline jq verdict" {
   grep -Fq 'bash .github/scripts/hook-fixture-verdict.sh "$report"' "$FIXTURE"
   ! grep -q 'jq -e' "$FIXTURE" || false
+}
+
+@test "hook fixture verdict: the fixture workflow runs this file on every runner" {
+  workflow="$REPO_ROOT/.github/workflows/hook-status-fixture.yml"
+  grep -Fq 'bats --print-output-on-failure --tap tests/hook-fixture-verdict.bats' "$workflow"
+  grep -Fq -- '- tests/hook-fixture-verdict.bats' "$workflow"
 }

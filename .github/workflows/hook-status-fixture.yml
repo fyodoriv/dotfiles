@@ -13,6 +13,7 @@ on:
       - rust/vendor/**
       - scripts/hook-status-owned-benchmark.py
       - .github/scripts/hook-status-fixture.sh
+      - .github/scripts/hook-fixture-verdict.sh
       - .github/workflows/hook-status-fixture.yml
   workflow_dispatch:
 

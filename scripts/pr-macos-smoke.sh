@@ -18,7 +18,7 @@ if changed bin/app-priority bin/heavy-run lib/stats.sh lib/colors.sh 'scripts/ap
   git archive e438e7c45825ee9d70ce7609a19f374478d11966 | tar -x -C "$baseline"
   PATH="$GITHUB_WORKSPACE/bin:$PATH" heavy-run --exclusive python3 scripts/app-priority-synthetic-benchmark.py --base "$baseline" --candidate "$baseline" --pairs 1
 fi
-if changed rust/hook-status rust/vendor scripts/hook-status-owned-benchmark.py .github/scripts/hook-status-fixture.sh '.github/workflows/hook-*.yml'; then
+if changed rust/hook-status rust/vendor scripts/hook-status-owned-benchmark.py .github/scripts/hook-status-fixture.sh .github/scripts/hook-fixture-verdict.sh '.github/workflows/hook-*.yml'; then
   (cd rust && ../bin/heavy-run cargo test --locked --offline --manifest-path hook-status/Cargo.toml)
   # The installed entry point and its timing row, before merge (issue #1020).
   bash .github/scripts/hook-status-fixture.sh

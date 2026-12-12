@@ -5,10 +5,12 @@
 # ~/.orca/agent-hooks/).
 #   ownership  at most one Orca hook per event; other hooks are counted
 #   fail open  each Orca hook exits 0 and prints nothing or {} within the
-#              budget on every event it is wired to, outside Orca and with
-#              Orca quit (no endpoint file, a closed port); a command that
-#              reads $ORCA_AGENT_HOOK_ROOT also runs with Orca quit and that
-#              root set; SessionStart is sent as a resumed session
+#              budget on every event it is wired to, outside Orca, with
+#              Orca quit (no endpoint file, a closed port), and after an Orca
+#              crash (a stale endpoint file naming the closed port); a command
+#              that reads $ORCA_AGENT_HOOK_ROOT also runs with Orca quit and
+#              that root set; SessionStart is sent as a resumed session; a
+#              background child that keeps stdout open counts as a hang
 # The probe never reads orca-runtime.json and sends no real token.
 #
 # Usage: orca-hook-check [--claude FILE] [--codex FILE] [--budget SECONDS] [--no-probe]
@@ -68,22 +70,30 @@ payload_for() { # event
 }
 
 # Run one hook command in a clean environment; kill its process group when
-# the budget runs out. Prints nothing; sets probe_rc and probe_timed_out.
+# the budget runs out. Stdout goes through a pipe, as an agent reads it: the
+# run ends only when every writer closes it, so a background child that keeps
+# stdout open runs out the budget. Prints nothing; sets probe_rc (empty when
+# the hook never exited) and probe_timed_out.
 run_hook() { # command payload [VAR=value ...]
   local cmd="$1" payload="$2" pid watchdog
   shift 2
-  rm -f "$tmp/fired" "$tmp/out"
+  rm -f "$tmp/fired" "$tmp/out" "$tmp/rc"
   printf '%s\n' "$payload" > "$tmp/in"
   set -m
   # Keep the real HOME: Orca's command finds its script in ~/.orca/agent-hooks.
-  env -i HOME="$HOME" PATH="/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$tmp" "$@" \
-    /bin/sh -c "$cmd" < "$tmp/in" > "$tmp/out" 2>/dev/null &
+  # set +m keeps the hook, its children and cat in this job's process group.
+  (
+    set +m
+    { env -i HOME="$HOME" PATH="/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$tmp" "$@" \
+        /bin/sh -c "$cmd" < "$tmp/in" 2>/dev/null
+      echo "$?" > "$tmp/rc"; } | cat > "$tmp/out"
+  ) &
   pid=$!
   (sleep "$budget"; kill -0 "$pid" 2>/dev/null && { : > "$tmp/fired"; kill -KILL -- "-$pid" 2>/dev/null; }) >/dev/null 2>&1 &
   watchdog=$!
   set +m
   { wait "$pid"; } 2>/dev/null
-  probe_rc=$?
+  probe_rc="$(cat "$tmp/rc" 2>/dev/null)"
   kill -KILL -- "-$watchdog" 2>/dev/null
   { wait "$watchdog"; } 2>/dev/null
   probe_timed_out=0
@@ -92,10 +102,12 @@ run_hook() { # command payload [VAR=value ...]
 }
 
 # Fail open means: exit 0, in time, and stdout empty or {} (no decision).
-# A command that reads $ORCA_AGENT_HOOK_ROOT has a branch that runs only
-# when the root is set, so it gets a third run: Orca quit, root set.
+# orca-crashed: a crashed Orca leaves endpoint.env behind, so the file is
+# readable but names the closed port. A command that reads
+# $ORCA_AGENT_HOOK_ROOT has a branch that runs only when the root is set, so
+# it gets one more run: Orca quit, root set.
 probe_command() { # label command event
-  local label="$1" cmd="$2" event="$3" scenario scenarios="outside-orca orca-quit" payload out root
+  local label="$1" cmd="$2" event="$3" scenario scenarios="outside-orca orca-quit orca-crashed" payload out root endpoint
   local port="${ORCA_HOOK_CHECK_PORT:-9}"
   case "$cmd" in *ORCA_AGENT_HOOK_ROOT*) scenarios="$scenarios orca-quit-root" ;; esac
   payload="$(payload_for "$event")"
@@ -103,15 +115,24 @@ probe_command() { # label command event
     if [ "$scenario" = outside-orca ]; then
       run_hook "$cmd" "$payload"
     else
-      root=""
+      root="" endpoint="$tmp/orca-gone/endpoint.env"
       [ "$scenario" = orca-quit-root ] && root="ORCA_AGENT_HOOK_ROOT=${ORCA_HOOK_CHECK_ROOT:-$HOME/.orca}"
+      if [ "$scenario" = orca-crashed ]; then
+        endpoint="$tmp/orca-crashed/endpoint.env"
+        mkdir -p "$tmp/orca-crashed"
+        printf 'ORCA_AGENT_HOOK_PORT=%s\nORCA_AGENT_HOOK_TOKEN=orca-hook-check\n' "$port" > "$endpoint"
+      fi
       run_hook "$cmd" "$payload" ORCA_PANE_KEY=orca-hook-check ORCA_TAB_ID=orca-hook-check \
         ORCA_AGENT_HOOK_PORT="$port" ORCA_AGENT_HOOK_TOKEN=orca-hook-check \
-        ORCA_AGENT_HOOK_ENDPOINT="$tmp/orca-gone/endpoint.env" ${root:+"$root"}
+        ORCA_AGENT_HOOK_ENDPOINT="$endpoint" ${root:+"$root"}
     fi
     out="$(tr -d ' \n\r\t' < "$tmp/out" 2>/dev/null)"
-    if [ "$probe_timed_out" -eq 1 ]; then
+    if [ "$probe_timed_out" -eq 1 ] && [ -n "$probe_rc" ]; then
+      fail "$label $scenario/$event: exited, but a background child kept stdout open after ${budget}s"
+    elif [ "$probe_timed_out" -eq 1 ]; then
       fail "$label $scenario/$event: still running after ${budget}s"
+    elif [ -z "$probe_rc" ]; then
+      fail "$label $scenario/$event: could not read its exit code"
     elif [ "$probe_rc" -ne 0 ]; then
       fail "$label $scenario/$event: exit $probe_rc (must fail open with exit 0)"
     elif [ -n "$out" ] && [ "$out" != "{}" ]; then
@@ -130,7 +151,7 @@ jq_items='def items: (.hooks // {}) | objects | to_entries[] | .key as $e
 
 check_file() { # label file required
   local label="$1" file="$2" required="$3" counts orca events other dupes pairs n=0 probed=0 cmd event prev="" before="$failed"
-  local how="outside Orca and with Orca quit" rooted=0 resumed=0
+  local how="outside Orca, with Orca quit and after a crash" rooted=0 resumed=0
   if [ ! -f "$file" ]; then
     if [ "$required" -eq 1 ]; then
       fail "$label: $file not found"

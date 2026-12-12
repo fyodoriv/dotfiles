@@ -385,14 +385,17 @@ Run `orca-hook-check` to check both files (#926):
 - **Ownership**: at most one Orca hook per event. It counts the other hooks too,
   so a before-and-after run around `agentbrew sync` shows that none were lost.
 - **Fail open**: it runs each Orca command in a clean environment on every
-  event the command is wired to, twice: outside Orca, and with Orca quit (no
-  endpoint file, a closed port). A command that reads `$ORCA_AGENT_HOOK_ROOT`
-  (the Codex form) runs a third time: Orca quit with that root set to
-  `~/.orca` (`ORCA_HOOK_CHECK_ROOT` changes it). Each payload carries the
+  event the command is wired to, three times: outside Orca, with Orca quit (no
+  endpoint file, a closed port), and after an Orca crash (`orca-crashed`: a
+  stale `endpoint.env` that names the closed port). A command that reads
+  `$ORCA_AGENT_HOOK_ROOT` (the Codex form) runs once more: Orca quit with that
+  root set to `~/.orca` (`ORCA_HOOK_CHECK_ROOT` changes it). Each payload carries the
   fields its event sends (`prompt`, `tool_response`, `message`), and
   `SessionStart` is sent as a resumed session (`source: resume`). Each run must
   exit 0, print nothing or `{}`, and finish within `--budget` seconds
-  (default 2).
+  (default 2). The check reads stdout through a pipe, as an agent does: a hook
+  that exits but leaves a background child holding stdout open fails at the
+  budget.
 
 A missing default file is skipped. A file named with `--claude` or `--codex`
 must exist. `--no-probe` checks ownership only. Exit codes: 0 when every check

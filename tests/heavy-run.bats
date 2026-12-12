@@ -852,7 +852,8 @@ case "\$1" in
 esac
 EOF
   chmod +x "$BATS_TEST_TMPDIR/stub/lsappinfo"
-  export PATH="$BATS_TEST_TMPDIR/stub:$PATH" HEAVY_RUN_PAUSE_FOCUS=1
+  export PATH="$BATS_TEST_TMPDIR/stub:$PATH"
+  unset HEAVY_RUN_PAUSE_FOCUS
 }
 
 @test "heavy-run: realtime: a listed app open behind another app holds nothing" {
@@ -867,21 +868,47 @@ EOF
   [ "$output" = ran ]
 }
 
-@test "heavy-run: realtime: a listed app in front holds runs" {
-  make_fake_app 30
+wait_for_realtime_status() {
+  local reason="$1" i
+  for i in $(seq 50); do
+    run "$SCRIPT" --status
+    [[ "$status" -eq 0 && "$output" == *"waiting: $reason"* ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+@test "heavy-run: realtime: a listed app in front holds runs until focus changes" {
+  rt_probe_setup
   stub_front
-  "$BATS_TEST_TMPDIR/$APP" &
-  local app=$!
-  echo "$app" > "$BATS_TEST_TMPDIR/front"
-  "$SCRIPT" sh -c "echo ran > '$BATS_TEST_TMPDIR/ran'" &
-  local run_pid=$!
-  sleep 1.5
-  [ ! -e "$BATS_TEST_TMPDIR/ran" ]
-  run "$SCRIPT" --status
-  kill "$app"; wait "$app" 2>/dev/null || true
-  [[ "$output" == *"waiting: $APP is in front (a real-time app)"* ]]
-  wait "$run_pid"
-  [ "$(cat "$BATS_TEST_TMPDIR/ran")" = ran ]
+  rt_probe_mode present
+  echo 42 > "$BATS_TEST_TMPDIR/front"
+  rt_probe_spawn normal
+  wait_for_realtime_status 'queue-probe-fixture is in front (a real-time app)'
+  [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]
+  echo 1 > "$BATS_TEST_TMPDIR/front"
+  timeout 5 bash -c 'while [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]; do sleep 0.1; done'
+  wait "$BATS_RT_PROBE_PID"
+}
+
+@test "heavy-run: realtime: unreadable front holds a running listed app" {
+  rt_probe_setup
+  stub_front
+  : > "$BATS_TEST_TMPDIR/front"
+  rt_probe_mode present
+  rt_probe_spawn normal
+  wait_for_realtime_status 'queue-probe-fixture is running (a real-time app)'
+  [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]
+}
+
+@test "heavy-run: realtime: second matching pid in front holds runs" {
+  rt_probe_setup
+  stub_front
+  rt_probe_mode multiple
+  echo 43 > "$BATS_TEST_TMPDIR/front"
+  rt_probe_spawn normal
+  wait_for_realtime_status 'queue-probe-fixture is in front (a real-time app)'
+  [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]
 }
 
 @test "heavy-run: realtime: no run starts while a listed app runs" {

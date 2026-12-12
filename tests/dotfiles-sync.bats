@@ -648,7 +648,7 @@ setup_orca_worktree() {
   setup_orca_worktree
   run "$ORCA_WT/bin/dotfiles-sync" --dry-run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"[dry-run] Would skip auto-sync"*"Orca worktree"* ]]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"is an Orca worktree"* ]]
   [[ "$output" != *"Would commit"* ]]
 }
 
@@ -673,7 +673,7 @@ setup_orca_worktree() {
   setup_orca_worktree "$TEST_DIR/real-root/dotfiles/w1"
   run "$ORCA_WT/bin/dotfiles-sync" --dry-run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"[dry-run] Would skip auto-sync"*"Orca worktree"* ]]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"is an Orca worktree"* ]]
   [[ "$output" != *"Would commit"* ]]
 }
 
@@ -682,8 +682,30 @@ setup_orca_worktree() {
   setup_orca_worktree "$DOTFILES_ORCA_WORKSPACES_DIR/dotfiles/w1"
   run "$ORCA_WT/bin/dotfiles-sync" --dry-run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"[dry-run] Would skip auto-sync"*"Orca worktree"* ]]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"is an Orca worktree"* ]]
   [[ "$output" != *"Would commit"* ]]
+}
+
+# With no Orca root on disk there is nothing to guard, so the run goes on.
+@test "sync --dry-run passes through when the Orca root does not exist" {
+  [ ! -e "$HOME/orca/workspaces" ]
+  setup_orca_worktree "$TEST_DIR/plain-wt/dotfiles"
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Would skip"* ]]
+  [[ "$output" == *"[dry-run] Would commit"* ]]
+}
+
+# The override replaces the default root; it does not add a second one.
+@test "sync --dry-run does not skip the default root when the override points elsewhere" {
+  export DOTFILES_ORCA_WORKSPACES_DIR="$TEST_DIR/orca-root"
+  # The guard runs only when the root exists; without it this passes vacuously.
+  mkdir -p "$DOTFILES_ORCA_WORKSPACES_DIR"
+  setup_orca_worktree
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Would skip"* ]]
+  [[ "$output" == *"[dry-run] Would commit"* ]]
 }
 
 @test "sync fast-forwards the applied checkout and re-applies chezmoi" {

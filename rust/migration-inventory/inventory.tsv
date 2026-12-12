@@ -245,6 +245,7 @@ embedded	scripts/benchmark-run.sh	bytes:14060-15402:jq	986bb77803c3ff7bb6129ccb8
 embedded	scripts/benchmark-run.sh	bytes:15826-16189:jq	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	benchmark runner	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	scripts/benchmark-run.sh	bytes:16257-16495:jq	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	benchmark runner	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	scripts/benchmark-run.sh	bytes:3266-3296:perl	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	benchmark runner	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
+embedded	scripts/ci-opencode-managed-trial.sh	bytes:700-804:python	08cd087f168d91378dc6de9f21423d5a11874a58	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 embedded	scripts/proof.sh	bytes:1678-1930:jq	4a32cf84718fe85d133ba7e39e34642e7a437dfa	dotfiles	proof command	exception	Unmeasured cold path; developer-utilities exception in rust-migration.md.
 embedded	scripts/proof.sh	bytes:1962-2124:jq	4a32cf84718fe85d133ba7e39e34642e7a437dfa	dotfiles	proof command	exception	Unmeasured cold path; developer-utilities exception in rust-migration.md.
 embedded	scripts/proof.sh	bytes:2681-7055:jq	4a32cf84718fe85d133ba7e39e34642e7a437dfa	dotfiles	proof command	exception	Unmeasured cold path; developer-utilities exception in rust-migration.md.
@@ -302,19 +303,19 @@ file	.github/scripts/check-shell-coverage.sh	tracked-file	9afb896f1d4d11498c68b7
 file	.github/scripts/check-tasks-lint-freshness.sh	tracked-file	b437a590d236404d315ba8288fc00e8ad69b080c	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	.github/scripts/check-tasks-rule9-fields.sh	tracked-file	f3168a79e3f3068d6f021970092a34c03d1bcb5e	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	.github/scripts/check-tasks-stability.sh	tracked-file	86e069c72a63423573594dfeaab35b38bc79e533	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
-file	.github/workflows/app-priority-build-budget.yml	tracked-file	1a2bf80fa59975598737651e77a65561f0f9fbc5	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/app-priority-fixture.yml	tracked-file	c54b7747b9ed5052200df83be5f6435e6c510c37	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/app-priority-native-probe.yml	tracked-file	3d647e1b15fffc474ec536b349e5f45e412a790a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/bats-selector-benchmark.yml	tracked-file	9d1f662cd8a8527a389c0a2b63d2a08e89e61e09	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/app-priority-build-budget.yml	tracked-file	d04edab57d2d26e0dec3ecab37ab366b421089e8	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/app-priority-fixture.yml	tracked-file	034e24bec28e4d1ff84e4b869278e91856c99d94	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/app-priority-native-probe.yml	tracked-file	47deb376aca26e88f3dbb2c43dc82adec1f6e37b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/bats-selector-benchmark.yml	tracked-file	0af0bf2350591e9828555f6a61afb374ebb9d464	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.github/workflows/brew-audit.yml	tracked-file	38301baf51d4ea9496bead01fd689365c8a1b953	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/ci.yml	tracked-file	64f99b53a7e8aeaded1d8b511515d5a3159aabce	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/guard-standalone.yml	tracked-file	60b2298e8a3b011ebb75ab72b121f77ac5b3f252	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/hook-build-budget.yml	tracked-file	14a745665640cf211d6cd3d57855b825e10e01e8	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/hook-status-fixture.yml	tracked-file	67c3660da74a49669a1b4196117794d348136b41	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/ci.yml	tracked-file	dc8eaf05da3b30814d764d29f9e24069e00af307	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/guard-standalone.yml	tracked-file	ed159810359f63c24bd42961e973f5b8c9ade6a5	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/hook-build-budget.yml	tracked-file	67ea75578002e6f407cf14afb50fccfb8cf83164	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/hook-status-fixture.yml	tracked-file	34f8fe36d2bddaf1d227d82a66e5df48acb0e91d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.github/workflows/inventory-ledger-refresh.yml	tracked-file	1f7bebcabc4fed243d365871b0671cb711bd555c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/migration-inventory.yml	tracked-file	1b29ccee65be5150db3aced188a5682c079458d7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/opencode-managed-trial.yml	tracked-file	437e54d09c939f66137714230e08e57af2be79fd	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/oss-readiness.yml	tracked-file	8dd7092ec0db0f411bc47f61dbb1b36a0948f946	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/migration-inventory.yml	tracked-file	93e01dfb5f636148cfa0067559118c833d3914c0	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/opencode-managed-trial.yml	tracked-file	4039dd350fc4ffaccc420986f7c2e68a46f35f66	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/oss-readiness.yml	tracked-file	64b7ce707955c599dbd761308520c2d3766605be	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.github/workflows/release.yml	tracked-file	4640b4e24bb753ffd2bc6d9e70ce713b5e61a60e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.gitignore	tracked-file	ae536178e81e2fd0195ae3d8c15e940f15fd0911	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.oss-readiness-allow	tracked-file	d4cd3d2abdcfa3086045ee34c2bc6203ab902695	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -324,7 +325,7 @@ file	.shellcheckrc	tracked-file	bc1496e9e6188867f1f7323d7415cc03e7c3eeb5	dotfile
 file	.sync-protect	tracked-file	030dd5548ecfb3505d0a23db846393c8acf40e20	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.tasks-lint-version	tracked-file	faef31a4357c48d6e4c55e84c8be8e3bc9055e20	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.tasks-stability-allowlist	tracked-file	0425f5c4d18ed68deacf3d985ca33d947ffd2f37	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	AGENTS.md	tracked-file	7224e6e48f9be0679f1aeaa20e46a39dfa567e15	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	AGENTS.md	tracked-file	b9c9603460a12b40e0517db7307f4ff71931c663	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	ARCHITECTURE.md	tracked-file	371d660c085712730bf4667b2a181f770d925f62	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	Agentfile.yaml	tracked-file	5c4a68171ab049711ad12074903ef6e328b5802d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	CHANGELOG.md	tracked-file	37c904b6091347c863169e49a593e510701d7e14	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -544,7 +545,7 @@ file	docs/audits/local-ai-speedup-research-2026-05-11.md	tracked-file	88b78d80d2
 file	docs/audits/local-ai-task-runs-2026-05-11.md	tracked-file	9d23371b11c059611914981f775d8187c3bf6be2	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/audits/spotlight-wt-noindex-mdworker-2026-10-16.md	tracked-file	b9a35dd3aa7e747d73927e7f3879c0f3c819e28b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/changelog-archive.md	tracked-file	36bab51c1b91a3a2fe47371873acddaff2576170	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/ci-setup.md	tracked-file	6348f50ad7a4fdd495cfbfa68041413aadbf90ef	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/ci-setup.md	tracked-file	b4e9ca81b470bca9b9a09a1435b79648c9d9bf44	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/competition/scorecard.md	tracked-file	d0c17e731b1f18e4e5f12ac3ceaa5d417504271b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/constitution.md	tracked-file	7e24937a191af8327ecb2814eb52f84aa2ab6550	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/decisions/0001-canonical-branch-feat-chezmoi.md	tracked-file	b83faeb5dd5e7da1eff2e4c113937efbf73d9492	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -754,7 +755,7 @@ file	docs/plans/rust-cold-profile-fixture-audit.md	tracked-file	3d3a75acad0c58ee
 file	docs/plans/rust-current-bin-receipt.md	tracked-file	9517fe075640714245759a09b40b013bbcb7b78c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-current-bin-source-receipt.json	tracked-file	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-document-ledger-prediction.md	tracked-file	58c2799cd78db29e5226fd7557eab2756be598ef	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-embedded-discovery-review.json	tracked-file	ca88327ec6633bbd3bc1ffec47d63d3cd301ceca	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	docs/plans/rust-embedded-discovery-review.json	tracked-file	860d1edf7fa9dc20b45a3c980f12ebee71ebe241	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-git-hook-receipt.md	tracked-file	86ae0ea9d4d3fbb7fa2b73358251a9aea9c2a720	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-git-hook-source-receipt.json	tracked-file	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-hook-baseline-2026-11-11.md	tracked-file	75eb068fd8337981b9492fe5642c06f1f37c72e7	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -2072,13 +2073,16 @@ file	scripts/app-priority-synthetic-benchmark.py	tracked-file	5f1706bfd3271e4026
 file	scripts/benchmark-bats-affected.py	tracked-file	bd6b15d07c0c8cb0de77c4d062551dc8f601434a	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/benchmark-run.sh	tracked-file	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/changelog.sh	tracked-file	4dd2f639320abca17a0d156d38d21c89420d2452	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	scripts/ci-opencode-managed-trial.sh	tracked-file	08cd087f168d91378dc6de9f21423d5a11874a58	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/gate-timed.sh	tracked-file	e8caec9037ef8a72439aa5ba8059ff6ad9899447	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/heavy-run-bench.sh	tracked-file	bc8296f43215113775e8fe008747b9bb9f74e995	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/hook-status-owned-benchmark.py	tracked-file	f8cd48faede4129dfc0afb5fae259e5d2f3c8421	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/inventory-ledger-refresh.sh	tracked-file	0cdb0222f5f8ee2ae2a35ca01e691c469b624ee9	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/inventory-ledger.py	tracked-file	71f537b98923af3f35e066dfa9ebf550ab65d028	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	scripts/lint-workflow-runners.rb	tracked-file	b380cebcba721b9eb1636785c7e92452a4756475	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/perf-gate.pl	tracked-file	8f15ee6db9a6242f5aa131b4394f59678908d190	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/perf-gate.sh	tracked-file	2b3ace735cb9247bb1ef0edebd5298aa4e20fb4c	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	scripts/pr-macos-smoke.sh	tracked-file	bc1b3b98de8fac5d1daf54beefd4d1e053ce2e11	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/proof.sh	tracked-file	4a32cf84718fe85d133ba7e39e34642e7a437dfa	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/rust-affected.sh	tracked-file	47b4739fe5930ef71b3878b05f3ab9beaee7ed2f	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	skills/dotfiles-development/SKILL.md	tracked-file	7c37287b81e3f7c8276073b303619d61fc4fed31	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -2161,7 +2165,7 @@ file	tests/app-priority-isolation.bats	tracked-file	85995aeb82902b6c971e925b69d8
 file	tests/app-priority-native-refresh.bats	tracked-file	c4361f681e9ce1de136eaec1caf355959b7609dc	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/app-priority-native.bats	tracked-file	6868ab10f07812b648760fb0b70ae4fb0f4d22d8	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/app-priority.bats	tracked-file	1f3ad7af83b0278794c171457b54460087053b5c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/app_priority_synthetic_benchmark_test.py	tracked-file	23373a21ecb384e2269c4eced07583a97be682b8	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/app_priority_synthetic_benchmark_test.py	tracked-file	cb8dcaa185bd8748cd44506024984dfac40b11a8	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/apply-defaults.bats	tracked-file	0c2b592440200656ba1154f84915f069dfaf0c90	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/audit.bats	tracked-file	154f30e2ecc9425436a55705ee1c08f4b429709f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/bash32/bash	tracked-file	db1b81f7dc339d0270d3d89cd9567d856c6004ca	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
@@ -2318,6 +2322,7 @@ file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/agentbrew/rules-fragme
 file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/agentbrew/skills/test-plugin-skill/SKILL.md	tracked-file	fb3a3d3caea5bf29e8a5b860db5d91af423819dc	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/dotfiles/doctor/test-plugin/doctor.sh	tracked-file	de01a7bfe70829a332861838278e62826ffd7b2a	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/dotfiles/manifest.yaml	tracked-file	5bf60e6ffe0db347b4779c579820145a379c6da2	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/plutil-extract-json.sh	tracked-file	0e792f069c93c8630d8aa3996e67b5c06b95b179	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/fixtures/queue-privacy-cutover/Cargo.lock	tracked-file	f1c228cfdc7935c418223a77cd80f6e0a381141f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	tests/fixtures/queue-privacy-cutover/Cargo.toml	tracked-file	271da954682fb68f5b8f5e8ed8894d318bc2ff90	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	tests/fixtures/queue-privacy-cutover/activation.rs	tracked-file	540cab2ec2d2ec149336f932fb45446028830be6	dotfiles	test tooling	grandfathered	Fixture crate that shipped before gate G.

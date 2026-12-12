@@ -202,3 +202,13 @@ test_job_adds_repo_bin() {
   [ "$(grep -c 'persist-credentials: false' "$file")" -eq "$(workflow_code "$file" | grep -c 'uses: actions/checkout@')" ]
   grep -q 'scripts/inventory-ledger-refresh.sh' "$file"
 }
+
+@test "Bats edits trigger the migration inventory pull request check" {
+  ruby -ryaml -e '
+    triggers = YAML.load_file(ARGV.fetch(0))
+    paths = (triggers["on"] || triggers.fetch(true)).fetch("pull_request").fetch("paths")
+    %w[tests/example.bats tests/nested/example.bats].each do |file|
+      abort "missing PR coverage for #{file}" unless paths.any? { |glob| File.fnmatch?(glob, file, File::FNM_PATHNAME) }
+    end
+  ' "$REPO_ROOT/.github/workflows/migration-inventory.yml"
+}

@@ -10,6 +10,7 @@ on:
     branches: [feat/chezmoi]
     paths:
       - rust/migration-inventory/**
+      - tests/**/*.bats
       - scripts/inventory-ledger.py
       - docs/plans/rust-*-review.json
       - .github/workflows/migration-inventory.yml

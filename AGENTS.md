@@ -1,6 +1,6 @@
 # AGENTS.md — dotfiles agent guide
 
-Always loaded: open only the doc the routing table names.
+Open the doc named in the routing table.
 
 ## Start here
 
@@ -23,7 +23,7 @@ Always loaded: open only the doc the routing table names.
 
 ### Verification gates
 
-Run `make lint` locally. CI runs Bats, `make check`, `make test*` and `make e2e`. Report pre-existing failures. Require fresh lint and green CI. [docs/constitution.md](docs/constitution.md#verification-gates).
+Require fresh lint and green CI. CI owns Bats and e2e. Report pre-existing failures. [docs/constitution.md](docs/constitution.md#verification-gates).
 
 ## Where to change what
 
@@ -47,13 +47,13 @@ Run `make lint` locally. CI runs Bats, `make check`, `make test*` and `make e2e`
 
 ### Ownership boundary
 
-dotfiles owns shell, git, `dot_config/`, macOS defaults, and `com.dotfiles.*` LaunchAgents; agentbrew owns `~/.claude/`, skills, and rules. **Never have both repos write to the same target path.** Table: [docs/repo-map.md](docs/repo-map.md#ownership-boundary).
+dotfiles owns shell, git, `dot_config/`, macOS defaults, and `com.dotfiles.*` LaunchAgents. agentbrew owns `~/.claude/`, skills, and rules. Use one writer per path. [docs/repo-map.md](docs/repo-map.md#ownership-boundary).
 
 ## Rules
 
 ### Rules for editing
 
-Keep the rule numbers; other files cite them. Full text: [docs/constitution.md](docs/constitution.md#rules-for-editing).
+Keep cited rule numbers. [docs/constitution.md](docs/constitution.md#rules-for-editing).
 
 0. **GET, don't IMPLEMENT**: GET, then WRAP, then CONTRIBUTE, ABSORB only when blocked. Pair a new module with a "Replace? Relocate?" task.
 1. **Prefer the modern CLI cohort** (`fd`, `rg`, `sd`, `xh`, …); POSIX only as a fallback.
@@ -124,7 +124,7 @@ Tasks: GitHub issues (`gh issue list --label tasks.md`), no TASKS.md (hook block
 
 ## Docs upkeep
 
-- A behavior change updates its doc in the same PR. The routing table names the doc.
+- Update the routed doc in the same PR.
 - A gotcha that cost time goes into Gotchas in the same PR, or becomes a test.
-- Every PR body has `## Docs`: the docs changed, or `Docs: none — <reason>`.
+- In `## Docs`, list changed docs or `Docs: none — <reason>`.
 - `tests/docs-contract.bats` enforces this file's sections and size, the docs map, and the README opening.

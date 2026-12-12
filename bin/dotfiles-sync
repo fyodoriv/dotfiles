@@ -3,6 +3,8 @@
 # In chezmoi's applied checkout it only fast-forwards and re-applies chezmoi.
 # Either way it re-applies only when the pull brought commits, the last apply
 # did not succeed, or `chezmoi status` shows drift.
+# Skips Orca worktrees under ~/orca/workspaces on every branch.
+# Set DOTFILES_ORCA_WORKSPACES_DIR to use a different workspace root.
 # Designed to run periodically via LaunchAgent.
 # Usage: dotfiles-sync [--dry-run]
 

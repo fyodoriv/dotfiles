@@ -13,3 +13,4 @@ Run `kimi-usage` and show its output verbatim. It uses the existing environment 
 - If Kimi reports no weekly limit, say so plainly and show the actual 5-hour and monthly windows instead of inventing a weekly total.
 - On failure, show the command's error and do not retry with a different credential or endpoint.
 - For `/kimi-usage forecast`, run `kimi-usage --forecast`. It compares the current 5-hour average burn rate with the reset time and says whether exhaustion is estimated before reset. State that the forecast is only an estimate from current usage, not a guarantee. Do not invent a monthly forecast without a precise elapsed window.
+- When the check decides whether to give Kimi a new worker task (for example in a quota sprint), end with one line: 5-hour % left, monthly % left, and the reset date. Under 10% left in either window means no new Kimi task until that reset.

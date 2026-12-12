@@ -156,7 +156,10 @@ workflow_code() {
     echo "ci.yml grants a write permission"
     return 1
   }
-  grep -q 'cancel-in-progress:' "$file"
+  # Only a pull request cancels a run in progress. Each cron has its own
+  # group, so the nightly, weekly and push runs never cancel each other (#1022).
+  grep -qF "cancel-in-progress: \${{ github.event_name == 'pull_request' }}" "$file"
+  grep -qF 'github.event.pull_request.number || github.event.schedule || github.ref' "$file"
   [ "$(grep -c 'persist-credentials: false' "$file")" -eq "$(workflow_code "$file" | grep -c 'uses: actions/checkout@')" ]
 }
 

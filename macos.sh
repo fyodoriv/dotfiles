@@ -94,12 +94,12 @@ defaults write com.apple.Spotlight orderedItems -array \
   '{"enabled" = 0;"name" = "MENU_WEBSEARCH";}' 2>/dev/null || true
 
 # ── Power management ─────────────────────────────────────────────────
-if id -Gn 2>/dev/null | grep -qw admin; then
+if grep -qw admin < <(id -Gn 2>/dev/null); then
   echo "→ Power management settings require sudo (complete your SSO/MFA prompt now)..."
   if ! sudo -v 2>/dev/null; then
     echo "⚠ sudo unavailable (no TTY) — skipping power management. Run 'chezmoi apply' in an interactive terminal to apply pmset settings."
   else
-  if [ "${IS_ENTERPRISE:-false}" = "true" ] && profiles list 2>/dev/null | grep -q .; then
+  if [ "${IS_ENTERPRISE:-false}" = "true" ] && grep -q . < <(profiles list 2>/dev/null); then
     echo -e "${YELLOW}⚠${NC} MDM profiles detected — power management settings below may be overridden by your IT department"
   fi
   # AC: normal idle timers. The process-scoped keepawake manager temporarily

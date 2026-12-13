@@ -108,7 +108,7 @@ fi
 KEEP_AWAKE_TOOLS="${DOTFILES_KEEP_AWAKE_TOOLS:-$(chezmoi execute-template '{{ dig "keep_awake_tools" (eq .profile "full") . }}' 2>/dev/null || echo "true")}"
 if [ "$KEEP_AWAKE_TOOLS" != "true" ]; then
   hint "sleepwatcher LaunchAgent off (keep_awake_tools is false)"
-elif launchctl list | grep -q com.dotfiles.sleepwatcher; then
+elif grep -q com.dotfiles.sleepwatcher < <(launchctl list); then
   ok "sleepwatcher LaunchAgent loaded"
 else
   warn "sleepwatcher LaunchAgent not loaded"
@@ -209,12 +209,12 @@ fi
 
 # ── 6. network-resilience LaunchAgent ─────────────────────────────────
 section "network-resilience (auto-heal wifi/VPN/DNS post-wake)"
-if launchctl print "gui/$UID/com.dotfiles.network-resilience" 2>/dev/null | grep -q "last exit code = 0"; then
+if grep -q "last exit code = 0" < <(launchctl print "gui/$UID/com.dotfiles.network-resilience" 2>/dev/null); then
   ok "network-resilience LaunchAgent running clean"
-elif launchctl print "gui/$UID/com.dotfiles.network-resilience" 2>/dev/null | grep -q "last exit code = 127"; then
+elif grep -q "last exit code = 127" < <(launchctl print "gui/$UID/com.dotfiles.network-resilience" 2>/dev/null); then
   warn "network-resilience returning 127 — stale path"
   hint "reload: launchctl bootout gui/\$UID/com.dotfiles.network-resilience && launchctl bootstrap gui/\$UID ~/Library/LaunchAgents/com.dotfiles.network-resilience.plist"
-elif launchctl list | grep -q com.dotfiles.network-resilience; then
+elif grep -q com.dotfiles.network-resilience < <(launchctl list); then
   ok "network-resilience LaunchAgent loaded (not yet executed)"
 else
   warn "network-resilience LaunchAgent not loaded"

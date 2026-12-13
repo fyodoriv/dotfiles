@@ -390,6 +390,10 @@ for file in "${changed_files[@]}"; do
       affected+=("$TESTS_DIR/brew-audit.bats")
       continue
       ;;
+    .github/scripts/hook-fixture-verdict.sh|.github/scripts/hook-status-fixture.sh)
+      affected+=("$TESTS_DIR/hook-fixture-verdict.bats")
+      continue
+      ;;
     .github/scripts/check-shell-coverage.sh|.shell-coverage-floor)
       affected+=("$TESTS_DIR/coverage.bats")
       continue

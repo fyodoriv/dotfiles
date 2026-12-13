@@ -1,9 +1,12 @@
 name: App priority fixture
 
 on:
+  schedule:
+    - cron: "5 7 * * *"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
-    paths:
+    paths: &affected_paths
       - bin/app-priority
       - bin/heavy-run
       - lib/stats.sh
@@ -14,6 +17,9 @@ on:
       - scripts/app-priority-rust-fixture.rs
       - tests/app_priority_synthetic_benchmark_test.py
       - .github/workflows/app-priority-fixture.yml
+  push:
+    branches: [feat/chezmoi]
+    paths: *affected_paths
   workflow_dispatch:
     inputs:
       baseline_sha:
@@ -79,8 +85,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-priority-fixture-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   delivery-check:
@@ -342,7 +348,7 @@ jobs:
           printf '%s\n' "$result" | python3 -c 'import json,sys; r=json.load(sys.stdin); sys.exit(0 if r["pairs"] == 30 and 0 < r["ratio"] <= 0.40 and 0 < r["candidate_median_ms"] <= 400 else 1)'
 
   fixture:
-    if: ${{ github.event_name != 'workflow_dispatch' || (!inputs.linux_preflight_only && !inputs.native_probe && !inputs.rust_command_check && !inputs.owned_comparison && !inputs.delivery_check && !inputs.memory_comparison) }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || (!inputs.linux_preflight_only && !inputs.native_probe && !inputs.rust_command_check && !inputs.owned_comparison && !inputs.delivery_check && !inputs.memory_comparison)) }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

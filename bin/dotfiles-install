@@ -235,7 +235,7 @@ remove_created_dirs() {
 }
 
 do_restore() {
-  local id="${1:-$(latest_backup)}" dir rel plist
+  local id="${1:-$(latest_backup)}" dir rel plist archived
   [ -n "$id" ] || { say "No backup found in $BACKUP_ROOT"; return 1; }
   dir="$BACKUP_ROOT/$id"
   [ -f "$dir/files.tar.gz" ] || { say "Backup $id not found in $BACKUP_ROOT"; return 1; }
@@ -249,7 +249,14 @@ do_restore() {
   fi
   while IFS= read -r rel; do [ -n "$rel" ] && rm -rf "${HOME:?}/$rel"; done < "$dir/absent.txt"
   remove_created_dirs "$dir"
-  while IFS= read -r rel; do [ -n "$rel" ] && rm -rf "${HOME:?}/$rel"; done < "$dir/present.txt"
+  # Delete only what the archive holds (#1123): a file the backup could not
+  # read stays where it is, so a restore never loses it.
+  archived="$(tar -tzf "$dir/files.tar.gz")" || return 1
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    if grep -qxF -e "$rel" -e "$rel/" <<<"$archived"; then rm -rf "${HOME:?}/$rel"
+    else say "  ! kept ~/$rel: the backup does not hold it"; fi
+  done < "$dir/present.txt"
   (cd "$HOME" && tar -xzf "$dir/files.tar.gz") || return 1
   while IFS= read -r rel; do
     [ -n "$rel" ] && launchctl bootstrap "gui/$(id -u)" "$HOME/$rel" >/dev/null 2>&1 || true
@@ -297,6 +304,24 @@ critical() {
     say "Automatic restore failed. Restore by hand: bash $REPO_DIR/bin/dotfiles-install restore $BACKUP_ID"
   fi
   say "Please report it: https://github.com/fyodoriv/dotfiles/issues (attach the output above)."
+  feedback_step
+  exit 1
+}
+
+# The file backup failed (#1123), for example on a file the user cannot read.
+# Apply has not run, so no managed file changed: put back the chezmoi config
+# that init wrote, drop the partial backup, and never run a restore.
+backup_failed() {
+  local dir="$1"
+  receipt_finish false "the file backup"
+  install_event error
+  if [ -f "$dir/chezmoi.yaml" ]; then cp "$dir/chezmoi.yaml" "$CHEZMOI_CONFIG"; else rm -f "$CHEZMOI_CONFIG"; fi
+  remove_created_dirs "$dir"
+  rm -rf "${dir:?}"
+  say ""
+  say "✗ Could not back up your files. Nothing was changed."
+  say "  Make sure you can read every file named above (a file owned by root, for"
+  say "  example after 'sudo npm login': sudo chown \"\$USER\" ~/<file>), then run again."
   feedback_step
   exit 1
 }
@@ -355,7 +380,7 @@ cmd_run() {
     --promptString "Git commit email for work/default identity=$email" \
     --promptString "Dotfiles directory relative to home (e.g. apps/dotfiles, dotfiles)=${REPO_DIR#"$HOME"/}" \
     >/dev/null 2>&1 || critical "chezmoi init"
-  backup_files "$dir" || critical "the file backup"
+  backup_files "$dir" || backup_failed "$dir"
   backup_defaults "$dir"
   say "  Backup: $dir"
 

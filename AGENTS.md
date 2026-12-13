@@ -120,6 +120,8 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 3. Open a PR to `feat/chezmoi`. PR body: `## Summary` (why + what), `## Details`, `## Docs`, then validation and `## Visual proof`. Template: [docs/ship-it-reference.md](docs/ship-it-reference.md).
 4. Squash-merge on green CI, remove the worktree and branch, `git pull` the live checkout.
 
+Push CI triggers [Release on need](README.md#releases). Keep the required job names in `.github/scripts/release.py` in sync with CI and OSS Readiness.
+
 Tasks: GitHub issues (`gh issue list --label tasks.md`), no TASKS.md (hook blocks it). Claim: self-assign. PR: `Closes #N`. Plans: `docs/plans/<id>.md`. [More](docs/constitution.md#task-queue).
 
 ## Docs upkeep

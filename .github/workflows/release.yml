@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: dotfiles-release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -17,20 +21,9 @@ jobs:
           fetch-depth: 0
 
       - name: Generate changelog from commits
-        id: changelog
         env:
           TAG: ${{ github.ref_name }}
-        run: |
-          PREV_TAG=$(git tag --sort=-v:refname | head -2 | tail -1)
-          if [ -z "$PREV_TAG" ] || [ "$PREV_TAG" = "${TAG}" ]; then
-            PREV_TAG=$(git rev-list --max-parents=0 HEAD)
-          fi
-          echo "## What's Changed" > changelog.md
-          echo "" >> changelog.md
-          git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)" --no-merges >> changelog.md
-          echo "" >> changelog.md
-          echo "" >> changelog.md
-          echo "**Full Changelog**: [\`${PREV_TAG}...${TAG}\`](../compare/${PREV_TAG}...${TAG})" >> changelog.md
+        run: python3 .github/scripts/release.py --notes
 
       - name: Create GitHub Release
         env:

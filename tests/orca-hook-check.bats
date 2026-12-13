@@ -405,11 +405,11 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
 }
 
 @test "a hanging probe still has a deadline when Bash cannot create its job group" {
-  # Model a failed job-control setup without loading the CI runner.
-  cat > "$TEST_DIR/no-monitor" <<'SH'
-set() {
-  if [ "$#" -eq 1 ] && [ "$1" = -m ]; then return 0; fi
-  builtin set "$@"
+  # A missing group makes the old Bash watchdog's negative-PID kill fail.
+  cat > "$TEST_DIR/missing-group" <<'SH'
+kill() {
+  if [ "$1" = -KILL ] && [ "$2" = -- ]; then return 1; fi
+  builtin kill "$@"
 }
 SH
   # Record the sleeper PID so returning early alone cannot pass the test.
@@ -426,7 +426,7 @@ if [ -r "${ORCA_AGENT_HOOK_ENDPOINT:-}" ]; then
 fi
 SH
   write_one Stop hangs-without-socket.sh
-  run env BASH_ENV="$TEST_DIR/no-monitor" "$CLI" --claude "$TEST_DIR/settings.json" --budget 1
+  run env BASH_ENV="$TEST_DIR/missing-group" "$CLI" --claude "$TEST_DIR/settings.json" --budget 1
   echo "$output"
   [ "$status" -eq 1 ]
   [[ "$output" == *"orca-quit/Stop: still running after 1s"* ]]

@@ -42,8 +42,8 @@ embedded	.github/scripts/hook-fixture-verdict.sh	bytes:576-594:jq	668cf7045845b4
 embedded	.github/scripts/hook-fixture-verdict.sh	bytes:704-799:jq	668cf7045845b40fb8de732cb18ff466145dcdc5	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 embedded	.github/scripts/hook-fixture-verdict.sh	bytes:830-875:jq	668cf7045845b40fb8de732cb18ff466145dcdc5	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 embedded	.github/scripts/hook-status-fixture.sh	bytes:1038-1470:python	05aeabe8c037106ff5400c7a6c19f52521d30938	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
-embedded	agent-hooks/block-dangerous-git.sh	bytes:1386-1400:jq	ed45fb585292d15b4136827899c2463eefcd9f96	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
-embedded	agent-hooks/block-dangerous-git.sh	bytes:2022-2029:jq	ed45fb585292d15b4136827899c2463eefcd9f96	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
+embedded	agent-hooks/block-dangerous-git.sh	bytes:1386-1400:jq	480d1cd6b12a15c07cf39085c773d11e683f3d1a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
+embedded	agent-hooks/block-dangerous-git.sh	bytes:2022-2029:jq	480d1cd6b12a15c07cf39085c773d11e683f3d1a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 embedded	agent-hooks/block-local-tests.sh	bytes:1944-2937:perl	6f77efb0d933c02cd9862da34e65b097d9ef144a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 embedded	agent-hooks/block-local-tests.sh	bytes:3871-3973:perl	6f77efb0d933c02cd9862da34e65b097d9ef144a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 embedded	agent-hooks/require-heavy-run.sh	bytes:11972-14096:perl	b837abdaa8793bd7b4c39257d4378f803c53e37a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
@@ -206,16 +206,11 @@ embedded	lib/mac-baseline.sh	bytes:12031-12068:jq	da99f94ca600f167393e33ac993c57
 embedded	lib/mac-baseline.sh	bytes:12564-12600:jq	da99f94ca600f167393e33ac993c57c0b4cc5956	dotfiles	install and metrics commands	exception	Unmeasured cold path; apply-install and metrics-checkup exception in rust-migration.md.
 embedded	lib/mac-baseline.sh	bytes:12770-12866:jq	da99f94ca600f167393e33ac993c57c0b4cc5956	dotfiles	install and metrics commands	exception	Unmeasured cold path; apply-install and metrics-checkup exception in rust-migration.md.
 embedded	lib/mlx-shell-autostart.sh	bytes:2679-2903:jq	a89c9c6dee3c0a3754c7e47bb2420d7e2d38df22	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14113-14160:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14116-14163:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14459-14508:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14462-14511:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14692-14856:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14695-14859:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14966-15257:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14969-15260:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:19912-20282:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:19915-20285:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:14116-14163:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:14462-14511:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:14695-14859:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:14969-15260:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:19915-20285:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
 embedded	lib/plugin-extensions.sh	bytes:25657-25789:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
 embedded	lib/plugin.sh	bytes:2642-3982:jq	c0004f17fc48f7000948dda8d6fc95b968bf2ae8	dotfiles	plugin command, validation and doctor	exception	Unmeasured cold path; plugin-trust and doctor-core exception in rust-migration.md.
 embedded	lib/plugin.sh	bytes:4284-4285:jq	c0004f17fc48f7000948dda8d6fc95b968bf2ae8	dotfiles	plugin command, validation and doctor	exception	Unmeasured cold path; plugin-trust and doctor-core exception in rust-migration.md.
@@ -344,13 +339,13 @@ file	CLAUDE.md	tracked-file	47dc3e3d863cfb5727b87d785d09abf9743c0a72	dotfiles	de
 file	CONTRIBUTING.md	tracked-file	d29dc687a3c75e44249c62f62e6987da44ee57bb	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	INSTALL.md	tracked-file	332e10381b169de3c03de71b72f5c863c36dc06c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	LICENSE	tracked-file	bbdc7862942cde25efe2dfe1f68bc66fceddff75	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	Makefile	tracked-file	dbb476b45cfdfa29b144d652ae61452b82283eb3	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	Makefile	tracked-file	3d93194c4322397e486f3164ab129e3195bf5f4b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	README.md	tracked-file	2bc74876a34315ef6fba349e5354a02ebef4c25d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	ROADMAP.md	tracked-file	1a949e72b458331b95a5f46c73339923de9e710c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	SECURITY.md	tracked-file	2aedf93d2f74470308c4b47769489ccd8251e270	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	VISION.md	tracked-file	12b90c06b193557dd57096f387fa86e1ec666043	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	agent-hooks/bin/agentbrew	tracked-file	688d26ad328e97b2e2a8df49da583b714a98458f	dotfiles	declarative input	out-of-scope	Symbolic link; its target has its own record.
-file	agent-hooks/block-dangerous-git.sh	tracked-file	ed45fb585292d15b4136827899c2463eefcd9f96	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
+file	agent-hooks/block-dangerous-git.sh	tracked-file	480d1cd6b12a15c07cf39085c773d11e683f3d1a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	agent-hooks/block-local-tests.sh	tracked-file	6f77efb0d933c02cd9862da34e65b097d9ef144a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	agent-hooks/block-tasks-md-edit.sh	tracked-file	6d0c30a5e4d8e853e97104a105ce3badae9a2d44	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	agent-hooks/bootstrap-endpoint-path.sh	tracked-file	463cb4b99c75947578d7cd43802be9fecd5c6a76	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
@@ -541,7 +536,7 @@ file	data/plugin-template/dotfiles-plugin.yaml	tracked-file	3cc01c972c4a5baac0d7
 file	data/plugin-template/gitignore	tracked-file	a8acd14cfef446dc759ffcccc3fc0ed6050ca59d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	data/plugin-template/tests/plugin.bats	tracked-file	2d23d57e29def8e0ea6d6cf71697839875069917	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
 file	data/plugin-template/validate/example.sh	tracked-file	05290d7bcef926b663d76343cedc5e3c86252d0d	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
-file	docs/README.md	tracked-file	351451fc8eeaa961f3350b26e9f6a288b69b5a79	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/README.md	tracked-file	3486fe4e3b4c9e628de527a21fa36c8ca0f2ba05	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/adoption-checklist.md	tracked-file	1f33fc22a37169351bb48e0f2720fd26f9112738	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/agent-browser-policy.md	tracked-file	e50566ceac5db1b83faa4a5b2caa4df1b152fd42	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/agent-hooks.md	tracked-file	ac06e42f7c5458bad970c1cad15af55d4679c9be	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -556,7 +551,7 @@ file	docs/audits/local-ai-speedup-research-2026-05-11.md	tracked-file	88b78d80d2
 file	docs/audits/local-ai-task-runs-2026-05-11.md	tracked-file	9d23371b11c059611914981f775d8187c3bf6be2	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/audits/spotlight-wt-noindex-mdworker-2026-10-16.md	tracked-file	b9a35dd3aa7e747d73927e7f3879c0f3c819e28b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/changelog-archive.md	tracked-file	36bab51c1b91a3a2fe47371873acddaff2576170	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/ci-setup.md	tracked-file	080c32cf6bf050aedba2ef6150fea12c12d32717	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/ci-setup.md	tracked-file	40aab2f7f4793fc830eae78eb71e74c6d71edf17	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/competition/scorecard.md	tracked-file	d0c17e731b1f18e4e5f12ac3ceaa5d417504271b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/constitution.md	tracked-file	d58ad2d1cbdbe93435def428d235e1acc387f00a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/decisions/0001-canonical-branch-feat-chezmoi.md	tracked-file	b83faeb5dd5e7da1eff2e4c113937efbf73d9492	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -583,6 +578,7 @@ file	docs/multi-machine.md	tracked-file	bec2c2ab9ace353232d1a9684943e330f6c74c0e
 file	docs/observability.md	tracked-file	ef03fa20fbdb6dd1bcc2950b613871069a0dfe09	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/obsidian.md	tracked-file	7078e129f76daabcd1bf0ed169581df2f40dd687	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/onboarding.md	tracked-file	b8b73d4ddc66674feac5f17b62c29ac60a1e647b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/plans/1014.md	tracked-file	4b68a487a5e08a5d1b50558f34bf19725df051b4	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/1031.md	tracked-file	2b306e5f1a01900fb70ab3f4aef5a39db419a04e	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/947-bats-inventory.md	tracked-file	74063663fd100469f3de4f25f49f6f2e4315f47e	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/action-parity.md	tracked-file	ba54bfb0f1ac4bbdf68f64443f8a0d3eff8c9b3c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -780,7 +776,7 @@ file	docs/plans/rust-library-receipt.md	tracked-file	336efa577bc469588ee18dfdf01
 file	docs/plans/rust-library-source-receipt.json	tracked-file	f115b19545822da6d8a9888d77d9d59054e80bc6	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-migration.md	tracked-file	cb97dbb62d917b6167865e996cabe96ec10c52f1	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-partial-ledger-prediction.md	tracked-file	775ed3acfc2aa8fed994ae45a24d10aa4128c7e5	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-plugin-workspace-boundary-review.json	tracked-file	471ddfcd9256c2d1c2656f5a99f184bff9673f04	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	docs/plans/rust-plugin-workspace-boundary-review.json	tracked-file	2ac0870891a863e11aac9ca965b246821c92cd14	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-root-source-receipt.json	tracked-file	ce0c3af51b2c6407d831f0d9e1c768923f04df38	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-root-source-receipt.md	tracked-file	0234ade7b6d201d19648670fed14a71a185b64a7	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-safety-boundary-review.json	tracked-file	f27a70e9d1e8e94ccbe0ecd3bb925f15dc9e9915	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.

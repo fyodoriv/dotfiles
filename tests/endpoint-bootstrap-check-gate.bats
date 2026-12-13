@@ -26,6 +26,7 @@ _bootstrap_checks() {
     run _bootstrap_checks "$v"
     [[ "$output" == *"security.endpoint_bootstrap_la"* ]]
     [[ "$output" == *"security.endpoint_bootstrap_sentinel"* ]]
+    [[ "$output" == *"security.adhoc_sign_launchagent"* ]]
   done
 }
 

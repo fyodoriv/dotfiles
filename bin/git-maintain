@@ -61,10 +61,22 @@ for dir in "$REPOS_DIR"/*/; do
     fi
 
     # ── Index health ─────────────────────────────────────────────────
-    # Clean up stale sharedindex files (leftover from splitIndex)
+    # Remove orphan sharedindex files (left after core.splitIndex is turned
+    # off). Keep the one the index uses: deleting it breaks the repo and
+    # loses staged changes. Skip a git dir with an index.lock or an index Git
+    # cannot read, and keep files touched in the last hour (a write may be
+    # in progress).
     shared_cleaned=0
-    for f in .git/sharedindex.* .git/worktrees/*/sharedindex.*; do
-      [ -f "$f" ] && rm -f "$f" && shared_cleaned=$((shared_cleaned + 1))
+    for gd in .git .git/worktrees/*/; do
+      gd="${gd%/}"
+      [ -d "$gd" ] || continue
+      [ -e "$gd/index.lock" ] && continue
+      live=$(git --git-dir="$gd" rev-parse --shared-index-path 2>/dev/null) || continue
+      live="${live##*/}"
+      while IFS= read -r f; do
+        [ "${f##*/}" = "$live" ] && continue
+        rm -f "$f" && shared_cleaned=$((shared_cleaned + 1))
+      done < <(find "$gd" -maxdepth 1 -type f -name 'sharedindex.*' -mmin +60)
     done
     [ "$shared_cleaned" -gt 0 ] && issues="${issues}removed $shared_cleaned stale sharedindex files, "
 

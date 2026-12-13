@@ -61,26 +61,58 @@ _create_repo() {
 
 # ── Stale sharedindex cleanup ─────────────────────────────────────
 
-@test "removes stale sharedindex files" {
-  _create_repo "shared-repo"
-  local repo="$REPOS_DIR/shared-repo"
+# Helper: stage new content in a split index and age the live shared index,
+# so only the "is it live?" check (not the age guard) can protect it.
+_stage_split() {
+  local wt="$1"
+  git -C "$wt" config core.splitIndex true
+  echo staged > "$wt/README.md"
+  git -C "$wt" add README.md
+  git -C "$wt" update-index --split-index
+  local live
+  live="$(git -C "$wt" rev-parse --shared-index-path)"
+  [ -n "$live" ]
+  case "$live" in /*) ;; *) live="$wt/$live" ;; esac
+  touch -t 202001010000 "$live"
+}
 
-  # Create fake stale sharedindex files
-  touch "$repo/.git/sharedindex.abc123"
-  touch "$repo/.git/sharedindex.def456"
-
-  run bash -c "
-    cd '$repo'
-    shared_cleaned=0
-    for f in .git/sharedindex.* .git/worktrees/*/sharedindex.*; do
-      [ -f \"\$f\" ] && rm -f \"\$f\" && shared_cleaned=\$((shared_cleaned + 1))
-    done
-    echo \"cleaned \$shared_cleaned\"
-  "
+@test "keeps the live sharedindex and staged changes in a split-index repo" {
+  _create_repo split
+  repo="$REPOS_DIR/split"
+  _stage_split "$repo"
+  touch -t 202001010000 "$repo/.git/sharedindex.0000000000000000000000000000000000000000"
+  run "$SCRIPT" --quick
   [ "$status" -eq 0 ]
-  [[ "$output" == *"cleaned 2"* ]]
-  [ ! -f "$repo/.git/sharedindex.abc123" ]
-  [ ! -f "$repo/.git/sharedindex.def456" ]
+  [[ "$output" == *"removed 1 stale sharedindex files"* ]]
+  [ ! -e "$repo/.git/sharedindex.0000000000000000000000000000000000000000" ]
+  run git -C "$repo" status --porcelain
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$repo" show :README.md)" = staged ]
+}
+
+@test "keeps the live sharedindex of a linked worktree" {
+  _create_repo split-wt
+  repo="$REPOS_DIR/split-wt"
+  wt="$TEST_DIR/wt"
+  git -C "$repo" worktree add --quiet "$wt"
+  _stage_split "$wt"
+  wt_gitdir="$(git -C "$wt" rev-parse --absolute-git-dir)"
+  touch -t 202001010000 "$wt_gitdir/sharedindex.0000000000000000000000000000000000000000"
+  run "$SCRIPT" --quick
+  [ "$status" -eq 0 ]
+  [ ! -e "$wt_gitdir/sharedindex.0000000000000000000000000000000000000000" ]
+  run git -C "$wt" status --porcelain
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$wt" show :README.md)" = staged ]
+}
+
+@test "keeps a recent unreferenced sharedindex" {
+  _create_repo recent
+  repo="$REPOS_DIR/recent"
+  touch "$repo/.git/sharedindex.1111111111111111111111111111111111111111"
+  run "$SCRIPT" --quick
+  [ "$status" -eq 0 ]
+  [ -f "$repo/.git/sharedindex.1111111111111111111111111111111111111111" ]
 }
 
 # ── Stale branch cleanup ─────────────────────────────────────────

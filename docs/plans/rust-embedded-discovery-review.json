@@ -2,7 +2,7 @@
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
   "unparsed_shell_files": 387,
-  "unresolved_findings": 16052,
+  "unresolved_findings": 16066,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -182,7 +182,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "ed45fb585292d15b4136827899c2463eefcd9f96",
+      "source_object": "480d1cd6b12a15c07cf39085c773d11e683f3d1a",
       "language": "jq",
       "start": 1386,
       "end": 1400,
@@ -193,7 +193,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "ed45fb585292d15b4136827899c2463eefcd9f96",
+      "source_object": "480d1cd6b12a15c07cf39085c773d11e683f3d1a",
       "language": "jq",
       "start": 2022,
       "end": 2029,
@@ -1719,61 +1719,6 @@
       "caller": "cli",
       "state": "exception",
       "reason": "Recorded developer-utilities exception in rust-migration.md."
-    },
-    {
-      "path": "lib/plugin-extensions.sh",
-      "source_object": "73030a77108c5bb829c71a8f654807e5d88bc3d7",
-      "language": "jq",
-      "start": 14116,
-      "end": 14163,
-      "owner": "dotfiles",
-      "caller": "plugin command",
-      "state": "exception",
-      "reason": "Recorded plugin-trust exception in rust-migration.md."
-    },
-    {
-      "path": "lib/plugin-extensions.sh",
-      "source_object": "73030a77108c5bb829c71a8f654807e5d88bc3d7",
-      "language": "jq",
-      "start": 14462,
-      "end": 14511,
-      "owner": "dotfiles",
-      "caller": "plugin command",
-      "state": "exception",
-      "reason": "Recorded plugin-trust exception in rust-migration.md."
-    },
-    {
-      "path": "lib/plugin-extensions.sh",
-      "source_object": "73030a77108c5bb829c71a8f654807e5d88bc3d7",
-      "language": "jq",
-      "start": 14695,
-      "end": 14859,
-      "owner": "dotfiles",
-      "caller": "plugin command",
-      "state": "exception",
-      "reason": "Recorded plugin-trust exception in rust-migration.md."
-    },
-    {
-      "path": "lib/plugin-extensions.sh",
-      "source_object": "73030a77108c5bb829c71a8f654807e5d88bc3d7",
-      "language": "jq",
-      "start": 14969,
-      "end": 15260,
-      "owner": "dotfiles",
-      "caller": "plugin command",
-      "state": "exception",
-      "reason": "Recorded plugin-trust exception in rust-migration.md."
-    },
-    {
-      "path": "lib/plugin-extensions.sh",
-      "source_object": "73030a77108c5bb829c71a8f654807e5d88bc3d7",
-      "language": "jq",
-      "start": 19915,
-      "end": 20285,
-      "owner": "dotfiles",
-      "caller": "plugin command",
-      "state": "exception",
-      "reason": "Recorded plugin-trust exception in rust-migration.md."
     },
     {
       "path": "lib/plugin-extensions.sh",

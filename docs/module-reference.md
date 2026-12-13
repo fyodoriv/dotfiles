@@ -136,6 +136,7 @@ unverifiable scans are always repeated.
 |----|---------------|----------|
 | `managed.ssh` | SSH config managed by chezmoi | `chezmoi apply` |
 | `security.ssh_permissions` | `~/.ssh/config` permissions = 600 | `chmod 600` |
+| `ssh.sockets_dir` | Fresh installs create `~/.ssh/sockets` with mode 700 for OpenSSH connection sharing | Create the directory or restore mode 700. A symlink requires manual repair. |
 
 ### workflow (dynamic)
 

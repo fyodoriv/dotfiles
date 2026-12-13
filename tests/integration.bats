@@ -104,6 +104,10 @@ chezmoi_verify() {
   [ -f "$TEST_HOME/.gitconfig" ]
   [ -f "$TEST_HOME/.editorconfig" ]
 
+  local managed
+  managed="$(HOME="$TEST_HOME" chezmoi managed --include=dirs --source "$REAL_DOTFILES")"
+  grep -Fxq .ssh/sockets <<<"$managed"
+
   # SSH directory with correct permissions
   [ -d "$TEST_HOME/.ssh" ]
   local perms

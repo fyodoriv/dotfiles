@@ -95,7 +95,7 @@ if command -v uv &>/dev/null; then
       # whose PATH is /usr/local/bin:… hit python3.13 before dotfiles shims.
       for _legacy in python python3 python3.13 pip3; do
         _legacy_path="/usr/local/bin/$_legacy"
-        if [ -L "$_legacy_path" ] && readlink "$_legacy_path" | grep -q '.local/share/uv/python'; then
+        if [ -L "$_legacy_path" ] && grep -q '.local/share/uv/python' < <(readlink "$_legacy_path"); then
           rm -f "$_legacy_path" 2>/dev/null && echo "  ✓ removed legacy $_legacy_path (arm64 uses ~/.local/bin only)"
         fi
       done

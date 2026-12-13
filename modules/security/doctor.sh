@@ -211,13 +211,6 @@ if command -v brew >/dev/null 2>&1; then
   fi
 fi
 
-_adhoc_sign_la="$HOME/Library/LaunchAgents/com.dotfiles.adhoc-sign-bottles.plist"
-check "security.adhoc_sign_launchagent" \
-  "Daily adhoc-sign LaunchAgent installed (closes brew upgrade unsigned window)" \
-  "[ -f '$_adhoc_sign_la' ]" \
-  "chezmoi apply  # launchagents/com.dotfiles.adhoc-sign-bottles.plist.tmpl"
-unset _adhoc_sign_la
-
 # ── endpoint agent: framework python venvs ────────────────────────
 # python.org .pkg installs leave a framework binary at
 # /Library/Frameworks/Python.framework/ that endpoint agent flags on
@@ -681,6 +674,12 @@ if [ "$_endpoint_hardening_on" = "true" ]; then
   check_advisory "security.endpoint_bootstrap_sentinel" "endpoint-bootstrap ready sentinel present after login" \
     "[ -f \"\$HOME/.local/state/dotfiles/endpoint-ready\" ]" \
     "launchctl kickstart -k gui/\$(id -u)/com.dotfiles.endpoint-bootstrap  # or: dotfiles-adhoc-sign-jq && dotfiles-link-jq-shim"
+  _adhoc_sign_la="$HOME/Library/LaunchAgents/com.dotfiles.adhoc-sign-bottles.plist"
+  check "security.adhoc_sign_launchagent" \
+    "Daily adhoc-sign LaunchAgent installed (closes brew upgrade unsigned window)" \
+    "[ -f '$_adhoc_sign_la' ]" \
+    "chezmoi apply  # launchagents/com.dotfiles.adhoc-sign-bottles.plist.tmpl"
+  unset _adhoc_sign_la
 fi
 
 # LaunchAgent plists with explicit PATH must prepend dotfiles shims (see .chezmoitemplates/launchagent-path).

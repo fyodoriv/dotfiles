@@ -40,7 +40,8 @@ setup_file() {
               dotfiles-brew-add dotfiles-defaults-add dotfiles-profile \
               cached-run git-maintain gh-wrapper git-wrapper output chezmoi \
               pre-commit brew-audit coverage tasks-lint verify-counts makefile-bats-jobs \
-              agent-artifact-coverage update-tooling-skill tooling-checkup-skill user-stories; do
+              agent-artifact-coverage update-tooling-skill tooling-checkup-skill user-stories \
+              hook-fixture-verdict; do
     echo "# $name tests" > "$TEST_REPO/tests/$name.bats"
   done
 
@@ -55,6 +56,8 @@ setup_file() {
   echo '# tmpl' > "$TEST_REPO/symlink_dot_zshrc.tmpl"
   echo '# brew audit helper' > "$TEST_REPO/.github/scripts/brew-audit-manifest.sh"
   echo '# coverage helper' > "$TEST_REPO/.github/scripts/check-shell-coverage.sh"
+  echo '# hook fixture verdict' > "$TEST_REPO/.github/scripts/hook-fixture-verdict.sh"
+  echo '# hook fixture' > "$TEST_REPO/.github/scripts/hook-status-fixture.sh"
   echo '# ci workflow' > "$TEST_REPO/.github/workflows/ci.yml"
   echo '# brew audit workflow' > "$TEST_REPO/.github/workflows/brew-audit.yml"
   echo '1' > "$TEST_REPO/.shell-coverage-floor"
@@ -410,6 +413,11 @@ assert_affected_includes() {
   assert_affected_includes ".github/workflows/brew-audit.yml" "brew-audit"
 }
 
+@test "hook fixture script changes trigger hook-fixture-verdict.bats" {
+  assert_affected_includes ".github/scripts/hook-fixture-verdict.sh" "hook-fixture-verdict"
+  assert_affected_includes ".github/scripts/hook-status-fixture.sh" "hook-fixture-verdict"
+}
+
 @test "coverage helper change triggers coverage.bats" {
   assert_affected_includes ".github/scripts/check-shell-coverage.sh" "coverage"
 }
@@ -552,7 +560,8 @@ test:
 EOF
 
   proof_file="$TEST_REPO/tmp/untracked-proof-ran"
-  run bash -c "cd '$TEST_REPO' && PROOF_FILE='$proof_file' PATH='$TEST_REPO/tmp/fake-bin':\$PATH make test"
+  # Start nested Bats through its public launcher, outside the outer run's libexec PATH.
+  run env PROOF_FILE="$proof_file" PATH="$TEST_REPO/tmp/fake-bin:${BATS_SAVED_PATH:-$PATH}" make -C "$TEST_REPO" test
   [ "$status" -eq 0 ]
   [ -f "$proof_file" ]
   [[ "$output" != *"No affected test files"* ]]

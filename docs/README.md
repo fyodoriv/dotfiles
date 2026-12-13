@@ -71,6 +71,7 @@ solve one task, reference lists facts, explanation gives the reasons.
 | [competition/](competition/) | The competitive scorecard and how it is measured | both |
 | [decisions/](decisions/) | Why the hard-to-reverse choices were made (ADRs) | both |
 | [plans/](plans/) | Plans for non-trivial tasks (one per task ID) | agent |
+| [Skill and hook lint coverage](plans/1014.md) | How do we verify ShellCheck coverage and cache reuse? | agent |
 | [Orca integration plan](plans/orca-integration.md) | What must change so Orca runs Claude and Codex well? | agent |
 | [Bats test-file inventory](plans/rust-bats-file-ledger-prediction.md) | How are test files recorded without claiming embedded-code coverage? | agent |
 | [Documentation inventory ledger](plans/rust-document-ledger-prediction.md) | How are documentation paths classified without hiding executables? | agent |

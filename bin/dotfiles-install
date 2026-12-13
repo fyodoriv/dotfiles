@@ -254,7 +254,7 @@ do_restore() {
   archived="$(tar -tzf "$dir/files.tar.gz")" || return 1
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
-    if printf '%s\n' "$archived" | grep -qxF -e "$rel" -e "$rel/"; then rm -rf "${HOME:?}/$rel"
+    if grep -qxF -e "$rel" -e "$rel/" <<<"$archived"; then rm -rf "${HOME:?}/$rel"
     else say "  ! kept ~/$rel: the backup does not hold it"; fi
   done < "$dir/present.txt"
   (cd "$HOME" && tar -xzf "$dir/files.tar.gz") || return 1

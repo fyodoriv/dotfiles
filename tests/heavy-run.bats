@@ -745,6 +745,50 @@ release_all() {
   release_all
 }
 
+@test "heavy-run: low free disk holds the first run until space returns" {
+  echo 3 >"$BATS_TEST_TMPDIR/disk"
+  # CI=true turns the default floor off; this test checks the default of 15.
+  export CI="" HEAVY_RUN_DISK_PROBE="cat '$BATS_TEST_TMPDIR/disk'"
+  marker="$BATS_TEST_TMPDIR/first"
+  "$SCRIPT" touch "$marker" &
+  wait_queued 1
+  run "$SCRIPT" --status
+  [ "${lines[0]}" = "free: 0/1 slots busy" ]
+  [[ "${lines[1]}" == "queue 1: "*"(waiting: free disk 3 GB below 15 GB)" ]]
+  [ ! -e "$marker" ]
+  echo 40 >"$BATS_TEST_TMPDIR/disk"
+  for i in $(seq 50); do [ -e "$marker" ] && break; sleep 0.1; done
+  [ -e "$marker" ]
+}
+
+@test "heavy-run: HEAVY_RUN_MIN_FREE_DISK_GB sets the floor and 0 turns it off" {
+  export CI="" HEAVY_RUN_DISK_PROBE="echo 1"
+  HEAVY_RUN_MIN_FREE_DISK_GB=0 run "$SCRIPT" echo ran
+  [ "$output" = "ran" ]
+  HEAVY_RUN_MIN_FREE_DISK_GB=0.5 run "$SCRIPT" echo ran
+  [ "$output" = "ran" ]
+}
+
+@test "heavy-run: CI=true turns the default disk floor off" {
+  export CI=true HEAVY_RUN_DISK_PROBE="echo 1"
+  run "$SCRIPT" echo ran
+  [ "$output" = "ran" ]
+}
+
+@test "heavy-run: the built-in disk check reads df for the volume of HOME" {
+  # The probe must print a GB number like the df reading does.
+  grep -q 'df -Pk' "$SCRIPT"
+  mkdir -p "$HOME"
+  export CI="" HEAVY_RUN_PROBE="" HEAVY_RUN_FREE_PROBE="echo 99" HEAVY_RUN_MIN_FREE_DISK_GB=999999
+  "$SCRIPT" true &
+  wait_queued 1
+  run "$SCRIPT" --status
+  [[ "${lines[1]}" =~ \(waiting:\ free\ disk\ [0-9.]+\ GB\ below\ 999999\ GB\)$ ]]
+  # A waiter stopped by TERM takes its ticket with it.
+  kill -TERM $!
+  wait $! || true
+}
+
 @test "heavy-run: slots: the ramp spaces out run starts" {
   export HEAVY_RUN_SLOTS=4 HEAVY_RUN_RAMP=30
   start_holder

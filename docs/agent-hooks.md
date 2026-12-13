@@ -470,6 +470,22 @@ It also keeps existing real-time pause marks until a valid check reports no
 matching app. This applies to the first run, exclusive runs and added parallel
 runs. It does not change the configured slot limits.
 
+### Free disk floor
+
+On 2026-12-12 the data volume reached 248 MiB free during a worker sprint, and
+worker gates failed with `No space left on device`. So `heavy-run` starts no run
+while free disk on the volume of `$HOME` is below `heavy_run_min_free_disk_gb`
+(default 15 GB). Unlike the memory checks, the floor holds the first run too: a
+full disk fails every run. The ticket shows
+`free disk <n> GB below <floor> GB` in `heavy-run --status`, and the run starts
+within about a second once space returns.
+
+- `0` turns the floor off. `HEAVY_RUN_MIN_FREE_DISK_GB` wins over the setting.
+- With `CI=true` the default is 0: on a hosted runner nothing frees disk while
+  a run waits. An explicit setting still applies there.
+- Tests set `HEAVY_RUN_DISK_PROBE` (a command that prints free GB). Like the
+  free memory check, `HEAVY_RUN_PROBE` alone turns the built-in `df` reading off.
+
 ### Auto load cap
 
 `heavy_run_max_load: auto` lets heavy-run own the load cap. Goal: run as much

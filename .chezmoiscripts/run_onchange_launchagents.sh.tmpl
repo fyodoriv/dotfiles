@@ -176,10 +176,14 @@ fi
 mkdir -p "$HOME/Library/LaunchAgents"
 mkdir -p "$HOME/.local/share/dotfiles/logs"
 
-# Remove legacy dotfiles-owned memory agents even though their protected source
-# templates remain as compatibility documentation.
+backup_root="$HOME/.local/share/dotfiles/retired-launchagents"
 for retired_label in com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain; do
   retired_plist="$HOME/Library/LaunchAgents/$retired_label.plist"
+  [ -f "$retired_plist" ] || continue
+  mkdir -p "$backup_root"
+  backup_dir=$(mktemp -d "$backup_root/$retired_label.XXXXXX")
+  cp -p "$retired_plist" "$backup_dir/$retired_label.plist"
+  cmp "$retired_plist" "$backup_dir/$retired_label.plist"
   launchctl unload "$retired_plist" 2>/dev/null || true
   rm -f "$retired_plist"
 done

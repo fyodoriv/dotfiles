@@ -6,6 +6,9 @@ Get from stock macOS to a fully configured development environment. Estimated ti
 
 > **Enterprise users:** Follow this guide first, then see your organization's overlay docs (e.g. `~/apps/dotfiles-<org>/docs/onboarding.md`) for additional enterprise-specific steps.
 
+Use the [ranked feature guide](feature-guide.md) to decide which optional
+features fit your work.
+
 ## Before You Start
 
 Verify these prerequisites before running any install commands. Missing items will cause silent failures or confusing errors mid-setup.
@@ -111,14 +114,17 @@ See [Environment variables](../README.md#environment-variables) in the README fo
 dotfiles doctor --fix
 ```
 
-This runs every doctor check across all modules and auto-repairs any drift (`dotfiles doctor --list` shows the live set). Common first-run fixes:
-- Symlinks created for gitconfig, zshrc, zshenv
+This runs the quick checks and repairs eligible issues from the applied
+source. Use `--full` for deeper checks and `dotfiles doctor --list` to find
+check IDs. Common first-run repairs include:
+- Managed Git config and shell links repaired
 - Git config defaults applied (pull.rebase, push.autoSetupRemote, etc.)
-- LaunchAgents loaded for sync, doctor, cleanup
+- Eligible LaunchAgents reconciled, including weekly doctor
 
 ## Skipping checks you don't need
 
-Not every check applies to every developer. If you don't use JetBrains, Ghostty, or enterprise tools, those checks will report warnings. You can skip them permanently.
+Some checks apply only to the tools you use. If a relevant check reports
+a preference you deliberately set, you can skip that check on this Mac.
 
 **List all available check IDs:**
 
@@ -129,10 +135,10 @@ dotfiles doctor --list
 **Skip a check permanently:**
 
 ```bash
-dotfiles doctor --skip jetbrains.ideavimrc
+dotfiles doctor --skip symlink.ideavimrc
 ```
 
-This adds the check ID to `~/apps/dotfiles/.overrides`. The doctor will skip that check on all future runs.
+This adds the check ID to `~/.config/dotfiles/overrides` on this Mac.
 
 **Example workflow:** "I don't use JetBrains, how do I stop seeing those warnings?"
 
@@ -140,9 +146,8 @@ This adds the check ID to `~/apps/dotfiles/.overrides`. The doctor will skip tha
 # See which JetBrains checks are failing
 dotfiles doctor --module jetbrains
 
-# Skip them all
-dotfiles doctor --skip jetbrains.ideavimrc
-dotfiles doctor --skip jetbrains.settings_sync
+# Skip the exact check ID that applies to your choice
+dotfiles doctor --skip symlink.ideavimrc
 ```
 
 **Validate your overrides** (useful after repo updates that may rename check IDs):
@@ -153,27 +158,26 @@ dotfiles doctor --validate-overrides
 
 Validation recognizes known IDs from disabled optional modules. It does not run their checks.
 
-The `.overrides` file is tracked in git, so your team fork can pre-configure which checks to skip for your group.
+A team fork can set shared defaults in its tracked `.overrides` file.
 
 ## Profiles
 
 | Dimension | `core` | `full` |
 |-----------|--------|--------|
-| Doctor modules | 7 enabled (14 auto-skipped) | All 21 |
+| Doctor | Baseline and applicable checks | Includes full-profile checks when their feature gates pass |
 | Brew packages | essentials set (`make count` with `core`) | full profile set (`make count` with `full`) |
-| macOS defaults | 90 (system) | 149 (+visual, +app prefs) |
-| LaunchAgents | 7 (sync, doctor, cleanup, git-maintain, capslock, gui-path, network) | All 15 (+morning, upgrade, agent-browser-chrome, etc.) |
+| macOS defaults | Core preferences | Adds visual and app preferences |
+| LaunchAgents | Eligible baseline jobs such as weekly doctor and Git maintenance | Adds eligible jobs such as morning and agents Chrome |
 | Config files | zshrc, zshenv, gitconfig, starship, ssh | +tmux, Ghostty, lazygit, JetBrains, fastfetch |
 | Best for | Team-wide baseline -- minimal opinions | Power users -- opinionated terminal + editor setup |
 
 **Recommendation:** Start with `core`. It covers everything needed for day-to-day work. Upgrade to `full` later if you want tmux, Ghostty, or the extra CLI tools.
 
-Switch anytime:
+The profile command switches and applies in one step.
 
 ```bash
 dotfiles profile full    # switch to full
 dotfiles profile core    # switch to core
-dotfiles apply           # deploy the change
 ```
 
 ## Enterprise mode

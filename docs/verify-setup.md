@@ -4,7 +4,7 @@ Post-install checklist. Run through these steps after completing the [onboarding
 
 ## Quick Check
 
-One command to verify everything:
+Run the quick health checks:
 
 ```bash
 dotfiles doctor --quiet
@@ -64,25 +64,21 @@ ssh -T git@<your-ghe-host>
 # Verify Homebrew is functional
 brew doctor
 
-# Check installed packages match profile
-brew list --formula | wc -l   # ~34 (core) or ~54 (full)
+# Check the tools applicable to this Mac
+dotfiles doctor --full --module tools
 ```
 
 ### 5. LaunchAgents
 
 ```bash
-# Verify core agents are loaded
-launchctl list | grep com.dotfiles
-
-# Expected (core profile):
-# com.dotfiles.capslock-control
-# com.dotfiles.cleanup
-# com.dotfiles.dotfiles-doctor
-# com.dotfiles.dotfiles-sync
-# com.dotfiles.git-maintain
-# com.dotfiles.gui-path
-# com.dotfiles.network-resilience
+# Check the jobs expected for this Mac
+dotfiles doctor --module workflow
+launchctl list | rg com.dotfiles
 ```
+
+The [job inventory](what-gets-changed.md#4-launchagents) lists schedules
+and activation conditions. Profile, settings, and installed tools determine
+which jobs you should see.
 
 ### 6. macOS Defaults
 
@@ -153,32 +149,12 @@ Run only critical/important checks: `dotfiles doctor --severity important`
 
 ## Module Reference
 
-All 21 doctor modules and what they check:
+Use the [module reference](module-reference.md) for the current check
+inventory and the [ranked feature guide](feature-guide.md) for the benefit and
+upkeep of each workflow.
 
-| Module | What It Checks |
-|--------|---------------|
-| agent-browser | Chrome DevTools Protocol setup |
-| agentbrew | Agent config sync status |
-| chrome | Chrome profile and extensions |
-| claude | Claude CLI configuration |
-| editor | Default editor setup |
-| enterprise | AWS, kubectl, gradle, java |
-| extras | Additional CLI tools |
-| git | Gitconfig, hooks, delta, performance settings |
-| jetbrains | JetBrains IDE settings |
-| macos | macOS defaults (key repeat, Finder, Spotlight, etc.) |
-| prompt | Starship prompt configuration |
-| security | SSH permissions, secrets scanning, audit |
-| shell | Zsh config, PATH, caches, startup time |
-| ssh | SSH config management and permissions |
-| sync | Auto-sync LaunchAgent and git status |
-| terminal | Terminal emulator settings |
-| tools | Core CLI tools (fd, ripgrep, jq, etc.) |
-| upgrade | Auto-upgrade agent configuration |
-| workflow | LaunchAgents, Spotlight tuning |
-
-Check a specific module: `dotfiles doctor --module <name>`
-List all check IDs: `dotfiles doctor --list`
+- Check one module with `dotfiles doctor --module <name>`.
+- List check IDs with `dotfiles doctor --list`.
 
 ## Common First-Run Issues
 

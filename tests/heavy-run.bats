@@ -856,12 +856,18 @@ EOF
   unset HEAVY_RUN_PAUSE_FOCUS
 }
 
+periodic_job_hold() {
+  DOTFILES_REALTIME_HOLD=1 bash -c 'source "$1"; realtime_app_running' _ "$BATS_TEST_DIRNAME/../lib/realtime-hold.sh"
+}
+
 @test "heavy-run: realtime: a listed app open behind another app holds nothing" {
   make_fake_app 30
   stub_front
   echo 1 > "$BATS_TEST_TMPDIR/front"
   "$BATS_TEST_TMPDIR/$APP" &
   local app=$!
+  run periodic_job_hold
+  [ "$status" -eq 1 ]
   run timeout 10 "$SCRIPT" echo ran
   kill "$app"; wait "$app" 2>/dev/null || true
   [ "$status" -eq 0 ]
@@ -883,6 +889,9 @@ wait_for_realtime_status() {
   stub_front
   rt_probe_mode present
   echo 42 > "$BATS_TEST_TMPDIR/front"
+  run periodic_job_hold
+  [ "$status" -eq 0 ]
+  [ "$output" = queue-probe-fixture ]
   rt_probe_spawn normal
   wait_for_realtime_status 'queue-probe-fixture is in front (a real-time app)'
   [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]

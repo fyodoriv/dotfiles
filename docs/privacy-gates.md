@@ -39,7 +39,12 @@ short version every contributor needs:
    also blocks the push when a file changed in the pushed range (read at
    the pushed commit) matches the private-identifier pattern; the message
    lists file paths only. It also blocks a pushed commit whose added lines,
-   file names, or message match; that message lists commit ids only. Both patterns come from the local-only `oss-readiness.env`,
+   file names, or message match; that message lists commit ids only.
+   When a pushed ref adds no commit the remote lacks (for example a new
+   tag on a commit already on `origin`), the hook still scans the whole
+   pushed tree, but it skips the per-commit history and marker scans:
+   those commits are already public. A new branch or tag that adds
+   unpublished commits gets every scan. Both patterns come from the local-only `oss-readiness.env`,
    which `lib/oss-readiness.sh` parses as data (never `source`). With an
    overlay installed and no pattern loaded, the hook blocks. For the owner's public repos the
    hook fails closed: a missing or outdated pattern file (version below

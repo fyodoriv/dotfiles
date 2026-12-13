@@ -177,20 +177,31 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
     0000000000000000000000000000000000000000) continue ;;
   esac
 
-  # Range of NEW commits being pushed.
+  # Range of NEW commits being pushed. history_args is the commit range for
+  # the per-commit scans (1b, 1d); empty means no commit needs that scan.
   zero_sha=0000000000000000000000000000000000000000
   scan_whole_tree=0
   if [ "$remote_sha" = "$zero_sha" ]; then
-    # New remote branch: only commits no remote-tracking ref has yet.
-    if [ -n "$(git -C "$CURRENT_REPO" rev-list -n1 "$local_sha" --not "--remotes=$remote_name" 2>/dev/null || true)" ]; then
-      range_args=("$local_sha" --not "--remotes=$remote_name")
-    else
-      # Nothing new to diff (or unsupported): scan the whole pushed tree.
-      range_args=("$local_sha")
-      scan_whole_tree=1
+    # New remote branch or tag: only commits no remote-tracking ref has yet.
+    range_args=("$local_sha")
+    history_args=("$local_sha")
+    scan_whole_tree=1
+    if new_commit="$(git -C "$CURRENT_REPO" rev-list -n1 "$local_sha" --not "--remotes=$remote_name" 2>/dev/null)"; then
+      if [ -n "$new_commit" ]; then
+        range_args=("$local_sha" --not "--remotes=$remote_name")
+        history_args=("${range_args[@]}")
+        scan_whole_tree=0
+      else
+        # Nothing new: the remote already has every pushed commit (for
+        # example a new tag on a pushed commit). Scan the whole pushed
+        # tree, but skip the per-commit scans: those commits are public.
+        history_args=()
+      fi
     fi
+    # If rev-list failed, scan the whole pushed tree and all its history.
   else
     range_args=("$remote_sha..$local_sha")
+    history_args=("${range_args[@]}")
   fi
 
   # 1. Content scan: files changed in the pushed range, read AT THE PUSHED
@@ -241,7 +252,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
         history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
         [ "${#history_hits[@]}" -ge 20 ] && break
       fi
-    done < <(git -C "$CURRENT_REPO" rev-list "${range_args[@]}" 2>/dev/null || true)
+    done < <([ "${#history_args[@]}" -eq 0 ] || git -C "$CURRENT_REPO" rev-list "${history_args[@]}" 2>/dev/null || true)
 
     if [ "${#history_hits[@]}" -gt 0 ]; then
       printf '%s✗ %d commit(s) in the push add lines, file names, or messages that match the private-reference pattern:%s\n' "$RED" "${#history_hits[@]}" "$RST" >&2
@@ -289,7 +300,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
           /^\+/ && !skip { print substr($0, 2) }'
       git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
     } > "$marker_dir/c.$commit"
-  done < <(git -C "$CURRENT_REPO" rev-list "${range_args[@]}" 2>/dev/null || true)
+  done < <([ "${#history_args[@]}" -eq 0 ] || git -C "$CURRENT_REPO" rev-list "${history_args[@]}" 2>/dev/null || true)
   marker_hits=()
   while IFS=$'\t' read -r f class; do
     [ -n "$f" ] || continue

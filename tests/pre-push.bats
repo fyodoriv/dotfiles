@@ -341,6 +341,50 @@ _history_pipe_case() {
   [[ "$output" == *"tracked.md"* ]]
 }
 
+_public_history_repo() {
+  # Public history: one commit adds a private reference and another
+  # user's home path, a later commit removes them. origin has both.
+  local repo="$1" user="zz""corpuser"
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" notes.md "see company-private wiki at /Users/$user/x"
+  _commit_file "$repo" notes.md "nothing to see"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  _pattern_env 'company-private'
+}
+
+@test "pre-push: a new tag on an already-public commit skips the history scans" {
+  local repo="$TEST_DIR/repo" sha
+  _public_history_repo "$repo"
+  git -C "$repo" tag undo-point
+  sha="$(git -C "$repo" rev-parse undo-point)"
+
+  run env OSS_READINESS_ENV_FILE="$TEST_DIR/pattern.env" bash -c 'cd "$1" && "$2" origin "https://github.com/fyodoriv/dotfiles.git" <<EOF
+refs/tags/undo-point $3 refs/tags/undo-point 0000000000000000000000000000000000000000
+EOF
+' _ "$repo" "$HOOK" "$sha"
+
+  [ "$status" -eq 0 ]
+}
+
+@test "pre-push: a new branch over public history still scans its new commits" {
+  local repo="$TEST_DIR/repo" public_planted planted user="zz""corpuser"
+  _public_history_repo "$repo"
+  public_planted="$(git -C "$repo" rev-parse --short HEAD~1)"
+  _commit_file "$repo" new.md "company-private again at /Users/$user/y"
+  planted="$(git -C "$repo" rev-parse --short HEAD)"
+  _commit_file "$repo" new.md "clean"
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" 0000000000000000000000000000000000000000
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"commit(s) in the push add lines"* ]]
+  [[ "$output" == *"user home path"* ]]
+  [[ "$output" == *"$planted"* ]]
+  [[ "$output" != *"$public_planted"* ]]
+  [[ "$output" != *"company-private"* ]]
+  [[ "$output" != *"corpuser"* ]]
+}
+
 @test "pre-push blocks an owner push when no pattern is configured" {
   local repo="$TEST_DIR/repo" sha
   _make_repo "$repo" "public@example.test"

@@ -855,12 +855,18 @@ EOF
   export PATH="$BATS_TEST_TMPDIR/stub:$PATH" HEAVY_RUN_PAUSE_FOCUS=1
 }
 
+periodic_job_hold() {
+  DOTFILES_REALTIME_HOLD=1 bash -c 'source "$1"; realtime_app_running' _ "$BATS_TEST_DIRNAME/../lib/realtime-hold.sh"
+}
+
 @test "heavy-run: realtime: a listed app open behind another app holds nothing" {
   make_fake_app 30
   stub_front
   echo 1 > "$BATS_TEST_TMPDIR/front"
   "$BATS_TEST_TMPDIR/$APP" &
   local app=$!
+  run periodic_job_hold
+  [ "$status" -eq 1 ]
   run timeout 10 "$SCRIPT" echo ran
   kill "$app"; wait "$app" 2>/dev/null || true
   [ "$status" -eq 0 ]
@@ -873,6 +879,9 @@ EOF
   "$BATS_TEST_TMPDIR/$APP" &
   local app=$!
   echo "$app" > "$BATS_TEST_TMPDIR/front"
+  run periodic_job_hold
+  [ "$status" -eq 0 ]
+  [ "$output" = "$APP" ]
   "$SCRIPT" sh -c "echo ran > '$BATS_TEST_TMPDIR/ran'" &
   local run_pid=$!
   sleep 1.5

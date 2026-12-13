@@ -119,7 +119,7 @@ cmd_status() {
   done <<<"$installed"
   while IFS= read -r tag; do
     [ -n "$tag" ] || continue
-    cut -f1 <<<"$installed" | grep -qxF "$tag" && continue
+    grep -qxF "$tag" < <(cut -f1 <<<"$installed") && continue
     printf '%-22s %-9s MISSING (reserved by %s)\n' "$tag" - \
       "$(_reserved | awk -F'\t' -v t="$tag" '$1 == t { print $2; exit }')"
     missing=$((missing + 1))
@@ -152,7 +152,7 @@ cmd_ensure() {
   fi
   while IFS= read -r tag; do
     [ -n "$tag" ] || continue
-    _installed | cut -f1 | grep -qxF "$tag" || "$OLLAMA" pull "$tag"
+    grep -qxF "$tag" < <(_installed | cut -f1) || "$OLLAMA" pull "$tag"
   done <<<"$reserved"
 }
 

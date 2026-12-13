@@ -13,6 +13,7 @@ BIN_SCRIPTS = $(shell file bin/* 2>/dev/null | awk -F': ' '/shell script/ { prin
 SCRIPTS = macos.sh macos-visual.sh macos-apps.sh snapshot.sh scripts/benchmark-run.sh scripts/gate-timed.sh scripts/changelog.sh scripts/perf-gate.sh \
            $(wildcard private_dot_agent-browser/executable_*.sh) \
            $(wildcard lib/*.sh) \
+           $(wildcard skills/*/scripts/*.sh) $(wildcard agent-hooks/*.sh) \
            $(BIN_SCRIPTS) $(wildcard modules/*/doctor.sh) \
            $(wildcard .chezmoiscripts/*.sh) $(wildcard .github/scripts/*.sh) \
            $(shell grep -L call_lefthook git-hooks/* 2>/dev/null)

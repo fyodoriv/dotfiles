@@ -31,8 +31,9 @@ red run is the proof), then push the fix. This also retires the task
 `speed-up-make-check`: agents no longer run `make check` locally, so its
 local-gate speed has no consumer.
 
-Both lint targets include shell scripts in `skills/*/scripts/*.sh` and
-`agent-hooks/*.sh`. The local gate reuses per-file ShellCheck passes.
+Both lint targets include shell scripts in `skills/*/scripts/*.sh`,
+`agent-hooks/*.sh`, `scripts/*.sh`, and `tests/fixtures/*.sh`. CI runs
+some of these, such as `scripts/pr-macos-smoke.sh` (#1042). The local gate reuses per-file ShellCheck passes.
 
 The per-file ShellCheck cache from [PR #257](https://github.com/fyodoriv/dotfiles/pull/257)
 met the follow-up target. Across 42 recorded `make lint` calls in the seven

@@ -79,7 +79,7 @@ should_skip_agent() {
     agent-browser-chrome)
       [ "$PROFILE" != "full" ] && return 0 ;;
     # Signs and links inside the Homebrew prefix; endpoint_hardening only
-    endpoint-bootstrap)
+    endpoint-bootstrap|adhoc-sign-bottles)
       [ "$ENDPOINT_HARDENING" != "true" ] && return 0 ;;
     # chrome-heal only repairs enterprise Chrome Work-profile routing
     chrome-profile)

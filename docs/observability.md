@@ -69,7 +69,7 @@ export both as `0`. `tests/errors-log.bats` fails if any of this goes away.
 | Source | Code | Story | When |
 |---|---|---|---|
 | `doctor` | `check_failed` (with `check`) | US05 | a check still fails at the end of a run |
-| `sync` | `apply_failed`, `fetch_failed`, `pull_failed`, `push_failed` | US05 | the 30-minute sync job could not finish a step |
+| `sync` | `apply_failed`, `fetch_failed`, `pull_failed`, `push_failed`, `unmerged` | US05 | the 30-minute sync job could not finish a step; `unmerged` means it stopped on conflict markers or an unfinished merge |
 | `morning` | `pull_failed` | US02 | `morning` could not pull a repo |
 
 Read it:

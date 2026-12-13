@@ -1,18 +1,19 @@
 name: Affected-test selector benchmark
 
 on:
-  push:
-    branches: [feat/chezmoi]
   schedule:
     - cron: "13 7 * * *"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
-    paths:
+    paths: &affected_paths
       - bin/bats-affected
       - tests/bats-affected.bats
       - scripts/benchmark-bats-affected.py
       - .github/workflows/bats-selector-benchmark.yml
+  push:
+    branches: [feat/chezmoi]
+    paths: *affected_paths
   workflow_dispatch:
 
 permissions:

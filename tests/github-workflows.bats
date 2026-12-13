@@ -156,7 +156,10 @@ workflow_code() {
     echo "ci.yml grants a write permission"
     return 1
   }
-  grep -q 'cancel-in-progress:' "$file"
+  # Only a pull request cancels a run in progress. Each cron has its own
+  # group, so the nightly, weekly and push runs never cancel each other (#1022).
+  grep -qF "cancel-in-progress: \${{ github.event_name == 'pull_request' }}" "$file"
+  grep -qF 'github.event.pull_request.number || github.event.schedule || github.ref' "$file"
   [ "$(grep -c 'persist-credentials: false' "$file")" -eq "$(workflow_code "$file" | grep -c 'uses: actions/checkout@')" ]
 }
 
@@ -201,4 +204,63 @@ test_job_adds_repo_bin() {
   [ "$(workflow_code "$file" | grep -cE 'contents:[[:space:]]*write')" -eq 1 ]
   [ "$(grep -c 'persist-credentials: false' "$file")" -eq "$(workflow_code "$file" | grep -c 'uses: actions/checkout@')" ]
   grep -q 'scripts/inventory-ledger-refresh.sh' "$file"
+}
+
+lint_cron_fixture() {
+  local policy="$1"
+  shift
+  cd "$BATS_TEST_TMPDIR"
+  mkdir -p .github/workflows
+  {
+    cat <<'YAML'
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+  schedule:
+YAML
+    printf "    - cron: '%s'\n" "$@"
+    if [[ "$policy" == per-cron ]]; then
+      cat <<'YAML'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.schedule || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+YAML
+    else
+      cat <<'YAML'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+YAML
+    fi
+    cat <<'YAML'
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+YAML
+  } > .github/workflows/fixture.yml
+  run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+}
+
+@test "lint-workflow-runners: two crons reject the shared group" {
+  lint_cron_fixture shared '0 1 * * *' '0 2 * * 1'
+  [ "$status" -eq 1 ]
+  [ "$output" = '.github/workflows/fixture.yml: each cron needs its own group; only stale PR runs cancel' ]
+}
+
+@test "lint-workflow-runners: two crons accept per-cron groups" {
+  lint_cron_fixture per-cron '0 1 * * *' '0 2 * * 1'
+  [ "$status" -eq 0 ]
+}
+
+@test "lint-workflow-runners: one cron rejects the per-cron group" {
+  lint_cron_fixture per-cron '0 1 * * *'
+  [ "$status" -eq 1 ]
+  [ "$output" = '.github/workflows/fixture.yml: stale PR runs must cancel' ]
+}
+
+@test "lint-workflow-runners: one cron accepts the shared group" {
+  lint_cron_fixture shared '0 1 * * *'
+  [ "$status" -eq 0 ]
 }

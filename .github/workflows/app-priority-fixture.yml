@@ -1,14 +1,12 @@
 name: App priority fixture
 
 on:
-  push:
-    branches: [feat/chezmoi]
   schedule:
     - cron: "5 7 * * *"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
-    paths:
+    paths: &affected_paths
       - bin/app-priority
       - bin/heavy-run
       - lib/stats.sh
@@ -19,6 +17,9 @@ on:
       - scripts/app-priority-rust-fixture.rs
       - tests/app_priority_synthetic_benchmark_test.py
       - .github/workflows/app-priority-fixture.yml
+  push:
+    branches: [feat/chezmoi]
+    paths: *affected_paths
   workflow_dispatch:
     inputs:
       baseline_sha:

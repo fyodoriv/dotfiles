@@ -296,6 +296,26 @@ make_repo_worktree() {
   [ "$(git -C "$TEST_DIR/apps/app" worktree list | wc -l | tr -d ' ')" = "1" ]
 }
 
+@test "keeps ignored personal files and removes an ignored build-only checkout" {
+  local personal="$TEST_DIR/wt/personal" build="$TEST_DIR/wt/build"
+  make_repo_worktree "$personal"
+  make_repo_worktree "$build"
+  printf '%s\n' '.env' 'notes/' 'node_modules/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  mkdir -p "$personal/notes" "$build/node_modules"
+  echo fixture > "$personal/.env"
+  echo plan > "$personal/notes/plan.md"
+  echo generated > "$build/node_modules/cache"
+  age "$TEST_DIR/wt" 10
+  age "$TEST_DIR/apps/app/.git/worktrees" 10
+
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$personal/.env")" = fixture ]
+  [ "$(cat "$personal/notes/plan.md")" = plan ]
+  [ ! -d "$build" ]
+  [[ "$output" == *"kept (ignored files): $personal"* ]]
+}
+
 @test "keeps a dirty repo worktree, an unpushed one, and a recent one" {
   make_repo_worktree "$TEST_DIR/wt/dirty"
   make_repo_worktree "$TEST_DIR/wt/unpushed"

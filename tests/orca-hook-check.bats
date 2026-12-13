@@ -403,3 +403,41 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage: orca-hook-check"* ]]
 }
+
+@test "a hanging probe still has a deadline when Bash cannot create its job group" {
+  # A missing group makes the old Bash watchdog's negative-PID kill fail.
+  cat > "$TEST_DIR/missing-group" <<'SH'
+kill() {
+  if [ "$1" = -KILL ] && [ "$2" = -- ]; then return 1; fi
+  builtin kill "$@"
+}
+SH
+  # Record the sleeper PID so returning early alone cannot pass the test.
+  mkdir -p "$TEST_DIR/fixtures"
+  FIX="$TEST_DIR/fixtures"
+  cat > "$FIX/hangs-without-socket.sh" <<'SH'
+if [ -n "${ORCA_AGENT_HOOK_PORT:-}" ] && [ ! -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then
+  echo $$ > "$HOME/sleeper"
+  exec sleep 30
+fi
+if [ -r "${ORCA_AGENT_HOOK_ENDPOINT:-}" ]; then
+  : > "$HOME/end"
+fi
+SH
+  write_one Stop hangs-without-socket.sh
+  run env BASH_ENV="$TEST_DIR/missing-group" "$CLI" --claude "$TEST_DIR/settings.json" --budget 1
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"orca-quit/Stop: still running after 1s"* ]]
+  [ -s "$HOME/sleeper" ]
+  python3 - "$HOME/sleeper" "$HOME/end" <<'PYTHON'
+import os
+import sys
+
+elapsed = os.stat(sys.argv[2]).st_mtime_ns - os.stat(sys.argv[1]).st_mtime_ns
+print(f"Hanging scenario took {elapsed / 1e9:.3f}s")
+sys.exit(not 0 <= elapsed <= 2_000_000_000)
+PYTHON
+  state="$(ps -o stat= -p "$(cat "$HOME/sleeper")")" || state=""
+  [[ -z "$state" || "$state" == *Z* ]]
+}

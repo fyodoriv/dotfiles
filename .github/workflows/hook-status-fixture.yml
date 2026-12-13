@@ -1,14 +1,12 @@
 name: Native hook fixture
 
 on:
-  push:
-    branches: [feat/chezmoi]
   schedule:
     - cron: "33 7 * * *"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
-    paths:
+    paths: &affected_paths
       - rust/hook-status/**
       - rust/vendor/**
       - scripts/hook-status-owned-benchmark.py
@@ -16,6 +14,9 @@ on:
       - .github/scripts/hook-fixture-verdict.sh
       - tests/hook-fixture-verdict.bats
       - .github/workflows/hook-status-fixture.yml
+  push:
+    branches: [feat/chezmoi]
+    paths: *affected_paths
   workflow_dispatch:
 
 permissions:

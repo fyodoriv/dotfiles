@@ -395,7 +395,8 @@ Run `orca-hook-check` to check both files (#926):
   exit 0, print nothing or `{}`, and finish within `--budget` seconds
   (default 2). The check reads stdout through a pipe, as an agent does: a hook
   that exits but leaves a background child holding stdout open fails at the
-  budget.
+  budget. Python 3 starts the hook in a new session. At the deadline the
+  check kills that process group, including children that inherited stdout.
 
 A missing default file is skipped. A file named with `--claude` or `--codex`
 must exist. `--no-probe` checks ownership only. Exit codes: 0 when every check

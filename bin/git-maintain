@@ -80,7 +80,14 @@ for dir in "$REPOS_DIR"/*/; do
     done
     [ "$shared_cleaned" -gt 0 ] && issues="${issues}removed $shared_cleaned stale sharedindex files, "
 
-    git gc --quiet 2>/dev/null
+    # A cheap read proves Git can parse the index. Never rebuild it here:
+    # a rebuild drops staged changes (#1006). Skip gc so it cannot prune
+    # objects that only the unreadable index refers to.
+    if git ls-files >/dev/null 2>&1; then
+      git gc --quiet 2>/dev/null
+    else
+      issues="${issues}index unreadable (fix: cd ${dir%/} && mv .git/index .git/index.bad && git reset), "
+    fi
 
     # ── Stale branches ──────────────────────────────────────────────
     default_branch=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')

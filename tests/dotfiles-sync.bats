@@ -775,6 +775,110 @@ setup_orca_worktree() {
   [ ! -e "$DOTFILES_LOCK" ]
 }
 
+# ── Unresolved tree (issue #1100) ────────────────────────────────
+
+# Commit shared.conf, push it, and push a remote edit of it from a clone.
+push_conflicting_remote_edit() {
+  echo "base" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" add shared.conf
+  git -C "$TEST_DOTFILES" commit --no-verify -m "chore: base" --quiet
+  git -C "$TEST_DOTFILES" push --quiet origin HEAD 2>/dev/null
+  git clone --quiet "$REMOTE_REPO" "$TEST_DIR/clone2"
+  echo "REMOTE" > "$TEST_DIR/clone2/shared.conf"
+  git -C "$TEST_DIR/clone2" commit --no-verify -am "chore: remote edit" --quiet
+  git -C "$TEST_DIR/clone2" push --quiet
+}
+
+@test "sync never applies, commits or pushes conflict markers after an autostash conflict" {
+  write_fake_chezmoi "$TEST_DIR/elsewhere"
+  push_conflicting_remote_edit
+  echo "LOCAL" > "$TEST_DOTFILES/shared.conf"
+  local remote_head; remote_head="$(git -C "$REMOTE_REPO" rev-parse HEAD)"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unmerged paths (shared.conf)"* ]]
+  [[ "$output" != *"Synced and pushed"* ]]
+  # The rebase moved HEAD to the remote commit; no sync commit on top of it.
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$remote_head" ]
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$remote_head" ]
+  [[ "$(git -C "$TEST_DOTFILES" show HEAD:shared.conf)" != *"<<<<<<<"* ]]
+  [[ "$(git -C "$REMOTE_REPO" show HEAD:shared.conf)" != *"<<<<<<<"* ]]
+  # The conflict and the autostash stay for a person.
+  [ -n "$(git -C "$TEST_DOTFILES" ls-files -u)" ]
+  git -C "$TEST_DOTFILES" stash list | grep -q autostash
+  [ ! -e "$TEST_DIR/chezmoi-apply.log" ]
+  grep -q '"ok":false' "$DOTFILES_STATS_FILE"
+  [ ! -e "$DOTFILES_LOCK" ]
+}
+
+@test "sync stops on a conflicted merge before pulling, committing or pushing" {
+  write_fake_chezmoi "$TEST_DIR/elsewhere"
+  push_conflicting_remote_edit
+  local canonical; canonical="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  git -C "$TEST_DOTFILES" checkout --quiet -b side
+  echo "SIDE" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" commit --no-verify -am "chore: side" --quiet
+  git -C "$TEST_DOTFILES" checkout --quiet "$canonical"
+  echo "MAIN" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" commit --no-verify -am "chore: main" --quiet
+  git -C "$TEST_DOTFILES" merge --no-edit side >/dev/null 2>&1 || true
+  [ -n "$(git -C "$TEST_DOTFILES" ls-files -u)" ]
+  local head_before remote_before
+  head_before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  remote_before="$(git -C "$REMOTE_REPO" rev-parse HEAD)"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unmerged paths (shared.conf)"* ]]
+  [[ "$output" != *"Pulling remote changes"* ]]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$head_before" ]
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$remote_before" ]
+  [ -e "$TEST_DOTFILES/.git/MERGE_HEAD" ]
+  [ ! -e "$TEST_DIR/chezmoi-apply.log" ]
+}
+
+@test "sync stops on an unfinished merge with no conflicts" {
+  write_fake_chezmoi "$TEST_DIR/elsewhere"
+  local canonical; canonical="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  git -C "$TEST_DOTFILES" checkout --quiet -b side
+  echo "side" > "$TEST_DOTFILES/side.conf"
+  git -C "$TEST_DOTFILES" add side.conf
+  git -C "$TEST_DOTFILES" commit --no-verify -m "chore: side" --quiet
+  git -C "$TEST_DOTFILES" checkout --quiet "$canonical"
+  echo "main" > "$TEST_DOTFILES/main.conf"
+  git -C "$TEST_DOTFILES" add main.conf
+  git -C "$TEST_DOTFILES" commit --no-verify -m "chore: main" --quiet
+  git -C "$TEST_DOTFILES" merge --no-commit --no-ff side >/dev/null 2>&1
+  local head_before; head_before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unfinished git operation (MERGE_HEAD)"* ]]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$head_before" ]
+  [ -e "$TEST_DOTFILES/.git/MERGE_HEAD" ]
+}
+
+@test "sync --dry-run reports it would stop on unmerged paths" {
+  echo "base" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" add shared.conf
+  git -C "$TEST_DOTFILES" commit --no-verify -m "chore: base" --quiet
+  echo "LOCAL" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" stash push --quiet
+  echo "OTHER" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" commit --no-verify -am "chore: other" --quiet
+  git -C "$TEST_DOTFILES" stash pop >/dev/null 2>&1 || true
+  [ -n "$(git -C "$TEST_DOTFILES" ls-files -u)" ]
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync" --dry-run
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would stop"*"unmerged paths (shared.conf)"* ]]
+}
+
 @test "sync with no new commits skips chezmoi apply after a recorded apply" {
   write_fake_chezmoi "$TEST_DIR/elsewhere"
   run "$TEST_DOTFILES/bin/dotfiles-sync"

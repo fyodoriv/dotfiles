@@ -225,6 +225,39 @@ teardown() { rm -rf "$TEST_DIR"; }
   [ ! -e "$STORE/com.apple.finder" ]
 }
 
+@test "a failed file backup keeps an unreadable file, restores nothing, and says nothing changed (#1123)" {
+  # A root-owned mode-600 file looks like this to the user: tar cannot read it.
+  printf 'secret\n' > "$HOME/.gitconfig"; chmod 000 "$HOME/.gitconfig"
+  [ ! -r "$HOME/.gitconfig" ] || skip "running as root: mode 000 does not stop tar"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  chmod 600 "$HOME/.gitconfig"
+  [ "$status" -eq 1 ]
+  [ "$(cat "$HOME/.gitconfig")" = "secret" ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Nothing was changed"* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *"Restored"* && "$output" != *"back to how it was before"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
+  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = "old-config" ]
+  ! grep -q '^chezmoi apply' "$LOG"
+  jq -e '.run.ok == false and .run.failed_step == "the file backup"' "$XDG_STATE_HOME/dotfiles/install-receipt.json"
+  # The partial backup is gone, so a later "restore" never picks it.
+  [ -z "$(ls -A "$XDG_STATE_HOME/dotfiles/install-backups" 2>/dev/null)" ]
+}
+
+@test "restore deletes only the paths its archive holds (#1123)" {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  mkdir -p "$dir"
+  printf 'keep-me\n' > "$HOME/.npmrc"
+  printf '.zshrc\n.npmrc\n' > "$dir/present.txt"
+  (cd "$HOME" && tar -czf "$dir/files.tar.gz" .zshrc)
+  : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
+  echo "# changed" > "$HOME/.zshrc"
+  run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.npmrc")" = "keep-me" ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
+  [[ "$output" == *"kept ~/.npmrc: the backup does not hold it"* ]] || { echo "$output"; return 1; }
+}
+
 @test "verification passes a working zsh whose startup ends with a false test" {
   [ -x /bin/zsh ] || skip "needs /bin/zsh"
   # A real zsh whose last startup line returns 1, like macOS /etc/zshrc

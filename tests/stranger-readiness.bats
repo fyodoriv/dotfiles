@@ -146,7 +146,11 @@ _owner_rules_export() {
     || { echo "owner layer lacks: $OWNER_RULES_POINTER"; return 1; }
   merged="$(_pending_footer_export fyodor@sent.com)" || return 1
   [[ "$merged" == *"$OWNER_RULES_POINTER"* ]] || { echo "owner Agentfile lacks: $OWNER_RULES_POINTER"; return 1; }
+  # The stub merge concatenates the layers, so its file repeats `rules:`.
+  # The brew template parses that file, and chezmoi archive would fail.
+  rm -f "$NEW_HOME/.config/agentbrew/Agentfile.yaml"
   _render_home
+  [ -f "$deployed" ] || { echo "owner home render did not deploy: $deployed"; return 1; }
   cmp -s "$REPO/dot_config/agentbrew/owner-rules/workflow.md" "$deployed" \
     || { echo "deployed owner rules differ from source: $deployed"; return 1; }
   printf '%s\n' "$merged"

@@ -244,7 +244,7 @@ common_code='
       if ($focus) {
         my $front = front_pid();
         # Front app unknown: hold, as before this check existed.
-        if ($front eq "") { $rt_why = "$app is running (a real-time app)"; last; }
+        if ($front eq "") { next; }
         next unless grep { $_ == $front } @pids;
         $rt_why = "$app is in front (a real-time app)"; last;
       }

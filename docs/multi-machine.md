@@ -17,6 +17,12 @@ That setting defaults on for owner machines. Enable it on another Mac with
   your normal reviewed Git workflow.
 - A failed apply exits nonzero and is retried on a later run. On a second Mac,
   enable sync or update manually to pick up a published change.
+- Sync stops, exits nonzero and logs the `unmerged` error code before any
+  apply, commit or push when the checkout has unmerged paths or an unfinished
+  merge, cherry-pick, revert or rebase. `git pull --autostash` exits 0 even
+  when re-applying the stash conflicts, so without this check `git add -u`
+  would commit and push the conflict markers. See
+  [Handling Merge Conflicts](#handling-merge-conflicts).
 
 An apply never unloads the `dotfiles-sync` LaunchAgent while a sync runs, because unloading kills the run. This covers the sync's own `chezmoi apply` and a manual `chezmoi apply` that starts while launchd runs a sync (the sync holds `~/.dotfiles.lock`). The apply writes a marker in `~/.local/state/dotfiles/pending-reload/`, and the sync reloads the agent once after it ends.
 
@@ -111,7 +117,7 @@ The applied checkout requires a fast-forward. A canonical checkout can rebase it
 
 ### When conflicts happen
 
-The sync agent logs a warning and stops. Check the log:
+The sync agent logs a warning and stops. It never applies, commits or pushes a file with conflict markers. When the autostash could not be re-applied, your local edits are in the files as conflict markers and also stay in `git stash list` (`autostash`); drop that entry after you resolve. Check the log:
 
 ```bash
 cat ~/.local/share/dotfiles/logs/dotfiles-sync.log | tail -20

@@ -74,13 +74,15 @@ setup() {
   export XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CONFIG_HOME="$HOME/.config"
   export DOTFILES_LOCK="$TEST_DIR/dotfiles.lock"
-  unset DOTFILES_REPOS_DIR
+  unset DOTFILES_REPOS_DIR DOTFILES_ORCA_WORKSPACES_DIR
   git config --global user.email "test@test.com"
   git config --global user.name "Test"
   export DOTFILES_STATS_FILE="$TEST_DIR/stats.jsonl"
 }
 
 teardown() {
+  # The unreadable-Orca-root test sets mode 000; restore it so rm can clean up.
+  [ -z "${TEST_DIR:-}" ] || chmod 755 "$TEST_DIR/home/orca/workspaces" 2>/dev/null || true
   rm -rf "$TEST_DIR"
 }
 
@@ -609,6 +611,103 @@ push_remote_commit() {
   [[ "$output" == *"Skipping auto-sync"* ]]
 }
 
+# An Orca worktree that holds the canonical branch passes the branch gate, so
+# only the Orca guard keeps its edits out of a `sync: auto-update` commit.
+# $1 overrides the worktree path (default: under the default Orca root).
+setup_orca_worktree() {
+  local canon
+  canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  git -C "$TEST_DOTFILES" checkout --quiet -b chore/live-elsewhere
+  ORCA_WT="${1:-$HOME/orca/workspaces/dotfiles/orca-1}"
+  mkdir -p "$(dirname "$ORCA_WT")"
+  git -C "$TEST_DOTFILES" worktree add --quiet "$ORCA_WT" "$canon"
+  printf '\n# agent edit in progress\n' >> "$ORCA_WT/lib/colors.sh"
+}
+
+@test "sync never commits in an Orca worktree, even on the canonical branch" {
+  setup_orca_worktree
+  local head_before; head_before="$(git -C "$ORCA_WT" rev-parse HEAD)"
+  run "$ORCA_WT/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Skipping auto-sync"*"is an Orca worktree"* ]]
+  [ "$(git -C "$ORCA_WT" rev-parse HEAD)" = "$head_before" ]
+  [ -n "$(git -C "$ORCA_WT" status --porcelain)" ]
+}
+
+@test "sync still runs in the live checkout when the Orca root cannot be entered" {
+  [ "$(id -u)" -ne 0 ] || skip "root ignores chmod 000"
+  mkdir -p "$HOME/orca/workspaces"
+  chmod 000 "$HOME/orca/workspaces"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  chmod 755 "$HOME/orca/workspaces"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"No changes"* ]]
+}
+
+@test "sync --dry-run reports an Orca worktree as skipped" {
+  setup_orca_worktree
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"is an Orca worktree"* ]]
+  [[ "$output" != *"Would commit"* ]]
+}
+
+# The guard matches the Orca root as a path prefix plus "/", so a sibling
+# folder whose name only starts with the root's name is not an Orca worktree.
+@test "sync --dry-run does not skip a sibling of the Orca root" {
+  # The guard runs only when the root exists; without it this passes vacuously.
+  mkdir -p "$HOME/orca/workspaces"
+  setup_orca_worktree "$HOME/orca/workspaces-old/dotfiles"
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Orca worktree"* ]]
+  [[ "$output" == *"[dry-run] Would commit"* ]]
+}
+
+# The guard compares physical paths, so a root reached through a symlink still
+# matches a worktree whose cwd resolves to the real folder.
+@test "sync --dry-run skips a worktree when the Orca root is a symlink" {
+  mkdir -p "$TEST_DIR/real-root"
+  ln -s "$TEST_DIR/real-root" "$TEST_DIR/link-root"
+  export DOTFILES_ORCA_WORKSPACES_DIR="$TEST_DIR/link-root"
+  setup_orca_worktree "$TEST_DIR/real-root/dotfiles/w1"
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"is an Orca worktree"* ]]
+  [[ "$output" != *"Would commit"* ]]
+}
+
+@test "sync --dry-run skips a worktree under DOTFILES_ORCA_WORKSPACES_DIR" {
+  export DOTFILES_ORCA_WORKSPACES_DIR="$TEST_DIR/orca-root"
+  setup_orca_worktree "$DOTFILES_ORCA_WORKSPACES_DIR/dotfiles/w1"
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"is an Orca worktree"* ]]
+  [[ "$output" != *"Would commit"* ]]
+}
+
+# With no Orca root on disk there is nothing to guard, so the run goes on.
+@test "sync --dry-run passes through when the Orca root does not exist" {
+  [ ! -e "$HOME/orca/workspaces" ]
+  setup_orca_worktree "$TEST_DIR/plain-wt/dotfiles"
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Would skip"* ]]
+  [[ "$output" == *"[dry-run] Would commit"* ]]
+}
+
+# The override replaces the default root; it does not add a second one.
+@test "sync --dry-run does not skip the default root when the override points elsewhere" {
+  export DOTFILES_ORCA_WORKSPACES_DIR="$TEST_DIR/orca-root"
+  # The guard runs only when the root exists; without it this passes vacuously.
+  mkdir -p "$DOTFILES_ORCA_WORKSPACES_DIR"
+  setup_orca_worktree
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Would skip"* ]]
+  [[ "$output" == *"[dry-run] Would commit"* ]]
+}
+
 @test "sync fast-forwards the applied checkout and re-applies chezmoi" {
   setup_applied_worktree
   local remote_head; remote_head="$(push_remote_commit)"
@@ -674,6 +773,110 @@ push_remote_commit() {
   grep -q '"ok":false' "$DOTFILES_STATS_FILE"
   [ ! -e "$HOME/.local/state/dotfiles/last-apply" ]
   [ ! -e "$DOTFILES_LOCK" ]
+}
+
+# ── Unresolved tree (issue #1100) ────────────────────────────────
+
+# Commit shared.conf, push it, and push a remote edit of it from a clone.
+push_conflicting_remote_edit() {
+  echo "base" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" add shared.conf
+  git -C "$TEST_DOTFILES" commit --no-verify -m "chore: base" --quiet
+  git -C "$TEST_DOTFILES" push --quiet origin HEAD 2>/dev/null
+  git clone --quiet "$REMOTE_REPO" "$TEST_DIR/clone2"
+  echo "REMOTE" > "$TEST_DIR/clone2/shared.conf"
+  git -C "$TEST_DIR/clone2" commit --no-verify -am "chore: remote edit" --quiet
+  git -C "$TEST_DIR/clone2" push --quiet
+}
+
+@test "sync never applies, commits or pushes conflict markers after an autostash conflict" {
+  write_fake_chezmoi "$TEST_DIR/elsewhere"
+  push_conflicting_remote_edit
+  echo "LOCAL" > "$TEST_DOTFILES/shared.conf"
+  local remote_head; remote_head="$(git -C "$REMOTE_REPO" rev-parse HEAD)"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unmerged paths (shared.conf)"* ]]
+  [[ "$output" != *"Synced and pushed"* ]]
+  # The rebase moved HEAD to the remote commit; no sync commit on top of it.
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$remote_head" ]
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$remote_head" ]
+  [[ "$(git -C "$TEST_DOTFILES" show HEAD:shared.conf)" != *"<<<<<<<"* ]]
+  [[ "$(git -C "$REMOTE_REPO" show HEAD:shared.conf)" != *"<<<<<<<"* ]]
+  # The conflict and the autostash stay for a person.
+  [ -n "$(git -C "$TEST_DOTFILES" ls-files -u)" ]
+  git -C "$TEST_DOTFILES" stash list | grep -q autostash
+  [ ! -e "$TEST_DIR/chezmoi-apply.log" ]
+  grep -q '"ok":false' "$DOTFILES_STATS_FILE"
+  [ ! -e "$DOTFILES_LOCK" ]
+}
+
+@test "sync stops on a conflicted merge before pulling, committing or pushing" {
+  write_fake_chezmoi "$TEST_DIR/elsewhere"
+  push_conflicting_remote_edit
+  local canonical; canonical="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  git -C "$TEST_DOTFILES" checkout --quiet -b side
+  echo "SIDE" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" commit --no-verify -am "chore: side" --quiet
+  git -C "$TEST_DOTFILES" checkout --quiet "$canonical"
+  echo "MAIN" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" commit --no-verify -am "chore: main" --quiet
+  git -C "$TEST_DOTFILES" merge --no-edit side >/dev/null 2>&1 || true
+  [ -n "$(git -C "$TEST_DOTFILES" ls-files -u)" ]
+  local head_before remote_before
+  head_before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  remote_before="$(git -C "$REMOTE_REPO" rev-parse HEAD)"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unmerged paths (shared.conf)"* ]]
+  [[ "$output" != *"Pulling remote changes"* ]]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$head_before" ]
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$remote_before" ]
+  [ -e "$TEST_DOTFILES/.git/MERGE_HEAD" ]
+  [ ! -e "$TEST_DIR/chezmoi-apply.log" ]
+}
+
+@test "sync stops on an unfinished merge with no conflicts" {
+  write_fake_chezmoi "$TEST_DIR/elsewhere"
+  local canonical; canonical="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  git -C "$TEST_DOTFILES" checkout --quiet -b side
+  echo "side" > "$TEST_DOTFILES/side.conf"
+  git -C "$TEST_DOTFILES" add side.conf
+  git -C "$TEST_DOTFILES" commit --no-verify -m "chore: side" --quiet
+  git -C "$TEST_DOTFILES" checkout --quiet "$canonical"
+  echo "main" > "$TEST_DOTFILES/main.conf"
+  git -C "$TEST_DOTFILES" add main.conf
+  git -C "$TEST_DOTFILES" commit --no-verify -m "chore: main" --quiet
+  git -C "$TEST_DOTFILES" merge --no-commit --no-ff side >/dev/null 2>&1
+  local head_before; head_before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unfinished git operation (MERGE_HEAD)"* ]]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$head_before" ]
+  [ -e "$TEST_DOTFILES/.git/MERGE_HEAD" ]
+}
+
+@test "sync --dry-run reports it would stop on unmerged paths" {
+  echo "base" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" add shared.conf
+  git -C "$TEST_DOTFILES" commit --no-verify -m "chore: base" --quiet
+  echo "LOCAL" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" stash push --quiet
+  echo "OTHER" > "$TEST_DOTFILES/shared.conf"
+  git -C "$TEST_DOTFILES" commit --no-verify -am "chore: other" --quiet
+  git -C "$TEST_DOTFILES" stash pop >/dev/null 2>&1 || true
+  [ -n "$(git -C "$TEST_DOTFILES" ls-files -u)" ]
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync" --dry-run
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would stop"*"unmerged paths (shared.conf)"* ]]
 }
 
 @test "sync with no new commits skips chezmoi apply after a recorded apply" {

@@ -365,6 +365,47 @@ Still not seen by the hook: `yarn workspace <pkg> <script>`, a single spec run t
 with `--filter` (it reads as a full run), a program started by a script (`node run.js`), and `eval`.
 The doctor check is the net for these.
 
+## Orca hooks in the shared hook files
+
+The [Orca](https://github.com/stablyai/orca) app adds its own status hooks to
+`~/.claude/settings.json` and `~/.codex/hooks.json`. agentbrew owns both files.
+Each Orca command names a script in `~/.orca/agent-hooks/` (the Codex command
+tries `$ORCA_AGENT_HOOK_ROOT/agent-hooks/` first and names that path as its
+fallback), and the check finds Orca hooks by that path. A string under
+`hooks` that names the path outside a hook entry fails the check, so an Orca
+hook in an unexpected shape is never skipped without a word. The path outside
+`hooks` (a permission rule, for example) is not a hook. Orca's command forms differ by event: the
+`PostCompact` hook names no `ORCA_AGENT_HOOK_*` variable, so a check on that
+name missed it. agentbrew sync keeps hooks it did
+not deploy, one hook at a time. A gap remains when the manifest has no hook ID
+list: [agentbrew#1586](https://github.com/fyodoriv/agentbrew/issues/1586).
+
+Run `orca-hook-check` to check both files (#926):
+
+- **Ownership**: at most one Orca hook per event. It counts the other hooks too,
+  so a before-and-after run around `agentbrew sync` shows that none were lost.
+- **Fail open**: it runs each Orca command in a clean environment on every
+  event the command is wired to, three times: outside Orca, with Orca quit (no
+  endpoint file, a closed port), and after an Orca crash (`orca-crashed`: a
+  stale `endpoint.env` that names the closed port). A command that reads
+  `$ORCA_AGENT_HOOK_ROOT` (the Codex form) runs once more: Orca quit with that
+  root set to `~/.orca` (`ORCA_HOOK_CHECK_ROOT` changes it). Each payload carries the
+  fields its event sends (`prompt`, `tool_response`, `message`), and
+  `SessionStart` is sent as a resumed session (`source: resume`). Each run must
+  exit 0, print nothing or `{}`, and finish within `--budget` seconds
+  (default 2). The check reads stdout through a pipe, as an agent does: a hook
+  that exits but leaves a background child holding stdout open fails at the
+  budget. Python 3 starts the hook in a new session. At the deadline the
+  check kills that process group, including children that inherited stdout.
+
+A missing default file is skipped. A file named with `--claude` or `--codex`
+must exist. `--no-probe` checks ownership only. Exit codes: 0 when every check
+passes, 1 when one fails, 2 on a usage error.
+
+The probe never reads `orca-runtime.json` and sends no real token. Under heavy
+load (load average near 100), the "Orca quit" runs of Orca 1.4.287 took 2–5 s.
+Use `--budget 5` to tell a slow Mac apart from a hang.
+
 ## PATH hook output
 
 `prepend-endpoint-path.sh` recognizes Codex hook input by its nonempty
@@ -408,6 +449,11 @@ A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the sam
 (WindowServer watchdog panic). So `heavy-run` holds every run while an app in
 `HEAVY_RUN_PAUSE_APPS` runs (default `GeForceNOW`): no new run starts, and a running one
 gets SIGSTOP until the app quits. Set `HEAVY_RUN_PAUSE_APPS=""` to turn it off.
+Since 2026-12-09 a listed app holds runs only while it is the app in front
+(`lsappinfo front`): GeForce NOW left open behind other apps held a sidequest gate for
+hours while nothing streamed. When the front app cannot be read (no GUI session, not
+macOS), a running app holds, as before. `HEAVY_RUN_PAUSE_FOCUS=0` holds whenever the app
+runs. Switching to the app pauses runs within about two seconds; switching away resumes them.
 
 The periodic jobs `dotfiles-sync`, `tooling-sync` and `agent-scratch-prune` use the same
 list through `lib/realtime-hold.sh`: while a listed app runs, each skips its run and prints

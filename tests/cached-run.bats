@@ -685,3 +685,9 @@ calls() {
   grep -qE '^BIN_SCRIPTS = \$\(shell file bin/\* ' "$mk"
   grep -qE '^SCRIPTS = ' "$mk"
 }
+
+@test "lint covers every CI shell script under scripts/ and tests/fixtures/ (#1042)" {
+  local mk="$BATS_TEST_DIRNAME/../Makefile"
+  grep -qF '$(wildcard scripts/*.sh)' "$mk"
+  grep -qF '$(wildcard tests/fixtures/*.sh)' "$mk"
+}

@@ -65,6 +65,7 @@ choose which parts of dotfiles to use.
 | [architecture.md](architecture.md) | How do the parts fit together, and why? | both |
 | [security-model.md](security-model.md) | What does the security design protect against? | both |
 | [local-ai-roadmap.md](local-ai-roadmap.md) | Which upstream work does the local-AI stack wait for? | both |
+| [upstream-consolidation.md](upstream-consolidation.md) | Which open-source projects can take over dotfiles code, and how much would that save? | both |
 
 ## Folders
 
@@ -74,6 +75,9 @@ choose which parts of dotfiles to use.
 | [competition/](competition/) | The competitive scorecard and how it is measured | both |
 | [decisions/](decisions/) | Why the hard-to-reverse choices were made (ADRs) | both |
 | [plans/](plans/) | Plans for non-trivial tasks (one per task ID) | agent |
+| [Skill and hook lint coverage](plans/1014.md) | How do we verify ShellCheck coverage and cache reuse? | agent |
+| [CI script lint coverage](plans/1042.md) | How do we verify ShellCheck covers every shell script CI runs? | agent |
+| [Orca integration plan](plans/orca-integration.md) | What must change so Orca runs Claude and Codex well? | agent |
 | [Bats test-file inventory](plans/rust-bats-file-ledger-prediction.md) | How are test files recorded without claiming embedded-code coverage? | agent |
 | [Documentation inventory ledger](plans/rust-document-ledger-prediction.md) | How are documentation paths classified without hiding executables? | agent |
 | [Vendor inventory ledger](plans/rust-vendor-ledger-prediction.md) | How are reviewed vendor files added to the inventory? | agent |

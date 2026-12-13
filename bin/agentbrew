@@ -134,6 +134,7 @@ for path_dir in "${path_parts[@]}"; do
   candidate_path="$(_agentbrew_resolve_path "$candidate")"
   [ "$candidate_path" = "$SELF_PATH" ] && continue
   exec_scheduled_node_cli "$candidate" "$@"
+  # shellcheck disable=SC2093 # exec replaces the shim; the loop only continues if exec fails
   exec "$candidate" "$@"
 done
 

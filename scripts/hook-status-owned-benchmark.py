@@ -26,7 +26,13 @@ def main():
     def invoke(label, payload, env, *, memory=False):
         guard.write_bytes(original if label == "base" else modified)
         argv = ["/usr/bin/time", "-l", *command] if memory else command
-        return subprocess.run(argv, input=payload, env=env, capture_output=True, check=False)
+        return subprocess.run(argv, input=payload, env=env_for(label, env), capture_output=True, check=False)
+
+    def env_for(label, env):
+        # The base is the shell guard. The default-branch copy also dispatches
+        # to the installed shortcut since #680, so switch that off for it, as
+        # the shortcut's own fallback does (issue #1020).
+        return {**env, "DOTFILES_NATIVE_GUARD_BYPASS": "1"} if label.startswith("base") else env
     inputs = [b'{"tool_input":{"command":"git status"},"cwd":"/tmp"}',
               b'{"tool_input":{"command":"git status --short"}}',
               b'{"tool_input":{"command":"git status; echo safe"}}',
@@ -53,7 +59,7 @@ def main():
                 for label in (("base", "candidate") if pair % 2 == 0 else ("candidate", "base")):
                     guard.write_bytes(original if label == "base" else modified)
                     start = time.monotonic_ns()
-                    result = subprocess.run(command, input=inputs[index], env=env, capture_output=True, check=False)
+                    result = subprocess.run(command, input=inputs[index], env=env_for(label, env), capture_output=True, check=False)
                     times[index][label].append((time.monotonic_ns() - start) / 1_000_000)
                     if result.returncode != 0 or result.stdout or result.stderr:
                         raise SystemExit("timing sample failed")

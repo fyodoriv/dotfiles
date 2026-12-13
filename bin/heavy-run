@@ -92,6 +92,8 @@
 #   HEAVY_RUN_PAUSE_APPS  real-time apps (process names, comma-separated) that
 #                       hold every run: none starts, and a running one is stopped
 #                       until they quit (default GeForceNOW; empty = off)
+#   HEAVY_RUN_PAUSE_FOCUS  1 = a listed app holds runs only while it is the app
+#                       in front (macOS); 0 = whenever it runs (default 1)
 #   HEAVY_RUN_KEEP_ORPHAN  1 = a waiter keeps its place after its caller dies (default 0)
 #   HEAVY_RUN_PROBE     a command whose non-empty output is a reason to wait;
 #                       replaces the built-in memory pressure check (and,
@@ -221,16 +223,32 @@ common_code='
     $out //= "";
     return "clear" if $status == 256 && $out eq "";
     chomp $out;
-    return "present" if $status == 0 && $out =~ /\A[1-9][0-9]*(?:\n[1-9][0-9]*)*\z/;
+    return ("present", split /\n/, $out) if $status == 0 && $out =~ /\A[1-9][0-9]*(?:\n[1-9][0-9]*)*\z/;
     return "unknown";
+  }
+  # The pid of the app in front (macOS lsappinfo), or "" when it cannot be read
+  # (no GUI session, not macOS). An app open in the background does not stream
+  # a game, so with HEAVY_RUN_PAUSE_FOCUS=1 (default) only the front one holds.
+  sub front_pid {
+    my $out = `lsappinfo info -only pid "\$(lsappinfo front 2>/dev/null)" 2>/dev/null`;
+    return ($? == 0 && defined $out && $out =~ /\bpid = ([1-9][0-9]*)\b/) ? $1 : "";
   }
   sub realtime {
     return $rt_why if time - $rt_at < 2;
     $rt_at = time; $rt_why = "";
+    my $focus = ($ENV{HEAVY_RUN_PAUSE_FOCUS} // "1") ne "0";
     for my $app (grep { $_ ne "" } split /,/, $ENV{HEAVY_RUN_PAUSE_APPS} // "") {
-      my $presence = app_presence($app);
+      my ($presence, @pids) = app_presence($app);
       if ($presence eq "unknown") { $rt_why = "real-time app probe unavailable"; last; }
-      if ($presence eq "present") { $rt_why = "$app is running (a real-time app)"; last; }
+      next unless $presence eq "present";
+      if ($focus) {
+        my $front = front_pid();
+        # Front app unknown: hold, as before this check existed.
+        if ($front eq "") { $rt_why = "$app is running (a real-time app)"; last; }
+        next unless grep { $_ == $front } @pids;
+        $rt_why = "$app is in front (a real-time app)"; last;
+      }
+      $rt_why = "$app is running (a real-time app)"; last;
     }
     return $rt_why;
   }

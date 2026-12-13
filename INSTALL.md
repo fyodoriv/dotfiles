@@ -129,7 +129,10 @@ while starting are a warning), and then runs
 agentbrew's installer. On a critical error it restores the backup by itself
 and exits 1. Then tell the person what failed and that their setup is back,
 show them any paths the restore listed as kept, and offer to open an issue
-with the output.
+with the output. If the backup itself fails (for example on a file they
+cannot read, such as a root-owned `~/.npmrc`), the script stops before any
+change, restores nothing, and says "Nothing was changed"; help them fix the
+file's owner and run again. A restore deletes only the files its backup holds.
 
 ## 5. Finish
 

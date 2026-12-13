@@ -1,5 +1,6 @@
 #!/bin/bash
 # task-backend.sh — read the task backend a repo declares. Source it; do not run it.
+# dotfiles: sourced-library (callers set PATH; the endpoint PATH bootstrap check skips it)
 #
 # One repo has one task source. A repo names it in the first of these files
 # (read at the repo root):

@@ -40,10 +40,18 @@ load test_helper
     esac
     case "$f" in *.sh) ;; *) [ -x "$f" ] || continue ;; esac
     head -1 "$f" | grep -q '^#!' || continue
+    grep -q '^# dotfiles: sourced-library' "$f" && continue
     grep -qE 'bootstrap-endpoint-path|with-endpoint-path|prepend-endpoint-path|dotfiles_prepend_endpoint_tool_paths' "$f" && continue
     grep -qE '\bjq\b|\bggrep\b|\bgrep\b|\bfind\b|\bcurl\b|\bawk\b|\bsed\b|\bpython3\b|\bnpx\b|\bnode\b' "$f" || continue
     bad="$bad $f"
   done
   echo "hooks without the bootstrap:$bad"
   [ -z "$bad" ]
+}
+
+@test "the doctor check skips sourced libraries the same way as this test" {
+  run grep -c "grep -q '^# dotfiles: sourced-library'" modules/security/doctor.sh
+  [ "$output" = 1 ]
+  run grep -c '^# dotfiles: sourced-library' agent-hooks/task-backend.sh
+  [ "$output" = 1 ]
 }

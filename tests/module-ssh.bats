@@ -109,7 +109,25 @@ teardown() {
 @test "ssh: overrides skip checks" {
   echo "managed.ssh" >> "$OVERRIDES_FILE"
   echo "security.ssh_permissions" >> "$OVERRIDES_FILE"
+  echo "ssh.sockets_dir" >> "$OVERRIDES_FILE"
   source "$BATS_TEST_DIRNAME/../modules/ssh/doctor.sh"
-  [ "$skip_count" -eq 2 ]
+  [ "$skip_count" -eq 3 ]
   [ "$fail_count" -eq 0 ]
+}
+
+@test "ssh: doctor creates a private socket directory and repairs permission drift" {
+  echo "managed.ssh" >> "$OVERRIDES_FILE"
+  echo "security.ssh_permissions" >> "$OVERRIDES_FILE"
+  local doctor="$BATS_TEST_DIRNAME/../modules/ssh/doctor.sh"
+  source "$doctor"
+  [ "$fail_count" -eq 1 ]
+  FIX_MODE=true
+  source "$doctor"
+  [ -n "$(find "$HOME/.ssh/sockets" -prune -type d -perm 0700 -print)" ]
+  chmod 755 "$HOME/.ssh/sockets"
+  source "$doctor"
+  [ "$fix_count" -eq 2 ]
+  [ -n "$(find "$HOME/.ssh/sockets" -prune -type d -perm 0700 -print)" ]
+  source "$doctor"
+  [ "$pass_count" -eq 1 ]
 }

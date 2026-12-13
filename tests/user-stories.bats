@@ -1405,3 +1405,12 @@ check_agent_contract() {
   [[ "$output" == *'selected.md'* ]]
   [[ "$output" != *'sibling.md'* ]]
 }
+
+@test "Kimi worker dispatch checks each reported quota window and its reset" {
+  run grep -F 'worker task' "$REPO_ROOT/commands/kimi-usage.md"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"one line"* ]]
+  [[ "$output" == *"5-hour, weekly if reported, and monthly"* ]]
+  [[ "$output" == *"each window's percentage left and its own reset time"* ]]
+  [[ "$output" == *"any reported window is below 10% left, wait until each such window resets before starting a new task"* ]]
+}

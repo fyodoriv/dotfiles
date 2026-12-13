@@ -13,7 +13,7 @@ recovering from an `agentbrew sync` failure.
 | Source | Owner | Target |
 |--------|-------|--------|
 | `Agentfile.yaml` | dotfiles | Declarative list of MCP servers, skills, sources, and shared rules |
-| `config/agentfile-owner-rules.yaml` | dotfiles | The owner's personal workflow rules (a "Follow-ups" line for suggested work nobody started, then a "Waiting on" line for verified work still running or queued, immediately before the final "Needed from you" line, independent nothing forms, the judge, which checks the ask against live evidence, full context, a link, and a reason for the recommended choice, and checks that every Waiting-on item is still in flight and names the check that watches it plus that check's hard deadline (when it reports back) as a local clock time, with the watcher explained in plain words, memory-MCP calls, approved-family delivery, deprecated-agent notes). An unavailable live check stays unknown; it cannot justify a stale status or "nothing". `dotfiles apply` merges this layer into `~/.config/agentbrew/Agentfile.yaml` only when `owner_machine` is true (or `DOTFILES_OWNER_MACHINE=true`), so a new user's agents get only the general rules in `Agentfile.yaml`. The sync script and the `agentbrew.global_agentfile_in_sync` doctor check both get this layer from `lib/agentfile-layers.sh`, so they cannot drift. |
+| `config/agentfile-owner-rules.yaml` | dotfiles | Owner-only session instructions. At session entry, agents read `~/.config/agentbrew/owner-rules/workflow.md` for the status footer and judge, shared memory, and feedback for shared tools. Chezmoi installs the reference from `dot_config/agentbrew/owner-rules/workflow.md`. Keeping these procedures outside the inline rules saves space in the deployed rules file. `dotfiles apply` merges this layer into `~/.config/agentbrew/Agentfile.yaml` only when `owner_machine` is true (or `DOTFILES_OWNER_MACHINE=true`), so a new user's agents get only the general rules in `Agentfile.yaml`. The sync script and the `agentbrew.global_agentfile_in_sync` doctor check both get this layer from `lib/agentfile-layers.sh`, so they cannot drift. |
 | `~/.config/dotfiles/Agentfile.local.yaml` | you | Optional, untracked Agentfile layer for this Mac only, for example an extra MCP server. See [Add an MCP server on one Mac](#add-an-mcp-server-on-one-mac). |
 | `~/.config/agentbrew/state.yaml` | agentbrew | Local registry of installed items and detected agents |
 | `~/.claude/` | agentbrew or the agent | Generated agent config; do not edit by hand |
@@ -54,6 +54,41 @@ After an `Agentfile.yaml` edit, `make check` parses the file as YAML
 (`tests/agentfile.bats`, with `yq` or the system Ruby) and runs only the tests
 that read it. It skips the install e2e: the e2e never runs agentbrew, so it
 never reads the Agentfile.
+
+## Use the terminal Codex setup in Orca
+
+In Orca 1.4.221 or later, select **System default** for Codex in the account
+switcher. This uses the same `~/.codex` home as terminal Codex, including the
+MCP servers, skills, and model settings. Restart any Codex terminal pane that
+started with a different account. Check that Orca's launch options do not
+override the model or reasoning effort if you want them to come from Codex config.
+[Orca's Codex guide](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/agents/codex.mdx#system-default-vs-extra-accounts)
+describes the account options and their homes.
+
+If `orca account select --help` lists `codex` among its agents, you can also
+run `orca account select --agent codex --account system`.
+
+Codex checks the trust of each worktree when loading its local settings.
+Orca can set that trust when it launches Codex. For repos that should stay
+untrusted, set **Agent Folder Trust** to **Let agents ask** in the repository
+settings before launching Codex. Otherwise Orca can replace an explicit
+untrusted entry. If Codex prompts, confirm the worktree only if you trust
+its contents.
+
+To trust a session opened directly in `~/orca/workspaces`, use its absolute
+path in `~/.codex/config.toml`. This entry applies to the root directory.
+Each worktree needs trust through its own path or its main Git checkout.
+
+```toml
+[projects."/Users/example/orca/workspaces"]
+trust_level = "trusted"
+```
+
+Use your own home path in the entry. Open the same worktree in a fresh Orca
+Codex pane and in terminal Codex. Compare `/mcp`, `/skills`, and `/status`
+to check the MCP servers, skills, and model. The legacy
+`codex-runtime-home/home/config.toml` under Orca's app data belongs to
+Orca. System default sessions read `~/.codex/config.toml`.
 
 ## Add an MCP server on one Mac
 

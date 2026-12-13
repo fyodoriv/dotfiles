@@ -21,7 +21,18 @@ case "$2" in
 esac
 EOF
   chmod +x "$TEST_DIR/bin/pgrep"
+  # Stub: the app in front has pid $STUB_FRONT_PID; empty = unknown.
+  cat > "$TEST_DIR/bin/lsappinfo" <<'EOF'
+#!/bin/bash
+[ -n "${STUB_FRONT_PID:-}" ] || exit 0
+case "$1" in
+  front) echo "ASN:0x0-0x1:" ;;
+  info) echo "    pid = $STUB_FRONT_PID !cgsConnection" ;;
+esac
+EOF
+  chmod +x "$TEST_DIR/bin/lsappinfo"
   export PATH="$TEST_DIR/bin:$PATH"
+  export STUB_FRONT_PID=4242
   export DOTFILES_REALTIME_HOLD=1
   export HEAVY_RUN_PAUSE_APPS="Other,FakeGame"
 }
@@ -57,6 +68,24 @@ hold() { bash -c 'source "$1/lib/realtime-hold.sh"; realtime_app_running' _ "$RE
 @test "a failed probe counts as not running" {
   HEAVY_RUN_PAUSE_APPS="BrokenProbe" run hold
   [ "$status" -eq 1 ]
+}
+
+@test "a listed app open behind another app holds nothing" {
+  STUB_FRONT_PID=999 run hold
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+}
+
+@test "a listed app holds when the front app cannot be read" {
+  STUB_FRONT_PID="" run hold
+  [ "$status" -eq 0 ]
+  [ "$output" = "FakeGame" ]
+}
+
+@test "HEAVY_RUN_PAUSE_FOCUS=0 holds for a listed app behind another app" {
+  STUB_FRONT_PID=999 HEAVY_RUN_PAUSE_FOCUS=0 run hold
+  [ "$status" -eq 0 ]
+  [ "$output" = "FakeGame" ]
 }
 
 @test "the default list is GeForceNOW, shared with heavy-run" {

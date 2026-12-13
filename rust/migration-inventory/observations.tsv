@@ -291,7 +291,7 @@ review	docs/audits/local-ai-speedup-research-2026-05-11.md	88b78d80d2d8e05c14012
 review	docs/audits/local-ai-task-runs-2026-05-11.md	9d23371b11c059611914981f775d8187c3bf6be2	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/audits/spotlight-wt-noindex-mdworker-2026-10-16.md	b9a35dd3aa7e747d73927e7f3879c0f3c819e28b	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/changelog-archive.md	36bab51c1b91a3a2fe47371873acddaff2576170	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
-review	docs/ci-setup.md	14c604917edb9cb1bf47366d8f6b6f6bffaff635	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
+review	docs/ci-setup.md	379c61ba049c60d1a008f2fe61d2391446b74fcb	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/competition/scorecard.md	d0c17e731b1f18e4e5f12ac3ceaa5d417504271b	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/constitution.md	d58ad2d1cbdbe93435def428d235e1acc387f00a	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/decisions/0001-canonical-branch-feat-chezmoi.md	b83faeb5dd5e7da1eff2e4c113937efbf73d9492	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md

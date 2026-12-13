@@ -6,11 +6,9 @@ MAINTAIN_PLIST="$REPO_ROOT/launchagents/com.dotfiles.mcp-memory-maintain.plist.t
 LAUNCHAGENT_SCRIPT="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 RELOAD_SCRIPT="$REPO_ROOT/bin/dotfiles-reload-launchagents"
 
-@test "legacy dotfiles memory LaunchAgents are disabled compatibility artifacts" {
-  grep -A2 '<string>com.dotfiles.mcp-memory</string>' "$DAEMON_PLIST" | grep -q '<key>Disabled</key>'
-  grep -A2 '<string>com.dotfiles.mcp-memory-maintain</string>' "$MAINTAIN_PLIST" | grep -q '<key>Disabled</key>'
-  grep -A3 '<key>Disabled</key>' "$DAEMON_PLIST" | grep -q '<true/>'
-  grep -A3 '<key>Disabled</key>' "$MAINTAIN_PLIST" | grep -q '<true/>'
+@test "dotfiles no longer ships retired memory LaunchAgent templates" {
+  [ ! -e "$DAEMON_PLIST" ]
+  [ ! -e "$MAINTAIN_PLIST" ]
 }
 
 @test "launchagent apply unloads and removes retired dotfiles memory agents" {

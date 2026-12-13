@@ -118,7 +118,7 @@ else
     missing=()
     for f in "${plists[@]}"; do
       label="$(basename "$f" .plist)"
-      printf '%s\n' "$loaded" | grep -qxF "$label" || missing+=("${label#com.dotfiles.}")
+      grep -qxF "$label" <<<"$loaded" || missing+=("${label#com.dotfiles.}")
     done
     if [ "${#missing[@]}" -eq 0 ]; then
       echo -e "${GREEN}✓${NC} Background jobs: ${#plists[@]} of ${#plists[@]} dotfiles LaunchAgents loaded."

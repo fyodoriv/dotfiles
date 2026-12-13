@@ -150,7 +150,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `podman_idle_machine` | empty (off) | Local Podman machine eligible for an idle stop. See [idle container VMs](docs/what-gets-changed.md#idle-container-vms). |
 | *(not prompted)* | `podman_idle_minutes` | 30 | Minimum idle time for an opted-in Podman machine. |
 | *(not prompted)* | `owner_machine` | `true` only for the repo owner's git email | Turns on owner-only parts: the `personal-machine` doctor module, the owner-only agent rules (`config/agentfile-owner-rules.yaml`), and the `auto_sync` default. Derived from your git identity, so a new user gets `false`. Override it in `~/.config/chezmoi/chezmoi.yaml`. |
-| *(not prompted)* | `endpoint_hardening` | `owner_machine` | Runs the endpoint-hardening scripts (`run_after_endpoint-security.sh`, `run_at_login_endpoint-bootstrap.sh`) and the `com.dotfiles.endpoint-bootstrap` LaunchAgent. They ad-hoc sign Homebrew bottles and link shims into the Homebrew prefix for an endpoint-security agent. Off on a new user's Mac, so the install writes nothing outside `$HOME`. `DOTFILES_MANAGED_ENDPOINT=1` (endpoint-policy safe mode) turns the scripts on too. Set `true` in `~/.config/chezmoi/chezmoi.yaml` and run `chezmoi init` then `dotfiles apply` on a Mac with such an agent. With it off, the security doctor skips the endpoint-only bash PATH, Homebrew-sandbox and python publisher checks. Common zsh PATH checks still run. |
+| *(not prompted)* | `endpoint_hardening` | `owner_machine` | Runs the endpoint-hardening scripts (`run_after_endpoint-security.sh`, `run_at_login_endpoint-bootstrap.sh`) and the `com.dotfiles.endpoint-bootstrap` and `com.dotfiles.adhoc-sign-bottles` LaunchAgents. Turning the setting off removes both jobs on the next apply. They ad-hoc sign Homebrew bottles and link shims into the Homebrew prefix for an endpoint-security agent. Off on a new user's Mac, so the install writes nothing outside `$HOME`. `DOTFILES_MANAGED_ENDPOINT=1` (endpoint-policy safe mode) turns the scripts on too. Set `true` in `~/.config/chezmoi/chezmoi.yaml` and run `chezmoi init` then `dotfiles apply` on a Mac with such an agent. With it off, the security doctor skips the endpoint-only bash PATH, Homebrew-sandbox and python publisher checks. Common zsh PATH checks still run. |
 | *(not prompted)* | `uv_python_downloads_never` | `false` | Keep unattended uv operations on installed Python versions. See [the uv download policy](docs/what-gets-changed.md#python-downloads-with-uv). |
 | *(not prompted)* | `shell_mlx_autostart` | `true` | Start MLX from eligible interactive shells. See [the shell startup policy](docs/local-llm.md#shell-startup). |
 | *(not prompted)* | `capslock_control` | `owner_machine` | Maps Caps Lock to Control through the `com.dotfiles.capslock-control` LaunchAgent (and `macos-visual.sh` on full). Off on a new user's Mac, so Caps Lock stays Caps Lock. Set `true` in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`, to opt in; set `false` to opt out. The apply unloads the agent and clears the live Caps Lock → Control mapping (only when it is the sole key remap). |
@@ -186,6 +186,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `heavy_run_slots` | 1 | How many heavy commands `heavy-run` runs at once on this Mac. Raise it only if the Mac has memory to spare: 4 at once froze a 32 GB Mac twice. `dotfiles config set heavy_run_slots 2`; the scheduler applies the new count to runs already waiting within about a second. The `HEAVY_RUN_SLOTS` env var wins. |
 | *(not prompted)* | `heavy_run_ramp_seconds` | `15` | Seconds between `heavy-run` starts while other runs are active, so each new gate shows its memory use before the next starts. The `HEAVY_RUN_RAMP` env var wins. |
 | *(env only)* | `HEAVY_RUN_PAUSE_APPS` | `GeForceNOW` | Real-time apps (process names, comma-separated) that hold `heavy-run`: no run starts while one runs, and a running one is stopped until the app quits. The periodic `dotfiles-sync`, `tooling-sync` and `agent-scratch-prune` jobs also skip their run while one runs (`DOTFILES_REALTIME_HOLD=0` turns that off). A game stream next to heavy runs crashed a Mac 5 times (2026-11-01). Empty turns it off. |
+| *(env only)* | `HEAVY_RUN_PAUSE_FOCUS` | `1` | `1`: a listed real-time app holds only while it is the app in front (an app left open in the background holds nothing); if the front app cannot be read, a running app holds. `0`: hold whenever it runs. |
 | *(not prompted)* | `heavy_run_exclusive_wait_seconds` | 900 | Seconds an exclusive run waits before returning retry status 75. The `HEAVY_RUN_EXCLUSIVE_WAIT` env var wins. |
 | *(not prompted)* | `heavy_run_max_load` | off | 1-minute load average above which `heavy-run` starts no extra run (memory pressure always applies). `auto` lets heavy-run set and tune the cap ([how](docs/agent-hooks.md#auto-load-cap)). The `HEAVY_RUN_MAX_LOAD` env var wins. |
 | *(not prompted)* | `heavy_run_min_free_pct` | 25 | Free memory, in percent of RAM, below which `heavy-run` starts no extra run while others run; the first run always starts. 0 = off. The `HEAVY_RUN_MIN_FREE_PCT` env var wins. |
@@ -1056,7 +1057,7 @@ After `dotfiles apply`, these agents run in the background. All are per-user (`~
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
 | `com.dotfiles.app-priority` | `app-priority` | Every 60s | Lift work apps, AI apps, agents, and dev tools out of the background band; never slows any app |
-| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | Auto-commit tracked/staged changes + push/pull dotfiles repo; re-applies chezmoi only on new commits, a failed last apply, or drift. Skips feature branches and Orca worktrees (`~/orca/workspaces/`) |
+| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | Auto-commit tracked/staged changes + push/pull dotfiles repo; re-applies chezmoi only on new commits, a failed last apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`). When the remote default branch is known, only that branch gets auto-commits. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge. |
 | `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Pull agentbrew; push agentbrew TASKS.md edits |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
 | `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
@@ -1065,7 +1066,7 @@ After `dotfiles apply`, these agents run in the background. All are per-user (`~
 | `com.dotfiles.dotfiles-doctor` | `dotfiles-doctor --fix` | Monday 9:00 AM | Auto-repair config drift and warn about stale Amphetamine Single-Use sleep blockers |
 | `com.dotfiles.cleanup` | `cleanup` | Sunday 3:00 AM | Clear caches, logs, build artifacts |
 | `com.dotfiles.telemetry` | `dotfiles-telemetry daily` | Every 15 minutes, and at load | Send the anonymous performance numbers at most once a day (a failed try is repeated after 10 minutes, then an hour, then 6 hours; an HTTP 4xx waits for the next day). Installed only while your telemetry answer is yes (or an org policy manages consent): `dotfiles telemetry on` loads it, `off` removes it ([telemetry](#telemetry)) |
-| `com.dotfiles.agent-scratch-prune` | `agent-scratch-prune` | Every 6 hours, and at load | Remove what AI agents leave behind: idle build output (2 days), clean pushed agent worktrees (7 days, including every worktree a repo under `~/apps` or `~/apps/tooling` registered), build output in Claude session scratchpads (`/private/tmp/claude-<uid>`), old scratch folders (`agent_scratch_idle_days`, 30), temp-folder entries (3 days), Ollama models no app reserves (`local_models_prune_days`, 14) (`logs/agent-scratch-prune.log`) |
+| `com.dotfiles.agent-scratch-prune` | `agent-scratch-prune` | Every 6 hours, and at load | Remove what AI agents leave behind: idle build output (2 days), clean pushed agent worktrees (7 days, including every worktree a repo under `~/apps` or `~/apps/tooling` registered; ignored files keep the worktree unless they are in ignored `node_modules/`, `target/`, or `.venv/` directories), build output in Claude session scratchpads (`/private/tmp/claude-<uid>`), old scratch folders (`agent_scratch_idle_days`, 30), temp-folder entries (3 days), Ollama models no app reserves (`local_models_prune_days`, 14) (`logs/agent-scratch-prune.log`) |
 | `com.dotfiles.dotfiles-upgrade` | `dotfiles-upgrade` | Sunday 9:00 AM | Topgrade: Homebrew, casks, tools; company plugins to their newest signed release (opt-in: `auto_upgrade: true`) |
 
 **One LaunchAgent per job.** `dotfiles apply` unloads and deletes:
@@ -1450,6 +1451,9 @@ dotfiles uninstall [--dry-run] [--yes]            Remove dotfiles from this mach
 dotfiles cd                                       Print dotfiles directory (use: cd $(dotfiles cd))
 ```
 
+The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
+
+
 ### Glove80 keyboard
 
 Use `dotfiles glove80 keys`, `status`, or `switch` for guidance. The bundled
@@ -1476,11 +1480,11 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 |--------|-------------|----------|
 | `cleanup` | Reclaim disk from caches, logs, and build artifacts | Weekly (Sun 3 AM) |
 | `local-models` | Keep only the Ollama models your apps reserve in `.agents/local-models`: `status`, `check`, `ensure` (installs Ollama and pulls missing reserved models only when needed), `prune --yes` (removes unreserved ones; dry run without `--yes`). See [local AI models](#local-ai-models) | On demand; prune every 6 hours |
-| `agent-scratch-prune` | Reclaim disk that AI agents leave behind: idle `node_modules`/`.venv`/Cargo `target`, clean pushed worktrees in `~/.codex/worktrees`, old scratch folders in `~/.local/state`, and agent temp entries in the macOS per-user temp folder idle 3 days. Never touches dirty, unpushed, locked, or recent work. `--dry-run` lists what would go | Every 6 hours (LaunchAgent) |
+| `agent-scratch-prune` | Reclaim disk that AI agents leave behind: idle `node_modules`/`.venv`/Cargo `target`, clean pushed worktrees in `~/.codex/worktrees`, old scratch folders in `~/.local/state`, and agent temp entries in the macOS per-user temp folder idle 3 days. Never touches dirty, unpushed, locked, or recent work, or the applied checkout. `--dry-run` lists what would go | Every 6 hours (LaunchAgent) |
 | `app-priority` | Lift apps, agents, and dev tools out of the background band (never demotes) | Every 60 seconds |
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 
-| `git-maintain` | git gc, fetch, prune branches and fix worktrees in `~/apps` repos | Daily |
+| `git-maintain` | git gc, fetch, prune branches and fix worktrees in `~/apps` repos. Small indexes keep their staged changes. An index Git cannot read shows `⚠ index unreadable` with the fix command; it is never rebuilt automatically. | Daily |
 | `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Daily (8:30 AM) |
 | `network-watchdog` | Verify and restore connectivity with signed native TCP probes | Every 5 min + after wake |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |
@@ -1538,6 +1542,7 @@ scratch work.
 | `kimi-usage` | Show remaining Kimi subscription quota and an optional 5-hour exhaustion forecast; see [model-configuration.md](docs/model-configuration.md#kimi-code-plan-in-opencode) |
 | `dotfiles-lock-checked` | Run a dotfiles command; treat a `[lock] Skipping`/`Timed out` run as not applied, wait, re-run, exit 75 if still locked. `--log FILE` checks a `dotfiles-upgrade` log (lock skip or no Summary = did not run) |
 | `cheat` | Quick cheatsheet for all custom commands and shortcuts; the `dotfiles` commands come from `dotfiles actions` |
+| `orca-hook-check` | Check the Orca app's hooks in `~/.claude/settings.json` and `~/.codex/hooks.json`: one per event, and each fails open (exit 0, `{}`) within 2 s on every event it is wired to, outside Orca, with Orca quit, and after an Orca crash (a stale endpoint file; for the Codex form, also with its root set), with `SessionStart` sent as a resumed session. A background child that keeps stdout open counts as a hang. `--budget`, `--no-probe`. See [agent-hooks.md](docs/agent-hooks.md#orca-hooks-in-the-shared-hook-files) |
 | `note` | Append timestamped notes to a daily markdown file |
 | `status` | System dashboard: fastfetch, dotfiles version, agent status |
 | `timer` | Pomodoro-style countdown timer with macOS notification |

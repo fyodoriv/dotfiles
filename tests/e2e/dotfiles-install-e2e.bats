@@ -25,6 +25,8 @@ teardown() { rm -rf "$SCRATCH"; }
   [ "$status" -eq 0 ] || { tail -40 "$SCRATCH/run.log"; return 1; }
   local home="$SCRATCH/home"
   grep -q '^== Done' "$SCRATCH/run.log"
+  [ -d "$home/.ssh/sockets" ]
+  [ "$(stat -f %Lp "$home/.ssh/sockets")" = 700 ]
   # Real chezmoi output: the shell config is now the dotfiles one.
   ! grep -q 'e2e original zshrc' "$home/.zshrc"
   git config --file "$home/.gitconfig" --bool dotfiles.agentPolicy | grep -qx false

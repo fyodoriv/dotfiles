@@ -28,6 +28,8 @@ PROBE
   chmod 700 "$BATS_RT_PROBE_ROOT/bin/pgrep"
   export PATH="$BATS_RT_PROBE_ROOT/bin:$PATH"
   export HEAVY_RUN_PAUSE_APPS=queue-probe-fixture HEAVY_RUN_SLOTS=2 HEAVY_RUN_PROJECT_SLOTS=2
+  # The probe fakes pgrep only; the real front app is never this fixture.
+  export HEAVY_RUN_PAUSE_FOCUS=0
   BATS_RT_PROBE_CHILDREN=""
   rt_probe_mode clear
 }

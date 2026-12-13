@@ -321,6 +321,13 @@ With `use_ai_tools: true`, apply installs the npm terminal CLI and links
 Node and move the link. This does not replace ChatGPT.app's bundled CLI or
 write agent config. See [Codex health checks](module-reference.md#codex).
 
+## Orca CLI
+
+When the Orca app bundle in `/Applications` contains an executable CLI,
+apply links it to `~/.local/bin/orca`. The link makes `orca` available in
+new dotfiles shells outside the IDE. Apply keeps any existing
+`~/.local/bin/orca` entry.
+
 ## OpenCode Desktop
 
 The `opencode-desktop` cask is opt-in. Run

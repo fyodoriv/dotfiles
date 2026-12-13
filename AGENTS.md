@@ -1,6 +1,6 @@
 # AGENTS.md — dotfiles agent guide
 
-Always loaded: open only the doc the routing table names.
+Open the doc named in the routing table.
 
 ## Start here
 
@@ -23,7 +23,7 @@ Always loaded: open only the doc the routing table names.
 
 ### Verification gates
 
-Lint local, tests on CI: agents never run Bats, `make check`, `make test*` or `make e2e` here (hook `block-local-tests.sh` refuses them). Name known pre-existing failures. No completion claim without fresh lint output and a green CI run. Full text: [docs/constitution.md](docs/constitution.md#verification-gates).
+Require fresh lint and green CI. CI owns Bats and e2e. Report pre-existing failures. [docs/constitution.md](docs/constitution.md#verification-gates).
 
 ## Where to change what
 
@@ -47,13 +47,13 @@ Lint local, tests on CI: agents never run Bats, `make check`, `make test*` or `m
 
 ### Ownership boundary
 
-dotfiles owns shell, git, `dot_config/`, macOS defaults, and `com.dotfiles.*` LaunchAgents; agentbrew owns `~/.claude/`, skills, and rules. **Never have both repos write to the same target path.** Table: [docs/repo-map.md](docs/repo-map.md#ownership-boundary).
+dotfiles owns shell, git, `dot_config/`, macOS defaults, and `com.dotfiles.*` LaunchAgents. agentbrew owns `~/.claude/`, skills, and rules. Use one writer per path. [docs/repo-map.md](docs/repo-map.md#ownership-boundary).
 
 ## Rules
 
 ### Rules for editing
 
-Keep the rule numbers; other files cite them. Full text: [docs/constitution.md](docs/constitution.md#rules-for-editing).
+Keep cited rule numbers. [docs/constitution.md](docs/constitution.md#rules-for-editing).
 
 0. **GET, don't IMPLEMENT**: GET, then WRAP, then CONTRIBUTE, ABSORB only when blocked. Pair a new module with a "Replace? Relocate?" task.
 1. **Prefer the modern CLI cohort** (`fd`, `rg`, `sd`, `xh`, …); POSIX only as a fallback.
@@ -95,11 +95,13 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 ## Gotchas
 
+- Draft PRs run Linux only. Mark ready for one macOS smoke job. Use one manual repro run per branch.
+
 - Root helpers need .chezmoiignore entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).
 - **Worktrees**: `~/apps/tooling/wt/` or Orca's `~/orca/workspaces/`; never edit the live checkout: `dotfiles-sync` commits it.
 - **Global hooks**: `core.hooksPath` points at the live checkout's `git-hooks/`. To commit a hook change, run `git -c core.hooksPath=$PWD/git-hooks commit`.
-- **Local tests are blocked on purpose**: the hook refuses Bats and `make check`/`test*`/`e2e` in a dotfiles checkout. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Prove bugs with a red CI run.
+- **Local tests**: `block-local-tests.sh` enforces hosted testing. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Prove bugs with a red CI run.
 - **npm in the sandbox** prints `failed to copy trust settings`: harmless; use `env -u NODE_USE_SYSTEM_CA`.
 - FIFO tests hold through observations; teardown releases/waits; keep the queue guard.
 - Tests: [Bash, PATH, serial Bats, line greps](docs/constitution.md#test-command-shims).
@@ -123,7 +125,7 @@ Tasks: GitHub issues (`gh issue list --label tasks.md`), no TASKS.md (hook block
 
 ## Docs upkeep
 
-- A behavior change updates its doc in the same PR. The routing table names the doc.
+- Update the routed doc in the same PR.
 - A gotcha that cost time goes into Gotchas in the same PR, or becomes a test.
-- Every PR body has `## Docs`: the docs changed, or `Docs: none — <reason>`.
+- In `## Docs`, list changed docs or `Docs: none — <reason>`.
 - `tests/docs-contract.bats` enforces this file's sections and size, the docs map, and the README opening.

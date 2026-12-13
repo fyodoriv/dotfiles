@@ -245,7 +245,7 @@ plugin_telemetry_sink_pass() {
     # the public default.
     # A verified plugin that dropped its sink loses the policy as usual.
     if [ -n "$old_name" ] && [ "${verified#* "$old_name" }" = "$verified" ] &&
-      plugin_lock_names | grep -qxF -- "$old_name"; then
+      grep -qxF -- "$old_name" < <(plugin_lock_names); then
       return 0
     fi
     # The plugin that installed the policy is gone: remove its file, unless

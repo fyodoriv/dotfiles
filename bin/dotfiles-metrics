@@ -81,7 +81,7 @@ metric_value() {
   cmd="$(printf '%s' "$1" | sed -nE 's/^`([^`]*)`.*/\1/p')"
   [ -n "$cmd" ] || { echo "(stub)"; return; }
   if value="$(cd "$DOTFILES_DIR" && bash -o pipefail -c "$cmd" 2>/dev/null | tail -1)" \
-      && printf '%s' "$value" | grep -qE '^-?[0-9]+(\.[0-9]+)?$'; then
+      && grep -qE '^-?[0-9]+(\.[0-9]+)?$' <<<"$value"; then
     echo "$value"
   else
     echo "(stub)"

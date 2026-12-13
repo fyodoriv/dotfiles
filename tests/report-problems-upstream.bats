@@ -35,7 +35,7 @@ section() {
 }
 
 @test "owner rules make the feedback loop a rule for every shareable app" {
-  grep -q "Every app or tool I build to share ships an upstream feedback loop" "$DOTFILES_DIR/config/agentfile-owner-rules.yaml"
+  grep -q "Every app or tool I build to share ships an upstream feedback loop" "$DOTFILES_DIR/dot_config/agentbrew/owner-rules/workflow.md"
 }
 
 @test "Agentfile installs watch-issues and owner rules name the watched repos" {

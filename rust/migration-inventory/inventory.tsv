@@ -38,8 +38,12 @@ embedded	.github/scripts/brew-audit-manifest.sh	bytes:4213-4244:jq	1bbb603b3b0b4
 embedded	.github/scripts/brew-audit-manifest.sh	bytes:4292-4322:jq	1bbb603b3b0b4e5dbf8aaa4a1bb7440fc0b21921	dotfiles	hosted workflow	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	.github/scripts/check-shell-coverage.sh	bytes:495-522:jq	9afb896f1d4d11498c68b70913ac42f38ea6a538	dotfiles	hosted workflow	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	.github/scripts/check-tasks-lint-freshness.sh	bytes:2294-2313:jq	b437a590d236404d315ba8288fc00e8ad69b080c	dotfiles	hosted workflow	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
-embedded	agent-hooks/block-dangerous-git.sh	bytes:1386-1400:jq	ed45fb585292d15b4136827899c2463eefcd9f96	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
-embedded	agent-hooks/block-dangerous-git.sh	bytes:2022-2029:jq	ed45fb585292d15b4136827899c2463eefcd9f96	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
+embedded	.github/scripts/hook-fixture-verdict.sh	bytes:576-594:jq	668cf7045845b40fb8de732cb18ff466145dcdc5	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+embedded	.github/scripts/hook-fixture-verdict.sh	bytes:704-799:jq	668cf7045845b40fb8de732cb18ff466145dcdc5	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+embedded	.github/scripts/hook-fixture-verdict.sh	bytes:830-875:jq	668cf7045845b40fb8de732cb18ff466145dcdc5	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+embedded	.github/scripts/hook-status-fixture.sh	bytes:1038-1470:python	05aeabe8c037106ff5400c7a6c19f52521d30938	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+embedded	agent-hooks/block-dangerous-git.sh	bytes:1386-1400:jq	480d1cd6b12a15c07cf39085c773d11e683f3d1a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
+embedded	agent-hooks/block-dangerous-git.sh	bytes:2022-2029:jq	480d1cd6b12a15c07cf39085c773d11e683f3d1a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 embedded	agent-hooks/block-local-tests.sh	bytes:1944-2937:perl	6f77efb0d933c02cd9862da34e65b097d9ef144a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 embedded	agent-hooks/block-local-tests.sh	bytes:3871-3973:perl	6f77efb0d933c02cd9862da34e65b097d9ef144a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 embedded	agent-hooks/require-heavy-run.sh	bytes:11972-14096:perl	b837abdaa8793bd7b4c39257d4378f803c53e37a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
@@ -68,14 +72,14 @@ embedded	bin/agent-tab	bytes:7147-7306:jq	eb9ca287bc3ec9c3766d643d799975d20c20e2
 embedded	bin/agent-tab	bytes:9113-9120:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/agent-tab	bytes:9286-10687:node	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/app-priority	bytes:371-427:perl	c279f199e9328760688cef6c38f91b767369e0e1	dotfiles	launchd job	ported	Rust app-priority; ported 2026-11-15 (fixture ratio 0.267, live median 302 ms vs 920 ms).
-embedded	bin/bats-affected	bytes:7419-8371:ruby	9853025835ca2240d79c24e59ce28b2bcb9448a8	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
+embedded	bin/bats-affected	bytes:7419-8371:ruby	4c7e9be318849e44b83300e0f869b68031102299	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
 embedded	bin/cheat	bytes:1455-1912:jq	b3cf941ed9b1f889b7d7be929de50c2f09e3b5e2	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
-embedded	bin/check-all	bytes:1394-1419:jq	a54e5433e2709be51dd9a32b1a9cbc86970dde7d	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
+embedded	bin/check-all	bytes:1394-1419:jq	96e7b90d8d9d0c5d4b5b5416a279055f587ef61a	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
 embedded	bin/chrome-enforce-profile	bytes:1560-2830:python	52b5a1139948fb2d55996b9a7ff3dbadce7ef392	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/chromework-activate	bytes:2329-2428:osascript	71497c5aa74f1984fe8b898441e6428cc758fd99	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/chromework-activate	bytes:2544-2712:osascript	71497c5aa74f1984fe8b898441e6428cc758fd99	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/chromework-activate	bytes:2769-2879:osascript	71497c5aa74f1984fe8b898441e6428cc758fd99	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/chromework-install	bytes:3077-3174:jq	d81e398b5147988d483d8a27ef92ca84fcb98c2d	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/chromework-install	bytes:3077-3174:jq	f17285eab77352deeb080ea82d8dfe13c2d3f61f	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/chromework-open-url	bytes:1434-1531:jq	9e99e957f9034a0615373e4d46d902f843abe9e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/dotfiles-actions	bytes:18220-21708:jq	2753a23ab4d3b91789ddcb10b8af271c32c1d103	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
 embedded	bin/dotfiles-actions	bytes:22068-22988:jq	2753a23ab4d3b91789ddcb10b8af271c32c1d103	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
@@ -121,7 +125,7 @@ embedded	bin/dotfiles-set-persistent-chrome-themes	bytes:3982-4463:jq	a73d3eac5b
 embedded	bin/dotfiles-stats	bytes:1479-1890:jq	3ba0070542e3cc5c2d009a0992c61865f470b73b	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 embedded	bin/dotfiles-stats	bytes:3196-3823:jq	3ba0070542e3cc5c2d009a0992c61865f470b73b	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 embedded	bin/dotfiles-stats	bytes:4054-4179:jq	3ba0070542e3cc5c2d009a0992c61865f470b73b	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
-embedded	bin/dotfiles-sync	bytes:3479-3508:perl	61756ac7e65be378cd9153e5debbc4d5e965393e	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
+embedded	bin/dotfiles-sync	bytes:3626-3655:perl	776337bf69acca1f2a34a8eed3bcdd2360961ecf	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 embedded	bin/dotfiles-telemetry	bytes:13483-14019:jq	51b9596b563878d2dd18a11f6e2b733acc6b0ff1	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 embedded	bin/dotfiles-telemetry	bytes:15560-17222:jq	51b9596b563878d2dd18a11f6e2b733acc6b0ff1	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 embedded	bin/dotfiles-telemetry	bytes:34867-34879:jq	51b9596b563878d2dd18a11f6e2b733acc6b0ff1	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
@@ -139,19 +143,19 @@ embedded	bin/dotfiles-telemetry	bytes:63951-63981:jq	51b9596b563878d2dd18a11f6e2
 embedded	bin/dotfiles-telemetry	bytes:70285-70286:jq	51b9596b563878d2dd18a11f6e2b733acc6b0ff1	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 embedded	bin/dotfiles-telemetry	bytes:70491-70492:jq	51b9596b563878d2dd18a11f6e2b733acc6b0ff1	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 embedded	bin/dotfiles-telemetry	bytes:71139-71140:jq	51b9596b563878d2dd18a11f6e2b733acc6b0ff1	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
-embedded	bin/gh	bytes:25976-25977:jq	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-embedded	bin/gh	bytes:26084-26142:jq	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-embedded	bin/gh	bytes:26182-26226:jq	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-embedded	bin/gh	bytes:26358-26372:jq	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-embedded	bin/gh	bytes:26485-26543:jq	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-embedded	bin/gh	bytes:26583-26627:jq	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-embedded	bin/gh	bytes:26759-26773:jq	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-embedded	bin/gh	bytes:4055-4107:python	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-embedded	bin/gh	bytes:4350-4402:python	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-embedded	bin/git	bytes:4101-4153:python	8eb125e2db6517375027408b572f7fe05c9373fc	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
-embedded	bin/git	bytes:4470-4522:python	8eb125e2db6517375027408b572f7fe05c9373fc	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
-embedded	bin/graceful-restart	bytes:2684-2721:osascript	7cd31b951eb5f6f6ffd1e637cdc8056605256751	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
-embedded	bin/heavy-run	bytes:19906-20010:perl	1d21f355ac78fd69f22d78b5a5bbe1163d0171e5	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
+embedded	bin/gh	bytes:25935-25936:jq	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+embedded	bin/gh	bytes:26043-26101:jq	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+embedded	bin/gh	bytes:26141-26185:jq	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+embedded	bin/gh	bytes:26317-26331:jq	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+embedded	bin/gh	bytes:26444-26502:jq	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+embedded	bin/gh	bytes:26542-26586:jq	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+embedded	bin/gh	bytes:26718-26732:jq	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+embedded	bin/gh	bytes:4055-4107:python	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+embedded	bin/gh	bytes:4350-4402:python	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+embedded	bin/git	bytes:4101-4153:python	86ecf896a3dd0a3a7f2458be4728515ec927ab51	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
+embedded	bin/git	bytes:4470-4522:python	86ecf896a3dd0a3a7f2458be4728515ec927ab51	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
+embedded	bin/graceful-restart	bytes:2687-2724:osascript	12907c0dea33868bce6daa6825ee5b23dcd8fbed	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
+embedded	bin/heavy-run	bytes:20915-21019:perl	f427887eb2c33f8997da7d6026d0b4930022f4a5	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
 embedded	bin/kimi-usage	bytes:1216-1221:jq	293dcadb0843af29ab3c587f54a21b9f233d401e	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 embedded	bin/kimi-usage	bytes:1385-1423:jq	293dcadb0843af29ab3c587f54a21b9f233d401e	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 embedded	bin/kimi-usage	bytes:1501-1548:jq	293dcadb0843af29ab3c587f54a21b9f233d401e	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
@@ -162,7 +166,10 @@ embedded	bin/kimi-usage	bytes:4206-4384:jq	293dcadb0843af29ab3c587f54a21b9f233d4
 embedded	bin/kimi-usage	bytes:4420-4458:jq	293dcadb0843af29ab3c587f54a21b9f233d401e	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 embedded	bin/kimi-usage	bytes:4874-4960:jq	293dcadb0843af29ab3c587f54a21b9f233d401e	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 embedded	bin/kimi-usage	bytes:4999-5085:jq	293dcadb0843af29ab3c587f54a21b9f233d401e	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
-embedded	bin/local-models	bytes:3036-3076:jq	f291da0980153e7ec4bf05fd14151f9773b1006a	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
+embedded	bin/local-models	bytes:3036-3076:jq	9a5c49e9f6cd453b1e2e0b3c3beee5ecf86433a8	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
+embedded	bin/orca-hook-check	bytes:2866-3495:jq	c6a1d3b7dfe4b146c9b1cffadc75c7067d8360d1	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
+embedded	bin/orca-hook-check	bytes:7907-7912:jq	c6a1d3b7dfe4b146c9b1cffadc75c7067d8360d1	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
+embedded	bin/orca-hook-check	bytes:8013-8031:jq	c6a1d3b7dfe4b146c9b1cffadc75c7067d8360d1	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
 embedded	bin/setup-chrome	bytes:5371-7501:python	e77b8e940c1124f3b253d13f7af03da2f264c2c4	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/slack-draft	bytes:10200-10208:jq	b725bd67832a4834485963d3286c03c35d7657cd	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/slack-draft	bytes:10270-10314:jq	b725bd67832a4834485963d3286c03c35d7657cd	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
@@ -173,6 +180,7 @@ embedded	bin/slack-draft	bytes:13579-13588:jq	b725bd67832a4834485963d3286c03c35d
 embedded	bin/slack-draft	bytes:13674-13681:jq	b725bd67832a4834485963d3286c03c35d7657cd	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/slack-draft	bytes:7326-8221:jq	b725bd67832a4834485963d3286c03c35d7657cd	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/slack-draft	bytes:9190-9517:jq	b725bd67832a4834485963d3286c03c35d7657cd	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	docs/upstream-consolidation/fixtures.sh	bytes:2363-2535:python	d72350c12ec78befbdda7348a999f506b59ba5fe	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 embedded	lib/apply-defaults.sh	bytes:3538-3770:jq	89ce0a7c6a4518d7ac0e484ae6f4263354c3d09f	dotfiles	macOS settings apply	exception	Unmeasured cold path; apply-install exception in rust-migration.md.
 embedded	lib/apply-defaults.sh	bytes:882-1677:jq	89ce0a7c6a4518d7ac0e484ae6f4263354c3d09f	dotfiles	macOS settings apply	exception	Unmeasured cold path; apply-install exception in rust-migration.md.
 embedded	lib/brew-cask-adoption.sh	bytes:1063-1285:jq	d117213f6c9367dfa88abb55c82e848336d478c6	dotfiles	chezmoi package lifecycle	exception	Unmeasured cold path; apply-install exception in rust-migration.md.
@@ -198,12 +206,12 @@ embedded	lib/mac-baseline.sh	bytes:12031-12068:jq	da99f94ca600f167393e33ac993c57
 embedded	lib/mac-baseline.sh	bytes:12564-12600:jq	da99f94ca600f167393e33ac993c57c0b4cc5956	dotfiles	install and metrics commands	exception	Unmeasured cold path; apply-install and metrics-checkup exception in rust-migration.md.
 embedded	lib/mac-baseline.sh	bytes:12770-12866:jq	da99f94ca600f167393e33ac993c57c0b4cc5956	dotfiles	install and metrics commands	exception	Unmeasured cold path; apply-install and metrics-checkup exception in rust-migration.md.
 embedded	lib/mlx-shell-autostart.sh	bytes:2679-2903:jq	a89c9c6dee3c0a3754c7e47bb2420d7e2d38df22	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14113-14160:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14459-14508:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14692-14856:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:14966-15257:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:19912-20282:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
-embedded	lib/plugin-extensions.sh	bytes:25654-25786:jq	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:14116-14163:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:14462-14511:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:14695-14859:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:14969-15260:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:19915-20285:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin extension checks and VS Code doctor	exception	Unmeasured cold path; plugin-trust exception in rust-migration.md.
+embedded	lib/plugin-extensions.sh	bytes:25657-25789:jq	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
 embedded	lib/plugin.sh	bytes:2642-3982:jq	c0004f17fc48f7000948dda8d6fc95b968bf2ae8	dotfiles	plugin command, validation and doctor	exception	Unmeasured cold path; plugin-trust and doctor-core exception in rust-migration.md.
 embedded	lib/plugin.sh	bytes:4284-4285:jq	c0004f17fc48f7000948dda8d6fc95b968bf2ae8	dotfiles	plugin command, validation and doctor	exception	Unmeasured cold path; plugin-trust and doctor-core exception in rust-migration.md.
 embedded	lib/secret-scan.sh	bytes:1027-1092:perl	c0f99534c7b95a327168dbbdb05b7bc0d821efda	dotfiles	security doctor redaction check	exception	Unmeasured cold path; doctor-core exception in rust-migration.md.
@@ -231,15 +239,17 @@ embedded	modules/codex/doctor.sh	bytes:1423-2838:python	41b623217adb99c986c86c24
 embedded	modules/codex/doctor.sh	bytes:942-1226:python	41b623217adb99c986c86c2401bb19dcf5b37141	dotfiles	dotfiles doctor module discovery	exception	Unmeasured cold path; doctor-core exception in rust-migration.md.
 embedded	modules/local-ai/doctor.sh	bytes:8520-8806:python	c565c5549fc38ee96ef51682c5668285e21d4312	dotfiles	dotfiles doctor module discovery	exception	Unmeasured cold path; doctor-core exception in rust-migration.md.
 embedded	modules/memory/doctor.sh	bytes:397-415:jq	4f25e144c15dea2c28a27913c00e07c5c8da2884	dotfiles	dotfiles doctor module discovery	exception	Unmeasured cold path; doctor-core exception in rust-migration.md.
-embedded	modules/security/doctor.sh	bytes:29899-30222:jq	c0b74923ca212ec1f7e09ebb25d1c96c6d390dcf	dotfiles	dotfiles doctor module discovery	exception	Unmeasured cold path; doctor-core exception in rust-migration.md.
+embedded	modules/security/doctor.sh	bytes:29899-30222:jq	708e173481f4421744ef294b20840d64069599db	dotfiles	dotfiles doctor module discovery	exception	Unmeasured cold path; doctor-core exception in rust-migration.md.
 embedded	modules/vscode/doctor.sh	bytes:1901-2849:python	825a5a6f0ee6f5498e9f9f5fc6b33aa1cbf04096	dotfiles	dotfiles doctor module discovery	exception	Unmeasured cold path; doctor-core exception in rust-migration.md.
 embedded	private_dot_agent-browser/modify_config.json	bytes:408-423:jq	6fdb467685edcf632a59468e73dd0e648e738e85	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
+embedded	scripts/app-priority-candidate.sh	bytes:371-427:perl	9e6fcfa9f859d9542bbf13a9448b805d4562fc4c	dotfiles	app-priority fixture	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	scripts/benchmark-run.sh	bytes:11317-11569:jq	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	benchmark runner	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	scripts/benchmark-run.sh	bytes:13011-13341:jq	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	benchmark runner	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	scripts/benchmark-run.sh	bytes:14060-15402:jq	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	benchmark runner	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	scripts/benchmark-run.sh	bytes:15826-16189:jq	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	benchmark runner	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	scripts/benchmark-run.sh	bytes:16257-16495:jq	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	benchmark runner	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
 embedded	scripts/benchmark-run.sh	bytes:3266-3296:perl	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	benchmark runner	exception	Unmeasured cold path; test-build-tooling exception in rust-migration.md.
+embedded	scripts/ci-opencode-managed-trial.sh	bytes:700-804:python	08cd087f168d91378dc6de9f21423d5a11874a58	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 embedded	scripts/proof.sh	bytes:1678-1930:jq	4a32cf84718fe85d133ba7e39e34642e7a437dfa	dotfiles	proof command	exception	Unmeasured cold path; developer-utilities exception in rust-migration.md.
 embedded	scripts/proof.sh	bytes:1962-2124:jq	4a32cf84718fe85d133ba7e39e34642e7a437dfa	dotfiles	proof command	exception	Unmeasured cold path; developer-utilities exception in rust-migration.md.
 embedded	scripts/proof.sh	bytes:2681-7055:jq	4a32cf84718fe85d133ba7e39e34642e7a437dfa	dotfiles	proof command	exception	Unmeasured cold path; developer-utilities exception in rust-migration.md.
@@ -248,7 +258,7 @@ embedded	tests/fixtures/guard-repo-query-timing.sh	bytes:156-193:jq	a891fdcf530e
 embedded	tests/fixtures/guard-repo-query-timing.sh	bytes:251-686:jq	a891fdcf530ed1575d790d84553ad67f4a701f6b	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 embedded	tests/fixtures/heavy-run-429	bytes:11476-11580:perl	f7c345a9c6fd4eac7bec36a36e918cddc740c5c5	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 embedded	tests/fixtures/heavy-run-430	bytes:14417-14521:perl	32e591a590f56d4a4c1d8c7784082cbd125c2f05	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
-embedded	tests/helpers/realtime-probe.bash	bytes:2471-2548:perl	47d609d6968a62fc66a0ae5bec1f75ddc88e66d6	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+embedded	tests/helpers/realtime-probe.bash	bytes:2578-2655:perl	7989f947e6181cf51db78fcde0eb0f4a7a3ee7d3	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	.agents/local-models	tracked-file	0c421f3c2a8557fa4ec07451d08333c6b15201e7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.agents/requirements.yaml	tracked-file	5d8bf55fbb15caeacba9f79756bde230bf0f7993	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.chezmoi.yaml.tmpl	tracked-file	4764798acecee608a3a011aff93369e35f0abe4b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -269,9 +279,10 @@ file	.chezmoiscripts/run_after_codex.sh.tmpl	tracked-file	fda083c4c5f6ad56f1f2ab
 file	.chezmoiscripts/run_after_endpoint-security.sh	tracked-file	b57653131796cf9d926142b4c66a6331987e6f58	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	.chezmoiscripts/run_after_install_local_llm.sh.tmpl	tracked-file	dcf12da9a32d05b970511e225426f4fcd7e8a772	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	.chezmoiscripts/run_after_jetbrains-plugins.sh	tracked-file	6c539c28b7165d1fc4f862e2e7e91dd6d93f3596	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
+file	.chezmoiscripts/run_after_orca-cli.sh	tracked-file	0a15e11ebdc0c05edd0a3adac178b3d884aa7e95	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	.chezmoiscripts/run_after_plugin-extensions.sh	tracked-file	01bb712c77164d897d74f81439e53923ef15d7d0	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
-file	.chezmoiscripts/run_after_uv-python-setup.sh	tracked-file	0d2581d3186a9ac06f3034a95f233406accce121	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
-file	.chezmoiscripts/run_after_uv-tools.sh	tracked-file	130c8d3aafb0ed23743c17cc0ca882d143f208e3	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
+file	.chezmoiscripts/run_after_uv-python-setup.sh	tracked-file	5d98891a6d3549b0d79e348a13097287c7d4cc31	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
+file	.chezmoiscripts/run_after_uv-tools.sh	tracked-file	f761c27d57e0c227fdce25b61669aab38b58e64e	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	.chezmoiscripts/run_at_login_endpoint-bootstrap.sh	tracked-file	b7d206422cf078fcab149c49f21c7b58ed325921	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	.chezmoiscripts/run_at_login_sign-uv-python.sh	tracked-file	be1e3fde3a20ec6b2d5b99de359e468cf1954546	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	.chezmoiscripts/run_before_00-refuse-foreign-source.sh	tracked-file	a68767a376737d871c19ec09f578019f802dce6c	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
@@ -296,19 +307,21 @@ file	.github/scripts/check-shell-coverage.sh	tracked-file	9afb896f1d4d11498c68b7
 file	.github/scripts/check-tasks-lint-freshness.sh	tracked-file	b437a590d236404d315ba8288fc00e8ad69b080c	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	.github/scripts/check-tasks-rule9-fields.sh	tracked-file	f3168a79e3f3068d6f021970092a34c03d1bcb5e	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	.github/scripts/check-tasks-stability.sh	tracked-file	86e069c72a63423573594dfeaab35b38bc79e533	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
-file	.github/workflows/app-priority-build-budget.yml	tracked-file	d6b51e8d5e4b9e630db8d5fe8397463e5fde6f9a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/app-priority-fixture.yml	tracked-file	66d7e74ef8ee7d0d8ddb2514af6fe31145d942b1	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/app-priority-native-probe.yml	tracked-file	509887b1c73f66d278fa029319508afd2847e3d6	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/bats-selector-benchmark.yml	tracked-file	cfe638b1aba5ba8cf58a7c4eb7bf3148dc74fd23	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/brew-audit.yml	tracked-file	f04334b5613715397171ad9bbd17a76bdd623a67	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/ci.yml	tracked-file	a8aa5936b918a0a35e37115b92d4e20c4dade9b6	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/guard-standalone.yml	tracked-file	e9be7551f858b46b4ee33ec3cbc756b34c8b75dc	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/hook-build-budget.yml	tracked-file	49f39133eba365e73dc2a6c3c2e6ec0d3fa13217	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/hook-status-fixture.yml	tracked-file	bb4d4e2aef0e1fe6846303671bc3e7d647446404	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/inventory-ledger-refresh.yml	tracked-file	8a38179a6a5fba2b5cd564a35d2756efcd50cc73	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/migration-inventory.yml	tracked-file	70beb3e6629257aa539be0008d8a14b8be7e58b7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/opencode-managed-trial.yml	tracked-file	ca330ef1102bb51e50bf9446153d16c99fe81381	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	.github/workflows/oss-readiness.yml	tracked-file	d3e810ac70b0adbdd5f4bb39cd71b52325e6e94b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/scripts/hook-fixture-verdict.sh	tracked-file	668cf7045845b40fb8de732cb18ff466145dcdc5	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	.github/scripts/hook-status-fixture.sh	tracked-file	05aeabe8c037106ff5400c7a6c19f52521d30938	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	.github/workflows/app-priority-build-budget.yml	tracked-file	5d4d49f4f43a40f6181a176818e703fe8db9dd0e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/app-priority-fixture.yml	tracked-file	c94fa1af4075f26171442f92c03a9b5f73242796	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/app-priority-native-probe.yml	tracked-file	a36b723a9ba65d207720b09180cea9b80cc1a95c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/bats-selector-benchmark.yml	tracked-file	ccb4a0090d071147df6051d8d4ba6a571a2ba435	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/brew-audit.yml	tracked-file	38301baf51d4ea9496bead01fd689365c8a1b953	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/ci.yml	tracked-file	1cec31994cb4d419ddaf7c5d7083a979c8a94ba3	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/guard-standalone.yml	tracked-file	5ff0e9bad46f265c4d3129f278e8026fc63662cb	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/hook-build-budget.yml	tracked-file	8dbf577df1768aef992700c4df210b872053c2aa	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/hook-status-fixture.yml	tracked-file	15fd519ebe49913d84c685cd6191eaf0cde03b3a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/inventory-ledger-refresh.yml	tracked-file	1f7bebcabc4fed243d365871b0671cb711bd555c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/migration-inventory.yml	tracked-file	c19edb6b88354233538b2bc6599f48cb1b2a9c86	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/opencode-managed-trial.yml	tracked-file	09a2188f1f07932a2bb24b6d197c993de2f265b2	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	.github/workflows/oss-readiness.yml	tracked-file	64b7ce707955c599dbd761308520c2d3766605be	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.github/workflows/release.yml	tracked-file	4640b4e24bb753ffd2bc6d9e70ce713b5e61a60e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.gitignore	tracked-file	ae536178e81e2fd0195ae3d8c15e940f15fd0911	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.oss-readiness-allow	tracked-file	d4cd3d2abdcfa3086045ee34c2bc6203ab902695	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -318,21 +331,21 @@ file	.shellcheckrc	tracked-file	cda404e6640efe5956d3def84bb06b0f8f4b8673	dotfile
 file	.sync-protect	tracked-file	030dd5548ecfb3505d0a23db846393c8acf40e20	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.tasks-lint-version	tracked-file	faef31a4357c48d6e4c55e84c8be8e3bc9055e20	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	.tasks-stability-allowlist	tracked-file	0425f5c4d18ed68deacf3d985ca33d947ffd2f37	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	AGENTS.md	tracked-file	4db54e581551662795869462d1819942902c2c35	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	AGENTS.md	tracked-file	ea7ab5f012450201384f846fe057f566ff796f50	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	ARCHITECTURE.md	tracked-file	371d660c085712730bf4667b2a181f770d925f62	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	Agentfile.yaml	tracked-file	29968b9ed53f5342d80e33bc43d79abe5a8ae973	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	Agentfile.yaml	tracked-file	5c4a68171ab049711ad12074903ef6e328b5802d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	CHANGELOG.md	tracked-file	37c904b6091347c863169e49a593e510701d7e14	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	CLAUDE.md	tracked-file	47dc3e3d863cfb5727b87d785d09abf9743c0a72	dotfiles	declarative input	out-of-scope	Symbolic link; its target has its own record.
 file	CONTRIBUTING.md	tracked-file	d29dc687a3c75e44249c62f62e6987da44ee57bb	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	INSTALL.md	tracked-file	332e10381b169de3c03de71b72f5c863c36dc06c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	LICENSE	tracked-file	bbdc7862942cde25efe2dfe1f68bc66fceddff75	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	Makefile	tracked-file	dbb476b45cfdfa29b144d652ae61452b82283eb3	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	README.md	tracked-file	5f54f8089fb76e2f108e4bff9d89d9b127222159	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	Makefile	tracked-file	bf9f44553fa72fbe5bad4f15e869bd7827f7aca7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	README.md	tracked-file	52e535f942fb6a1a0f627a41279b7dcc93c3fc91	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	ROADMAP.md	tracked-file	1a949e72b458331b95a5f46c73339923de9e710c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	SECURITY.md	tracked-file	2aedf93d2f74470308c4b47769489ccd8251e270	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	VISION.md	tracked-file	12b90c06b193557dd57096f387fa86e1ec666043	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	agent-hooks/bin/agentbrew	tracked-file	688d26ad328e97b2e2a8df49da583b714a98458f	dotfiles	declarative input	out-of-scope	Symbolic link; its target has its own record.
-file	agent-hooks/block-dangerous-git.sh	tracked-file	ed45fb585292d15b4136827899c2463eefcd9f96	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
+file	agent-hooks/block-dangerous-git.sh	tracked-file	480d1cd6b12a15c07cf39085c773d11e683f3d1a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	agent-hooks/block-local-tests.sh	tracked-file	6f77efb0d933c02cd9862da34e65b097d9ef144a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	agent-hooks/block-tasks-md-edit.sh	tracked-file	6d0c30a5e4d8e853e97104a105ce3badae9a2d44	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	agent-hooks/bootstrap-endpoint-path.sh	tracked-file	463cb4b99c75947578d7cd43802be9fecd5c6a76	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
@@ -342,31 +355,31 @@ file	agent-hooks/prepend-endpoint-path.sh	tracked-file	03f15347028c41f197f5c2047
 file	agent-hooks/python-document-boundaries.py	tracked-file	64718b5c7cbd69fb98cee3d71a8fd3296682f339	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	agent-hooks/require-heavy-run.sh	tracked-file	b837abdaa8793bd7b4c39257d4378f803c53e37a	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	agent-hooks/session-endpoint-path.sh	tracked-file	e7295cf6cc0c60fee8a0733a2a83db02c48f7ebd	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
-file	agent-hooks/task-backend.sh	tracked-file	76e456805e5f17cc0f2c71d6ba6d75a60fe056ea	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
+file	agent-hooks/task-backend.sh	tracked-file	16620a68ed5ebacd337c97cee85195c651641630	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	agent-hooks/with-endpoint-path.sh	tracked-file	7ba38ee681a3a0dd1a7edca283394fa7f2e306f4	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	bin/add-task	tracked-file	1534928953ac8d79e1cf199b6ccefd3c6c78891c	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
 file	bin/agent-browser-reap-strays	tracked-file	ecf81ee49d0be51bcc78983d818e65f78ab54a97	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/agent-browser-singleton-preflight	tracked-file	e20b739e9c383a7305b80c320cd03c6931d6d7b8	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/agent-browser-temp-route	tracked-file	5d017b1a2ef52234bb3b7cca02fbaed52d893cef	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-file	bin/agent-scratch-prune	tracked-file	36e05598b37c721e05fc68f1cd75932acb28bee4	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
+file	bin/agent-scratch-prune	tracked-file	96ca7839ddebec76d587d5b18609501b9f968d09	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 file	bin/agent-tab	tracked-file	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/agent-tmux	tracked-file	9b7007fcd4fe8b9a474c99a22257a2eb4fc6ba78	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
-file	bin/agentbrew	tracked-file	4d794c21d1c3e237f41097da5e7b15e6b9ad1f9a	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
+file	bin/agentbrew	tracked-file	7b8833ea15b5f03a8e9c292aa3e96c7fc04130f9	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/app-priority	tracked-file	c279f199e9328760688cef6c38f91b767369e0e1	dotfiles	launchd job	ported	Rust app-priority; ported 2026-11-15 (fixture ratio 0.267, live median 302 ms vs 920 ms).
 file	bin/app-priority-native	tracked-file	f59244733531d2fff751a43f5de485fe8c0076a6	dotfiles	launchd job	ported	Build and launch wrapper for the ported Rust app-priority.
-file	bin/bats-affected	tracked-file	9853025835ca2240d79c24e59ce28b2bcb9448a8	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
+file	bin/bats-affected	tracked-file	4c7e9be318849e44b83300e0f869b68031102299	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
 file	bin/browser-connect	tracked-file	0cafbdc60a27cf7fde8da7727f5a18729cb601e7	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
 file	bin/cached-run	tracked-file	75c24f963e9d8bf7bf24592210e85355ff1ee131	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
 file	bin/cascade-caffeinate	tracked-file	6b0daa3a0ed16f3198788895a44fc0d7c7db0c5b	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 file	bin/cheat	tracked-file	b3cf941ed9b1f889b7d7be929de50c2f09e3b5e2	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
-file	bin/check-all	tracked-file	a54e5433e2709be51dd9a32b1a9cbc86970dde7d	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
+file	bin/check-all	tracked-file	96e7b90d8d9d0c5d4b5b5416a279055f587ef61a	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
 file	bin/chrome-enforce-profile	tracked-file	52b5a1139948fb2d55996b9a7ff3dbadce7ef392	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/chrome-heal	tracked-file	2ae77a8486f96638b4a041e3da81a8505fe9e3eb	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/chromework-activate	tracked-file	71497c5aa74f1984fe8b898441e6428cc758fd99	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/chromework-fix-http-routing	tracked-file	bbb7adc526db749de715b051869bcca2cc580a78	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-file	bin/chromework-install	tracked-file	d81e398b5147988d483d8a27ef92ca84fcb98c2d	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+file	bin/chromework-install	tracked-file	f17285eab77352deeb080ea82d8dfe13c2d3f61f	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/chromework-open-url	tracked-file	9e99e957f9034a0615373e4d46d902f843abe9e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-file	bin/cleanup	tracked-file	a5f15b2c698d66fc12dd571c1cbf0bd97cdd5a11	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
+file	bin/cleanup	tracked-file	a41432ab8438f9a134ea652366b19f7d695a0941	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
 file	bin/dotfiles	tracked-file	b68fb5a09eaa58f8fc1d15d031e865a62842cb47	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
 file	bin/dotfiles-actions	tracked-file	2753a23ab4d3b91789ddcb10b8af271c32c1d103	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
 file	bin/dotfiles-add	tracked-file	cba5f318dc55df16c123d24417ef846e7a009502	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
@@ -410,7 +423,7 @@ file	bin/dotfiles-link-grep-shim	tracked-file	9ede160a9b10add68aea552a2de10fbd23
 file	bin/dotfiles-link-jq-shim	tracked-file	9aa29528bde6373343faa216b18adabaf71abe90	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-link-otool-shim	tracked-file	a223a0305770b261c52859c837740edbded11f53	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-link-perl-shim	tracked-file	aa36bf762ed139b2a3e21386802ebe678816256e	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
-file	bin/dotfiles-link-python-shim	tracked-file	b789a277540d163f2ffd99f2492253106febec08	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
+file	bin/dotfiles-link-python-shim	tracked-file	47336863e90e9f9f07349f834eaf088c75139855	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-link-sed-shim	tracked-file	d39f01dace803780ef629f75fb9a90c903029b85	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-load-sampler	tracked-file	0bd7dd5d7c27e772a16dcfa7de45f86bf79c646b	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	bin/dotfiles-lock-checked	tracked-file	ef320c491e12ac5c26e6f71846348b05e3438269	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
@@ -418,46 +431,46 @@ file	bin/dotfiles-mas-upgrade	tracked-file	6438fe3c8631df9d054dc5966aaa5e8c931bc
 file	bin/dotfiles-mcp-launch	tracked-file	26d8bd56cf9237bc470d0f181ad2059dbc6d089f	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/dotfiles-memory	tracked-file	915a95cf787a29a8e73fad431c9ce9fbde060151	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/dotfiles-memory-sync-projects	tracked-file	4179617c8cbfe2d04543ac921a5da00f68ff5a07	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
-file	bin/dotfiles-metrics	tracked-file	ce41d48b1064139672d20f4ddc03f76a1e95d872	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
+file	bin/dotfiles-metrics	tracked-file	59776d5efea5a5e2669ef804b38c3bc7733973dd	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	bin/dotfiles-new-module	tracked-file	ac80f5a9f837fe8d1eebc875141f9eb18e9d856f	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-node-upgrade	tracked-file	8c27d32b33f8613c9e4a0cf635d25a68795cad0b	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-npm-global-scripts	tracked-file	3a04d6155791fc7b2ca406dcbb27e8d9b0ba7a71	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-opencode	tracked-file	49ae52ffacba1a736af15327bcd96c561726b24b	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
-file	bin/dotfiles-plugin	tracked-file	d4a71175a53c7095a765b9ced2adad12c2f8e646	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
+file	bin/dotfiles-plugin	tracked-file	fe8897498066b808addb48c1956c2f3db4cfab23	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
 file	bin/dotfiles-pmset-drift-watch	tracked-file	975785a2eb2c43d8c38d1cbc21e9a36fe1cccbb3	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 file	bin/dotfiles-pnpm-global-update	tracked-file	036308a6da8f0acb391f092ed8fbaf526b9b079c	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-podman-idle-stop	tracked-file	a167b6d864ef851a2c350aec38c1b11889aeb900	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-profile	tracked-file	759d3c22b2222aa59972b1fa11315756dc24593d	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	bin/dotfiles-python-tls-relax	tracked-file	0139fd25bcc3c1beb826ef56ec28e4833b0929ae	dotfiles	cli	exception	Recorded python-host-extension exception in rust-migration.md.
-file	bin/dotfiles-quickstart	tracked-file	c6e270b4020259e4b4ee50482801bacdd371d75c	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
+file	bin/dotfiles-quickstart	tracked-file	c808034694cb58eeffce435cb7a44339fa3ed7f5	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
 file	bin/dotfiles-quit-relay	tracked-file	e87d17a7763c3c4a5177aecc29271e7bbf78e3f8	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/dotfiles-reload-launchagents	tracked-file	0184024d314608961073be0d5f04aba1859a7929	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 file	bin/dotfiles-remove-framework-python	tracked-file	e660b072509b5d972f0b2e0b6cee1410b0576306	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
-file	bin/dotfiles-resilience-setup	tracked-file	931cd3bba8d5f5cd2524c5d204b31f3e77c4b933	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
+file	bin/dotfiles-resilience-setup	tracked-file	829e49911a73397a2f9c2f4b4b7d97f41777d419	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-restore-focus-after-chrome	tracked-file	b20b9e2f6d8d72c82f6e7d193936cca770508712	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/dotfiles-set-persistent-chrome-themes	tracked-file	a73d3eac5b3c2657c86ae06d05487ceb26bb51d8	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-file	bin/dotfiles-start	tracked-file	ee0524c63405773e8b587e98a783090c5eabbf2b	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
+file	bin/dotfiles-start	tracked-file	c724bb3e4a6cb9e24adc44386d0c1dfac87e938b	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
 file	bin/dotfiles-stats	tracked-file	3ba0070542e3cc5c2d009a0992c61865f470b73b	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
-file	bin/dotfiles-sync	tracked-file	61756ac7e65be378cd9153e5debbc4d5e965393e	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
+file	bin/dotfiles-sync	tracked-file	776337bf69acca1f2a34a8eed3bcdd2360961ecf	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 file	bin/dotfiles-telemetry	tracked-file	51b9596b563878d2dd18a11f6e2b733acc6b0ff1	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	bin/dotfiles-uninstall	tracked-file	de2d50a177b854e7ad3a8c6e86f08808db361a18	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-unmanage	tracked-file	3c1bb3a58c31d69039737a83ad7b36d3715269d2	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-update	tracked-file	87ebc1dc09e4159d09479810b388469c074f05f9	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-updates-landed	tracked-file	2c113cc97bd47d2c8b0e3499f4e0cb37372f2ab6	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
-file	bin/dotfiles-upgrade	tracked-file	dc74c7a7ced7fe18d305925fb701657f456a109d	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
+file	bin/dotfiles-upgrade	tracked-file	166435611bf45a4b341dddc48fe7e872b4b7d5e5	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-validate	tracked-file	9c28addcfd3a68c7a8089af4d7cb4de809775744	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
 file	bin/dotfiles-workspace	tracked-file	323637dc37a1a360992834bac1b3be89d6daa5d6	dotfiles	cli	exception	Recorded repository-discovery exception in rust-migration.md.
-file	bin/gh	tracked-file	d79b11d5e4ccaf0333d2a592934dfe2a2e74db44	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
-file	bin/git	tracked-file	8eb125e2db6517375027408b572f7fe05c9373fc	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
-file	bin/git-maintain	tracked-file	09df9f32f91b0ae339a770d08a6ad9a9e9a3aa89	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
+file	bin/gh	tracked-file	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
+file	bin/git	tracked-file	86ecf896a3dd0a3a7f2458be4728515ec927ab51	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
+file	bin/git-maintain	tracked-file	5625a669e59af6f22dbe27a473934157bf9b8e00	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
 file	bin/git-safe	tracked-file	a79a3d49b1338cd3f83961ae8da960e1c999845c	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
-file	bin/graceful-restart	tracked-file	7cd31b951eb5f6f6ffd1e637cdc8056605256751	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
+file	bin/graceful-restart	tracked-file	12907c0dea33868bce6daa6825ee5b23dcd8fbed	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 file	bin/headless-chrome-unlocked	tracked-file	af051e10d1091eb59179da02910e7b9f4abaac3b	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-file	bin/heavy-run	tracked-file	1d21f355ac78fd69f22d78b5a5bbe1163d0171e5	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
+file	bin/heavy-run	tracked-file	f427887eb2c33f8997da7d6026d0b4930022f4a5	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
 file	bin/hook-status-native	tracked-file	c9fc19a2ff72f1ff0a1b25042864227a9253fdb4	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 file	bin/hotfix	tracked-file	10501ce8ce9934b328d66c17bdcb765e208edbe1	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
 file	bin/jetbrains-install-plugins	tracked-file	ba37d0b1862391862edf158afcbd6016b03e4f7b	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
-file	bin/kimi-goal	tracked-file	31a61eaebabeb220dd7d14ddb17e6495079ae45a	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
+file	bin/kimi-goal	tracked-file	e4820b41f6200dba11d397e4cc68e10d13e7e7ce	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/kimi-usage	tracked-file	293dcadb0843af29ab3c587f54a21b9f233d401e	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/land	tracked-file	cde564d91db3351a16f543a7dd0c905efe2aaf3d	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
 file	bin/learn-repos-inventory	tracked-file	90b8cad1c49f429193e8ff57e4067f11b441eb00	dotfiles	cli	exception	Recorded repository-discovery exception in rust-migration.md.
@@ -465,10 +478,10 @@ file	bin/learn-repos-source-fingerprint	tracked-file	1db6787e482dbe0bd1f32e3266d
 file	bin/local-ai-agent	tracked-file	c48412629935417172e91f43e9ff1a17e8eaa21e	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/local-ai-bench	tracked-file	4b09631d14c5f322859eae2b761ff6ed0b78d52d	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/local-ai-loop	tracked-file	802c4722cb2df3451caeecde2a683f3ac3b4b330	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
-file	bin/local-ai-readiness-check	tracked-file	e927df2ef1a200f505f4842f6234b1c1ec2a3013	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
+file	bin/local-ai-readiness-check	tracked-file	032ae9ceb8f879132bd03f75bdda61ed7a4eef90	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/local-ai-record-lesson	tracked-file	76f353cb8f60f6b49847528eae636d44696df3be	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/local-ai-warmup	tracked-file	4d19b4c784d8541af69945010cd959d3ff5ab9c9	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
-file	bin/local-models	tracked-file	f291da0980153e7ec4bf05fd14151f9773b1006a	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
+file	bin/local-models	tracked-file	9a5c49e9f6cd453b1e2e0b3c3beee5ecf86433a8	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/mcp-memory-launchagent	tracked-file	88850f846b2a084261abea7a40ec3e4eac68fc03	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/morning	tracked-file	2fadedfb164fbadaa764bffdfb0955e5effecdbd	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	bin/network-watchdog	tracked-file	9f3d811e91c78ded691e8f8802750d5c9afd6eda	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
@@ -476,6 +489,7 @@ file	bin/new-project	tracked-file	7e62d7e18fb1fd442ce6de77e38ac6954acdd4f7	dotfi
 file	bin/note	tracked-file	dd6019338ba66c7fb9bd499462c1c12609ae64d3	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
 file	bin/oc	tracked-file	84b55aaab753b1ecb1c11073209c80f730194ff5	dotfiles	declarative input	out-of-scope	Symbolic link; its target has its own record.
 file	bin/ollama-launchagent	tracked-file	4e89ccb3882415bc6910082a5d979e8bc59d4a61	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
+file	bin/orca-hook-check	tracked-file	c6a1d3b7dfe4b146c9b1cffadc75c7067d8360d1	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
 file	bin/pr	tracked-file	e7e37fac1d59d0b412065d6cace1a49966038340	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
 file	bin/rancher-desktop	tracked-file	d50ee0efabea3742de433390189207746d271b88	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 file	bin/review	tracked-file	7f0b1e3078c90f8b89abdcfadbcb385ed368984e	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
@@ -495,17 +509,17 @@ file	commands/evals/learn-repos.evals.json	tracked-file	2dc280067de0b09bc774a580
 file	commands/evals/learn-repos.golden.json	tracked-file	aac1b3ee111f1a1b4ee022699ebb2cccf35aa9e4	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/evals/research-url.evals.json	tracked-file	f54b5ea38bafc883719dce77c44ddaafc9851a8a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/evals/ship-it.evals.json	tracked-file	9b47c4a794896299abecb15c714bba6817e323eb	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	commands/kimi-usage.md	tracked-file	41f6cc00b0c664c71d3d0bcd1dbe983cbfae2f24	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	commands/kimi-usage.md	tracked-file	e4e70205e636041bec72c3d91a82518dcc3e6a80	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/learn-repos.md	tracked-file	34f9c86835db8a52aea803b1dd8af72e9ec9e0a7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/research-url.md	tracked-file	259c5fd31bc6b9fc0921efaea6a6a6ab9a3a0085	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	commands/ship-it.md	tracked-file	8df1fc93ed7761873a5f7077188fc38f61a30aee	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	config/agentfile-owner-rules.yaml	tracked-file	98a4bc3215e503e6f0d1e5f697a858baf41ef6cf	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	config/agentfile-owner-rules.yaml	tracked-file	3a7f45cc094db2efc42b79b164c9db3abc39b6c9	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	config/dotfiles-plugin.schema.json	tracked-file	259e1b08fb2a8d712c0f52ebeb5aa68b240ae5fa	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	config/glove80/LICENSE	tracked-file	c34a03df0989321e426a4a27df73e271f503fd94	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	config/glove80/SOURCE.md	tracked-file	109380886e1a5bc871ae1cd75b9c3ee1388513f1	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	config/glove80/factory.keymap	tracked-file	6f82cc9d06e147f89be70218ccd1b838511894c2	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	config/oss-readiness-min-version	tracked-file	d00491fd7e5bb6fa28c517a0bb32b8b506539d4d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	config/perf-budget.tsv	tracked-file	ffd8335189b2fc4f6da459c31047f15247d38292	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	config/perf-budget.tsv	tracked-file	db5fe9d7ca6b0348a50bf98f4f863b0f87e4610c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	config/plugin-options.yaml	tracked-file	4bb11a846c3b832acdd98e9ad65151baf4900111	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	config/public-push-remotes.txt	tracked-file	7b691852b46a18a192aaaa7fae1529983b0ec94d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	config/settings.yaml	tracked-file	08e7817a23e926598207af776dc6d822eee5006e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -522,12 +536,12 @@ file	data/plugin-template/dotfiles-plugin.yaml	tracked-file	3cc01c972c4a5baac0d7
 file	data/plugin-template/gitignore	tracked-file	a8acd14cfef446dc759ffcccc3fc0ed6050ca59d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	data/plugin-template/tests/plugin.bats	tracked-file	2d23d57e29def8e0ea6d6cf71697839875069917	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
 file	data/plugin-template/validate/example.sh	tracked-file	05290d7bcef926b663d76343cedc5e3c86252d0d	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
-file	docs/README.md	tracked-file	34963d1c3cfdcbe99c2845fa4e749698e412ae4e	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/README.md	tracked-file	decc89ac325428a8a04430e993ca184a5b77aa80	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/adoption-checklist.md	tracked-file	1f33fc22a37169351bb48e0f2720fd26f9112738	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/agent-browser-policy.md	tracked-file	e50566ceac5db1b83faa4a5b2caa4df1b152fd42	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/agent-hooks.md	tracked-file	b91d48ba2c5b21020ed8150c77d3a8b2ef5d43f2	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/agentbrew-setup.md	tracked-file	8e80e08e52a486bbbdd91e766366fdc950e17e88	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/architecture.md	tracked-file	c724a9f72b58051cfda94756a8118fe5d27eb97b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/agent-hooks.md	tracked-file	ac06e42f7c5458bad970c1cad15af55d4679c9be	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/agentbrew-setup.md	tracked-file	146aca4c5f5a20e9f90fa28f3e911a972eef150a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/architecture.md	tracked-file	4da1a0616a71837e7db0104611ef62195bf4a2fa	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/archive/rfc-chezmoi-migration.md	tracked-file	3673f781871a0229744c3220f6bbeb57d3a49213	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/audits/local-ai-failure-modes.md	tracked-file	b2dc2776de31fc4c640166952f0768430e2fcef6	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/audits/local-ai-runs.csv	tracked-file	77a14f317d08ccc94b53486895a65a28825e841c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -537,9 +551,9 @@ file	docs/audits/local-ai-speedup-research-2026-05-11.md	tracked-file	88b78d80d2
 file	docs/audits/local-ai-task-runs-2026-05-11.md	tracked-file	9d23371b11c059611914981f775d8187c3bf6be2	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/audits/spotlight-wt-noindex-mdworker-2026-10-16.md	tracked-file	b9a35dd3aa7e747d73927e7f3879c0f3c819e28b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/changelog-archive.md	tracked-file	36bab51c1b91a3a2fe47371873acddaff2576170	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/ci-setup.md	tracked-file	aa1b6ff1bc863581e92c4151ce1b024a21b827ad	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/ci-setup.md	tracked-file	026f3c32bb1044d986651874c8621f90a5f8b240	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/competition/scorecard.md	tracked-file	d0c17e731b1f18e4e5f12ac3ceaa5d417504271b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/constitution.md	tracked-file	7e24937a191af8327ecb2814eb52f84aa2ab6550	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/constitution.md	tracked-file	d58ad2d1cbdbe93435def428d235e1acc387f00a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/decisions/0001-canonical-branch-feat-chezmoi.md	tracked-file	b83faeb5dd5e7da1eff2e4c113937efbf73d9492	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/decisions/0002-canonical-docs-at-repo-root.md	tracked-file	2f385719fe42ca31b6cc7ab0daa2ccfdab57ac6a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/decisions/0003-single-public-home-with-leak-gates.md	tracked-file	946e13976204477352c81ea1ba114a78f3114e44	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -558,12 +572,18 @@ file	docs/local-ai-roadmap.md	tracked-file	d9727f48750485f5d562c5590dff7b902a80d
 file	docs/local-llm.md	tracked-file	97f3cb5fc190981b03447f8a5de9722fd67cdbf0	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/metrics.md	tracked-file	a4cad85260ef9b1a70d3eefb6052ee15ffe945e4	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/migration.md	tracked-file	c4110aa5dba878f04f08165532104c009600d3f6	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/model-configuration.md	tracked-file	4e4403d1b4f266ee58e5a9237de7e11b7b603b65	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/module-reference.md	tracked-file	cb873d157e4045c95a4c642402997357f36acba9	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/model-configuration.md	tracked-file	878258df35b0d14628692c05225f8d1783cb02f3	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/module-reference.md	tracked-file	41bfff58efaac93d4c531f9d38862e56e044d067	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/multi-machine.md	tracked-file	bec2c2ab9ace353232d1a9684943e330f6c74c0e	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/observability.md	tracked-file	ceaee262b7c92f1b23edd454a8e29bf0d0474026	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/observability.md	tracked-file	ef03fa20fbdb6dd1bcc2950b613871069a0dfe09	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/obsidian.md	tracked-file	7078e129f76daabcd1bf0ed169581df2f40dd687	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/onboarding.md	tracked-file	b8b73d4ddc66674feac5f17b62c29ac60a1e647b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/plans/1014.md	tracked-file	4b68a487a5e08a5d1b50558f34bf19725df051b4	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/plans/1031.md	tracked-file	2b306e5f1a01900fb70ab3f4aef5a39db419a04e	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/plans/1040.md	tracked-file	eec512ceec518174ad996e1a4175fd103725f25f	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/plans/1042.md	tracked-file	24a486c4d8979da550bb0ec033f57d6b34245cba	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/plans/1052.md	tracked-file	dd1152b9de72d089ad9a9920c7967976dc028967	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/plans/947-bats-inventory.md	tracked-file	74063663fd100469f3de4f25f49f6f2e4315f47e	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/action-parity.md	tracked-file	ba54bfb0f1ac4bbdf68f64443f8a0d3eff8c9b3c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/adopt-minsky-constitutional-rules-link.md	tracked-file	38c631eed78c33c73ba41c1822b0861dfba95612	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/affected-test-entrypoint.md	tracked-file	d684792e935d8c52a7da8de6bd835ac88c197ce7	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -708,6 +728,7 @@ file	docs/plans/opencode-desktop-opt-in-554.md	tracked-file	bdc878a6460256f4c0bf
 file	docs/plans/opencode-helper-boundary.md	tracked-file	bc9d538759fff4b3c18e85a6c38d9ac96aaf33b4	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/opencode-memory-readiness.md	tracked-file	059f3f37154f2118268b6c2a19daee71e46c8137	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/optional-cask-adoption.md	tracked-file	0c87de2d8ab0e29f65ec3385830483b3defa33b8	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/plans/orca-integration.md	tracked-file	293fc7921d130dff65c6daa9114d5968759ad7be	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/overnight-grind-queue-reader.md	tracked-file	50361e8c75610eb0ae8960ac2deef1fa69c5bdc7	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/overnight-grind-summary-csv.md	tracked-file	2b78f33a57aa374c398c8b89385fd8e9e70e8ee9	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/owner-pending-line.md	tracked-file	b4f91ec00e8b7c8f83447c084571c2d58a7969ae	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -745,7 +766,7 @@ file	docs/plans/rust-cold-profile-fixture-audit.md	tracked-file	3d3a75acad0c58ee
 file	docs/plans/rust-current-bin-receipt.md	tracked-file	9517fe075640714245759a09b40b013bbcb7b78c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-current-bin-source-receipt.json	tracked-file	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-document-ledger-prediction.md	tracked-file	58c2799cd78db29e5226fd7557eab2756be598ef	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-embedded-discovery-review.json	tracked-file	77834695a06bf28127122aa42144a474c7295a61	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	docs/plans/rust-embedded-discovery-review.json	tracked-file	b4e4f695589555368f5b187d46dcde8b0c35d28d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-git-hook-receipt.md	tracked-file	86ae0ea9d4d3fbb7fa2b73358251a9aea9c2a720	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-git-hook-source-receipt.json	tracked-file	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-hook-baseline-2026-11-11.md	tracked-file	75eb068fd8337981b9492fe5642c06f1f37c72e7	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -758,18 +779,18 @@ file	docs/plans/rust-library-receipt.md	tracked-file	336efa577bc469588ee18dfdf01
 file	docs/plans/rust-library-source-receipt.json	tracked-file	f115b19545822da6d8a9888d77d9d59054e80bc6	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-migration.md	tracked-file	cb97dbb62d917b6167865e996cabe96ec10c52f1	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-partial-ledger-prediction.md	tracked-file	775ed3acfc2aa8fed994ae45a24d10aa4128c7e5	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-plugin-workspace-boundary-review.json	tracked-file	6d27ff60e2d353e34b19410ef213d1235ebcdb97	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	docs/plans/rust-plugin-workspace-boundary-review.json	tracked-file	2ac0870891a863e11aac9ca965b246821c92cd14	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-root-source-receipt.json	tracked-file	ce0c3af51b2c6407d831f0d9e1c768923f04df38	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-root-source-receipt.md	tracked-file	0234ade7b6d201d19648670fed14a71a185b64a7	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-safety-boundary-review.json	tracked-file	7c0a10d36b28b1dce8470c4855676eafb5966177	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	docs/plans/rust-safety-boundary-review.json	tracked-file	f27a70e9d1e8e94ccbe0ecd3bb925f15dc9e9915	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-scripts-receipt.md	tracked-file	e328a59e6f4af519fdfe348e61561d898a38669c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-scripts-source-receipt.json	tracked-file	295c49d7e226103341b7bb5b34cba21bd23b53b3	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-setup-service-boundary-review.json	tracked-file	4e53e2814a3c342ffaf9eb9609a6765283b5458b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-shared-core-ownership-prediction.md	tracked-file	3ea9220834f4b1b491305f60188edad56d2ccd18	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-shared-core-ownership-review.json	tracked-file	2795725125057b95a361b1000ebea4f16c46c1af	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/rust-shell-cold-boundary-review.json	tracked-file	291015db026c0127994c7252dd3775691a840c2a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/rust-shell-embedded-review.json	tracked-file	6d079c0c05b63d866c240f898749419f154b6650	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/rust-shell-tooling-boundary-review.json	tracked-file	7c400a7a6a1c8bd187092331dde255a57e5ecab4	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	docs/plans/rust-shell-cold-boundary-review.json	tracked-file	ef8e91c083205e9666e098e4547b6b95356a5c48	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	docs/plans/rust-shell-embedded-review.json	tracked-file	61ee63beaed03ca5ba6463f6b890eeeeeda15357	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	docs/plans/rust-shell-tooling-boundary-review.json	tracked-file	397636f4bac80ccf64b547b12a1c8e726120f56e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-source-classification.md	tracked-file	6baa3d9bc6ea68e0bd688c23148aea5ffb0d8901	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-source-inventory-evidence.json	tracked-file	7e9cda89f49d276d4c92edeafadca27757181329	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-source-inventory.md	tracked-file	bf8ec54f38d16725b1a63815fd146c4df07f406b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -848,6 +869,13 @@ file	docs/ship-it-reference.md	tracked-file	546c73706242a299d0ac2badf25618b4d560
 file	docs/team-onboarding.md	tracked-file	b8233a96cffba6d4deb013876e0816d47b54e5b5	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/templates/plan-template.md	tracked-file	b42f92ac8792e9ac058d18a51e8deda78abe5ce2	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/troubleshooting.md	tracked-file	a75dc4ba8d584ded0b61f49cd76d1f4608bd85c0	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/upstream-consolidation.md	tracked-file	6fa9aa60e63efe9aa22cabf849562de54a18e844	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/upstream-consolidation/areas.py	tracked-file	cba60aaa286b25dd24423f8d1abb7d2596a830b8	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	docs/upstream-consolidation/churn.py	tracked-file	39bc191b659ad0f978f4386f617b1f242c21ecb3	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	docs/upstream-consolidation/common.py	tracked-file	c90adb1934ba3a1da57a3a7c934baf482de1b217	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	docs/upstream-consolidation/fixtures.sh	tracked-file	d72350c12ec78befbdda7348a999f506b59ba5fe	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	docs/upstream-consolidation/health.py	tracked-file	447eea267a8f071c28503e46b45c79481497cae9	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	docs/upstream-consolidation/retire_map.py	tracked-file	ca7d9a60cef6a3c3c40fc215945b81784c5754e9	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/user-stories/01-fully-configured-mac.md	tracked-file	29744d41d3e11e83e733cf44da55e24f2470ab27	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/user-stories/02-start-day-ready-to-code.md	tracked-file	93fd3b083f441eaa3777dba3d5c7ec94d9f154e4	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/user-stories/03-add-and-maintain-config.md	tracked-file	bf09ab0c7419dc7f35d426013dc3acf1e5de2e3c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -860,10 +888,11 @@ file	docs/user-stories/09-run-local-models-fast.md	tracked-file	cca03e0e23b102e9
 file	docs/user-stories/10-fork-for-your-company.md	tracked-file	bce51ab671f478befe961561beb506d4c529955a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/user-stories/README.md	tracked-file	b0f6b82de56184584eac023cdfbaaac607c72f5b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/verify-setup.md	tracked-file	74aa9e45b01c2e9490ff8756b30e8522c9037e75	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/what-gets-changed.md	tracked-file	d29f30c2f8abf002fbbb2444de747326f4c96c39	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/what-gets-changed.md	tracked-file	79fc70216cbbb98e49174cc3e59c543ddfd566da	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/workspace.md	tracked-file	ff4e85576630ad69ce8dafd6b92fa4fab3de8961	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	dot_biome.json	tracked-file	64390c544417af5dd404f1418f9e41a32d5867ff	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	dot_config/agentbrew/hooks-overlay/modify_manifest.yaml.tmpl	tracked-file	107d14b0db204c08ea9d7ad03e3ff332af83c9c0	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
+file	dot_config/agentbrew/owner-rules/workflow.md	tracked-file	68507ac4d74408bf36424679fc8d99b8a22719de	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
 file	dot_config/atuin/config.toml	tracked-file	003c8f66a61fda9812ae1b99682702457cf2fa7d	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
 file	dot_config/dotfiles/bash-env.sh.tmpl	tracked-file	76e24efa9b147d6fe711fe9704e6a537db2fc0d1	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
 file	dot_config/dotfiles/env.sh.tmpl	tracked-file	f026c6fc0a1bc02ede12a5a51c2cd54cb381b534	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
@@ -871,7 +900,7 @@ file	dot_config/fastfetch/config.jsonc	tracked-file	de5e860fe319fd0c1a318dd695f6
 file	dot_config/ghostty/config	tracked-file	6208bfe9f54c0b6677a23040b83db87b7147f9f0	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
 file	dot_config/lazygit/config.yml	tracked-file	959fec573d438b035757083e33f51dac6f4977fa	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
 file	dot_config/starship.toml	tracked-file	be4a780429ffd7bd4946624d98f7858c0c0562b0	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
-file	dot_config/topgrade.toml.tmpl	tracked-file	20f80724545a2aab3bed545247de955acddd706a	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
+file	dot_config/topgrade.toml.tmpl	tracked-file	197a5574d163a95dc6cdad00d5fb1be439506793	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
 file	dot_config/uv/create_uv.toml	tracked-file	d00292fc688ee4d408b4ae730d70acf9a31a1e82	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
 file	dot_editorconfig	tracked-file	80cf33db9d3210fb6e6eddc841350dcff5db5f26	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	dot_gitconfig.personal.tmpl	tracked-file	3dfaeb748f9e6f76c85a22c77f502172b5103f19	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
@@ -879,9 +908,9 @@ file	dot_gitconfig.tmpl	tracked-file	f39d550a00251d12d9fc21edb47b007de364beff	do
 file	dot_gradle/gradle.properties	tracked-file	86adebb552cefb63fd18aa0a8bb82b4b316de9d1	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	dot_hushlogin	tracked-file	067e6fbae2857d3ec64f35cfbbfdf0d93081031a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	dot_tigrc	tracked-file	788fd8bb3bac9a6017062579278434894735427d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	git-hooks/commit-msg	tracked-file	9db1ee134639bce86b54f2aff87d38f59583aacf	dotfiles	git hook	exception	Recorded git-security-guards exception in rust-migration.md.
-file	git-hooks/pre-commit	tracked-file	c4e6e554548870bba397eaa3c8e1f420e041fec7	dotfiles	git hook	exception	Recorded git-security-guards exception in rust-migration.md.
-file	git-hooks/pre-push	tracked-file	4f98de9702b69642d61ebfea4007aef6c8cec8d3	dotfiles	git hook	exception	Recorded git-security-guards exception in rust-migration.md.
+file	git-hooks/commit-msg	tracked-file	10ba4cc178766a9bbb22b029fc3aa6c19b3fe889	dotfiles	git hook	exception	Recorded git-security-guards exception in rust-migration.md.
+file	git-hooks/pre-commit	tracked-file	99b6257f9c7f539aa26e8b2569311a5d2b26678a	dotfiles	git hook	exception	Recorded git-security-guards exception in rust-migration.md.
+file	git-hooks/pre-push	tracked-file	414fbb9a72759c4d376346a8ca34d46c20c34085	dotfiles	git hook	exception	Recorded git-security-guards exception in rust-migration.md.
 file	gitconfig.local.example	tracked-file	d78f1dca5c9d3f97e64a26da773153387dde8d2f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	home/git-editor	tracked-file	86a9784dc1a00bb5649cd1c39042a6924ee41c6d	dotfiles	git editor	exception	Recorded developer-utilities exception in rust-migration.md.
 file	home/gitcommit_template	tracked-file	5386b333c0c17ea744bb39fcb932f5bf36bffa13	dotfiles	shell session	out-of-scope	Interactive shell or editor configuration; shell must stay shell.
@@ -986,7 +1015,7 @@ file	lib/opencode-version.sh	tracked-file	5e6987aa133e73427fc6a620d04e6df95d25c9
 file	lib/oss-readiness.sh	tracked-file	8287b7b06d7b786bf4b2a03be6944ef2d9652668	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
 file	lib/output.sh	tracked-file	73dfdb65fbb64d4a044653a0ec977b09a8206917	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
 file	lib/plugin-capabilities.sh	tracked-file	3b547e1fea6400d96ad6a75a829f990c1b34b14a	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
-file	lib/plugin-extensions.sh	tracked-file	b4f14016630ddc7138aad15e4bec076560101caf	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
+file	lib/plugin-extensions.sh	tracked-file	73030a77108c5bb829c71a8f654807e5d88bc3d7	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
 file	lib/plugin-sandbox-runner.sh	tracked-file	b08be16e92ac2c1b9b4fe12203099495946c016c	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
 file	lib/plugin-signer-write.pl	tracked-file	2f442652546f1ec055c7f5f384a2020a425ae5f4	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
 file	lib/plugin-signers.sh	tracked-file	9ad40b026964689b51fe1655369c83cf7e70b529	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
@@ -996,7 +1025,7 @@ file	lib/private-ref-markers.awk	tracked-file	9d74b5b413fc72c29f73062bdaa7667579
 file	lib/push-error-classify.sh	tracked-file	33db5dc78aebaf19dd7245eaa36d85e17de527f3	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
 file	lib/python/dotfiles_tls_relax.py	tracked-file	e98a92cb54e2168e88024a8a842aae732b95fd4f	dotfiles	cli	exception	Recorded python-host-extension exception in rust-migration.md.
 file	lib/quit-watcher.swift	tracked-file	5b5cb7842a01f4f238a355b4bf946a1d2b1919a1	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-file	lib/realtime-hold.sh	tracked-file	fa21ba1e765569c8ca35f84729910498e552c393	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
+file	lib/realtime-hold.sh	tracked-file	18a31c787f193d8a84a0cb6e9bbf577fc4be4a59	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 file	lib/run-with-timeout.sh	tracked-file	13f4ab9cd12f17c825a868126860dc4867b07c83	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
 file	lib/secret-scan.sh	tracked-file	c0f99534c7b95a327168dbbdb05b7bc0d821efda	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
 file	lib/self-reload.sh	tracked-file	922b105180ee398eb31eb366282396dfe6e39c4c	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
@@ -1012,7 +1041,7 @@ file	lib/zshrc-appends.sh	tracked-file	5f2f3be964863e2e8027868c466fadbd3bddd5c3	
 file	macos-apps.sh	tracked-file	fd6a1b74b05dbeaf9787f319b0142ecbacb9b574	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	macos-trackpad.sh	tracked-file	0313dab587cabb849252fb0b6c88c2896b1b9aef	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	macos-visual.sh	tracked-file	9d018e9cea89074ec221f55004b4a0b7edb092d8	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
-file	macos.sh	tracked-file	510e75f257e139447d965073654068ddc529497d	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
+file	macos.sh	tracked-file	ef7fd101374bcffdfe3ef45c79b8f982238127ac	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	modify_private_dot_npmrc	tracked-file	97ae537f26f29e9358e02eaefef0264f15ee2f4f	dotfiles	chezmoi lifecycle	exception	Recorded apply-install exception in rust-migration.md.
 file	modules/agent-browser/doctor.sh	tracked-file	818238e478fd7b5b68d5a6ee6fa28db12c6b7538	dotfiles	doctor	exception	Recorded doctor-core and the doctor module groups exception in rust-migration.md.
 file	modules/agent-browser/severity	tracked-file	ea5b3d7ee315eb4bb4ba741e629f7a048b77c9c1	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -1059,7 +1088,7 @@ file	modules/prompt/doctor.sh	tracked-file	0374dd1d651ee7d2b34075b63bb98c4875fa3
 file	modules/prompt/severity	tracked-file	33c9369f591c5df441876d8b0cbd6d06bd8b04c9	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	modules/resilience/doctor.sh	tracked-file	5dedeeaac4eed525c94bb022587c6ae6e590432a	dotfiles	doctor	exception	Recorded doctor-core and the doctor module groups exception in rust-migration.md.
 file	modules/resilience/severity	tracked-file	ea5b3d7ee315eb4bb4ba741e629f7a048b77c9c1	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	modules/security/doctor.sh	tracked-file	c0b74923ca212ec1f7e09ebb25d1c96c6d390dcf	dotfiles	doctor	exception	Recorded doctor-core and the doctor module groups exception in rust-migration.md.
+file	modules/security/doctor.sh	tracked-file	708e173481f4421744ef294b20840d64069599db	dotfiles	doctor	exception	Recorded doctor-core and the doctor module groups exception in rust-migration.md.
 file	modules/security/severity	tracked-file	886e5fa6f8c963ce65faca6ee059369a613a9e28	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	modules/shell/doctor.sh	tracked-file	92d5ba3164c3998dc480c28ce4187d154b1ee5c8	dotfiles	doctor	exception	Recorded doctor-core and the doctor module groups exception in rust-migration.md.
 file	modules/shell/severity	tracked-file	ea5b3d7ee315eb4bb4ba741e629f7a048b77c9c1	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -2051,13 +2080,16 @@ file	scripts/app-priority-native-probe/src/main.rs	tracked-file	20d6b086a6369b0a
 file	scripts/benchmark-bats-affected.py	tracked-file	bd6b15d07c0c8cb0de77c4d062551dc8f601434a	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/benchmark-run.sh	tracked-file	986bb77803c3ff7bb6129ccb826dce464b546145	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/changelog.sh	tracked-file	4dd2f639320abca17a0d156d38d21c89420d2452	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	scripts/ci-opencode-managed-trial.sh	tracked-file	08cd087f168d91378dc6de9f21423d5a11874a58	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/gate-timed.sh	tracked-file	e8caec9037ef8a72439aa5ba8059ff6ad9899447	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
-file	scripts/heavy-run-bench.sh	tracked-file	bc8296f43215113775e8fe008747b9bb9f74e995	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
-file	scripts/hook-status-owned-benchmark.py	tracked-file	f8cd48faede4129dfc0afb5fae259e5d2f3c8421	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	scripts/heavy-run-bench.sh	tracked-file	517c4748073cf170e83132ea9d3dbd70b5e1fe0f	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	scripts/hook-status-owned-benchmark.py	tracked-file	87c9e09327e110f028fc016fb39a8de1f42946e5	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/inventory-ledger-refresh.sh	tracked-file	0cdb0222f5f8ee2ae2a35ca01e691c469b624ee9	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/inventory-ledger.py	tracked-file	71f537b98923af3f35e066dfa9ebf550ab65d028	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	scripts/lint-workflow-runners.rb	tracked-file	bafcc630b77310c2da627ecc09fb2703c1236dea	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/perf-gate.pl	tracked-file	8f15ee6db9a6242f5aa131b4394f59678908d190	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/perf-gate.sh	tracked-file	2b3ace735cb9247bb1ef0edebd5298aa4e20fb4c	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	scripts/pr-macos-smoke.sh	tracked-file	40f0aeb3a90ba6009c7824bcc4d8c9389244fbe2	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/proof.sh	tracked-file	4a32cf84718fe85d133ba7e39e34642e7a437dfa	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	scripts/rust-affected.sh	tracked-file	47b4739fe5930ef71b3878b05f3ab9beaee7ed2f	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	skills/dotfiles-development/SKILL.md	tracked-file	7c37287b81e3f7c8276073b303619d61fc4fed31	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -2079,7 +2111,7 @@ file	skills/tooling-checkup/reference/report-outline.md	tracked-file	59e895785df
 file	skills/tooling-checkup/scripts/agent_time_review.py	tracked-file	481e583d3fa7cb83756339285a52b74f38e7de99	dotfiles	agent skill	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	skills/tooling-checkup/scripts/ai_research.py	tracked-file	1bbc4ac84f127e8048107d93074fba75335dd7d6	dotfiles	agent skill	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	skills/tooling-checkup/scripts/audit_agent_config.py	tracked-file	62c02d54e485cd5f4bc08c606e26a78589c3fc1c	dotfiles	agent skill	exception	Recorded metrics-checkup exception in rust-migration.md.
-file	skills/tooling-checkup/scripts/background_audit.sh	tracked-file	df7c4a44afcb92425d9617ba37081d4755597aa9	dotfiles	agent skill	exception	Recorded metrics-checkup exception in rust-migration.md.
+file	skills/tooling-checkup/scripts/background_audit.sh	tracked-file	679b0c731df49f74f6409952f2ab826034aaf7d6	dotfiles	agent skill	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	skills/tooling-checkup/scripts/checkup_state.py	tracked-file	9387f25e210d1bd111a5566dea7c348e062159a7	dotfiles	agent skill	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	skills/tooling-checkup/scripts/dashboard_comfort.cjs	tracked-file	08fc88f2985d53dd7afc427a462df256d3a26791	dotfiles	agent skill	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	skills/tooling-checkup/scripts/dashboard_export.py	tracked-file	509ecf829f0a5065780b4098647ff7716b92fb7f	dotfiles	agent skill	exception	Recorded metrics-checkup exception in rust-migration.md.
@@ -2106,7 +2138,7 @@ file	tests/add-task.bats	tracked-file	47292c2a5169126439589e27cadb02c971123e06	d
 file	tests/add-unmanage.bats	tracked-file	07c23f6e6d44804f907f6637a638c69eca7908ba	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/adhoc-sign-curl.bats	tracked-file	107ee8932f2764f8a3bf06b51b09438f207ec1b4	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/adhoc-sign-uv-pythons.bats	tracked-file	8fffd3dea26bd3e82537df18cc8fef47b6ba0631	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/agent-artifact-coverage.bats	tracked-file	de8bc81d412f82575007aa882879473d2518d418	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/agent-artifact-coverage.bats	tracked-file	0e58f1f31b4598400a31b816cf335e4e481b4fe3	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-browser-config.bats	tracked-file	f97a3d8e6c0048e9dd02ebde8a517d622e4798e3	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-browser-reap-strays.bats	tracked-file	e349a307c46f3a871ba546039e0e3ade5526c8b8	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-browser-singleton-preflight.bats	tracked-file	a32b35abc54be094ec237d8f7552f816475e7e74	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2117,19 +2149,19 @@ file	tests/agent-hooks-block-dangerous-git-merged.bats	tracked-file	cbe4ab845069
 file	tests/agent-hooks-block-dangerous-git.bats	tracked-file	b4c1d5d47093353a09cce5f9e57a935007e0fefc	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-hooks-block-local-tests.bats	tracked-file	a39e068820b8a2e8c7fe3f094dd425ab965cf0e2	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-hooks-block-tasks-md-edit.bats	tracked-file	182cfd45013e671530fa7191b5ce979f033caaef	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/agent-hooks-endpoint-bootstrap.bats	tracked-file	1d9755a079cf229c17e5d59915064c1b99da64c1	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/agent-hooks-endpoint-bootstrap.bats	tracked-file	a23e8fb3767efdef95df25170c6c09d1524f99a9	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-hooks-git-branch-preflight.bats	tracked-file	d84ff3ef3cb7a438a2f61a65a68087772090532a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-hooks-heavy-build-callers.bats	tracked-file	7060b09c36722153487fe0b3baa50ad00d6dc3ad	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-hooks-prepend-endpoint-path.bats	tracked-file	d9b20e0103def100fbc9453f4526cf627f438db3	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-hooks-require-heavy-run.bats	tracked-file	620082390375202032282b5bdace1f203d47bfdb	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-keepawake.bats	tracked-file	e863350486e81b22c074cb47633a1188f8af3c5e	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/agent-scratch-prune.bats	tracked-file	99f91aa0a9687384b408eab34df57d462db957eb	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/agent-scratch-prune.bats	tracked-file	0e7568be7348cfe7b6b1b0cc92c09a4a3d3ad72d	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-tab.bats	tracked-file	7f36fb6c301fe1a167306ccf17f9fbffd33ab766	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-tmux.bats	tracked-file	90da9f9cc0c299235147c46142b3ecdc77ea2b4a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-wake-recover.bats	tracked-file	e5800d77665a93d01b8231ca5e6a8ab28ae16b22	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-worktrees-noindex.bats	tracked-file	2078c8909f68259847d4793436fcdc63be2dbd16	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agentbrew-claude-model-layer.bats	tracked-file	b1c8c6c18d9fb936f9342489140891ffa0c19d3e	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/agentbrew-command-sources.bats	tracked-file	088917a2feb3150bb312a87bbefa65ec7ac427e5	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/agentbrew-command-sources.bats	tracked-file	5a0df82c7a26c6666b58dae1a44aebb9a4093c6f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agentbrew-hooks-overlay.bats	tracked-file	4fa5a6e351a01f4659d177a8e1d6454b32af66f0	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agentbrew-memory-readiness.bats	tracked-file	67cc6f7a525377baefe0b9d70bde74e4035a6805	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agentbrew-shim.bats	tracked-file	2e05aae9aa926e5e53d1ac176f632e69e4884f79	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2140,10 +2172,11 @@ file	tests/app-priority-isolation.bats	tracked-file	85995aeb82902b6c971e925b69d8
 file	tests/app-priority-native-refresh.bats	tracked-file	c4361f681e9ce1de136eaec1caf355959b7609dc	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/app-priority-native.bats	tracked-file	6868ab10f07812b648760fb0b70ae4fb0f4d22d8	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/app-priority.bats	tracked-file	1f3ad7af83b0278794c171457b54460087053b5c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/app_priority_synthetic_benchmark_test.py	tracked-file	4a0399987ba4ba9c4c09528632b494bc072eda4d	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/apply-defaults.bats	tracked-file	0c2b592440200656ba1154f84915f069dfaf0c90	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/audit.bats	tracked-file	154f30e2ecc9425436a55705ee1c08f4b429709f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/bash32/bash	tracked-file	db1b81f7dc339d0270d3d89cd9567d856c6004ca	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
-file	tests/bats-affected.bats	tracked-file	ef7e487a60ed18ef096a4bc2f208e5c9b286dd18	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/bats-affected.bats	tracked-file	fe8e384b8b514e2bdaf2bc5ed1b3e3fb06e245f8	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/benchmark-run.bats	tracked-file	b9c6e1751cd0af06f1e275f59df1be0c8d2ae874	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/bin-dotfiles-update.bats	tracked-file	d2843505d70ab824d1c26dd5e09f6f874baebcaa	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/bin-land.bats	tracked-file	b4f02a0fb2fd3cc0579f79ce973cdb8c0f9e8352	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2155,7 +2188,7 @@ file	tests/brew-bin-python-ownership.bats	tracked-file	2147b1b40f538aec9c94302c2
 file	tests/brew-bottle-audit-cache.bats	tracked-file	081cd8b6bf983df02bf2296a306efc71180a6957	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/brew-cask-adoption.bats	tracked-file	d0cd5259eaf28d0013386c2e8aca0b268b31277b	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/browser-connect.bats	tracked-file	a977deff046e0e5751c9341d8a18dffeb0b24802	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/cached-run.bats	tracked-file	83fc1d09f6eb65f7780ae7ec3fa5fca52ce0d2f3	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/cached-run.bats	tracked-file	2bc7afc05876bcada09132c540ff3cdd002ef2d9	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/capslock-control.bats	tracked-file	cd6b6c8185148c0a2e3346d9020218f238762729	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/cascade-caffeinate.bats	tracked-file	f5f74864c68c7587f495080a426a1b880f7bb8d2	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/changelog.bats	tracked-file	1226acf0f8d2aba1c430485b50adce1aa90972de	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2230,9 +2263,9 @@ file	tests/dotfiles-reload-launchagents.bats	tracked-file	cf3c1f33394d50ac5f9ead
 file	tests/dotfiles-restore-focus-after-chrome.bats	tracked-file	0b77d53c8cb3112f8e877c899ca4313e10958546	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-start.bats	tracked-file	d20cf0f95df5b2ef964aa3ff532f9df5d8a50260	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-sync-self-reload.bats	tracked-file	b49672be6af07b65cfd9a930bbc35c3717d3e15b	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/dotfiles-sync.bats	tracked-file	2f1f34fa59e5ed2e4a789bb22b972ee7aac5b2b0	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/dotfiles-sync.bats	tracked-file	35e95864a26e0636e611021d5312c5cee483480a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-upgrade-plugins.bats	tracked-file	8d7655681e5c99d54f620da32c9fb32f1d4ca77a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/dotfiles-upgrade.bats	tracked-file	054f1b4b03cc3fc589f0ba520104fd53bdd7c520	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/dotfiles-upgrade.bats	tracked-file	a1dcef9e4690a4e78c63a6e210edaa9013ca3997	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/e2e/dotfiles-install-e2e.bats	tracked-file	c266f4b2f4b469f087e08760292b91097dc9d5bc	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/e2e/hermetic-exec.sh	tracked-file	238e39fa0c19747e5ead6d6971fe0b2d2161f963	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/e2e/hermetic-install.sh	tracked-file	eae0fb167b45d5142612777e40db6d126164f3b9	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
@@ -2281,6 +2314,19 @@ file	tests/fixtures/mock-ollama.py	tracked-file	76143ac99eebe8970c4524226148d500
 file	tests/fixtures/notification-fail-module/doctor.sh	tracked-file	69d7deaec83fec81b8a7de6091264cc78e64ac4e	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/fixtures/opencode-error-category.sh	tracked-file	a73a899862901e7a13551d92a65640ef273f35d6	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/fixtures/opencode-managed-service-trial.sh	tracked-file	b20a18c4a5519732b58e3dafc32869076bc0bfcf	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/background-child.sh	tracked-file	31726eb9ea9b642abe9fc877e95ff661d7b292c9	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/blocks-on-prompt.sh	tracked-file	d1e7b06d168b608f3a329d36a6f5556609cb37d8	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/blocks-on-resume.sh	tracked-file	21780203d04415f7bedcd36815a6a8d6b528a1cd	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/decides-without-socket.sh	tracked-file	ec83e0b24603f383b41635e7b995fece93dd30ab	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/fail-open.sh	tracked-file	8fb9975f533d8431233e16cb55417a10d1c2eb78	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/hangs-without-socket.sh	tracked-file	1ce7e2b0d8f4405c3683d031344c1b745100e919	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/needs-event-fields.sh	tracked-file	d4ed92c36c1733a3363a29bbd4b9863f3149794a	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/noisy.sh	tracked-file	426c4d47fbdd88b45558eb34c97f82123df454c5	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/silent.sh	tracked-file	46b8578d08a6dcbfc8c1acbb12e2ca7520bc4b7e	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/slow.sh	tracked-file	308c75388fef48a81a342a6fd5559fe5464f2472	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/spaced-object.sh	tracked-file	06ff21eee97863c1db25e117b9853c942b8c05e4	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/stale-endpoint.sh	tracked-file	853842faa4e5fa6ab3b02f80afa019b8d6faaee2	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/orca-hooks/two-objects.sh	tracked-file	601cad56464d011a603d89a733d81308320226aa	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/agentbrew/.devin/skills/test-plugin-devin-skill/SKILL.md	tracked-file	a068e345fad1a9f2537e293b2ce72419c7baf22d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/agentbrew/agentfile-fragment.yaml	tracked-file	1297d385180f928e98c268589dd4e31a5c53e4d7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/agentbrew/manifest.yaml	tracked-file	d9a49c9955f77fa453662f465b2d0f71c1933038	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -2288,6 +2334,7 @@ file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/agentbrew/rules-fragme
 file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/agentbrew/skills/test-plugin-skill/SKILL.md	tracked-file	fb3a3d3caea5bf29e8a5b860db5d91af423819dc	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/dotfiles/doctor/test-plugin/doctor.sh	tracked-file	de01a7bfe70829a332861838278e62826ffd7b2a	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/fixtures/plugin-fixtures/simple-plugin/plugins/dotfiles/manifest.yaml	tracked-file	5bf60e6ffe0db347b4779c579820145a379c6da2	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/plutil-extract-json.sh	tracked-file	0e792f069c93c8630d8aa3996e67b5c06b95b179	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/fixtures/queue-privacy-cutover/Cargo.lock	tracked-file	f1c228cfdc7935c418223a77cd80f6e0a381141f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	tests/fixtures/queue-privacy-cutover/Cargo.toml	tracked-file	271da954682fb68f5b8f5e8ed8894d318bc2ff90	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	tests/fixtures/queue-privacy-cutover/activation.rs	tracked-file	540cab2ec2d2ec149336f932fb45446028830be6	dotfiles	test tooling	grandfathered	Fixture crate that shipped before gate G.
@@ -2308,13 +2355,13 @@ file	tests/git-doctor-identity-guidance.bats	tracked-file	f0b61846cde3133737ac4c
 file	tests/git-doctor-lefthook-hookspath.bats	tracked-file	ca19b84179e6a7aa6af42b7006f890ce3e7ad125	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-doctor-public-email-guidance.bats	tracked-file	bc41a11c63a8c387a0dc2db20722a719360fddcf	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-doctor-xcode-license.bats	tracked-file	1c1a91bb84bbc693191b7f13c221be87cac20cea	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/git-maintain.bats	tracked-file	7870faa2fcf8f1cf9d816f751cb2f00063ad0bd5	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/git-maintain.bats	tracked-file	38a8e0b68c9f1ccda95a5244db777572b66b6064	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-safe.bats	tracked-file	dd55feed4a921595021d3f7ff234cb6c3e6e5834	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-wrapper.bats	tracked-file	a127f7102a3439a3900ac2f13b0c65d6830b1378	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git_blob_batch_test.py	tracked-file	22a806c6a9cdb337e60e8ce607f65ff13e73e1ac	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/gitconfig-github-https.bats	tracked-file	7d5a0e449064db45a0b47ac18aec75d09c93b1a6	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/github-auth-example.bats	tracked-file	6f8568265980d712b008ea8a2ed6df732b5b8cf5	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/github-workflows.bats	tracked-file	ec6d606b0b84371ac32e0d17ba3990bfd7914300	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/github-workflows.bats	tracked-file	7bf31ccf9488be3461e5eab5c23a6e07efd08cdf	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/glove80-fixture.bats	tracked-file	1671309b440f73d543da514f3b11d65a7671b3eb	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/glove80-private-log.bats	tracked-file	e9b4d93db1c802e11f6ff54a123affeaf0ef71c2	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/glove80.bats	tracked-file	87ffc523ff76568f7d4b6fc3bf1f4b15535a12fc	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2323,7 +2370,7 @@ file	tests/headless-chrome-unlocked.bats	tracked-file	bbfb6052b5ec4238d59a597d9c
 file	tests/heal-stuck-agents.bats	tracked-file	3ffcde193ac373bdb88a59df400cf3937f35467c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/heavy-run-discovery-json.bats	tracked-file	6779e417035beb0323fd1ee028c78825358951b0	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/heavy-run-project-identity.bats	tracked-file	328bba0704d1b57e193e66df92b8707240739a3e	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/heavy-run.bats	tracked-file	6faa26a34866b744f507836ba007651df05a26a3	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/heavy-run.bats	tracked-file	2b56d496455bfe4babe40a36384a03976392bfda	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/helpers/doctor-status-diagnostic.bash	tracked-file	504745341f11502fa470d926a406f286155c8ea9	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/helpers/duplicate_identity.py	tracked-file	b11d9c3cbb8b53c5f0c60a431956663890af08f0	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/helpers/heavy-run-legacy-handoff.pl	tracked-file	0f415d074f27ec85d28faaa033de2b468544a1e2	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
@@ -2331,7 +2378,8 @@ file	tests/helpers/heavy-run-project-interop.py	tracked-file	2a313996c9355e7e4e7
 file	tests/helpers/hook_rss_provenance.py	tracked-file	431cff3f26e49f8b2cb0512b8a20006a986b589d	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/helpers/hook_trusted_launch.py	tracked-file	0f0ee129e8cd146d37062f4bd354be54123e03aa	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/helpers/perf-gate-clock/Time/HiRes.pm	tracked-file	439be9a7119b746045965bc97ab91cc4a2d7f194	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	tests/helpers/realtime-probe.bash	tracked-file	47d609d6968a62fc66a0ae5bec1f75ddc88e66d6	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/helpers/realtime-probe.bash	tracked-file	7989f947e6181cf51db78fcde0eb0f4a7a3ee7d3	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/hook-fixture-verdict.bats	tracked-file	6efce5c303c4dbfeb8a33a2a35e30f8042620837	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/hook-rss-provenance.bats	tracked-file	1ada1cbca3aa750bdbff34d8675f87f87886055f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/hook-status-native.bats	tracked-file	e9a68eb6171d9aee0d9f5e17456e93c9d72dcdd0	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/hook-status-parity.bats	tracked-file	53524aa1f30335bfb037c5d38fa10cd51d1efa4e	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2445,6 +2493,7 @@ file	tests/npmrc-allow-scripts.bats	tracked-file	71a5d08a29fb7b49b7a43251124f8e5
 file	tests/ollama-launchagent.bats	tracked-file	1e544840044c38c6be04c775684a9dd81f20530e	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/opencode-desktop-cask.bats	tracked-file	b7e40cc15bcfa902c48feaecca456b43bc28cdf6	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/opencode-service.bats	tracked-file	88c75b6e0293748c83186da62a28ebb6f1e289a4	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/orca-hook-check.bats	tracked-file	73271df6166561e9bfe955b18670a9418566e3b6	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/oss-readiness-lib.bats	tracked-file	41035858171b095dfb200b4b9a5c1b2e312c81fd	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/output.bats	tracked-file	c894505c41b190a82b2a4da42b48277a0f97a00c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/perf-gate.bats	tracked-file	5f5c7101fcff6c4f14a4641aad2e2c8a70d417d6	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2472,9 +2521,9 @@ file	tests/public-push-allowlist.bats	tracked-file	2690c80cdc5c97d7a3c4aaadc13ed
 file	tests/python-endpoint-safe-mode.bats	tracked-file	cfb5f71872a25634d3685dba28ac1321848bcd8b	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/quickstart.bats	tracked-file	ce140069177e724d5094a85602007ee70cd8f772	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/rancher-desktop.bats	tracked-file	7ffd143988d413824631c1a719d62e3f9d994586	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/realtime-hold.bats	tracked-file	7bf1ff2230beeab39b14d0e15b1194141b1e2c2e	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/realtime-hold.bats	tracked-file	99d55084576f598e5ca1726ac82a5ef3ffa2e5ea	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/remove-framework-python.bats	tracked-file	5634ebec494be2aee6c32555b993e00e9a9bfc52	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/report-problems-upstream.bats	tracked-file	c2ba6ff2c4c4a8fdd99cc15070c32f43f05f4b3f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/report-problems-upstream.bats	tracked-file	372b298888a3f7765adb7b29ddca3a60cf1c782c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/resilience-setup.bats	tracked-file	77f7e4fd3037f03d5c3bf2121bd097046c4de824	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/review.bats	tracked-file	a526a460e48370661599bad346731b44b40ed5da	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/rust-bats-discovery-receipt.bats	tracked-file	c1de1e046f83060cbba2a43c606362068d6e3c93	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2540,6 +2589,7 @@ file	tests/tool-shims.bats	tracked-file	07b6fe69589d7eb6353202878730828f702862da
 file	tests/tooling-checkup-dashboard.bats	tracked-file	73c5b6a56b28fd4443d78a7a3123e42b2398585f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/tooling-checkup-skill.bats	tracked-file	765412418c08c6fce6dacebc141206c31c2f4335	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/tooling-sync.bats	tracked-file	16219768325b3bd1d211c2bd7d03d3513d135b1d	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/topgrade-config.bats	tracked-file	d7f8949fb1ff5394f890703ef26fc795bb6a09fe	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/topgrade-postcommands.bats	tracked-file	0e23fa5aa03933cd1ad4da6f745b30963902ff1d	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/trackpad-swipe-fingers.bats	tracked-file	6d6edb2a26a9a50f4a3c1057e50ae6266d1b8d78	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/uninstall.bats	tracked-file	5b0cd05beaea0afa83f581654e61f69423c94afd	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2547,7 +2597,7 @@ file	tests/update-tooling-apply-count.bats	tracked-file	1c15d3e9e519925ea3cd588c
 file	tests/update-tooling-capability.bats	tracked-file	431da60dc900ed942d3167fe8f58e2c3203cd8e3	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/update-tooling-skill.bats	tracked-file	945b2cc010ffae6d3ed7e959fd91d3e6741f343b	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/updates-landed.bats	tracked-file	67ad87be67813471e064fb3a03c5eb31bf7b93af	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/user-stories.bats	tracked-file	82ad9cb75b6822f8283436552e815ac0cd1aefe7	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/user-stories.bats	tracked-file	dd5aefa1abbf87acf01e7912a2fa78b0b4090624	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/uv-python-download-policy.bats	tracked-file	7691bc7934273d3922f7c686889a284edde538a0	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/uv-python-setup.bats	tracked-file	aed329b01e5c7cabe0eb68386105a6ef9b2385fb	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/uv-tools.bats	tracked-file	1862e5e68d3a507464778d231654e2b391728501	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.

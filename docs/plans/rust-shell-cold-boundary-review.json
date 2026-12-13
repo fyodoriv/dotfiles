@@ -1,5 +1,5 @@
 {
-  "baseline_revision": "c781ed657bf1b2edc8f591dfdababfd7eb31808f",
+  "baseline_revision": "2c4c17bd9cbfdecc26f467de1e015ff46d3816b5",
   "scope": "Confirmed scanner candidates in lifecycle scripts and doctor modules only; not complete discovery or proof of execution.",
   "entries": [
     {
@@ -433,7 +433,7 @@
     },
     {
       "path": "modules/security/doctor.sh",
-      "source_object": "c0b74923ca212ec1f7e09ebb25d1c96c6d390dcf",
+      "source_object": "708e173481f4421744ef294b20840d64069599db",
       "language": "jq",
       "start": 29899,
       "end": 30222,

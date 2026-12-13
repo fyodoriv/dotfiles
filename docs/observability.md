@@ -69,7 +69,7 @@ export both as `0`. `tests/errors-log.bats` fails if any of this goes away.
 | Source | Code | Story | When |
 |---|---|---|---|
 | `doctor` | `check_failed` (with `check`) | US05 | a check still fails at the end of a run |
-| `sync` | `apply_failed`, `fetch_failed`, `pull_failed`, `push_failed` | US05 | the 30-minute sync job could not finish a step |
+| `sync` | `apply_failed`, `fetch_failed`, `pull_failed`, `push_failed`, `unmerged` | US05 | the 30-minute sync job could not finish a step; `unmerged` means it stopped on conflict markers or an unfinished merge |
 | `morning` | `pull_failed` | US02 | `morning` could not pull a repo |
 
 Read it:
@@ -656,6 +656,11 @@ persistent change, not every possible change to an external dependency.
   the ceiling and give the reason in the PR. A step above 10% in one PR also
   needs a `PERF_GATE_ALLOW=<name>:<reason>` line in the budget file; the next
   PR removes it or gives its own reason.
+- **Setting a ceiling**: hosted macOS runners vary about 2x from run to run
+  for the same tree (`hook-block-dangerous-git-repo-query`: 46-104 ms over
+  20 runs). Set a ceiling from the base timings of many CI runs
+  (`gh run view <id> --log | rg ' base '`), with room above the slowest one,
+  never from one run. A ceiling at the CI median fails unrelated PRs (#976).
 - **New hot-path command**: add its row to the budget file in the same PR.
   A new name whose file the base commit does not have gets the ceiling check
   only. A name that the base budget file has is never new: the base runs its

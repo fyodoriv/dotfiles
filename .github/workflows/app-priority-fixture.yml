@@ -1,9 +1,12 @@
 name: App priority fixture
 
 on:
+  schedule:
+    - cron: "5 7 * * *"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
-    paths:
+    paths: &affected_paths
       - bin/app-priority
       - bin/heavy-run
       - lib/stats.sh
@@ -11,6 +14,9 @@ on:
       - rust/app-priority/**
       - tests/no-process-throttling.bats
       - .github/workflows/app-priority-fixture.yml
+  push:
+    branches: [feat/chezmoi]
+    paths: *affected_paths
   workflow_dispatch:
     inputs:
       native_probe:
@@ -38,8 +44,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-priority-fixture-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   delivery-check:

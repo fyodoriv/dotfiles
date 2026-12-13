@@ -29,8 +29,8 @@ median() { sort -n | awk '{ a[NR] = $1 } END { if (NR % 2) print a[(NR + 1) / 2]
 bad_pressure=0
 # One round: start every session at once, wait, then print the median wait.
 round() {
-  local n="$1" d="$scratch/round-$1" i
-  for i in $(seq "$sessions"); do
+  local n="$1" d="$scratch/round-$1"
+  for _ in $(seq "$sessions"); do
     HOME="$scratch" HEAVY_RUN_DIR="$d" HEAVY_RUN_SLOTS="$n" HEAVY_RUN_RAMP="$ramp" \
       "$root/bin/heavy-run" sleep "$run_s" &
   done

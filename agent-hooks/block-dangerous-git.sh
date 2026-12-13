@@ -161,7 +161,7 @@ is_long_prefix() {
 # block.
 looks_like_branch_delete() {
   local -a w rw
-  local i n j k opt norm word base hasD hasd hasf hasM hasm unk dyn=0 sub=0 flagish=0 rwflag=0 ro=0
+  local i n j k opt norm word base hasD hasd hasf hasM unk dyn=0 sub=0 flagish=0 rwflag=0 ro=0
   case "$command" in
     *[gG][iI][tT]" "[bB][rR][aA][nN][cC][hH]" -D"*) return 0 ;;
   esac
@@ -238,7 +238,7 @@ looks_like_branch_delete() {
   fi
   for ((i = 0; i < n; i++)); do
     is_git_word "${w[i]##*/}" || continue
-    hasD=0 hasd=0 hasf=0 hasM=0 hasm=0 unk=0
+    hasD=0 hasd=0 hasf=0 hasM=0 unk=0
     j=$((i + 1))
     # Skip global options that may precede the subcommand. -c, --config-env and
     # unknown options can define an alias for a subcommand, so they count.
@@ -284,8 +284,7 @@ looks_like_branch_delete() {
             case "$opt" in *D*) hasD=1 ;; esac
             case "$opt" in *d*) hasd=1 ;; esac
             case "$opt" in *f*) hasf=1 ;; esac
-            case "$opt" in *M*) hasM=1 ;; esac
-            case "$opt" in *m*) hasm=1 ;; esac ;;
+            case "$opt" in *M*) hasM=1 ;; esac ;;
         esac
       done
       if [ "$hasD" -eq 1 ] || { [ "$hasd" -eq 1 ] && [ "$hasf" -eq 1 ]; }; then return 0; fi
@@ -312,7 +311,7 @@ branch_delete_allowed() {
   local rest word seen=0 name_re='^[A-Za-z0-9._/-]+$' dir_re='^[A-Za-z0-9._/-]+$'
   local rev_re='^[A-Za-z0-9._/~^@-]+$' hex_re='^[0-9a-f]{7,64}$'
   local -a w names
-  local i n opt dflag=0 Dflag=0 fflag=0 Mflag=0 mflag=0 gitdir="" sub name ref
+  local i n opt dflag=0 Dflag=0 fflag=0 Mflag=0 mflag=0 gitdir="" sub name
   # A chained command (; & | newline) may hide a second delete, and a backslash
   # can continue the line. Fail closed on any of them, anywhere in the command.
   # A redirect to /dev/null or stderr-to-stdout never changes which branches go,

@@ -126,6 +126,48 @@ Status (2026-12-04): shipped items 1 (#942), 2 (#940), 3 (#938) and 6 (#939). Op
 - **Success**: both. **Pivot**: none (docs gate).
 - **Anchor**: Rule 5.
 
+## Delivery evidence ([#966](https://github.com/fyodoriv/dotfiles/issues/966))
+
+This section lets a reviewer verify the first delivery without the runner's summary.
+All times are UTC. The source is `gh pr view <n> --json headRefOid,mergedAt,mergeCommit,statusCheckRollup`, read on 2026-12-12.
+
+### Check runs per PR
+
+Each run passed on the head SHA in its row. In the dotfiles CI run, `lint`, `test` and `audit` passed; `doctor` and `coverage` are skipped by design.
+
+| PR | Head SHA | Merge SHA | Merged (UTC) | CI run | Leak run |
+|---|---|---|---|---|---|
+| [#935](https://github.com/fyodoriv/dotfiles/pull/935) plan | `179041d4` | `d3cde3fb` | 2026-12-04 09:22 | https://github.com/fyodoriv/dotfiles/actions/runs/47303308417 | https://github.com/fyodoriv/dotfiles/actions/runs/47303308359 |
+| [#938](https://github.com/fyodoriv/dotfiles/pull/938) item 3 | `61c94c14` | `d47936e4` | 2026-12-04 02:47 | https://github.com/fyodoriv/dotfiles/actions/runs/47231102912 | https://github.com/fyodoriv/dotfiles/actions/runs/47231102898 |
+| [#939](https://github.com/fyodoriv/dotfiles/pull/939) item 6 | `e4c97047` | `e2d0542d` | 2026-12-04 04:19 | https://github.com/fyodoriv/dotfiles/actions/runs/47255531012 | https://github.com/fyodoriv/dotfiles/actions/runs/47255530800 |
+| [#940](https://github.com/fyodoriv/dotfiles/pull/940) item 2 | `74fdd27b` | `54514af5` | 2026-12-04 01:54 | https://github.com/fyodoriv/dotfiles/actions/runs/47235017187 | https://github.com/fyodoriv/dotfiles/actions/runs/47235017297 |
+| [#942](https://github.com/fyodoriv/dotfiles/pull/942) item 1 | `50465939` | `17a03278` | 2026-12-04 04:19 | https://github.com/fyodoriv/dotfiles/actions/runs/47255513418 | https://github.com/fyodoriv/dotfiles/actions/runs/47255513288 |
+| [agentbrew #1594](https://github.com/fyodoriv/agentbrew/pull/1594) run-goal evals | `12e676b0` | `8db65879` | 2026-12-04 07:26 | https://github.com/fyodoriv/agentbrew/actions/runs/47289151628 | https://github.com/fyodoriv/agentbrew/actions/runs/47289151595 |
+
+agentbrew #1594 also has a prediction check. Its first run was cancelled (https://github.com/fyodoriv/agentbrew/actions/runs/47289150553).
+The run that replaced it passed (https://github.com/fyodoriv/agentbrew/actions/runs/47289151806).
+
+### Live checks, re-run outside the runner
+
+The goal runner ran the live checks on 2026-12-04 at about 02:52 and 09:00 UTC.
+A different agent session, the #966 worker, ran them again on 2026-12-12 at 15:01 UTC.
+The live checkout was at `d3001b80`.
+
+| Command | Result |
+|---|---|
+| `env -i HOME=$HOME PATH=/usr/bin:/bin /bin/zsh -lc 'command -v orca'` | exit 0, prints `~/.local/bin/orca` |
+| `env -i HOME=$HOME PATH=/usr/bin:/bin /bin/zsh -lc 'orca --version'` | exit 0, prints `1.4.308` |
+| `orca-hook-check` | exit 0, four `ok` results, below |
+
+```text
+ok claude: 16 Orca hooks on 16 events, one per event; 54 other hooks kept
+ok claude: 2 Orca hook command(s) fail open on 16 event(s) within 2s (outside Orca and with Orca quit; SessionStart as a resume)
+ok codex: 9 Orca hooks on 9 events, one per event; 12 other hooks kept
+ok codex: 1 Orca hook command(s) fail open on 9 event(s) within 2s (outside Orca and with Orca quit, also with its root set; SessionStart as a resume)
+```
+
+Limit: the re-run session also ran in an Orca worktree. The `env -i` login shell removes Orca's own environment, so the `PATH` result does not depend on Orca.
+
 ## Out of scope
 
 - Writing integration code (this file is the plan).

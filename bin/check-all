@@ -44,14 +44,14 @@ detect_check_cmd() {
   elif [ -f "$dir/package.json" ]; then
     local scripts
     scripts=$(jq -r '.scripts // {} | keys[]' "$dir/package.json" 2>/dev/null || echo "")
-    if echo "$scripts" | grep -qw "verify"; then
+    if grep -qw "verify" <<<"$scripts"; then
       # Detect package manager
       if [ -f "$dir/yarn.lock" ]; then
         echo "yarn verify"
       else
         echo "npm run verify"
       fi
-    elif echo "$scripts" | grep -qw "test"; then
+    elif grep -qw "test" <<<"$scripts"; then
       if [ -f "$dir/yarn.lock" ]; then
         echo "yarn test"
       else

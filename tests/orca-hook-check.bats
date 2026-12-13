@@ -403,3 +403,35 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage: orca-hook-check"* ]]
 }
+
+@test "a hanging probe still has a deadline when Bash cannot create its job group" {
+  # Model a failed job-control setup without loading the CI runner.
+  cat > "$TEST_DIR/no-monitor" <<'SH'
+set() {
+  if [ "$#" -eq 1 ] && [ "$1" = -m ]; then return 0; fi
+  builtin set "$@"
+}
+SH
+  # Record the sleeper PID so returning early alone cannot pass the test.
+  mkdir -p "$TEST_DIR/fixtures"
+  FIX="$TEST_DIR/fixtures"
+  cat > "$FIX/hangs-without-socket.sh" <<'SH'
+if [ -n "${ORCA_AGENT_HOOK_PORT:-}" ] && [ ! -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then
+  python3 -c 'import time; print(time.monotonic())' > "$HOME/start"
+  echo $$ > "$HOME/sleeper"
+  exec sleep 30
+fi
+if [ -r "${ORCA_AGENT_HOOK_ENDPOINT:-}" ]; then
+  python3 -c 'import time; print(time.monotonic())' > "$HOME/end"
+fi
+SH
+  write_one Stop hangs-without-socket.sh
+  run env BASH_ENV="$TEST_DIR/no-monitor" "$CLI" --claude "$TEST_DIR/settings.json" --budget 1
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"orca-quit/Stop: still running after 1s"* ]]
+  python3 -c 'import sys; sys.exit(float(sys.argv[2]) - float(sys.argv[1]) > 2)' "$(cat "$HOME/start")" "$(cat "$HOME/end")"
+  [ -s "$HOME/sleeper" ]
+  state="$(ps -o stat= -p "$(cat "$HOME/sleeper")")" || state=""
+  [[ -z "$state" || "$state" == *Z* ]]
+}

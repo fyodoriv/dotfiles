@@ -91,10 +91,30 @@ _init_config() {
   [ -f "$TEST_HOME/.local/state/dotfiles/endpoint-ready" ]
 }
 
-@test "the login LaunchAgent is skipped where endpoint_hardening is false" {
-  local tmpl="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
-  grep -q 'ENDPOINT_HARDENING="{{ dig "endpoint_hardening" true . }}"' "$tmpl"
-  grep -A2 -E '^    endpoint-bootstrap\)' "$tmpl" | grep -q 'ENDPOINT_HARDENING'
+@test "endpoint LaunchAgents follow the rendered hardening setting" {
+  local installer="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  local plist="$REPO_ROOT/launchagents/com.dotfiles.adhoc-sign-bottles.plist.tmpl"
+  local setting agent expected config="$TEST_DIR/cfg.yaml"
+  for setting in false true; do
+    printf 'data:\n  profile: core\n  dotfiles_dir: dotfiles\n  endpoint_hardening: %s\n' "$setting" > "$config"
+    HOME="$TEST_HOME" chezmoi execute-template --config "$config" --source "$REPO_ROOT" \
+      < "$installer" > "$TEST_DIR/install.sh"
+    source <(sed -n '/^ENDPOINT_HARDENING=/p; /^should_skip_agent() {/,/^}/p' "$TEST_DIR/install.sh")
+    expected=0
+    [ "$setting" = false ] || expected=1
+    for agent in endpoint-bootstrap adhoc-sign-bottles; do
+      run should_skip_agent "$agent"
+      [ "$status" -eq "$expected" ] || { echo "$agent: skip returned $status for $setting"; return 1; }
+    done
+    HOME="$TEST_HOME" chezmoi execute-template --config "$config" --source "$REPO_ROOT" \
+      < "$plist" > "$TEST_DIR/job.plist"
+    python3 - "$TEST_DIR/job.plist" "$expected" <<'PYTHON'
+import plistlib
+import sys
+with open(sys.argv[1], "rb") as job:
+    assert plistlib.load(job)["EnvironmentVariables"]["DOTFILES_ENDPOINT_HARDENING"] == sys.argv[2]
+PYTHON
+  done
 }
 
 @test "chezmoi scriptEnv never sets DOTFILES_MANAGED_ENDPOINT (endpoint-policy safe mode)" {

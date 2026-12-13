@@ -31,6 +31,10 @@ red run is the proof), then push the fix. This also retires the task
 `speed-up-make-check`: agents no longer run `make check` locally, so its
 local-gate speed has no consumer.
 
+Both lint targets include shell scripts in `skills/*/scripts/*.sh`,
+`agent-hooks/*.sh`, `scripts/*.sh`, and `tests/fixtures/*.sh`. CI runs
+some of these, such as `scripts/pr-macos-smoke.sh` (#1042). The local gate reuses per-file ShellCheck passes.
+
 The per-file ShellCheck cache from [PR #257](https://github.com/fyodoriv/dotfiles/pull/257)
 met the follow-up target. Across 42 recorded `make lint` calls in the seven
 days ending Nov 17, 2026, the daily total averaged 29 seconds. The target
@@ -38,12 +42,16 @@ was under 60 seconds. CI still uses `make lint-full`.
 
 ## How CI works in this repo
 
+Draft PRs run Linux only. Mark ready to start one macOS job, `CI / test`. It runs the affected gate and smoke-tests changed native integrations. The selector benchmark, standalone Git guard, migration inventory, portable Rust builds, and fixtures run on Ubuntu for PRs. The Linux guard suite supplies the two Apple JSON extraction calls it needs. The macOS smoke checks the actual Apple parser.
+
+On a push to `feat/chezmoi`, each of the nine path-filtered workflows runs only when a changed file matches its PR path list. Nightly and manual runs can exercise their native checks regardless of changed paths. Comparison modes that require two reviewed SHAs still take their inputs through manual dispatch. Use one manual repro run per branch. The Linux lint job runs `ruby scripts/lint-workflow-runners.rb` across all PR workflows and fails if a draft could start a macOS job or a ready PR could start more than one.
+
 The workflow (`.github/workflows/ci.yml`) runs on every pull request to `feat/chezmoi`, on every push to `feat/chezmoi`, nightly, weekly, and by hand (`gh workflow run ci.yml --ref <branch>`; a manual run starts every job):
 
 | Job | Runner | When | What it does |
 |-----|--------|------|-------------|
 | **lint** | ubuntu-latest | every run | `make lint-full` + `make lint-tasks` -- shellcheck scripts and check the task source (GitHub issues, no `TASKS.md`) |
-| **test** | macos-latest | every run | Restores the per-file gate cache, installs the tools, writes a chezmoi config (`chezmoi init --promptDefaults`), adds the checkout's `heavy-run` to PATH. A pull request runs the repository-wide Perl alarm guard, then `make check` (lint, perf gate, the affected tests). A push to `feat/chezmoi`, the nightly run and a manual run run `make test-all` (the full Bats suite) and not `make check`, which the full suite covers. The job does not run on the weekly coverage cron, which traces the full suite already. No test file is skipped. A step prints the test tool versions first |
+| **test** | macos-latest | ready PR, push, nightly, manual | Restores the per-file gate cache, installs the tools, writes a chezmoi config (`chezmoi init --promptDefaults`), adds the checkout's `heavy-run` to PATH. A pull request runs the repository-wide Perl alarm guard, the affected native smoke checks, then `make check` (lint, perf gate, the affected tests). A push to `feat/chezmoi`, the nightly run and a manual run run `make test-all` (the full Bats suite) and not `make check`, which the full suite covers. The job does not run on the weekly coverage cron, which traces the full suite already. No test file is skipped. A step prints the test tool versions first |
 | **doctor** | macos-latest | push, nightly, manual | `chezmoi init`, `chezmoi apply --exclude=scripts` (files only: lifecycle scripts install packages and change macOS settings, which `tests/e2e` covers in a sandbox), `dotfiles-doctor --report` for the modules a files-only apply can satisfy (security, ssh, workflow, agent-browser, chezmoi, chrome, editor, memory, personal-machine, plugins, shell, sync, upgrade; the others check an installed machine: git identity, gh login, brew tools, LaunchAgents, power settings, and failed 50 checks on the first runner), shell startup benchmark |
 | **audit** | ubuntu-latest | every run except the weekly one | `DOTFILES_AUDIT_REPO_ONLY=1 dotfiles-audit`: the repo-content checks (secrets in tracked files, tracked `.env` files). Checks of an installed machine (shims, LaunchAgents, `~/.ssh` rights) are skipped and listed as skipped |
 | **coverage** | macos-latest | weekly (Sunday), manual | `bin/dotfiles-coverage` + the full Bats suite under `set -x` tracing, with the shell coverage floor check, as a report artifact |
@@ -52,7 +60,7 @@ The workflow (`.github/workflows/ci.yml`) runs on every pull request to `feat/ch
 
 - The private-pattern leak gates (see "Cost, limits" below).
 - Anything that needs `sudo` or a login session: the lifecycle scripts run in `tests/e2e` only, inside a sandbox.
-- A pull request runs the affected tests, not the full suite. The full suite runs on every push to `feat/chezmoi` and nightly, so a gap shows within a day.
+- A ready pull request runs the affected tests, not the full suite. The full suite runs on every push to `feat/chezmoi` and nightly, so a gap shows within a day.
 
 ### Step cache (like nx)
 
@@ -92,7 +100,7 @@ the hosted runner: it passed on the hosted runner in every green run of this bra
 ### Cost, limits, and what stays local
 
 - **Cost: zero.** Standard GitHub-hosted runners are free and unlimited for public repositories, macOS included ([GitHub docs](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). Never switch a job to a larger runner: those are billed.
-- **Limits on the free plan** ([GitHub docs](https://docs.github.com/en/actions/reference/limits)): 20 jobs at a time, of which 5 on macOS; 6 hours per job; 10 GB of cache per repository. A pull request uses one macOS job (`test`); a push to `feat/chezmoi` or a manual run adds `doctor`; the weekly run adds `coverage`. That stays under 5 even with several runs at once, and `ci.yml` never starts more than one macOS job per job name per ref. **Runner capacity:** macOS runners are scarce at times. On 2026-11-16 three macOS jobs lost to "not acquired by Runner of type hosted" (a cancel or a failure after the queue wait, with no steps run). That is no result, not a pass or a regression: read the job annotation (`gh api repos/fyodoriv/dotfiles/check-runs/<job-id>/annotations`) and rerun it with `gh run rerun <run-id> --failed`. For that reason `audit` runs on ubuntu-latest: it reads only tracked files (secret and `.env` checks), so it needs no macOS. `test`, `doctor` and `coverage` need macOS. A new push to a pull request cancels its older `ci.yml` run. A scheduled run has its own concurrency group, so it never replaces a pending push run.
+- **Limits on the free plan** ([GitHub docs](https://docs.github.com/en/actions/reference/limits)): 20 jobs at a time, of which 5 on macOS; 6 hours per job; 10 GB of cache per repository. In ci.yml, a ready pull request uses one macOS job (`test`); a push to `feat/chezmoi` or a manual run adds `doctor`; the weekly run adds `coverage`. A push that changes only ordinary documentation uses two macOS jobs across the repository, `test` and `doctor`. A push that matches a deferred workflow’s paths adds its macOS job. Ready PRs can each occupy one of the five account slots. **Runner capacity:** macOS runners are scarce at times. On 2026-11-16 three macOS jobs lost to "not acquired by Runner of type hosted" (a cancel or a failure after the queue wait, with no steps run). That is no result, not a pass or a regression: read the job annotation (`gh api repos/fyodoriv/dotfiles/check-runs/<job-id>/annotations`) and rerun it with `gh run rerun <run-id> --failed`. For that reason `audit` runs on ubuntu-latest: it reads only tracked files (secret and `.env` checks), so it needs no macOS. `test`, `doctor` and `coverage` need macOS. Each PR-triggered workflow groups runs by workflow and PR number. A new push cancels older work for that PR. Other events use the Git ref, so a newer push, schedule, or manual run can supersede an older run of that workflow on the same ref. `ci.yml` is the exception, because it has two crons: each cron has its own group, and only a pull request cancels a run in progress. So the nightly run, the weekly coverage run and a push run never cancel each other. A second push run waits for the first; a third replaces the waiting one. `scripts/lint-workflow-runners.rb` requires this form for every PR workflow with more than one cron (#1022). Hosted Bats tests in `tests/github-workflows.bats` run the linter on one- and two-cron fixtures. For each count they check the accepted group and the diagnostic for the rejected group.
 - **No secrets.** No workflow reads a secret. A pull request from a fork gets a read-only token.
 - **Leak gates stay local.** The private-pattern file lives only on the owner's machine and is never uploaded. A hosted runner cannot run that gate, so the pre-commit hook, the pre-push hook, and `bin/gh` stay the authority ([privacy-gates.md](privacy-gates.md)). No step prints the environment.
 - **Actions and cloned code are pinned.** Every `uses:` names a full commit SHA, and only GitHub-owned actions are used. A workflow that runs `git clone` must also check out a full commit SHA. The coverage job uses the Homebrew Bats, not a clone. `tests/github-workflows.bats` enforces all of this. Dependabot proposes the SHA updates.
@@ -103,8 +111,9 @@ the hosted runner: it passed on the hosted runner in every green run of this bra
 
 Organization-specific branch-protection / approval workflows belong in your private overlay (see your overlay's `.github/workflows/`).
 
-The app-priority fixture workflow runs its isolated mock-action checks and one
-same-source timing pair on hosted macOS when the benchmark or command changes.
+On matching PRs, the app-priority fixture runs its isolated mock-action checks on Linux.
+For ready PRs, `CI / test` runs one same-source timing pair on macOS when the app-priority smoke paths change.
+On matching default-branch pushes and nightly runs, the fixture runs both checks on macOS.
 One pair checks the harness; it is not the 30-pair performance decision.
 The same mock-action tests also run on hosted Linux as an early preflight;
 an explicit same-source Linux preflight checks the comparison path. Only
@@ -114,6 +123,29 @@ and enforces the registered ratio and time limits. Review both source trees
 before dispatch: the fixture PATH is not an operating-system sandbox.
 For the fixture-only batched selector, set `fixture_candidate=true`; the
 workflow copies it into a disposable candidate tree, not the installed path.
+
+The native hook fixture (`hook-status-fixture.yml`) runs
+`.github/scripts/hook-status-fixture.sh` on hosted macOS for matching pushes, nightly,
+and manual runs. A ready PR that touches `rust/hook-status/**` runs the same
+script in the `CI / test` macOS smoke, so the check runs before merge. The
+script installs the native shortcut, runs the guard suites, and times the
+perf-gate rows. It judges the step check only for `hook-block-dangerous-git`
+(the native row must take at most half the shell time). With the shortcut
+installed, every other command pays a fixed dispatch cost before the shell
+guard runs again. That cost is about +17-22% on the repo-query row (#1020).
+`make check` times every row without the shortcut, so it still catches a real
+slowdown. Ceilings, setup errors, and other gate problems still fail the fixture.
+The verdict lives in `.github/scripts/hook-fixture-verdict.sh <report.json>`
+(exit 0 pass, 1 fail with each reason on stderr, 2 unreadable report). It needs
+only jq, so `tests/hook-fixture-verdict.bats` pins every verdict path. The
+fixture workflow runs that file in its Linux PR job, before the build. The native row needs a measured ratio: a row with no base
+(`ratio: null`) fails, and so does a skipped gate run or a missing row (#1030).
+The owned benchmark (`scripts/hook-status-owned-benchmark.py`) runs its base
+with `DOTFILES_NATIVE_GUARD_BYPASS=1`. The default-branch guard also dispatches
+to the shortcut, so without that switch it would compare native with native.
+Every base sample (parity, timing, and both memory baselines) runs the
+default-branch guard copy; one `is_base` test picks both the file and the
+switch (#1029).
 
 The bats suite includes `tests/docs-links.bats`, which validates local Markdown
 links in `README.md` and `docs/*.md` so onboarding links fail fast in CI.

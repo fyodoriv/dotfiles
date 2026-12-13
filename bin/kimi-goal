@@ -46,7 +46,7 @@ else
   k="$("$SECURITY_BIN" find-generic-password -a "${USER:-}" -s "$SERVICE" -w 2>/dev/null)" || k=""
   if [ -n "$k" ]; then export KIMI_API_KEY="$k"; key_source="keychain"; fi
 fi
-if [ "$key_source" = none ] && "$OC" auth list 2>/dev/null | grep -qi "kimi"; then
+if [ "$key_source" = none ] && grep -qi "kimi" < <("$OC" auth list 2>/dev/null); then
   key_source="opencode-auth"
 fi
 

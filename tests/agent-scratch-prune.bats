@@ -343,3 +343,44 @@ make_repo_worktree() {
   [ ! -d "$CTMP/proj/sess/scratchpad/target-x" ]
   [ -f "$CTMP/proj/sess/scratchpad/notes.md" ]
 }
+
+# A stub chezmoi whose source-path is $1 ("" makes it fail).
+stub_chezmoi() {
+  mkdir -p "$TEST_DIR/stub"
+  if [ -n "$1" ]; then
+    printf '#!/bin/bash\n[ "$1" = source-path ] && echo "%s"\n' "$1" > "$TEST_DIR/stub/chezmoi"
+  else
+    printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/stub/chezmoi"
+  fi
+  chmod +x "$TEST_DIR/stub/chezmoi"
+  export PATH="$TEST_DIR/stub:$PATH"
+}
+
+@test "keeps the applied checkout (chezmoi source) after a quiet week (#1051)" {
+  make_repo_worktree "$TEST_DIR/apps/app-applied"
+  make_repo_worktree "$TEST_DIR/apps/app/.claude/worktrees/old"
+  age "$TEST_DIR/apps" 8
+  stub_chezmoi "$TEST_DIR/apps/app-applied"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TEST_DIR/apps/app-applied/f" ]
+  [ ! -d "$TEST_DIR/apps/app/.claude/worktrees/old" ]
+  [[ "$output" != *"app-applied"* ]]
+}
+
+@test "keeps the checkout it runs from, even without chezmoi (#1051)" {
+  make_repo_worktree "$TEST_DIR/apps/app/.claude/worktrees/seed"
+  mkdir -p "$TEST_DIR/apps/app/bin" "$TEST_DIR/apps/app/lib"
+  cp "$SCRIPT" "$TEST_DIR/apps/app/bin/"
+  cp "$BATS_TEST_DIRNAME/../lib/realtime-hold.sh" "$BATS_TEST_DIRNAME/../lib/dotfiles-source-dir.sh" "$TEST_DIR/apps/app/lib/"
+  git -C "$TEST_DIR/apps/app" add bin lib
+  git -C "$TEST_DIR/apps/app" commit -qm tools
+  git -C "$TEST_DIR/apps/app" push -q origin main
+  git -C "$TEST_DIR/apps/app" worktree add -q --detach "$TEST_DIR/apps/app-applied" origin/main
+  age "$TEST_DIR/apps" 8
+  stub_chezmoi ""
+  run /bin/bash "$TEST_DIR/apps/app-applied/bin/agent-scratch-prune"
+  [ "$status" -eq 0 ]
+  [ -x "$TEST_DIR/apps/app-applied/bin/agent-scratch-prune" ]
+  [ ! -d "$TEST_DIR/apps/app/.claude/worktrees/seed" ]
+}

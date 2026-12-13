@@ -300,6 +300,7 @@ make_repo_worktree() {
   local personal="$TEST_DIR/wt/personal" build="$TEST_DIR/wt/build"
   local notes="$TEST_DIR/wt/notes"
   make_repo_worktree "$personal"
+  personal="$(cd "$personal" && pwd -P)"
   make_repo_worktree "$notes"
   make_repo_worktree "$build"
   printf '%s\n' '.env' 'notes/' 'node_modules/' >> "$TEST_DIR/apps/app/.git/info/exclude"

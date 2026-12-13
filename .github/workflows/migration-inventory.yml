@@ -1,18 +1,19 @@
 name: Migration inventory
 
 on:
-  push:
-    branches: [feat/chezmoi]
   schedule:
     - cron: "41 7 * * *"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
-    paths:
+    paths: &affected_paths
       - rust/migration-inventory/**
       - scripts/inventory-ledger.py
       - docs/plans/rust-*-review.json
       - .github/workflows/migration-inventory.yml
+  push:
+    branches: [feat/chezmoi]
+    paths: *affected_paths
   workflow_dispatch:
 
 permissions:

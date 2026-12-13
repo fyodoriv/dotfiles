@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Tests for bin/git-maintain — index corruption detection, worktree pruning,
+# Tests for bin/git-maintain — unreadable index warning, worktree pruning,
 # subshell isolation, and stale branch cleanup.
 
 SCRIPT="$BATS_TEST_DIRNAME/../bin/git-maintain"
@@ -57,6 +57,25 @@ _create_repo() {
   [ "$status" -eq 0 ]
   [ "$(git -C "$repo" show :README.md)" = staged ]
   [ "$(cat "$repo/README.md")" = unstaged ]
+}
+
+@test "warns on an unreadable index and does not rebuild it" {
+  _create_repo corrupt
+  repo="$REPOS_DIR/corrupt"
+  echo x > "$repo/.git/index"
+  run "$SCRIPT" --quick
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"⚠"*"corrupt — index unreadable (fix: cd $repo && mv .git/index .git/index.bad && git reset)"* ]]
+  [[ "$output" != *"✓"*"corrupt"* ]]
+  [ "$(cat "$repo/.git/index")" = x ]
+}
+
+@test "readable index still gets a green check" {
+  _create_repo healthy
+  run "$SCRIPT" --quick
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"✓"*"healthy"* ]]
+  [[ "$output" != *"index unreadable"* ]]
 }
 
 # ── Stale sharedindex cleanup ─────────────────────────────────────

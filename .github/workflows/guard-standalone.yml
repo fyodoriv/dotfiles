@@ -1,14 +1,12 @@
 name: Standalone Git guard suite
 
 on:
-  push:
-    branches: [feat/chezmoi]
   schedule:
     - cron: "25 7 * * *"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
-    paths:
+    paths: &affected_paths
       - tests/agent-hooks-block-dangerous-git.bats
       - tests/fixtures/plutil-extract-json.sh
       - tests/fixtures/guard-*.sh.txt
@@ -17,6 +15,9 @@ on:
       - agent-hooks/plain-document-write.jq
       - agent-hooks/python-document-boundaries.py
       - .github/workflows/guard-standalone.yml
+  push:
+    branches: [feat/chezmoi]
+    paths: *affected_paths
   workflow_dispatch:
 
 permissions:

@@ -13,6 +13,8 @@ The `dotfiles-sync` LaunchAgent runs every 30 minutes on each machine:
 
 If `chezmoi apply` fails, sync logs the apply error, records a failed run and exits nonzero before committing or pushing. The next run retries the apply. A clean skip still exits successfully.
 
+Sync also stops, exits nonzero and logs the `unmerged` error code before any apply, commit or push when the checkout has unmerged paths or an unfinished merge, cherry-pick, revert or rebase. `git pull --autostash` exits 0 even when re-applying the stash conflicts, so without this check `git add -u` would commit and push the conflict markers. See [Handling Merge Conflicts](#handling-merge-conflicts).
+
 This means changes made on Machine A appear on Machine B within ~30 minutes, without manual intervention. Deletions are excluded from auto-sync as a safety measure and require manual commits.
 
 When chezmoi's source is a separate applied checkout (a linked worktree on its own branch that tracks the canonical branch), sync only fast-forwards that checkout and re-runs `chezmoi apply` under the same rule. It never commits or pushes from it, and it leaves the checkout untouched when it has local changes or has diverged.
@@ -110,7 +112,7 @@ Auto-sync uses `git pull --rebase --autostash`, which handles most cases cleanly
 
 ### When conflicts happen
 
-The sync agent logs a warning and stops. Check the log:
+The sync agent logs a warning and stops. It never applies, commits or pushes a file with conflict markers. When the autostash could not be re-applied, your local edits are in the files as conflict markers and also stay in `git stash list` (`autostash`); drop that entry after you resolve. Check the log:
 
 ```bash
 cat ~/.local/share/dotfiles/logs/dotfiles-sync.log | tail -20

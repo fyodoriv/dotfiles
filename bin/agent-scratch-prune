@@ -36,8 +36,9 @@
 #      (setting local_models_prune_days, 14 in the LaunchAgent). Off when 0
 #      or unset, and in --dry-run it only reports.
 #
-# Never touched: dirty or unpushed work, locked worktrees, anything changed
-# recently, symlinks, and any path outside the roots below.
+# Never touched: dirty or unpushed work, locked worktrees, the applied
+# checkout (`chezmoi source-path`) and the checkout this script runs from,
+# anything changed recently, symlinks, and any path outside the roots below.
 #
 # Runs every 6 hours from com.dotfiles.agent-scratch-prune. The folder idle
 # days come from the agent_scratch_idle_days setting (`dotfiles config`).
@@ -149,15 +150,58 @@ prune_build_output() {
 }
 
 # 2. Agent worktrees ───────────────────────────────────────────────────────
+# Checkouts that are never removed, one physical path per line: the applied
+# checkout (chezmoi's source, which home links, git hooks and every
+# LaunchAgent point into) and the checkout this script runs from. Both look
+# idle on a machine with no upstream commit for a week (issue #1051).
+PROTECTED_CHECKOUTS=""
+
+_protect_checkout() {
+  local top
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  top="$(cd "$top" 2>/dev/null && pwd -P)" || return 0
+  PROTECTED_CHECKOUTS="$PROTECTED_CHECKOUTS$top"$'\n'
+}
+
+_find_protected_checkouts() {
+  local self_dir applied
+  PROTECTED_CHECKOUTS=""
+  self_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)" || self_dir=""
+  [ -n "$self_dir" ] && _protect_checkout "$self_dir"
+  # shellcheck source=../lib/dotfiles-source-dir.sh
+  if [ -n "$self_dir" ] && source "$self_dir/../lib/dotfiles-source-dir.sh" 2>/dev/null \
+    && applied="$(dotfiles_applied_root)"; then
+    _protect_checkout "$applied"
+  fi
+}
+
+_is_protected_checkout() {
+  local real
+  real="$(cd "$1" 2>/dev/null && pwd -P)" || return 1
+  grep -Fxq -- "$real" <<<"$PROTECTED_CHECKOUTS"
+}
+
 _worktree_safe_to_remove() {
-  local checkout="$1" gitdir
+  local checkout="$1" gitdir status entry path
+  _is_protected_checkout "$checkout" && return 1
   gitdir="$(git -C "$checkout" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
   [ -f "$gitdir/locked" ] && return 1
   # Idle checks first: git status may refresh the index and bump its time.
   _recent "$gitdir/HEAD" "$WORKTREE_IDLE_DAYS" && return 1
   _recent "$gitdir/index" "$WORKTREE_IDLE_DAYS" && return 1
   _recent "$checkout" "$WORKTREE_IDLE_DAYS" && return 1
-  [ -z "$(git --no-optional-locks -C "$checkout" status --porcelain 2>/dev/null)" ] || return 1
+  status="$(git --no-optional-locks -C "$checkout" status --porcelain=v1 \
+    --untracked-files=normal --ignored=matching 2>/dev/null)" || return 1
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    [[ "$entry" == "!! "* ]] || return 1
+    path="${entry#!! }"
+    case "/$path" in
+      */node_modules/|*/target/|*/.venv/) continue ;;
+    esac
+    echo "kept (ignored files): $checkout"
+    return 1
+  done <<< "$status"
   [ "$(git -C "$checkout" rev-list --count HEAD --not --remotes 2>/dev/null || echo 1)" = "0" ] || return 1
   return 0
 }
@@ -330,6 +374,7 @@ agent_scratch_prune_main() {
   freed_kb=0
   removed_count=0
 
+  _find_protected_checkouts
   prune_worktrees
   prune_repo_worktrees
   prune_build_output "$STATE_DIR"

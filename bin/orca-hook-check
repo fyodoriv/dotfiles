@@ -75,29 +75,38 @@ payload_for() { # event
 # stdout open runs out the budget. Prints nothing; sets probe_rc (empty when
 # the hook never exited) and probe_timed_out.
 run_hook() { # command payload [VAR=value ...]
-  local cmd="$1" payload="$2" pid watchdog
+  local cmd="$1" payload="$2"
   shift 2
-  rm -f "$tmp/fired" "$tmp/out" "$tmp/rc"
   printf '%s\n' "$payload" > "$tmp/in"
-  set -m
-  # Keep the real HOME: Orca's command finds its script in ~/.orca/agent-hooks.
-  # set +m keeps the hook, its children and cat in this job's process group.
-  (
-    set +m
-    { env -i HOME="$HOME" PATH="/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$tmp" "$@" \
-        /bin/sh -c "$cmd" < "$tmp/in" 2>/dev/null
-      echo "$?" > "$tmp/rc"; } | cat > "$tmp/out"
-  ) &
-  pid=$!
-  (sleep "$budget"; kill -0 "$pid" 2>/dev/null && { : > "$tmp/fired"; kill -KILL -- "-$pid" 2>/dev/null; }) >/dev/null 2>&1 &
-  watchdog=$!
-  set +m
-  { wait "$pid"; } 2>/dev/null
-  probe_rc="$(cat "$tmp/rc" 2>/dev/null)"
-  kill -KILL -- "-$watchdog" 2>/dev/null
-  { wait "$watchdog"; } 2>/dev/null
+  rm -f "$tmp/rc"
   probe_timed_out=0
-  [ -f "$tmp/fired" ] && probe_timed_out=1
+  # The pipe stays open until the last writer exits. Keep its reader in the
+  # same session as the hook so a timeout stops both sides of the pipeline.
+  python3 - "$budget" /bin/sh -c '
+    dir=$1 command=$2
+    shift 2
+    { env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$dir" "$@" \
+        /bin/sh -c "$command" < "$dir/in" 2>/dev/null
+      echo "$?" > "$dir/rc"; } | cat > "$dir/out"
+  ' probe "$tmp" "$cmd" "$@" <<'PYTHON'
+import os
+import signal
+import subprocess
+import sys
+
+budget = float(sys.argv[1])
+# Session creation completes before exec. The child PID is the group ID.
+with subprocess.Popen(sys.argv[2:], start_new_session=True) as probe:
+    try:
+        probe.wait(timeout=budget)
+    except subprocess.TimeoutExpired:
+        os.killpg(probe.pid, signal.SIGKILL)
+        sys.exit(124)
+PYTHON
+  case $? in
+    124) probe_timed_out=1 ;;
+  esac
+  probe_rc="$(cat "$tmp/rc" 2>/dev/null)"
   return 0
 }
 

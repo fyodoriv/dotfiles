@@ -417,12 +417,11 @@ SH
   FIX="$TEST_DIR/fixtures"
   cat > "$FIX/hangs-without-socket.sh" <<'SH'
 if [ -n "${ORCA_AGENT_HOOK_PORT:-}" ] && [ ! -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then
-  python3 -c 'import time; print(time.monotonic())' > "$HOME/start"
   echo $$ > "$HOME/sleeper"
   exec sleep 30
 fi
 if [ -r "${ORCA_AGENT_HOOK_ENDPOINT:-}" ]; then
-  python3 -c 'import time; print(time.monotonic())' > "$HOME/end"
+  : > "$HOME/end"
 fi
 SH
   write_one Stop hangs-without-socket.sh
@@ -430,8 +429,15 @@ SH
   echo "$output"
   [ "$status" -eq 1 ]
   [[ "$output" == *"orca-quit/Stop: still running after 1s"* ]]
-  python3 -c 'import sys; sys.exit(float(sys.argv[2]) - float(sys.argv[1]) > 2)' "$(cat "$HOME/start")" "$(cat "$HOME/end")"
   [ -s "$HOME/sleeper" ]
+  python3 - "$HOME/sleeper" "$HOME/end" <<'PYTHON'
+import os
+import sys
+
+elapsed = os.stat(sys.argv[2]).st_mtime_ns - os.stat(sys.argv[1]).st_mtime_ns
+print(f"Hanging scenario took {elapsed / 1e9:.3f}s")
+sys.exit(not 0 <= elapsed <= 2_000_000_000)
+PYTHON
   state="$(ps -o stat= -p "$(cat "$HOME/sleeper")")" || state=""
   [[ -z "$state" || "$state" == *Z* ]]
 }

@@ -298,12 +298,14 @@ make_repo_worktree() {
 
 @test "keeps ignored personal files and removes an ignored build-only checkout" {
   local personal="$TEST_DIR/wt/personal" build="$TEST_DIR/wt/build"
+  local notes="$TEST_DIR/wt/notes"
   make_repo_worktree "$personal"
+  make_repo_worktree "$notes"
   make_repo_worktree "$build"
   printf '%s\n' '.env' 'notes/' 'node_modules/' >> "$TEST_DIR/apps/app/.git/info/exclude"
-  mkdir -p "$personal/notes" "$build/node_modules"
+  mkdir -p "$notes/notes" "$build/node_modules"
   echo fixture > "$personal/.env"
-  echo plan > "$personal/notes/plan.md"
+  echo plan > "$notes/notes/plan.md"
   echo generated > "$build/node_modules/cache"
   age "$TEST_DIR/wt" 10
   age "$TEST_DIR/apps/app/.git/worktrees" 10
@@ -311,7 +313,7 @@ make_repo_worktree() {
   run "$SCRIPT"
   [ "$status" -eq 0 ]
   [ "$(cat "$personal/.env")" = fixture ]
-  [ "$(cat "$personal/notes/plan.md")" = plan ]
+  [ "$(cat "$notes/notes/plan.md")" = plan ]
   [ ! -d "$build" ]
   [[ "$output" == *"kept (ignored files): $personal"* ]]
 }

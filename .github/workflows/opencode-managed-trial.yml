@@ -1,20 +1,21 @@
 name: OpenCode managed service trial
 
 on:
-  push:
-    branches: [feat/chezmoi]
   schedule:
     - cron: "45 7 * * *"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
-    paths:
+    paths: &affected_paths
       - .github/workflows/opencode-managed-trial.yml
       - scripts/ci-opencode-managed-trial.sh
       - tests/fixtures/opencode-managed-service-trial.sh
       - tests/fixtures/opencode-error-category.sh
       - tests/test_opencode_error_category.py
       - launchagents/com.dotfiles.opencode-serve.plist.tmpl
+  push:
+    branches: [feat/chezmoi]
+    paths: *affected_paths
   workflow_dispatch:
 
 permissions:

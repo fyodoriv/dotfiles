@@ -72,7 +72,7 @@ class BenchmarkTests(unittest.TestCase):
         workflow = SCRIPT.parents[1] / ".github/workflows/app-priority-fixture.yml"
         data = subprocess.check_output([
             "ruby", "-rjson", "-ryaml", "-e",
-            "puts JSON.dump(YAML.load_file(ARGV.fetch(0)))", str(workflow)
+            "puts JSON.dump(YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true))", str(workflow)
         ], text=True)
         concurrency = json.loads(data).get("concurrency")
         self.assertEqual(concurrency, {

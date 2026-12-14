@@ -222,8 +222,8 @@
 {{- if hasKey . "trackpad_swipe_fingers" -}}
 {{-   $trackpadSwipeFingers = .trackpad_swipe_fingers -}}
 {{- end -}}
-{{/* local_ai_agents loads the local-AI LaunchAgents (opencode serve on
-     :4096, Ollama, model warmup) and runs the local-ai doctor module, whose
+{{/* local_ai_agents loads the OpenCode 1 server on :4096
+     and runs the local-ai doctor module, whose
      fixes install opencode. Default: use_local_ai or owner_machine, so a new
      user's Mac gets none and the owner's Macs keep opencode serve. */ -}}
 {{- $localAiAgents := or $useLocalAi $ownerMachine -}}

@@ -597,10 +597,8 @@ Local inference stack: Ollama (`:11434`) is the one engine, plus `opencode serve
 | `local-ai.single_engine` | No LM Studio next to Ollama (advisory; it keeps a second copy of models) | None (hint: `brew uninstall --cask lm-studio`) |
 | `local-ai.opencode_installed` | `opencode` binary present | opencode install script |
 | `local-ai.opencode_signature_valid` | `opencode` code signature is valid | `codesign --force --sign -` |
-| `local-ai.warmup_agent_loaded` | `com.dotfiles.local-ai-warmup` LaunchAgent registered | `launchctl bootstrap` |
 | `local-ai.opencode_serve_agent_loaded` | `com.dotfiles.opencode-serve` LaunchAgent registered | `launchctl bootstrap` |
-| `local-ai.ollama_agent_loaded` | Collision-safe `com.dotfiles.ollama` LaunchAgent registered (Ollama only) | `launchctl bootstrap` |
-| `local-ai.inference_api_responding` | Ollama API responds on `:11434` | Runs `local-ai-warmup` |
+| `local-ai.inference_api_responding` | Ollama API responds on `:11434` | None (check the Ollama app login item) |
 | `local-ai.opencode_serve_api` | `opencode serve` responds on `:4096` | `launchctl kickstart -k` |
 | `local-ai.reserved_models_present` | Every model an app reserves is on disk | `local-models ensure` |
 | `local-ai.no_unreserved_models` | No unreserved Ollama model on disk (advisory) | `local-models prune --yes` |

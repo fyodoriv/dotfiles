@@ -79,7 +79,7 @@ User stories under [`docs/user-stories/`](docs/user-stories/) are the contract:
 | 06 | Stay safe from damage (no-leak contract, multi-agent git safety) |
 | 07 | Git workflow helpers (`git-maintain`, `gh-wrapper`, custom hooks) |
 | 08 | Time saved by automation (tracked via `bin/dotfiles-stats`) |
-| 09 | Run local models fast (Ollama + qwen3-coder; warmup) |
+| 09 | Run local models fast (Ollama + qwen3-coder) |
 | 10 | Fork for your company (overlay model, secrets architecture) |
 
 New capabilities earn a new user story; new user stories carry a numeric threshold and an SLI source per the constitution.
@@ -158,9 +158,6 @@ below means the wrapper goes, not a new deadline.
 - **`bin/dotfiles-install` (wraps a backup, `chezmoi apply`, and the doctor)**:
   if a fresh Mac still needs 3 or more commands on 2027-01-31, delete it and
   document chezmoi's own one-line `init --apply` plus `dotfiles doctor --fix`.
-- **`local-ai-warmup` LaunchAgent (wraps Ollama and LM Studio)**: if fewer than
-  50% of its health checks find an engine on 2027-01-31, remove the
-  LaunchAgent and make story 09 opt-in.
 - **The company overlay (story 10)**: if dotfiles has no public forks on
   2027-06-30, fold the overlay docs into one page and stop growing the forking
   guide.

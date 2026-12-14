@@ -259,7 +259,7 @@ fi
 # a mock server on a fresh port (default real Ollama runs on :11434).
 OLLAMA_HOST="${OLLAMA_HOST:-http://127.0.0.1:11434}"
 if ! curl -sf -m 2 "$OLLAMA_HOST/v1/models" >/dev/null 2>&1; then
-  echo "Ollama is not reachable on $OLLAMA_HOST — start it first (launchctl bootstrap …com.dotfiles.ollama)." >&2
+  echo "Ollama is not reachable on $OLLAMA_HOST — open Ollama.app first." >&2
   exit 1
 fi
 

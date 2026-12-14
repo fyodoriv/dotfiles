@@ -75,12 +75,12 @@ choose which parts of dotfiles to use.
 | [competition/](competition/) | The competitive scorecard and how it is measured | both |
 | [decisions/](decisions/) | Why the hard-to-reverse choices were made (ADRs) | both |
 | [templates/](templates/) | Templates, such as the plan template | agent |
-
-Plans and predictions for non-trivial tasks live in the GitHub issue or PR
-body ([plan template](templates/plan-template.md)), not in `docs/plans/` (#987).
 | [audits/](audits/) | Past audits and run logs | both |
 | [human-blocked-actions/](human-blocked-actions/) | Steps that need a human, with the exact command | both |
 | [archive/](archive/) | Old RFCs, kept for history | human |
+
+Plans and predictions for non-trivial tasks live in the GitHub issue or PR
+body ([plan template](templates/plan-template.md)), not in `docs/plans/` (#987).
 
 ## Keep this map current
 

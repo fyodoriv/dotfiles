@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 PIN = "025f0a0473f9f60d27d07d8a1ef47fcc1ec1787b"
-OUTPUT = Path("docs/plans/test-cargo-targets.json")
+OUTPUT = Path("rust/migration-inventory/reviews/test-cargo-targets.json")
 ROOTS = ("tests/fixtures/checkup-read-consumer", "tests/fixtures/connector-credentials")
 FILES = (f"{ROOTS[0]}/src/main.rs", f"{ROOTS[0]}/tests/read_guard.rs",
          f"{ROOTS[1]}/src/connector_credentials.rs", f"{ROOTS[1]}/tests/connector_credentials_contracts.rs")

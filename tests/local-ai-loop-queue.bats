@@ -2,8 +2,7 @@
 # Pin lib/local-ai-loop.py's --queue mode: read one-task-per-file specs
 # from a directory instead of the repo TASKS.md, pick in lexical filename
 # order, filter via pickable(), and delete a spec file only on the fully
-# gated success path. First slice of the overnight-grind epic — see
-# docs/plans/overnight-grind-queue-reader.md.
+# gated success path. First slice of the overnight-grind epic.
 
 REPO_ROOT="$BATS_TEST_DIRNAME/.."
 

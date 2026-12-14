@@ -2,7 +2,6 @@
 # Tests for bin/dotfiles-workspace status + modules/workspace/doctor.sh.
 # Fixture: two workspaces — one with a git repo (1 dirty line, 1 commit,
 # no upstream) and a TASKS.md repo (2 unchecked tasks, 1 of them blocked).
-# See docs/plans/workspace-folder-doctor.md.
 
 BIN="$BATS_TEST_DIRNAME/../bin/dotfiles-workspace"
 MODULE="$BATS_TEST_DIRNAME/../modules/workspace/doctor.sh"

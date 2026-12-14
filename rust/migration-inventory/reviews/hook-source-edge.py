@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 PIN = "d6c7b6dd8636a11a140bf3937cdce547377f2e5e"
-OUTPUT = Path("docs/plans/hook-source-edge.json")
+OUTPUT = Path("rust/migration-inventory/reviews/hook-source-edge.json")
 HARNESS = "tests/helpers/hook_rss_provenance.py"
 LAUNCHER = "tests/helpers/hook_trusted_launch.py"
 ANCHORS = {

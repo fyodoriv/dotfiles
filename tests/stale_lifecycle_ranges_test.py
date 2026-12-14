@@ -4,9 +4,9 @@ import sys
 import unittest
 
 sys.dont_write_bytecode = True
-plan_dir = Path(__file__).parents[1] / "docs/plans"
-sys.path.insert(0, str(plan_dir))
-spec = importlib.util.spec_from_file_location("ranges", plan_dir / "stale-lifecycle-ranges.py")
+reviews_dir = Path(__file__).parents[1] / "rust/migration-inventory/reviews"
+sys.path.insert(0, str(reviews_dir))
+spec = importlib.util.spec_from_file_location("ranges", reviews_dir / "stale-lifecycle-ranges.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

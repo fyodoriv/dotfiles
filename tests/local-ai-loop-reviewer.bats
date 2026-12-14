@@ -5,7 +5,7 @@
 # descriptions claimed files shipped that never existed on main. The
 # reviewer pass compares the close commit's paths against the task's
 # `**Files**:` field and refuses the close when a declared path is
-# missing (see docs/plans/local-ai-loop-pre-merge-reviewer.md).
+# missing.
 
 REPO_ROOT="$BATS_TEST_DIRNAME/.."
 

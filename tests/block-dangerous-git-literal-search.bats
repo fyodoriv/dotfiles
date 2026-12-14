@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Frozen controls from docs/plans/git-guard-literal-search-472.md.
+# Frozen controls for literal-search branch-delete boundaries (#472).
 
 probe() {
   jq -nc --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}' \

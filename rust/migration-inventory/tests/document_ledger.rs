@@ -18,7 +18,7 @@ fn document_ledger_matches_regular_non_shebang_markdown() {
         let blob = Command::new("git").current_dir(&root).args(["cat-file", "blob", oid]).output().unwrap();
         assert!(blob.status.success());
         if blob.stdout.starts_with(b"#!") { continue; }
-        assert!(reviews.insert(format!("review\t{path}\t{oid}\tdocumentation-scope-review\tdocs/plans/rust-document-ledger-prediction.md")));
+        assert!(reviews.insert(format!("review\t{path}\t{oid}\tdocumentation-scope-review\trust/migration-inventory/README.md")));
         assert!(records.insert(format!("file\t{path}\ttracked-file\t{oid}\tdotfiles\tdocumentation\tout-of-scope\tRegular non-shebang Markdown documentation.")));
     }
     assert!(!reviews.is_empty());

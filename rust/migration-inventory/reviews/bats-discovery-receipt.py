@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 PIN = "e5923cea4d3f37324abc169501eccefe382d82a7"
-OUTPUT = Path("docs/plans/bats-discovery-receipt.json")
+OUTPUT = Path("rust/migration-inventory/reviews/bats-discovery-receipt.json")
 
 
 def git(*args):

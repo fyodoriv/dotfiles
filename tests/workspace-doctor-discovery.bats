@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Tests for lib/workspace-discovery.sh — workspace_discover resolution
 # order: tasks-md workspaces.json → workspaces.yaml → sentinel/structure
-# scan of $WORKSPACE_SCAN_ROOTS. See docs/plans/workspace-folder-doctor.md.
+# scan of $WORKSPACE_SCAN_ROOTS.
 
 LIB="$BATS_TEST_DIRNAME/../lib/workspace-discovery.sh"
 

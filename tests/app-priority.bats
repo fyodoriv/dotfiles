@@ -83,8 +83,7 @@ MOCK
     "{\"task\":\"app-priority\",\"timestamp\":\"$now\",\"duration_ms\":1000}" \
     "{\"task\":\"app-priority\",\"timestamp\":\"$now\",\"duration_ms\":125,\"timing_source\":\"monotonic-ms\"}" \
     "{\"task\":\"other\",\"timestamp\":\"$now\",\"duration_ms\":1,\"timing_source\":\"monotonic-ms\"}" > "$HOME/.dotfiles-stats.jsonl"
-  query=$(grep '^jq -c -s --argjson to 0 ' "$REAL_DOTFILES/docs/plans/rust-migration.md")
-  [ -n "$query" ]
+  query="jq -c -s --argjson to 0 '(now - (\$to + 7) * 86400 | todate) as \$a | (now - \$to * 86400 | todate) as \$b | [.[] | select(.task == \"app-priority\" and .timing_source == \"monotonic-ms\" and .timestamp >= \$a and .timestamp < \$b) | .duration_ms] | {runs: length, mean: (if length > 0 then add / length else null end), zeros: (map(select(. == 0)) | length)}' ~/.dotfiles-stats.jsonl"
   run bash -c "$query"
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -r '.mean')" = 125 ]

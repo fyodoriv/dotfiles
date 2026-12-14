@@ -278,7 +278,6 @@ _check_command_text() {
     bash .chezmoiscripts/run_after_agent-hooks.sh
   [ "$status" -eq 0 ]
   [ -L "$scratch/.config/dotfiles/hooks/plain-document-write.jq" ]
-  [ -L "$scratch/.config/dotfiles/hooks/python-document-boundaries.py" ]
   text=$(printf "cat <<'NOTE'\ngit branch -D topic\nNOTE\n")
   payload=$(jq -n --arg command "$text" '{tool_input: {command: $command}}')
   run bash -c 'printf "%s" "$1" | "$2"' _ "$payload" "$scratch/.config/dotfiles/hooks/block-dangerous-git.sh"
@@ -393,14 +392,14 @@ _check_command_text() {
   done
 }
 
-@test "allows safe branch and quoted document creation" {
+@test "allows safe branch and literal document creation" {
   local command
   command="$(<"$BATS_TEST_DIRNAME/fixtures/guard-safe-document.sh.txt")"
   _check_command_text "$command"
   [ "$status" -eq 0 ] || { echo "guard returned $status: $output"; return 1; }
 }
 
-@test "literal document boundary keeps destructive commands visible" {
+@test "document heredoc keeps destructive commands visible" {
   local command
   command="$(<"$BATS_TEST_DIRNAME/fixtures/guard-unsafe-document.sh.txt")"
   _check_command_text "$command"
@@ -410,7 +409,7 @@ _check_command_text() {
   [ "$status" -eq 2 ]
 }
 
-@test "executable Python heredoc does not qualify as a literal writer" {
+@test "executable Python heredoc with destructive text is blocked" {
   local command
   command="$(<"$BATS_TEST_DIRNAME/fixtures/guard-executable-document.sh.txt")"
   _check_command_text "$command"

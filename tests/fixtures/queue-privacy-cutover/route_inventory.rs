@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
-const ROUTES: &str = include_str!("../../../docs/plans/heavy-run-managed-routes.tsv");
+const ROUTES: &str = include_str!("../../../rust/migration-inventory/reviews/heavy-run-managed-routes.tsv");
 
 #[derive(Debug, PartialEq, Eq)]
 struct Route<'a> {

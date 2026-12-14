@@ -15,7 +15,7 @@ fn reviewed_ledgers_are_complete_and_discovery_stays_open() {
     for name in ["rust-shell-cold-boundary-review.json", "rust-shell-tooling-boundary-review.json",
                  "rust-setup-service-boundary-review.json", "rust-plugin-workspace-boundary-review.json",
                  "rust-safety-boundary-review.json", "rust-embedded-discovery-review.json"] {
-        let review: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("docs/plans").join(name)).unwrap()).unwrap();
+        let review: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("rust/migration-inventory/reviews").join(name)).unwrap()).unwrap();
         for entry in review["entries"].as_array().unwrap() {
             let text = |key| entry[key].as_str().unwrap();
             let boundary = format!("bytes:{}-{}:{}", entry["start"].as_u64().unwrap(), entry["end"].as_u64().unwrap(), text("language"));

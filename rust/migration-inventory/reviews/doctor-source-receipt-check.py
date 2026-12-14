@@ -56,7 +56,7 @@ if sys.argv[1:] in (["--library-callers"], ["--generate-library-callers"]):
     if sys.argv[1:] == ["--generate-library-callers"]:
         print(json.dumps(expected, indent=2))
         raise SystemExit(0)
-    receipt = json.loads(Path("docs/plans/rust-library-caller-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads(Path("rust/migration-inventory/reviews/rust-library-caller-receipt.json").read_text(encoding="utf-8"))
     expected_bytes = json.dumps(expected, sort_keys=True)
 
     def matches(candidate):
@@ -88,31 +88,31 @@ if sys.argv[1:] in (["--library-callers"], ["--generate-library-callers"]):
 CURRENT_DOCTOR = sys.argv[1:] in (["--current-doctor"], ["--generate-current-doctor"])
 if sys.argv[1:] == []:
     REVISION = "a846166aa1a14158cb6a5fef9a1c06ed3c0711f1"
-    RECEIPT = Path("docs/plans/doctor-source-receipt.json")
+    RECEIPT = Path("rust/migration-inventory/reviews/doctor-source-receipt.json")
     FAMILY, EXPECTED = "modules/", 33
 elif CURRENT_DOCTOR:
     REVISION = "3d3b904ea144b3b49fac3130d3f28c9ddcd205c1"
-    RECEIPT = Path("docs/plans/current-doctor-anchors.json")
+    RECEIPT = Path("rust/migration-inventory/reviews/current-doctor-anchors.json")
     FAMILY, EXPECTED = "modules/", 33
 elif sys.argv[1:] in (["--libraries"], ["--generate-libraries"]):
     REVISION = "57a4b14da82ad42c47bceebfc4e051d8bb9541d3"
-    RECEIPT = Path("docs/plans/rust-library-source-receipt.json")
+    RECEIPT = Path("rust/migration-inventory/reviews/rust-library-source-receipt.json")
     FAMILY, EXPECTED = "lib/", 63
 elif sys.argv[1:] in (["--git-hooks"], ["--generate-git-hooks"]):
     REVISION = "81bcb6879d481d2ba3dedde256db278255b6e1ee"
-    RECEIPT = Path("docs/plans/rust-git-hook-source-receipt.json")
+    RECEIPT = Path("rust/migration-inventory/reviews/rust-git-hook-source-receipt.json")
     FAMILY, EXPECTED = "git-hooks/", 3
 elif sys.argv[1:] in (["--scripts"], ["--generate-scripts"]):
     REVISION = "8a2cb8ce664277d54c5b4a93cde20d360fb940fa"
-    RECEIPT = Path("docs/plans/rust-scripts-source-receipt.json")
+    RECEIPT = Path("rust/migration-inventory/reviews/rust-scripts-source-receipt.json")
     FAMILY, EXPECTED = "scripts/", 8
 elif sys.argv[1:] in (["--root-sources"], ["--generate-root-sources"]):
     REVISION = "861c94fbe37176c95fed04e258abc942f31e45db"
-    RECEIPT = Path("docs/plans/rust-root-source-receipt.json")
+    RECEIPT = Path("rust/migration-inventory/reviews/rust-root-source-receipt.json")
     FAMILY, EXPECTED = "root", 6
 elif sys.argv[1:] in (["--bin-sources"], ["--generate-bin-sources"]):
     REVISION = "c5ed285bbd51278501536bc40602761f779d24d2"
-    RECEIPT = Path("docs/plans/rust-current-bin-source-receipt.json")
+    RECEIPT = Path("rust/migration-inventory/reviews/rust-current-bin-source-receipt.json")
     FAMILY, EXPECTED = "bin/", 135
 else:
     raise SystemExit("usage: doctor-source-receipt-check.py [--current-doctor|--generate-current-doctor|--libraries|--generate-libraries|--library-callers|--generate-library-callers|--git-hooks|--generate-git-hooks|--scripts|--generate-scripts|--root-sources|--generate-root-sources|--bin-sources|--generate-bin-sources]")

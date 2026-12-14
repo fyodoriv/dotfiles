@@ -9,8 +9,8 @@ import unittest
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
-PLAN_DIR = Path(__file__).parents[1] / "docs/plans"
-sys.path.insert(0, str(PLAN_DIR))
+REVIEWS_DIR = Path(__file__).parents[1] / "rust/migration-inventory/reviews"
+sys.path.insert(0, str(REVIEWS_DIR))
 CHECKERS = {
     "current-bin-boundaries": "RECEIPT",
     "ci-source-inventory": "RECEIPT",
@@ -27,7 +27,7 @@ CHECKERS = {
 
 class ReceiptTypes(unittest.TestCase):
     def check_rejected(self, name, attribute, transform, add_boolean=False):
-        spec = importlib.util.spec_from_file_location("checker", PLAN_DIR / (name + ".py"))
+        spec = importlib.util.spec_from_file_location("checker", REVIEWS_DIR / (name + ".py"))
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         original = Path(getattr(module, attribute)).read_text()
@@ -62,7 +62,7 @@ class ReceiptTypes(unittest.TestCase):
     def test_nonfinite_numbers_are_rejected(self):
         for name in CHECKERS:
             with self.subTest(checker=name):
-                spec = importlib.util.spec_from_file_location("checker", PLAN_DIR / (name + ".py"))
+                spec = importlib.util.spec_from_file_location("checker", REVIEWS_DIR / (name + ".py"))
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
                 for number in ("NaN", "Infinity", "-Infinity", "1e999"):

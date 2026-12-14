@@ -11,7 +11,7 @@ from strict_receipt_json import same_json, strict_json
 from git_blob_batch import read_blobs
 
 PIN = "ac38709703dc51b8e34e62728dccdcad6f9d83e3"
-OUTPUT = Path("docs/plans/stale-lifecycle-ranges.json")
+OUTPUT = Path("rust/migration-inventory/reviews/stale-lifecycle-ranges.json")
 PATHS = (
     ".chezmoiscripts/run_after_claude-settings-env.sh",
     ".chezmoiscripts/run_onchange_brew.sh.tmpl",

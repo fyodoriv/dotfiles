@@ -12,7 +12,7 @@ from strict_receipt_json import same_json, strict_json
 from git_blob_batch import read_blobs
 
 REVISION = "22ba4eede4a982187563e1b299aecfedb6246b41"
-RECEIPT = Path("docs/plans/workflow-source-inventory.json")
+RECEIPT = Path("rust/migration-inventory/reviews/workflow-source-inventory.json")
 
 
 def generate():

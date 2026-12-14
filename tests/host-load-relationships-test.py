@@ -6,8 +6,8 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "docs/plans"))
-spec = importlib.util.spec_from_file_location("host_load", ROOT / "docs/plans/host-load-relationships.py")
+sys.path.insert(0, str(ROOT / "rust/migration-inventory/reviews"))
+spec = importlib.util.spec_from_file_location("host_load", ROOT / "rust/migration-inventory/reviews/host-load-relationships.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 REVISION = "94eef660b9d531b401f1f78c7c788101eb3e7bfb"
-RECEIPT = Path("docs/plans/doctor-fixture-relationships.json")
+RECEIPT = Path("rust/migration-inventory/reviews/doctor-fixture-relationships.json")
 CANDIDATES = {
     "tests/fixtures/json-fail-fix-module/doctor.sh": ("100755", "8e566f0272dfb9abfe5faf1c534aa922d214fefb"),
     "tests/fixtures/notification-fail-module/doctor.sh": ("100755", "69d7deaec83fec81b8a7de6091264cc78e64ac4e"),

@@ -665,15 +665,6 @@ if looks_like_branch_delete; then
     if ! looks_like_branch_delete; then exit 0; fi
     command="$_original_command"
   fi
-  case "$command" in
-    *'<<'*)
-      if [ -n "$_boundary_shfmt" ] && [ -n "$_boundary_jq" ] &&
-        [ -r "$_hook_dir/python-document-boundaries.py" ]; then
-        _segments=$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
-          /usr/bin/python3 -I -S "$_hook_dir/python-document-boundaries.py" 2>/dev/null) || _segments=""
-      fi
-      ;;
-  esac
   _original_command="$command"
   _segment_match=1
   if [ -n "$_segments" ] && [ "$(printf '%s' "$_segments" | "$_boundary_jq" 'length' 2>/dev/null)" = 4 ]; then

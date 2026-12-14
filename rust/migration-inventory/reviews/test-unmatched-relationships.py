@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 PIN = "b93b8a6a7b50613cc971ae1a5069e7e17dbb084d"
-OUTPUT = Path("docs/plans/test-unmatched-relationships.json")
+OUTPUT = Path("rust/migration-inventory/reviews/test-unmatched-relationships.json")
 CLAIMS = {
     "tests/fixtures/fake-cdp-dom-ws.mjs": ("invocation", [("tests/agent-tab.bats", 405, '  node "$BATS_TEST_DIRNAME/fixtures/fake-cdp-dom-ws.mjs" "$TEST_DIR/port" "$TEST_DIR/dom.log" &')]),
     "tests/fixtures/fake-cdp-eval-ws.mjs": ("invocation", [("tests/agent-tab.bats", 326, '  "$REAL_NODE" "$BATS_TEST_DIRNAME/fixtures/fake-cdp-eval-ws.mjs" "$TEST_DIR/port" ${1:-} &')]),

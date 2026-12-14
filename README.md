@@ -1810,15 +1810,16 @@ cat ~/Library/Logs/dotfiles-doctor.log
 
 ## Releases
 
-Tagged with [semver](https://semver.org/). Pushing a tag triggers `.github/workflows/release.yml` to auto-generate a changelog from conventional commits.
+**Release on need** runs after push CI on `feat/chezmoi`. It checks that the commit is still the branch tip and that push checks passed, including OSS Readiness. A stale, missing or failed check stops publication. Retry with `gh workflow run release-on-need.yml --ref feat/chezmoi` after the checks pass.
 
-```bash
-make check && git tag vX.Y.Z && git push origin vX.Y.Z
-```
+The largest change since the highest reachable `vMAJOR.MINOR.PATCH` tag sets the [version](https://semver.org/). The first release starts from `v0.0.0`.
 
-- **Major** — breaking changes to CLI or chezmoi source layout
-- **Minor** — new commands, modules, or features
-- **Patch** — bug fixes, doc updates
+- `fix` or `perf` bumps the patch.
+- `feat` bumps the minor version.
+- A breaking change (`!`, `BREAKING CHANGE:` or `BREAKING-CHANGE:`) bumps the major version, or the minor version before 1.0.
+- Other changes alone do not trigger a release.
+
+The job pushes an annotated tag and publishes a GitHub Release with commit subjects. It never commits to the branch. A manually pushed `v*` tag still runs `release.yml`. If publication fails after the automatic tag push, inspect that tag and finish its release with `gh release create <tag> --verify-tag --generate-notes`.
 
 ## License
 

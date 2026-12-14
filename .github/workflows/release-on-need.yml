@@ -1,0 +1,51 @@
+name: Release on need
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [feat/chezmoi]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: dotfiles-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Never check out a pull request head with the write token.
+      - name: Require successful default-branch push CI or default-branch dispatch
+        id: gate
+        env:
+          EVENT: ${{ github.event.workflow_run.event }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/feat/chezmoi ]] &&
+             { [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
+               [[ "$EVENT" == push && "$RESULT" == success &&
+                  "$SOURCE" == "$GITHUB_REPOSITORY" && "$HEAD_SHA" == "$GITHUB_SHA" ]]; }; then
+            echo 'eligible=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping release. Expected successful push CI on the current default branch."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.eligible == 'true'
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Verify push checks and publish if needed
+        if: steps.gate.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py

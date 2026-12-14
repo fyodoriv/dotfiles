@@ -128,7 +128,7 @@ settings:
   local_ai_agents:
     type: bool
     default: "@use_local_ai|owner_machine"
-    description: Load the local-AI LaunchAgents (Ollama, model warmup, and the OpenCode 1 server).
+    description: Load the OpenCode 1 server and run local AI doctor checks.
   shell_mlx_autostart:
     type: bool
     default: true

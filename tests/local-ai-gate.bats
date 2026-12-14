@@ -38,11 +38,15 @@ _init_config() {
   should_skip_agent local-ai-warmup
 }
 
-@test "LaunchAgent gate: local_ai_agents=true keeps the local-AI agents" {
+@test "LaunchAgent gate: local_ai_agents=true still skips retired jobs" {
   _load_launchagent_gate true
-  ! should_skip_agent ollama
+  should_skip_agent ollama
+  mkdir -p "$HOME/.opencode/bin"
+  touch "$HOME/.opencode/bin/opencode"
+  chmod +x "$HOME/.opencode/bin/opencode"
+  opencode_legacy_service_required() { return 0; }
   ! should_skip_agent opencode-serve
-  ! should_skip_agent local-ai-warmup
+  should_skip_agent local-ai-warmup
 }
 
 @test "LaunchAgent gate value: new user with use_local_ai=false gets false" {

@@ -6,14 +6,7 @@
 # endpoint policy can block the engine publisher and every automatic model
 # load creates an `ollama runner` process.
 #
-# RUN AT LOGIN VIA:
-#   ~/Library/LaunchAgents/com.dotfiles.local-ai-warmup.plist
-#
-# RUN MANUALLY:
-#   ~/bin/local-ai-warmup
-#
-# IDEMPOTENT: re-running costs ~1 s when healthy. The accompanying
-# LaunchAgent fires this every 30 min as a self-healing watchdog.
+# Run ~/bin/local-ai-warmup on demand. Legacy plists can still call it.
 
 set -uo pipefail
 

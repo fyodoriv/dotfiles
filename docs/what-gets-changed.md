@@ -192,10 +192,11 @@ Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagen
 | `agent-keepawake` | At load and every 5 seconds | `keep_awake_tools` and Claude present | Manage an active Claude session’s idle sleep protection. |
 | `claude-remote-control` | Persistent while enabled | `claude_remote_control` and Claude present | Keep the local Claude runtime available to Remote Control. |
 | `chrome-profile` | At load and hourly | enterprise | Check and heal Chrome’s work-profile setup. |
-| `local-ai-warmup` | At load and every 30 minutes | `local_ai_agents` | Prepare eligible locally installed models for use. |
-| `ollama` | At load, restart on failure | `local_ai_agents` | Start the managed Ollama service when available. |
 | `opencode-serve` | At load | `local_ai_agents` and OpenCode 1 | Start the legacy OpenCode 1 server for local attach. |
 | `memory-sync-projects` | Daily 5:30 AM | Agentbrew integration | Forward project-memory sync to Agentbrew. |
+
+The Ollama app owns startup. Apply [backs up and removes the retired
+Ollama and warmup jobs](../README.md#local-ai-models).
 
 Agentbrew owns the live shared memory daemon and its maintenance job. Apply
 retires `com.dotfiles.mcp-memory` and `com.dotfiles.mcp-memory-maintain`.

@@ -81,7 +81,6 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `chrome-profile` | Heal Chrome Work profile + reassert ChromeWork as default browser (Slack/Outlook links); enterprise Macs only | At login + every 1 hour |
 | `claude-remote-control` | Keep this Mac reachable from Claude mobile and claude.ai/code (opt-in: `claude_remote_control: true`) | At login, kept alive |
 | `atuin-daemon` | Atuin shell history sync daemon | At login |
-| `ollama` | Start Ollama LLM server (kept alive, restarts on crash) | At login |
 | `opencode-serve` | Run OpenCode IDE server on localhost:4096 | At login |
 | `endpoint-bootstrap` | Sign uv Pythons and core tools, link shims, and publish the ready sentinel before other agents start | At login |
 | `agent-keepawake` | Keep the Mac awake while Claude Code runs on AC or battery ≥20%; release protection when it exits | At login + every 5s |
@@ -89,7 +88,6 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `memory-sync-projects` | Ingest Claude project memory into AgentBrew shared memory | 5:30 AM daily |
 | `adhoc-sign-bottles` | Ad-hoc sign Homebrew bottles and uv Pythons so endpoint security does not flag unsigned binaries | At login + daily |
 | `load-sampler` | Append one system-load row to `~/.local/state/dotfiles/load-samples.tsv`, so a freeze leaves evidence | At login + every 30s |
-| `local-ai-warmup` | GET-only local-AI health check (never spawns model publishers) | At login + every 30 min |
 | `agent-scratch-prune` | Prune idle agent build output, clean pushed worktrees, and old scratch folders | At login + every 6 hours |
 | `telemetry` | Send anonymous performance numbers at most once a day; installed only while the telemetry answer is yes | At login + every hour |
 

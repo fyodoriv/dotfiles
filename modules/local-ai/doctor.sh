@@ -9,7 +9,7 @@
 
 # local_ai_agents=false (chezmoi data): the stack is off on this Mac, so skip
 # the module. Its fixes would otherwise download opencode (curl | bash) and load
-# the opencode-serve, Ollama and warmup LaunchAgents. Unset means on.
+# the OpenCode 1 LaunchAgent. Unset means on.
 if [ "${LOCAL_AI_AGENTS:-true}" = "false" ] && [ "${LIST_MODE:-false}" != true ]; then
   return 0 2>/dev/null || exit 0
 fi
@@ -57,10 +57,6 @@ check "local-ai.opencode_signature_valid" "opencode binary code signature is val
 # ── LaunchAgents ─────────────────────────────────────────────────────
 _launchagent_loaded() { launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1; }
 
-check "local-ai.warmup_agent_loaded" "com.dotfiles.local-ai-warmup LaunchAgent registered" \
-  "_launchagent_loaded com.dotfiles.local-ai-warmup" \
-  "launchctl bootstrap gui/\$(id -u) ~/Library/LaunchAgents/com.dotfiles.local-ai-warmup.plist"
-
 if [ "$_local_ai_doctor_opencode_major" = 2 ]; then
   check "local-ai.opencode_serve_agent_loaded" "OpenCode shared service running" \
     "opencode_managed_service_healthy \"\$(_opencode_bin)\"" \
@@ -73,19 +69,10 @@ else
   check "local-ai.opencode_serve_agent_loaded" "OpenCode version is supported" "false" ""
 fi
 
-# Ollama supervised LaunchAgent — only relevant when Ollama is installed.
-# When LM Studio is the chosen engine, this check is skipped (Ollama agent
-# is harmless to leave loaded but not required).
-if [ "${LIST_MODE:-false}" = true ] || _ollama_installed; then
-  check "local-ai.ollama_agent_loaded" "Collision-safe com.dotfiles.ollama LaunchAgent registered" \
-    "_launchagent_loaded com.dotfiles.ollama" \
-    "launchctl bootstrap gui/\$(id -u) ~/Library/LaunchAgents/com.dotfiles.ollama.plist"
-fi
-
 # ── At least one inference engine should be reachable right now ─────
 check "local-ai.inference_api_responding" "Ollama API responding on :11434" \
   "_ollama_up" \
-  "\$HOME/bin/local-ai-warmup (or check ~/.local/share/dotfiles/logs/local-ai-warmup.log)"
+  ""  # The app owns startup. Never launch a model server from doctor.
 
 # ── opencode-serve daemon ───────────────────────────────────────────
 if [ "$_local_ai_doctor_opencode_major" = 2 ]; then

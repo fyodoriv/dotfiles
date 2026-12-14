@@ -14,6 +14,7 @@ mode=$(cat "$BATS_RT_PROBE_ROOT/mode")
 case "$mode" in
   clear) exit 1 ;;
   present) printf '42\n'; exit 0 ;;
+  multiple) printf '42\n43\n'; exit 0 ;;
   error2) exit 2 ;;
   error3) exit 3 ;;
   missing) exit 127 ;;

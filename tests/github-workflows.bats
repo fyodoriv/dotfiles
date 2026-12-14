@@ -149,14 +149,14 @@ workflow_code() {
   done
 }
 
-@test "workflow files: ci.yml is read-only, keeps no credentials, cancels stale runs" {
+@test "workflow files: only PR runs cancel and both gates use read-only checkouts" {
   local file="$REPO_ROOT/.github/workflows/ci.yml"
   ! workflow_code "$file" | grep -qE ':[[:space:]]*write\b' || {
     echo "ci.yml grants a write permission"
     return 1
   }
-  grep -qF 'cancel-in-progress: true' "$file"
-  grep -qF 'github.event.pull_request.number || github.ref' "$file"
+  grep -qF "cancel-in-progress: \${{ github.event_name == 'pull_request' }}" "$file"
+  grep -qF 'github.event.pull_request.number || github.run_id' "$file"
   for file in "$file" "$REPO_ROOT/.github/workflows/macos.yml"; do
     ! workflow_code "$file" | grep -qE ':[[:space:]]*write' || return 1
     [ "$(grep -c 'persist-credentials: false' "$file")" -eq "$(workflow_code "$file" | grep -c 'uses: actions/checkout@')" ]
@@ -206,7 +206,7 @@ test_job_adds_repo_bin() {
   grep -q 'scripts/inventory-ledger-refresh.sh' "$file"
 }
 
-@test "runner lint rejects guarded macOS jobs, matrices and dynamic labels on every CI event" {
+@test "runner lint rejects guarded macOS jobs, mixed matrices and unverified labels on every CI event" {
   cd "$BATS_TEST_TMPDIR"
   mkdir -p .github/workflows
   local event runner
@@ -224,7 +224,7 @@ jobs:
 YAML
       run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
       [ "$status" -eq 1 ]
-      [[ "$output" == *"fixture.yaml/check: use a fixed Ubuntu runner"* ]]
+      [[ "$output" == *"fixture.yaml/check: use only Ubuntu runners"* ]]
     done
   done
 }
@@ -255,8 +255,8 @@ YAML
   [[ "$output" == *"isolate each cron from cancellation"* ]]
   cat >> .github/workflows/pr.yml <<'YAML'
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 YAML
   cat >> .github/workflows/night.yml <<'YAML'
 concurrency:
@@ -265,4 +265,45 @@ concurrency:
 YAML
   run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
   [ "$status" -eq 0 ]
+}
+
+@test "runner lint accepts Ubuntu versions and verifies every matrix include" {
+  cd "$BATS_TEST_TMPDIR"
+  mkdir -p .github/workflows
+  cat > .github/workflows/matrix.yml <<'YAML'
+on: push
+jobs:
+  fixed:
+    runs-on: ubuntu-22.04
+  versions:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+  included:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+YAML
+  run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+  [ "$status" -eq 0 ]
+  sed -i.bak 's/runner: ubuntu-24.04/runner: macos-15/' .github/workflows/matrix.yml
+  run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"/included: use only Ubuntu runners"* ]]
+}
+
+@test "Linux job runs affected PR tests and full push suite without file exclusions" {
+  ruby -ryaml -e '
+    job = YAML.safe_load(File.read(ARGV.first), aliases: true).fetch("jobs").fetch("test")
+    steps = job.fetch("steps")
+    pr = steps.find { |s| s["run"].to_s.lines.any? { |line| line.strip == "make test" } }
+    full = steps.find { |s| s["run"].to_s.include?("make test-force") }
+    abort unless pr && pr["if"] == "github.event_name == \x27pull_request\x27"
+    abort unless pr.to_s.include?("github.event.pull_request.base.sha")
+    abort unless full && full["if"] == "github.event_name != \x27pull_request\x27"
+    abort if job.to_s.include?("TEST_SKIP_FILE")
+  ' "$REPO_ROOT/.github/workflows/ci.yml"
 }

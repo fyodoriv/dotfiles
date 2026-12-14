@@ -66,6 +66,10 @@
 {{- if hasKey . "heavy_run_max_load" -}}
 {{-   $heavyRunMaxLoad = .heavy_run_max_load -}}
 {{- end -}}
+{{- $heavyRunLoadFloor := "" -}}
+{{- if hasKey . "heavy_run_load_floor" -}}
+{{-   $heavyRunLoadFloor = .heavy_run_load_floor -}}
+{{- end -}}
 {{- $heavyRunProjectSlots := "" -}}
 {{- if hasKey . "heavy_run_project_slots" -}}
 {{-   $heavyRunProjectSlots = .heavy_run_project_slots -}}
@@ -316,6 +320,9 @@ data:
 {{- end }}
 {{- if $heavyRunMaxLoad }}
   heavy_run_max_load: {{ $heavyRunMaxLoad }}
+{{- end }}
+{{- if ne (toString $heavyRunLoadFloor) "" }}
+  heavy_run_load_floor: {{ $heavyRunLoadFloor }}
 {{- end }}
 {{- if $heavyRunProjectSlots }}
   heavy_run_project_slots: {{ $heavyRunProjectSlots }}

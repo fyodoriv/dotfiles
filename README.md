@@ -95,7 +95,7 @@ Settings drift. Scripts break. Nobody notices until something is slow again.
   preferences, and jobs. Individual features have their own gates.
 - **Managed macOS defaults** applied via lifecycle scripts — key repeat, Spotlight pruning/exclusions, 15-minute idle lock, Finder, animations, analytics, power management. See [notable changes](docs/onboarding.md#step-2-initialize-chezmoi).
 - **298 ms median shell startup** across seven daily samples on one Mac. The CI budget is 200 ms.
-- **bats tests** + shellcheck on every script. hosted CI runs `make check` on each pull request; see [Where tests run](#where-tests-run).
+- **bats tests** + shellcheck on every script. Linux CI runs portable checks on each pull request; see [Where tests run](#where-tests-run).
 - **LaunchAgents** — doctor, Git maintenance, and eligible jobs such as sync, App Priority, and morning.
 - **Time tracking** — `dotfiles stats` shows runs, time saved, and streak.
 - **Anonymous performance telemetry, with your yes** — asked at install; on only after you say yes (Enter counts as yes). `dotfiles telemetry off` or `DO_NOT_TRACK=1` stops it ([what is sent](#telemetry)).
@@ -1350,7 +1350,7 @@ where dotfiles is behind are in
 
 ## Performance
 
-Shell startup must stay under 200ms. The CI `doctor` job benchmarks it when someone starts it by hand (`gh workflow run ci.yml`). The badge at the top reflects this threshold. Check the latest result in the [CI doctor job summary](https://github.example.com/your-org/dotfiles/actions/workflows/ci.yml).
+Shell startup must stay under 200ms. The nightly `doctor` job benchmarks it. [Run the macOS workflow](https://github.com/fyodoriv/dotfiles/actions/workflows/macos.yml) for a manual check.
 
 Measured on M3 Max, 64GB RAM, 300+ package JS/TS monorepo:
 
@@ -1635,7 +1635,7 @@ dotfiles/
 ├── symlink_dot_*.tmpl           Symlink templates (→ ~/.<name>)
 ├── tests/                       bats test suite
 ├── docs/                        User stories, RFC, security model
-└── .github/workflows/           CI definitions: shellcheck + bats + doctor + brew audit (not run today)
+└── .github/workflows/           Linux CI, nightly macOS checks and Brew audit
 ```
 
 See [AGENTS.md](AGENTS.md) for the detailed repo layout with ownership boundaries and data flow.
@@ -1649,7 +1649,7 @@ make lint-tasks     # one task source: tasks are GitHub issues, so no TASKS.md
 make test           # affected tests only; skips a test that passed with the same inputs
 make test-all       # full suite (cached)
 make test-force     # full suite, no cache
-make check          # lint + task-source check + perf gate + test + e2e when needed (hosted CI runs it on each pull request)
+make check          # lint + task-source check + perf gate + test + e2e when needed
 make perf-gate      # fail when a tracked command got over 10% slower than the merge-base (part of make check)
 make install-deps   # install dev dependencies (required + optional tools)
 make fmt            # format shell scripts with shfmt
@@ -1662,10 +1662,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture and editing rules. The b
 
 ### Where tests run
 
-Bats and shellcheck run in two places:
+CI is Linux only; macOS coverage is the local gate and the nightly job.
 
 - **Your machine**: `make lint` before a commit. Agents run nothing else here: the hook `agent-hooks/block-local-tests.sh` refuses Bats and `make check`/`test*`/`e2e` in a dotfiles checkout (a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1` to run tests by hand). The private-pattern leak gates (pre-commit, pre-push, `bin/gh`) run only here.
-- **GitHub Actions** on `fyodoriv/dotfiles`: the same `make check` on a hosted macOS runner for every pull request and every push to `feat/chezmoi`. Hosted runners are free for public repositories. Jobs, limits, and what stays local: [docs/ci-setup.md](docs/ci-setup.md).
+- **PRs and pushes** run lint, portable Bats tests, repository audits and affected Rust checks on Ubuntu. New commits cancel superseded PR runs.
+- **Nightly macOS** runs the full suite, install e2e, performance checks, doctor and native integrations. Sunday coverage uses a separate schedule. These jobs do not block merges or releases. Run `gh workflow run macos.yml --ref <branch>` for native results before merge. See [CI setup](docs/ci-setup.md).
 
 So push, watch the hosted `CI` run by its ID (`gh run watch <id> --exit-status`, see [docs/ci-setup.md](docs/ci-setup.md)), and merge only when the hosted checks are green.
 

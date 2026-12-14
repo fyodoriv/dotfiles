@@ -3,7 +3,7 @@
 
 DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
 MAKEFILE="$DOTFILES_DIR/Makefile"
-CI_WORKFLOW="$DOTFILES_DIR/.github/workflows/ci.yml"
+CI_WORKFLOW="$DOTFILES_DIR/.github/workflows/macos.yml"
 COVERAGE_CHECK="$DOTFILES_DIR/.github/scripts/check-shell-coverage.sh"
 COVERAGE_FLOOR="$DOTFILES_DIR/.shell-coverage-floor"
 

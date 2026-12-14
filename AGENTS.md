@@ -15,7 +15,7 @@ Open the doc named in the routing table.
 | Task | Command (from repo root) |
 |---|---|
 | Local gate (the only one) | `make lint` |
-| Tests | Push, then `gh run watch <id> --exit-status` ([by ID](docs/ci-setup.md)) and `gh run view <id> --log-failed`. CI runs `make check` per PR and `make test-all` on push to `feat/chezmoi` and nightly |
+| Tests | Push and verify Linux [CI](docs/ci-setup.md) on the head SHA. Full Bats and e2e run nightly. |
 | Task source | `make lint-tasks` |
 | Review the task queue | `/review-tasks` |
 | Apply to this Mac | `dotfiles apply` (after `Agentfile.yaml` edits) |
@@ -23,7 +23,7 @@ Open the doc named in the routing table.
 
 ### Verification gates
 
-Require fresh lint and green CI. CI owns Bats and e2e. Report pre-existing failures. [docs/constitution.md](docs/constitution.md#verification-gates).
+Require fresh lint and green CI. CI owns Bats and e2e. Report pre-existing failures. [Details](docs/constitution.md#verification-gates).
 
 ## Where to change what
 
@@ -38,7 +38,7 @@ Require fresh lint and green CI. CI owns Bats and e2e. Report pre-existing failu
 | Add a setting | `config/settings.yaml`, `.chezmoi.yaml.tmpl` | README "Configuration" |
 | Change git config or hooks | `dot_gitconfig.tmpl`, `git-hooks/` | [privacy-gates.md](docs/privacy-gates.md) |
 | Change agent MCPs, skills, rules | `Agentfile.yaml` | [agentbrew-setup.md](docs/agentbrew-setup.md) |
-| Turn on an opt-in agentbrew hook everywhere | `dot_config/agentbrew/hooks-overlay/modify_manifest.yaml.tmpl` (`HOOKS=`, owner-only) | [agentbrew-setup.md](docs/agentbrew-setup.md) |
+| Enable an opt-in agentbrew hook everywhere | `dot_config/agentbrew/hooks-overlay/modify_manifest.yaml.tmpl` (`HOOKS=`, owner-only) | [agentbrew-setup.md](docs/agentbrew-setup.md) |
 | Change the default model | `Agentfile.yaml` + `.chezmoiscripts/run_after_claude-settings-model.sh` | [model-configuration.md](docs/model-configuration.md) |
 | Change Claude Code env pins | `.chezmoiscripts/run_after_claude-settings-env.sh` | [model-configuration.md](docs/model-configuration.md#claude-code-env-pins) |
 | Change agent wrappers | `bin/gh`, `lib/strip-agent-attribution.sh`, `agent-hooks/` | [agent-hooks.md](docs/agent-hooks.md) |
@@ -95,7 +95,8 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 ## Gotchas
 
-- Draft PRs run Linux only. Mark ready for one macOS smoke job; one manual repro run per branch.
+- CI is Linux only; macOS runs in the local gate and nightly `macos.yml` (manual native run).
+- Migration inventory pins Git blobs; refresh the ledgers after source commits before pushing. See [CI](docs/ci-setup.md).
 - Root helpers need `.chezmoiignore` entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).
 - **Worktrees**: `~/apps/tooling/wt/` or Orca's `~/orca/workspaces/`; never edit the live checkout: `dotfiles-sync` commits it.
@@ -108,7 +109,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 - **Synced skills**: use `skillOverrides`, never delete `skills/synced`.
 - **`sed -i`**: GNU sed may be first. Use `sed -i.bak … && rm -f "$f.bak"`.
 - **Global gitignore lists `TASKS.md`**: fixture git repos in tests need `GIT_CONFIG_GLOBAL=/dev/null`.
-- **Rust port freeze (#987)**: no new Rust port work; existing `rust/` binaries keep working. Record fix-only changes in the issue/PR.
+- **Rust port freeze (#987)**: no new Rust port work; existing `rust/` binaries stay. Record fix-only changes in the issue/PR.
 - **Agent perf `project`** is the session start repo, not a `cd` target; use `--all` across repos.
 - **Install e2e** (`tests/e2e/`): call OS-changing tools (`brew`, `defaults`, …) by name; writes outside `$HOME` fail it.
 - **Human-only**: `sudo` and `bin/land` need a human terminal.

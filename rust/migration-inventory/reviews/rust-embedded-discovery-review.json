@@ -2,7 +2,7 @@
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
   "unparsed_shell_files": 388,
-  "unresolved_findings": 16082,
+  "unresolved_findings": 16085,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -171,10 +171,10 @@
     },
     {
       "path": ".github/scripts/hook-status-fixture.sh",
-      "source_object": "05aeabe8c037106ff5400c7a6c19f52521d30938",
+      "source_object": "4699b203a7e4fa9d8544383763438d1a6ee7e2b2",
       "language": "python",
-      "start": 1038,
-      "end": 1470,
+      "start": 823,
+      "end": 1255,
       "owner": "dotfiles",
       "caller": "test tooling",
       "state": "exception",
@@ -182,7 +182,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "42785e3fb76581823008f1e9a5b93eda658f75ac",
+      "source_object": "480d1cd6b12a15c07cf39085c773d11e683f3d1a",
       "language": "jq",
       "start": 1386,
       "end": 1400,
@@ -193,7 +193,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "42785e3fb76581823008f1e9a5b93eda658f75ac",
+      "source_object": "480d1cd6b12a15c07cf39085c773d11e683f3d1a",
       "language": "jq",
       "start": 2022,
       "end": 2029,
@@ -512,7 +512,7 @@
     },
     {
       "path": "bin/bats-affected",
-      "source_object": "4c7e9be318849e44b83300e0f869b68031102299",
+      "source_object": "8b97f55023d35d1ea777d816d1df615e4ae6657b",
       "language": "ruby",
       "start": 7419,
       "end": 8371,

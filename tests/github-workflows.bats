@@ -11,6 +11,7 @@
 REPO_ROOT="$BATS_TEST_DIRNAME/.."
 WORKFLOWS=(
   ci.yml
+  macos.yml
   release.yml
   brew-audit.yml
 )
@@ -51,7 +52,7 @@ WORKFLOWS=(
   # Pin the existing job names so removing the validation job doesn't
   # accidentally take the real CI jobs with it.
   local file="$REPO_ROOT/.github/workflows/ci.yml"
-  for job in lint test doctor audit coverage; do
+  for job in lint test audit; do
     grep -qE "^[[:space:]]*${job}:[[:space:]]*$" "$file" || {
       echo "ci.yml is missing the '$job' job"
       return 1
@@ -104,21 +105,19 @@ workflow_code() {
   done
 }
 
-@test "workflow files: ci.yml skips no test file and runs the full suite off pull requests" {
-  local file="$REPO_ROOT/.github/workflows/ci.yml"
-  ! workflow_code "$file" | grep -q 'TEST_SKIP_FILE' || {
-    echo "ci.yml sets TEST_SKIP_FILE: no hosted test file may be skipped"
-    return 1
-  }
-  workflow_code "$file" | grep -qE '^[[:space:]]+schedule:' || {
-    echo "ci.yml has no schedule trigger (nightly full suite)"
-    return 1
-  }
-  # make test-all runs only when the event is not a pull request.
-  workflow_code "$file" | grep -B6 'run: make test-all' | grep -qF "github.event_name != 'pull_request'" || {
-    echo "make test-all must be guarded by event_name != 'pull_request'"
-    return 1
-  }
+@test "native suites run only on a schedule or by hand" {
+  local file="$REPO_ROOT/.github/workflows/macos.yml"
+  ruby -ryaml -e '
+    workflow = YAML.safe_load(File.read(ARGV.first), aliases: true)
+    events = workflow["on"] || workflow.fetch(true)
+    abort unless events.keys.sort == %w[schedule workflow_dispatch]
+    abort unless events.fetch("schedule").size == 2
+    abort unless %w[test doctor integrations coverage].all? { |job| workflow.fetch("jobs").key?(job) }
+  ' "$file"
+  ! workflow_code "$file" | grep -q TEST_SKIP_FILE || return 1
+  workflow_code "$file" | grep -q 'run: make test-all'
+  grep -q 'bash scripts/ci-opencode-managed-trial.sh' "$file"
+  grep -q 'bash .github/scripts/hook-status-fixture.sh' "$file"
 }
 
 @test "workflow files: every workflow sets top-level permissions" {
@@ -156,11 +155,12 @@ workflow_code() {
     echo "ci.yml grants a write permission"
     return 1
   }
-  # Only a pull request cancels a run in progress. Each cron has its own
-  # group, so the nightly, weekly and push runs never cancel each other (#1022).
-  grep -qF "cancel-in-progress: \${{ github.event_name == 'pull_request' }}" "$file"
-  grep -qF 'github.event.pull_request.number || github.event.schedule || github.ref' "$file"
-  [ "$(grep -c 'persist-credentials: false' "$file")" -eq "$(workflow_code "$file" | grep -c 'uses: actions/checkout@')" ]
+  grep -qF 'cancel-in-progress: true' "$file"
+  grep -qF 'github.event.pull_request.number || github.ref' "$file"
+  for file in "$file" "$REPO_ROOT/.github/workflows/macos.yml"; do
+    ! workflow_code "$file" | grep -qE ':[[:space:]]*write' || return 1
+    [ "$(grep -c 'persist-credentials: false' "$file")" -eq "$(workflow_code "$file" | grep -c 'uses: actions/checkout@')" ]
+  done
 }
 
 test_job_has_ripgrep() {
@@ -172,21 +172,21 @@ test_job_adds_repo_bin() {
   awk '/^  test:/ { in_job = 1; next }
     in_job && /^  [a-z]+:/ { exit }
     in_job && /echo "\$RUNNER_TEMP\/timing-tools" >> "\$GITHUB_PATH"/ { found = 1 }
-    in_job && /name: Gate \(make check\)/ { exit !found }
+    in_job && /run: make perf-gate/ { exit !found }
     END { if (!found) exit 1 }' "$1"
 }
 
 @test "hosted performance gate can find the exclusive queue" {
-  local file="$REPO_ROOT/.github/workflows/ci.yml"
+  local file="$REPO_ROOT/.github/workflows/macos.yml"
   test_job_adds_repo_bin "$file"
   local fixture="$BATS_TEST_TMPDIR/workflow.yml"
   printf '%s\n' '  test:' '    # no checkout bin' > "$fixture"
   ! test_job_adds_repo_bin "$fixture"
 }
 
-@test "workflow files: ci.yml test job runs the local gate on macOS" {
-  local file="$REPO_ROOT/.github/workflows/ci.yml"
-  grep -qE '^[[:space:]]*run: make check$' "$file"
+@test "workflow files: nightly test job has the native gate tools" {
+  local file="$REPO_ROOT/.github/workflows/macos.yml"
+  grep -qE '^[[:space:]]*run: make test-all$' "$file"
   awk '/^  test:/ { in_job = 1; next } in_job && /^  [a-z]+:/ { exit } in_job' "$file" | grep -q 'runs-on: macos-latest'
   test_job_has_ripgrep "$file"
   local fixture="$BATS_TEST_TMPDIR/workflow.yml"
@@ -206,61 +206,63 @@ test_job_adds_repo_bin() {
   grep -q 'scripts/inventory-ledger-refresh.sh' "$file"
 }
 
-lint_cron_fixture() {
-  local policy="$1"
-  shift
+@test "runner lint rejects guarded macOS jobs, matrices and dynamic labels on every CI event" {
   cd "$BATS_TEST_TMPDIR"
   mkdir -p .github/workflows
-  {
-    cat <<'YAML'
+  local event runner
+  for event in pull_request push merge_group; do
+    for runner in macos-latest '${{ matrix.os }}' "\${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}"; do
+      cat > .github/workflows/fixture.yaml <<YAML
+on: [$event]
+jobs:
+  check:
+    if: github.event_name != 'pull_request'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: $runner
+YAML
+      run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+      [ "$status" -eq 1 ]
+      [[ "$output" == *"fixture.yaml/check: use a fixed Ubuntu runner"* ]]
+    done
+  done
+}
+
+@test "runner lint requires cancellation by PR number and separate cron groups" {
+  cd "$BATS_TEST_TMPDIR"
+  mkdir -p .github/workflows
+  cat > .github/workflows/pr.yml <<'YAML'
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review]
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+YAML
+  cat > .github/workflows/night.yml <<'YAML'
+on:
   schedule:
+    - cron: '0 1 * * *'
+    - cron: '0 2 * * 1'
+jobs:
+  check:
+    runs-on: macos-latest
 YAML
-    printf "    - cron: '%s'\n" "$@"
-    if [[ "$policy" == per-cron ]]; then
-      cat <<'YAML'
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.schedule || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-YAML
-    else
-      cat <<'YAML'
+  run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"stale PR runs must cancel"* ]]
+  [[ "$output" == *"isolate each cron from cancellation"* ]]
+  cat >> .github/workflows/pr.yml <<'YAML'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 YAML
-    fi
-    cat <<'YAML'
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo ok
+  cat >> .github/workflows/night.yml <<'YAML'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.schedule || github.ref }}
+  cancel-in-progress: false
 YAML
-  } > .github/workflows/fixture.yml
   run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
-}
-
-@test "lint-workflow-runners: two crons reject the shared group" {
-  lint_cron_fixture shared '0 1 * * *' '0 2 * * 1'
-  [ "$status" -eq 1 ]
-  [ "$output" = '.github/workflows/fixture.yml: each cron needs its own group; only stale PR runs cancel' ]
-}
-
-@test "lint-workflow-runners: two crons accept per-cron groups" {
-  lint_cron_fixture per-cron '0 1 * * *' '0 2 * * 1'
-  [ "$status" -eq 0 ]
-}
-
-@test "lint-workflow-runners: one cron rejects the per-cron group" {
-  lint_cron_fixture per-cron '0 1 * * *'
-  [ "$status" -eq 1 ]
-  [ "$output" = '.github/workflows/fixture.yml: stale PR runs must cancel' ]
-}
-
-@test "lint-workflow-runners: one cron accepts the shared group" {
-  lint_cron_fixture shared '0 1 * * *'
   [ "$status" -eq 0 ]
 }

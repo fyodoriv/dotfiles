@@ -57,7 +57,8 @@ help: ## Show this help message
 # make lint-full is the old single uncached shellcheck call: same verdict.
 LINT_FLAGS := -S warning
 lint-key = $(shell shellcheck --version 2>/dev/null | sed -n 2p) rc=$(shell git hash-object .shellcheckrc 2>/dev/null) opts=$(SHELLCHECK_OPTS)
-lint: ## Shellcheck all scripts (skips scripts that passed unchanged)
+lint: ## Check CI runners and shellcheck changed scripts
+	@ruby scripts/lint-workflow-runners.rb
 	@echo "═══ Shellcheck ═══"
 	@$(FULLPOWER) ./bin/cached-run --per-file --jobs $(JOBS) --key "$(lint-key)" shellcheck $(LINT_FLAGS) -- $(SCRIPTS) && echo "✓ All scripts pass shellcheck" || exit 1
 
@@ -251,7 +252,7 @@ check: ## Lint + task queue lint + test + install e2e when needed (timed)
 	@scripts/gate-timed.sh total $(MAKE) --no-print-directory check-steps
 	@echo ""
 	@echo "✓ All checks passed"
-	@echo "  Iterating? Use make lint and bats tests/<name>.bats; hosted CI runs make check on the pull request."
+	@echo "  Iterating? Use make lint. Hosted CI runs portable tests and nightly macOS suites."
 
 check-steps:
 	@scripts/gate-timed.sh lint $(MAKE) --no-print-directory lint

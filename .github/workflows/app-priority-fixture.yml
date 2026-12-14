@@ -1,25 +1,6 @@
 name: App priority fixture
 
 on:
-  schedule:
-    - cron: "5 7 * * *"
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches: [feat/chezmoi]
-    paths: &affected_paths
-      - bin/app-priority
-      - bin/heavy-run
-      - lib/stats.sh
-      - lib/colors.sh
-      - scripts/app-priority-synthetic-benchmark.py
-      - scripts/app-priority-owned-benchmark.py
-      - scripts/app-priority-candidate.sh
-      - scripts/app-priority-rust-fixture.rs
-      - tests/app_priority_synthetic_benchmark_test.py
-      - .github/workflows/app-priority-fixture.yml
-  push:
-    branches: [feat/chezmoi]
-    paths: *affected_paths
   workflow_dispatch:
     inputs:
       baseline_sha:
@@ -85,7 +66,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -300,12 +281,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Check mock-action fixture on Linux
-        run: python3 -m unittest discover -s tests -p app_priority_synthetic_benchmark_test.py
-      - name: Compile and check Rust fixture on Linux
-        run: |
-          PATH="$GITHUB_WORKSPACE/bin:$PATH" heavy-run rustc --edition=2021 -O scripts/app-priority-rust-fixture.rs -o "$RUNNER_TEMP/app-priority-rust-fixture"
-          APP_PRIORITY_RUST_FIXTURE_BINARY="$RUNNER_TEMP/app-priority-rust-fixture" python3 -m unittest discover -s tests -p app_priority_synthetic_benchmark_test.py
+      - name: Check app priority fixture
+        run: bash scripts/app-priority-fixture.sh
       - name: Run same-source comparison preflight
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.baseline_sha != '' && inputs.baseline_sha == inputs.candidate_sha && !inputs.fixture_candidate }}
         shell: bash
@@ -348,7 +325,7 @@ jobs:
           printf '%s\n' "$result" | python3 -c 'import json,sys; r=json.load(sys.stdin); sys.exit(0 if r["pairs"] == 30 and 0 < r["ratio"] <= 0.40 and 0 < r["candidate_median_ms"] <= 400 else 1)'
 
   fixture:
-    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || (!inputs.linux_preflight_only && !inputs.native_probe && !inputs.rust_command_check && !inputs.owned_comparison && !inputs.delivery_check && !inputs.memory_comparison)) }}
+    if: ${{ (!inputs.linux_preflight_only && !inputs.native_probe && !inputs.rust_command_check && !inputs.owned_comparison && !inputs.delivery_check && !inputs.memory_comparison) }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -356,18 +333,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Check fixture isolation and refusal logic
-        run: python3 -m unittest discover -s tests -p app_priority_synthetic_benchmark_test.py
-      - name: Compile and check Rust fixture on macOS
-        run: |
-          PATH="$GITHUB_WORKSPACE/bin:$PATH" heavy-run rustc --edition=2021 -O scripts/app-priority-rust-fixture.rs -o "$RUNNER_TEMP/app-priority-rust-fixture"
-          APP_PRIORITY_RUST_FIXTURE_BINARY="$RUNNER_TEMP/app-priority-rust-fixture" python3 -m unittest discover -s tests -p app_priority_synthetic_benchmark_test.py
-      - name: Check one same-source fixture pair
-        run: |
-          baseline="$RUNNER_TEMP/app-priority-reviewed-shell"
-          mkdir -p "$baseline"
-          git archive e438e7c45825ee9d70ce7609a19f374478d11966 | tar -x -C "$baseline"
-          PATH="$GITHUB_WORKSPACE/bin:$PATH" heavy-run --exclusive python3 scripts/app-priority-synthetic-benchmark.py --base "$baseline" --candidate "$baseline" --pairs 1
+      - name: Check app priority fixture
+        run: bash scripts/app-priority-fixture.sh
       - name: Compare reviewed source trees
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.baseline_sha != '' || inputs.candidate_sha != '') }}
         shell: bash

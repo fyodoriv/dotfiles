@@ -1,0 +1,41 @@
+name: App priority Linux
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [feat/chezmoi]
+    paths: &affected_paths
+      - bin/app-priority
+      - bin/heavy-run
+      - lib/stats.sh
+      - lib/colors.sh
+      - scripts/app-priority-synthetic-benchmark.py
+      - scripts/app-priority-owned-benchmark.py
+      - scripts/app-priority-candidate.sh
+      - scripts/app-priority-rust-fixture.rs
+      - tests/app_priority_synthetic_benchmark_test.py
+      - .github/workflows/app-priority-fixture.yml
+      - .github/workflows/app-priority-linux.yml
+      - scripts/app-priority-fixture.sh
+  push:
+    branches: [feat/chezmoi]
+    paths: *affected_paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check mock actions and compiled Rust fixture
+        run: bash scripts/app-priority-fixture.sh

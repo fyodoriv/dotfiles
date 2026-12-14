@@ -1,10 +1,7 @@
 #!/bin/bash
 # Check the installed native hook entry point and its performance row (macOS).
 #
-# Runs in .github/workflows/hook-status-fixture.yml on pushes, nightly and by
-# hand, and in CI's one ready-PR macOS job (scripts/pr-macos-smoke.sh) when a
-# PR touches the native hook. It edits two hook files for the timing and puts
-# them back on exit, so later steps see a clean tree.
+# Nightly and manual macOS runs restore the two hook files after timing.
 set -euo pipefail
 
 export XDG_DATA_HOME="$RUNNER_TEMP/native-hook-data"

@@ -48,6 +48,6 @@ assert_file_mentions_tools() {
 }
 
 @test "CI dependency installs include the tools used by each gate" {
-  assert_file_mentions_tools "$DOTFILES_DIR/.github/workflows/ci.yml" \
+  assert_file_mentions_tools "$DOTFILES_DIR/.github/workflows/macos.yml" \
     "shellcheck" "bats-core" "parallel" "chezmoi" "jq" "fd"
 }

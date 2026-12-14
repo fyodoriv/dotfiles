@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Join pinned source identity receipts without assigning ownership."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -132,10 +133,19 @@ def generate():
     if Path("rust/migration-inventory/reviews/tracked-source-candidates.json").read_bytes() != pinned_index:
         raise ValueError("candidate index differs from pinned input")
     with tempfile.TemporaryDirectory(prefix="source-check-") as scratch:
-        checker = Path(scratch) / "pinned-checker.py"
+        scratch_path = Path(scratch)
+        checker = scratch_path / "pinned-checker.py"
         checker.write_bytes(pinned_checker)
-        subprocess.run([sys.executable, str(checker), "--check"], stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, check=True)
+        pinned_input = scratch_path / INDEX
+        pinned_input.parent.mkdir(parents=True)
+        pinned_input.write_bytes(pinned_index)
+        env = {
+            **os.environ,
+            "GIT_DIR": git("rev-parse", "--absolute-git-dir").decode().strip(),
+            "GIT_WORK_TREE": git("rev-parse", "--show-toplevel").decode().strip(),
+        }
+        subprocess.run([sys.executable, str(checker), "--check"], cwd=scratch, env=env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     index = strict_json(pinned_index)
     if type(index) is not dict or set(index) != {"format", "revision", "files"} or type(index["format"]) is not int or index["format"] != 1:
         raise ValueError("invalid candidate index")

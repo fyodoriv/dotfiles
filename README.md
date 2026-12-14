@@ -1665,8 +1665,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture and editing rules. The b
 CI is Linux only; macOS coverage is the local gate and the nightly job.
 
 - **Your machine**: `make lint` before a commit. Agents run nothing else here: the hook `agent-hooks/block-local-tests.sh` refuses Bats and `make check`/`test*`/`e2e` in a dotfiles checkout (a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1` to run tests by hand). The private-pattern leak gates (pre-commit, pre-push, `bin/gh`) run only here.
-- **PRs and pushes** run lint, portable Bats tests, repository audits and affected Rust checks on Ubuntu. New commits cancel superseded PR runs.
-- **Nightly macOS** runs the full suite, install e2e, performance checks, doctor and native integrations. Sunday coverage uses a separate schedule. These jobs do not block merges or releases. Run `gh workflow run macos.yml --ref <branch>` for native results before merge. See [CI setup](docs/ci-setup.md).
+- **PRs and pushes** run lint, repository audits and affected Rust checks on Ubuntu. PRs run the Bats files selected by `bin/bats-affected`. Pushes run the full Bats suite. Native tests report a skip reason on Linux. New commits cancel superseded PR runs only.
+- **Nightly macOS** runs doctor and the full suite including macOS-only tests, install e2e, performance checks and native integrations. Sunday coverage uses a separate schedule. These jobs do not block merges or releases. Run `gh workflow run macos.yml --ref <branch>` for native results before merge. See [CI setup](docs/ci-setup.md).
 
 So push, watch the hosted `CI` run by its ID (`gh run watch <id> --exit-status`, see [docs/ci-setup.md](docs/ci-setup.md)), and merge only when the hosted checks are green.
 

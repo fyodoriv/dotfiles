@@ -48,6 +48,7 @@ _make_unsigned_python() {
 }
 
 @test "signs an unsigned uv python (-> Signature=adhoc)" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   _make_unsigned_python "cpython-3.13.13-macos-aarch64-none/bin/python3.13"
   local py="$FIXTURE/cpython-3.13.13-macos-aarch64-none/bin/python3.13"
   codesign -dvv "$py" 2>&1 | grep -q "not signed"          # precondition
@@ -56,6 +57,7 @@ _make_unsigned_python() {
 }
 
 @test "idempotent — an already-signed python is skipped, not re-signed" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   _make_unsigned_python "cpython-3.13.13-macos-aarch64-none/bin/python3.13"
   "$SIGNER" "$FIXTURE" >/dev/null
   run "$SIGNER" "$FIXTURE"
@@ -70,6 +72,7 @@ _make_unsigned_python() {
 }
 
 @test "matches python3.12 and python3.13 (the python3.1? glob)" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   _make_unsigned_python "a/bin/python3.13"
   _make_unsigned_python "b/bin/python3.12"
   DOTFILES_ADHOC_SIGN_QUIET=1 "$SIGNER" "$FIXTURE"

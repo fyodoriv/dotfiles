@@ -22,6 +22,7 @@ teardown() {
 }
 
 need_swiftc() {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires the macOS Swift SDK and AppKit"
   command -v swiftc >/dev/null 2>&1 || skip "swiftc not installed"
 }
 

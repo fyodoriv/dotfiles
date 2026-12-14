@@ -35,18 +35,21 @@ teardown() {
 }
 
 @test "adhoc-sign-uv: signs python3.13 interpreter" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   run "$TEST_DOTFILES/bin/dotfiles-adhoc-sign-uv-pythons" "$TEST_HOME/.local/share/uv/python"
   [ "$status" -eq 0 ]
   codesign -dvv "$UV_ROOT/bin/python3.13" 2>&1 | grep -q "Signature=adhoc"
 }
 
 @test "adhoc-sign-uv: signs libpython3.13.dylib companion" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   run "$TEST_DOTFILES/bin/dotfiles-adhoc-sign-uv-pythons" "$TEST_HOME/.local/share/uv/python"
   [ "$status" -eq 0 ]
   codesign -dvv "$UV_ROOT/lib/libpython3.13.dylib" 2>&1 | grep -q "Signature=adhoc"
 }
 
 @test "adhoc-sign-uv: signs lib-dynload .so companions" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   run "$TEST_DOTFILES/bin/dotfiles-adhoc-sign-uv-pythons" "$TEST_HOME/.local/share/uv/python"
   [ "$status" -eq 0 ]
   codesign -dvv "$UV_ROOT/lib/python3.13/lib-dynload/_dbm.cpython-313-darwin.so" 2>&1 | grep -q "Signature=adhoc"

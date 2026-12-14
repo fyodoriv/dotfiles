@@ -15,7 +15,7 @@ Open the doc named in the routing table.
 | Task | Command (from the repo root) |
 |---|---|
 | Local gate (the only one) | `make lint` |
-| Tests | Push and verify Linux [CI](docs/ci-setup.md) on the head SHA. Full Bats and e2e run nightly. |
+| Tests | Linux [CI](docs/ci-setup.md) runs affected PR tests and full push tests. Native suites run nightly. |
 | Task source | `make lint-tasks` |
 | Review the task queue | `/review-tasks` |
 | Apply to this Mac | `dotfiles apply` (after `Agentfile.yaml` edits) |

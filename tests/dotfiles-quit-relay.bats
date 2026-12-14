@@ -108,6 +108,7 @@ start_relay() {
 }
 
 @test "the quit watcher Swift source type-checks" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires the macOS Swift SDK and AppKit"
   command -v swiftc >/dev/null 2>&1 || skip "swiftc not installed"
   swiftc -typecheck "$BATS_TEST_DIRNAME/../lib/quit-watcher.swift"
 }

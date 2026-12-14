@@ -384,6 +384,12 @@ for file in "${changed_files[@]}"; do
     continue
   fi
 
+  # The release contract checks every push job against the workflow files.
+  case "$file" in
+    .github/scripts/release.py|.github/workflows/*.yml|.github/workflows/*.yaml)
+      affected+=("$TESTS_DIR/release.bats") ;;
+  esac
+
   # ── CI helpers and make gates ─────────────────────────────────────
   case "$file" in
     .github/scripts/brew-audit-manifest.sh|.github/workflows/brew-audit.yml)
@@ -405,7 +411,7 @@ for file in "${changed_files[@]}"; do
       affected+=("$TESTS_DIR/install-deps.bats")
       continue
       ;;
-    .github/workflows/*.yml)
+    scripts/lint-workflow-runners.rb|.github/workflows/*.yml|.github/workflows/*.yaml)
       affected+=("$TESTS_DIR/github-workflows.bats")
       continue
       ;;

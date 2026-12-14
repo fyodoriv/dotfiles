@@ -14,6 +14,19 @@ REQUIRED = {
 }
 
 
+# These workflows run only for matching paths. Once triggered, every job
+# must finish successfully, even when GitHub reports a green workflow.
+PATH_FILTERED = {
+    ".github/workflows/app-priority-build-budget.yml": {"build-budget"},
+    ".github/workflows/app-priority-linux.yml": {"linux-fixture"},
+    ".github/workflows/bats-selector-benchmark.yml": {"selector"},
+    ".github/workflows/guard-standalone.yml": {"standalone"},
+    ".github/workflows/hook-build-budget.yml": {"build-budget"},
+    ".github/workflows/hook-status-fixture.yml": {"fixture"},
+    ".github/workflows/migration-inventory.yml": {"offline-core", "linux-controls"},
+}
+
+
 def next_tag(previous, messages):
     major, minor, patch = map(int, previous[1:].split("."))
     bump = 0
@@ -48,11 +61,15 @@ def green(sha):
     for run in runs:
         if run["head_sha"] != sha or run["conclusion"] != "success":
             return False
-        required = REQUIRED.get(run["path"])
-        if required:
-            jobs = api(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
-            if not required <= {j["name"] for j in jobs if j["conclusion"] == "success"}:
-                return False
+        required = REQUIRED.get(run["path"]) or PATH_FILTERED.get(run["path"])
+        if not required:
+            return False
+        result = api(f"actions/runs/{run['id']}/jobs?per_page=100")
+        jobs = result["jobs"]
+        if len(jobs) != result["total_count"] or any(j["conclusion"] != "success" for j in jobs):
+            return False
+        if not required <= {j["name"] for j in jobs}:
+            return False
     return api("git/ref/heads/feat/chezmoi")["object"]["sha"] == sha
 
 

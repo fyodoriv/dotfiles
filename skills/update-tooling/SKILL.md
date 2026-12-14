@@ -40,10 +40,11 @@ Do not assume remote hosts or default branches. Read each checkout's configured
 `origin` and `origin/HEAD`. This supports enterprise origins, GitHub origins,
 and forks without embedding host-specific rules.
 
-Why this is a local skill and not an upstream tool: topgrade's `git_repos`
-step and `chezmoi update` (`git pull --autostash --rebase`) do not skip and
-report dirty or diverged checkouts. Decision and re-check triggers:
-`docs/plans/replace-relocate-update-tooling-orchestration.md`.
+Why this is a local skill and not an upstream tool (decided 2026-10-16):
+topgrade's `git_repos` step and `chezmoi update` (`git pull --autostash
+--rebase`) do not skip and report dirty or diverged checkouts. Re-check if
+topgrade gains a per-repo skip-dirty/diverged option or `chezmoi update`
+gains a fast-forward-only mode without autostash.
 
 ## 1. Inventory every checkout
 

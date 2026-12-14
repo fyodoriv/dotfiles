@@ -1,6 +1,7 @@
 # Plan: <Title>
 
-<!-- Template for docs/plans/<task-id>.md — copy and fill in.
+<!-- Template for a GitHub issue plan — paste and fill in the issue body
+     (or a linked issue comment). Never commit plans to docs/plans/ (#987).
      Required reading: next-task skill § "Plan and validate".
      Every section heading below is required; sections may be short, but
      must not be omitted. The reviewer subagent will use missing sections

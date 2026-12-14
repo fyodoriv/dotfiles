@@ -562,9 +562,11 @@ sign-in probes (sign-in is bounded to two seconds). Routine audits use local
 file checks to stay within the module's 500 ms budget. `--list` includes the
 full-only check IDs, and overrides work for those IDs without `--full`.
 
-For native runtime diagnosis, use `codex doctor --json`. The
-[upstream boundary decision](plans/replace-relocate-codex-readiness.md)
-records its current coverage and the machine checks that remain here.
+For native runtime diagnosis, use `codex doctor --json`. Upstream owns
+loaded-config, credential, and desktop-runtime diagnosis (decided
+2026-11-01); dotfiles keeps the fast machine checks here: user-bin GUI
+link, nested `CODEX_CLI_PATH`, hook write access, and install before the
+CLI exists. Re-check if native doctor adds a bounded local-only selector.
 
 `--fix` runs `dotfiles-install-codex` for a missing CLI or link. The helper
 installs `@openai/codex` into the current npm prefix and preserves owner files

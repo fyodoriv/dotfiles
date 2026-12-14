@@ -74,26 +74,10 @@ choose which parts of dotfiles to use.
 | [user-stories/](user-stories/) | What success looks like for each user goal | both |
 | [competition/](competition/) | The competitive scorecard and how it is measured | both |
 | [decisions/](decisions/) | Why the hard-to-reverse choices were made (ADRs) | both |
-| [plans/](plans/) | Plans for non-trivial tasks (one per task ID) | agent |
-| [Skill and hook lint coverage](plans/1014.md) | How do we verify ShellCheck coverage and cache reuse? | agent |
-| [CI script lint coverage](plans/1042.md) | How do we verify ShellCheck covers every shell script CI runs? | agent |
-| [Orca integration plan](plans/orca-integration.md) | What must change so Orca runs Claude and Codex well? | agent |
-| [Bats test-file inventory](plans/rust-bats-file-ledger-prediction.md) | How are test files recorded without claiming embedded-code coverage? | agent |
-| [Documentation inventory ledger](plans/rust-document-ledger-prediction.md) | How are documentation paths classified without hiding executables? | agent |
-| [Vendor inventory ledger](plans/rust-vendor-ledger-prediction.md) | How are reviewed vendor files added to the inventory? | agent |
-| [Partial inventory ledger](plans/rust-partial-ledger-prediction.md) | How are reviewed boundaries added without claiming completeness? | agent |
-| [Shared inventory core ownership](plans/rust-shared-core-ownership-prediction.md) | How is the vendored agentbrew core identified? | agent |
-| [Rust vendor ownership evidence](plans/rust-vendor-ownership-prediction.md) | How are vendored source identities and ownership checked? | agent |
-| [Standalone guard Bats regression](plans/guard-standalone-bats-regression.md) | Why did the standalone guard suite fail to load? | agent |
-| [Shell inventory option prediction](plans/inventory-shell-options-prediction.md) | How are interpreter-option discovery errors corrected? | agent |
-| [Heavy-run read-only reference](plans/heavy-run-read-only-reference.md) | Narrow search allowance and safety controls | agent |
-| [App-priority snapshot prediction](plans/app-priority-snapshot-prediction.md) | Safety and measurement plan for a cheaper process lookup | agent |
-| [App-priority native delivery](plans/app-priority-native-delivery.md) | Install, rollback, and full-command measurement prediction | agent |
-| [Priority runtime evidence](plans/app-priority-runtime-evidence.md) | Runtime tagging and build-output prediction | agent |
-| [Affected-test selection for large changes](plans/bats-affected-vendor-speed.md) | Search parity and timing prediction for large diffs | agent |
-| [Hosted performance queue](plans/ci-perf-queue.md) | Prediction for queueing hosted timing runs | agent |
-| [Native status guard trial](plans/rust-hook-status-trial.md) | JSON guard parity, timing, and memory prediction | agent |
 | [templates/](templates/) | Templates, such as the plan template | agent |
+
+Plans and predictions for non-trivial tasks live in the GitHub issue or PR
+body ([plan template](templates/plan-template.md)), not in `docs/plans/` (#987).
 | [audits/](audits/) | Past audits and run logs | both |
 | [human-blocked-actions/](human-blocked-actions/) | Steps that need a human, with the exact command | both |
 | [archive/](archive/) | Old RFCs, kept for history | human |

@@ -368,8 +368,8 @@ options, lint, and a shipped telemetry sink policy, against a core checkout in
 workflow pins every action to a commit SHA, caches Homebrew downloads, runs
 on pull requests against the core commit in `CORE_REF`, and runs weekly
 against the newest core. Tests run there, not on a laptop. A plugin made
-before 2026-11-16 updates by the steps in
-[plans/plugin-update-plan.md](plans/plugin-update-plan.md).
+before 2026-11-16 updates by the steps in the
+[plugin update plan](https://github.com/fyodoriv/dotfiles/issues/881#issuecomment-7703291194).
 
 ## Migrating from the v1 overlay
 

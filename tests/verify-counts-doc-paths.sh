@@ -28,7 +28,6 @@ is_verify_counts_doc_path() {
   local file="$1"
   case "$file" in
     TASKS.md|CHANGELOG.md|Agentfile.yaml) return 0 ;;
-    docs/plans/*.md) return 0 ;;
     docs/human-blocked-actions/*.md|docs/user-stories/*.md) return 0 ;;
   esac
 

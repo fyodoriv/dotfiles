@@ -301,7 +301,7 @@ Rust compilation (`cargo build`, `test`, `check`, `clippy`, `bench`, `run`,
 `rustc`, and direct `rustc`) must queue, including filtered Cargo tests.
 Unknown Rust tool invocations also refuse. Only the bounded version, help,
 metadata, project-location and sysroot inspection forms in the
-[caller coverage contract](plans/queue-caller-coverage.md) pass unwrapped.
+[caller coverage contract](https://github.com/fyodoriv/dotfiles/issues/886#issuecomment-7703290260) pass unwrapped.
 The exact `verify` package script must queue even with a filename argument.
 Project gate scripts must queue too: `check.sh` (any mode but `inputs` and
 `--help`), `e2e.sh`, and `public-readiness.sh --first-run`, also through

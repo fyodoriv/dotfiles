@@ -6,16 +6,16 @@ Open the doc named in the routing table.
 
 - **What**: macOS developer dotfiles with self-healing doctor checks. chezmoi, shell scripts, bats tests.
 - **Who**: the owner's Macs and team forks. Claude Code and Codex are equal first-class agents ([docs/repo-map.md](docs/repo-map.md#main-use-cases--first-class-ai-coding-agents)).
-- **Where**: `github.com/fyodoriv/dotfiles`, branch **`feat/chezmoi`** (canonical and default; `main` retired). Public repo.
+- **Where**: `github.com/fyodoriv/dotfiles`, branch **`feat/chezmoi`** (default; `main` retired). Public repo.
 - **Docs map**: [docs/README.md](docs/README.md). Rule full text: [docs/constitution.md](docs/constitution.md).
 - **Bug or idea?** Offer a [safe report](CONTRIBUTING.md#report-problems-and-ideas).
 
 ## Commands
 
-| Task | Command (from the repo root) |
+| Task | Command (from repo root) |
 |---|---|
 | Local gate (the only one) | `make lint` |
-| Tests | Push, then `gh run watch <id> --exit-status` ([by ID](docs/ci-setup.md)) and `gh run view <id> --log-failed`. CI runs `make check` (affected) per PR and `make test-all` on push to `feat/chezmoi` and nightly |
+| Tests | Push, then `gh run watch <id> --exit-status` ([by ID](docs/ci-setup.md)) and `gh run view <id> --log-failed`. CI runs `make check` per PR and `make test-all` on push to `feat/chezmoi` and nightly |
 | Task source | `make lint-tasks` |
 | Review the task queue | `/review-tasks` |
 | Apply to this Mac | `dotfiles apply` (after `Agentfile.yaml` edits) |
@@ -38,7 +38,7 @@ Require fresh lint and green CI. CI owns Bats and e2e. Report pre-existing failu
 | Add a setting | `config/settings.yaml`, `.chezmoi.yaml.tmpl` | README "Configuration" |
 | Change git config or hooks | `dot_gitconfig.tmpl`, `git-hooks/` | [privacy-gates.md](docs/privacy-gates.md) |
 | Change agent MCPs, skills, rules | `Agentfile.yaml` | [agentbrew-setup.md](docs/agentbrew-setup.md) |
-| Turn an opt-in agentbrew hook on for every machine | `dot_config/agentbrew/hooks-overlay/modify_manifest.yaml.tmpl` (`HOOKS=`, owner-only) | [agentbrew-setup.md](docs/agentbrew-setup.md) |
+| Turn on an opt-in agentbrew hook everywhere | `dot_config/agentbrew/hooks-overlay/modify_manifest.yaml.tmpl` (`HOOKS=`, owner-only) | [agentbrew-setup.md](docs/agentbrew-setup.md) |
 | Change the default model | `Agentfile.yaml` + `.chezmoiscripts/run_after_claude-settings-model.sh` | [model-configuration.md](docs/model-configuration.md) |
 | Change Claude Code env pins | `.chezmoiscripts/run_after_claude-settings-env.sh` | [model-configuration.md](docs/model-configuration.md#claude-code-env-pins) |
 | Change agent wrappers | `bin/gh`, `lib/strip-agent-attribution.sh`, `agent-hooks/` | [agent-hooks.md](docs/agent-hooks.md) |
@@ -55,7 +55,7 @@ dotfiles owns shell, git, `dot_config/`, macOS defaults, and `com.dotfiles.*` La
 
 Keep cited rule numbers. [docs/constitution.md](docs/constitution.md#rules-for-editing).
 
-0. **GET, don't IMPLEMENT**: GET, then WRAP, then CONTRIBUTE, ABSORB only when blocked. Pair a new module with a "Replace? Relocate?" task.
+0. **GET, don't IMPLEMENT**: GET, WRAP, CONTRIBUTE, then ABSORB only when blocked. Pair a new module with a "Replace? Relocate?" task.
 1. **Prefer the modern CLI cohort** (`fd`, `rg`, `sd`, `xh`, …); POSIX only as a fallback.
 2. **Quote pip specs** (`pip install 'pkg>=1.2.3'`); keep command output out of the repo root.
 3. **Never hardcode `$HOME` paths**; use `~`, env vars, resolvers, or chezmoi templates.
@@ -69,14 +69,14 @@ Keep cited rule numbers. [docs/constitution.md](docs/constitution.md#rules-for-e
 11. **Every task needs** `Hypothesis`, `Success`, `Pivot`, `Measurement`, `Anchor`, in-use number.
 12. **Proactive healing**: a recurring error becomes a same-session fix or a task with its blocker.
 13. **Default by default**: safe, useful behavior is the default; opt-outs are narrow and documented.
-14. **Performance is a gate**: `make perf-gate` must pass (a tracked command gets at most 10% slower per PR); new hot-path commands join `config/perf-budget.tsv`. [Details](docs/observability.md#performance-gate).
+14. **Performance is a gate**: `make perf-gate` must pass (≤10% slower per tracked command per PR); new hot-path commands join `config/perf-budget.tsv`. [Details](docs/observability.md#performance-gate).
 15. **Heavy LaunchAgents are opt-in.**
 
 **Visual proof for every PR**: a browser screenshot for UI work, a pasted terminal transcript otherwise. Never commit proof images; never drive AppleScript or keystrokes to stage one.
 
 ### Agentfile lifecycle
 
-`dotfiles apply` merges the Agentfiles and syncs. Org-gated MCPs go in a plugin; never edit `~/.claude/`. [Full text](docs/constitution.md#agentfile-lifecycle).
+`dotfiles apply` merges Agentfiles and syncs. Org-gated MCPs go in a plugin; never edit `~/.claude/`. [Full text](docs/constitution.md#agentfile-lifecycle).
 
 ### Hook-based enforcement
 
@@ -91,13 +91,12 @@ agentbrew PreToolUse hooks enforce first; `bin/gh` and `git-hooks/commit-msg` ar
 
 ### Model configuration
 
-Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew; never hand-edit `settings.json`. [docs/model-configuration.md](docs/model-configuration.md).
+Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew; never hand-edit `settings.json`. [Details](docs/model-configuration.md).
 
 ## Gotchas
 
-- Draft PRs run Linux only. Mark ready for one macOS smoke job. Use one manual repro run per branch.
-
-- Root helpers need .chezmoiignore entries.
+- Draft PRs run Linux only. Mark ready for one macOS smoke job; one manual repro run per branch.
+- Root helpers need `.chezmoiignore` entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).
 - **Worktrees**: `~/apps/tooling/wt/` or Orca's `~/orca/workspaces/`; never edit the live checkout: `dotfiles-sync` commits it.
 - **Global hooks**: `core.hooksPath` points at the live checkout's `git-hooks/`. To commit a hook change, run `git -c core.hooksPath=$PWD/git-hooks commit`.
@@ -109,6 +108,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 - **Synced skills**: use `skillOverrides`, never delete `skills/synced`.
 - **`sed -i`**: GNU sed may be first. Use `sed -i.bak … && rm -f "$f.bak"`.
 - **Global gitignore lists `TASKS.md`**: fixture git repos in tests need `GIT_CONFIG_GLOBAL=/dev/null`.
+- **Rust port freeze (#987)**: no new Rust port work; existing `rust/` binaries keep working. Record fix-only changes in the issue/PR.
 - **Agent perf `project`** is the session start repo, not a `cd` target; use `--all` across repos.
 - **Install e2e** (`tests/e2e/`): call OS-changing tools (`brew`, `defaults`, …) by name; writes outside `$HOME` fail it.
 - **Human-only**: `sudo` and `bin/land` need a human terminal.
@@ -117,16 +117,16 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 1. Branch `type/description` (`feat`, `fix`, `docs`, `chore`, …) in a worktree; commit `type: description` (≤72 chars).
 2. Run `make lint`. Push, then read CI; red is a real regression. Do not run tests locally.
-3. Open a PR to `feat/chezmoi`. PR body: `## Summary` (why + what), `## Details`, `## Docs`, then validation and `## Visual proof`. Template: [docs/ship-it-reference.md](docs/ship-it-reference.md).
+3. Open a PR to `feat/chezmoi`. Body: `## Summary` (why + what), `## Details`, `## Docs`, validation, `## Visual proof`. Template: [docs/ship-it-reference.md](docs/ship-it-reference.md).
 4. Squash-merge on green CI, remove the worktree and branch, `git pull` the live checkout.
 
-Push CI triggers [Release on need](README.md#releases). Keep the required job names in `.github/scripts/release.py` in sync with CI and OSS Readiness.
+Push CI triggers [Release on need](README.md#releases). Keep required job names in `.github/scripts/release.py` in sync with CI and OSS Readiness.
 
-Tasks: GitHub issues (`gh issue list --label tasks.md`), no TASKS.md (hook blocks it). Claim: self-assign. PR: `Closes #N`. Plans: `docs/plans/<id>.md`. [More](docs/constitution.md#task-queue).
+Tasks: GitHub issues (`gh issue list --label tasks.md`), no TASKS.md (hook blocks it). Claim: self-assign. PR: `Closes #N`. Plans and predictions live in the issue or PR body (no `docs/plans/`). [More](docs/constitution.md#task-queue).
 
 ## Docs upkeep
 
 - Update the routed doc in the same PR.
 - A gotcha that cost time goes into Gotchas in the same PR, or becomes a test.
 - In `## Docs`, list changed docs or `Docs: none — <reason>`.
-- `tests/docs-contract.bats` enforces this file's sections and size, the docs map, and the README opening.
+- `tests/docs-contract.bats` enforces this file's sections and size, the docs map, and README opening.

@@ -11,7 +11,7 @@ samples were rounded to whole seconds. The interval excludes the first clock
 process startup and the final stats write; assess both clock processes when
 measuring total job cost.
 
-The [same-day experiment](plans/app-priority-same-day.md) uses a controlled
+The [same-day experiment](https://github.com/fyodoriv/dotfiles/issues/1082#issuecomment-7703298078) uses a controlled
 process-table fixture when the in-use baseline is unstable. Its benchmark
 runs on a GitHub-hosted macOS runner and compares reviewed source trees
 with mock priority commands. An explicit hosted Linux preflight checks the
@@ -321,7 +321,7 @@ A company plugin ships the file with `contributes.telemetry_sink` and the
 capability `telemetry_sink: true`. `dotfiles apply` checks the policy and
 installs it with mode 600; a `splunk-hec` host must also be in the plugin's
 `network_hosts` ([plugins.md](plugins.md#extension-points)). The steps for a
-company are in [plans/plugin-update-plan.md](plans/plugin-update-plan.md).
+company are in the [plugin update plan](https://github.com/fyodoriv/dotfiles/issues/881#issuecomment-7703291194).
 
 **Not tested against a real Splunk server.** The tests use a fake receiver
 and follow Splunk's public HTTP Event Collector (HEC) format.

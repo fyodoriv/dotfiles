@@ -33,7 +33,7 @@ local-gate speed has no consumer.
 
 Both lint targets include shell scripts in `skills/*/scripts/*.sh`,
 `agent-hooks/*.sh`, `scripts/*.sh`, and `tests/fixtures/*.sh`. CI runs
-some of these, such as `scripts/pr-macos-smoke.sh` (#1042). The local gate reuses per-file ShellCheck passes.
+some of these, such as `scripts/app-priority-fixture.sh`. The local gate reuses per-file ShellCheck passes.
 
 The per-file ShellCheck cache from [PR #257](https://github.com/fyodoriv/dotfiles/pull/257)
 met the follow-up target. Across 42 recorded `make lint` calls in the seven
@@ -42,29 +42,43 @@ was under 60 seconds. CI still uses `make lint-full`.
 
 ## How CI works in this repo
 
-Draft PRs run Linux only. Mark ready to start one macOS job, `CI / test`. It runs the affected gate and smoke-tests changed native integrations. The selector benchmark, standalone Git guard, migration inventory, portable Rust builds, and fixtures run on Ubuntu for PRs. The Linux guard suite supplies the two Apple JSON extraction calls it needs. The macOS smoke checks the actual Apple parser.
+`ci.yml` runs on Ubuntu for draft and ready PRs, pushes to `feat/chezmoi` and
+manual dispatch. The release script checks `lint`, `test`, `audit` and the
+OSS Readiness leak check on the same push SHA.
 
-On a push to `feat/chezmoi`, each of the nine path-filtered workflows runs only when a changed file matches its PR path list. Nightly and manual runs can exercise their native checks regardless of changed paths. Comparison modes that require two reviewed SHAs still take their inputs through manual dispatch. Use one manual repro run per branch. The Linux lint job runs `ruby scripts/lint-workflow-runners.rb` across all PR workflows and fails if a draft could start a macOS job or a ready PR could start more than one.
+| Job | Checks |
+|-----|--------|
+| lint | Fixed Ubuntu runners, PR cancellation, ShellCheck and task source |
+| test | Workflow, release, Perl alarm, dependency, task, docs and OpenCode contracts plus affected Rust crates |
+| audit | Tracked secrets and environment files |
 
-The workflow (`.github/workflows/ci.yml`) runs on every pull request to `feat/chezmoi`, on every push to `feat/chezmoi`, nightly, weekly, and by hand (`gh workflow run ci.yml --ref <branch>`; a manual run starts every job):
+Path filters select additional Linux jobs for the selector, guard, hook,
+app priority and migration inventory. Only standard Ubuntu labels are
+allowed on PR, push and merge group workflows. A runner selected by a matrix
+or expression fails `scripts/lint-workflow-runners.rb`, even behind a job
+condition. Each PR workflow groups by workflow and PR number and cancels
+superseded runs.
 
-| Job | Runner | When | What it does |
-|-----|--------|------|-------------|
-| **lint** | ubuntu-latest | every run | `make lint-full` + `make lint-tasks` -- shellcheck scripts and check the task source (GitHub issues, no `TASKS.md`) |
-| **test** | macos-latest | ready PR, push, nightly, manual | Restores the per-file gate cache, installs the tools, writes a chezmoi config (`chezmoi init --promptDefaults`), adds the checkout's `heavy-run` to PATH. A pull request runs the repository-wide Perl alarm guard, the affected native smoke checks, then `make check` (lint, perf gate, the affected tests). A push to `feat/chezmoi`, the nightly run and a manual run run `make test-all` (the full Bats suite) and not `make check`, which the full suite covers. The job does not run on the weekly coverage cron, which traces the full suite already. No test file is skipped. A step prints the test tool versions first |
-| **doctor** | macos-latest | push, nightly, manual | `chezmoi init`, `chezmoi apply --exclude=scripts` (files only: lifecycle scripts install packages and change macOS settings, which `tests/e2e` covers in a sandbox), `dotfiles-doctor --report` for the modules a files-only apply can satisfy (security, ssh, workflow, agent-browser, chezmoi, chrome, editor, memory, personal-machine, plugins, shell, sync, upgrade; the others check an installed machine: git identity, gh login, brew tools, LaunchAgents, power settings, and failed 50 checks on the first runner), shell startup benchmark |
-| **audit** | ubuntu-latest | every run except the weekly one | `DOTFILES_AUDIT_REPO_ONLY=1 dotfiles-audit`: the repo-content checks (secrets in tracked files, tracked `.env` files). Checks of an installed machine (shims, LaunchAgents, `~/.ssh` rights) are skipped and listed as skipped |
-| **coverage** | macos-latest | weekly (Sunday), manual | `bin/dotfiles-coverage` + the full Bats suite under `set -x` tracing, with the shell coverage floor check, as a report artifact |
+### Native checks
 
-### What the hosted gate leaves out
+`macos.yml` is separate and never required. Run
+`gh workflow run macos.yml --ref <branch>` for an early native check.
 
-- The private-pattern leak gates (see "Cost, limits" below).
-- Anything that needs `sudo` or a login session: the lifecycle scripts run in `tests/e2e` only, inside a sandbox.
-- A ready pull request runs the affected tests, not the full suite. The full suite runs on every push to `feat/chezmoi` and nightly, so a gap shows within a day.
+| Job | Schedule | Checks |
+|-----|----------|--------|
+| Native suite | Nightly | Full Bats suite, performance against the previous commit, Bash 3.2 plugins and install e2e |
+| doctor | Nightly | Files-only chezmoi deployment, module checks and shell startup budget |
+| integrations | Nightly | Native process selection, priority fixtures, Apple plutil, installed hook and isolated OpenCode service |
+| coverage | Sundays | Traced full suite and coverage floor |
+
+Manual runs include all four jobs. The two schedules use separate concurrency
+groups so Sunday coverage cannot cancel the nightly run (#1022). Private
+pattern checks stay on the developer Mac. Native regressions can surface
+after a merge, so use manual dispatch when changing macOS integrations.
 
 ### Step cache (like nx)
 
-When `rust/` changes, `make check` also tests and builds the locked
+When `rust/` changes, Linux CI also tests and builds the locked
 app-priority crate through `heavy-run`. The Rust candidate is not installed
 or active until its behavior, resource and delivery gates pass.
 
@@ -89,18 +103,18 @@ The `cached-run` cache above is unchanged.
 
 ### Hosted timing and the perf gate
 
-`tests/perf-gate.bats` runs on every hosted run: its timer uses a virtual clock
+`tests/perf-gate.bats` runs in the nightly suite: its timer uses a virtual clock
 (`tests/helpers/perf-gate-clock`, a stand-in for `Time::HiRes` that
 `PERF_GATE_PERL` puts first in `@INC`). A fixture tool "takes" N seconds by
 writing N to a file, so no verdict depends on the speed of the runner. One test
 runs the real clock with wide margins (a 5 s and a 10 ms ceiling around a 0.3 s
-sleep). The real `make perf-gate` step of `make check` times real commands on
-the hosted runner: it passed on the hosted runner in every green run of this branch, so the gate stays on and the hosted skip of `tests/perf-gate.bats` is gone. Its rule (fastest run and paired median both over the limit) filters runner load noise.
+sleep). The nightly `make perf-gate` compares real commands against the
+previous commit. It uses the fastest run and the paired median to filter noise.
 
 ### Cost, limits, and what stays local
 
 - **Cost: zero.** Standard GitHub-hosted runners are free and unlimited for public repositories, macOS included ([GitHub docs](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). Never switch a job to a larger runner: those are billed.
-- **Limits on the free plan** ([GitHub docs](https://docs.github.com/en/actions/reference/limits)): 20 jobs at a time, of which 5 on macOS; 6 hours per job; 10 GB of cache per repository. In ci.yml, a ready pull request uses one macOS job (`test`); a push to `feat/chezmoi` or a manual run adds `doctor`; the weekly run adds `coverage`. A push that changes only ordinary documentation uses two macOS jobs across the repository, `test` and `doctor`. A push that matches a deferred workflow’s paths adds its macOS job. Ready PRs can each occupy one of the five account slots. **Runner capacity:** macOS runners are scarce at times. On 2026-11-16 three macOS jobs lost to "not acquired by Runner of type hosted" (a cancel or a failure after the queue wait, with no steps run). That is no result, not a pass or a regression: read the job annotation (`gh api repos/fyodoriv/dotfiles/check-runs/<job-id>/annotations`) and rerun it with `gh run rerun <run-id> --failed`. For that reason `audit` runs on ubuntu-latest: it reads only tracked files (secret and `.env` checks), so it needs no macOS. `test`, `doctor` and `coverage` need macOS. Each PR-triggered workflow groups runs by workflow and PR number. A new push cancels older work for that PR. Other events use the Git ref, so a newer push, schedule, or manual run can supersede an older run of that workflow on the same ref. `ci.yml` is the exception, because it has two crons: each cron has its own group, and only a pull request cancels a run in progress. So the nightly run, the weekly coverage run and a push run never cancel each other. A second push run waits for the first; a third replaces the waiting one. `scripts/lint-workflow-runners.rb` requires this form for every PR workflow with more than one cron (#1022). Hosted Bats tests in `tests/github-workflows.bats` run the linter on one- and two-cron fixtures. For each count they check the accepted group and the diagnostic for the rejected group.
+- **Runner capacity.** See [Actions limits](https://docs.github.com/en/actions/reference/limits). PRs and pushes consume zero macOS slots. Leave native jobs out of required checks.
 - **No secrets.** No workflow reads a secret. A pull request from a fork gets a read-only token.
 - **Leak gates stay local.** The private-pattern file lives only on the owner's machine and is never uploaded. A hosted runner cannot run that gate, so the pre-commit hook, the pre-push hook, and `bin/gh` stay the authority ([privacy-gates.md](privacy-gates.md)). No step prints the environment.
 - **Actions and cloned code are pinned.** Every `uses:` names a full commit SHA, and only GitHub-owned actions are used. A workflow that runs `git clone` must also check out a full commit SHA. The coverage job uses the Homebrew Bats, not a clone. `tests/github-workflows.bats` enforces all of this. Dependabot proposes the SHA updates.
@@ -112,8 +126,7 @@ the hosted runner: it passed on the hosted runner in every green run of this bra
 Organization-specific branch-protection / approval workflows belong in your private overlay (see your overlay's `.github/workflows/`).
 
 On matching PRs, the app-priority fixture runs its isolated mock-action checks on Linux.
-For ready PRs, `CI / test` runs one same-source timing pair on macOS when the app-priority smoke paths change.
-On matching default-branch pushes and nightly runs, the fixture runs both checks on macOS.
+The nightly macOS job runs the mock checks and one same-source timing pair.
 One pair checks the harness; it is not the 30-pair performance decision.
 The same mock-action tests also run on hosted Linux as an early preflight;
 an explicit same-source Linux preflight checks the comparison path. Only
@@ -124,16 +137,13 @@ before dispatch: the fixture PATH is not an operating-system sandbox.
 For the fixture-only batched selector, set `fixture_candidate=true`; the
 workflow copies it into a disposable candidate tree, not the installed path.
 
-The native hook fixture (`hook-status-fixture.yml`) runs
-`.github/scripts/hook-status-fixture.sh` on hosted macOS for matching pushes, nightly,
-and manual runs. A ready PR that touches `rust/hook-status/**` runs the same
-script in the `CI / test` macOS smoke, so the check runs before merge. The
-script installs the native shortcut, runs the guard suites, and times the
+The nightly and manual macOS integrations job runs
+`.github/scripts/hook-status-fixture.sh`. The script installs the native shortcut, runs the guard suites, and times the
 perf-gate rows. It judges the step check only for `hook-block-dangerous-git`
 (the native row must take at most half the shell time). With the shortcut
 installed, every other command pays a fixed dispatch cost before the shell
 guard runs again. That cost is about +17-22% on the repo-query row (#1020).
-`make check` times every row without the shortcut, so it still catches a real
+The nightly performance gate times affected rows without the shortcut, so it still catches a real
 slowdown. Ceilings, setup errors, and other gate problems still fail the fixture.
 The verdict lives in `.github/scripts/hook-fixture-verdict.sh <report.json>`
 (exit 0 pass, 1 fail with each reason on stderr, 2 unreadable report). It needs
@@ -154,7 +164,7 @@ links in `README.md` and `docs/*.md` so onboarding links fail fast in CI.
 
 The coverage job runs bats through `bin/dotfiles-coverage`, which writes
 `coverage/bats/coverage.json` (kcov-compatible shape) and enforces the shell
-coverage floor from `.shell-coverage-floor`. The job runs weekly (Sunday) and by hand, on macOS. It is a weekly job by the pivot of task hosted-coverage-job-time: serial tracing of all 5073 tests took 69 minutes on a free macOS runner (run 43880935397), far over the 20 minute pull request target. The job limit is 150 minutes. The tracing step does not fail on a test that fails only under tracing: the `test` job gates test results and this job gates the floor. Run 43908030125 aggregated in 1m26s with the path cache, and 54 of 5073 tests failed under tracing (most read pinned older commits that the shallow clone lacked). With full history (run 43925646342) coverage passed in 76m38s at 29.26% against a floor of 26.5%, and 13 tests failed under tracing only (the `test` job passed them). The aggregation step caches path resolution per trace path; before that it ran past 20 minutes without finishing. To see the same floor check, run `gh workflow run ci.yml --ref <branch>` and read the `coverage` job. `.shell-coverage-floor` must be a measured ratchet:
+coverage floor from `.shell-coverage-floor`. The job runs weekly (Sunday) and by hand, on macOS. It is a weekly job by the pivot of task hosted-coverage-job-time: serial tracing of all 5073 tests took 69 minutes on a free macOS runner (run 43880935397), far over the 20 minute pull request target. The job limit is 150 minutes. The tracing step does not fail on a test that fails only under tracing: the `test` job gates test results and this job gates the floor. Run 43908030125 aggregated in 1m26s with the path cache, and 54 of 5073 tests failed under tracing (most read pinned older commits that the shallow clone lacked). With full history (run 43925646342) coverage passed in 76m38s at 29.26% against a floor of 26.5%, and 13 tests failed under tracing only (the `test` job passed them). The aggregation step caches path resolution per trace path; before that it ran past 20 minutes without finishing. To see the same floor check, run `gh workflow run macos.yml --ref <branch>` and read the `coverage` job. `.shell-coverage-floor` must be a measured ratchet:
 set it from the current full `make coverage` percentage with up to a 1.0 point
 buffer for runner noise, then raise it only after adding tests that keep CI
 green at the new threshold.
@@ -277,13 +287,13 @@ verified without the network — see `tests/tasks-lint.bats`.
 
 1. **Fork or import** the repo on your GHE instance
 2. **Enable Actions**: Settings > Actions > General > Allow all actions (or restrict to specific actions)
-3. **Configure runners**: GHE needs self-hosted macOS runners for the `test` and `doctor` jobs. If your org doesn't have macOS runners, change the `runs-on` to your available runner labels.
+3. **Configure runners**: Use Ubuntu for PRs and pushes. Only the separate native workflow needs macOS runners for the suite and doctor.
 
 ---
 
 ## Required secrets and environment variables
 
-**None required.** The CI workflow uses no secrets or environment variables beyond what's on the runner. All dependencies are installed via `brew install` during the workflow.
+**None required.** The CI workflow uses no secrets or environment variables beyond what's on the runner. Ubuntu jobs use apt and native jobs use Homebrew.
 The macOS test job installs ripgrep for the isolated configuration canary.
 
 If you add team-specific secrets (e.g., for enterprise tool testing), add them in Settings > Secrets and variables > Actions.
@@ -307,7 +317,7 @@ Add new jobs or steps to the workflow for your team's needs:
 Common additions:
 - **Custom doctor modules**: The `doctor` job already runs all modules. Add your module to `modules/<name>/doctor.sh` and it's automatically included.
 - **Additional linters**: Add a step to the `lint` job (e.g., `shfmt -d` for format checking).
-- **Branch protection**: Settings > Branches > Add rule > Require status checks > Select `lint`, `test`, `doctor`.
+- **Branch protection**: Settings > Branches > Add rule > Require status checks > Select `lint`, `test`, `audit` and the OSS Readiness leak check. Keep `doctor` and all other native jobs optional.
 
 ---
 
@@ -323,11 +333,11 @@ Common additions:
 
 ### Adapting runner labels for GHE
 
-If your GHE has custom runner labels:
+For the separate `macos.yml` workflow only, map native jobs to your macOS runners.
 
 ```yaml
 # Change this:
-runs-on: macos-14
+runs-on: macos-latest
 # To your label:
 runs-on: [self-hosted, macOS]
 ```

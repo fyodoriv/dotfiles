@@ -676,7 +676,7 @@ calls() {
 }
 
 @test "make check points agents at the inner loop" {
-  grep -qF 'Iterating? Use make lint and bats tests/<name>.bats; hosted CI runs make check on the pull request.' \
+  grep -qF 'Iterating? Use make lint. Hosted CI runs portable tests and nightly macOS suites.' \
     "$BATS_TEST_DIRNAME/../Makefile"
 }
 

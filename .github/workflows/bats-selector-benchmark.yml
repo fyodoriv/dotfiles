@@ -25,18 +25,14 @@ concurrency:
 
 jobs:
   selector:
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install test tools on macOS
-        if: runner.os == 'macOS'
-        run: brew install bats-core
       - name: Install test tools on Linux
-        if: runner.os == 'Linux'
         run: |
           git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats"
           git -C "$RUNNER_TEMP/bats" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5

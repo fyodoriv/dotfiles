@@ -69,7 +69,7 @@ class OwnedBenchmarkTests(unittest.TestCase):
 
 class BenchmarkTests(unittest.TestCase):
     def test_workflow_cancels_superseded_branch_runs(self):
-        workflow = SCRIPT.parents[1] / ".github/workflows/app-priority-fixture.yml"
+        workflow = SCRIPT.parents[1] / ".github/workflows/app-priority-linux.yml"
         data = subprocess.check_output([
             "ruby", "-rjson", "-ryaml", "-e",
             "puts JSON.dump(YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true))", str(workflow)

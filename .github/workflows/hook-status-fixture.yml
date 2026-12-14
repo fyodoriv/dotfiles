@@ -28,18 +28,14 @@ concurrency:
 
 jobs:
   fixture:
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install guard test tools on macOS
-        if: runner.os == 'macOS'
-        run: brew install bats-core jq shfmt
       - name: Install verdict test tools on Linux
-        if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y bats jq
       - name: Pin the fixture verdict on sample reports
         # Needs only jq, so a PR gets this result on Linux (issue #1030).
@@ -51,6 +47,3 @@ jobs:
           cd rust
           ../bin/heavy-run cargo test --locked --offline --manifest-path hook-status/Cargo.toml
           ../bin/heavy-run cargo build --locked --offline --release --manifest-path hook-status/Cargo.toml
-      - name: Check the installed entry point and performance row
-        if: runner.os == 'macOS'
-        run: bash .github/scripts/hook-status-fixture.sh

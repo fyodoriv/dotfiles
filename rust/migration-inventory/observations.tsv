@@ -623,7 +623,7 @@ review	rust/migration-inventory/reviews/rust-safety-boundary-review.json	f27a70e
 review	rust/migration-inventory/reviews/rust-scripts-source-receipt.json	295c49d7e226103341b7bb5b34cba21bd23b53b3	rule-classification	rust/migration-inventory/README.md
 review	rust/migration-inventory/reviews/rust-setup-service-boundary-review.json	4e53e2814a3c342ffaf9eb9609a6765283b5458b	rule-classification	rust/migration-inventory/README.md
 review	rust/migration-inventory/reviews/rust-shared-core-ownership-review.json	2795725125057b95a361b1000ebea4f16c46c1af	rule-classification	rust/migration-inventory/README.md
-review	rust/migration-inventory/reviews/rust-shell-cold-boundary-review.json	ef8e91c083205e9666e098e4547b6b95356a5c48	rule-classification	rust/migration-inventory/README.md
+review	rust/migration-inventory/reviews/rust-shell-cold-boundary-review.json	ec6e9b4a85932fc07bef11d113aa5c259ece0ed9	rule-classification	rust/migration-inventory/README.md
 review	rust/migration-inventory/reviews/rust-shell-embedded-review.json	61ee63beaed03ca5ba6463f6b890eeeeeda15357	rule-classification	rust/migration-inventory/README.md
 review	rust/migration-inventory/reviews/rust-shell-tooling-boundary-review.json	397636f4bac80ccf64b547b12a1c8e726120f56e	rule-classification	rust/migration-inventory/README.md
 review	rust/migration-inventory/reviews/rust-source-inventory-evidence.json	7e9cda89f49d276d4c92edeafadca27757181329	rule-classification	rust/migration-inventory/README.md
@@ -2386,7 +2386,6 @@ observation	embedded	modules/codex/doctor.sh	bytes:942-1226:python	41b623217adb9
 observation	embedded	modules/local-ai/doctor.sh	bytes:8520-8806:python	c565c5549fc38ee96ef51682c5668285e21d4312
 observation	embedded	modules/memory/doctor.sh	bytes:397-415:jq	4f25e144c15dea2c28a27913c00e07c5c8da2884
 observation	embedded	modules/security/doctor.sh	bytes:29562-29885:jq	8633231bbeec7be9bde3e800445d1019e1f1ffd7
-observation	embedded	modules/security/doctor.sh	bytes:29899-30222:jq	708e173481f4421744ef294b20840d64069599db
 observation	embedded	modules/vscode/doctor.sh	bytes:1901-2849:python	825a5a6f0ee6f5498e9f9f5fc6b33aa1cbf04096
 observation	embedded	private_dot_agent-browser/modify_config.json	bytes:408-423:jq	6fdb467685edcf632a59468e73dd0e648e738e85
 observation	embedded	scripts/app-priority-candidate.sh	bytes:371-427:perl	9e6fcfa9f859d9542bbf13a9448b805d4562fc4c

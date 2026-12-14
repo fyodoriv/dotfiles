@@ -1787,17 +1787,6 @@
       "reason": "Recorded doctor-core and the doctor module groups exception in rust-migration.md."
     },
     {
-      "path": "modules/security/doctor.sh",
-      "source_object": "8633231bbeec7be9bde3e800445d1019e1f1ffd7",
-      "language": "jq",
-      "start": 29562,
-      "end": 29885,
-      "owner": "dotfiles",
-      "caller": "doctor",
-      "state": "exception",
-      "reason": "Recorded doctor-core and the doctor module groups exception in rust-migration.md."
-    },
-    {
       "path": "private_dot_agent-browser/modify_config.json",
       "source_object": "6fdb467685edcf632a59468e73dd0e648e738e85",
       "language": "jq",

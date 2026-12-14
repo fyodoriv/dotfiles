@@ -241,6 +241,11 @@ settings:
     default: ""
     optional: true
     description: 1-minute load average above which heavy-run starts no extra run. Empty or 0 = off (memory pressure still applies). auto = start at 8 x cores, lower 20% after a run fails at high load, raise 5% when runs pass while others wait on load; heavy-run --status shows the cap and why. HEAVY_RUN_MAX_LOAD wins.
+  heavy_run_load_floor:
+    type: int:0-64
+    default: ""
+    optional: true
+    description: While fewer heavy-run runs than this go, the load cap (heavy_run_max_load) does not hold the next run, so outside load cannot stall the queue (memory checks still apply). Empty = 2; 0 or 1 = the cap holds every extra run. HEAVY_RUN_LOAD_FLOOR wins.
   heavy_run_min_free_pct:
     type: int:0-90
     default: ""

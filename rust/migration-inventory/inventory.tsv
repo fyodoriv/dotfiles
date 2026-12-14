@@ -342,7 +342,7 @@ file	CONTRIBUTING.md	tracked-file	d29dc687a3c75e44249c62f62e6987da44ee57bb	dotfi
 file	INSTALL.md	tracked-file	cff9b2a37f9e74eb1ddd21311646c9b1b9a7084e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	LICENSE	tracked-file	bbdc7862942cde25efe2dfe1f68bc66fceddff75	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	Makefile	tracked-file	bf9f44553fa72fbe5bad4f15e869bd7827f7aca7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	README.md	tracked-file	a5935b5f3ad3244bf5e2d18758cbacc2f6865a44	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	README.md	tracked-file	d4b3b58c75ce83952f3752ead53d9b0569c00ee3	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	ROADMAP.md	tracked-file	1a949e72b458331b95a5f46c73339923de9e710c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	SECURITY.md	tracked-file	2aedf93d2f74470308c4b47769489ccd8251e270	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	VISION.md	tracked-file	12b90c06b193557dd57096f387fa86e1ec666043	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -464,7 +464,7 @@ file	bin/dotfiles-validate	tracked-file	9c28addcfd3a68c7a8089af4d7cb4de809775744
 file	bin/dotfiles-workspace	tracked-file	323637dc37a1a360992834bac1b3be89d6daa5d6	dotfiles	cli	exception	Recorded repository-discovery exception in rust-migration.md.
 file	bin/gh	tracked-file	29721a46faef344421462b960ba782262ff888f4	dotfiles	cli	exception	Recorded gh-public-write-safety exception in rust-migration.md.
 file	bin/git	tracked-file	86ecf896a3dd0a3a7f2458be4728515ec927ab51	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
-file	bin/git-maintain	tracked-file	5625a669e59af6f22dbe27a473934157bf9b8e00	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
+file	bin/git-maintain	tracked-file	0de2739f097bb7820837d35450501ab05b86addc	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
 file	bin/git-safe	tracked-file	a79a3d49b1338cd3f83961ae8da960e1c999845c	dotfiles	cli	exception	Recorded git-security-guards exception in rust-migration.md.
 file	bin/graceful-restart	tracked-file	12907c0dea33868bce6daa6825ee5b23dcd8fbed	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
 file	bin/headless-chrome-unlocked	tracked-file	af051e10d1091eb59179da02910e7b9f4abaac3b	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
@@ -542,7 +542,7 @@ file	docs/README.md	tracked-file	dd2308de7241748411e241069de180034b4eac7a	dotfil
 file	docs/adoption-checklist.md	tracked-file	1f33fc22a37169351bb48e0f2720fd26f9112738	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/agent-browser-policy.md	tracked-file	e50566ceac5db1b83faa4a5b2caa4df1b152fd42	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/agent-hooks.md	tracked-file	52ab72605dcedce4f25118b379bc2e67a6c0a2ed	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/agentbrew-setup.md	tracked-file	146aca4c5f5a20e9f90fa28f3e911a972eef150a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/agentbrew-setup.md	tracked-file	102647e478bc710d28ad4ff08e58d2f37fc9a5f8	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/architecture.md	tracked-file	58ce4552e2f5b10477abdaffa922b5416faf0831	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/archive/rfc-chezmoi-migration.md	tracked-file	3673f781871a0229744c3220f6bbeb57d3a49213	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/audits/local-ai-failure-modes.md	tracked-file	b2dc2776de31fc4c640166952f0768430e2fcef6	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -2360,7 +2360,7 @@ file	tests/git-doctor-identity-guidance.bats	tracked-file	f0b61846cde3133737ac4c
 file	tests/git-doctor-lefthook-hookspath.bats	tracked-file	ca19b84179e6a7aa6af42b7006f890ce3e7ad125	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-doctor-public-email-guidance.bats	tracked-file	bc41a11c63a8c387a0dc2db20722a719360fddcf	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-doctor-xcode-license.bats	tracked-file	1c1a91bb84bbc693191b7f13c221be87cac20cea	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/git-maintain.bats	tracked-file	38a8e0b68c9f1ccda95a5244db777572b66b6064	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/git-maintain.bats	tracked-file	8fecdf9e12bbd98096ec5643f403a8d852b458c1	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-safe.bats	tracked-file	dd55feed4a921595021d3f7ff234cb6c3e6e5834	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-wrapper.bats	tracked-file	a127f7102a3439a3900ac2f13b0c65d6830b1378	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git_blob_batch_test.py	tracked-file	22a806c6a9cdb337e60e8ce607f65ff13e73e1ac	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
@@ -2566,7 +2566,7 @@ file	tests/source_receipt_json_types_test.py	tracked-file	bb4ac3f29e62261532d01e
 file	tests/stale_lifecycle_ranges_test.py	tracked-file	5f7d0db37fb3d78abb2339626b11402338ea681a	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	tests/stats.bats	tracked-file	c12bda99c6a04e90fb5428b6d757bb46b17f21dd	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/status.bats	tracked-file	2bd1ff2b30ca1eaee8a288a17ea36d1fb65b0800	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/stranger-readiness.bats	tracked-file	72d54250697181d3639a71c15e3fab5917552496	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/stranger-readiness.bats	tracked-file	5d26cd5202f2fe350e8380c155dd67142cb0cc0a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/strip-agent-attribution-parity.bats	tracked-file	fc16af6b75fc9f4aa005c8af33da23b0293e6659	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/strip-agent-attribution.bats	tracked-file	d61c4259b696931c56af187eb0b2373e2e179436	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/tasks-lint.bats	tracked-file	4f3b76f47cca94be3145e32523e7d0dbba6dc7f9	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.

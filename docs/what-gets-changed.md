@@ -184,7 +184,7 @@ Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagen
 | `load-sampler` | Every 30s | all | Read-only 7-day load, memory, and top-process history in `~/.local/state/dotfiles/load-samples.tsv` |
 | `morning` | Configurable (default 8:30 AM) | full | Morning briefing |
 | `sleepwatcher` | At load | `keep_awake_tools` and sleepwatcher installed | Run sleep and wake hooks. |
-| `app-priority` | At load and every 60 seconds | full with Ghostty or WebStorm | Keep interactive apps and terminal-launched agents responsive; background agent and model workers |
+| `app-priority` | At load and every 60 seconds | full with Ghostty or WebStorm | Lift apps, agents, and dev tools out of the background band; never demotes any process |
 | `agent-browser-chrome` | At load, not kept alive | full | The one agents Chrome with remote debugging on port 9223; manual close for logout/shutdown is respected |
 | `dotfiles-upgrade` | Sunday 9:00 AM | opt-in | Topgrade upgrade of Homebrew, casks and tools, and company plugins to their newest signed release (requires `auto_upgrade: true`) |
 | `adhoc-sign-bottles` | At load and daily | Script checks `endpoint_hardening` | Sign eligible Homebrew tooling for the approved endpoint setup. |

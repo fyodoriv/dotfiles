@@ -58,17 +58,6 @@
       "reason": "Unmeasured cold path; test-build-tooling exception in rust-migration.md."
     },
     {
-      "path": "scripts/app-priority-candidate.sh",
-      "source_object": "9e6fcfa9f859d9542bbf13a9448b805d4562fc4c",
-      "language": "perl",
-      "start": 371,
-      "end": 427,
-      "owner": "dotfiles",
-      "caller": "app-priority fixture",
-      "state": "exception",
-      "reason": "Unmeasured cold path; test-build-tooling exception in rust-migration.md."
-    },
-    {
       "path": "scripts/benchmark-run.sh",
       "source_object": "986bb77803c3ff7bb6129ccb826dce464b546145",
       "language": "perl",

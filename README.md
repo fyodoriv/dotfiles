@@ -1494,7 +1494,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `app-priority` | Lift apps, agents, and dev tools out of the background band (never demotes) | Every 60 seconds |
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 
-| `git-maintain` | git gc, fetch, prune branches and fix worktrees in `~/apps` repos. Small indexes keep their staged changes. An index Git cannot read shows `⚠ index unreadable` with the fix command; it is never rebuilt automatically. | Daily |
+| `git-maintain` | git gc, fetch, prune branches and fix worktrees in `~/apps` repos. Small and split indexes keep their staged changes; only orphan `sharedindex` files are removed. An index Git cannot read shows `⚠ index unreadable` with the fix command; it is never rebuilt automatically. | Daily |
 | `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Daily (8:30 AM) |
 | `network-watchdog` | Verify and restore connectivity with signed native TCP probes | Every 5 min + after wake |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |

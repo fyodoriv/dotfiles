@@ -489,6 +489,22 @@ within about a second once space returns.
 - Tests set `HEAVY_RUN_DISK_PROBE` (a command that prints free GB). Like the
   free memory check, `HEAVY_RUN_PROBE` alone turns the built-in `df` reading off.
 
+### Load floor
+
+On 2026-12-14 about 22 agent sessions kept the 1-minute load at 45-62 for over
+30 minutes, above the cap of 40. One run went, 12 waited, and none started: the
+load came from the sessions, not from heavy-run, so waiting did not lower it.
+So the load cap holds a run only while `heavy_run_load_floor` runs or more go
+(default 2). Below the floor the next run starts whatever the load; the ramp,
+memory pressure, free memory, and free disk checks still apply.
+
+- `0` or `1` brings back the old rule: the cap holds every run after the first.
+  `HEAVY_RUN_LOAD_FLOOR` wins over the setting.
+- When a cap is set and runs go, `heavy-run --status` prints
+  `load from heavy-run runs: about <n> cores (<k> running; the cap holds runs from <floor> running)`.
+  `<n>` is the CPU use of the running process trees. When it is much smaller
+  than the load, waiting will not lower the load.
+
 ### Auto load cap
 
 `heavy_run_max_load: auto` lets heavy-run own the load cap. Goal: run as much

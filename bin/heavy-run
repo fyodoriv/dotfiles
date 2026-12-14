@@ -18,8 +18,9 @@
 # Rules, in order: a real-time app holds every run; an exclusive run (active
 # or next) holds the rest; a project at its cap lets later projects go first;
 # then a free slot, and, while other runs are going, the ramp
-# (HEAVY_RUN_RAMP seconds since the last start), the 1-minute load, memory
-# pressure, and free memory (HEAVY_RUN_MIN_FREE_PCT). The first run always starts,
+# (HEAVY_RUN_RAMP seconds since the last start), the 1-minute load (only
+# while HEAVY_RUN_LOAD_FLOOR runs or more go), memory pressure, and free memory
+# (HEAVY_RUN_MIN_FREE_PCT). The first run always starts,
 # unless free disk is below HEAVY_RUN_MIN_FREE_DISK_GB: that floor holds every run
 # (a full disk fails every run, the first one too). There is one slot unless
 # HEAVY_RUN_SLOTS or heavy_run_slots asks for more: an automatic count of 4
@@ -79,6 +80,10 @@
 #   HEAVY_RUN_MAX_LOAD  1-minute load above which no extra run starts; 0 = off;
 #                       auto = heavy-run sets it from the cores and tunes it from
 #                       run outcomes (setting heavy_run_max_load; default 0)
+#   HEAVY_RUN_LOAD_FLOOR  while fewer runs than this go, the load cap does not
+#                       hold the next run, so outside load cannot stall the
+#                       queue; 0-64, 0 or 1 = the cap holds every extra run
+#                       (setting heavy_run_load_floor; default 2)
 #   HEAVY_RUN_CORES     core count for the auto cap (default: hw.ncpu)
 #   HEAVY_RUN_LOAD_PROBE  a command that prints the 1-minute load (tests)
 #   HEAVY_RUN_PROJECT_SLOTS  most slots one project (a repo and its worktrees,
@@ -140,6 +145,7 @@ setting() {
 slots_set=$(setting HEAVY_RUN_SLOTS heavy_run_slots 1)
 ramp=$(setting HEAVY_RUN_RAMP heavy_run_ramp_seconds 15)
 maxload=$(setting HEAVY_RUN_MAX_LOAD heavy_run_max_load 0)
+loadfloor=$(setting HEAVY_RUN_LOAD_FLOOR heavy_run_load_floor 2)
 projslots=$(setting HEAVY_RUN_PROJECT_SLOTS heavy_run_project_slots 3)
 memguard=$(setting HEAVY_RUN_MEMORY_GUARD heavy_run_memory_guard 1)
 
@@ -156,6 +162,10 @@ esac
 case "$projslots" in
   *[!0-9]* | '' | 0 | 0*) echo "heavy-run: HEAVY_RUN_PROJECT_SLOTS must be 1-64, got '$projslots'" >&2; exit 2 ;;
   *) [ "$projslots" -le 64 ] || { echo "heavy-run: HEAVY_RUN_PROJECT_SLOTS must be 1-64, got '$projslots'" >&2; exit 2; } ;;
+esac
+case "$loadfloor" in
+  *[!0-9]* | '' | 0?*) echo "heavy-run: HEAVY_RUN_LOAD_FLOOR must be 0-64, got '$loadfloor'" >&2; exit 2 ;;
+  *) [ "$loadfloor" -le 64 ] || { echo "heavy-run: HEAVY_RUN_LOAD_FLOOR must be 0-64, got '$loadfloor'" >&2; exit 2; } ;;
 esac
 case "$memguard" in
   0 | 1) ;;
@@ -356,19 +366,37 @@ case "${1:-}" in
         return "" unless defined $start && $start =~ /^\d+(?:\.\d+)?$/ && int($start) <= time;
         return sprintf(" (running: %ds)", time - int($start));
       }
-      our ($dir, $lock, $owner, $queue, $set, $maxload) = @ARGV;
+      # CPU cores that a set of process trees uses now, from one ps call.
+      sub tree_cpu {
+        my %kids; my %cpu;
+        for (split /\n/, cmd_out("ps -A -o pid= -o ppid= -o pcpu=")) {
+          next unless /^\s*(\d+)\s+(\d+)\s+([\d.]+)/;
+          push @{$kids{$2}}, $1; $cpu{$1} = $3;
+        }
+        my ($sum, %seen) = (0);
+        my @all = @_;
+        while (defined(my $p = shift @all)) {
+          next if $seen{$p}++;
+          $sum += $cpu{$p} // 0;
+          push @all, @{$kids{$p} // []};
+        }
+        return $sum / 100;
+      }
+      our ($dir, $lock, $owner, $queue, $set, $maxload, $loadfloor) = @ARGV;
       $maxload //= "";
       my $n = slot_count($set);
-      my @busy;
+      my (@busy, @pids);
       for my $s (new_slots("$dir/slots")) {
         next unless held("$dir/slots/s$s");
         my %f = fields("$dir/slots/s$s.owner");
+        push @pids, $1 if ($f{line} // "") =~ /\bpid=(\d+)/;
         my $p = read1("$dir/slots/s$s.paused");
         push @busy, "slot $s: " . ($f{line} // "") . elapsed($f{start}) . ($p ne "" ? " (paused: $p)" : "");
       }
       for my $s (slot_files("$dir/slots")) {
         next unless held("$dir/slots/$s");
         my %f = fields("$dir/slots/$s.owner");
+        push @pids, $1 if ($f{line} // "") =~ /\bpid=(\d+)/;
         push @busy, "slot $s (older heavy-run): " . ($f{line} // "") . elapsed($f{start});
       }
       my $excl = "";
@@ -401,13 +429,19 @@ case "${1:-}" in
         printf "queue %d: %s (waiting: %s)\n", $i, $f{line}, $w;
       }
       END {
+        my $capped = 1;
         if ($maxload eq "auto") {
           my ($cap, $why) = auto_cap($dir);
           printf "load cap: %g auto, load now %s (%s)\n", $cap, load1(), $why;
         } elsif ($maxload ne "" && $maxload > 0) {
           printf "load cap: %s (setting heavy_run_max_load), load now %s\n", $maxload, load1();
-        }
-      }' "$dir" "$lock" "$owner" "$queue" "$slots_set" "$maxload"
+        } else { $capped = 0; }
+        # How much of the load comes from heavy-run runs: when it is small, waiting
+        # does not lower the load, and the floor keeps the queue moving.
+        printf "load from heavy-run runs: about %.1f cores (%d running; the cap holds runs from %d running)\n",
+          tree_cpu(@pids), scalar @busy, $loadfloor > 1 ? $loadfloor : 1
+          if $capped && @busy;
+      }' "$dir" "$lock" "$owner" "$queue" "$slots_set" "$maxload" "$loadfloor"
     ;;
 esac
 
@@ -515,7 +549,8 @@ exec perl -e "$common_code"'
             setting("HEAVY_RUN_EXCLUSIVE_SHARED", "heavy_run_exclusive_shared", 0, $is_bit),
             # A hosted CI runner has nothing that frees disk while a run waits.
             setting("HEAVY_RUN_MIN_FREE_DISK_GB", "heavy_run_min_free_disk_gb",
-              ($ENV{CI} // "") =~ /^(1|true)$/i ? 0 : 15, $is_num));
+              ($ENV{CI} // "") =~ /^(1|true)$/i ? 0 : 15, $is_num),
+            setting("HEAVY_RUN_LOAD_FLOOR", "heavy_run_load_floor", 2, sub { $_[0] =~ /^\d+$/ && $_[0] <= 64 }));
   }
   # Machine checks asked at most once a second: each one is a fork.
   my %memo;
@@ -565,7 +600,7 @@ exec perl -e "$common_code"'
   # tickets behind it too, or ("skip", why) that lets later tickets go first.
   sub decide {
     my ($s, $t, $set) = @_;
-    my ($n, $ramp, $maxload, $pcap, undef, $minfree, $xshared, $mindisk) = @$set;
+    my ($n, $ramp, $maxload, $pcap, undef, $minfree, $xshared, $mindisk, $loadfloor) = @$set;
     if ((my $r = realtime()) ne "") { return ("wait", $r); }
     # Unlike the memory checks, the disk floor holds the first run too.
     if ($mindisk > 0 && (my $gb = memo("disk", \&free_disk_gb)) >= 0) {
@@ -591,7 +626,10 @@ exec perl -e "$common_code"'
       my $age = defined $m ? time - $m : 1e9;
       return ("wait", sprintf("ramp: last run started %ds ago, next after %ds", $age, $ramp)) if $age < $ramp;
       ($maxload) = auto_cap($dir) if $maxload eq "auto";
-      if ($maxload > 0 && (my $l = memo("load", \&load1)) > $maxload) {
+      # The load floor: on 2026-12-14 about 22 agent sessions held the load at
+      # 45-62 (cap 40) for 30+ min with 1 run going, and no queued run started.
+      # Below the floor the load cap does not hold; memory checks still do.
+      if ($maxload > 0 && $s->{busy} >= $loadfloor && (my $l = memo("load", \&load1)) > $maxload) {
         # The auto cap rises only while runs wait on load.
         if (open(my $lw, ">", "$dir/load-waited")) { close $lw; }
         return ("wait", "load $l above $maxload");

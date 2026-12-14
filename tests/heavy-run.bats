@@ -20,7 +20,7 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/home" HEAVY_RUN_SLOTS=1 HEAVY_RUN_RAMP=0 HEAVY_RUN_PROBE=true
   # No real-time app holds the tests, even while one runs on this Mac.
   export HEAVY_RUN_PAUSE_APPS=""
-  unset XDG_CONFIG_HOME HEAVY_RUN_MAX_LOAD HEAVY_RUN_EXCLUSIVE_WAIT
+  unset XDG_CONFIG_HOME HEAVY_RUN_MAX_LOAD HEAVY_RUN_EXCLUSIVE_WAIT HEAVY_RUN_LOAD_FLOOR HEAVY_RUN_LOAD_PROBE
   unset HEAVY_RUN_HELD FIFO_RELEASE
   unset BATS_RT_PROBE_ROOT BATS_RT_PROBE_CHILDREN
 }
@@ -801,7 +801,8 @@ release_all() {
 }
 
 @test "heavy-run: slots: HEAVY_RUN_MAX_LOAD holds extra runs above the load" {
-  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MAX_LOAD=0.0001
+  # Floor 1: the cap holds the second run (the default floor 2 lets it start).
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MAX_LOAD=0.0001 HEAVY_RUN_LOAD_FLOOR=1
   start_holder
   wait_held 1
   "$SCRIPT" true &
@@ -810,6 +811,51 @@ release_all() {
   release_all
   # An idle CI box can show load 0.00; then no wait is a pass too.
   [[ "${lines[2]}" == *"(waiting: load "*" above 0.0001)" ]] || [ "${#lines[@]}" -le 3 ]
+}
+
+# dotfiles#1186: on 2026-12-14 agent sessions held the load at 45-62 (cap 40)
+# for 30+ min with 1 run going, and the queue never moved.
+@test "heavy-run: slots: below the load floor a run starts above the load cap" {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MAX_LOAD=40 HEAVY_RUN_LOAD_PROBE="echo 62"
+  start_holder
+  wait_held 1
+  marker="$BATS_TEST_TMPDIR/second"
+  "$SCRIPT" touch "$marker" &
+  for i in $(seq 50); do [ -e "$marker" ] && break; sleep 0.1; done
+  started=no
+  [ -e "$marker" ] && started=yes
+  release_all
+  # Checked before the release: after it, the run starts anyway.
+  [ "$started" = yes ]
+}
+
+@test "heavy-run: slots: at the load floor the load cap holds the next run" {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MAX_LOAD=40 HEAVY_RUN_LOAD_PROBE="echo 62" HEAVY_RUN_LOAD_FLOOR=1
+  start_holder
+  wait_held 1
+  "$SCRIPT" true &
+  wait_queued 1 "load 62 above 40"
+  run "$SCRIPT" --status
+  release_all
+  [[ "$output" == *"queue 1: "*"(waiting: load 62 above 40)"* ]]
+}
+
+@test "heavy-run: slots: --status shows the load from heavy-run runs" {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MAX_LOAD=40 HEAVY_RUN_LOAD_PROBE="echo 62"
+  start_holder
+  wait_held 1
+  run "$SCRIPT" --status
+  release_all
+  [[ "$output" == *"load cap: 40 (setting heavy_run_max_load), load now 62"* ]]
+  [[ "$output" =~ load\ from\ heavy-run\ runs:\ about\ [0-9]+\.[0-9]\ cores\ \(1\ running\;\ the\ cap\ holds\ runs\ from\ 2\ running\) ]]
+}
+
+@test "heavy-run: slots: rejects a bad HEAVY_RUN_LOAD_FLOOR" {
+  for v in x 65 -1 01; do
+    HEAVY_RUN_LOAD_FLOOR=$v run "$SCRIPT" true
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"HEAVY_RUN_LOAD_FLOOR must be 0-64"* ]]
+  done
 }
 
 @test "heavy-run: slots: the heavy_run_slots setting sets the count; env wins" {

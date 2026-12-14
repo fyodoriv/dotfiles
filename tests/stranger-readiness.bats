@@ -125,7 +125,8 @@ STUB
   cat "$NEW_HOME/.config/agentbrew/Agentfile.yaml"
 }
 
-OWNER_RULE_PATTERN='Needed from you|get_bootstrap_profile|commit_session_legacy|search memory|Augment|Windsurf|Devin|Approved-family|approved repo families'
+OWNER_RULE_PATTERN='Needed from you|get_bootstrap_profile|commit_session_legacy|search memory|Augment|Windsurf|Devin|Approved-family|approved repo families|owner-rules/workflow\.md'
+OWNER_RULES_POINTER='.config/agentbrew/owner-rules/workflow.md'
 
 _pending_footer_export() {
   cp "$REPO/Agentfile.yaml" "$SRC/"
@@ -134,8 +135,30 @@ _pending_footer_export() {
   _merged_agentfile "$1"
 }
 
+# The owner's merged Agentfile holds only a pointer to the owner-rules file;
+# the footer, judge, and memory text live in that file (#1003). Print the
+# merged Agentfile, then the file as the owner's rendered home deploys it.
+# Naming both source paths also lets bin/bats-affected select this file when
+# either one changes.
+_owner_rules_export() {
+  local merged deployed="$TEST_DIR/out/.config/agentbrew/owner-rules/workflow.md"
+  grep -qF "$OWNER_RULES_POINTER" "$REPO/config/agentfile-owner-rules.yaml" \
+    || { echo "owner layer lacks: $OWNER_RULES_POINTER"; return 1; }
+  merged="$(_pending_footer_export fyodor@sent.com)" || return 1
+  [[ "$merged" == *"$OWNER_RULES_POINTER"* ]] || { echo "owner Agentfile lacks: $OWNER_RULES_POINTER"; return 1; }
+  # The stub merge concatenates the layers, so its file repeats `rules:`.
+  # The brew template parses that file, and chezmoi archive would fail.
+  rm -f "$NEW_HOME/.config/agentbrew/Agentfile.yaml"
+  _render_home
+  [ -f "$deployed" ] || { echo "owner home render did not deploy: $deployed"; return 1; }
+  cmp -s "$REPO/dot_config/agentbrew/owner-rules/workflow.md" "$deployed" \
+    || { echo "deployed owner rules differ from source: $deployed"; return 1; }
+  printf '%s\n' "$merged"
+  cat "$deployed"
+}
+
 @test "pending footer C2 owner selection exports the ordered footer contract" {
-  run _pending_footer_export fyodor@sent.com
+  run _owner_rules_export
   [ "$status" -eq 0 ]
   [[ "$output" == *"lifecycle scope"* ]]
   [[ "$output" == *"Right before the Needed-from-you line"* ]]
@@ -156,7 +179,7 @@ _pending_footer_export() {
 
 @test "pending footer C5 owner export covers each registered open-work category" {
   local merged category
-  run _pending_footer_export fyodor@sent.com
+  run _owner_rules_export
   [ "$status" -eq 0 ]
   merged="$output"
   [[ "$merged" == *"**Waiting on:**"* ]]
@@ -167,7 +190,7 @@ _pending_footer_export() {
 
 @test "pending footer C6 owner export requires live verification and explicit unknowns" {
   local merged
-  run _pending_footer_export fyodor@sent.com
+  run _owner_rules_export
   [ "$status" -eq 0 ]
   merged="$output"
   [[ "$merged" == *"**Waiting on:**"* ]]
@@ -178,7 +201,7 @@ _pending_footer_export() {
 }
 
 @test "pending footer C7 owner export permits independent nothing forms" {
-  run _pending_footer_export fyodor@sent.com
+  run _owner_rules_export
   [ "$status" -eq 0 ]
   [[ "$output" == *"**Follow-ups:** nothing"* ]]
   [[ "$output" == *"**Waiting on:** nothing"* ]]
@@ -188,7 +211,7 @@ _pending_footer_export() {
 
 @test "pending footer C9 owner export keeps follow-ups out of Waiting on and judges both" {
   local merged
-  run _pending_footer_export fyodor@sent.com
+  run _owner_rules_export
   [ "$status" -eq 0 ]
   merged="$output"
   grep -Fq 'Never list a follow-up here.' <<<"$merged"
@@ -199,7 +222,7 @@ _pending_footer_export() {
 
 @test "pending footer C10 owner export makes every Waiting-on item name its check and next time" {
   local merged
-  run _pending_footer_export fyodor@sent.com
+  run _owner_rules_export
   [ "$status" -eq 0 ]
   merged="$output"
   grep -Fq 'check: <which check>;' <<<"$merged"
@@ -235,11 +258,9 @@ _pending_footer_export() {
   [ "$status" -ne 0 ] || { echo "owner-only rule reached a new user: $output"; return 1; }
 }
 
-@test "owner's merged agentbrew Agentfile keeps every owner-only line" {
-  cp "$REPO/Agentfile.yaml" "$SRC/"
-  [ -d "$REPO/config" ] && cp -R "$REPO/config/." "$SRC/config/"
-  cp "$REPO/.chezmoiscripts/run_after_agentbrew-sync.sh" "$SRC/.chezmoiscripts/"
-  run _merged_agentfile fyodor@sent.com
+@test "owner's merged Agentfile and owner-rules file keep every owner-only line" {
+  run _owner_rules_export
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   for want in 'Needed from you' get_bootstrap_profile commit_session_legacy 'search memory' \
       Augment Windsurf Approved-family 'approved repo families' 'lifecycle scope' \
       'Before the Needed-from-you line asks for anything'; do

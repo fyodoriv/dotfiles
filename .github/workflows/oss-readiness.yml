@@ -2,7 +2,7 @@ name: OSS Readiness
 
 # Fast, dedicated job for the no-leak contract, with a single-purpose
 # status check called "oss-readiness". The bats suite
-# in ci.yml also runs these tests, but THIS workflow is the cited gate
+# in macos.yml also runs these tests, but THIS workflow is the cited gate
 # in SECURITY.md (layer L4) and is the one referenced when humans triage
 # a "why is my PR blocked?" question.
 

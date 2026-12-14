@@ -398,7 +398,7 @@ for file in "${changed_files[@]}"; do
       affected+=("$TESTS_DIR/coverage.bats")
       continue
       ;;
-    .github/workflows/ci.yml)
+    .github/workflows/ci.yml|.github/workflows/macos.yml)
       affected+=("$TESTS_DIR/coverage.bats")
       affected+=("$TESTS_DIR/tasks-lint.bats")
       affected+=("$TESTS_DIR/github-workflows.bats")

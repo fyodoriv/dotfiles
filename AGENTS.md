@@ -15,7 +15,7 @@ Open the doc named in the routing table.
 | Task | Command (from the repo root) |
 |---|---|
 | Local gate (the only one) | `make lint` |
-| Tests | Push, then `gh run watch <id> --exit-status` ([by ID](docs/ci-setup.md)) and `gh run view <id> --log-failed`. CI runs `make check` (affected) per PR and `make test-all` on push to `feat/chezmoi` and nightly |
+| Tests | Push and verify Linux [CI](docs/ci-setup.md) on the head SHA. Full Bats and e2e run nightly. |
 | Task source | `make lint-tasks` |
 | Review the task queue | `/review-tasks` |
 | Apply to this Mac | `dotfiles apply` (after `Agentfile.yaml` edits) |
@@ -95,7 +95,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 ## Gotchas
 
-- Draft PRs run Linux only. Mark ready for one macOS smoke job. Use one manual repro run per branch.
+- CI is Linux only; macOS coverage is the local gate and the nightly job. Use `macos.yml` for a manual native run.
 
 - Root helpers need .chezmoiignore entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).

@@ -91,7 +91,7 @@ make lint         # shellcheck all scripts
 make lint-tasks   # one task source: GitHub issues here, so no TASKS.md
 make test         # affected bats tests (skips tests that passed with the same inputs)
 make test-all     # full bats suite (cached)
-make check        # lint + task-source check + affected tests (hosted CI runs it on each pull request)
+make check        # lint + task-source check + affected tests
 make fmt          # format shell scripts with shfmt
 make coverage     # run bats through bin/dotfiles-coverage line coverage
 ```
@@ -359,8 +359,8 @@ Test files live in `tests/*.bats`:
 
 ### Running tests
 
-Tests run on hosted CI: `make check` (affected tests) on every pull request,
-the full suite on every push to `feat/chezmoi` and nightly. AI agents never run
+Linux CI runs portable tests on PRs and pushes. The full suite runs nightly
+on macOS and on manual dispatch of `macos.yml`. AI agents never run
 them on a dev Mac: the hook `agent-hooks/block-local-tests.sh` refuses `bats`,
 `make check`, `make test*` and `make e2e` in a dotfiles checkout. You, a human
 in a terminal, can set `DOTFILES_ALLOW_LOCAL_TESTS=1` to run them yourself.
@@ -455,7 +455,7 @@ teardown() {
 3. Delete modules you don't want from `modules/`
 4. Your `~/.gitconfig.local` and `~/.zshrc.local` stay private (gitignored, never overwritten)
 
-**CI on forks**: if your fork inherits jobs that reference internal-only GitHub Enterprise actions (e.g. an `actions-<org>/<workflow>` reference), those jobs will show as "failed" on public forks — this is expected and harmless. All other CI jobs (lint, test, doctor) run independently via `if: !cancelled()` and will pass normally. To clean this up, drop the org-specific job from `.github/workflows/ci.yml` in your fork.
+**CI on forks** uses Ubuntu for pull requests and pushes. See [CI setup](docs/ci-setup.md) for the separate macOS schedule.
 
 ## Removing modules
 
@@ -489,7 +489,7 @@ Some modules depend on others. Verify before removing:
 - **Commit on `main`** — no feature branches for small changes
 - **Conventional commits** — `feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`
 - **Header ≤72 characters**
-- **Run `make lint` before every commit**; hosted CI runs the tests (`make check`)
+- **Run `make lint` before every commit**; hosted CI runs portable tests and the nightly native suite
 - **Use `fd` instead of `find`** everywhere
 - **Never hardcode `$HOME` paths**
 - **No company-internal URLs** in tracked files — use `~/.zshenv.secrets` (gitignored)

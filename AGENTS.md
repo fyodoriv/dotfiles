@@ -97,6 +97,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 - CI is Linux only; macOS coverage is the local gate and the nightly job. Use `macos.yml` for a manual native run.
 
+- Migration inventory checks pin Git blobs. After source commits, refresh the ledgers before pushing a PR that triggers migration inventory. See [CI](docs/ci-setup.md).
 - Root helpers need .chezmoiignore entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).
 - **Worktrees**: `~/apps/tooling/wt/` or Orca's `~/orca/workspaces/`; never edit the live checkout: `dotfiles-sync` commits it.

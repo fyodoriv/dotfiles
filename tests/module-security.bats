@@ -178,20 +178,20 @@ FAKE
       case "${2:-}" in
         brew) return 1 ;;
         ggrep)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             [ -x "$TEST_DOTFILES/stubs/opt/homebrew/bin/ggrep" ] \
               && printf '%s\n' "$TEST_DOTFILES/stubs/opt/homebrew/bin/ggrep" && return 0
           fi
           [ -x "$TEST_DOTFILES/bin/ggrep" ] && printf '%s\n' "$TEST_DOTFILES/bin/ggrep" && return 0
           ;;
         grep)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             [ -x /usr/bin/grep ] && printf '%s\n' /usr/bin/grep && return 0
           fi
           [ -x "$TEST_DOTFILES/bin/grep" ] && printf '%s\n' "$TEST_DOTFILES/bin/grep" && return 0
           ;;
         jq)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             [ -x "$TEST_DOTFILES/stubs/opt/homebrew/bin/jq" ] \
               && printf '%s\n' "$TEST_DOTFILES/stubs/opt/homebrew/bin/jq" && return 0
           fi
@@ -204,14 +204,14 @@ FAKE
           [ -x "$TEST_DOTFILES/bin/python3.13" ] && printf '%s\n' "$TEST_DOTFILES/bin/python3.13" && return 0
           ;;
         perl)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             [ -x "$TEST_DOTFILES/stubs/opt/homebrew/bin/perl" ] \
               && printf '%s\n' "$TEST_DOTFILES/stubs/opt/homebrew/bin/perl" && return 0
           fi
           [ -x "$TEST_DOTFILES/bin/perl" ] && printf '%s\n' "$TEST_DOTFILES/bin/perl" && return 0
           ;;
         curl)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             if echo "$PATH" | tr ':' '\n' | grep -q 'opt/curl/bin'; then
               [ -x "$TEST_DOTFILES/stubs/opt/homebrew/opt/curl/bin/curl" ] \
                 && printf '%s\n' "$TEST_DOTFILES/stubs/opt/homebrew/opt/curl/bin/curl" && return 0

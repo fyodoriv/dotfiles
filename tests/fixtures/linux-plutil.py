@@ -3,6 +3,8 @@
 
 import json
 import plistlib
+import re
+from xml.parsers.expat import ExpatError
 import sys
 from pathlib import Path
 
@@ -19,7 +21,13 @@ def main(args):
         return
 
     data = sys.stdin.buffer.read() if args[-1] == "-" else path.read_bytes()
-    value = json.loads(data) if data.lstrip().startswith((b"{", b"[")) else plistlib.loads(data)
+    if data.lstrip().startswith((b"{", b"[")):
+        value = json.loads(data)
+    else:
+        # Apple accepts flag names with double hyphens in XML comments.
+        if data.lstrip().startswith(b"<"):
+            data = re.sub(rb"<!--.*?-->", b"", data, flags=re.DOTALL)
+        value = plistlib.loads(data)
     if op == "-lint":
         return
     if op == "-convert":
@@ -92,5 +100,5 @@ def main(args):
 
 try:
     main(sys.argv[1:])
-except (KeyError, IndexError, ValueError, OSError, TypeError, plistlib.InvalidFileException):
+except (ExpatError, KeyError, IndexError, ValueError, OSError, TypeError, plistlib.InvalidFileException):
     sys.exit(1)

@@ -11,7 +11,11 @@ for tool in jq rg; do
 done
 cd "$tools"
 
-# Keep parallel outside /usr/bin so the no-parallel fixture can hide it.
+# Some images also install a different parallel from moreutils.
+# Keep the GNU version outside the system PATH used for serial tests.
+if [[ -x /usr/bin/parallel ]]; then
+  sudo mv /usr/bin/parallel "$tools/system-parallel"
+fi
 apt-get download parallel
 dpkg-deb -x parallel_*.deb .
 ln -s "$tools/usr/bin/parallel" parallel
@@ -20,6 +24,11 @@ ln -s /usr/bin/timeout gtimeout
 ln -s /usr/bin/plutil plutil
 printf '%s\n' '#!/bin/bash' 'set -eo pipefail' 'md5sum | cut -d" " -f1' > "$tools/md5"
 chmod +x md5
+# The scheduler fixture intentionally restricts PATH to system directories.
+sudo install -m 755 md5 /usr/bin/md5
+# Git hook shebangs use the Homebrew Bash path.
+sudo mkdir -p /opt/homebrew/bin
+sudo ln -sf /bin/bash /opt/homebrew/bin/bash
 
 curl -fsSL https://github.com/twpayne/chezmoi/releases/download/v2.75.0/chezmoi_2.75.0_linux_amd64.tar.gz -o chezmoi.tar.gz
 echo "b98d9f3b398399417924a8f999b36a3bad6f970d0758897f7299abf437e18f84  chezmoi.tar.gz" | sha256sum -c -
@@ -45,7 +54,7 @@ if [[ $1 == -f ]]; then
     *) exec /usr/bin/stat "$@" ;;
   esac
   shift 2
-  exec /usr/bin/stat -c "$format" "$@"
+  exec /usr/bin/stat -L -c "$format" "$@"
 fi
 exec /usr/bin/stat "$@"
 SH
@@ -57,5 +66,13 @@ if [[ $1 =~ ^-v-([0-9]+)d$ ]]; then
 fi
 exec /usr/bin/date "$@"
 SH
-chmod +x stat date
+cat > "$tools/sysctl" <<'SH'
+#!/bin/bash
+case "$*" in
+  "-n hw.memsize") awk '/^MemTotal:/ {printf "%.0f\n", $2 * 1024}' /proc/meminfo ;;
+  "-n hw.ncpu") nproc ;;
+  *) exec /usr/sbin/sysctl "$@" ;;
+esac
+SH
+chmod +x stat date sysctl
 echo "$tools" >> "$GITHUB_PATH"

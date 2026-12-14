@@ -258,13 +258,23 @@ teardown() { rm -rf "$TEST_DIR"; }
   [[ "$output" == *"kept ~/.npmrc: the backup does not hold it"* ]] || { echo "$output"; return 1; }
 }
 
+stub_interactive_zsh() {
+  if [[ "$OSTYPE" == linux* ]]; then
+    # Give interactive zsh a controlling terminal on headless Ubuntu.
+    stub zsh 'printf -v cmd "%q " /bin/zsh "$@"
+      ZDOTDIR="$TEST_ZDOT" exec script -qec "$cmd" /dev/null >&2'
+  else
+    stub zsh 'ZDOTDIR="$TEST_ZDOT" exec /bin/zsh "$@"'
+  fi
+}
+
 @test "verification passes a working zsh whose startup ends with a false test" {
   [ -x /bin/zsh ] || skip "needs /bin/zsh"
   # A real zsh whose last startup line returns 1, like macOS /etc/zshrc
   # outside Terminal.app.
   mkdir -p "$TEST_DIR/zdot"; printf 'false\n' > "$TEST_DIR/zdot/.zshrc"
   export TEST_ZDOT="$TEST_DIR/zdot"
-  stub zsh 'ZDOTDIR="$TEST_ZDOT" exec /bin/zsh "$@"'
+  stub_interactive_zsh
   ZDOTDIR="$TEST_ZDOT" /bin/zsh -i -c exit </dev/null >/dev/null 2>&1 && { echo "fixture zsh exits 0"; return 1; }
   run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -276,7 +286,7 @@ teardown() { rm -rf "$TEST_DIR"; }
   [ -x /bin/zsh ] || skip "needs /bin/zsh"
   mkdir -p "$TEST_DIR/zdot"; printf 'source /nonexistent-dotfiles-test-file\n' > "$TEST_DIR/zdot/.zshrc"
   export TEST_ZDOT="$TEST_DIR/zdot"
-  stub zsh 'ZDOTDIR="$TEST_ZDOT" exec /bin/zsh "$@"'
+  stub_interactive_zsh
   run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"! zsh printed errors while starting:"*"nonexistent-dotfiles-test-file"* ]] || { echo "$output"; return 1; }

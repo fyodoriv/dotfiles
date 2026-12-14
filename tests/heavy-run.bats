@@ -745,6 +745,50 @@ release_all() {
   release_all
 }
 
+@test "heavy-run: low free disk holds the first run until space returns" {
+  echo 3 >"$BATS_TEST_TMPDIR/disk"
+  # CI=true turns the default floor off; this test checks the default of 15.
+  export CI="" HEAVY_RUN_DISK_PROBE="cat '$BATS_TEST_TMPDIR/disk'"
+  marker="$BATS_TEST_TMPDIR/first"
+  "$SCRIPT" touch "$marker" &
+  wait_queued 1
+  run "$SCRIPT" --status
+  [ "${lines[0]}" = "free: 0/1 slots busy" ]
+  [[ "${lines[1]}" == "queue 1: "*"(waiting: free disk 3 GB below 15 GB)" ]]
+  [ ! -e "$marker" ]
+  echo 40 >"$BATS_TEST_TMPDIR/disk"
+  for i in $(seq 50); do [ -e "$marker" ] && break; sleep 0.1; done
+  [ -e "$marker" ]
+}
+
+@test "heavy-run: HEAVY_RUN_MIN_FREE_DISK_GB sets the floor and 0 turns it off" {
+  export CI="" HEAVY_RUN_DISK_PROBE="echo 1"
+  HEAVY_RUN_MIN_FREE_DISK_GB=0 run "$SCRIPT" echo ran
+  [ "$output" = "ran" ]
+  HEAVY_RUN_MIN_FREE_DISK_GB=0.5 run "$SCRIPT" echo ran
+  [ "$output" = "ran" ]
+}
+
+@test "heavy-run: CI=true turns the default disk floor off" {
+  export CI=true HEAVY_RUN_DISK_PROBE="echo 1"
+  run "$SCRIPT" echo ran
+  [ "$output" = "ran" ]
+}
+
+@test "heavy-run: the built-in disk check reads df for the volume of HOME" {
+  # The probe must print a GB number like the df reading does.
+  grep -q 'df -Pk' "$SCRIPT"
+  mkdir -p "$HOME"
+  export CI="" HEAVY_RUN_PROBE="" HEAVY_RUN_FREE_PROBE="echo 99" HEAVY_RUN_MIN_FREE_DISK_GB=999999
+  "$SCRIPT" true &
+  wait_queued 1
+  run "$SCRIPT" --status
+  [[ "${lines[1]}" =~ \(waiting:\ free\ disk\ [0-9.]+\ GB\ below\ 999999\ GB\)$ ]]
+  # A waiter stopped by TERM takes its ticket with it.
+  kill -TERM $!
+  wait $! || true
+}
+
 @test "heavy-run: slots: the ramp spaces out run starts" {
   export HEAVY_RUN_SLOTS=4 HEAVY_RUN_RAMP=30
   start_holder
@@ -852,7 +896,8 @@ case "\$1" in
 esac
 EOF
   chmod +x "$BATS_TEST_TMPDIR/stub/lsappinfo"
-  export PATH="$BATS_TEST_TMPDIR/stub:$PATH" HEAVY_RUN_PAUSE_FOCUS=1
+  export PATH="$BATS_TEST_TMPDIR/stub:$PATH"
+  unset HEAVY_RUN_PAUSE_FOCUS
 }
 
 periodic_job_hold() {
@@ -873,24 +918,50 @@ periodic_job_hold() {
   [ "$output" = ran ]
 }
 
-@test "heavy-run: realtime: a listed app in front holds runs" {
-  make_fake_app 30
+wait_for_realtime_status() {
+  local reason="$1" i
+  for i in $(seq 50); do
+    run "$SCRIPT" --status
+    [[ "$status" -eq 0 && "$output" == *"waiting: $reason"* ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+@test "heavy-run: realtime: a listed app in front holds runs until focus changes" {
+  rt_probe_setup
   stub_front
-  "$BATS_TEST_TMPDIR/$APP" &
-  local app=$!
-  echo "$app" > "$BATS_TEST_TMPDIR/front"
+  rt_probe_mode present
+  echo 42 > "$BATS_TEST_TMPDIR/front"
   run periodic_job_hold
   [ "$status" -eq 0 ]
-  [ "$output" = "$APP" ]
-  "$SCRIPT" sh -c "echo ran > '$BATS_TEST_TMPDIR/ran'" &
-  local run_pid=$!
-  sleep 1.5
-  [ ! -e "$BATS_TEST_TMPDIR/ran" ]
-  run "$SCRIPT" --status
-  kill "$app"; wait "$app" 2>/dev/null || true
-  [[ "$output" == *"waiting: $APP is in front (a real-time app)"* ]]
-  wait "$run_pid"
-  [ "$(cat "$BATS_TEST_TMPDIR/ran")" = ran ]
+  [ "$output" = queue-probe-fixture ]
+  rt_probe_spawn normal
+  wait_for_realtime_status 'queue-probe-fixture is in front (a real-time app)'
+  [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]
+  echo 1 > "$BATS_TEST_TMPDIR/front"
+  timeout 5 bash -c 'while [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]; do sleep 0.1; done'
+  wait "$BATS_RT_PROBE_PID"
+}
+
+@test "heavy-run: realtime: unreadable front holds a running listed app" {
+  rt_probe_setup
+  stub_front
+  : > "$BATS_TEST_TMPDIR/front"
+  rt_probe_mode present
+  rt_probe_spawn normal
+  wait_for_realtime_status 'queue-probe-fixture is running (a real-time app)'
+  [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]
+}
+
+@test "heavy-run: realtime: second matching pid in front holds runs" {
+  rt_probe_setup
+  stub_front
+  rt_probe_mode multiple
+  echo 43 > "$BATS_TEST_TMPDIR/front"
+  rt_probe_spawn normal
+  wait_for_realtime_status 'queue-probe-fixture is in front (a real-time app)'
+  [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]
 }
 
 @test "heavy-run: realtime: no run starts while a listed app runs" {

@@ -1,0 +1,7 @@
+#!/bin/bash
+# An OS upgrade can leave the run_onchange script hash unchanged.
+set -euo pipefail
+{{ if dig "macos_preferences" (dig "owner_machine" false .) . -}}
+DOTFILES_TRACKPAD_SWIPE_FINGERS="{{ dig "trackpad_swipe_fingers" 4 . }}" \
+  "{{ .chezmoi.sourceDir }}/bin/dotfiles-defaults-reapply" --profile "{{ .profile }}"
+{{- end }}

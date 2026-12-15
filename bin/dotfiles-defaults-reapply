@@ -1,0 +1,8 @@
+#!/bin/bash
+# Reapply typed preferences once after a major macOS upgrade.
+# Usage: dotfiles-defaults-reapply [--profile core|full] [--undo]
+# The setup scripts use --tier to apply a single section unconditionally.
+
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+exec python3 "$root/lib/macos_defaults.py" "$@"

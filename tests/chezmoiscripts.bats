@@ -275,6 +275,12 @@ MOCK
   false
 }
 
+@test "brew template: AI tools tap the Rulesync repository before installing it" {
+  local tools
+  tools="$(sed -n '/{{ if .use_ai_tools /,/{{ end /p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl")"
+  [[ "$tools" == *'tap "dyoshikawa/rulesync", "https://github.com/dyoshikawa/rulesync"'*'brew "rulesync"'* ]]
+}
+
 @test "brew template: enterprise packages gated by is_enterprise" {
   grep -q '{{ if .is_enterprise' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
   # cloudflared should be in the enterprise block

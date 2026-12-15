@@ -132,6 +132,7 @@ These tables show representative packages. The [uv lifecycle script](../.chezmoi
 |---|---|
 | Terminal | `tmux`, `ghostty` (cask), `font-jetbrains-mono-nerd-font` (cask) |
 | Extras | `difftastic`, `dockutil`, `duf`, `dust`, `duti`, `git-trim`, `hyperfine`, `lazygit`, `poppler`, `procs`, `tig`, `watchexec`, `yazi`, `hiddenbar` (cask), `maccy` (cask) |
+| AI tools | With `use_ai_tools: true`, Homebrew installs [Rulesync](https://github.com/dyoshikawa/rulesync#installation) from its project tap. Agentbrew uses `rulesync` to check that each agent can render a rule. |
 | Checked tools | `agent-browser`, `visual-studio-code` (cask): the agent-browser and vscode doctor modules run on full and need them |
 
 Before the bundle, dotfiles checks unregistered app casks using Homebrew

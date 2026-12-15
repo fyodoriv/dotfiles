@@ -182,31 +182,26 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
     0000000000000000000000000000000000000000) continue ;;
   esac
 
-  # Range of NEW commits being pushed. history_args is the commit range for
-  # the per-commit scans (1b, 1d); empty means no commit needs that scan.
+  # The remote may advertise a commit this clone has never fetched.
+  # In that case use the same exclusions as for a new branch or tag.
   zero_sha=0000000000000000000000000000000000000000
-  scan_whole_tree=0
-  if [ "$remote_sha" = "$zero_sha" ]; then
-    # New remote branch or tag: only commits no remote-tracking ref has yet.
-    range_args=("$local_sha")
-    history_args=("$local_sha")
-    scan_whole_tree=1
-    if new_commit="$(git -C "$CURRENT_REPO" rev-list -n1 "$local_sha" --not "--remotes=$remote_name" 2>/dev/null)"; then
-      if [ -n "$new_commit" ]; then
-        range_args=("$local_sha" --not "--remotes=$remote_name")
-        history_args=("${range_args[@]}")
-        scan_whole_tree=0
-      else
-        # Nothing new: the remote already has every pushed commit (for
-        # example a new tag on a pushed commit). Scan the whole pushed
-        # tree, but skip the per-commit scans: those commits are public.
-        history_args=()
-      fi
-    fi
-    # If rev-list failed, scan the whole pushed tree and all its history.
+  use_remote_tracking=0
+  if [ "$remote_sha" = "$zero_sha" ] ||
+    ! git -C "$CURRENT_REPO" cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    range_args=("$local_sha" --not "--remotes=$remote_name")
+    use_remote_tracking=1
   else
     range_args=("$remote_sha..$local_sha")
-    history_args=("${range_args[@]}")
+  fi
+
+  # Check the walk before either per-commit scan reads it. A process
+  # substitution would hide a failed or partial walk from the loop.
+  git -C "$CURRENT_REPO" rev-list "${range_args[@]}" > "$marker_dir/commits" 2>/dev/null || private_scan_error
+  scan_whole_tree=0
+  if [ "$use_remote_tracking" -eq 1 ] && [ ! -s "$marker_dir/commits" ]; then
+    # Already public: keep the tree and email checks, skip history and markers.
+    scan_whole_tree=1
+    range_args=("$local_sha")
   fi
 
   # 1. Content scan: files changed in the pushed range, read AT THE PUSHED
@@ -216,9 +211,11 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
     private_hits=()
     pathspecs=()
     if [ "$scan_whole_tree" -eq 0 ]; then
+      git -C "$CURRENT_REPO" log --format= --name-only --diff-filter=ACMR --root -m "${range_args[@]}" 2>/dev/null |
+        sort -u > "$marker_dir/paths" || private_scan_error
       while IFS= read -r f; do
         [ -n "$f" ] && pathspecs+=(":(literal)$f")
-      done < <(git -C "$CURRENT_REPO" log --format= --name-only --diff-filter=ACMR --root -m "${range_args[@]}" 2>/dev/null | sort -u)
+      done < "$marker_dir/paths"
     fi
     if [ "$scan_whole_tree" -eq 1 ] || [ "${#pathspecs[@]}" -gt 0 ]; then
       matches="$(git -C "$CURRENT_REPO" grep -I -i -E -l -e "$OSS_READINESS_INTERNAL_PATTERN" \
@@ -257,7 +254,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
         # Only a complete history stream and a clean miss may pass.
         private_scan_error
       fi
-    done < <([ "${#history_args[@]}" -eq 0 ] || git -C "$CURRENT_REPO" rev-list "${history_args[@]}" 2>/dev/null || true)
+    done < "$marker_dir/commits"
 
     if [ "${#history_hits[@]}" -gt 0 ]; then
       printf '%s✗ %d commit(s) in the push add lines, file names, or messages that match the private-reference pattern:%s\n' "$RED" "${#history_hits[@]}" "$RST" >&2
@@ -273,6 +270,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   # history from reaching the public repo.
   # A private repo has no public history to protect, so it skips this check.
   if [ "$is_private_repo" -eq 0 ] && [ -n "${OSS_READINESS_ALLOWED_ROOTS:-}" ]; then
+    git -C "$CURRENT_REPO" rev-list --max-parents=0 "$local_sha" 2>/dev/null > "$marker_dir/roots" || private_scan_error
     while IFS= read -r root; do
       [ -n "$root" ] || continue
       case " $OSS_READINESS_ALLOWED_ROOTS " in
@@ -283,7 +281,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
           scan_failed=1
           ;;
       esac
-    done < <(git -C "$CURRENT_REPO" rev-list --max-parents=0 "$local_sha" 2>/dev/null || true)
+    done < "$marker_dir/roots"
   fi
 
   # 1d. Generic markers (lib/private-ref-markers.awk): the lines each pushed
@@ -305,7 +303,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
           /^\+/ && !skip { print substr($0, 2) }'
       git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
     } > "$marker_dir/c.$commit"
-  done < <([ "${#history_args[@]}" -eq 0 ] || git -C "$CURRENT_REPO" rev-list "${history_args[@]}" 2>/dev/null || true)
+  done < "$marker_dir/commits"
   marker_hits=()
   while IFS=$'\t' read -r f class; do
     [ -n "$f" ] || continue
@@ -328,6 +326,8 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   # would reach GitHub.com as-is. Run against CURRENT_REPO (the repo being
   # pushed FROM), not DOTFILES_DIR (where this hook lives).
   bad_emails=()
+  git -C "$CURRENT_REPO" log --format='%ae%n%ce' "${range_args[@]}" 2>/dev/null |
+    sort -u > "$marker_dir/emails" || private_scan_error
   while IFS= read -r email; do
     [ -z "$email" ] && continue
     if oss_readiness_email_is_safe "$email"; then
@@ -337,7 +337,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
     else
       private_scan_error
     fi
-  done < <(git -C "$CURRENT_REPO" log --format='%ae%n%ce' "${range_args[@]}" 2>/dev/null | sort -u)
+  done < "$marker_dir/emails"
 
   if [ "${#bad_emails[@]}" -gt 0 ]; then
     printf '%s✗ Private author or committer emails cannot reach GitHub.com:%s\n' "$RED" "$RST" >&2

@@ -382,6 +382,19 @@ SH
   [[ "$output" == *"commit(s) in the push"* && "$output" != *"company-private"* ]]
 }
 
+@test "pre-push checks markers and emails over an unfetched tip without tracking refs" {
+  local repo="$TEST_DIR/repo" user="zz""corpuser"
+  _make_repo "$repo" "author@private.example"
+  cp "$PRIVATE_ENV_FILE" "$TEST_DIR/pattern.env"
+  _commit_file "$repo" notes.md "cache at /Users/$user/Library/x"
+  _commit_file "$repo" notes.md "clean"
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" 1111111111111111111111111111111111111111
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"user home path"* ]]
+  [[ "$output" == *"Private author or committer emails"* ]]
+}
+
 @test "pre-push blocks an unreadable revision range" {
   local repo="$TEST_DIR/repo"
   _make_repo "$repo" "public@example.test"

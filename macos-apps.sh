@@ -11,8 +11,6 @@ set -euo pipefail
 DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/colors.sh
 source "$DOTFILES_DIR/lib/colors.sh"
-# shellcheck source=lib/apply-defaults.sh
-source "$DOTFILES_DIR/lib/apply-defaults.sh"
 # shellcheck source=lib/dotfiles-arch.sh
 source "$DOTFILES_DIR/lib/dotfiles-arch.sh"
 # shellcheck source=lib/login-apps.sh
@@ -77,6 +75,6 @@ done < <(dotfiles_login_apps_plan "$(dotfiles_login_apps_list)")
 dotfiles_clear_managed_app_rosetta_overrides
 
 # ── Apply all app defaults from data file ─────────────────────────────
-apply_defaults "apps"
+"$DOTFILES_DIR/bin/dotfiles-defaults-reapply" --tier apps
 
 echo "✅ App preferences applied."

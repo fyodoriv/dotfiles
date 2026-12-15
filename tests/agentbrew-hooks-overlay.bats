@@ -112,21 +112,44 @@ render_all() {
   done
 }
 
-@test "hooks overlay: all seven owner workflow guards are registered" {
+@test "hooks overlay: owner guards register once and stay stable on reapply" {
+  local hook first
   run render_all ""
   [ "$status" -eq 0 ]
-  local hook missing=()
+  first="$output"
   for hook in no-commit-no-verify no-git-add-all gh-pr-agent-artifacts-require-tests \
     gh-pr-skill-requires-evals no-binary-screenshots gh-pr-body-no-review-response \
     gh-pr-body-related-prs-not-first; do
-    if ! grep -Fxq "  - $hook" <<<"$output"; then
-      missing+=("$hook")
+    if [ "$(grep -Fxc "  - $hook" <<<"$first")" -ne 1 ]; then
+      printf 'Expected one owner hook entry for %s\n' "$hook" >&2
+      return 1
     fi
   done
-  if [ "${#missing[@]}" -ne 0 ]; then
-    printf 'Missing owner hook: %s\n' "${missing[@]}" >&2
-    return 1
-  fi
+
+  run render_all "$first"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$first" ]
+}
+
+@test "hooks overlay: owner defaults omit redundant or conflicting guards" {
+  local hook
+  run render_all ""
+  [ "$status" -eq 0 ]
+  for hook in git-commit-conventional git-strip-agent-attribution no-force-push-protected no-cross-workspace-publish; do
+    if grep -Fxq "  - $hook" <<<"$output"; then
+      printf 'Unexpected owner hook: %s\n' "$hook" >&2
+      return 1
+    fi
+  done
+}
+
+@test "hooks overlay: opting out of one owner guard keeps the others active" {
+  local input=$'version: 1\ndisabled:\n  - no-git-add-all # local choice\n'
+  run render_all "$input"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "$input"* ]]
+  [ "$(grep -c 'no-git-add-all' <<<"$output")" -eq 1 ]
+  grep -Fxq '  - no-commit-no-verify' <<<"$output"
 }
 
 @test "pre-commit header does not recommend bypassing validation" {

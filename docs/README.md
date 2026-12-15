@@ -75,6 +75,7 @@ choose which parts of dotfiles to use.
 | [competition/](competition/) | The competitive scorecard and how it is measured | both |
 | [decisions/](decisions/) | Why the hard-to-reverse choices were made (ADRs) | both |
 | [plans/](plans/) | Plans for non-trivial tasks (one per task ID) | agent |
+| [Native agentbrew hook](plans/1211.md) | How do we verify the Homebrew install on Apple Silicon? | agent |
 | [Skill and hook lint coverage](plans/1014.md) | How do we verify ShellCheck coverage and cache reuse? | agent |
 | [Gitleaks migration](plans/1218.md) | How do we verify secret detection and backup coverage? | agent |
 | [CI script lint coverage](plans/1042.md) | How do we verify ShellCheck covers every shell script CI runs? | agent |

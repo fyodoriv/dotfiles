@@ -126,6 +126,11 @@ These tables show representative packages. The [uv lifecycle script](../.chezmoi
 | Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `jq`, `ripgrep`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
 | Prompt | `starship` |
 
+On Apple Silicon, every profile adds `fyodoriv/tap` and trusts only the
+`fyodoriv/tap/agentbrew-hook` formula from that tap. Installing the native
+binary leaves Claude's hook selection unchanged. To skip the formula, add
+`fyodoriv/tap/agentbrew-hook` to `brew_skip`. The tap has no Intel Mac build.
+
 ### Full profile additions
 
 | Category | Packages |

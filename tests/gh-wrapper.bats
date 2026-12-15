@@ -912,3 +912,32 @@ JSON
   [ "$status" -eq 0 ]
   grep -qx '## Vision trace' "$GH_BODY"
 }
+
+@test "agent PR refusal shows a standalone exemption and ordered prediction template" {
+  cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
+
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create \
+    --title "fix: missing opener" --base main --body '## Details'
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'open with ## Summary'* ]]
+  [[ "$output" == *'## Summary'*'## Details'*'## Docs'*'## Pre-registration'* ]]
+  [[ "$output" == *$'\nHypothesis: '*$'\nMeasurement: '*$'\nSuccess: '*$'\nPivot: '*$'\nAnchor: '* ]]
+  [[ "$output" == *$'\nExempt: <gate>'* ]]
+  [ ! -f "$GH_BODY" ]
+}
+
+@test "agent PR create refuses unfilled exemption and prediction templates" {
+  cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
+  local opening prediction
+  opening=$'## Summary\nThe preview goes stale. This refreshes it.\n\n## Details\n- Refresh preview.\n\n## Docs\nUpdate the guide.'
+  for prediction in 'Exempt: <gate>' 'Exempt: ...' \
+    $'Hypothesis: fewer stale previews\nMeasurement: <runnable check>\nSuccess: 0 stale previews\nPivot: 1 stale preview\nAnchor: preview guide'; do
+    run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create \
+      --title "fix: unfilled template" --base main --body "$opening"$'\n\n'"$prediction"
+
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'replace prediction placeholders'* ]]
+    [ ! -f "$GH_BODY" ]
+  done
+}

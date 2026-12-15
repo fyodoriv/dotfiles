@@ -22,6 +22,14 @@ each configured pattern compiles before scanning the text. See the
 the committed public repository list. The hook and `bin/gh` share the
 same pattern lookup and one-use grant path.
 
+For agent-authored `gh pr create` bodies, `bin/gh` checks the
+[common opening](ship-it-reference.md#default-pr-body-skeleton) and prints
+the template on refusal. Replace each placeholder with a value on the
+same line. For an exempt change, replace the whole prediction block with
+one line naming the existing gate, for example `Exempt: make lint`.
+The wrapper rejects unfilled values such as `...` and `<gate>`.
+The hosted prediction check still grades the values where enabled.
+
 The Claude Code hooks fire ahead of the dotfiles wrappers — they catch
 violations at the `PreToolUse` protocol layer, before the wrapper ever
 runs. The wrappers stay because:

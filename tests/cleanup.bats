@@ -7,7 +7,12 @@ SCRIPT="$BATS_TEST_DIRNAME/../bin/cleanup"
 
 # Source lib/colors.sh for color variables used by cleanup
 setup() {
-  TEST_DIR="$(mktemp -d)"
+  # /tmp is a cleanup target. A Linux fixture HOME there is safe by definition.
+  if [[ "$OSTYPE" == linux* ]]; then
+    TEST_DIR="$(mktemp -d /var/tmp/cleanup-home.XXXXXX)"
+  else
+    TEST_DIR="$(mktemp -d)"
+  fi
   TEST_HOME="$TEST_DIR/home"
   mkdir -p "$TEST_HOME"
   export HOME="$TEST_HOME"

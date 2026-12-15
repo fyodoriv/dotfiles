@@ -161,7 +161,7 @@ if $needs_start; then
     start_repo="${registered%%$'\n'*}"
   fi
   if [ -n "$start_repo" ] && [ -d "$start_repo" ]; then
-    (cd "$start_repo" && git maintenance start --scheduler=launchctl)
+    (cd "$start_repo" && git maintenance start)
     echo "✓ Started Git's maintenance scheduler ($SCHED_LABEL)"
   else
     echo "⊘ No repos to maintain — skipped starting $SCHED_LABEL"

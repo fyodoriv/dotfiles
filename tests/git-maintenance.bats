@@ -80,6 +80,43 @@ plist_args() {
   ' "$1"
 }
 
+# seed_hourly_plist: writes the hourly plist `git maintenance start` writes on
+# macOS, so --check and stale-load logic also run on Linux CI (Git only writes
+# LaunchAgent plists on macOS).
+seed_hourly_plist() {
+  local plist="$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist" h cal=""
+  for h in $(seq 1 23); do
+    cal="$cal<dict><key>Hour</key><integer>$h</integer><key>Minute</key><integer>17</integer></dict>"
+  done
+  cat > "$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>org.git-scm.git.hourly</string>
+<key>ProgramArguments</key><array>
+<string>/usr/bin/git</string>
+<string>for-each-repo</string>
+<string>--config=maintenance.repo</string>
+<string>maintenance</string>
+<string>run</string>
+<string>--schedule=hourly</string>
+</array>
+<key>StartCalendarInterval</key><array>$cal</array>
+</dict></plist>
+PLIST
+}
+
+# seed_loaded_scheduler [hourly|daily]: what the launchctl stub's `print`
+# returns for org.git-scm.git.hourly. Call after make_launchctl_stub.
+seed_loaded_scheduler() {
+  local schedule="${1:-hourly}"
+  {
+    printf 'gui/501/org.git-scm.git.hourly = {\n\tstate = not running\n\targuments = {\n'
+    printf '\t\t/usr/bin/git\n\t\tfor-each-repo\n\t\t--config=maintenance.repo\n\t\tmaintenance\n\t\trun\n\t\t--schedule=%s\n' "$schedule"
+    printf '\t}\n}\n'
+  } > "$TEST_DIR/launchd/org.git-scm.git.hourly"
+}
+
 @test "retired git-maintain script, plist template, and test file are gone" {
   [ ! -e "$REPO_ROOT/bin/git-maintain" ]
   [ ! -e "$REPO_ROOT/launchagents/com.dotfiles.git-maintain.plist.tmpl" ]
@@ -121,7 +158,25 @@ plist_args() {
   [ "$(git config --global --get-all maintenance.repo)" = "$regs" ]
 }
 
-@test "neither registration nor scheduler start adds the caller's working directory" {
+@test "registration never adds the caller's working directory" {
+  make_launchctl_stub
+  seed_hourly_plist
+  seed_loaded_scheduler
+  init_repo "$DOTFILES_REPOS_DIR/tooling/dotfiles"
+  local caller="$TEST_DIR/caller"
+  init_repo "$caller"
+  local want
+  want="$(cd "$DOTFILES_REPOS_DIR/tooling/dotfiles" && pwd -P)"
+
+  (cd "$caller" && "$SCRIPT" >/dev/null)
+
+  local regs
+  regs="$(git config --global --get-all maintenance.repo)"
+  [ "$regs" = "$want" ]
+}
+
+@test "starting the scheduler from a caller repo never registers the caller" {
+  [ -x /bin/launchctl ] || skip "git maintenance start writes LaunchAgents only on macOS"
   make_launchctl_stub
   init_repo "$DOTFILES_REPOS_DIR/tooling/dotfiles"
   local caller="$TEST_DIR/caller"
@@ -162,13 +217,34 @@ plist_args() {
   [ ! -e "$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist" ]
 }
 
-@test "with launchctl, starts Git's hourly scheduler once and leaves a loaded job alone" {
+@test "with launchctl, --check reports a missing scheduler and leaves a loaded one alone" {
   make_launchctl_stub
   init_repo "$DOTFILES_REPOS_DIR/tooling/dotfiles"
 
   run "$SCRIPT" --check
   [ "$status" -eq 1 ]
   [[ "$output" == *"missing $HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist"* ]]
+
+  seed_hourly_plist
+  seed_loaded_scheduler
+  local plist="$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist"
+  run "$SCRIPT" --check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"org.git-scm.git.hourly loaded"* ]]
+
+  cp "$plist" "$TEST_DIR/hourly.before"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already loaded"* ]]
+  run grep -qE '^(bootout|bootstrap) ' "$TEST_DIR/launchctl.calls"
+  [ "$status" -eq 1 ]
+  cmp "$TEST_DIR/hourly.before" "$plist"
+}
+
+@test "git maintenance start writes and bootstraps the hourly plist" {
+  [ -x /bin/launchctl ] || skip "git maintenance start writes LaunchAgents only on macOS"
+  make_launchctl_stub
+  init_repo "$DOTFILES_REPOS_DIR/tooling/dotfiles"
 
   run "$SCRIPT"
   [ "$status" -eq 0 ]
@@ -179,38 +255,25 @@ plist_args() {
   [[ "$output" == *"for-each-repo"* ]]
   [[ "$output" == *"--config=maintenance.repo"* ]]
   [[ "$output" == *"--schedule=hourly"* ]]
-
-  run "$SCRIPT" --check
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"org.git-scm.git.hourly loaded"* ]]
-
-  local starts
-  starts="$(grep -c '^bootstrap ' "$TEST_DIR/launchctl.calls")"
-  cp "$plist" "$TEST_DIR/hourly.before"
-  run "$SCRIPT"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"already loaded"* ]]
-  [ "$(grep -c '^bootstrap ' "$TEST_DIR/launchctl.calls")" = "$starts" ]
-  cmp "$TEST_DIR/hourly.before" "$plist"
+  grep -q '^bootstrap ' "$TEST_DIR/launchctl.calls"
 }
 
 @test "a stale live scheduler is reported by --check and reloaded" {
-  [ -x /usr/bin/plutil ] || skip "launchagent_plist_args uses macOS plutil"
   make_launchctl_stub
   init_repo "$DOTFILES_REPOS_DIR/alpha"
-  "$SCRIPT" >/dev/null
-
-  local live="$TEST_DIR/launchd/org.git-scm.git.hourly"
-  sed -i.bak 's/--schedule=hourly/--schedule=daily/' "$live" && rm -f "$live.bak"
+  seed_hourly_plist
+  seed_loaded_scheduler daily
 
   run "$SCRIPT" --check
   [ "$status" -eq 1 ]
   [[ "$output" == *"runs other arguments than"* ]]
 
-  run "$SCRIPT"
-  [ "$status" -eq 0 ]
-  run "$SCRIPT" --check
-  [ "$status" -eq 0 ]
+  if [ -x /bin/launchctl ]; then
+    run "$SCRIPT"
+    [ "$status" -eq 0 ]
+    run "$SCRIPT" --check
+    [ "$status" -eq 0 ]
+  fi
 }
 
 @test "DOTFILES_GIT_MAINTENANCE=0 opts out without touching git config or launchd" {
@@ -224,8 +287,7 @@ plist_args() {
   [ ! -e "$TEST_DIR/launchctl.calls" ]
 }
 
-@test "the generated scheduler command prefetches new commits into refs/prefetch" {
-  make_launchctl_stub
+@test "the scheduler command prefetches new commits into refs/prefetch" {
   local repo="$DOTFILES_REPOS_DIR/tooling/dotfiles"
   git init -q --bare "$TEST_DIR/origin.git"
   init_repo "$TEST_DIR/seed"
@@ -235,11 +297,15 @@ plist_args() {
   git -C "$TEST_DIR/seed" -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m new
   git -C "$TEST_DIR/seed" push -q origin HEAD:main
 
-  "$SCRIPT" >/dev/null
-
-  local plist="$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist"
   local cmdv=() arg
-  while IFS= read -r arg; do cmdv+=("$arg"); done < <(plist_args "$plist")
+  if [ -x /bin/launchctl ]; then
+    make_launchctl_stub
+    "$SCRIPT" >/dev/null
+    while IFS= read -r arg; do cmdv+=("$arg"); done < <(plist_args "$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist")
+  else
+    (cd "$repo" && git maintenance register)
+    cmdv=(git for-each-repo --config=maintenance.repo maintenance run --schedule=hourly)
+  fi
   [ "${#cmdv[@]}" -gt 1 ]
 
   (cd "$TEST_DIR" && "${cmdv[@]}" >/dev/null 2>&1)
@@ -274,6 +340,8 @@ doctor_env() {
 
 @test "git doctor: git.maintenance_scheduler fails when unregistered and --fix registers the repos" {
   make_launchctl_stub
+  seed_hourly_plist
+  seed_loaded_scheduler
   init_repo "$DOTFILES_REPOS_DIR/tooling/dotfiles"
   doctor_env
   source "$REPO_ROOT/modules/git/doctor.sh"
@@ -286,6 +354,17 @@ doctor_env() {
   [ "$(git config --global --get-all maintenance.repo)" = "$(cd "$DOTFILES_REPOS_DIR/tooling/dotfiles" && pwd -P)" ]
 }
 
+@test "git doctor: --fix starts a missing scheduler on macOS" {
+  [ -x /bin/launchctl ] || skip "git maintenance start writes LaunchAgents only on macOS"
+  make_launchctl_stub
+  init_repo "$DOTFILES_REPOS_DIR/tooling/dotfiles"
+  doctor_env true
+  source "$REPO_ROOT/modules/git/doctor.sh"
+  [ "$fix_count" -ge 1 ]
+  [[ " ${fail_messages[*]} " != *" git.maintenance_scheduler "* ]]
+  assert_file "$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist"
+}
+
 @test "git doctor: git.maintenance_scheduler is skipped when DOTFILES_GIT_MAINTENANCE=0" {
   make_launchctl_stub
   export DOTFILES_GIT_MAINTENANCE=0
@@ -296,5 +375,6 @@ doctor_env() {
   [[ " ${fail_messages[*]} " != *" git.maintenance_scheduler "* ]]
   run git config --global --get-all maintenance.repo
   [ "$status" -eq 1 ]
-  ! grep -qE '^(bootout|bootstrap) ' "$TEST_DIR/launchctl.calls"
+  run grep -qE '^(bootout|bootstrap) ' "$TEST_DIR/launchctl.calls"
+  [ "$status" -eq 1 ]
 }

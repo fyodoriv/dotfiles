@@ -74,9 +74,9 @@ SH
   [ ! -e "$HOME/unrelated-module-ran" ]
 }
 
-@test "validation recognizes both local AI LaunchAgent IDs with agents off" {
+@test "validation recognizes active local AI check IDs with agents off" {
   export DOTFILES_LOCAL_AI_AGENTS=false
-  printf 'local-ai.warmup_agent_loaded\nlocal-ai.ollama_agent_loaded\n' > "$OPTIONAL_REPO/.overrides"
+  printf 'local-ai.opencode_serve_agent_loaded\nlocal-ai.inference_api_responding\n' > "$OPTIONAL_REPO/.overrides"
   run bash "$OPTIONAL_REPO/bin/dotfiles-doctor" --validate-overrides
   [ "$status" -eq 0 ]
   [[ "$output" == *"All overrides are valid"* ]]
@@ -91,7 +91,9 @@ SH
   done
   run bash "$OPTIONAL_REPO/bin/dotfiles-doctor" --module local-ai --list
   [ "$status" -eq 0 ]
-  [[ "$output" == *"local-ai.ollama_agent_loaded"* ]]
+  [[ "$output" == *"local-ai.inference_api_responding"* ]]
+  [[ "$output" != *"local-ai.ollama_agent_loaded"* ]]
+  [[ "$output" != *"local-ai.warmup_agent_loaded"* ]]
   [[ "$output" == *"local-ai.reserved_models_present"* ]]
   [[ "$output" == *"local-ai.no_unreserved_models"* ]]
   [[ "$output" != *"local-ai.lmstudio_primary"* ]]

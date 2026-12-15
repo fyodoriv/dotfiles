@@ -148,7 +148,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Enterprise mode | `is_enterprise` | `false` | Adds generic enterprise tools (AWS CLI, K8s, Gradle, Java 21, enterprise SSH). Organization-specific tools belong in the org overlay repo, not the base repo. |
 | AI tooling | `use_ai_tools` | `false` | Deploys `~/.zshrc.ai-tools` (tmux agent launchers, agent-browser tuning) — see [`AGENTS.md` § Model Configuration](AGENTS.md#model-configuration) for the default-model policy |
 | OpenCode Desktop | `opencode_desktop` | `false` | Installs the optional desktop cask; a failed optional install does not stop apply |
-| Local AI | `use_local_ai` | `false` | Installs the local-LLM fallback stack (`pipx`, `aider-chat`, `huggingface_hub[cli]`, and `mlx-lm` on native Apple Silicon). Local health checks never spawn models; the Ollama supervisor skips startup when another healthy owner already serves `:11434`. The ~30 GB model download still requires the sentinel in [docs/local-llm.md](docs/local-llm.md). |
+| Local AI | `use_local_ai` | `false` | Installs the local-LLM fallback stack (`pipx`, `aider-chat`, `huggingface_hub[cli]`, and `mlx-lm` on native Apple Silicon). Local health checks never spawn models. The Ollama app owns startup. The ~30 GB model download still requires the sentinel in [docs/local-llm.md](docs/local-llm.md). |
 | *(not prompted)* | `auto_sync` | `owner_machine` | Schedules dotfiles sync every 30 minutes and tooling sync hourly. Defaults off for new non-owner users. The applied checkout fast-forwards and reapplies. Public pushes require a person. Set `true` or `false` in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `podman_idle_machine` | empty (off) | Local Podman machine eligible for an idle stop. See [idle container VMs](docs/what-gets-changed.md#idle-container-vms). |
 | *(not prompted)* | `podman_idle_minutes` | 30 | Minimum idle time for an opted-in Podman machine. |
@@ -160,7 +160,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `gh_admin_scopes` | `false` | Makes the git doctor require the `workflow`, `admin:public_key` and `delete_repo` scopes when enabled. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
 | *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` and `com.dotfiles.agent-keepawake` LaunchAgents (the second keeps a closed-lid Mac awake on AC while Claude Code runs) and makes the doctor check it and Amphetamine (lid-close persistence). Set `true` on a core Mac to opt in, then run `chezmoi init`, `dotfiles apply` and `dotfiles-resilience-setup` in a terminal for App Store setup. |
 | *(not prompted)* | `trackpad_swipe_fingers` | `4` | Fingers for trackpad swipes between desktops and Mission Control (`macos-trackpad.sh`, every profile). `3` turns three-finger drag off and moves them to 3 fingers (4 still works), since macOS cannot use 3 fingers for both. `4` changes nothing. Set it in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`. |
-| *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Loads the local-AI LaunchAgents and runs the `local-ai` doctor module. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes those LaunchAgents on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
+| *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `global_git_hooks` | `true` | Sets `core.hooksPath` to this repo's `git-hooks/` for every repo (leak gates fire only in repos that ship `lib/oss-readiness.sh`). Set `false` to keep each repo's own hooks. |
 | *(not prompted)* | `claude_remote_control` | `false` | Installs the `com.dotfiles.claude-remote-control` LaunchAgent, which runs `claude remote-control` in `~/apps` so this Mac stays reachable from the Claude mobile app and claude.ai/code. Remote sessions use the `~/bin/claude` default permission mode (`bypassPermissions`). Set `false` and run `dotfiles apply` to remove it. |
 | *(not prompted)* | `weekly_metrics` | `false` | Each full `dotfiles-doctor` run writes a weekly numbers-only file to `~/.local/share/dotfiles/metrics/` in the agentbrew metrics provider format. It stays local; `agentbrew metrics share` (also opt-in) owns the exit. See [security-model.md](docs/security-model.md#weekly-metrics-file-opt-in). |
@@ -442,6 +442,30 @@ This deploys `~/.zshrc.ai-tools`, which sets up tmux agent launchers (`tcc`, `tc
 Teammates who want MCP servers, shared skills, and generated agent config should also follow [docs/agentbrew-setup.md](docs/agentbrew-setup.md) for `agentbrew init`, credential setup, sync, status checks, and recovery.
 
 ### Local AI models
+
+Keep the Ollama app login item (`com.ollama.ollama`) enabled on Macs that
+use it. Check the API with `curl -fsS -o /dev/null http://127.0.0.1:11434/api/tags`.
+Dotfiles no longer schedules a warmup or starts an Ollama server.
+Run `local-ai-warmup` for a manual health check.
+
+On the next `dotfiles apply`, each installed `com.dotfiles.ollama` and
+`com.dotfiles.local-ai-warmup` plist gets its own backup folder under
+`~/.local/share/dotfiles/retired-launchagents/`. Apply compares a restored
+copy with the original before unloading and removing the job. It leaves
+the app and agentbrew jobs alone.
+
+If startup fails at the next login, check the app login item first. To
+restore the old launcher temporarily, confirm no server is running on
+port 11434. From the desired backup folder, run these commands.
+
+```bash
+plist=com.dotfiles.ollama.plist
+cp -p "$plist" "$HOME/Library/LaunchAgents/$plist"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$plist"
+```
+
+Use the warmup filename instead to recover the scheduled probe. The next
+LaunchAgent migration retires restored jobs again.
 
 Ollama is the one local model engine; dotfiles does not use LM Studio (it keeps a second copy of every model). Each app lists the Ollama models it needs in `.agents/local-models`, one tag per line:
 
@@ -981,7 +1005,7 @@ On managed endpoints, uv Python may remain **Publisher: N/A** because python-bui
 
 Official fnm Node can likewise be blocked by its upstream Developer ID, **Node.js Foundation (HX7739G8FX)**, regardless of its user-directory path. In that state, `dotfiles apply` skips agentbrew sync, unloads all `com.agentbrew.*` LaunchAgents plus the weekly Topgrade job, and weekly doctor skips Node-dependent modules. The pre-commit hook skips its TASKS.md lint only while the marker `~/.local/state/dotfiles/endpoint-node-publisher-blocked` exists; without the marker it runs the lint with any Node.
 
-The Ollama supervisor independently refuses blocked publisher Team ID `3MU9H2V9Y9`. Set `DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER=1` or `DOTFILES_ALLOW_BLOCKED_OLLAMA_PUBLISHER=1` only after the corresponding machine-scoped exception is approved.
+The compatibility script for restored Ollama plists refuses blocked publisher Team ID `3MU9H2V9Y9`. Set `DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER=1` or `DOTFILES_ALLOW_BLOCKED_OLLAMA_PUBLISHER=1` only after the corresponding machine-scoped exception is approved.
 
 To keep agentbrew running while that publisher is blocked, set `DOTFILES_AGENT_NODE_BIN` to a Node from another publisher, for example `/opt/homebrew/bin/node`. When that binary exists and is not signed by the blocked publisher, `dotfiles apply` runs agentbrew sync on it. It keeps the `com.agentbrew.*` LaunchAgents that run only that Node, and weekly doctor runs the agentbrew modules on it.
 

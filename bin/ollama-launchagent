@@ -1,5 +1,5 @@
 #!/bin/bash
-# Collision-safe owner for the local Ollama API.
+# Compatibility entry point for restored Ollama plists.
 #
 # Ollama.app may already own port 11434. Executing a second `ollama serve`
 # every ten seconds both fails to bind and repeatedly trips endpoint policy.

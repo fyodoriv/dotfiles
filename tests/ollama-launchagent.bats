@@ -1,15 +1,67 @@
 #!/usr/bin/env bats
 
-@test "Ollama LaunchAgent uses collision-safe wrapper" {
-  grep -q 'bin/ollama-launchagent' launchagents/com.dotfiles.ollama.plist.tmpl
-  ! grep -q '<string>serve</string>' launchagents/com.dotfiles.ollama.plist.tmpl
+load test_helper
+
+@test "only the app owns Ollama startup" {
+  for short in ollama local-ai-warmup; do
+    [ ! -e "launchagents/com.dotfiles.$short.plist.tmpl" ]
+    [ ! -e "launchagents/com.dotfiles.$short.plist" ]
+  done
 }
 
-@test "Ollama LaunchAgent does not respawn after healthy-owner exit" {
-  grep -A4 '<key>KeepAlive</key>' launchagents/com.dotfiles.ollama.plist.tmpl \
-    | grep -q '<key>SuccessfulExit</key>'
-  grep -A4 '<key>KeepAlive</key>' launchagents/com.dotfiles.ollama.plist.tmpl \
-    | grep -q '<false/>'
+prepare_retirement() {
+  jobs="$HOME/Library/LaunchAgents"
+  backups="$HOME/.local/share/dotfiles/retired-launchagents"
+  mkdir -p "$jobs"
+  for label in com.dotfiles.ollama com.dotfiles.local-ai-warmup com.ollama.ollama com.agentbrew.ollama; do
+    echo "$label" > "$jobs/$label.plist"
+  done
+  sed -n '/^backup_root=/,/^done$/p' .chezmoiscripts/run_onchange_launchagents.sh.tmpl > "$TEST_DIR/retire"
+  cat > "$TEST_DIR/launchctl" <<'SH'
+#!/bin/bash
+echo "$*" >> "$HOME/calls"
+if [ "$1" = print ]; then
+  [ -f "$HOME/still-loaded" ]
+fi
+SH
+  chmod +x "$TEST_DIR/launchctl"
+  export PATH="$TEST_DIR:$PATH"
+}
+
+@test "apply backs up both jobs once and never touches the app or agentbrew" {
+  prepare_retirement
+  run bash -eu "$TEST_DIR/retire"
+  [ "$status" -eq 0 ]
+  run bash -eu "$TEST_DIR/retire"
+  [ "$status" -eq 0 ]
+  for label in com.dotfiles.ollama com.dotfiles.local-ai-warmup; do
+    [ ! -e "$jobs/$label.plist" ]
+    cmp <(echo "$label") "$backups/$label."*/"$label.plist"
+    [ "$(grep -Fxc "unload $jobs/$label.plist" "$HOME/calls")" -eq 1 ]
+  done
+  for label in com.ollama.ollama com.agentbrew.ollama; do
+    cmp <(echo "$label") "$jobs/$label.plist"
+    ! grep -Fq "$label" "$HOME/calls"
+  done
+}
+
+@test "a failed restore comparison leaves both jobs untouched" {
+  prepare_retirement
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/cmp"
+  chmod +x "$TEST_DIR/cmp"
+  run bash -eu "$TEST_DIR/retire"
+  [ "$status" -ne 0 ]
+  [ ! -e "$HOME/calls" ]
+  [ -f "$jobs/com.dotfiles.ollama.plist" ]
+  [ -f "$jobs/com.dotfiles.local-ai-warmup.plist" ]
+}
+
+@test "apply preserves the plist when the job stays loaded" {
+  prepare_retirement
+  touch "$HOME/still-loaded"
+  run bash -eu "$TEST_DIR/retire"
+  [ "$status" -ne 0 ]
+  [ -f "$jobs/com.dotfiles.ollama.plist" ]
 }
 
 @test "Ollama wrapper probes API before executing publisher binary" {

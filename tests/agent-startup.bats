@@ -52,7 +52,7 @@ SH
   bash "$HOME/install"
   bash "$HOME/install"
   [ "$(grep -c '@moonshot-ai/kimi-code' "$HOME/log")" -eq 1 ]
-  [ "$(grep -c 'tool install --python 3.12 openhands' "$HOME/log")" -eq 1 ]
+  [ "$(grep -c 'tool install --python 3.12 --with authlib<2 openhands' "$HOME/log")" -eq 1 ]
   [ "$(grep -c 'inject aider-chat audioop-lts' "$HOME/log")" -eq 1 ]
   ! grep -q download "$HOME/log"
 }
@@ -67,4 +67,18 @@ false false true
 true true true
 true false false
 FLAGS
+}
+
+@test "a different aider startup failure leaves the environment intact" {
+  render_agents true false
+  for cli in kimi openhands; do
+    printf '#!/bin/bash\nexit 0\n' > "$HOME/.local/bin/$cli"
+  done
+  printf '#!/bin/bash\necho "config error" >&2\nexit 1\n' > "$HOME/.local/bin/aider"
+  printf '#!/bin/bash\ntouch "$HOME/pipx-called"\n' > "$HOME/.local/bin/pipx"
+  chmod +x "$HOME"/.local/bin/*
+  run bash "$HOME/install"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Check aider --version"* ]]
+  [ ! -f "$HOME/pipx-called" ]
 }

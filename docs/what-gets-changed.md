@@ -113,8 +113,11 @@ To keep one of your own settings, list it in `~/.config/dotfiles/macos-defaults-
 
 ## 3. Homebrew Packages
 
-The [Brewfile template](../.chezmoiscripts/run_onchange_brew.sh.tmpl) is the
-complete package manifest. Apply reruns the bundle when its inputs change.
+Run `brew bundle list --all --file=Brewfile.core` or substitute `Brewfile.full`
+to see the required packages for that profile. Full includes all core packages.
+The [installer](../.chezmoiscripts/run_onchange_brew.sh.tmpl) adds selected
+options and enterprise tools, applies skips and runs the bundle when inputs change.
+Use `dotfiles apply` to honor those settings.
 These tables show representative packages. The [uv lifecycle script](../.chezmoiscripts/run_after_uv-tools.sh) provisions Python tools such as Poetry, HTTPie and jrnl.
 
 ### Core packages (all profiles)

@@ -39,7 +39,7 @@ Before announcing, fork the repo and adjust defaults:
 1. **Pick your profile default** -- edit `.chezmoi.yaml.tmpl` to set `profile: core` or `full`
 2. **Set enterprise defaults** -- if your company uses GitHub Enterprise, update the domain prompts
 3. **Remove modules you don't need** -- see [forking-guide.md#removing-modules-you-dont-need](forking-guide.md#removing-modules-you-dont-need) for the dependency matrix
-4. **Add team-specific brew packages** -- edit the Brewfile in `.chezmoiscripts/run_onchange_brew.sh.tmpl`
+4. **Add team-specific brew packages** -- edit `Brewfile.core` and `Brewfile.full`
 5. **Test on a fresh account** -- `chezmoi init --source ~/apps/dotfiles --apply` should work in under 15 minutes on a clean macOS
 
 See [forking-guide.md](forking-guide.md) for the full customization guide and checklist.
@@ -302,7 +302,7 @@ git add .chezmoi.yaml.tmpl
 git rebase --continue
 ```
 
-For Brewfile conflicts in `.chezmoiscripts/run_onchange_brew.sh.tmpl`, manually merge to keep both upstream packages and your team's additions.
+For conflicts in `Brewfile.core` and `Brewfile.full`, manually merge to keep both upstream packages and your team's additions.
 
 ### When to diverge vs stay in sync
 

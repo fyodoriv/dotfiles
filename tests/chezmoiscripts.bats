@@ -253,26 +253,20 @@ MOCK
 }
 
 @test "brew template: core packages are always included" {
-  # Core packages should be outside any profile conditional
-  grep -q 'brew "git-delta"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
-  grep -q 'brew "fzf"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
-  grep -q 'brew "starship"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
-  grep -q 'brew "ripgrep"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  for name in git-delta fzf starship ripgrep; do
+    grep -qF "brew \"$name\"" "$TEST_DOTFILES/Brewfile.core"
+  done
 }
 
-@test "brew template: full-only packages gated by profile" {
-  # tmux, ghostty, extras should be inside {{ if eq .profile "full" }}
-  local in_full_block=false
-  while IFS= read -r line; do
-    if [[ "$line" == *'if eq .profile "full"'* ]]; then in_full_block=true; fi
-    if $in_full_block && [[ "$line" == *'brew "tmux"'* ]]; then
-      # Found tmux inside full block — pass
-      return 0
-    fi
-    if $in_full_block && [[ "$line" == *'end'* ]]; then in_full_block=false; fi
-  done < "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
-  # If we get here, tmux was not in the full block
-  false
+@test "full includes every core directive and keeps full extras out of core" {
+  local core="$TEST_DOTFILES/Brewfile.core" full="$TEST_DOTFILES/Brewfile.full"
+  while read -r kind name _; do
+    case "$kind" in
+      brew|cask|tap) grep -qF "$kind $name" "$full" || return 1 ;;
+    esac
+  done < "$core"
+  grep -q 'brew "tmux"' "$full"
+  ! grep -q 'brew "tmux"' "$core"
 }
 
 @test "brew template: AI tools tap the Rulesync repository before installing it" {
@@ -301,12 +295,12 @@ MOCK
 }
 
 @test "brew template: excludes blocked desktop app casks" {
-  ! grep -qiE 'cask "(raycast|lunar)"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  ! grep -qiE 'cask "(raycast|lunar)"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl" "$TEST_DOTFILES/Brewfile.core" "$TEST_DOTFILES/Brewfile.full"
 }
 
 @test "brew template: uses tealdeer instead of deprecated tldr formula" {
-  grep -q 'brew "tealdeer"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
-  ! grep -q 'brew "tldr"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  grep -q 'brew "tealdeer"' "$TEST_DOTFILES/Brewfile.core"
+  ! grep -q 'brew "tldr"' "$TEST_DOTFILES/Brewfile.core"
 }
 
 @test "brew template: no inline organisation-specific tap blocks" {
@@ -1453,7 +1447,7 @@ MOCK
 # ── brew template — local-AI additions ────────────────────────────
 
 @test "brew template: pipx is in the core Brewfile" {
-  grep -q 'brew "pipx"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  grep -q 'brew "pipx"' "$TEST_DOTFILES/Brewfile.core"
 }
 
 @test "brew template: mlx-lm install gated on use_local_ai + Apple Silicon" {
@@ -1506,7 +1500,7 @@ _render_aws_gcloud_template() {
 }
 
 @test "brew template: awscli and gcloud-cli stay out of the Brewfile" {
-  ! grep -qE '^(brew "awscli"|cask "gcloud-cli")' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  ! grep -qE '^(brew "awscli"|cask "gcloud-cli")' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl" "$TEST_DOTFILES/Brewfile.core" "$TEST_DOTFILES/Brewfile.full"
 }
 
 @test "launchagents: apply unloads the retired Cursor-era agents (renamed or removed)" {

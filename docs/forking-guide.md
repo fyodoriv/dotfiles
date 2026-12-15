@@ -202,7 +202,7 @@ dotfiles brew-add <package> --cask           # GUI app
 dotfiles brew-add <package> --full-only      # only in full profile
 ```
 
-This adds the package to the inline Brewfile in `.chezmoiscripts/run_onchange_brew.sh.tmpl` and creates a doctor check.
+This updates both profile Brewfiles unless you specify `--full-only`.
 
 **Add a macOS default:**
 
@@ -343,7 +343,7 @@ These files are gitignored and never overwritten — safe for personal customiza
 Chezmoi runs lifecycle scripts in order:
 
 1. **`run_once_bootstrap.sh`** — Xcode CLT, Homebrew, chezmoi (first run only)
-2. **`run_onchange_brew.sh.tmpl`** — `brew bundle` with inline Brewfile (re-runs when packages change)
+2. **`run_onchange_brew.sh.tmpl`** — `brew bundle` with the selected profile Brewfile (re-runs when packages change)
 3. **`run_onchange_macos.sh.tmpl`** — macOS `defaults write` commands
 4. **`run_onchange_launchagents.sh.tmpl`** — render and load LaunchAgent plists
 5. **`run_after_cache-inits.sh`** — cache tool init scripts to `~/.cache/zsh/`

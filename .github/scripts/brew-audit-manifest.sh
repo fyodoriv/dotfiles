@@ -2,15 +2,20 @@
 # Audit Brewfile template entries against Homebrew metadata without installing them.
 set -euo pipefail
 
-manifest="${1:-.chezmoiscripts/run_onchange_brew.sh.tmpl}"
+if [ "$#" -eq 0 ]; then
+  set -- .chezmoiscripts/run_onchange_brew.sh.tmpl Brewfile.core Brewfile.full
+fi
+manifest="$*"
 metadata_timeout="${BREW_AUDIT_METADATA_TIMEOUT:-20}"
 livecheck_timeout="${BREW_AUDIT_LIVECHECK_TIMEOUT:-20}"
 skip_livecheck="${BREW_AUDIT_SKIP_LIVECHECK:-0}"
 
-if [ ! -f "$manifest" ]; then
-  echo "Brew audit manifest not found: $manifest" >&2
-  exit 1
-fi
+for file in "$@"; do
+  if [ ! -f "$file" ]; then
+    echo "Brew audit manifest not found: $file" >&2
+    exit 1
+  fi
+done
 
 validate_positive_timeout() {
   local name="$1"
@@ -45,7 +50,7 @@ trap 'rm -f "$problems_file" "$summary_file" "$error_file"' EXIT
 
 formula_count=0
 cask_count=0
-manifest_entries="$(sed -nE 's/^[[:space:]]*(brew|cask)[[:space:]]+"([^"]+)".*/\1 \2/p' "$manifest" | sort -u)"
+manifest_entries="$(sed -nE 's/^[[:space:]]*(brew|cask)[[:space:]]+"([^"]+)".*/\1 \2/p' "$@" | sort -u)"
 
 if [ -z "$manifest_entries" ]; then
   echo "Brew audit found no brew or cask entries in: $manifest" >&2

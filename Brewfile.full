@@ -1,0 +1,97 @@
+# Shared packages also appear in Brewfile.core. Use dotfiles brew-add to edit both.
+brew "commitlint"
+brew "git-delta"
+brew "gh"
+brew "lefthook"
+brew "atuin"
+brew "direnv"
+brew "fnm"
+brew "fzf"
+brew "pyenv"
+brew "pipx"
+brew "uv"
+brew "yarn"
+brew "zoxide"
+brew "zsh-autosuggestions"
+brew "zsh-fast-syntax-highlighting"
+brew "zsh-history-substring-search"
+brew "zsh-syntax-highlighting"
+brew "bat"
+brew "bats-core"
+brew "coreutils"
+brew "btop"
+brew "eza"
+brew "fastfetch"
+brew "fd"
+brew "fswatch"
+brew "gum"
+brew "htop"
+brew "jq"
+brew "findutils"
+brew "gnu-sed"
+brew "gawk"
+brew "grep"
+brew "perl"
+brew "curl"
+brew "mas"
+brew "defaultbrowser"
+brew "ripgrep"
+brew "shellcheck"
+brew "shfmt"
+brew "sleepwatcher"
+brew "terminal-notifier"
+brew "tealdeer"
+brew "tree"
+brew "yq"
+brew "starship"
+
+# ── Full: Terminal ───────────────────────────────────────────────
+brew "tmux"
+cask "ghostty"
+cask "font-jetbrains-mono-nerd-font"
+
+# ── Full: Extras ─────────────────────────────────────────────────
+brew "difftastic"
+brew "dockutil"
+brew "duf"
+brew "dust"
+brew "duti"
+brew "git-trim"
+brew "hyperfine"
+brew "lazygit"
+brew "poppler"
+brew "procs"
+brew "tig"
+# topgrade: canonical unified upgrader. Detects ~80+ package managers
+# (Homebrew, mas, npm, pipx, uv, fnm, gh extensions, JetBrains, VS Code
+# family, Ollama, etc.) and runs the right upgrade command for each.
+# Replaces the 239-line hand-rolled bin/dotfiles-upgrade (PR #126).
+# Config: dot_config/topgrade.toml (chezmoi → ~/.config/topgrade.toml).
+# Schedule: com.dotfiles.dotfiles-upgrade launchagent (weekly, Sunday 09:00).
+brew "topgrade"
+brew "watchexec"
+brew "yazi"
+cask "hiddenbar"
+cask "maccy"
+
+# ── Full: tools the full-profile doctor checks ───────────────────
+# modules/agent-browser and modules/vscode run on full and fail without these.
+brew "agent-browser"
+cask "visual-studio-code"
+
+# ── Full: Modern CLI replacements (2026 cohort) ──────────────────
+# Each fills a gap not covered by the core set above.
+brew "sd"            # sed replacement — intuitive regex syntax (Python/JS style, no escape hell)
+brew "xh"            # httpie replacement in Rust — 2–3× faster startup, drop-in compatible
+brew "bottom"        # btop alternative with TOML custom layouts (dotfiles-friendly)
+brew "glow"          # markdown viewer for terminal
+brew "hexyl"         # pretty hex viewer
+brew "bandwhich"     # per-process network bandwidth monitor (sudo bandwhich)
+brew "git-absorb"    # auto-fixup: git add -p && git absorb && git rebase -i --autosquash → one command
+brew "git-cliff"     # changelog generator from conventional commits
+brew "presenterm"    # terminal slideshow from markdown — version-controlled presentations
+
+# ── Full: gh extension CLI tools ─────────────────────────────────
+# Installed as a gh extension (separate from brew). The doctor module
+# in modules/tools/doctor.sh checks `gh extension list | grep gh-dash`.
+# To install manually: gh extension install dlvhdr/gh-dash

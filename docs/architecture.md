@@ -162,12 +162,9 @@ Profile is stored in `~/.config/chezmoi/chezmoi.yaml` as `data.profile`. Changed
    {{ end }}
    ```
 
-2. **Brew packages**: `run_onchange_brew.sh.tmpl` wraps full-only packages in conditions:
-   ```
-   {{ if eq .profile "full" }}
-   brew "dockutil"
-   {{ end }}
-   ```
+2. **Brew packages**: `run_onchange_brew.sh.tmpl` includes either `Brewfile.core` or
+   `Brewfile.full`, then applies options and skips. Including the contents makes
+   chezmoi rerun the script when the selected package list changes.
 
 3. **Modules**: doctor modules check `$DOTFILES_PROFILE` and `return 0` if not applicable.
 

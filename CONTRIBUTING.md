@@ -154,7 +154,7 @@ In `.chezmoiscripts/`, scripts run automatically during `chezmoi apply`. Chezmoi
 
 | Script | What it does | Re-runs when |
 |--------|-------------|--------------|
-| `run_onchange_brew.sh.tmpl` | `brew bundle` with inline Brewfile (core + full + enterprise packages) | Brewfile content changes, or `profile`/`is_enterprise` config changes |
+| `run_onchange_brew.sh.tmpl` | `brew bundle` with the selected profile Brewfile and optional packages | Brewfile content changes, or `profile`/`is_enterprise` config changes |
 | `run_onchange_macos.sh.tmpl` | Runs `macos.sh` defaults, plus `macos-visual.sh`/`macos-apps.sh` on full profile | Any edit to `macos.sh`, `macos-visual.sh`, or `macos-apps.sh` (SHA256 hashes embedded), or `profile` changes |
 | `run_onchange_launchagents.sh.tmpl` | Renders plist templates, loads/reloads LaunchAgents | Any file added/changed/removed in `launchagents/`, or `profile`/`auto_upgrade` changes |
 
@@ -262,7 +262,7 @@ dotfiles brew-add my-tool --full-only      # full profile only
 dotfiles brew-add my-tool --cask           # GUI app
 ```
 
-Adds the package to the Brewfile section in `.chezmoiscripts/run_onchange_brew.sh.tmpl` and creates a doctor check.
+Adds shared packages to `Brewfile.core` and `Brewfile.full`. Use `--full-only` for full extras. Keep `--enterprise` additions in `.chezmoiscripts/run_onchange_brew.sh.tmpl`. Update the required package rows in agentbrew’s `revamp/data/brew-profiles.tsv` when profile requirements change.
 
 ## Adding a macOS default
 
@@ -337,7 +337,7 @@ Selected at `chezmoi init` time (stored in `~/.config/chezmoi/chezmoi.yaml`):
 | `core` | git, macos, ssh, tools, workflow, sync, security |
 | `full` | core + shell, editor, jetbrains, terminal, prompt, extras, upgrade, claude, agentbrew, agent-browser, chrome, enterprise |
 
-Profile controls which files chezmoi deploys (via `.chezmoiignore` conditions) and which Brew packages are installed (via conditions in the Brewfile template).
+Profile controls which files chezmoi deploys (via `.chezmoiignore` conditions) and which Brew packages are installed (via the selected profile Brewfile).
 
 ## Testing
 

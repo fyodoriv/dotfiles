@@ -384,7 +384,7 @@ This repo works for any macOS team. To adopt it at your organization:
 1. **Fork the repo** and clone your fork
 2. **Edit `.chezmoi.yaml.tmpl`** — change `work_email_domain` and `github_enterprise_host` defaults to your organization
 3. **Keep organization-specific config out of the fork** — put it in a signed company plugin; see [docs/plugins.md](docs/plugins.md)
-4. **Customize the Brewfile** — add or remove packages in `.chezmoiscripts/run_onchange_brew.sh.tmpl`
+4. **Customize the Brewfile** — edit `Brewfile.core` and `Brewfile.full` for shared packages. Edit only `Brewfile.full` for full-only extras.
 5. **Run `dotfiles doctor`** to verify your customized fork works
 6. **Run `dotfiles validate` before sharing** — see the [adoption checklist](docs/adoption-checklist.md#4-write-team-specific-docs) and [team rollout guide](docs/team-onboarding.md#pre-announcement-validation-gate)
 
@@ -1224,7 +1224,7 @@ dotfiles brew-add firefox --cask           # GUI app
 dotfiles brew-add gradle --full-only       # only in full profile
 ```
 
-This adds the package to the Brewfile and creates a doctor check for it.
+This updates both profile Brewfiles by default. Use `--full-only` for full extras or `--enterprise` for the enterprise block in the installer. Run `dotfiles apply` to install.
 
 **Add a macOS default:**
 
@@ -1727,8 +1727,8 @@ The monthly Brew manifest audit can be rerun locally without installing every
 package:
 
 ```bash
-.github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
-BREW_AUDIT_SKIP_LIVECHECK=1 .github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
+.github/scripts/brew-audit-manifest.sh
+BREW_AUDIT_SKIP_LIVECHECK=1 .github/scripts/brew-audit-manifest.sh
 ```
 
 Livecheck calls have a per-entry timeout; use the skip mode for metadata-only
@@ -1784,7 +1784,7 @@ In `~/.zshenv.secrets` — this file is gitignored and sourced automatically by 
 ### How do I add a new tool?
 
 ```bash
-dotfiles brew-add <package>              # adds to Brewfile + doctor check
+dotfiles brew-add <package>              # adds to both profile Brewfiles
 dotfiles brew-add <package> --cask       # GUI app
 dotfiles brew-add <package> --full-only  # only in full profile
 ```

@@ -120,6 +120,25 @@ workflow_code() {
   grep -q 'bash .github/scripts/hook-status-fixture.sh' "$file"
 }
 
+@test "mise heal trial runs alone on request and refuses a self-hosted Mac" {
+  ruby -ryaml -e '
+    workflow = YAML.safe_load(File.read(ARGV.first), aliases: true)
+    events = workflow["on"] || workflow.fetch(true)
+    input = events.dig("workflow_dispatch", "inputs", "mise_heal_only")
+    abort unless input.fetch("type") == "boolean" && input.fetch("default") == false
+    jobs = workflow.fetch("jobs")
+    abort unless jobs.fetch("mise-heal").fetch("if") == "inputs.mise_heal_only"
+    %w[test doctor integrations coverage].each do |name|
+      abort unless jobs.fetch(name).fetch("if").end_with?("&& !inputs.mise_heal_only")
+    end
+  ' "$REPO_ROOT/.github/workflows/macos.yml"
+
+  run env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted RUNNER_OS=macOS \
+    bash "$REPO_ROOT/scripts/ci-mise-heal.sh"
+  [ "$status" -eq 1 ]
+  [ "$output" = "Requires a GitHub-hosted macOS runner" ]
+}
+
 @test "workflow files: every workflow sets top-level permissions" {
   local wf
   for wf in "$REPO_ROOT"/.github/workflows/*.yml; do

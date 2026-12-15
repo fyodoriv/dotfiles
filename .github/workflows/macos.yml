@@ -5,6 +5,11 @@ on:
     - cron: "31 6 * * *"
     - cron: "53 6 * * 0"
   workflow_dispatch:
+    inputs:
+      mise_heal_only:
+        description: Run only the disposable mise LaunchAgent trial
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,10 +26,21 @@ env:
   HOMEBREW_NO_INSTALL_CLEANUP: "1"
 
 jobs:
+  mise-heal:
+    if: inputs.mise_heal_only
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify unattended defaults repair and self-update
+        run: bash scripts/ci-mise-heal.sh
+
   test:
     name: Native suite
     # Not on the weekly coverage cron: that run traces the full suite already.
-    if: github.event.schedule != '53 6 * * 0'
+    if: github.event.schedule != '53 6 * * 0' && !inputs.mise_heal_only
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -78,7 +94,7 @@ jobs:
 
   doctor:
     # Apply files only. The sandboxed install covers lifecycle scripts.
-    if: github.event.schedule != '53 6 * * 0'
+    if: github.event.schedule != '53 6 * * 0' && !inputs.mise_heal_only
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -130,7 +146,7 @@ jobs:
           echo "OK (under ${threshold}ms threshold)"
 
   integrations:
-    if: github.event.schedule != '53 6 * * 0'
+    if: github.event.schedule != '53 6 * * 0' && !inputs.mise_heal_only
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -162,7 +178,7 @@ jobs:
     # slower than the plain suite, so it stays off pull requests. The suite
     # targets macOS, so the job runs there with the same Homebrew tools as
     # `test` (the packaged Bats; no clone of bats-core).
-    if: (github.event.schedule == '53 6 * * 0' || github.event_name == 'workflow_dispatch')
+    if: (github.event.schedule == '53 6 * * 0' || github.event_name == 'workflow_dispatch') && !inputs.mise_heal_only
     runs-on: macos-latest
     timeout-minutes: 150
     steps:

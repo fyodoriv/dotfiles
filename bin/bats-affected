@@ -367,10 +367,11 @@ for file in "${changed_files[@]}"; do
   fi
 
   # ── git-hooks/ ───────────────────────────────────────────────────
-  if [[ "$file" == git-hooks/* ]]; then
+  if [[ "$file" == git-hooks/* || "$file" == config/commitlint.cjs ]]; then
     case "$file" in
       git-hooks/pre-commit) affected+=("$TESTS_DIR/pre-commit.bats") ;;
-      git-hooks/commit-msg) affected+=("$TESTS_DIR/commit-msg.bats") ;;
+      git-hooks/commit-msg|config/commitlint.cjs)
+        affected+=("$TESTS_DIR/commit-msg.bats" "$TESTS_DIR/commit-msg-chain.bats" "$TESTS_DIR/git-hook-chain.bats") ;;
       git-hooks/pre-push)   affected+=("$TESTS_DIR/pre-push.bats") ;;
       *)                    affected+=("$TESTS_DIR/pre-commit.bats") ;;
     esac

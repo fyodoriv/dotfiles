@@ -87,7 +87,9 @@ EOF
 
 @test "dotfiles-profile errors when yq is not installed" {
   # Use a minimal PATH that excludes yq
-  run env PATH="/usr/bin:/bin" HOME="$TEST_HOME" bash "$PROFILE_CMD"
+  mkdir -p "$TEST_HOME/no-yq"
+  ln -s "$(command -v dirname)" "$TEST_HOME/no-yq/dirname"
+  run env PATH="$TEST_HOME/no-yq" HOME="$TEST_HOME" /bin/bash "$PROFILE_CMD"
   [ "$status" -eq 1 ]
   [[ "$output" == *"yq not found"* ]]
   [[ "$output" == *"brew install yq"* ]]

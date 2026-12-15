@@ -10,6 +10,7 @@ DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
 }
 
 @test "quickstart --check exits 0 when prerequisites are met" {
+  [[ "$OSTYPE" != linux* ]] || skip "requires Xcode Command Line Tools and Homebrew"
   run bash "$DOTFILES_DIR/bin/dotfiles-quickstart" --check
   [ "$status" -eq 0 ]
   [[ "$output" == *"Prerequisites"* ]]

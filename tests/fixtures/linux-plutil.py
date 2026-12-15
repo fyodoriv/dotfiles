@@ -63,7 +63,7 @@ def main(args):
     if op in ("-insert", "-replace"):
         item = {"-string": str, "-json": json.loads, "-bool": json.loads,
                 "-dictionary": lambda _: {}, "-array": lambda _: [],
-                "-xml": lambda xml: plistlib.loads(xml.encode())}[args[2]](args[3])
+                "-xml": lambda xml: plistlib.loads(f"<plist>{xml}</plist>".encode())}[args[2]](args[3])
         if isinstance(node, list):
             if op == "-insert":
                 node.insert(int(key), item)

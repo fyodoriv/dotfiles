@@ -9,7 +9,7 @@ on:
     paths: &affected_paths
       - rust/migration-inventory/**
       - scripts/inventory-ledger.py
-      - docs/plans/rust-*-review.json
+      - tests/fixtures/migration-receipts/rust-*-review.json
       - .github/workflows/migration-inventory.yml
   push:
     branches: [feat/chezmoi]

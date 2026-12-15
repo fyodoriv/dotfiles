@@ -2,7 +2,7 @@
 # Pin lib/local-ai-loop.py's per-task run ledger: one row per processed
 # task appended to docs/audits/local-ai-loop-runs.csv (loop-owned — the
 # agent's 14-column telemetry keeps local-ai-runs.csv). Second slice of
-# the overnight-grind epic — see docs/plans/overnight-grind-summary-csv.md.
+# the overnight-grind epic — see docs/plans/overnight-grind-summary-csv.md in git history.
 
 REPO_ROOT="$BATS_TEST_DIRNAME/.."
 HEADER="timestamp_utc,task_id,source,outcome,wall_seconds,turn_budget"

@@ -20,7 +20,7 @@ fn valid(review: &serde_json::Value, paths: &BTreeMap<String, String>, manifest:
 #[test]
 fn shared_core_pin_and_vendor_files_match_the_review() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let review: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("docs/plans/rust-shared-core-ownership-review.json")).unwrap()).unwrap();
+    let review: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("tests/fixtures/migration-receipts/rust-shared-core-ownership-review.json")).unwrap()).unwrap();
     let prefix = "rust/migration-inventory/vendor/migration-inventory-core-0.1.0/";
     let output = Command::new("git").current_dir(&root).args(["ls-tree", "-r", "-z", "HEAD", "--", prefix]).output().unwrap();
     assert!(output.status.success());

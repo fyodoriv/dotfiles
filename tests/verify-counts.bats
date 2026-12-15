@@ -58,9 +58,8 @@ collect_volatile_count_hits() {
   shopt -s nullglob
   human_blocked=(docs/human-blocked-actions/*.md)
   user_stories=(docs/user-stories/*.md)
-  plan_docs=(docs/plans/*.md)
   shopt -u nullglob
-  local -a scan_files=("${DOC_FILES[@]}" TASKS.md CHANGELOG.md Agentfile.yaml "${human_blocked[@]}" "${user_stories[@]}" "${plan_docs[@]}")
+  local -a scan_files=("${DOC_FILES[@]}" TASKS.md CHANGELOG.md Agentfile.yaml "${human_blocked[@]}" "${user_stories[@]}")
   local -a hits=()
   local line
   while IFS= read -r line; do

@@ -576,7 +576,7 @@ file checks to stay within the module's 500 ms budget. `--list` includes the
 full-only check IDs, and overrides work for those IDs without `--full`.
 
 For native runtime diagnosis, use `codex doctor --json`. The
-[upstream boundary decision](plans/replace-relocate-codex-readiness.md)
+[upstream boundary decision](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/replace-relocate-codex-readiness.md)
 records its current coverage and the machine checks that remain here.
 
 `--fix` runs `dotfiles-install-codex` for a missing CLI or link. The helper

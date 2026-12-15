@@ -369,7 +369,7 @@ workflow pins every action to a commit SHA, caches Homebrew downloads, runs
 on pull requests against the core commit in `CORE_REF`, and runs weekly
 against the newest core. Tests run there, not on a laptop. A plugin made
 before 2026-11-16 updates by the steps in
-[plans/plugin-update-plan.md](plans/plugin-update-plan.md).
+[the plugin update plan](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/plugin-update-plan.md).
 
 ## Migrating from the v1 overlay
 

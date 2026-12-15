@@ -123,7 +123,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 
 Push CI triggers [Release on need](README.md#releases). Keep the required job names in `.github/scripts/release.py` in sync with CI and OSS Readiness.
 
-Tasks: GitHub issues (`gh issue list --label tasks.md`), no TASKS.md (hook blocks it). Claim: self-assign. PR: `Closes #N`. Plans: `docs/plans/<id>.md`. [More](docs/constitution.md#task-queue).
+Tasks: GitHub issues (`gh issue list --label tasks.md`), no TASKS.md (hook blocks it). Claim: self-assign. PR: `Closes #N`. Plans and predictions go in the issue or PR body, never in files. [More](docs/constitution.md#task-queue).
 
 ## Docs upkeep
 

@@ -7,12 +7,12 @@
 }
 
 @test "source evidence join rejects planted candidate errors" {
-  run python3 docs/plans/source-evidence-join.py --check
+  run python3 tests/fixtures/migration-receipts/source-evidence-join.py --check
   [ "$status" -eq 0 ]
   [ "$output" = "checked 744 candidates; rejected 5241 planted errors" ]
 }
 
 @test "source evidence join regenerates from pinned receipts" {
-  run bash -c 'python3 docs/plans/source-evidence-join.py --generate | cmp - docs/plans/source-evidence-join.json'
+  run bash -c 'python3 tests/fixtures/migration-receipts/source-evidence-join.py --generate | cmp - tests/fixtures/migration-receipts/source-evidence-join.json'
   [ "$status" -eq 0 ]
 }

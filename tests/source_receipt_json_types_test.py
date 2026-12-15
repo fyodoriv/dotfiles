@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
-PLAN_DIR = Path(__file__).parents[1] / "docs/plans"
+PLAN_DIR = Path(__file__).parents[1] / "tests/fixtures/migration-receipts"
 sys.path.insert(0, str(PLAN_DIR))
 CHECKERS = {
     "current-bin-boundaries": "RECEIPT",

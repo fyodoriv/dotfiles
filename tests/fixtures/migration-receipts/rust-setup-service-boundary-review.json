@@ -3,28 +3,6 @@
   "scope": "Scanner candidates in selected setup and service libraries; not complete discovery or proof of execution.",
   "entries": [
     {
-      "path": "lib/apply-defaults.sh",
-      "source_object": "89ce0a7c6a4518d7ac0e484ae6f4263354c3d09f",
-      "language": "jq",
-      "start": 882,
-      "end": 1677,
-      "owner": "dotfiles",
-      "caller": "macOS settings apply",
-      "state": "exception",
-      "reason": "Unmeasured cold path; apply-install exception in rust-migration.md."
-    },
-    {
-      "path": "lib/apply-defaults.sh",
-      "source_object": "89ce0a7c6a4518d7ac0e484ae6f4263354c3d09f",
-      "language": "jq",
-      "start": 3538,
-      "end": 3770,
-      "owner": "dotfiles",
-      "caller": "macOS settings apply",
-      "state": "exception",
-      "reason": "Unmeasured cold path; apply-install exception in rust-migration.md."
-    },
-    {
       "path": "lib/brew-cask-adoption.sh",
       "source_object": "d117213f6c9367dfa88abb55c82e848336d478c6",
       "language": "jq",
@@ -246,10 +224,10 @@
     },
     {
       "path": "macos-apps.sh",
-      "source_object": "fd6a1b74b05dbeaf9787f319b0142ecbacb9b574",
+      "source_object": "8f6b78415354c1c29a95ab15d5e5f5d27b6778a3",
       "language": "osascript",
-      "start": 2217,
-      "end": 2287,
+      "start": 2130,
+      "end": 2200,
       "owner": "dotfiles",
       "caller": "macOS app settings apply",
       "state": "exception",

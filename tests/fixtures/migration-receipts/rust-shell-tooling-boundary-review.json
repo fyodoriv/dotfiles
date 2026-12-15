@@ -4,20 +4,9 @@
   "entries": [
     {
       "path": ".github/scripts/brew-audit-manifest.sh",
-      "source_object": "1bbb603b3b0b4e5dbf8aaa4a1bb7440fc0b21921",
+      "source_object": "ec2880fb86411331dc6a6fd1aed83d869b89741c",
       "language": "jq",
-      "start": 4142,
-      "end": 4164,
-      "owner": "dotfiles",
-      "caller": "hosted workflow",
-      "state": "exception",
-      "reason": "Unmeasured cold path; test-build-tooling exception in rust-migration.md."
-    },
-    {
-      "path": ".github/scripts/brew-audit-manifest.sh",
-      "source_object": "1bbb603b3b0b4e5dbf8aaa4a1bb7440fc0b21921",
-      "language": "jq",
-      "start": 4213,
+      "start": 4222,
       "end": 4244,
       "owner": "dotfiles",
       "caller": "hosted workflow",
@@ -26,10 +15,21 @@
     },
     {
       "path": ".github/scripts/brew-audit-manifest.sh",
-      "source_object": "1bbb603b3b0b4e5dbf8aaa4a1bb7440fc0b21921",
+      "source_object": "ec2880fb86411331dc6a6fd1aed83d869b89741c",
       "language": "jq",
-      "start": 4292,
-      "end": 4322,
+      "start": 4293,
+      "end": 4324,
+      "owner": "dotfiles",
+      "caller": "hosted workflow",
+      "state": "exception",
+      "reason": "Unmeasured cold path; test-build-tooling exception in rust-migration.md."
+    },
+    {
+      "path": ".github/scripts/brew-audit-manifest.sh",
+      "source_object": "ec2880fb86411331dc6a6fd1aed83d869b89741c",
+      "language": "jq",
+      "start": 4372,
+      "end": 4402,
       "owner": "dotfiles",
       "caller": "hosted workflow",
       "state": "exception",

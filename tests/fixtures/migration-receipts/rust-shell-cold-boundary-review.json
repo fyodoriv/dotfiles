@@ -433,10 +433,10 @@
     },
     {
       "path": "modules/security/doctor.sh",
-      "source_object": "74805c0362de8008c713398974c00e2ae2500024",
+      "source_object": "f34663d182ef2ae97da0d7b63245b6d6b0533519",
       "language": "jq",
-      "start": 29253,
-      "end": 29576,
+      "start": 29653,
+      "end": 29976,
       "owner": "dotfiles",
       "caller": "dotfiles doctor module discovery",
       "state": "exception",

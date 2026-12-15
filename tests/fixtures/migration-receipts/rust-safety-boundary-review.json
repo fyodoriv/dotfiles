@@ -4,7 +4,7 @@
   "entries": [
     {
       "path": "lib/gh-public-leak.sh",
-      "source_object": "3b617bed793f3e45cea0866b7d2843ff871e0b8f",
+      "source_object": "04c2fe431e10886bf9d60ecfd1b290c9422266b0",
       "language": "jq",
       "start": 21706,
       "end": 21720,
@@ -15,7 +15,7 @@
     },
     {
       "path": "lib/gh-public-leak.sh",
-      "source_object": "3b617bed793f3e45cea0866b7d2843ff871e0b8f",
+      "source_object": "04c2fe431e10886bf9d60ecfd1b290c9422266b0",
       "language": "jq",
       "start": 21819,
       "end": 21855,
@@ -23,17 +23,6 @@
       "caller": "gh wrapper for write-shaped requests",
       "state": "exception",
       "reason": "Unmeasured cold path; gh-public-write-safety exception in rust-migration.md."
-    },
-    {
-      "path": "lib/secret-scan.sh",
-      "source_object": "c0f99534c7b95a327168dbbdb05b7bc0d821efda",
-      "language": "perl",
-      "start": 1027,
-      "end": 1092,
-      "owner": "dotfiles",
-      "caller": "security doctor redaction check",
-      "state": "exception",
-      "reason": "Unmeasured cold path; doctor-core exception in rust-migration.md."
     }
   ]
 }

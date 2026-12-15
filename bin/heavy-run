@@ -655,12 +655,12 @@ exec perl -e "$common_code"'
   }
 
   # --- The scheduler: one pass over the queue, then the pause marks.
-  my ($lead, %marked);
+  my $lead;
   sub lead {
     return 1 if $lead;
     sysopen(my $f, "$dir/sched.lock", O_RDWR | O_CREAT, 0600) or return 0;
     return 0 unless flock($f, LOCK_EX | LOCK_NB);
-    $lead = $f; %marked = ();
+    $lead = $f;
     return 1;
   }
   # Monitor: the leader appends one line a minute to $dir/monitor.tsv
@@ -769,10 +769,14 @@ exec perl -e "$common_code"'
         $pause{$_->{mark}} = "$pr (older runs go first)" for grep { $_->{mark} } @mem[1 .. $#mem];
       }
     }
-    for my $m (keys %pause) { $marked{$m} = $pause{$m} if ($marked{$m} // "") ne $pause{$m} && put($m, "$pause{$m}\n"); }
+    for my $m (keys %pause) {
+      # A finished run removes its mark. The next holder may need the same reason.
+      next if read1($m) eq $pause{$m};
+      put($m, "$pause{$m}\n");
+    }
     my @marks = ("$dir/exclusive.paused");
     if (opendir(my $sd, $slotdir)) { push @marks, map { "$slotdir/$_" } grep { /^s\d+\.paused$/ } readdir $sd; }
-    for my $m (@marks) { next if $pause{$m}; unlink $m if -e $m; delete $marked{$m}; }
+    for my $m (@marks) { next if $pause{$m}; unlink $m if -e $m; }
   }
 
   # --- The gate: while every new process holds it shared, an older waiter is never first.

@@ -2151,7 +2151,7 @@ file	tests/git-doctor-lefthook-hookspath.bats	tracked-file	ca19b84179e6a7aa6af42
 file	tests/git-doctor-public-email-guidance.bats	tracked-file	bc41a11c63a8c387a0dc2db20722a719360fddcf	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-doctor-xcode-license.bats	tracked-file	1c1a91bb84bbc693191b7f13c221be87cac20cea	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-hook-chain.bats	tracked-file	7a2d636bd4bd3fd604f875a8f0f2fafc81165917	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/git-maintenance.bats	tracked-file	eaa5376467c3d0059f416a07809723dea86abe00	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/git-maintenance.bats	tracked-file	91cf522c8ddc2a059b6a769a5b827e02c8cc6176	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-safe.bats	tracked-file	dd55feed4a921595021d3f7ff234cb6c3e6e5834	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-wrapper.bats	tracked-file	5c55f9a7f799ec40c46c9a6d208071b1f8e33ca2	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git_blob_batch_test.py	tracked-file	e8fc60d44694c06f808a83a48d10a87044112496	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.

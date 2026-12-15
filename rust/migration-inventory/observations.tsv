@@ -1890,7 +1890,7 @@ review	tests/git-doctor-lefthook-hookspath.bats	ca19b84179e6a7aa6af42b7006f890ce
 review	tests/git-doctor-public-email-guidance.bats	bc41a11c63a8c387a0dc2db20722a719360fddcf	rule-classification	docs/plans/rust-source-classification.md
 review	tests/git-doctor-xcode-license.bats	1c1a91bb84bbc693191b7f13c221be87cac20cea	rule-classification	docs/plans/rust-source-classification.md
 review	tests/git-hook-chain.bats	7a2d636bd4bd3fd604f875a8f0f2fafc81165917	rule-classification	docs/plans/rust-source-classification.md
-review	tests/git-maintenance.bats	eaa5376467c3d0059f416a07809723dea86abe00	rule-classification	docs/plans/rust-source-classification.md
+review	tests/git-maintenance.bats	91cf522c8ddc2a059b6a769a5b827e02c8cc6176	rule-classification	docs/plans/rust-source-classification.md
 review	tests/git-safe.bats	dd55feed4a921595021d3f7ff234cb6c3e6e5834	rule-classification	docs/plans/rust-source-classification.md
 review	tests/git-wrapper.bats	5c55f9a7f799ec40c46c9a6d208071b1f8e33ca2	rule-classification	docs/plans/rust-source-classification.md
 review	tests/git_blob_batch_test.py	e8fc60d44694c06f808a83a48d10a87044112496	rule-classification	docs/plans/rust-source-classification.md

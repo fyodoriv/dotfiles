@@ -21,6 +21,7 @@ cat > "$RENDERED" << 'BREWFILE_EOF'
 # `.chezmoiscripts/run_after_uv-tools.sh` (uv tools), awscli via the AWS CLI v2 user pkg
 # (bin/dotfiles-install-aws-gcloud, with gcloud). See AGENTS.md rule #10. Do NOT re-add.
 # ── Core: Git ────────────────────────────────────────────────────
+brew "commitlint"
 brew "git-delta"
 brew "gh"
 # Git-hook runner the git-hooks/ wrappers delegate to (pre-commit, pre-push).
@@ -96,6 +97,9 @@ brew "duti"
 {{ if .use_ai_tools -}}
 # ChatGPT hosts the Codex GUI; the terminal CLI is installed separately.
 cask "chatgpt"
+# Rulesync ships its tap in the CLI repository.
+tap "dyoshikawa/rulesync", "https://github.com/dyoshikawa/rulesync"
+brew "rulesync"
 {{ end -}}
 
 # ── Full: Extras ─────────────────────────────────────────────────

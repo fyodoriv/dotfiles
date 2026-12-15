@@ -121,7 +121,7 @@ These tables show representative packages. The [uv lifecycle script](../.chezmoi
 
 | Category | Packages |
 |---|---|
-| Git | `git-delta`, `gh` |
+| Git | `git-delta`, `gh`, `commitlint` |
 | Shell | `atuin`, `direnv`, `fnm`, `fzf`, `pyenv`, `uv`, `yarn`, `zoxide`, `zsh-autosuggestions`, `zsh-fast-syntax-highlighting`, `zsh-history-substring-search`, `zsh-syntax-highlighting` |
 | Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `jq`, `ripgrep`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
 | Prompt | `starship` |
@@ -132,6 +132,7 @@ These tables show representative packages. The [uv lifecycle script](../.chezmoi
 |---|---|
 | Terminal | `tmux`, `ghostty` (cask), `font-jetbrains-mono-nerd-font` (cask) |
 | Extras | `difftastic`, `dockutil`, `duf`, `dust`, `duti`, `git-trim`, `hyperfine`, `lazygit`, `poppler`, `procs`, `tig`, `watchexec`, `yazi`, `hiddenbar` (cask), `maccy` (cask) |
+| AI tools | With `use_ai_tools: true`, Homebrew installs [Rulesync](https://github.com/dyoshikawa/rulesync#installation) from its project tap. Agentbrew uses `rulesync` to check that each agent can render a rule. |
 | Checked tools | `agent-browser`, `visual-studio-code` (cask): the agent-browser and vscode doctor modules run on full and need them |
 
 Before the bundle, dotfiles checks unregistered app casks using Homebrew

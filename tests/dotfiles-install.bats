@@ -260,8 +260,9 @@ teardown() { rm -rf "$TEST_DIR"; }
 
 stub_interactive_zsh() {
   if [[ "$OSTYPE" == linux* ]]; then
-    # Give interactive zsh a controlling terminal on headless Ubuntu.
-    stub zsh 'printf -v cmd "%q " /bin/zsh "$@"
+    # Give zsh a terminal. Skip the host's global completion setup (-d)
+    # while still reading the fixture's own .zshrc.
+    stub zsh 'printf -v cmd "%q " /bin/zsh -d "$@"
       ZDOTDIR="$TEST_ZDOT" exec script -qec "$cmd" /dev/null >&2'
   else
     stub zsh 'ZDOTDIR="$TEST_ZDOT" exec /bin/zsh "$@"'

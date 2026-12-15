@@ -69,7 +69,8 @@ Pushes use a unique run ID so even a pending run cannot be replaced.
 The Linux setup installs pinned Bats, chezmoi, git-cliff and shfmt. It maps
 BSD file metadata and date flags to GNU tools. Linux fixtures read the
 runner's actual CPU count and memory size for the macOS sysctl keys.
-The installer test gives interactive zsh a pseudo-terminal. The Linux plist fixture uses
+The installer test gives interactive zsh a pseudo-terminal and loads the
+fixture's startup file without the runner's completion settings. The Linux plist fixture uses
 Python plistlib for hook inputs and property lists. The nightly suite uses
 Apple plutil. The managed OpenCode trial needs a Darwin binary and Seatbelt,
 so Linux runs the diagnostic classifier on every PR and push.

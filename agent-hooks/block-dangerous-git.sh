@@ -630,11 +630,382 @@ case "$command" in
     ;;
 esac
 
+# --- Parsed Git checks (#880) ---
+# Each simple command is read as words from shfmt's typed tree. Quoted text,
+# jq --arg values and quoted heredoc bodies stay data, so prose that names a
+# dangerous command never matches. A command that runs another program's text
+# (bash -c, eval, python3, ssh, ...) or a failed parse also gets a word scan of
+# the whole text, the conservative check from before.
+
+block_hint() {
+  echo "BLOCKED: '$1' is not permitted. $2" >&2
+  exit 2
+}
+
+# In detect mode (the first, process-free text scan) a hit is only recorded;
+# the parsed scan then decides. Otherwise a hit blocks.
+_git_detect=0 _git_hit=0
+git_block() {
+  if [ "$_git_detect" -eq 1 ]; then _git_hit=1; return 0; fi
+  if [ "$#" -eq 1 ]; then block "$1"; fi
+  block_hint "$1" "$2"
+}
+
+# shellcheck disable=SC2016
+GIT_CALLS_JQ='
+def unq: gsub("\\\\(?<c>.)"; "\(.c)");
+def dq: gsub("\\\\(?<c>[\"\\\\$`])"; "\(.c)");
+def home_exp:
+  .Type == "ParamExp" and .Param.Value == "HOME" and
+  ((keys - ["Type", "Pos", "End", "Dollar", "Short", "Rbrace", "Param"]) == []);
+def dq_part:
+  if .Type == "Lit" then (.Value | dq) elif home_exp then $home else null end;
+def word:
+  [(.Parts // []) | to_entries[] | .key as $k | .value |
+    if .Type == "Lit" then
+      (.Value | unq | if $k == 0 and (. == "~" or startswith("~/"))
+        then $home + .[1:] else . end)
+    elif .Type == "SglQuoted" then (if .Dollar == true then null else .Value end)
+    elif .Type == "DblQuoted" then
+      (if .Dollar == true then null
+       else [(.Parts // [])[] | dq_part] | if any(. == null) then null else join("") end
+       end)
+    elif home_exp then $home
+    else null end]
+  | if any(. == null) then "\u0001" else join("") end;
+.. | objects
+| if .Type? == "CallExpr" then [(.Args // [])[] | word] | select(length > 0) | @tsv
+  elif (.Op? | type) == "string" and (.Op | IN(">", ">>", ">|", "&>", "&>>", "<>", ">&")) and
+    .Word? != null then
+    (.Word | word) as $t
+    | select(.Op != ">&" or ($t | test("^([0-9]+-?|-)$") | not))
+    | "\u0002" + ([$t] | @tsv)
+  else empty end'
+
+# Set _jd to folder $2 joined to $1, as text (no process: this runs for every
+# -C and cd word). Empty means unknown: a rewritten word ($x, `..`) or an
+# unknown base. Git resolves the path when a check runs a query in it.
+join_dir() {
+  local base="$1" p="$2"
+  _jd=""
+  case "$p" in $'\001'*|''|*'$'*|*'`'*) return 0 ;; esac
+  case "$p" in
+    /*) _jd="$p" ;;
+    *) [ -z "$base" ] || _jd="$base/$p" ;;
+  esac
+}
+
+# Physical form of a path that may not exist yet. Fails on "..", which could
+# climb out of a folder that does not exist yet.
+physical_path() {
+  local p="$1" tail=""
+  while [ ! -d "$p" ]; do
+    tail="/${p##*/}$tail"
+    p="${p%/*}"
+    [ -n "$p" ] || p=/
+  done
+  case "$tail/" in */../*) return 1 ;; esac
+  p="$(cd "$p" 2>/dev/null && pwd -P)" || return 1
+  printf '%s%s\n' "${p%/}" "$tail"
+}
+
+# True when an output redirect writes only to a plain file (or /dev/null).
+# A pipe, device, symlink or rewritten target could feed a program that runs
+# the text, so the conservative scan applies.
+redirect_is_plain() {
+  local t="$1" parent
+  case "$t" in
+    /dev/null|/dev/stdout|/dev/stderr) return 0 ;;
+    $'\001'*|'') return 1 ;;
+    /*) ;;
+    *) [ -n "$_git_dir" ] || return 1; t="$_git_dir/$t" ;;
+  esac
+  [ ! -L "$t" ] || return 1
+  if [ -e "$t" ] && [ ! -f "$t" ]; then return 1; fi
+  parent="$(cd "$(dirname "$t")" 2>/dev/null && pwd -P)" || return 0
+  case "$parent" in /dev|/dev/*|/proc|/proc/*|/sys|/sys/*) return 1 ;; esac
+  return 0
+}
+
+# True for a word that runs text the parser cannot read as commands.
+is_runner_word() {
+  case "${1##*/}" in
+    bash|sh|zsh|dash|ksh|fish|csh|tcsh|eval|alias|trap|env|perl|ruby|node|deno|bun) return 0 ;;
+    osascript|ssh|su|script|watch|parallel|tmux|screen|expect|python|python[0-9]*) return 0 ;;
+  esac
+  return 1
+}
+
+# The read-only queries below skip script wrappers named git (such as the
+# dotfiles bin/git shim, about 20 ms per call) and run the first real binary.
+# Call find_query_git outside a $(...) so the answer is kept for the run.
+_query_git=""
+find_query_git() {
+  local cand magic
+  [ -z "$_query_git" ] || return 0
+  _query_git=git
+  for cand in $(type -a -p git 2>/dev/null); do
+    magic=""
+    IFS= read -r -n 2 magic < "$cand" 2>/dev/null || true
+    if [ "$magic" != '#!' ]; then _query_git="$cand"; return 0; fi
+  done
+}
+query_git() { "${_query_git:-git}" "$@"; }
+
+# Replaced history: HEAD shares no commit with the default branch. A shallow
+# clone, a missing default branch, or an unborn HEAD cannot tell, so it passes.
+# Two git calls: one rev-parse answers shallow, HEAD and origin/HEAD at once.
+check_history() {
+  local dir="$1" verb="$2" out def
+  local -a f
+  [ -n "$dir" ] || return 0
+  find_query_git
+  out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD \
+    --abbrev-ref refs/remotes/origin/HEAD 2>/dev/null)" || {
+    # No origin/HEAD: fall back to origin/main or origin/master.
+    out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD 2>/dev/null)" || return 0
+    def="$(cd "$dir" && default_ref)" || return 0
+    out="$out"$'\n'"${def#refs/remotes/}"
+  }
+  # shellcheck disable=SC2206
+  f=(${out//$'\n'/ })
+  [ "${#f[@]}" -eq 3 ] && [ "${f[0]}" = false ] || return 0
+  def="${f[2]}"
+  query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1 && return 0
+  git_block "git $verb" "HEAD shares no commit with $def (git merge-base is empty): this branch carries replaced history. Start a new branch from $def and cherry-pick your commits onto it. If $def is stale, run: git remote set-head origin --auto."
+}
+
+# In a tooling repo (under ~/apps/tooling), a new worktree must go under
+# ~/apps/tooling/wt or Orca's ~/orca/workspaces, as a literal path.
+check_worktree_add() {
+  local dir="$1" common troot path root ok=0 i=0
+  shift
+  local -a a=("$@")
+  local troot_raw="${DOTFILES_TOOLING_ROOT:-$HOME/apps/tooling}"
+  troot="$(cd "$troot_raw" 2>/dev/null && pwd -P)" || return 0
+  local hint="In tooling repos, add worktrees under ~/apps/tooling/wt/<name> (or Orca's ~/orca/workspaces/), as a literal path."
+  find_query_git
+  if [ -n "$dir" ]; then
+    common="$(query_git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
+    common="$(cd "$common/.." 2>/dev/null && pwd -P)" || return 0
+    case "$common/" in "$troot"/*) ;; *) return 0 ;; esac
+  fi
+  path=""
+  while [ "$i" -lt "${#a[@]}" ]; do
+    case "${a[i]}" in
+      -b|-B|--reason) i=$((i + 2)) ;;
+      --) path="${a[i+1]-}"; break ;;
+      -*) i=$((i + 1)) ;;
+      *) path="${a[i]}"; break ;;
+    esac
+  done
+  [ -n "$path" ] || return 0
+  case "$path" in
+    $'\001'*) git_block "git worktree add" "$hint" ;;
+    /*) ;;
+    *) [ -n "$dir" ] || git_block "git worktree add" "$hint"; path="$dir/$path" ;;
+  esac
+  path="$(physical_path "$path")" || git_block "git worktree add" "$hint"
+  for root in "$troot/wt" "$HOME/orca/workspaces"; do
+    root="$(physical_path "$root")" || continue
+    case "$path" in "$root"/?*) ok=1 ;; esac
+  done
+  [ "$ok" -eq 1 ] || git_block "git worktree add" "$hint"
+}
+
+# Check one git invocation. $1 is the folder it runs in (empty when unknown);
+# the rest are the words after the git word.
+check_git_invocation() {
+  local dir="$1" sub w j=0 staged=0 worktree=0 dot=0 msg=0
+  shift
+  local -a a=("$@")
+  while [ "$j" -lt "${#a[@]}" ]; do
+    case "${a[j]}" in
+      -C) join_dir "$dir" "${a[j+1]-}"; dir="$_jd"; j=$((j + 2)) ;;
+      -c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix) j=$((j + 2)) ;;
+      -*) j=$((j + 1)) ;;
+      *) break ;;
+    esac
+  done
+  [ "$j" -lt "${#a[@]}" ] || return 0
+  sub="${a[j]}"
+  a=(${a[@]+"${a[@]:j+1}"})
+  case "$sub" in
+    reset)
+      for w in ${a[@]+"${a[@]}"}; do
+        [ "$w" = --hard ] && git_block "git reset --hard"
+      done ;;
+    clean)
+      for w in ${a[@]+"${a[@]}"}; do
+        case "$w" in
+          --force) git_block "git clean -f" ;;
+          --*) ;;
+          -*f*) git_block "git clean -f" ;;
+        esac
+      done ;;
+    checkout)
+      for w in ${a[@]+"${a[@]}"}; do
+        case "$w" in .|./) git_block "git checkout ." ;; esac
+      done ;;
+    restore)
+      for w in ${a[@]+"${a[@]}"}; do
+        case "$w" in
+          .|./) dot=1 ;;
+          --staged) staged=1 ;;
+          --worktree) worktree=1 ;;
+          --*) ;;
+          -*)
+            case "$w" in *S*) staged=1 ;; esac
+            case "$w" in *W*) worktree=1 ;; esac ;;
+        esac
+      done
+      # --staged alone only unstages; the working tree stays.
+      if [ "$dot" -eq 1 ] && { [ "$staged" -eq 0 ] || [ "$worktree" -eq 1 ]; }; then
+        git_block "git restore ."
+      fi ;;
+    stash)
+      case "${a[0]-}" in
+        drop|clear)
+          git_block "git stash ${a[0]}" "The stash list is shared by every worktree and agent session, so this can delete another session's work. Ask the user to run it." ;;
+        save)
+          [ "${#a[@]}" -ge 2 ] && return 0
+          git_block "git stash save" "Give it a unique message, or set work aside with a WIP commit." ;;
+        ''|push|-*)
+          for w in ${a[@]+"${a[@]}"}; do
+            case "$w" in -m*|--message|--message=*|-[!-]*m) msg=1 ;; esac
+          done
+          [ "$msg" -eq 1 ] || git_block "git stash" "The stash list is shared by every worktree and agent session. Set work aside with a WIP commit, or run: git stash push -u -m \"<unique-tag>\", then git stash apply <sha> (never pop)." ;;
+      esac ;;
+    push)
+      for w in ${a[@]+"${a[@]}"}; do
+        case "$w" in
+          --*) [ "$w" = --force ] || continue ;;
+          -*f*|+?*) ;;
+          *) continue ;;
+        esac
+        git_block "git push --force" "Use --force-with-lease=<branch>:<expected-oid>, which refuses to overwrite commits you have not seen."
+      done
+      check_history "$dir" push ;;
+    pull|merge)
+      check_history "$dir" "$sub" ;;
+    commit)
+      for w in ${a[@]+"${a[@]}"}; do
+        [ "$w" = --allow-empty ] || continue
+        # The first commit of a new repo may be empty.
+        find_query_git
+        if [ -z "$dir" ] || query_git -C "$dir" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+          git_block "git commit --allow-empty" "An empty commit only re-triggers CI. Read the failed log, fix the cause, or re-run the job with: gh run rerun <run-id> --failed."
+        fi
+      done ;;
+    worktree)
+      [ "${a[0]-}" = add ] && check_worktree_add "$dir" ${a[@]+"${a[@]:1}"} ;;
+  esac
+  return 0
+}
+
+# Check each git word in one simple command, and follow a literal cd.
+check_call_words() {
+  local i
+  [ "$#" -gt 0 ] || return 0
+  local -a cw=("$@")
+  if [ "${cw[0]}" = cd ]; then
+    case "${cw[1]-}" in
+      '') join_dir "$_git_dir" "$HOME"; _git_dir="$_jd" ;;
+      -) _git_dir="" ;;
+      *) join_dir "$_git_dir" "${cw[1]}"; _git_dir="$_jd" ;;
+    esac
+    return 0
+  fi
+  for ((i = 0; i < ${#cw[@]}; i++)); do
+    is_git_word "${cw[i]##*/}" || continue
+    check_git_invocation "$_git_dir" ${cw[@]+"${cw[@]:i+1}"}
+  done
+}
+
+# Word scan of the whole text: $HOME expanded, quotes and backslashes dropped,
+# each shell separator starts a new command. It sees every word the parsed
+# scan sees, plus quoted data. Lines and words are split with IFS, not read: a
+# here-string needs a temp file, and a failed one would skip the checks (fail
+# open). Globbing is off.
+text_scan() {
+  local text="$command" sep line i old_ifs="$IFS"
+  local -a lines cw
+  text="${text//\$\{HOME\}/$HOME}"
+  text="${text//\$HOME/$HOME}"
+  text="${text//\'/}"
+  text="${text//\"/}"
+  text="${text//\\/}"
+  text="${text//\$(/$'\n'}"
+  for sep in ';' '&' '|' '(' ')' '`' '{' '}'; do
+    text="${text//"$sep"/$'\n'}"
+  done
+  join_dir "" "${hook_cwd:-$PWD}"; _git_dir="$_jd"
+  IFS=$'\n'
+  # shellcheck disable=SC2206
+  lines=($text)
+  IFS="$old_ifs"
+  for line in ${lines[@]+"${lines[@]}"}; do
+    # shellcheck disable=SC2206
+    cw=($line)
+    [ "${#cw[@]}" -gt 0 ] || continue
+    for ((i = 0; i < ${#cw[@]}; i++)); do
+      case "${cw[i]}" in \~) cw[i]="$HOME" ;; \~/*) cw[i]="$HOME/${cw[i]#\~/}" ;; esac
+    done
+    check_call_words "${cw[@]}"
+  done
+}
+
+# Scan the words of each parsed simple command. Fails (status 1) when the
+# command runs text the parser cannot read, or the parse fails.
+parsed_scan() {
+  local calls line runner=0 i old_ifs="$IFS"
+  local -a lines cw
+  command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
+  calls="$(printf '%s' "$command" | shfmt --to-json 2>/dev/null |
+    jq -r --arg home "$HOME" "$GIT_CALLS_JQ" 2>/dev/null)" || return 1
+  join_dir "" "${hook_cwd:-$PWD}"; _git_dir="$_jd"
+  IFS=$'\n'
+  # shellcheck disable=SC2206
+  lines=($calls)
+  IFS="$old_ifs"
+  for line in ${lines[@]+"${lines[@]}"}; do
+    case "$line" in
+      $'\002'*) redirect_is_plain "${line#?}" || runner=1; continue ;;
+    esac
+    IFS=$'\t'
+    # shellcheck disable=SC2206
+    cw=($line)
+    IFS="$old_ifs"
+    [ "${#cw[@]}" -gt 0 ] || continue
+    # A rewritten command word ($cmd) could run any text, such as a line
+    # read from a heredoc.
+    case "${cw[0]}" in source|.|$'\001'*) runner=1 ;; esac
+    for ((i = 0; i < ${#cw[@]}; i++)); do
+      is_runner_word "${cw[i]}" && runner=1
+    done
+    check_call_words "${cw[@]}"
+  done
+  [ "$runner" -eq 0 ]
+}
+
+# The process-free text scan runs first. Only a possible hit pays for the
+# parse (shfmt and jq, about 20 ms), which then decides.
+check_git_commands() {
+  local _git_dir
+  _git_detect=1 _git_hit=0
+  text_scan
+  _git_detect=0
+  [ "$_git_hit" -eq 1 ] || return 0
+  parsed_scan || text_scan
+}
+
+# A cheap text test first: most commands name none of these git subcommands.
 case "$command" in
-  *"git reset --hard"*)   block "git reset --hard" ;;
-  *"git clean -f"*)       block "git clean -f" ;;
-  *"git checkout ."*)     block "git checkout ." ;;
-  *"git restore ."*)      block "git restore ." ;;
+  *[gG][iI][tT]*)
+    case "$command" in
+      *reset*|*clean*|*checkout*|*restore*|*stash*|*push*|*pull*|*merge*|*commit*|*worktree*)
+        check_git_commands ;;
+    esac ;;
 esac
 
 # Checked last so a merged-branch delete never masks another blocked command.

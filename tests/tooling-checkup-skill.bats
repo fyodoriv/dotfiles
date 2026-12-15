@@ -1360,3 +1360,8 @@ SH
 @test "fetch caller D04 fetches the primary and skips linked and plain checkouts" {
   fetch692_inventory_case D04 0 "" linked
 }
+
+@test "#880 clean-up row matches the guard: agents run the plain proven-merged branch delete" {
+  grep -q '`git -C <absolute repo path> branch -D <branch>`' "$SKILL"
+  ! grep -q "only the owner runs it" "$SKILL"
+}

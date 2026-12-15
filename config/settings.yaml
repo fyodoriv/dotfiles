@@ -42,7 +42,11 @@ settings:
   repos_dir:
     type: relpath
     default: apps
-    description: Where your code repos live, relative to your home folder (git-maintain, doctor).
+    description: Where your code repos live, relative to your home folder (dotfiles-git-maintenance, doctor).
+  git_maintenance:
+    type: bool
+    default: true
+    description: Register repos under repos_dir and its tooling folder for `git maintenance` and start Git's own scheduler (org.git-scm.git.*). Opting out leaves existing registrations untouched.
   brew_skip:
     type: list
     default: ""

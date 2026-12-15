@@ -46,7 +46,7 @@ dotfiles stats --oneliner    # single line (embedded in morning/status)
 | `doctor` | LaunchAgent (weekly) | 2s / config check | Module checks evaluated |
 | `audit` | Manual (security audit) | 2s / run | — |
 | `cleanup` | LaunchAgent (weekly) | 10s / cache | Cache locations cleaned |
-| `git-maintain` | LaunchAgent (daily) | 5s / repo | Repos in `~/apps` |
+| `git-maintain` (retired) | Historical logs (replaced by Git's own scheduler in #1214) | 5s / repo | Repos in `~/apps` |
 | `app-priority` | LaunchAgent (every 60s) | 0s (background) | Flat |
 | `morning` | Manual (daily) | 15s / repo | Repos pulled |
 

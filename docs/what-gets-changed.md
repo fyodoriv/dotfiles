@@ -174,7 +174,7 @@ Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagen
 | `dotfiles-doctor` | Monday 9:00 AM | all | Weekly health check with `--fix` |
 | `telemetry` | Every 15 minutes, at load | all | Sends the anonymous performance numbers at most once a day. Installed only while your telemetry answer is yes (or an org policy manages consent); `dotfiles telemetry off` removes it ([telemetry](observability.md#telemetry)) |
 | `agent-scratch-prune` | Every 6 hours, at load | all | Removes idle AI-agent build output, clean pushed agent worktrees, old agent scratch folders, and temp entries idle 3+ days |
-| `git-maintain` | Periodic | all | Git gc, prune, and maintenance across repos |
+| `org.git-scm.git.*` (Git's own jobs, via `bin/dotfiles-git-maintenance`) | Hourly / daily / weekly | `git_maintenance` (default `true`) | `git maintenance` prefetch, commit-graph, loose-objects, and incremental repack across registered repos |
 | `capslock-control` | At load | `capslock_control` (default `owner_machine`) | Remap Caps Lock to Control (skipped and cleared when `capslock_control` is false) |
 | `gui-path` | At load | all | Ensure GUI apps inherit shell PATH |
 | `network-resilience` | Periodic | all | Monitor and recover network connectivity |

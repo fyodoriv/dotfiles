@@ -11,6 +11,7 @@
 # self-reload rules: {{ include "lib/self-reload.sh" | sha256sum }}
 # chrome options: {{ include "lib/chrome-purpose-options.sh" | sha256sum }}
 # App Priority installer: {{ include "bin/app-priority-native" | sha256sum }}
+# Git maintenance helper: {{ include "bin/dotfiles-git-maintenance" | sha256sum }}
 # App Priority data root: {{ env "XDG_DATA_HOME" | sha256sum }}
 # The telemetry answer is read with grep, not `include`: a state file that
 # cannot be read (root-owned after an old sudo run) then means "not yes" and
@@ -35,6 +36,7 @@ LOCAL_AI_AGENTS="{{ dig "local_ai_agents" (or (dig "use_local_ai" false .) (dig 
 ENDPOINT_HARDENING="{{ dig "endpoint_hardening" true . }}"
 # capslock_control: owner_machine unless set (see .chezmoi.yaml.tmpl).
 CAPSLOCK_CONTROL="{{ dig "capslock_control" (dig "owner_machine" false .) . }}"
+GIT_MAINTENANCE="{{ dig "git_maintenance" true . }}"
 
 # Prints a core option value (config/plugin-options.yaml + plugins), or
 # false when the plugin libs or yq are missing.
@@ -63,7 +65,7 @@ if [ -z "${DOTFILES_CHROME_DOCK_GUARD:-}" ] && [ -f "$SOURCE_DIR/lib/chrome-purp
 fi
 
 # Tool-presence / profile check — skip agents that shouldn't load
-# Core profile only gets essential agents: sync, doctor, git-maintain,
+# Core profile only gets essential agents: sync, doctor,
 # capslock-control (capslock_control only), gui-path, network-resilience. Everything else requires full.
 should_skip_agent() {
   local short="$1"
@@ -330,6 +332,17 @@ for active in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do
   launchctl unload "$active" 2>/dev/null || true
   rm -f "$active"
 done
+
+# ── Git's own maintenance scheduler (X01, #1214) ────────────────────
+# bin/git-maintain and com.dotfiles.git-maintain are retired; the orphan
+# pass above unloads the old plist. Register repos under repos_dir and
+# start org.git-scm.git.* unless git_maintenance is false.
+if [ "$GIT_MAINTENANCE" != "false" ] && [ -x "$SOURCE_DIR/bin/dotfiles-git-maintenance" ]; then
+  if ! DOTFILES_REPOS_DIR="$HOME/{{ .repos_dir }}" bash "$SOURCE_DIR/bin/dotfiles-git-maintenance"; then
+    echo "⚠ Could not set up git maintenance" >&2
+    failed=$((failed + 1))
+  fi
+fi
 
 # ── Caps Lock opt-out — clear the live remap too ────────────────────
 # Unloading com.dotfiles.capslock-control does not undo the hidutil mapping it

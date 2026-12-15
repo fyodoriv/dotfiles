@@ -50,7 +50,7 @@ The 5-layer stack: source → chezmoi → host filesystem → agent-config (via 
 | **Source content** | dotfiles | `home/*`, `dot_*`, `symlink_dot_*.tmpl`, `private_dot_ssh/`, `encrypted_*.age` |
 | **Lifecycle scripts** | dotfiles | `.chezmoiscripts/run_*.sh.tmpl` (bootstrap, brew, macos, launchagents, agentbrew-sync, local-LLM) |
 | **Modules (doctor checks)** | dotfiles | `modules/<name>/doctor.sh` (auto-discovered by `dotfiles-doctor`) |
-| **CLI surface** | dotfiles | `bin/*` (`dotfiles`, `dotfiles-doctor`, `dotfiles-sync`, `dotfiles-stats`, `morning`, `cleanup`, `git-maintain`, `cheat`, etc.) |
+| **CLI surface** | dotfiles | `bin/*` (`dotfiles`, `dotfiles-doctor`, `dotfiles-sync`, `dotfiles-stats`, `morning`, `cleanup`, `dotfiles-git-maintenance`, `cheat`, etc.) |
 | **Test surface** | dotfiles | `tests/*.bats` |
 | **Agent manifest** | dotfiles | `Agentfile.yaml` (declares MCP servers / skills / sources for agentbrew) |
 | **Generated agent config** | **agentbrew** (NOT dotfiles) | `~/.claude/`, `~/.codex/`, … |

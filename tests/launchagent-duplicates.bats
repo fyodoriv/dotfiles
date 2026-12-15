@@ -74,27 +74,27 @@ PLIST
 }
 
 @test "remove_duplicates unloads and deletes duplicates and their backups only" {
-  make_agent com.dotfiles.git-maintain /bin/bash "$DOTFILES/bin/git-maintain"
-  make_agent com.legacy.git-maintain /bin/bash "$DOTFILES/bin/git-maintain"
-  touch "$AGENTS/com.legacy.git-maintain.plist.backup.20260101"
+  make_agent com.dotfiles.morning /bin/bash "$DOTFILES/bin/morning"
+  make_agent com.legacy.morning /bin/bash "$DOTFILES/bin/morning"
+  touch "$AGENTS/com.legacy.morning.plist.backup.20260101"
   make_agent com.vendor.updater /opt/vendor/updater
 
   run launchagent_remove_duplicates "$AGENTS" "$DOTFILES"
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Unloading duplicate: com.legacy.git-maintain"* ]]
-  [ ! -e "$AGENTS/com.legacy.git-maintain.plist" ]
-  [ ! -e "$AGENTS/com.legacy.git-maintain.plist.backup.20260101" ]
-  [ -e "$AGENTS/com.dotfiles.git-maintain.plist" ]
+  [[ "$output" == *"Unloading duplicate: com.legacy.morning"* ]]
+  [ ! -e "$AGENTS/com.legacy.morning.plist" ]
+  [ ! -e "$AGENTS/com.legacy.morning.plist.backup.20260101" ]
+  [ -e "$AGENTS/com.dotfiles.morning.plist" ]
   [ -e "$AGENTS/com.vendor.updater.plist" ]
-  grep -q "unload $AGENTS/com.legacy.git-maintain.plist" "$TEST_DIR/launchctl.log"
+  grep -q "unload $AGENTS/com.legacy.morning.plist" "$TEST_DIR/launchctl.log"
 }
 
 @test "duplicate detection survives set -e and agents without a command" {
   # The lifecycle script runs with `set -euo pipefail`. A third-party plist
   # with neither ProgramArguments nor Program must not abort the scan.
-  make_agent com.dotfiles.git-maintain /bin/bash "$DOTFILES/bin/git-maintain"
-  make_agent com.legacy.git-maintain /bin/bash "$DOTFILES/bin/git-maintain"
+  make_agent com.dotfiles.morning /bin/bash "$DOTFILES/bin/morning"
+  make_agent com.legacy.morning /bin/bash "$DOTFILES/bin/morning"
   cat > "$AGENTS/com.vendor.nocommand.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict><key>Label</key><string>com.vendor.nocommand</string></dict></plist>
@@ -104,7 +104,7 @@ PLIST
     "$BATS_TEST_DIRNAME/../lib/launchagent-duplicates.sh" "$AGENTS" "$DOTFILES"
 
   [ "$status" -eq 0 ]
-  [ "$output" = "com.legacy.git-maintain" ]
+  [ "$output" = "com.legacy.morning" ]
 }
 
 @test "renamed debug Chrome cleanup removes other <prefix>-debug-chrome agents" {

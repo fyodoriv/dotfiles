@@ -155,7 +155,9 @@ Enterprise environments with VPN or web proxy may affect:
 
 ## LaunchAgents
 
-All agents install to `~/Library/LaunchAgents/com.dotfiles.*`. All run as the current user (no root). Logs go to `~/.local/share/dotfiles/logs/`.
+All dotfiles agents install to `~/Library/LaunchAgents/com.dotfiles.*`. All run as the current user (no root). Logs go to `~/.local/share/dotfiles/logs/`.
+
+Git repository maintenance uses Git's own `~/Library/LaunchAgents/org.git-scm.git.{hourly,daily,weekly}.plist` jobs, written by `git maintenance start` (`bin/dotfiles-git-maintenance`). They also run as the current user and pass `-c credential.interactive=false -c core.askPass=true` so scheduled fetches never prompt for credentials.
 
 ### Core profile agents (always loaded)
 
@@ -167,7 +169,6 @@ All agents install to `~/Library/LaunchAgents/com.dotfiles.*`. All run as the cu
 | `agent-scratch-prune` | Every 6 hours | Deletes idle agent build output, clean fully pushed agent worktrees (`git worktree remove`), and mktemp/goal scratch folders idle 30+ days, and per-user temp entries idle 3+ days (not `com.*`), only under `~/.local/state`, `~/.codex/worktrees`, and the per-user temp folder; skips symlinks |
 | `dotfiles-doctor` | Monday 09:00 | Runs `dotfiles doctor --fix` (auto-repairs symlinks) |
 | `dotfiles-sync` | Every 30 min | Auto git commit+push of dotfiles changes |
-| `git-maintain` | Daily 04:00 | Git maintenance on repos in `~/apps` |
 | `gui-path` | At login | Sets PATH for GUI apps via `launchctl setenv` |
 | `network-resilience` | Every 5 min | Network watchdog (may `sudo` for DNS flush) |
 

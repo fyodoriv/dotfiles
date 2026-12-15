@@ -66,7 +66,7 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `dotfiles-sync` | Git commit + push + pull (never commits deletions) | Every 30 min |
 | `tooling-sync` | Pull agentbrew; push agentbrew TASKS.md edits | Every hour |
 | `dotfiles-doctor` | Health check + auto-fix | Weekly |
-| `git-maintain` | `git maintenance` on all repos | Daily |
+| `org.git-scm.git.*` (Git's own scheduler, not a `com.dotfiles.*` agent) | `git maintenance run` on registered repos | Hourly, daily, weekly |
 | `app-priority` | Keep terminal/desktop Claude Code and Codex interactive; background agents without an interactive ancestor | Every 60s |
 | `morning` | Morning startup routine | 8:30 AM daily |
 | `capslock-control` | Caps Lock → Control remapping | At login |

@@ -210,7 +210,7 @@ User runs: dotfiles doctor [--fix]
 
 ## Adding a LaunchAgent
 
-LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles repo manages LaunchAgents for automation (sync, doctor, cleanup, git-maintain, etc.).
+LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles repo manages LaunchAgents for automation (sync, doctor, cleanup, etc.). Git repository maintenance uses Git's own `org.git-scm.git.*` jobs, installed by `bin/dotfiles-git-maintenance`.
 
 ### Step-by-step
 
@@ -269,7 +269,7 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
      [ "$PROFILE" != "full" ] && return 0 ;;
    ```
 
-   Core-profile agents (sync, doctor, cleanup, git-maintain, capslock-control, gui-path, network-resilience) do not need gating.
+   Core-profile agents (sync, doctor, cleanup, capslock-control, gui-path, network-resilience) do not need gating.
 
 4. **Deploy**: `chezmoi apply` — the `run_onchange_launchagents.sh.tmpl` script auto-detects new plist files, renders templates, and loads them via `launchctl`.
 

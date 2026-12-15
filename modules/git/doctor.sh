@@ -66,6 +66,21 @@ check "git.splitindex_off"  "core.splitIndex not set"     "[ -z \"\$(git config 
 check "git.maintenance_auto" "maintenance.auto = true"    "[ \"\$(git config --global maintenance.auto)\" = 'true' ]"     "git config --global maintenance.auto true"
 check "git.safe_aliases"    "global git aliases avoid add-all staging" "[ -z \"\$(git_unsafe_add_aliases)\" ]"
 
+# Git's own maintenance scheduler replaces bin/git-maintain (#1214).
+_git_maintenance_setting="$(chezmoi execute-template '{{ dig "git_maintenance" true . }}' 2>/dev/null || echo "true")"
+case "${DOTFILES_GIT_MAINTENANCE:-$_git_maintenance_setting}" in
+  0|false) _git_maintenance_on=false ;;
+  *) _git_maintenance_on=true ;;
+esac
+if ! $_git_maintenance_on || [ ! -x "$DOTFILES_DIR/bin/dotfiles-git-maintenance" ]; then
+  $LIST_MODE || skipped "git maintenance disabled or dotfiles-git-maintenance not installed"
+else
+  check "git.maintenance_scheduler" "repos registered for git maintenance and Git's scheduler loaded" \
+    "DOTFILES_GIT_MAINTENANCE=1 \"$DOTFILES_DIR/bin/dotfiles-git-maintenance\" --check >/dev/null 2>&1" \
+    "DOTFILES_GIT_MAINTENANCE=1 \"$DOTFILES_DIR/bin/dotfiles-git-maintenance\" >/dev/null 2>&1"
+fi
+unset _git_maintenance_setting _git_maintenance_on
+
 # Register the driver in the machine-local include. Repositories opt in with attributes.
 if ! $LIST_MODE && ! command -v mergiraf >/dev/null 2>&1; then
   check_advisory "git.mergiraf" "Mergiraf is an optional Git merge driver" "false" \

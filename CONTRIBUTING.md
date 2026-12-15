@@ -351,7 +351,7 @@ Test files live in `tests/*.bats`:
 | `audit.bats` | Security audit (SSH, secrets, sensitive files) |
 | `smoke.bats` | Script hygiene (shebang, executable, no hardcoded paths) |
 | `stats.bats` | Time-tracking stats |
-| `git-maintain.bats` | Git maintenance |
+| `git-maintenance.bats` | Git's own maintenance scheduler setup |
 | `git-safe.bats` | Safe git operations |
 | `cleanup.bats` | Cache cleanup |
 | `morning.bats` | Morning startup |

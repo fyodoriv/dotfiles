@@ -42,7 +42,7 @@ dotfiles/
 │   ├── dotfiles-doctor          Self-healing audit (auto-discovers module checks; macOS banners opt-in via DOTFILES_DOCTOR_NOTIFY=1)
 │   ├── dotfiles-sync            Scheduled or manual sync, with applied-checkout and public-push guards
 │   ├── dotfiles-stats           Time-saved tracking
-│   └── ...                      morning, cleanup, git-maintain, cheat, etc.
+│   └── ...                      morning, cleanup, dotfiles-git-maintenance, cheat, etc.
 ├── modules/                     Health check modules
 │   └── */doctor.sh              Per-module checks using check(), check_symlink(), check_managed()
 ├── lib/                         Shared libraries

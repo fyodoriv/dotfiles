@@ -1040,7 +1040,15 @@ MOCK
   ! should_skip_agent "dotfiles-sync"
   ! should_skip_agent "dotfiles-doctor"
   ! should_skip_agent "cleanup"
-  ! should_skip_agent "git-maintain"
+  ! should_skip_agent "tooling-sync"
+}
+
+@test "launchagents: sets up Git's own maintenance scheduler unless opted out" {
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  grep -q 'include "bin/dotfiles-git-maintenance" | sha256sum' "$script"
+  grep -q 'GIT_MAINTENANCE="{{ dig "git_maintenance" true . }}"' "$script"
+  grep -q 'bash "$SOURCE_DIR/bin/dotfiles-git-maintenance"' "$script"
+  ! grep -q 'launchagents/com.dotfiles.git-maintain' "$script"
 }
 
 # ── run_after_cache-inits.sh ─────────────────────────────────────

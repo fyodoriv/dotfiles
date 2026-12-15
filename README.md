@@ -178,7 +178,8 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Local model prune days | `local_models_prune_days` | `14` | Days after download before `com.dotfiles.agent-scratch-prune` removes an Ollama model that no app reserves ([local AI models](#local-ai-models)). `0` turns it off (0-365). |
 | Morning briefing time | `morning_hour` / `morning_minute` | `8` / `30` | When the `morning` LaunchAgent runs. Prompted only on the full profile. |
 | Dotfiles directory | `dotfiles_dir` | `apps/dotfiles` | Path relative to `$HOME` where this repo lives. Leave as default unless you cloned elsewhere. |
-| Repos directory | `repos_dir` | `apps` | Path relative to `$HOME` where your code repos live. Used by `git-maintain` and doctor. |
+| Repos directory | `repos_dir` | `apps` | Path relative to `$HOME` where your code repos live. Used by `dotfiles-git-maintenance` and doctor. |
+| Git maintenance | `git_maintenance` | `true` | Register repos under `repos_dir` (and `repos_dir/tooling`) for `git maintenance` and start Git's own `org.git-scm.git.*` scheduler. Set `false` to opt out without unregistering existing repos. |
 | Git work name | `git_work_name` | _(empty)_ | Commit author name for your work/default identity |
 | Git work email | `git_work_email` | `your.username@<work_email_domain>` (enterprise) | Commit email for your work/default identity |
 | Split git identity | `git_personal_enabled` | `false` | Enable a separate personal identity for any `github.com` remote. Work identity stays default for enterprise remotes. |
@@ -729,7 +730,7 @@ Every automated task records how much manual time it saved:
 | `sync` | LaunchAgent (every 30 min) | 3s | — |
 | `doctor` | LaunchAgent (weekly) | 2s (flat) | — |
 | `cleanup` | On demand or after Topgrade | 10s / cache | Number of cache locations cleaned |
-| `git-maintain` | LaunchAgent (daily) | 5s / repo | Number of repos in `~/apps` |
+| `git-maintain` (retired) | Historical logs (replaced by Git's own scheduler) | 5s / repo | Number of repos in `~/apps` |
 | `app-priority` | LaunchAgent (every 60s) | 0 (bookkeeping) | — |
 | `morning` | Manual (daily) | 15s / repo | Number of repos pulled |
 
@@ -927,11 +928,11 @@ Profile selection happens at `chezmoi init` time. Each module provides health ch
 
 | Module | What it does |
 |--------|-------------|
-| **git** | delta diffs (with fallback), rerere, histogram algorithm, auto-rebase, auto-prune, aliases |
+| **git** | delta diffs (with fallback), rerere, histogram algorithm, auto-rebase, auto-prune, aliases, Git's maintenance scheduler |
 | **macos** | Fastest key repeat, no autocorrect/smart quotes, Finder improvements, Spotlight pruning/exclusions, 15-minute idle lock, analytics off |
 | **ssh** | macOS Keychain agent, connection multiplexing, keep-alive |
 | **tools** | bat, eza, fd, ripgrep, jq, btop, gum, fastfetch, htop, tealdeer, tree, coreutils (`gtimeout`) |
-| **workflow** | Scripts + LaunchAgents (sync, doctor, agent-scratch-prune, git-maintain, capslock-control, gui-path) |
+| **workflow** | Scripts + LaunchAgents (sync, doctor, agent-scratch-prune, capslock-control, gui-path) |
 | **sync** | Dotfiles auto-sync health: launchagent loaded, recent sync, clean working tree |
 | **security** | SSH key permissions, secrets scanning, git credential audit, endpoint-security signing checks |
 
@@ -1112,12 +1113,13 @@ Apply deploys eligible per-user jobs to `~/Library/LaunchAgents/`. See the
 | `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh eligible tooling checkouts when automatic sync is enabled |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
 | `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
-| `com.dotfiles.git-maintain` | `git-maintain` | Daily 4:00 AM | git gc, prune branches in `~/apps` repos. The LaunchAgent drift check verifies Git before repair. |
 | `com.dotfiles.morning` | `morning` | Daily 8:30 AM | Fast-forward repos, check health, and show a system summary. The LaunchAgent drift check verifies its startup tools before repair. |
 | `com.dotfiles.dotfiles-doctor` | `dotfiles-doctor --fix` | Monday 9:00 AM | Auto-repair config drift and warn about stale Amphetamine Single-Use sleep blockers |
 | `com.dotfiles.telemetry` | `dotfiles-telemetry daily` | Every 15 minutes, and at load | Send the anonymous performance numbers at most once a day (a failed try is repeated after 10 minutes, then an hour, then 6 hours; an HTTP 4xx waits for the next day). Installed only while your telemetry answer is yes (or an org policy manages consent): `dotfiles telemetry on` loads it, `off` removes it ([telemetry](#telemetry)) |
 | `com.dotfiles.agent-scratch-prune` | `agent-scratch-prune` | Every 6 hours, and at load | Remove what AI agents leave behind: idle build output (2 days), clean pushed agent worktrees (7 days, including every worktree a repo under `~/apps` or `~/apps/tooling` registered; ignored files keep the worktree unless they are in ignored `node_modules/`, `target/`, or `.venv/` directories), build output in Claude session scratchpads (`/private/tmp/claude-<uid>`), old scratch folders (`agent_scratch_idle_days`, 30), temp-folder entries (3 days), Ollama models no app reserves (`local_models_prune_days`, 14) (`logs/agent-scratch-prune.log`) |
 | `com.dotfiles.dotfiles-upgrade` | `dotfiles-upgrade` | Sunday 9:00 AM | Topgrade: Homebrew, casks, tools; company plugins to their newest signed release (opt-in: `auto_upgrade: true`) |
+
+**Git repository maintenance uses Git's own scheduler.** `bin/dotfiles-git-maintenance` registers primary checkouts under `repos_dir` and `repos_dir/tooling` (skipping worktrees) with `git maintenance register` and runs `git maintenance start`, which installs and loads `org.git-scm.git.hourly.plist` (plus daily and weekly jobs). The old `com.dotfiles.git-maintain` agent and `bin/git-maintain` were retired in favor of Git's built-in `prefetch`, `commit-graph`, `loose-objects`, and `incremental-repack` tasks; `dotfiles apply` unloads and deletes the old plist as an orphan. Opt out with `dotfiles config set git_maintenance false`.
 
 **One LaunchAgent per job.** `dotfiles apply` unloads and deletes:
 
@@ -1535,7 +1537,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `app-priority` | Prioritize interactive apps and background agent/model workers | Every 60 seconds |
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 
-| `git-maintain` | git gc, fetch, prune branches and fix worktrees in `~/apps` repos. Small and split indexes keep their staged changes; only orphan `sharedindex` files are removed. An index Git cannot read shows `⚠ index unreadable` with the fix command; it is never rebuilt automatically. | Daily |
+| `dotfiles-git-maintenance` | Register primary checkouts in `~/apps` and `~/apps/tooling` for `git maintenance` and start Git's own scheduler (`org.git-scm.git.*`). `--check` verifies registration and that the loaded scheduler matches its plist. | On `dotfiles apply` and via `git.maintenance_scheduler` doctor fix |
 | `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Daily (8:30 AM) |
 | `network-watchdog` | Verify and restore connectivity with signed native TCP probes | Every 5 min + after wake |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |
@@ -1620,7 +1622,8 @@ User-configurable variables that customize dotfiles behavior. Set them in `~/.zs
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `DOTFILES_REPOS_DIR` | `$HOME/apps` | Directory containing git repos for `morning`, `git-maintain`, and doctor checks |
+| `DOTFILES_REPOS_DIR` | `$HOME/apps` | Directory containing git repos for `morning`, `dotfiles-git-maintenance`, and doctor checks |
+| `DOTFILES_GIT_MAINTENANCE` | `true` | Set to `0` to skip registering repos and starting Git's maintenance scheduler |
 | `DOTFILES_STATS_FILE` | `$HOME/.dotfiles-stats.jsonl` | JSON Lines file tracking automation statistics (time saved, runs) |
 | `DOTFILES_TELEMETRY` | *(unset)* | Set to `0` to send no [telemetry](#telemetry). At install it records your answer as no. |
 | `DO_NOT_TRACK` | *(unset)* | Any value except empty or `0` sends no [telemetry](#telemetry). At install it records your answer as no. |

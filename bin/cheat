@@ -104,7 +104,7 @@ show_shell() {
   cmd "cheat [topic]"        "This cheatsheet"
   cmd "morning"              "Daily startup: pull repos, health check, notes, disk"
   cmd "status"               "System dashboard + dotfiles version + last sync"
-  cmd "git-maintain"         "git maintenance across all repos"
+  cmd "dotfiles-git-maintenance" "Register repos + start Git's scheduler"
   cmd "new-project <t> <n>"  "Scaffold react/node/lib/python project"
   cmd "cached-run <cmd>"     "Skip command if git tree unchanged (cached)"
   cmd "check-all [--fix]"    "Run doctor across all ~/apps repos"

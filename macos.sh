@@ -18,8 +18,6 @@ set -euo pipefail
 DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/colors.sh
 source "$DOTFILES_DIR/lib/colors.sh"
-# shellcheck source=lib/apply-defaults.sh
-source "$DOTFILES_DIR/lib/apply-defaults.sh"
 
 # ── Auto-snapshot guard (safety net for direct invocation) ───────────
 # install.sh sets DOTFILES_SNAPSHOT_DONE=1 before calling modules, so this
@@ -33,7 +31,7 @@ fi
 info "Applying macOS defaults (no-brainer only)..."
 
 # ── Apply all core defaults from data file ────────────────────────────
-apply_defaults "core"
+"$DOTFILES_DIR/bin/dotfiles-defaults-reapply" --tier core
 
 # ── Transparency note ────────────────────────────────────────────────
 # com.apple.universalaccess is TCC-protected on macOS 16+ and cannot

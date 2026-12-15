@@ -365,46 +365,17 @@ MORNING="$REPO_ROOT/bin/morning"
   }
 }
 
-@test "story 03 does not claim 'Auto-detects mode' for dotfiles add" {
-  # `bin/dotfiles-add` does not auto-detect symlink-vs-copy. Default is
-  # symlink, `--copy` toggles to copy. The *module* is auto-detected from
-  # the path. The misleading "Auto-detects mode" wording sat at the top
-  # of story 03 and oversold the magic to new adopters.
-  if grep -iE 'auto[- ]?detects? mode' "$STORY_03"; then
-    echo "story 03 reintroduced the misleading 'auto-detects mode' phrase"
-    echo "fix: dotfiles-add defaults to symlink mode and only switches to copy when --copy is passed"
-    return 1
-  fi
+@test "story 03 uses chezmoi to enroll and release the same file" {
+  grep -qxF 'chezmoi add ~/.my-tool-config' "$STORY_03"
+  grep -qxF 'chezmoi forget ~/.my-tool-config' "$STORY_03"
 }
 
-@test "story 03 'add'/'brew-add' description matches the print-hint behavior" {
-  # bin/dotfiles-add and bin/dotfiles-brew-add do NOT auto-run apply;
-  # they print 'Next: dotfiles apply' as a hint and let the user run
-  # apply themselves. Story 03 used to claim 'and runs apply' in both
-  # descriptions — misleading users into expecting automatic deploy.
-  # Pin the doc to the actual hint behavior in both directions.
-  for cmd in dotfiles-add dotfiles-brew-add; do
-    grep -qE 'echo "Next: dotfiles apply"' "$REPO_ROOT/bin/$cmd" || {
-      echo "bin/$cmd no longer prints 'Next: dotfiles apply' hint — adjust this pin if intentional"
-      return 1
-    }
-  done
-
-  # The doc must NOT claim 'runs apply' / 'and applies' for either
-  # command. (We use a generous boundary to allow phrasings like
-  # 'run that yourself to deploy'.)
+@test "story 03 documents the deferred apply hint for brew-add" {
+  grep -qF 'echo "Next: dotfiles apply"' "$REPO_ROOT/bin/dotfiles-brew-add"
+  grep -qE 'Next: `?dotfiles apply' "$STORY_03"
   if grep -nE '(runs apply|and applies( automatically)?\b)' "$STORY_03"; then
-    echo "story 03 reintroduced the misleading 'runs apply' / 'and applies' claim"
-    echo "fix: bin/dotfiles-{add,brew-add} only PRINT 'Next: dotfiles apply' — they do not auto-run"
     return 1
   fi
-
-  # The doc must mention the deferred-apply hint for both commands so
-  # users know to run apply themselves.
-  grep -qE 'Next: `?dotfiles apply' "$STORY_03" || {
-    echo "story 03 must mention 'Next: dotfiles apply' as the post-add follow-up step"
-    return 1
-  }
 }
 
 @test "story 03 check-functions table matches dotfiles-doctor public API" {
@@ -446,20 +417,6 @@ MORNING="$REPO_ROOT/bin/morning"
         ;;
     esac
   done < <(awk '/^\| `check[a-z_]*` \| / { gsub(/^\| `|` \|.*$/, ""); print }' "$STORY_03")
-}
-
-@test "story 03 explains module auto-detection and --copy as the mode toggle" {
-  # Positive pin: the doc must (a) note that --copy switches to copy mode
-  # and (b) keep the accurate "auto-detects the doctor module" claim, so
-  # a future rewrite can't quietly drop both halves of the contract.
-  grep -F -- '--copy' "$STORY_03" >/dev/null || {
-    echo "story 03 must reference the --copy flag as the mode toggle"
-    return 1
-  }
-  grep -iE 'auto[- ]?detects? the (doctor )?module' "$STORY_03" >/dev/null || {
-    echo "story 03 must explain that the module is auto-detected from the path"
-    return 1
-  }
 }
 
 @test "user-story bash blocks reference only existing commands" {

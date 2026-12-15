@@ -65,9 +65,10 @@ dotfiles apply           # deploy the change
 ### How do I add a config file to be managed?
 
 ```bash
-dotfiles add ~/.some-config              # symlink mode (default)
-dotfiles add ~/.some-config --copy       # copy mode
-dotfiles add ~/.config/tool/tool.conf    # nested file keeps its path
+# Check for secrets before copying a regular file into the public repo.
+chezmoi add ~/.config/tool/tool.conf
+# To stop managing it later and keep the local file:
+chezmoi forget ~/.config/tool/tool.conf
 ```
 
 ### I already have a dotfiles setup. Can I migrate?

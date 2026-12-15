@@ -10,7 +10,7 @@ set -uo pipefail
 
 # Paths that change what `dotfiles-install` does on a new Mac, plus the
 # commands the story e2e drives (stories-e2e.bats).
-TRIGGERS='^(bin/dotfiles-install|bin/dotfiles-doctor|bin/morning|bin/dotfiles$|bin/dotfiles-add|bin/dotfiles-profile|bin/dotfiles-stats|bin/git-safe|lib/plugin\.sh|lib/stats\.sh|data/|modules/git/|modules/shell/|modules/sync/|INSTALL\.md|\.chezmoi\.yaml\.tmpl|\.chezmoiignore|\.chezmoiscripts/|tests/e2e/|launchagents/|dot_gitconfig[^/]*|symlink_dot_zsh[^/]*|home/zsh[^/]*|dot_config/|private_dot_[^/]*|modify_[^/]*)'
+TRIGGERS='^(bin/dotfiles-install|bin/dotfiles-doctor|bin/morning|bin/dotfiles$|bin/dotfiles-profile|bin/dotfiles-stats|bin/git-safe|lib/plugin\.sh|lib/stats\.sh|data/|modules/git/|modules/shell/|modules/sync/|INSTALL\.md|\.chezmoi\.yaml\.tmpl|\.chezmoiignore|\.chezmoiscripts/|tests/e2e/|launchagents/|dot_gitconfig[^/]*|symlink_dot_zsh[^/]*|home/zsh[^/]*|dot_config/|private_dot_[^/]*|modify_[^/]*)'
 
 if [ "${1:-}" = "--stdin" ]; then
   changed="$(cat)"
@@ -23,7 +23,7 @@ fi
 # commands, by the doctor modules the e2e checks (git, shell, sync), and by
 # the chezmoi lifecycle scripts the install runs.
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-E2E_CMDS="bin/dotfiles-install bin/dotfiles-doctor bin/dotfiles-heal-stuck-agents bin/morning bin/dotfiles bin/dotfiles-add bin/dotfiles-profile bin/dotfiles-stats bin/git-safe"
+E2E_CMDS="bin/dotfiles-install bin/dotfiles-doctor bin/dotfiles-heal-stuck-agents bin/morning bin/dotfiles bin/dotfiles-profile bin/dotfiles-stats bin/git-safe"
 libs_of() { (cd "$root" && grep -ohE 'lib/[A-Za-z0-9_.-]+\.(sh|awk|py)' "$@" 2>/dev/null | sort -u); }
 # Repo files the lifecycle scripts run ({{ .chezmoi.sourceDir }}/macos.sh,
 # $DOTFILES_DIR/bin/x, ...) are part of the install too: they trigger the e2e

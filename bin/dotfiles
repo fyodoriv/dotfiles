@@ -106,11 +106,9 @@ Common:
                               Switch Node in one step (links, .node-version, agentbrew plists)
 
 Scaffolding:
-  add <file> [--copy] [--module M]          Add a config file (symlink or copy mode)
   brew-add <pkg> [--cask] [--full-only]     Add a Homebrew package
   defaults-add <domain> <key> <val> <type>  Add a macOS default + doctor check
   new-module <name> [--severity S]          Create a new doctor module
-  unmanage <file>                           Remove a managed file from the repo
   profile [core|full]                       Show or switch chezmoi profile
 
 Advanced:
@@ -152,7 +150,6 @@ Examples:
   dotfiles update                 Whole-machine update (pull/apply/agents/packages/doctor)
   dotfiles apply                  Apply + self-heal
   dotfiles apply --pull           Pull latest from git, then apply + self-heal
-  dotfiles add ~/.tool-config     Add a config file (symlink mode)
   dotfiles brew-add ripgrep       Add a Homebrew package
   dotfiles profile full           Switch to full profile
   dotfiles new-module mymod       Scaffold a new doctor module
@@ -475,11 +472,6 @@ case "$cmd" in
     exec bash "$DOTFILES_DIR/bin/cheat" "${@:2}"
     ;;
 
-  add)
-    shift
-    exec "$DOTFILES_DIR/bin/dotfiles-add" "$@"
-    ;;
-
   profile)
     # agent: switching changes which modules the next apply installs or removes; switch only when the user asks (switching back undoes it).
     shift
@@ -500,12 +492,6 @@ case "$cmd" in
   brew-add)
     shift
     exec "$DOTFILES_DIR/bin/dotfiles-brew-add" "$@"
-    ;;
-
-  unmanage)
-    # agent: removes the file's source and doctor checks from the repo (the file in your home folder stays); run it only when the user asks; git brings the source back.
-    shift
-    exec "$DOTFILES_DIR/bin/dotfiles-unmanage" "$@"
     ;;
 
   defaults-add)

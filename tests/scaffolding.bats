@@ -16,16 +16,10 @@ setup() {
   # Seed a minimal macos doctor.sh
   echo "#!/bin/bash" > "$FAKE_DOTFILES/modules/macos/doctor.sh"
 
-  # Seed a minimal brew file with markers that brew-add looks for
-  cat > "$FAKE_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl" <<'BREW'
-#!/bin/bash
-brew "existing-pkg"
-# ── Core: Prompt
-# ── Full: Terminal
-{{ if eq .profile "full" }}
-brew "full-only-pkg"
-{{ end }}
-BREW
+  echo 'brew "existing-pkg"' > "$FAKE_DOTFILES/Brewfile.core"
+  cp "$FAKE_DOTFILES/Brewfile.core" "$FAKE_DOTFILES/Brewfile.full"
+  echo 'brew "full-only-pkg"' >> "$FAKE_DOTFILES/Brewfile.full"
+  printf '{{ if .is_enterprise }}\n{{ end }}\n' > "$FAKE_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
 
   # Seed a minimal macos.sh
   echo "#!/bin/bash" > "$FAKE_DOTFILES/macos.sh"
@@ -92,13 +86,15 @@ teardown() {
 @test "brew-add appends formula to brew file" {
   run bash "$FAKE_DOTFILES/bin/dotfiles-brew-add" newpkg
   [ "$status" -eq 0 ]
-  grep -q 'brew "newpkg"' "$FAKE_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  grep -q 'brew "newpkg"' "$FAKE_DOTFILES/Brewfile.core"
+  grep -q 'brew "newpkg"' "$FAKE_DOTFILES/Brewfile.full"
 }
 
 @test "brew-add --cask appends cask line" {
   run bash "$FAKE_DOTFILES/bin/dotfiles-brew-add" myapp --cask
   [ "$status" -eq 0 ]
-  grep -q 'cask "myapp"' "$FAKE_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  grep -q 'cask "myapp"' "$FAKE_DOTFILES/Brewfile.core"
+  grep -q 'cask "myapp"' "$FAKE_DOTFILES/Brewfile.full"
 }
 
 @test "brew-add fails for duplicate package" {
@@ -107,25 +103,26 @@ teardown() {
   [[ "$output" == *"already exists"* ]]
 }
 
-@test "brew-add fails when marker is missing from brew file" {
-  echo "#!/bin/bash" > "$FAKE_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+@test "brew-add fails before writing if a profile is missing" {
+  rm "$FAKE_DOTFILES/Brewfile.full"
   run bash "$FAKE_DOTFILES/bin/dotfiles-brew-add" newpkg
   [ "$status" -eq 1 ]
-  [[ "$output" == *"marker"*"not found"* ]]
+  ! grep -q newpkg "$FAKE_DOTFILES/Brewfile.core"
 }
 
 @test "brew-add --full-only adds to full section" {
   run bash "$FAKE_DOTFILES/bin/dotfiles-brew-add" fullpkg --full-only
   [ "$status" -eq 0 ]
-  grep -q 'brew "fullpkg"' "$FAKE_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  ! grep -q 'brew "fullpkg"' "$FAKE_DOTFILES/Brewfile.core"
+  grep -q 'brew "fullpkg"' "$FAKE_DOTFILES/Brewfile.full"
   [[ "$output" == *"full-only section"* ]]
 }
 
-@test "brew-add --full-only fails when section is missing" {
-  echo "#!/bin/bash" > "$FAKE_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
-  run bash "$FAKE_DOTFILES/bin/dotfiles-brew-add" newpkg --full-only
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"full-only section not found"* ]]
+@test "brew-add keeps enterprise packages in the conditional section" {
+  run bash "$FAKE_DOTFILES/bin/dotfiles-brew-add" newpkg --enterprise
+  [ "$status" -eq 0 ]
+  grep -q 'brew "newpkg"' "$FAKE_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  ! grep -q newpkg "$FAKE_DOTFILES"/Brewfile.*
 }
 
 @test "brew-add --enterprise fails when section is missing" {

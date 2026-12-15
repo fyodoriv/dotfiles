@@ -53,6 +53,10 @@ assert_file_mentions_tools() {
 }
 
 @test "core setup installs commitlint before the full profile extras" {
-  sed '/if eq .profile "full"/q' "$DOTFILES_DIR/.chezmoiscripts/run_onchange_brew.sh.tmpl" |
-    grep -Fxq 'brew "commitlint"'
+  grep -Fxq 'brew "commitlint"' "$DOTFILES_DIR/Brewfile.core"
+}
+
+@test "both profiles install Gitleaks for doctor and validate" {
+  grep -Fxq 'brew "gitleaks"' "$DOTFILES_DIR/Brewfile.core"
+  grep -Fxq 'brew "gitleaks"' "$DOTFILES_DIR/Brewfile.full"
 }

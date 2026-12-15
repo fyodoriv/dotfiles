@@ -241,10 +241,10 @@ gh workflow run brew-audit.yml
 gh run list --workflow brew-audit.yml --limit 1
 ```
 
-The audit parses every `brew` and `cask` entry from
-`.chezmoiscripts/run_onchange_brew.sh.tmpl`, refreshes Homebrew metadata once in
-the workflow setup, and checks Homebrew metadata and livecheck via
-`brew info --json=v2 --formula/--cask`.
+The audit reads `brew` and `cask` entries from `Brewfile.core`, `Brewfile.full`
+and `.chezmoiscripts/run_onchange_brew.sh.tmpl`. It checks shared entries once.
+After a single refresh, the workflow checks Homebrew metadata and livecheck
+using `brew info --json=v2 --formula/--cask` and `brew livecheck`.
 
 Packages do not need to be installed on the runner. Missing formulae/casks,
 disabled entries, deprecated entries, renamed tokens, and upstream livecheck
@@ -255,10 +255,10 @@ actionable entries.
 Run the same audit locally when editing the Brew manifest:
 
 ```bash
-.github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
-BREW_AUDIT_METADATA_TIMEOUT=10 .github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
-BREW_AUDIT_LIVECHECK_TIMEOUT=10 .github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
-BREW_AUDIT_SKIP_LIVECHECK=1 .github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
+.github/scripts/brew-audit-manifest.sh
+BREW_AUDIT_METADATA_TIMEOUT=10 .github/scripts/brew-audit-manifest.sh
+BREW_AUDIT_LIVECHECK_TIMEOUT=10 .github/scripts/brew-audit-manifest.sh
+BREW_AUDIT_SKIP_LIVECHECK=1 .github/scripts/brew-audit-manifest.sh
 ```
 
 Each `brew info` metadata lookup is bounded by

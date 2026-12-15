@@ -98,10 +98,29 @@ and the [affected baseline](https://github.com/fyodoriv/dotfiles/actions/runs/49
 | integrations | Nightly | Native process selection, priority fixtures, Apple plutil, installed hook and isolated OpenCode service |
 | coverage | Sundays | Traced full suite and coverage floor |
 
-Manual runs include all four jobs. The two schedules use separate concurrency
+Manual runs include all four jobs by default. The two schedules use separate concurrency
 groups so Sunday coverage cannot cancel the nightly run (#1022). Private
 pattern checks stay on the developer Mac. Native regressions can surface
 after a merge, so use manual dispatch when changing macOS integrations.
+
+### Test mise defaults repair on a disposable Mac
+
+Run `gh workflow run macos.yml --ref <branch> -f mise_heal_only=true`
+to run only the `mise-heal` job. Use a GitHub-hosted Apple silicon runner.
+A temporary home directory alone cannot isolate a login's preferences
+and LaunchAgents.
+
+The job verifies the mise 2026.12.2 archive, then loads
+`dev.mise.dotfiles-heal` in the runner's GUI login. It changes the test
+preference `com.example.miseheal probe` from true to false. Look for
+`mise bootstrap status --missing` to exit 0, then 1, then 0. The timer
+runs every 20 seconds. The test allows 10 more seconds for scheduling
+and checks both the stored value and the agent's exit code.
+
+The job stops the agent before running `mise bootstrap --self-update`
+on its temporary binary. Compare both versions in the log. This tests
+one boolean key. It leaves the dotfiles defaults job in place and makes
+no claim about floating-point preferences or managed Macs.
 
 ### Step cache (like nx)
 

@@ -275,6 +275,38 @@ fake_live_ticket() {
   return 1
 }
 
+@test "heavy-run: multiline commands cannot add ticket or owner fields" {
+  export HEAVY_RUN_SLOTS=2
+  FIFO_RELEASE="$BATS_TEST_TMPDIR/release-holder"
+  timeout 10 "$SCRIPT" sh -c $'true\nproject=x\nproject_id=y\nwhile [ ! -f "$1" ]; do sleep 0.1; done\ntest "$project" = x' sh "$FIFO_RELEASE" $'a\rb' &
+  holder=$!
+  # A slot lock can precede its owner record. Wait for the displayed command.
+  local i
+  for i in $(seq 50); do
+    run "$SCRIPT" --status
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"queue project metadata unavailable"* ]]
+    [[ "$output" == *"slot "*"cmd=sh -c true"* ]] && break
+    sleep 0.1
+  done
+  [[ "$output" == *"slot "*'true\nproject=x\nproject_id=y\n'*'a\rb'* ]]
+  run --separate-stderr timeout 8 "$SCRIPT" echo second
+  [ "$status" -eq 0 ]
+  [ "$output" = second ]
+  release_fifo_holder
+  wait "$holder"
+}
+
+@test "heavy-run: a multiline working directory cannot add project fields" {
+  local dir="$BATS_TEST_TMPDIR/"$'work\r\nproject=other'
+  mkdir "$dir"
+  cd "$dir"
+  unset HEAVY_RUN_PROJECT
+  run --separate-stderr timeout 10 "$SCRIPT" sh -c 'printf %s "$PWD"'
+  [ "$status" -eq 0 ]
+  [ "$output" = "$dir" ]
+}
+
 @test "heavy-run: three waiters run in arrival order behind a holder" {
   log="$BATS_TEST_TMPDIR/fifo"
   start_fifo_holder
@@ -922,7 +954,8 @@ release_all() {
 # Each test gets its own name, so a leftover app never holds another test.
 make_fake_app() {
   command -v cc >/dev/null || skip "needs a C compiler"
-  APP="fake-game-$$-$BATS_TEST_NUMBER"
+  # Linux pgrep -x compares at most 15 bytes of the executable name.
+  APP="fx-$$-$BATS_TEST_NUMBER"
   printf '#include <unistd.h>\nint main(void){sleep(%s);return 0;}\n' "$1" | cc -x c - -o "$BATS_TEST_TMPDIR/$APP"
   export HEAVY_RUN_PAUSE_APPS="$APP"
   # The stand-in is never the app in front; tests of the front rule opt back in.
@@ -1078,6 +1111,43 @@ wait_for_realtime_status() {
   rt_probe_wait_path "$BATS_RT_PROBE_ROOT/admitted"
   wait "$BATS_RT_PROBE_PID"
   [ ! -e "$BATS_RT_PROBE_ROOT/seen/error3" ]
+}
+
+@test "heavy-run: a reused slot pauses again for the same real-time app" {
+  rt_probe_setup
+  start_fifo_holder
+  local leader=$! controller child pidfile trial result
+  local mark="$HEAVY_RUN_DIR/slots/s2.paused"
+  BATS_RT_PROBE_CHILDREN="$leader"
+  wait_held
+
+  # Keep the same scheduler for the initial pause and ten replacements.
+  for trial in {0..10}; do
+    pidfile="$BATS_RT_PROBE_ROOT/pid-$trial"
+    "$SCRIPT" sh -c 'test "$HEAVY_RUN_SLOT" = 2 || exit 1; echo $$ > "$1"; exec sleep 60' _ "$pidfile" &
+    controller=$!
+    BATS_RT_PROBE_CHILDREN="$leader $controller"
+    rt_probe_wait_path "$pidfile"
+    child=$(cat "$pidfile")
+    [ ! -e "$mark" ]
+
+    # Start the app between probes, away from the two-second cache boundary.
+    sleep 0.6
+    rt_probe_mode present
+    timeout 2 bash -c '
+      until [ -f "$1" ] && [[ $(ps -o state= -p "$2") == *T* ]]; do
+        sleep 0.05
+      done
+    ' _ "$mark" "$child"
+    [ "$(cat "$mark")" = 'queue-probe-fixture is running (a real-time app)' ]
+
+    # Let the wrapper remove its own mark while the app is still present.
+    kill -KILL "$child"
+    result=0
+    wait "$controller" || result=$?
+    [ "$result" -eq 137 ]
+    rt_probe_mode clear
+  done
 }
 
 @test "heavy-run: realtime probe: unknown retains an existing pause until verified clear" {

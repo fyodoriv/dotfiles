@@ -33,8 +33,18 @@ assert_hook_decision() {
     return 1
   fi
   if [ "$expected" -eq 2 ]; then
-    [ "$output" = 'BLOCKED: a full test suite or build must queue on the Mac-wide lock. Run this as `heavy-run <command>`.' ] || {
+    [ "${lines[0]}" = 'BLOCKED: a full test suite or build must queue on the Mac-wide lock. Run this as `heavy-run <command>`.' ] || {
       printf '%s: fixed refusal diagnostic mismatch\n' "$case_id"
+      return 1
+    }
+    # #877: an exact heavy-run suggestion may follow, but never an
+    # environment value or a queue marker.
+    [ "${#lines[@]}" -eq 1 ] || [ "${lines[1]}" = 'Run this exact command instead:' ] || {
+      printf '%s: unexpected diagnostic after the refusal\n' "$case_id"
+      return 1
+    }
+    [[ "$output" != *CARGO_BUILD_JOBS* && "$output" != *HEAVY_RUN_* ]] || {
+      printf '%s: refusal echoed an environment value\n' "$case_id"
       return 1
     }
   else

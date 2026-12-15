@@ -618,7 +618,9 @@ git commit -m "feat: phase b only"
 
 If overlap is non-zero and phases are sequential, child PR stays **draft** until parent merges; after parent merges, rebase child onto updated `main` and force-push. Never ship a child PR whose Files tab repeats parent-only paths (registry, fixtures, sweep scripts, etc.). See `shared-rules.md` § Phase-delta branches.
 
-Default PR body skeleton (add repo-required sections after it):
+### Default PR body skeleton
+
+Add repo-required sections after this opening.
 
 ```markdown
 ## Summary
@@ -639,15 +641,16 @@ Hypothesis: <expected outcome>
 Measurement: <runnable check>
 Success: <keep threshold>
 Pivot: <change threshold>
-Anchor: <source for the measurement>
+Anchor: <primary source with link or year>
 
 ## Visual proof
 
 <pasted terminal transcript or screenshot, with the case and the result>
 ```
 
-For an exempt change, replace the pre-registration block with
-`Exempt: <existing gate>`. Put each pre-registration value on the same
+For an exempt change, replace the pre-registration block with a standalone
+`Exempt: <gate>` line. Replace `<gate>` with the existing check that measures
+the change. Put each pre-registration value on the same
 line as its field. Use `## Vision trace` when the target checkout
 has the vision-trace check. The owner wrapper checks this common opening
 for agent-authored PRs. If the old validation headings came first, move

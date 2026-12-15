@@ -76,9 +76,10 @@ teardown() {
 }
 
 @test "lib: ps line parser uses etime not command path as age" {
-  dotfiles_heal_parse_ps_line "  123 03:57:51 /sbin/launchd"
+  dotfiles_heal_parse_ps_line "  123 03:57:51 0:01.23 /sbin/launchd"
   [ "$REPLY_PID" = "123" ]
   [ "$REPLY_AGE" -eq $((3 * 3600 + 57 * 60 + 51)) ]
+  [ "$REPLY_CPU" = "0:01.23" ]
   [ "$REPLY_ARGS" = "/sbin/launchd" ]
 }
 
@@ -109,4 +110,43 @@ teardown() {
   DOCTOR="$BATS_TEST_DIRNAME/../bin/dotfiles-doctor"
   grep -q 'dotfiles-heal-stuck-agents' "$DOCTOR"
   grep -q 'Proactive heal for stuck agent git sessions' "$DOCTOR"
+}
+
+@test "wake recovery selects only old idle Git workers across two ps snapshots" {
+  export DOTFILES_GHE_SSH_HOST=github.example.com
+  export HEAL_GIT_UPLOAD_PACK_MAX_AGE_SEC=1800
+  ps() {
+    local cpu=00:00:01 worker=git-upload-pack
+    if [ -f "$TEST_DIR/sampled" ]; then
+      cpu=00:00:02
+      worker=tail
+    fi
+    touch "$TEST_DIR/sampled"
+    # Model the requested columns on both the original and fixed scanner.
+    awk -v fields="$*" 'fields ~ /-o time=/ { print; next }
+      { sub(/^[^ ]+ [^ ]+ [^ ]+ /, $1 " " $2 " "); print }' <<ROWS
+123 45:00 0:00.00 claude -p fix the git-upload-pack hang
+124 01:00:00 0:00.00 tail -f /tmp/git-upload-pack.log
+125 02:00:00 0:00.00 /usr/bin/ssh -N -L 8443:localhost:443 tunnel@github.example.com
+126 40:00 0:00.00 vim notes-ssh-github.example.com.md
+127 40:00 0:00.00 ssh git@github.example.com.evil git-upload-pack repo
+128 40:00 0:00.00 ssh git@github.example.com uptime
+129 40:00 0:00.00 ssh other git@github.example.com git-upload-pack
+130 40:00 0:00.00 ssh git@github.example.com [mux]
+131 29:59 0:00.00 git-upload-pack repo
+132 45:00 $cpu git-upload-pack active
+133 45:00 0:00.00 $worker repo
+134 45:00 0:00.00 ssh user@github.example.com git-upload-pack repo
+135 45:00 0:00.00 ssh -N git@github.example.com git-upload-pack repo
+136 45:00 $cpu ssh git@github.example.com git-upload-pack active
+137 45:00 - git-upload-pack unknown
+138 45:00 0:00.00 ssh -o LocalForward=8080:localhost:80 git@github.example.com git-upload-pack repo
+201 30:00 0:00.00 /usr/bin/git-upload-pack repo
+202 40:00 00:00:05 ssh git@github.example.com git-upload-pack 'org/repo.git'
+203 1-03:00:00 0:01.23 /usr/bin/ssh -o SendEnv=GIT_PROTOCOL -p 22 git@github.example.com git-upload-pack 'org/repo.git'
+ROWS
+  }
+  run dotfiles_heal_list_hung_git_session_pids
+  [ "$status" -eq 0 ]
+  [ "$output" = $'201\n202\n203' ]
 }

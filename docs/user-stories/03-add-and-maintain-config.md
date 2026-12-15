@@ -4,37 +4,25 @@
 
 Follow the [agent workflow acceptance](README.md#agent-workflow-acceptance) before context-dependent work.
 
-> One command to add a config file, a Homebrew package, a macOS default, or a new health check module — each includes automatic verification.
+> Manage regular files with chezmoi. Use dotfiles to add packages, defaults and health checks.
 
 **Metric:** Managed files that drifted from the source (`chezmoi status` lines) — see [docs/metrics.md](../metrics.md#metrics).
 
-**Tests:** tests/e2e/stories-e2e.bats, tests/dotfiles-add-family.bats.
+**Tests:** tests/e2e/stories-e2e.bats, tests/scaffolding-help.bats, tests/chezmoi-enrollment.bats.
 
 ## Add a Config File
 
+Check for secrets before adding a regular file to this public repo.
+
 ```bash
-dotfiles add ~/.my-tool-config              # symlink mode (default)
-dotfiles add ~/.config/tool/tool.conf       # nested file keeps its path
-dotfiles add ~/.npmrc --copy                # copy mode
-dotfiles add ~/.ssh/config --copy --module ssh  # copy + specific module
+chezmoi add ~/.my-tool-config
+chezmoi add ~/.config/tool/tool.conf
 ```
 
-Defaults to symlink mode (`--copy` switches to copy), auto-detects the doctor module from the path, creates the symlink template or copy file, and adds a doctor health check. Prints `Next: dotfiles apply` — run that yourself to deploy.
-
-### Which mode?
-
-| Criteria | Symlink | Copy |
-|----------|---------|------|
-| Edit frequently | ✓ | |
-| Changes appear instantly | ✓ | |
-| Needs template rendering | | ✓ |
-| Other tools may overwrite | | ✓ |
-| Needs restricted permissions | | ✓ (private) |
-
-- **Symlink** — content in `home/`, symlinked to `~/`. Edit source, changes appear instantly. A nested file keeps its path: `~/.config/tool/tool.conf` is stored as `home/config/tool/tool.conf`, and `dot_config/tool/symlink_tool.conf.tmpl` links it back to `~/.config/tool/tool.conf`.
-- **Copy** — prefixed `dot_*` at repo root, copied on `dotfiles apply`.
-- **Private** — `private_dot_*`, copied with 0700 permissions.
-- **Template** — add `.tmpl` suffix for profile-conditional rendering.
+Chezmoi records a copy and keeps the nested path. The file in your home
+directory stays a regular file. Use `chezmoi re-add` with the file path after
+local edits. Use `chezmoi apply` with the path after editing the source copy.
+[Add a doctor check separately](../../CONTRIBUTING.md#adding-a-managed-file) if needed.
 
 ## Add a Homebrew Package
 
@@ -75,17 +63,18 @@ Creates `modules/mymodule/doctor.sh` with skeleton checks and registers severity
 ## Remove Managed Config
 
 ```bash
-dotfiles unmanage ~/.my-tool-config
+chezmoi forget ~/.my-tool-config
 ```
 
-Removes the managed file from the repo and cleans up the symlink template or copy file.
+Confirm removal of the source copy. Your local file stays in place.
+Remove any related doctor check from its module.
 
 ## Files Involved
 
 | Location | Purpose |
 |----------|---------|
-| `home/*` | Symlink targets |
+| `home/*` | Existing symlink targets |
 | `symlink_dot_*.tmpl` | Symlink template pointers |
 | `dot_*`, `private_dot_*` | Copy-mode files |
 | `modules/*/doctor.sh` | Health checks (auto-discovered) |
-| `.chezmoiscripts/run_onchange_brew.sh.tmpl` | Brewfile + install script |
+| `Brewfile.core` and `Brewfile.full`, `.chezmoiscripts/run_onchange_brew.sh.tmpl` | Profile packages and install script |

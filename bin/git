@@ -10,18 +10,20 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
-# A one-shot allowlist may be a pipe (`<(echo ...)`) that can be read once.
-# Copy it to a file now and export the copy, so this wrapper and the pre-push
-# hook it starts read the same list. The copy is removed after git exits.
+PUBLIC_PUSH_ALLOWLIST="$SCRIPT_DIR/../config/public-push-remotes.txt"
+# A Bats fixture can add remotes. Snapshot a pipe once for git and its hook.
 allowlist_snapshot=""
-if [ -n "${DOTFILES_PUBLIC_PUSH_ALLOWLIST:-}" ] && [ ! -f "$DOTFILES_PUBLIC_PUSH_ALLOWLIST" ] &&
-  [ -r "$DOTFILES_PUBLIC_PUSH_ALLOWLIST" ]; then
-  allowlist_snapshot="$(mktemp "${TMPDIR:-/tmp}/git-wrapper-allowlist.XXXXXX")"
-  trap 'rm -f "$allowlist_snapshot"' EXIT
-  cat "$DOTFILES_PUBLIC_PUSH_ALLOWLIST" > "$allowlist_snapshot" 2>/dev/null || true
-  export DOTFILES_PUBLIC_PUSH_ALLOWLIST="$allowlist_snapshot"
+fixture_list=""
+if [ -n "${BATS_TEST_FILENAME:-}" ] && [ -n "${DOTFILES_PUBLIC_PUSH_ALLOWLIST:-}" ]; then
+  fixture_list="$DOTFILES_PUBLIC_PUSH_ALLOWLIST"
+  if [ ! -f "$fixture_list" ] && [ -r "$fixture_list" ]; then
+    allowlist_snapshot="$(mktemp "${TMPDIR:-/tmp}/git-wrapper-allowlist.XXXXXX")"
+    trap 'rm -f "$allowlist_snapshot"' EXIT
+    cat "$fixture_list" > "$allowlist_snapshot"
+    fixture_list="$allowlist_snapshot"
+    export DOTFILES_PUBLIC_PUSH_ALLOWLIST="$fixture_list"
+  fi
 fi
-PUBLIC_PUSH_ALLOWLIST="${DOTFILES_PUBLIC_PUSH_ALLOWLIST:-$SCRIPT_DIR/../config/public-push-remotes.txt}"
 # Local-only list of approved private repos (see git-hooks/pre-push).
 PRIVATE_PUSH_ALLOWLIST="${DOTFILES_PRIVATE_PUSH_ALLOWLIST:-${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/private-push-remotes.txt}"
 
@@ -119,12 +121,39 @@ _git_wrapper_is_agent_context() {
     [ -n "${CODEX_AGENT:-}" ]
 }
 
+hooks_key='[Cc][Oo][Rr][Ee]\.[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]'
+
+_git_env_overrides_hooks() {
+  local i=0 key count="${GIT_CONFIG_COUNT:-0}"
+  # Git accepts both 'key=value' and 'key'='value'. Never evaluate the text.
+  local parameter="(^|[[:space:]])'${hooks_key}('|=)|^${hooks_key}="
+  [[ "${GIT_CONFIG_PARAMETERS:-}" =~ $parameter ]] && return 0
+
+  # Only inspect active keys. Git rejects a missing index.
+  while [ "$i" -lt "$count" ] 2>/dev/null; do
+    key="GIT_CONFIG_KEY_$i"
+    [ -n "${!key:-}" ] || break
+    [[ "${!key}" =~ ^${hooks_key}$ ]] && return 0
+    i=$((i + 1))
+  done
+  return 1
+}
+
+_git_no_verify_option() {
+  case "$1" in
+    --no-v|--no-ve|--no-ver|--no-veri|--no-verif|--no-verify) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 _git_commit_skips_hooks() {
   local options skips=false
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --) break ;;
-      --no-verify) skips=true ;;
+      --no-v*)
+        if _git_no_verify_option "$1"; then skips=true; fi
+        ;;
       --verify) skips=false ;;
       --author|--cleanup|--date|--file|--fixup|--message|--pathspec-from-file|--reedit-message|--reuse-message|--squash|--template|--trailer)
         [ "$#" -gt 1 ] && shift
@@ -219,7 +248,7 @@ _git_public_repository_allowed() {
   key="$(_git_public_repository_key "$url" 2>/dev/null || true)"
   [ -n "$key" ] || return 1
   local list
-  for list in "$PUBLIC_PUSH_ALLOWLIST" "$PRIVATE_PUSH_ALLOWLIST"; do
+  for list in "$PUBLIC_PUSH_ALLOWLIST" "$PRIVATE_PUSH_ALLOWLIST" "${fixture_list:-}"; do
     [ -r "$list" ] || continue
     while IFS= read -r line || [ -n "$line" ]; do
       line="${line%%#*}"
@@ -310,7 +339,7 @@ git_command_index=-1
 git_cwd=""
 git_dir=""
 git_work_tree=""
-commit_hooks_disabled=false
+hooks_overridden=false
 idx=0
 while [ "$idx" -lt "${#args[@]}" ]; do
   arg="${args[$idx]}"
@@ -330,15 +359,17 @@ while [ "$idx" -lt "${#args[@]}" ]; do
       idx=$((idx+2))
       continue
       ;;
-    -c)
-      setting="${args[$((idx + 1))]:-}"
-      case "$setting" in
-        [Cc][Oo][Rr][Ee].[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]=*)
-          commit_hooks_disabled=false
-          [ "${setting#*=}" != /dev/null ] || commit_hooks_disabled=true
+    -c|-c?*|--config-env|--config-env=*)
+      case "$arg" in
+        -c|--config-env)
+          idx=$((idx+1))
+          setting="${args[$idx]:-}"
           ;;
+        -c?*) setting="${arg#-c}" ;;
+        --config-env=*) setting="${arg#*=}" ;;
       esac
-      idx=$((idx+2))
+      [[ "${setting%%=*}" =~ ^${hooks_key}$ ]] && hooks_overridden=true
+      idx=$((idx+1))
       continue
       ;;
     --namespace)
@@ -376,8 +407,12 @@ git_prefix=()
 [ -n "$git_work_tree" ] && git_prefix+=(--work-tree="$git_work_tree")
 [ -n "$git_cwd" ] && git_prefix+=(-C "$git_cwd")
 
-if [ "$git_command" = commit ] && _git_wrapper_is_agent_context; then
-  if $commit_hooks_disabled || _git_commit_skips_hooks "${args[@]:$((git_command_index + 1))}"; then
+if [[ "$git_command" = commit || "$git_command" = push ]] && _git_wrapper_is_agent_context; then
+  if $hooks_overridden || _git_env_overrides_hooks; then
+    echo "git wrapper: Rule 9 forbids overriding core.hooksPath for agent commits and pushes." >&2
+    exit 1
+  fi
+  if [ "$git_command" = commit ] && _git_commit_skips_hooks "${args[@]:$((git_command_index + 1))}"; then
     echo "git wrapper: Rule 9 requires hooks for agent commits. Fix the hook or the commit input." >&2
     exit 1
   fi
@@ -388,7 +423,7 @@ if _git_wrapper_is_agent_context && [ "$git_command" = "push" ]; then
 
   has_no_verify=0
   for arg in "${args[@]:$git_command_index}"; do
-    if [ "$arg" = "--no-verify" ]; then
+    if _git_no_verify_option "$arg"; then
       has_no_verify=1
       break
     fi
@@ -416,7 +451,7 @@ if _git_wrapper_is_agent_context && [ "$git_command" = "push" ]; then
     if ! grep -Fq "command=git push --no-verify" <<<"$approval" ||
        ! grep -Fq "remote=$remote" <<<"$approval" ||
        { [ -n "$ref" ] && ! grep -Fq "ref=$ref" <<<"$approval"; }; then
-      echo "git wrapper: blocked agent-authored 'git push --no-verify' without current-session approval." >&2
+      echo "git wrapper: Rule 9 blocked agent-authored 'git push --no-verify' without current-session approval." >&2
       echo "git wrapper: set AGENT_PUBLIC_WRITE_APPROVAL to include:" >&2
       echo "  command=git push --no-verify remote=$remote ref=$ref" >&2
       exit 1

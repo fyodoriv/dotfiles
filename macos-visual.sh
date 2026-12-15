@@ -11,13 +11,11 @@ set -euo pipefail
 DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/colors.sh
 source "$DOTFILES_DIR/lib/colors.sh"
-# shellcheck source=lib/apply-defaults.sh
-source "$DOTFILES_DIR/lib/apply-defaults.sh"
 
 info "Applying macOS visual preferences..."
 
 # ── Apply all visual defaults from data file ──────────────────────────
-apply_defaults "visual"
+"$DOTFILES_DIR/bin/dotfiles-defaults-reapply" --tier visual
 
 # ── Undo static-only (was hiding persistent-others folders) ──────────
 defaults delete com.apple.dock static-only 2>/dev/null || true

@@ -6,6 +6,7 @@
 .claude
 .github
 .gitignore
+.gitleaks.toml
 .idea
 .orchestrator
 .overrides
@@ -18,6 +19,8 @@
 AGENTS.md
 ARCHITECTURE.md
 Agentfile.yaml
+Brewfile.core
+Brewfile.full
 CHANGELOG.md
 CLAUDE.md
 cliff.toml

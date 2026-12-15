@@ -411,8 +411,9 @@ files that dotfiles itself writes are forwarded, one event per line, named
 | `telemetry.log` | `~/.local/state/dotfiles/telemetry.log` (the sender's own failure lines) |
 | `errors.jsonl` | `~/.local/state/dotfiles/errors.jsonl` (the [errors log](#errors)) |
 
-Before a line leaves, URL credentials and anything the repo's secret
-patterns cover (`lib/secret-scan.sh`) are replaced by `REDACTED`, your home
+Gitleaks checks each batch before it leaves. A scan error stops the send
+and keeps the cursor in place. Flagged lines become `REDACTED`. The sender
+also masks URL credentials and bearer values. Your home
 path becomes `~`, and a line is cut at 2000 characters. One send takes at
 most 200 lines. A cursor per file lives in the state file; a file that shrank
 (the tool trimmed it) restarts at its top, and a file seen for the first time

@@ -718,21 +718,30 @@ _ghpl_collect() {
 # Prints "<piece file><TAB><class>" for every private reference in the
 # collected pieces. A few processes in all, not a few per piece.
 _ghpl_scan() {
-  local f pattern emails secret_args=()
+  local f pattern emails matches secret_args=()
   local email_re='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]+'
+  compgen -G "$_ghpl_tmp/p*" >/dev/null || return 0
   if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ]; then
+    matches="$(grep -laiE -- "$OSS_READINESS_INTERNAL_PATTERN" "$_ghpl_tmp"/p* 2>/dev/null)" ||
+      [ "$?" -eq 1 ] || return 2
     while IFS= read -r f; do
-      printf '%s\tprivate-pattern match\n' "$f"
-    done < <(grep -laiE -- "$OSS_READINESS_INTERNAL_PATTERN" "$_ghpl_tmp"/p* 2>/dev/null || true)
+      [ -n "$f" ] && printf '%s\tprivate-pattern match\n' "$f"
+    done <<< "$matches"
   fi
   if [ -n "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" ]; then
+    matches="$(grep -laE "$email_re" "$_ghpl_tmp"/p* 2>/dev/null)" ||
+      [ "$?" -eq 1 ] || return 2
     while IFS= read -r f; do
-      # No pipe into grep -q: under pipefail an early exit reads as a miss.
-      emails="$(grep -aoE "$email_re" "$f" 2>/dev/null || true)"
-      if grep -qE -- "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" <<< "$emails"; then
+      [ -n "$f" ] || continue
+      emails="$(grep -aoE "$email_re" "$f" 2>/dev/null)" || return 2
+      if oss_readiness_email_is_safe "$emails"; then
+        continue
+      elif [ "$?" -eq 1 ]; then
         printf '%s\tprivate email\n' "$f"
+      else
+        return 2
       fi
-    done < <(grep -laE "$email_re" "$_ghpl_tmp"/p* 2>/dev/null || true)
+    done <<< "$matches"
   fi
   awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="${_ghpl_auth//$'\n'/ }" -f "$_ghpl_dir/private-ref-markers.awk" \
     "$_ghpl_tmp"/p* 2>/dev/null || true
@@ -864,7 +873,15 @@ gh_public_leak_guard() {
     _ghpl_cleanup
     exit 1
   fi
-  hits="$(_ghpl_scan)"
+  if ! hits="$(_ghpl_scan)"; then
+    if _ghpl_confirm_public; then
+      echo "gh wrapper: blocked a write to public $_ghpl_target: private pattern scan failed." >&2
+      _ghpl_cleanup
+      exit 1
+    fi
+    _ghpl_cleanup; trap - EXIT
+    return 0
+  fi
   if [ -z "$hits" ] || ! _ghpl_confirm_public; then
     _ghpl_cleanup; trap - EXIT
     return 0

@@ -112,8 +112,9 @@ are to commit by accident:
 
 3. **Secret leaks** — hardcoded API keys, OAuth tokens, AWS keys, private
    keys. Source of truth: `OSS_READINESS_SECRET_PATTERNS` in
-   `lib/oss-readiness.sh`, plus the env-var-style patterns in
-   `lib/secret-scan.sh` (referenced by `modules/security/doctor.sh`).
+   `lib/oss-readiness.sh`, for Git hooks. Audit, security doctor and
+   validate use [Gitleaks](https://github.com/gitleaks/gitleaks) with
+   [the repository rules](.gitleaks.toml). A failed scan fails the check.
 
 ### Gates (defense in depth)
 
@@ -125,7 +126,7 @@ the others.
 | Layer | Where | What it catches | Bypass |
 |-------|-------|-----------------|--------|
 | **L1** Pre-commit hook | `git-hooks/pre-commit` | Forbidden files, content, secrets, and private committer email on staged files. In dotfiles it also blocks protected-directory deletions and lints TASKS.md | `git commit --no-verify` |
-| **L2** Pre-push hook | `git-hooks/pre-push` | For pushes of dotfiles, agentbrew, and every repo in `config/public-push-remotes.txt` to github.com: blocks commits whose author or committer email matches the private-email pattern, blocks files changed in the push (read at the pushed commit) that match the private-identifier pattern, and blocks pushed commits whose added lines, file names, or message match. It also runs the generic markers (`lib/private-ref-markers.awk`: home paths, enterprise-style and signed-in enterprise hosts, `git@` remotes on other hosts) on the lines each pushed commit adds and on its message; these need no pattern file. For the owner's public repos it fails closed: a missing or outdated pattern file blocks the push (see "Private pattern file"). The messages list paths, commit ids, or classes only. Then delegates to the repo-local `hooks/pre-push` | `git push --no-verify` |
+| **L2** Pre-push hook | `git-hooks/pre-push` | For pushes of dotfiles, agentbrew, and every repo in `config/public-push-remotes.txt` to github.com: blocks commits whose author or committer email matches the private-email pattern, blocks files changed in the push (read at the pushed commit) that match the private-identifier pattern, and blocks pushed commits whose added lines, file names, or message match. It also runs the generic markers (`lib/private-ref-markers.awk`: home paths, enterprise-style and signed-in enterprise hosts, `git@` remotes on other hosts) on the lines each pushed commit adds and on its message; these need no pattern file. For the owner's public repos it fails closed: a missing or outdated pattern file blocks the push (see "Private pattern file"). The messages list paths, commit ids, or classes only. Then delegates to the repo's own `.git/hooks/pre-push` | `git push --no-verify` |
 | **L2b** gh leak guard | `bin/gh` + `lib/gh-public-leak.sh` | Text that git hooks never see, read raw before any other `bin/gh` step (so `MINSKY_PIPELINE` and pass-through calls are covered): PR, issue, and release titles, bodies, and comments (flags, files, and stdin), squash-merge messages, release asset names, gist files and file names, repo and label descriptions, and `gh api` write fields (`@file`, `@-`) and `--input` JSON. For a public github.com target it blocks the private-identifier and private-email patterns, home paths (this machine's and other users'), enterprise-style and signed-in enterprise hosts, `git@` remotes on other hosts, and token-shaped secrets. The message names the field and the class only. GitHub Enterprise hosts and private repos are not scanned. A missing lib blocks writes. When the signed-in owner writes to one of their own public repos, a missing or outdated pattern file blocks the write | `dotfiles leak allow --once` (a person, in a terminal) |
 | **L3** Local test gate | `make check` | Shellcheck, task-source check, and affected Bats tests. Hosted CI repeats this gate on each PR but has no private-pattern file, so the local gates L1 to L2b stay the only leak gates | skipping the run |
 
@@ -205,9 +206,10 @@ Private overlays provide `oss-readiness.env`, which defines:
 - `OSS_READINESS_PRIVATE_EMAIL_PATTERN` — author/committer emails that must
   never reach github.com
 
-`lib/oss-readiness.sh` looks for the file in this order: `OSS_READINESS_ENV_FILE`,
-the local-only `${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/oss-readiness.env`,
-then the overlay root. Keep the local file out of every repo.
+`lib/oss-readiness.sh` checks the local file
+`${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/oss-readiness.env` first,
+then the overlay root. It ignores `OSS_READINESS_ENV_FILE`. Keep the local
+file out of every repo.
 
 The file is data. `oss_readiness_parse_env_file` reads `KEY=VALUE` lines for
 the `OSS_READINESS_*` keys only; it never runs the file. A value in double
@@ -220,7 +222,11 @@ contributor pushing to a fork. With an overlay installed and no pattern
 loaded, the pre-commit, pre-push, and `gh` guards block instead.
 
 After the gates pass, the hooks run the overlay's own `hooks/pre-commit` or
-`hooks/pre-push`, then the repo-local hook. A failing overlay hook blocks.
+`hooks/pre-push`, then the repo's own `.git/hooks/<name>`. A failing overlay
+hook blocks. A tracked `hooks/<name>` that came with a clone runs only after
+`git config --local dotfiles.chainTrackedHooks true` in that repo; a clone
+cannot set that, so cloning a repo never runs its code at commit or push
+(#1136).
 
 ### Company plugin trust (preview)
 
@@ -242,8 +248,13 @@ and the pre-push hook skips only the approved-root check. Every other gate
 still runs. A repo in `config/public-push-remotes.txt` is never treated as
 private, whatever the local list says.
 
-A one-shot `DOTFILES_PUBLIC_PUSH_ALLOWLIST=<(...)` pipe is copied to a temp
-file once, so `bin/git` and the hook read the same list.
+The Git wrapper and leak gates ignore `DOTFILES_PUBLIC_PUSH_ALLOWLIST`
+outside Bats. With `BATS_TEST_FILENAME` set, a fixture list can add
+destinations but cannot remove committed entries. Unattended sync always
+uses the committed list.
+
+The [one-use grant](docs/privacy-gates.md) for a reviewed push or post
+lives under `~/.local/state/dotfiles/` regardless of `XDG_STATE_HOME`.
 
 ### Private pattern file
 

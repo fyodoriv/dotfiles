@@ -517,7 +517,19 @@ exec perl -e "$common_code"'
   my $last_start = "$dir/last-start";
   my $gate_open = "$dir/gate-open";
   my ($ticket, $tfh, $name);
+
+  # Only the queue record needs escaping. The child receives the original argv.
+  sub record_line {
+    my ($text) = @_;
+    $text =~ s/\r/\\r/g;
+    $text =~ s/\n/\\n/g;
+    return $text;
+  }
+  # A folder can also be the project. Keep literal \n distinct from a newline
+  # and hash the same bytes that other controllers read from the record.
   my $proj = delete $ENV{HEAVY_RUN_PROJECT_KEY} // "";
+  $proj =~ s/\\/\\\\/g;
+  $proj = record_line($proj);
   my $proj_id = project_identity({ project => $proj });
 
   # --- Live settings: env first, then chezmoi.yaml (reread each second), then the default.
@@ -655,12 +667,12 @@ exec perl -e "$common_code"'
   }
 
   # --- The scheduler: one pass over the queue, then the pause marks.
-  my ($lead, %marked);
+  my $lead;
   sub lead {
     return 1 if $lead;
     sysopen(my $f, "$dir/sched.lock", O_RDWR | O_CREAT, 0600) or return 0;
     return 0 unless flock($f, LOCK_EX | LOCK_NB);
-    $lead = $f; %marked = ();
+    $lead = $f;
     return 1;
   }
   # Monitor: the leader appends one line a minute to $dir/monitor.tsv
@@ -769,10 +781,14 @@ exec perl -e "$common_code"'
         $pause{$_->{mark}} = "$pr (older runs go first)" for grep { $_->{mark} } @mem[1 .. $#mem];
       }
     }
-    for my $m (keys %pause) { $marked{$m} = $pause{$m} if ($marked{$m} // "") ne $pause{$m} && put($m, "$pause{$m}\n"); }
+    for my $m (keys %pause) {
+      # A finished run removes its mark. The next holder may need the same reason.
+      next if read1($m) eq $pause{$m};
+      put($m, "$pause{$m}\n");
+    }
     my @marks = ("$dir/exclusive.paused");
     if (opendir(my $sd, $slotdir)) { push @marks, map { "$slotdir/$_" } grep { /^s\d+\.paused$/ } readdir $sd; }
-    for my $m (@marks) { next if $pause{$m}; unlink $m if -e $m; delete $marked{$m}; }
+    for my $m (@marks) { next if $pause{$m}; unlink $m if -e $m; }
   }
 
   # --- The gate: while every new process holds it shared, an older waiter is never first.
@@ -845,7 +861,8 @@ exec perl -e "$common_code"'
 
   # Take the next ticket number. The ticket is written and locked under a
   # temporary name, then renamed, so no sweeper sees it before it is locked.
-  my $info = sprintf("pid=%d cwd=%s cmd=%s%s", $$, $ENV{PWD} // "", join(" ", @cmd), $exclusive ? " [exclusive]" : "");
+  my $display = record_line("cwd=" . ($ENV{PWD} // "") . " cmd=" . join(" ", @cmd));
+  my $info = "pid=$$ $display" . ($exclusive ? " [exclusive]" : "");
   my $queued = eval {
     ensure_queue_directory($queue) or die "cannot create $queue: $!\n";
     sysopen(my $sf, $seqfile, O_RDWR | O_CREAT, 0600) or die "cannot open $seqfile: $!\n";
@@ -959,7 +976,7 @@ exec perl -e "$common_code"'
   my $t_run = time;
   my @t = localtime;
   if (open(my $o, ">", $ownerfile)) {
-    printf $o "%02d:%02d:%02d pid=%d cwd=%s cmd=%s\nproject=%s\nstart=%.3f\nreader=project-id-v1\nnopause=%d\n", @t[2,1,0], $pid, $ENV{PWD} // "", join(" ", @cmd), $proj, Time::HiRes::time(), $nopause_run;
+    printf $o "%02d:%02d:%02d pid=%d %s\nproject=%s\nstart=%.3f\nreader=project-id-v1\nnopause=%d\n", @t[2,1,0], $pid, $display, $proj, Time::HiRes::time(), $nopause_run;
     close $o;
   }
   # The run keeps the scheduler going while it leads, and stops (SIGSTOP) its

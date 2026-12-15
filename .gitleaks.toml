@@ -1,0 +1,30 @@
+title = "Dotfiles"
+
+[extend]
+useDefault = true
+
+# Keep short and low-entropy assignments that generic-api-key misses.
+[[rules]]
+id = "dotfiles-assignment"
+regex = '''(?:API_KEY|SECRET_KEY|PRIVATE_KEY|ACCESS_TOKEN|AUTH_TOKEN|PASSWORD|CLIENT_SECRET)=['"]?[A-Za-z0-9+/=_-]{8,}'''
+
+[[rules]]
+id = "dotfiles-bearer"
+regex = '''Bearer [A-Za-z0-9._~+/=-]{20,}'''
+[[rules.allowlists]]
+regexes = ['''^Bearer (?:REDACTED|CONNECTOR_FIXTURE_SECRET_KEYRING$)''']
+
+[[allowlists]]
+paths = ['''^tests/audit_fixture\.bats$''']
+
+[[allowlists]]
+regexTarget = "line"
+regexes = ['''# dotfiles-secret-allowlist:\s*\S''']
+
+# Cargo records package checksums under names that resemble API keys.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^rust/vendor/[^/]+/\.cargo-checksum\.json$''']
+regexes = ['''^[a-f0-9]{64}$''']

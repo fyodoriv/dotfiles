@@ -98,7 +98,20 @@ BREWFILE
 }
 
 @test "brew audit workflow delegates manifest checks to helper script" {
-  grep -q '.github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl' "$BREW_AUDIT_WORKFLOW"
+  grep -q '.github/scripts/brew-audit-manifest.sh$' "$BREW_AUDIT_WORKFLOW"
+}
+
+@test "brew audit includes both profiles and options and counts shared entries once" {
+  write_fake_brew
+  cd "$TEST_DIR"
+  mkdir .chezmoiscripts
+  echo 'brew "good"' > Brewfile.core
+  printf 'brew "good"\ncask "good-cask"\n' > Brewfile.full
+  echo 'brew "disabled"' > .chezmoiscripts/run_onchange_brew.sh.tmpl
+  run env BREW_AUDIT_SKIP_LIVECHECK=1 "$BREW_AUDIT_SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Checked 2 formulae and 1 casks"* ]]
+  [[ "$output" == *"disabled"* ]]
 }
 
 @test "brew audit workflow no longer gates checks on installed runner packages" {

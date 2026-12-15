@@ -26,43 +26,43 @@ fi
 if [[ ! "$pkg" =~ ^[a-zA-Z0-9@_./-]+$ ]]; then
   echo "Error: invalid package name '$pkg' — only alphanumeric, @, _, ., -, / allowed" >&2; exit 1
 fi
-brew_file="$DOTFILES_DIR/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+template="$DOTFILES_DIR/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+core="$DOTFILES_DIR/Brewfile.core"
+full="$DOTFILES_DIR/Brewfile.full"
+for file in "$core" "$full" "$template"; do
+  [ -f "$file" ] || { echo "Error: missing $file" >&2; exit 1; }
+done
 if $cask_mode; then
   brew_line="cask \"$pkg\""
 else
   brew_line="brew \"$pkg\""
 fi
-if grep -qF "\"$pkg\"" "$brew_file"; then
+if grep -qF "\"$pkg\"" "$core" "$full" "$template"; then
   echo "Error: '$pkg' already exists in brew file" >&2; exit 1
 fi
 if $enterprise; then
   marker='{{ if .is_enterprise'
-  grep -q "^$marker" "$brew_file" || { echo "Error: enterprise section not found in brew file" >&2; exit 1; }
+  grep -q "^$marker" "$template" || { echo "Error: enterprise section not found in brew file" >&2; exit 1; }
   sed -i.bak "/^{{ if .is_enterprise/,/^{{ end/{ /^{{ end/i\\
 $brew_line
-  }" "$brew_file" && rm -f "$brew_file.bak"
+  }" "$template" && rm -f "$template.bak"
   section="enterprise"
-elif $full_only; then
-  marker='{{ if eq .profile "full"'
-  grep -q "^$marker" "$brew_file" || { echo "Error: full-only section not found in brew file" >&2; exit 1; }
-  sed -i.bak "/^{{ if eq .profile \"full\"/,/^{{ end/{ /^{{ end/i\\
-$brew_line
-  }" "$brew_file" && rm -f "$brew_file.bak"
-  section="full-only"
+  files=("$template")
 else
-  if $cask_mode; then
-    marker="# ── Full: Terminal"
-  else
-    marker="# ── Core: Prompt"
+  files=("$full")
+  section="full-only"
+  if ! $full_only; then
+    files=("$core" "$full")
+    section="core"
   fi
-  grep -qF "$marker" "$brew_file" || { echo "Error: marker '$marker' not found in brew file" >&2; exit 1; }
-  sed -i.bak "/$marker/i\\
-$brew_line" "$brew_file" && rm -f "$brew_file.bak"
-  section="core"
+  for file in "${files[@]}"; do
+    printf '%s\n' "$brew_line" >> "$file"
+  done
 fi
-# Verify the insertion actually landed
-grep -qF "\"$pkg\"" "$brew_file" || { echo "Error: insertion failed — '$pkg' not found after sed" >&2; exit 1; }
+for file in "${files[@]}"; do
+  grep -qF "$brew_line" "$file" || { echo "Error: insertion failed in $file" >&2; exit 1; }
+done
 echo "✓ Added $brew_line to $section section"
-echo "  File: .chezmoiscripts/run_onchange_brew.sh.tmpl"
+printf '  File: %s\n' "${files[@]##*/}"
 echo ""
 echo "Next: dotfiles apply"

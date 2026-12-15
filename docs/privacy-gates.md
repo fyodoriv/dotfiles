@@ -44,25 +44,49 @@ short version every contributor needs:
    tag on a commit already on `origin`), the hook still scans the whole
    pushed tree, but it skips the per-commit history and marker scans:
    those commits are already public. A new branch or tag that adds
-   unpublished commits gets every scan. Both patterns come from the local-only `oss-readiness.env`,
+   unpublished commits gets every scan.
+   If the remote tip is missing from this clone, the hook uses the same
+   checks as for a new branch. It scans commits outside the local tracking
+   refs for that remote. If Git cannot list commits, roots, changed paths
+   or email addresses, the hook blocks the push. Fetch the remote, check
+   the local history and retry.
+
+   Both patterns come from the local-only `oss-readiness.env`,
    which `lib/oss-readiness.sh` parses as data (never `source`). With an
    overlay installed and no pattern loaded, the hook blocks. For the owner's public repos the
    hook fails closed: a missing or outdated pattern file (version below
-   `config/oss-readiness-min-version`) blocks the push. Generic markers
+   `config/oss-readiness-min-version`) blocks the push. The hook also checks
+   that the private reference and optional email expressions compile.
+   A matcher error stops the push without printing the expression. Fix the
+   local file and run `dotfiles doctor --full --module git` before retrying.
+   Generic markers
    (home paths, enterprise hosts, `git@` remotes) run on pushed lines and
    messages with no pattern file. The SSH marker treats an escaped dot inside a
    host like a plain dot before applying the same public host list. See `SECURITY.md` § "Private pattern
    file". The hook then runs the overlay's `hooks/pre-push`, then the
-   repo-local `hooks/pre-push`; both get the per-ref payload on stdin.
+   repo's own `.git/hooks/pre-push`; each gets the per-ref payload on stdin.
+   A tracked `hooks/pre-push` (or `hooks/pre-commit`, `hooks/commit-msg`)
+   came with the clone, so it runs only after
+   `git config --local dotfiles.chainTrackedHooks true` in that repo. A clone
+   cannot set local config, so a cloned repo cannot run its own code through
+   these hooks (#1136).
+   The global `commit-msg` hook sends only the header to commitlint. It
+   resolves the rules and formatter from dotfiles so the clone cannot
+   supply executable configuration. See [header rules](security-model.md#commit-msg).
    The global `commit-msg` hook also calls the installed overlay's
    `hooks/commit-msg`, then the repo-local hook. Both receive the message-file
    path. Overlay execution uses the same verified plugin and declared
    `capabilities.hooks` boundary. It runs after message validation and
    attribution cleanup. An overlay error stops the commit before the repo hook.
-   No environment variable bypasses the gates. A person who read the text
-   runs `dotfiles leak allow --once [<commit sha>]` in a terminal; the grant
-   lasts 10 minutes and covers one blocked push (with a sha) or one blocked
-   `gh` write (without). It is refused without a terminal.
+   The gates ignore `OSS_READINESS_ENV_FILE`. The committed public list
+   always applies. Only Bats fixtures can add entries through
+   `DOTFILES_PUBLIC_PUSH_ALLOWLIST` when `BATS_TEST_FILENAME` is set.
+
+   After reviewing the text, a person can run
+   `dotfiles leak allow --once [<commit sha>]` in a terminal. The grant
+   lives at `~/.local/state/dotfiles/leak-allow-once` even when
+   `XDG_STATE_HOME` is set. It lasts 10 minutes and covers one blocked
+   push (with a SHA) or one blocked `gh` write (without one).
 
 4. **`bats tests/no-internal-refs.bats`** + **`bats tests/oss-readiness-lib.bats`**
    lock the private-reference scanner and secret patterns in place.

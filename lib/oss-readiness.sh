@@ -5,7 +5,6 @@
 
 export OSS_READINESS_INTERNAL_PATTERN="${OSS_READINESS_INTERNAL_PATTERN:-}"
 export OSS_READINESS_PRIVATE_EMAIL_PATTERN="${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}"
-export OSS_READINESS_ENV_FILE="${OSS_READINESS_ENV_FILE:-}"
 
 OSS_READINESS_SECRET_PATTERNS=(
   'ghp_[A-Za-z0-9]{36}'
@@ -66,15 +65,9 @@ oss_readiness_overlay_root() {
   plugin_overlay_root 2>/dev/null
 }
 
-# Loads the private patterns. Order: $OSS_READINESS_ENV_FILE, then the
-# well-known local file, then the overlay root. Files are parsed, never
-# sourced, and folders found by glob are never read (issue #145 gap S2).
+# Parse the local file first, then fall back to the overlay (issue #145 gap S2).
 oss_readiness_load_private_env() {
   local candidate overlay_root
-  if [ -n "${OSS_READINESS_ENV_FILE:-}" ] && [ -f "$OSS_READINESS_ENV_FILE" ]; then
-    oss_readiness_parse_env_file "$OSS_READINESS_ENV_FILE"
-    return 0
-  fi
 
   # Well-known local-only candidate. Never committed; not part of any repo.
   candidate="${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/oss-readiness.env"
@@ -133,11 +126,14 @@ _oss_readiness_config_dir() {
   printf '%s\n' "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/config"
 }
 
-# Prints the owner's public repos as lower-case "host/owner/repo" lines.
+_oss_readiness_repo_keys() {
+  [ -r "$1" ] || return 0
+  sed 's/#.*//; s/[[:space:]]//g; /^$/d' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+# Prints the owner's committed repos as lower-case "host/owner/repo" lines.
 oss_readiness_owner_public_repos() {
-  local list="${DOTFILES_PUBLIC_PUSH_ALLOWLIST:-$(_oss_readiness_config_dir)/public-push-remotes.txt}"
-  [ -r "$list" ] || return 0
-  sed 's/#.*//; s/[[:space:]]//g' "$list" | grep -v '^$' | tr '[:upper:]' '[:lower:]'
+  _oss_readiness_repo_keys "$(_oss_readiness_config_dir)/public-push-remotes.txt"
 }
 
 # Succeeds when "$1" (a "host/owner/repo" key) is one of the owner's public
@@ -147,7 +143,10 @@ oss_readiness_is_owner_public() {
   local key
   key="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
   [ -n "$key" ] || return 1
-  oss_readiness_owner_public_repos | grep -qxF -- "$key"
+  # Check committed entries independently so a broken fixture cannot hide one.
+  oss_readiness_owner_public_repos | grep -xF -- "$key" >/dev/null && return 0
+  [ -n "${BATS_TEST_FILENAME:-}" ] && [ -n "${DOTFILES_PUBLIC_PUSH_ALLOWLIST:-}" ] || return 1
+  _oss_readiness_repo_keys "$DOTFILES_PUBLIC_PUSH_ALLOWLIST" | grep -xF -- "$key" >/dev/null
 }
 
 # Prints the lowest private pattern file version that a push or post to an
@@ -156,6 +155,20 @@ oss_readiness_min_version() {
   local v
   v="$(tr -cd '0-9' 2>/dev/null < "$(_oss_readiness_config_dir)/oss-readiness-min-version" || true)"
   printf '%s\n' "${v:-1}"
+}
+
+# Empty input gives grep nothing to match. A valid expression returns 1.
+# Some matchers include the expression in their diagnostics.
+oss_readiness_check_private_patterns() {
+  local pattern
+  for pattern in "$OSS_READINESS_INTERNAL_PATTERN" "$OSS_READINESS_PRIVATE_EMAIL_PATTERN"; do
+    [ -n "$pattern" ] || continue
+    grep -E -- "$pattern" </dev/null >/dev/null 2>&1 || [ "$?" -eq 1 ] || {
+      echo "the private pattern does not compile"
+      return 1
+    }
+  done
+  return 0
 }
 
 # Succeeds when the loaded private env can guard a write to an owner's
@@ -176,7 +189,7 @@ oss_readiness_check_private_env() {
     echo "the private pattern file is version $have, and this dotfiles needs version $min or later; copy the current ~/.config/oss-readiness/ from the machine that has it"
     return 1
   fi
-  return 0
+  oss_readiness_check_private_patterns
 }
 
 # Prints one extended regex for the path globs in .oss-readiness-allow at
@@ -200,13 +213,15 @@ oss_readiness_allow_regex() {
     } END { if (out != "") print out }'
 }
 
+# Return 1 for a private email and 2 if the matcher failed.
 oss_readiness_email_is_safe() {
   local email="$1"
   [ -n "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" ] || return 0
-  if printf '%s\n' "$email" | grep -Eq -- "$OSS_READINESS_PRIVATE_EMAIL_PATTERN"; then
+  if grep -E -- "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" <<< "$email" >/dev/null 2>&1; then
     return 1
+  else
+    [ "$?" -eq 1 ] || return 2
   fi
-  return 0
 }
 
 oss_readiness_scan_internal_refs() {

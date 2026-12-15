@@ -26,6 +26,7 @@ setup() {
   printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/bin/chezmoi"
   chmod +x "$TEST_DIR/bin/"*
   ln -s "$(command -v yq)" "$TEST_DIR/bin/yq"
+  ln -s "$(command -v stat)" "$TEST_DIR/bin/stat"
   export PATH="$TEST_DIR/bin:/usr/bin:/bin"
   # A copy of the repo with only what upgrade and plugin need: the real
   # post-steps (bottle re-signing, the jq shim) are left out, so the tests

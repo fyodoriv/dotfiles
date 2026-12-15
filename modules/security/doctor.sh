@@ -10,7 +10,14 @@ fi
 if [ -n "${DOTFILES_MODULE_DIR:-}" ] && [ -f "$DOTFILES_MODULE_DIR/lib/brew-bottle-audit.sh" ]; then
   source "$DOTFILES_MODULE_DIR/lib/brew-bottle-audit.sh"
 fi
-source "$DOTFILES_MODULE_DIR/lib/secret-scan.sh"
+dotfiles_backup_check() {
+  local leaks
+  leaks="$(/usr/bin/python3 "$DOTFILES_MODULE_DIR/lib/gitleaks.py" backups)" && [ -z "$leaks" ]
+}
+
+dotfiles_backup_repair() {
+  /usr/bin/python3 "$DOTFILES_MODULE_DIR/lib/gitleaks.py" repair
+}
 DOTFILES_LINK_DIR="${DOTFILES_LINK_DIR:-$DOTFILES_MODULE_DIR}"
 DOTFILES_LINK_BIN="$DOTFILES_LINK_DIR/bin"
 # A doctor invoked from a dev checkout or worktree audits the applied machine
@@ -74,11 +81,15 @@ fi
 # ── Secrets in Tracked Files ─────────────────────────────────────
 
 secrets_found=0
+if ! secret_paths="$(/usr/bin/python3 "$DOTFILES_MODULE_DIR/lib/gitleaks.py" tracked "$DOTFILES_DIR" 2>/dev/null)"; then
+  check "security.no_secrets" "Gitleaks scan failed. Check the installation and .gitleaks.toml." "false"
+  secrets_found=1
+fi
 while IFS= read -r rel; do
   [ -n "$rel" ] || continue
   check "security.secret_in_file.${rel//\//_}" "No secrets in $rel" "false"
   secrets_found=$((secrets_found + 1))
-done < <(dotfiles_scan_tracked_secrets "$DOTFILES_DIR")
+done <<< "$secret_paths"
 
 if [ "$secrets_found" -eq 0 ]; then
   check "security.no_secrets" "No secrets detected in tracked files" "true"
@@ -1404,8 +1415,8 @@ check "security.git_ssh_hung_upload_pack" \
 # A redacted copy does not revoke the token: rotate it at its issuer too.
 check "security.agent_config_backup_bearer" \
   "No plaintext bearer tokens in ~/.claude.json backups (after repair, rotate the token at its issuer)" \
-  "[ -z \"\$(dotfiles_agent_config_bearer_leaks)\" ]" \
-  "dotfiles_redact_agent_config_bearer_leaks"
+  "dotfiles_backup_check" \
+  "dotfiles_backup_repair"
 
 DOTFILES_DIR="$DOTFILES_MODULE_DIR"
 unset DOTFILES_MODULE_DIR

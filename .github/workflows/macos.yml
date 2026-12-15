@@ -36,7 +36,7 @@ jobs:
       - name: Install dependencies
         # bash: the git hooks and the coverage harness need Homebrew bash;
         # the runner has only /bin/bash 3.2. coreutils: tests call gtimeout.
-        run: brew install bash coreutils shellcheck bats-core parallel chezmoi jq fd shfmt ripgrep git-cliff
+        run: brew install bash coreutils shellcheck bats-core parallel chezmoi jq fd shfmt ripgrep git-cliff commitlint gitleaks
       - name: Write the chezmoi config
         # `dotfiles managed` and a few other tests need a chezmoi config, as
         # on any installed machine. Default answers, no prompt.
@@ -66,6 +66,9 @@ jobs:
           echo "$RUNNER_TEMP/timing-tools" >> "$GITHUB_PATH"
       - name: Verify timing queue is available
         run: test "$(command -v heavy-run)" = "$RUNNER_TEMP/timing-tools/heavy-run"
+      # Includes Linux skips in agent-tab (300 KB argv), brew-bottle-audit-cache
+      # and endpoint-login-bootstrap (Mach-O signing), kimi-usage (BSD date)
+      # doctor-json-status (defaults) and quickstart (Xcode and Homebrew).
       - name: Full suite (make test-all)
         run: make test-all
       - name: Check native performance, Bash 3.2 plugins and sandboxed install
@@ -169,7 +172,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install dependencies
-        run: brew install bash coreutils shellcheck bats-core parallel chezmoi jq fd shfmt ripgrep git-cliff
+        run: brew install bash coreutils shellcheck bats-core parallel chezmoi jq fd shfmt ripgrep git-cliff commitlint gitleaks
       - name: Write the chezmoi config
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
       - name: Run tests with coverage

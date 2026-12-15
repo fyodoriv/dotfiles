@@ -19,6 +19,7 @@ teardown() {
 }
 
 @test "dotfiles-adhoc-sign-jq: signs Homebrew jq when unsigned" {
+  [[ "$OSTYPE" != linux* ]] || skip "requires Apple codesign and a Mach-O executable"
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-adhoc-sign-jq" "$TEST_DOTFILES/bin/"
   chmod +x "$TEST_DOTFILES/bin/dotfiles-adhoc-sign-jq"
   run env HOME="$TEST_HOME" DOTFILES_BREW_PREFIX="$TEST_DOTFILES/stubs/opt/homebrew" \
@@ -29,6 +30,7 @@ teardown() {
 }
 
 @test "dotfiles-adhoc-sign-ggrep: signs Homebrew ggrep when unsigned" {
+  [[ "$OSTYPE" != linux* ]] || skip "requires Apple codesign and a Mach-O executable"
   cp /bin/echo "$TEST_DOTFILES/stubs/opt/homebrew/bin/ggrep"
   chmod +x "$TEST_DOTFILES/stubs/opt/homebrew/bin/ggrep"
   codesign --remove-signature "$TEST_DOTFILES/stubs/opt/homebrew/bin/ggrep" >/dev/null 2>&1 || true
@@ -42,6 +44,7 @@ teardown() {
 }
 
 @test "dotfiles-adhoc-sign-curl: signs Homebrew curl keg when unsigned" {
+  [[ "$OSTYPE" != linux* ]] || skip "requires Apple codesign and a Mach-O executable"
   mkdir -p "$TEST_DOTFILES/stubs/opt/homebrew/opt/curl/bin"
   cp /bin/echo "$TEST_DOTFILES/stubs/opt/homebrew/opt/curl/bin/curl"
   chmod +x "$TEST_DOTFILES/stubs/opt/homebrew/opt/curl/bin/curl"

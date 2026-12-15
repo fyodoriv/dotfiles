@@ -50,6 +50,42 @@ run_brew_stage() {
   bash -e -c 'bash "$1" && touch "$LATER_STEP"' _ "$TEST_DIR/work/brew.sh"
 }
 
+@test "setup sends exactly the selected profile to brew without opt-ins" {
+  export APP_OWNER=501
+  for profile in full core; do
+    sed -i.bak "s/profile: .*/profile: $profile/" "$TEST_DIR/config.yaml"
+    run run_brew_stage
+    [ "$status" -eq 0 ]
+    diff -u <(grep -E '^(brew|cask|tap) ' "$REPO_ROOT/Brewfile.$profile") \
+      <(grep -E '^(brew|cask|tap) ' "$BUNDLE_OBSERVED")
+  done
+}
+
+@test "core excludes full opt-ins and honors enterprise and skips" {
+  sed -i.bak -e 's/profile: full/profile: core/' -e 's/is_enterprise: false/is_enterprise: true/' \
+    -e 's/use_ai_tools: false/use_ai_tools: true/' -e 's/brew_skip: .*/brew_skip: [jq]/' "$TEST_DIR/config.yaml"
+  run run_brew_stage
+  [ "$status" -eq 0 ]
+  grep -q '^brew "cloudflared"' "$BUNDLE_OBSERVED"
+  ! grep -Eq '^(brew "(jq|tmux|rulesync)"|cask "chatgpt")' "$BUNDLE_OBSERVED"
+}
+
+@test "the core bundle includes the native hook without enabling AI tools" {
+  sed -i.bak 's/profile: full/profile: core/' "$TEST_DIR/config.yaml"
+  run run_brew_stage
+  [ "$status" -eq 0 ]
+  ! grep -q '^tap "fyodoriv/tap"' "$BUNDLE_OBSERVED"
+  grep -Fxq 'brew "fyodoriv/tap/agentbrew-hook", trusted: true if Hardware::CPU.arm?' "$BUNDLE_OBSERVED"
+}
+
+@test "brew_skip accepts the fully qualified hook formula" {
+  sed -i.bak 's|brew_skip: .*|brew_skip: [fyodoriv/tap/agentbrew-hook]|' "$TEST_DIR/config.yaml"
+  run run_brew_stage
+  [ "$status" -eq 0 ]
+  grep -q '^brew "jq"' "$BUNDLE_OBSERVED"
+  ! grep -q 'agentbrew-hook' "$BUNDLE_OBSERVED"
+}
+
 @test "an unregistered foreign-owned app does not abort later apply steps" {
   run run_brew_stage
   [ "$status" -eq 0 ]

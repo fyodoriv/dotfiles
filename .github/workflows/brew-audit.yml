@@ -28,7 +28,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
-          .github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
+          .github/scripts/brew-audit-manifest.sh
 
       - name: Create issue for Brewfile manifest problems
         if: steps.audit.outputs.found == 'true'

@@ -18,14 +18,20 @@ setup() {
   stub() { printf '#!/bin/bash\n%s\n' "$2" > "$STUBS/$1"; chmod +x "$STUBS/$1"; }
   stub chezmoi 'echo "chezmoi $*" >> "$LOG"
 case "$1" in
-  init) mkdir -p "$HOME/.config/chezmoi"; echo new-config > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
+  init)
+    # Models .chezmoi.yaml.tmpl: the installer env wins, then the saved choice, then off.
+    prefs="${DOTFILES_MACOS_PREFERENCES:-}"
+    [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
+    mkdir -p "$HOME/.config/chezmoi"; printf "new-config\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
   managed) case "$*" in *dirs*) printf ".agent-browser\n" ;; *) printf ".zshrc\n.gitconfig\n.agent-browser/config.json\n" ;; esac ;;
   apply)
     echo "# dotfiles zshrc" > "$HOME/.zshrc"; echo "[user]" > "$HOME/.gitconfig"
     mkdir -p "$HOME/.agent-browser"; echo "{}" > "$HOME/.agent-browser/config.json"
     [ -z "${SCRIPT_CACHE:-}" ] || { mkdir -p "$HOME/.cache/e2e-tool"; echo x > "$HOME/.cache/e2e-tool/data"; }
     mkdir -p "$HOME/Library/LaunchAgents"; echo plist > "$HOME/Library/LaunchAgents/com.dotfiles.sync.plist"
-    [ "${DOTFILES_SKIP_MACOS_DEFAULTS:-}" = 1 ] || { defaults write com.apple.dock autohide -bool true; defaults write com.apple.finder X -bool true; }
+    if grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" && [ "${DOTFILES_SKIP_MACOS_DEFAULTS:-}" != 1 ]; then
+      defaults write com.apple.dock autohide -bool true; defaults write com.apple.finder X -bool true
+    fi
     exit "${FAIL_APPLY:-0}" ;;
   verify)
     # Real chezmoi verify always fails while scripts are included.
@@ -53,7 +59,8 @@ teardown() { rm -rf "$TEST_DIR"; }
   run bash "$REPO/bin/dotfiles-install" plan
   [ "$status" -eq 0 ]
   for text in "What you need" "Your Mac password" "Back up to" "macOS settings domains" \
-    "restores the backup automatically" "Homebrew packages stay installed" "Also install agentbrew"; do
+    "restores the backup automatically" "Homebrew packages stay installed" "Also install agentbrew" \
+    "Permissions it may ask for" "--with-preferences" "dotfiles-defaults-preview --changed"; do
     [[ "$output" == *"$text"* ]] || { echo "missing: $text"; return 1; }
   done
   [ ! -e "$XDG_STATE_HOME/dotfiles" ]
@@ -213,7 +220,7 @@ teardown() { rm -rf "$TEST_DIR"; }
 }
 
 @test "a failed verify restores files, LaunchAgents, chezmoi config, and macOS settings by itself" {
-  FAIL_VERIFY=1 run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  FAIL_VERIFY=1 run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --with-preferences
   [ "$status" -eq 1 ]
   [[ "$output" == *"Critical error during verification"* ]]
   [[ "$output" == *"Your Mac is back to how it was before"* ]] || { echo "$output"; return 1; }
@@ -323,6 +330,32 @@ stub_interactive_zsh() {
   run bash "$REPO/bin/dotfiles-install" restore --yes
   [ "$status" -eq 0 ]
   [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
+}
+
+@test "a default install changes no macOS setting; --with-preferences opts in and survives a rerun (#922)" {
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
+  [ ! -e "$STORE/com.apple.finder" ]
+  grep -qx 'macos_preferences: false' "$HOME/.config/chezmoi/chezmoi.yaml"
+
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --with-preferences
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$(cat "$STORE/com.apple.dock")" == changed* ]]
+
+  # A rerun with no flag keeps the saved yes.
+  printf 'original-dock\n' > "$STORE/com.apple.dock"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'macos_preferences: true' "$HOME/.config/chezmoi/chezmoi.yaml"
+  [[ "$(cat "$STORE/com.apple.dock")" == changed* ]]
+
+  # --no-macos-defaults saves the no again.
+  printf 'original-dock\n' > "$STORE/com.apple.dock"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --no-macos-defaults
+  [ "$status" -eq 0 ]
+  grep -qx 'macos_preferences: false' "$HOME/.config/chezmoi/chezmoi.yaml"
+  [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
 }
 
 @test "hands off to agentbrew's installer with the user's agentbrew flags" {

@@ -95,6 +95,12 @@ ENDPOINT_HARDENING="${DOTFILES_ENDPOINT_HARDENING:-$(chezmoi execute-template '{
 KEEP_AWAKE_TOOLS="${DOTFILES_KEEP_AWAKE_TOOLS:-$(chezmoi execute-template '{{ dig "keep_awake_tools" (eq .profile "full") . }}' 2>/dev/null || echo "true")}"
 
 # shellcheck disable=SC2034  # used by sourced doctor modules
+# macos_preferences: same default as run_onchange_macos.sh.tmpl. Off skips the
+# macos module, so `doctor --fix` never writes a defaults key, Dock item, or
+# pmset value the person did not opt into (#922).
+MACOS_PREFERENCES="${DOTFILES_MACOS_PREFERENCES:-$(chezmoi execute-template '{{ dig "macos_preferences" (dig "owner_machine" false .) . }}' 2>/dev/null || echo "true")}"
+
+# shellcheck disable=SC2034  # used by sourced doctor modules
 TRACKPAD_SWIPE_FINGERS="${DOTFILES_TRACKPAD_SWIPE_FINGERS:-$(chezmoi execute-template '{{ dig "trackpad_swipe_fingers" 4 . }}' 2>/dev/null || echo "4")}"
 
 # ── Module discovery roots ───────────────────────────────────────────

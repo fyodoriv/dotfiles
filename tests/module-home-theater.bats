@@ -134,11 +134,11 @@ good_machine() {
   [ -z "$(result home_theater.tv_wired)" ]
 }
 
-@test "home-theater: brew template adds plex, vlc and duti only when opted in" {
+@test "home-theater: brew template gates plex and vlc while full already supplies duti" {
   tmpl="$BATS_TEST_DIRNAME/../.chezmoiscripts/run_onchange_brew.sh.tmpl"
   grep -A4 'dig "home_theater" false' "$tmpl" | grep -q 'cask "plex-media-server"'
   grep -A4 'dig "home_theater" false' "$tmpl" | grep -q 'cask "vlc"'
-  grep -A4 'dig "home_theater" false' "$tmpl" | grep -q 'brew "duti"'
+  grep -q 'brew "duti"' "$BATS_TEST_DIRNAME/../Brewfile.full"
 }
 
 @test "home-theater: a TV host with shell characters is ignored, not eval'd" {

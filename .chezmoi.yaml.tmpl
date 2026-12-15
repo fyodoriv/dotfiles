@@ -201,6 +201,20 @@
 {{- if hasKey . "capslock_control" -}}
 {{-   $capslockControl = .capslock_control -}}
 {{- end -}}
+{{/* macos_preferences lets run_onchange_macos.sh.tmpl change macOS settings
+     (macos*.sh: defaults keys, power with sudo pmset, login items, trackpad).
+     Default: owner_machine, so a new user's install changes none of them.
+     The installer passes --with-preferences (or --no-macos-defaults) as
+     DOTFILES_MACOS_PREFERENCES=true|false; that wins over a saved choice. */ -}}
+{{- $macosPreferences := $ownerMachine -}}
+{{- if hasKey . "macos_preferences" -}}
+{{-   $macosPreferences = .macos_preferences -}}
+{{- end -}}
+{{- if eq (env "DOTFILES_MACOS_PREFERENCES") "true" -}}
+{{-   $macosPreferences = true -}}
+{{- else if eq (env "DOTFILES_MACOS_PREFERENCES") "false" -}}
+{{-   $macosPreferences = false -}}
+{{- end -}}
 {{/* gh_admin_scopes makes the git doctor require the workflow,
      admin:public_key and delete_repo gh scopes. Default: false, so agents do
      not need power to delete repos or change SSH keys unless opted in. */ -}}
@@ -281,6 +295,7 @@ data:
   endpoint_hardening: {{ $endpointHardening }}
   uv_python_downloads_never: {{ dig "uv_python_downloads_never" false . }}
   capslock_control: {{ $capslockControl }}
+  macos_preferences: {{ $macosPreferences }}
   trackpad_swipe_fingers: {{ $trackpadSwipeFingers }}
   global_git_hooks: {{ $globalGitHooks }}
   claude_remote_control: {{ $claudeRemoteControl }}

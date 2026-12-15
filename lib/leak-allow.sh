@@ -6,7 +6,7 @@
 #   dotfiles leak allow --once [<commit sha>]
 #
 # asks for a typed confirmation at a terminal and writes one grant to
-# ${XDG_STATE_HOME:-~/.local/state}/dotfiles/leak-allow-once:
+# ~/.local/state/dotfiles/leak-allow-once:
 #   <sha or "any">  <expiry epoch>
 # A grant lasts 10 minutes and is used once. With a sha, only a push whose
 # commits include that sha may use it; without a sha, only the next blocked
@@ -15,7 +15,7 @@
 # State scope: one file per user; deleted when used or expired.
 
 leak_allow_file() {
-  printf '%s' "${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/leak-allow-once"
+  printf '%s' "$HOME/.local/state/dotfiles/leak-allow-once"
 }
 
 # leak_allow_grant <sha|any>: needs a terminal on stdin and stderr.

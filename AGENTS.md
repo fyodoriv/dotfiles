@@ -33,7 +33,7 @@ Require fresh lint and green CI. CI owns Bats and e2e. Report pre-existing failu
 | Add a CLI script | `bin/<name>` + `tests/<name>.bats` | README "Standalone scripts" |
 | Add a doctor check | `modules/<name>/doctor.sh` (auto-discovered) | [module-reference.md](docs/module-reference.md) |
 | Add a LaunchAgent | `launchagents/com.dotfiles.<name>.plist.tmpl` | README "LaunchAgents" |
-| Add a Homebrew package | `.chezmoiscripts/run_onchange_brew.sh.tmpl` | [what-gets-changed.md](docs/what-gets-changed.md) |
+| Add a Homebrew package | `Brewfile.core` and `Brewfile.full` | [what-gets-changed.md](docs/what-gets-changed.md) |
 | Change macOS defaults | `macos.sh`, `macos-visual.sh`, `macos-apps.sh` | [what-gets-changed.md](docs/what-gets-changed.md) |
 | Add a setting | `config/settings.yaml`, `.chezmoi.yaml.tmpl` | README "Configuration" |
 | Change git config or hooks | `dot_gitconfig.tmpl`, `git-hooks/` | [privacy-gates.md](docs/privacy-gates.md) |
@@ -62,7 +62,7 @@ Keep cited rule numbers. [docs/constitution.md](docs/constitution.md#rules-for-e
 4. **[CI](docs/ci-setup.md) runs the tests.** Locally: `make lint` only. Push, then read CI.
 5. **Update docs with every behavior change, in the same PR** (see Docs upkeep).
 6. **New modules need `modules/<name>/doctor.sh`.**
-7. **The Brewfile is inlined** in `.chezmoiscripts/run_onchange_brew.sh.tmpl`.
+7. **Brewfiles**: use `dotfiles brew-add` for both or `--full-only` for extras.
 8. **Agent config is managed by agentbrew.** Edit sources and run `agentbrew sync`; never hand-edit generated agent config.
 9. **Open a PR by default**; never commit straight to `feat/chezmoi`, never `--no-verify`, never `git add -A`/`.`/`-u`. **Approved-family standing approval**: `/ship-it` means verify, commit, push, PR, and merge when green; verify the author before admin/bypass PR merges; never plain `--force`, someone else's PR, or out-of-scope publishing.
 10. **Prefer user-dir version managers** (uv, fnm, rustup, mise); no `#!/usr/bin/env` shebangs in dotfiles executables.
@@ -100,7 +100,7 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 - Root helpers need `.chezmoiignore` entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).
 - **Worktrees**: `~/apps/tooling/wt/` or Orca's `~/orca/workspaces/`; never edit the live checkout: `dotfiles-sync` commits it.
-- **Global hooks**: `core.hooksPath` points at the live checkout's `git-hooks/`. To commit a hook change, run `git -c core.hooksPath=$PWD/git-hooks commit`.
+- **Global hooks**: Agents must keep the configured `core.hooksPath` on commit and push. Test hook changes in CI. [Rule 9](docs/agent-hooks.md).
 - **Local tests**: `block-local-tests.sh` enforces hosted testing. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Prove bugs with a red CI run.
 - **npm in the sandbox** prints `failed to copy trust settings`: harmless; use `env -u NODE_USE_SYSTEM_CA`.
 - FIFO tests hold through observations; teardown releases/waits; keep the queue guard.

@@ -9,10 +9,12 @@ setup() {
   # A fixture private-pattern file, so the leak gate does not depend on the
   # machine's ~/.config/oss-readiness (a hosted runner has none, and the
   # gate then fails closed on every agent write).
-  export OSS_READINESS_ENV_FILE="$TEST_DIR/oss-readiness.env"
+  export XDG_CONFIG_HOME="$TEST_DIR/config"
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  PATTERN_FILE="$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
   printf '%s\n' "OSS_READINESS_INTERNAL_PATTERN='zzfixture-private-marker'" \
     "OSS_READINESS_PATTERN_VERSION=$(cat "$BATS_TEST_DIRNAME/../config/oss-readiness-min-version")" \
-    > "$OSS_READINESS_ENV_FILE"
+    > "$PATTERN_FILE"
   GH_STUB="$TEST_DIR/real-gh"
   GH_ARGS="$TEST_DIR/gh-args.txt"
   GH_BODY="$TEST_DIR/gh-body.md"
@@ -822,8 +824,11 @@ JSON
   # someone passes --input to a non-`api` subcommand the wrapper should
   # NOT try to filter it as JSON.
   input=$(printf '{"body":"unrelated"}' | _write_input_json)
+  # The leak guard scans positional arguments. Linux CI puts TMPDIR
+  # under HOME, so use a relative path to isolate JSON handling.
+  cd "$TEST_DIR"
   run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr edit 42 \
-    --input "$input"
+    --input "${input##*/}"
 
   # The wrapper passes through; the stub captures --input via its case
   # statement, but the filtering should NOT have happened.
@@ -906,4 +911,33 @@ JSON
 
   [ "$status" -eq 0 ]
   grep -qx '## Vision trace' "$GH_BODY"
+}
+
+@test "agent PR refusal shows a standalone exemption and ordered prediction template" {
+  cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
+
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create \
+    --title "fix: missing opener" --base main --body '## Details'
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'open with ## Summary'* ]]
+  [[ "$output" == *'## Summary'*'## Details'*'## Docs'*'## Pre-registration'* ]]
+  [[ "$output" == *$'\nHypothesis: '*$'\nMeasurement: '*$'\nSuccess: '*$'\nPivot: '*$'\nAnchor: '* ]]
+  [[ "$output" == *$'\nExempt: <gate>'* ]]
+  [ ! -f "$GH_BODY" ]
+}
+
+@test "agent PR create refuses unfilled exemption and prediction templates" {
+  cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
+  local opening prediction
+  opening=$'## Summary\nThe preview goes stale. This refreshes it.\n\n## Details\n- Refresh preview.\n\n## Docs\nUpdate the guide.'
+  for prediction in 'Exempt: <gate>' 'Exempt: ...' \
+    $'Hypothesis: fewer stale previews\nMeasurement: <runnable check>\nSuccess: 0 stale previews\nPivot: 1 stale preview\nAnchor: preview guide'; do
+    run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create \
+      --title "fix: unfilled template" --base main --body "$opening"$'\n\n'"$prediction"
+
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'replace prediction placeholders'* ]]
+    [ ! -f "$GH_BODY" ]
+  done
 }

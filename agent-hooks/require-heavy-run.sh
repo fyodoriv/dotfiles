@@ -342,24 +342,88 @@ _strip_text() {
   '
 }
 
-stripped="$(printf '%s\n' "$command" | _strip_text)"
-# The command -v lookup allowance holds only for a top-level probe whose output
-# feeds nothing: no pipe (| or |&) or process substitution anywhere in the
-# command, and not a line lifted out of $(...), backticks, sh -c, or eval text.
-_piped=0
-grep -qE '(^|[^|])\|([^|]|$)|[<>]\(' <<< "$stripped" && _piped=1
-while IFS= read -r line; do
-  _lookup_ok=1
-  [ "$_piped" -eq 0 ] || _lookup_ok=0
-  case "$line" in $'\x01'*) _lookup_ok=0; line="${line#$'\x01'}" ;; esac
-  while IFS= read -r seg; do
-    seg="${seg#"${seg%%[![:space:]]*}"}"
-    case "$seg" in heavy-run|heavy-run\ *) continue ;; esac
-    if _is_heavy "$seg"; then
-      echo "BLOCKED: a full test suite or build must queue on the Mac-wide lock. Run this as \`heavy-run <command>\`." >&2
-      exit 2
-    fi
-  done < <(printf '%s\n' "$line" | sed -E 's/(&&|\|\||;|\||[(){}])/\n/g')
-done <<< "$stripped"
 
-exit 0
+# Print each heavy part of a command, one per line, without leading space.
+_heavy_segments() {
+  local stripped line seg piped=0
+  stripped="$(printf '%s\n' "$1" | _strip_text)"
+  # The command -v lookup allowance holds only for a top-level probe whose
+  # output feeds nothing: no pipe (| or |&) or process substitution anywhere in
+  # the command, and not a line lifted out of $(...), backticks, sh -c, or eval
+  # text.
+  grep -qE '(^|[^|])\|([^|]|$)|[<>]\(' <<< "$stripped" && piped=1
+  while IFS= read -r line; do
+    _lookup_ok=1
+    [ "$piped" -eq 0 ] || _lookup_ok=0
+    case "$line" in $'\x01'*) _lookup_ok=0; line="${line#$'\x01'}" ;; esac
+    while IFS= read -r seg; do
+      seg="${seg#"${seg%%[![:space:]]*}"}"
+      case "$seg" in heavy-run|heavy-run\ *) continue ;; esac
+      _is_heavy "$seg" && printf '%s\n' "$seg"
+    done < <(printf '%s\n' "$line" | sed -E 's/(&&|\|\||;|\||[(){}])/\n/g')
+  done <<< "$stripped"
+}
+
+# Put heavy-run in front of the program one heavy part starts. Shell keywords,
+# time, exec, and command stay in front: heavy-run cannot start them. Fail on
+# any other leading flag.
+_wrap_segment() {
+  local s="$1" head=""
+  local re='^((if|while|until|then|do|else|elif|!|time|exec|command|-p)[[:space:]]+)'
+  while [[ "$s" =~ $re ]]; do
+    head+="${BASH_REMATCH[1]}"
+    s="${s:${#BASH_REMATCH[1]}}"
+  done
+  [[ "$s" != -* ]] || return 1
+  printf '%s' "${head}heavy-run $s"
+}
+
+# Print the command with each heavy part wrapped in heavy-run. Fail when a
+# part is not found exactly once at a command boundary, when this hook would
+# still refuse the result, or when block-local-tests would refuse it.
+# The message must not echo environment values or queue markers
+# (docs/plans/queue-caller-coverage.md), and must not echo control
+# characters to a terminal. So fail when the command assigns a variable,
+# names HEAVY_RUN_, or holds a character that is not printable ASCII.
+_suggest() {
+  local out="$1" seg rest before after wrapped
+  local assign='(^|[[:space:];&|({])[A-Za-z_][A-Za-z0-9_]*='
+  [[ "$1" != *HEAVY_RUN_* ]] || return 1
+  [[ ! "$1" =~ $assign ]] || return 1
+  LC_ALL=C /usr/bin/perl -e 'exit($ARGV[0] =~ /[^\x20-\x7e\t\n]/ ? 1 : 0)' "$1" || return 1
+  while IFS= read -r seg; do
+    seg="${seg%"${seg##*[![:space:]]}"}"
+    [ -n "$seg" ] || continue
+    rest="${out#*"$seg"}"
+    [ "$rest" != "$out" ] || return 1
+    [[ "$rest" != *"$seg"* ]] || return 1
+    before="${out%%"$seg"*}"
+    after="$before"
+    while [[ "$after" == *[' '$'\t'] ]]; do after="${after%?}"; done
+    case "$after" in ""|*[\;\&\|\(\{]|*$'\n') ;; *) return 1 ;; esac
+    case "$rest" in ""|[[:space:]\;\&\|\)\}]*) ;; *) return 1 ;; esac
+    wrapped="$(_wrap_segment "$seg")" || return 1
+    out="$before$wrapped$rest"
+  done < <(_heavy_segments "$1")
+  [ "$out" != "$1" ] || return 1
+  [ -z "$(_heavy_segments "$out")" ] || return 1
+  if [ -f "$_hook_dir/block-local-tests.sh" ]; then
+    printf '%s' "$input" \
+      | /usr/bin/perl -MJSON::PP -e 'my $j = JSON::PP->new; my $d = $j->decode(join "", <STDIN>);
+          $d->{tool_input}{command} = shift; print $j->encode($d)' "$out" \
+      | bash "$_hook_dir/block-local-tests.sh" >/dev/null 2>&1 || return 1
+  fi
+  printf '%s\n' "$out"
+}
+
+[ -n "$(_heavy_segments "$command")" ] || exit 0
+
+echo "BLOCKED: a full test suite or build must queue on the Mac-wide lock. Run this as \`heavy-run <command>\`." >&2
+if suggestion="$(_suggest "$command")"; then
+  {
+    echo "Run this exact command instead:"
+    printf '%s\n' "$suggestion"
+    echo "In Claude Code, also set run_in_background: true. A queued run can wait longer than the Bash timeout."
+  } >&2
+fi
+exit 2

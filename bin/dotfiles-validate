@@ -39,8 +39,6 @@ if [ -f "$DOTFILES_DIR/lib/plugin.sh" ]; then
   source "$DOTFILES_DIR/lib/plugin.sh"
   plugin_v1_guard || exit 1
 fi
-# shellcheck source=../lib/secret-scan.sh
-source "$DOTFILES_DIR/lib/secret-scan.sh"
 
 echo -e "${BLUE}Validating dotfiles repo for sharing…${NC}"
 echo ""
@@ -104,11 +102,15 @@ done
 echo -e "  ${BLUE}─── Secrets scan ───${NC}"
 
 secrets_found=0
+if ! secret_paths="$(/usr/bin/python3 "$DOTFILES_DIR/lib/gitleaks.py" tracked "$DOTFILES_DIR")"; then
+  fail "Gitleaks scan failed"
+  secrets_found=1
+fi
 while IFS= read -r rel; do
   [ -n "$rel" ] || continue
   fail "Possible secret in: $rel"
   secrets_found=$((secrets_found + 1))
-done < <(dotfiles_scan_tracked_secrets "$DOTFILES_DIR")
+done <<< "$secret_paths"
 
 [ "$secrets_found" -eq 0 ] && pass "No secrets in tracked files"
 

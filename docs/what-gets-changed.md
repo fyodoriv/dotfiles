@@ -8,7 +8,7 @@ Running `chezmoi apply` (or `dotfiles apply`) will:
 - Deploy config files to `~/.config/` (ghostty, starship, lazygit, atuin, fastfetch)
 - Deploy `~/.gitconfig` via chezmoi template (with machine-specific hooksPath)
 - Deploy `~/.ssh/config` with restricted permissions (0600)
-- Apply macOS `defaults write` settings (keyboard, Finder, Dock, animations, etc.)
+- Apply macOS `defaults write` settings (keyboard, Finder, Dock, animations, etc.), only when `macos_preferences` is on (off for a new user; see below)
 - Install the Homebrew bundle for the selected profile
 - Load LaunchAgents into `~/Library/LaunchAgents/com.dotfiles.*`
 - Cache shell tool init scripts to `~/.cache/zsh/`
@@ -51,9 +51,34 @@ Chezmoi renders [the Git template](../dot_gitconfig.tmpl) as `~/.gitconfig`. It 
 
 ## 2. macOS Defaults
 
-Applied via `defaults write` in chezmoi lifecycle scripts. All settings are defined in `data/macos-defaults.json` and split into three tiers:
+Applied via `defaults write` in chezmoi lifecycle scripts. All settings are defined in `data/macos-defaults.json` and split into three tiers.
+
+**Opt-in.** Every tier below, plus power (`sudo pmset`), login items, and trackpad gestures, runs only when the `macos_preferences` setting is on. It is off on a new user's Mac (default `owner_machine`), so a default install changes none of them, and `dotfiles doctor --fix` skips the `macos` module. Opt in with `dotfiles-install run --with-preferences` or `dotfiles config set macos_preferences true`, then `dotfiles apply`. The choice is saved in `~/.config/chezmoi/chezmoi.yaml` and in the script's change hash, so turning it on re-runs the script on the next apply.
 
 To keep one of your own settings, list it in `~/.config/dotfiles/macos-defaults-skip`, one `domain key` per line (for example `com.apple.screencapture show-thumbnail`; the key may contain spaces). Applies never write a listed key. Run `defaults delete <domain> <key>` once to get the macOS default back. If `dotfiles doctor` checks that key, also add its check ID to the doctor overrides.
+
+### Major macOS upgrades
+
+With preferences enabled, each apply checks `sw_vers -productVersion`.
+The first check records the major version. On the full profile it also adds
+missing Dock folders for Applications, `~/apps` (or `DOTFILES_REPOS_DIR`)
+and Downloads. Existing apps and other tiles stay in place. Skip
+`com.apple.dock persistent-others` to keep the folder list unchanged.
+
+After a major upgrade the next apply restores the selected profile's JSON
+keys and checks the folders again. Minor updates and repeat checks write
+nothing. Changes to the setup scripts or data still trigger normal setup.
+To check manually, run `dotfiles-defaults-reapply --profile core` or
+`--profile full`. Running the command without a profile selects all tiers.
+`DOTFILES_MACOS_DEFAULTS_SKIP` can point to a different skip file.
+
+Before upgrade writes, the command saves the affected keys in
+`~/.local/state/dotfiles/macos-defaults/undo.json` for this user on this Mac.
+A failed read stops the upgrade. Retry a failed write with the same command.
+Run `dotfiles-defaults-reapply --undo` to restore recorded keys and delete
+those previously absent. Undo respects the current skip list. It leaves the
+major version recorded after a successful upgrade. The next major upgrade
+replaces the snapshot. This snapshot does not cover initial setup.
 
 ### Core defaults (all profiles)
 
@@ -111,18 +136,26 @@ To keep one of your own settings, list it in `~/.config/dotfiles/macos-defaults-
 
 ## 3. Homebrew Packages
 
-The [Brewfile template](../.chezmoiscripts/run_onchange_brew.sh.tmpl) is the
-complete package manifest. Apply reruns the bundle when its inputs change.
+Run `brew bundle list --all --file=Brewfile.core` or substitute `Brewfile.full`
+to see the required packages for that profile. Full includes all core packages.
+The [installer](../.chezmoiscripts/run_onchange_brew.sh.tmpl) adds selected
+options and enterprise tools, applies skips and runs the bundle when inputs change.
+Use `dotfiles apply` to honor those settings.
 These tables show representative packages. The [uv lifecycle script](../.chezmoiscripts/run_after_uv-tools.sh) provisions Python tools such as Poetry, HTTPie and jrnl.
 
 ### Core packages (all profiles)
 
 | Category | Packages |
 |---|---|
-| Git | `git-delta`, `gh` |
+| Git | `git-delta`, `gh`, `commitlint`, `gitleaks` |
 | Shell | `atuin`, `direnv`, `fnm`, `fzf`, `pyenv`, `uv`, `yarn`, `zoxide`, `zsh-autosuggestions`, `zsh-fast-syntax-highlighting`, `zsh-history-substring-search`, `zsh-syntax-highlighting` |
 | Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `jq`, `ripgrep`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
 | Prompt | `starship` |
+
+On Apple Silicon, every profile adds `fyodoriv/tap` and trusts only the
+`fyodoriv/tap/agentbrew-hook` formula from that tap. Installing the native
+binary leaves Claude's hook selection unchanged. To skip the formula, add
+`fyodoriv/tap/agentbrew-hook` to `brew_skip`. The tap has no Intel Mac build.
 
 ### Full profile additions
 
@@ -130,6 +163,7 @@ These tables show representative packages. The [uv lifecycle script](../.chezmoi
 |---|---|
 | Terminal | `tmux`, `ghostty` (cask), `font-jetbrains-mono-nerd-font` (cask) |
 | Extras | `difftastic`, `dockutil`, `duf`, `dust`, `duti`, `git-trim`, `hyperfine`, `lazygit`, `poppler`, `procs`, `tig`, `watchexec`, `yazi`, `hiddenbar` (cask), `maccy` (cask) |
+| AI tools | With `use_ai_tools: true`, Homebrew installs [Rulesync](https://github.com/dyoshikawa/rulesync#installation) from its project tap. Agentbrew uses `rulesync` to check that each agent can render a rule. |
 | Checked tools | `agent-browser`, `visual-studio-code` (cask): the agent-browser and vscode doctor modules run on full and need them |
 
 Before the bundle, dotfiles checks unregistered app casks using Homebrew
@@ -279,7 +313,8 @@ These chezmoi scripts run automatically during `chezmoi apply`:
 |---|---|---|
 | `run_once_bootstrap.sh` | First run only | Install Xcode CLT, Homebrew, chezmoi; prompt for git identity |
 | `run_onchange_brew.sh.tmpl` | When Brewfile changes | Install/update Homebrew packages |
-| `run_onchange_macos.sh.tmpl` | When defaults change | Apply macOS `defaults write` settings |
+| `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
+| `run_after_macos-upgrade.sh.tmpl` | Every apply with preferences enabled | Check for a major upgrade and restore the selected tiers once |
 | `run_onchange_launchagents.sh.tmpl` | When plist files change | Deploy and load LaunchAgents |
 | `run_after_app-priority-native.sh.tmpl` | Every apply; builds only when the `rust/app-priority` source hash differs from the last good build | Rebuild the native app-priority (at most 10 min wait for a heavy-run slot; retried next apply), only if `dotfiles priority-native install` was run |
 | `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship, fnm init scripts to `~/.cache/zsh/` |

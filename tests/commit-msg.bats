@@ -25,6 +25,43 @@ run_hook() {
 
 # ── Valid conventional commits ────────────────────────────────────
 
+@test "commit-msg checks the X11 subjects outside a Git repo" {
+  cd "$TEST_DIR"
+  run_hook "bad subject"
+  [ "$status" -ne 0 ]
+  run_hook "feat: add revamp fixture"
+  [ "$status" -eq 0 ]
+}
+
+@test "commit-msg ignores valid headers and exemptions in the body" {
+  run_hook $'bad subject\n\nfeat: valid body line'
+  [ "$status" -ne 0 ]
+  run_hook $'bad subject\n\nfixup! unrelated change'
+  [ "$status" -ne 0 ]
+}
+
+@test "commit-msg does not load commitlint config from the clone" {
+  cd "$TEST_DIR"
+  echo 'throw new Error("untrusted config")' > commitlint.config.cjs
+  run_hook "feat: fixture"
+  [ "$status" -eq 0 ]
+  run_hook "v1.2.3"
+  [ "$status" -ne 0 ]
+}
+
+@test "commit-msg sends only the header to commitlint and honors its rejection" {
+  cat > "$TEST_DIR/commitlint" <<'SH'
+#!/bin/sh
+cat > "$HEADER_FILE"
+exit 1
+SH
+  chmod +x "$TEST_DIR/commitlint"
+  export HEADER_FILE="$TEST_DIR/header" PATH="$TEST_DIR:$PATH"
+  run_hook $'feat: add revamp fixture\n\nBody text'
+  [ "$status" -ne 0 ]
+  [ "$(cat "$HEADER_FILE")" = "feat: add revamp fixture" ]
+}
+
 @test "commit-msg accepts feat: message" {
   run_hook "feat: add login flow"
   [ "$status" -eq 0 ]
@@ -61,7 +98,7 @@ run_hook() {
 }
 
 @test "commit-msg accepts all valid types" {
-  for type in feat fix docs style refactor perf test build ci chore revert; do
+  for type in feat fix docs style refactor perf test build ci chore revert hotfix release; do
     echo "$type: valid message" > "$MSG_FILE"
     run "$HOOK" "$MSG_FILE"
     [ "$status" -eq 0 ]
@@ -413,16 +450,15 @@ Co-Authored-By: Claude <noreply@anthropic.com>
   [ "$output" = "1" ]
 }
 
-@test "commit-msg delegates to executable repo-local hooks/commit-msg" {
+@test "commit-msg delegates to the repo's own .git/hooks/commit-msg" {
   local repo="$TEST_DIR/repo"
   git init --quiet "$repo"
-  mkdir -p "$repo/hooks"
-  cat > "$repo/hooks/commit-msg" <<'SCRIPT'
+  cat > "$repo/.git/hooks/commit-msg" <<'SCRIPT'
 #!/bin/bash
 echo "repo-local commit-msg ran" >&2
 exit 43
 SCRIPT
-  chmod +x "$repo/hooks/commit-msg"
+  chmod +x "$repo/.git/hooks/commit-msg"
   write_msg "feat: add feature"
 
   run bash -c 'cd "$1" && "$2" "$3"' _ "$repo" "$HOOK" "$MSG_FILE"

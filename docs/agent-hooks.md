@@ -15,6 +15,21 @@ an owner-only temporary file, unlinked before it is written and closed on exit.
 primary enforcement happens via agentbrew Claude Code hooks deployed to
 `~/.claude/codeassist/hooks-scripts/` and wired into `~/.claude/settings.json`.
 
+For public writes, `bin/gh` blocks a failed private pattern scan without
+printing the expression. On the owner’s public repos, it also checks that
+each configured pattern compiles before scanning the text. See the
+[privacy gates](privacy-gates.md) for the local check. Both wrappers use
+the committed public repository list. The hook and `bin/gh` share the
+same pattern lookup and one-use grant path.
+
+For agent-authored `gh pr create` bodies, `bin/gh` checks the
+[common opening](ship-it-reference.md#default-pr-body-skeleton) and prints
+the template on refusal. Replace each placeholder with a value on the
+same line. For an exempt change, replace the whole prediction block with
+one line naming the existing gate, for example `Exempt: make lint`.
+The wrapper rejects unfilled values such as `...` and `<gate>`.
+The hosted prediction check still grades the values where enabled.
+
 The Claude Code hooks fire ahead of the dotfiles wrappers — they catch
 violations at the `PreToolUse` protocol layer, before the wrapper ever
 runs. The wrappers stay because:
@@ -50,10 +65,16 @@ See `agentbrew/hooks/manifest.yaml` for the canonical hook source and
 `agentbrew/docs/research/deterministic-rules-via-hooks.md` for the
 migration architecture.
 
-The managed `git` wrapper also enforces Rule 9 on direct agent commits.
-It refuses `--no-verify`, `-n`, and a command-local `core.hooksPath` of
-`/dev/null` before Git runs. `git-safe` uses the same check when it delegates
-to the managed wrapper. Push approval does not waive the commit rule.
+The managed `git` wrapper enforces Rule 9 on agent commits and pushes.
+It rejects any command-local `core.hooksPath` setting, even if a later
+setting replaces it. This covers `-c`, `--config-env`, indexed keys under
+`GIT_CONFIG_COUNT`, and `GIT_CONFIG_PARAMETERS`. Leave the configured hook
+directory in place. Push approval cannot override this check.
+
+The wrapper treats abbreviations such as `--no-verif` like `--no-verify`.
+It blocks hook skips on commit (including `-n`). On push, the existing
+approval must cover the remote and ref. `git-safe` uses the same checks
+when it delegates to the managed wrapper.
 
 When a Claude Code Bash session opts in to Agentbrew's Git script guard,
 Dotfiles shell startup keeps that managed guard first on PATH. Allowed
@@ -97,8 +118,60 @@ The Git-guard suite keeps multiline command samples in fixture files. Hosted CI
 also runs the suite as a standalone Bats invocation so its parser and complete
 test count are checked independently of the affected-test runner.
 
-`agent-hooks/block-dangerous-git.sh` blocks `git reset --hard`,
-`git clean -f`, `git checkout .`, `git restore .`, and the force-delete of a
+### Parsed Git checks (#880)
+
+The guard reads each simple command as words from `shfmt`'s typed tree. Quoted
+text stays data: an `echo`, a `jq --arg` value, a commit message or a quoted
+heredoc that only names a dangerous command passes. It blocks these Git calls,
+each with a fix hint:
+
+| Command | Blocks when | Fix hint |
+|---|---|---|
+| `git reset` | `--hard` | ask the user |
+| `git clean` | `-f` in any short-flag group, or `--force` | ask the user |
+| `git checkout` | a `.` or `./` path (whole tree) | ask the user |
+| `git restore` | a `.` path, unless only `--staged` (`-S`) | ask the user |
+| `git stash` | no message: bare, `-u`, `push` without `-m`, `save` alone | WIP commit, or `git stash push -u -m "<unique-tag>"` |
+| `git stash drop`, `git stash clear` | always: the stash list is shared by every worktree | ask the user |
+| `git push` | `--force`, `-f`, or a `+<refspec>` | `--force-with-lease=<branch>:<expected-oid>` |
+| `git pull`, `git merge`, `git push` | `git merge-base HEAD origin/<default>` is empty (replaced history) | new branch from the default, cherry-pick |
+| `git commit` | `--allow-empty`, except a repo's first commit | read the log, `gh run rerun <run-id> --failed` |
+| `git worktree add` | in a repo under `~/apps/tooling`, a path outside `~/apps/tooling/wt/` or `~/orca/workspaces/` | literal path under `wt/` |
+
+How it decides:
+
+1. A text scan runs first, with no new process. It drops quotes, so it sees
+   every word the parse sees. Most commands stop here.
+2. Only a possible hit pays for the parse (`shfmt` and `jq`, about 20 ms). The
+   parsed words decide.
+3. Quoted words count as data only in a known inert command: `echo`,
+   `printf`, `jq`, `cat`, `gh`, `git` (without a global `-c` or
+   `--config-env`), `test`, and plain file and text tools (`ls`, `grep`,
+   `head`, `diff`, ...). Any other command (`rg --pre`, `awk`, `make`, `npm`,
+   a shell, an interpreter, `ssh`), a rewritten command word (`$cmd`), or a
+   write to a pipe, device or symlink falls back to the text scan, the old
+   conservative check. A failed parse or a missing `shfmt` also falls back.
+   The text scan splits words at `=` and `!` too, so `X='git reset --hard'`
+   and `alias.x='!git ...'` show their `git` word.
+4. The repo checks run in the folder the command acts on: the hook's `cwd`,
+   then each `-C <dir>` and literal `cd <dir>`. An unknown folder skips the
+   history check. A shallow clone, an unborn `HEAD` or a missing default
+   branch also skips it. The default branch is `origin/HEAD`, else
+   `origin/main` or `origin/master`. A stale `origin/HEAD` can cause a false
+   block; the hint names `git remote set-head origin --auto`.
+5. The history and worktree queries run the first real `git` binary, not a
+   script wrapper such as dotfiles `bin/git` (about 20 ms less per call).
+   `DOTFILES_TOOLING_ROOT` (default `~/apps/tooling`) names the tooling root.
+
+Known gaps: a `cd` inside a subshell is still followed for later commands; a
+Git alias (`git -c alias.x='stash drop' x`) is not expanded.
+
+Replaying the hook by hand: set `DOTFILES_NATIVE_GUARD_BYPASS=1`, and run
+outside the agent sandbox. In the sandbox, bash here-strings and `mktemp -d`
+fail. A fixture script must stop when `mktemp` or `cd` fails; otherwise its
+`git init`, `commit` and `update-ref` steps run in your worktree.
+
+`agent-hooks/block-dangerous-git.sh` also blocks the force-delete of a
 local branch. A force-delete passes only when every named branch is proven
 merged:
 
@@ -333,6 +406,33 @@ inert documentation strings remain ignored. Each hook invocation owns only
 its input text and decision. This does not prove queue ownership or cover
 commands launched through other channels.
 
+A refusal also prints the exact command to run instead, so the retry
+takes one step. The hook puts `heavy-run` in front of each heavy part
+and keeps the rest of the command as typed:
+`cd app && yarn test` becomes `cd app && heavy-run yarn test`.
+Shell keywords, `time`, `exec`, and `command` stay in front.
+The message also tells Claude Code agents to set `run_in_background: true`,
+because a queued run can wait longer than the Bash timeout.
+The hook prints a suggestion only when it is sure that the suggestion is
+correct and safe to echo. It skips the suggestion when:
+
+- the command sets a variable (`FOO=1 npm test`, `env X=1 cargo build`),
+  so the message never echoes an environment value;
+- the command names `HEAVY_RUN_`, so it never suggests a queue marker;
+- the command holds a character that is not printable ASCII, such as a
+  terminal escape;
+- a heavy part is in quotes, `$(...)`, or `bash -c` text;
+- a heavy part shows up more than once;
+- the hook itself would still refuse the result;
+- `block-local-tests.sh`, installed next to this hook, would refuse it
+  (for example, `bats` or `make e2e` in a dotfiles checkout).
+
+The hook refuses and does not rewrite the command (#877). Claude Code can
+rewrite a command with `updatedInput`. But
+[#883](https://github.com/fyodoriv/dotfiles/issues/883) found that the
+other before-tool guards read the original command, not the rewritten one.
+A rewrite would therefore run a command that no other guard checked.
+
 Set `HEAVY_RUN_HOOK=off` to turn it off. Tests:
 `tests/agent-hooks-require-heavy-run.bats` and
 `tests/agent-hooks-heavy-build-callers.bats`.
@@ -450,6 +550,10 @@ A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the sam
 while a listed app is in front. The list defaults to `GeForceNOW`. Set
 `HEAVY_RUN_PAUSE_APPS=""` to disable it. Focus changes take effect within about two seconds.
 
+Each pause applies to the current job in a slot. If a paused job exits and
+another job takes its slot, the same app or memory pressure can pause the
+new job. Run `heavy-run --status` to see the reason beside each paused job.
+
 An idle foreground client holds runs. A background client can still stream, but it releases
 the queue when another app is known to be in front. This includes a locked screen when
 macOS reports `loginwindow`. Set `HEAVY_RUN_PAUSE_FOCUS=0` to protect background streams
@@ -543,11 +647,18 @@ and pending grants use the same normalized key when applying the project cap.
 Missing, invalid or duplicate identity in a live record holds new grants with
 `queue project metadata unavailable` until valid metadata can be read.
 
-This is reader preparation only. New owners and tickets still write the raw
-project in its existing field and append `reader=project-id-v1`. Owner line
-three stays the numeric `start=` used by memory ordering, and tickets keep
-`kind=v2` for the existing scheduler. Raw command and folder metadata remains;
-this release does not complete the privacy change.
+Tickets and owners keep the command and working directory on the first
+line. `heavy-run --status` shows carriage returns as `\r` and newlines as
+`\n`. A line such as `project=x` inside a shell script cannot add a queue
+field. The command receives its original arguments and working directory.
+
+Controllers still write `project=` and append `reader=project-id-v1`. The
+project name can come from the working directory. Controllers escape its
+backslashes before escaping line breaks so a literal `\n` stays distinct
+from a newline. Controllers already running older code may count names
+with backslashes separately until those runs finish. Owner line three
+stays the numeric `start=` used by memory ordering. Tickets keep `kind=v2`.
+These records still contain readable commands and paths.
 
 Do not enable opaque writers while strict older controllers can still make
 admission decisions or lead the scheduler. A source-file update does not

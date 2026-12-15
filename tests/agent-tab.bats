@@ -338,6 +338,7 @@ expected_eval() {
 }
 
 @test "eval sends a 300 KB script whole, with node argv under 4 KB (#270)" {
+  [[ "$OSTYPE" != linux* ]] || skip "Linux limits one argument to 128 KiB on this runner. The 2 MB stdin case runs here."
   eval_ws_setup
   { printf "'"; head -c 300000 /dev/zero | tr '\0' a; printf "'.length"; } > "$TEST_DIR/big.js"
   run "$SCRIPT" eval --owner agent-a "$id" "$(cat "$TEST_DIR/big.js")"

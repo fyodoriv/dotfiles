@@ -8,7 +8,7 @@ LIB="$BATS_TEST_DIRNAME/../lib/workspace-discovery.sh"
 # Run workspace_discover with an isolated HOME + scan roots.
 _discover() {
   local home="$1" roots="$2"
-  HOME="$home" WORKSPACE_SCAN_ROOTS="$roots" bash -c \
+  XDG_CONFIG_HOME= HOME="$home" WORKSPACE_SCAN_ROOTS="$roots" bash -c \
     "source '$LIB' && workspace_discover"
 }
 

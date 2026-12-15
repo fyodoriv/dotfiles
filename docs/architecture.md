@@ -162,12 +162,9 @@ Profile is stored in `~/.config/chezmoi/chezmoi.yaml` as `data.profile`. Changed
    {{ end }}
    ```
 
-2. **Brew packages**: `run_onchange_brew.sh.tmpl` wraps full-only packages in conditions:
-   ```
-   {{ if eq .profile "full" }}
-   brew "dockutil"
-   {{ end }}
-   ```
+2. **Brew packages**: `run_onchange_brew.sh.tmpl` includes either `Brewfile.core` or
+   `Brewfile.full`, then applies options and skips. Including the contents makes
+   chezmoi rerun the script when the selected package list changes.
 
 3. **Modules**: doctor modules check `$DOTFILES_PROFILE` and `return 0` if not applicable.
 
@@ -366,3 +363,4 @@ Keep `$HOME` pointed at the applied checkout only:
 - `.chezmoiscripts/run_before_00-refuse-foreign-source.sh` stops any `chezmoi apply` whose source is not the configured `sourceDir`. To switch on purpose, run `chezmoi init --source <dir>`, or set `DOTFILES_ALLOW_SOURCE_SWITCH=1` for one apply.
 - `dotfiles doctor` checks and heals home links and `core.hooksPath` against `chezmoi source-path`, even when it runs from the development checkout.
 - The doctor check `chezmoi.managed_symlinks_current` fails when any chezmoi-managed symlink points somewhere other than its target state.
+- The doctor check `chezmoi.managed_files_current` runs `chezmoi verify --exclude=scripts` and fails (report-only, no auto-overwrite) when any managed file, symlink, or directory drifts from its target state.

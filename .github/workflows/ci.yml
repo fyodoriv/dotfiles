@@ -47,10 +47,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Install pinned Gitleaks
+        run: bash .github/scripts/install-gitleaks.sh
       - name: Install Linux test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fd-find jq ripgrep shellcheck zsh
+          sudo apt-get install -y expect fd-find jq libxml2-utils ripgrep shellcheck zsh
           git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats"
           git -C "$RUNNER_TEMP/bats" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
           sudo "$RUNNER_TEMP/bats/install.sh" /usr/local
@@ -85,6 +87,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install pinned Gitleaks
+        run: bash .github/scripts/install-gitleaks.sh
       - name: Security audit
         env:
           DOTFILES_AUDIT_REPO_ONLY: "1"

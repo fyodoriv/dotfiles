@@ -288,6 +288,10 @@ if [ -f "$DOTFILES_DIR/lib/oss-readiness.sh" ]; then
   # shellcheck source=../../lib/oss-readiness.sh
   source "$DOTFILES_DIR/lib/oss-readiness.sh"
   oss_readiness_load_private_env dotfiles >/dev/null 2>&1 || true
+  check "git.private_patterns_compile" \
+    "Configured private reference and email patterns compile" \
+    "oss_readiness_check_private_patterns" "" \
+    "Check the regular expressions in the local oss-readiness.env file. See SECURITY.md."
 fi
 
 if [ -n "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" ]; then

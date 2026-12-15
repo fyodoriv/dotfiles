@@ -114,12 +114,12 @@ if [ ${#REMOTES[@]} -eq 0 ]; then
 fi
 
 # Succeeds when remote "$1" is a public repo listed in
-# config/public-push-remotes.txt (or $DOTFILES_PUBLIC_PUSH_ALLOWLIST).
+# config/public-push-remotes.txt.
 _sync_remote_is_public() {
   local url key list
   url="$(git remote get-url "$1" 2>/dev/null)" || return 1
   key="$(printf '%s' "$url" | sed -E 's#^[a-z+]+://##; s#^[^@/]+@##; s#:#/#; s#/$##; s#\.git$##' | tr '[:upper:]' '[:lower:]')"
-  list="${DOTFILES_PUBLIC_PUSH_ALLOWLIST:-$DOTFILES_DIR/config/public-push-remotes.txt}"
+  list="$DOTFILES_DIR/config/public-push-remotes.txt"
   [ -r "$list" ] && grep -qxF -- "$key" < <(sed 's/#.*//; s/[[:space:]]//g' "$list" | tr '[:upper:]' '[:lower:]')
 }
 

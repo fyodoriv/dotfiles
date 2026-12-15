@@ -1,0 +1,35 @@
+#!/bin/bash
+{{- if and (dig "owner_machine" false .) (dig "local_ai_agents" true .) (not (dig "is_enterprise" false .)) }}
+set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+{{- if dig "uv_python_downloads_never" false . }}
+export UV_PYTHON_DOWNLOADS=never
+{{- end }}
+
+if ! command -v kimi >/dev/null; then
+  npm install --global --prefix "$HOME/.local" @moonshot-ai/kimi-code || echo "⚠ Kimi install failed" >&2
+fi
+if ! command -v openhands >/dev/null; then
+  # OpenHands 1.16 imports authlib at startup without declaring it.
+  uv tool install --python 3.12 --with 'authlib<2' openhands || echo "⚠ OpenHands install failed" >&2
+fi
+
+# Keep aider in the same pipx environment as the optional local model stack.
+if ! command -v aider >/dev/null; then
+  if python_path="$(uv python find 3.12 2>/dev/null || uv python find 3.13)"; then
+    pipx install --python "$python_path" aider-chat || echo "⚠ aider install failed" >&2
+  fi
+fi
+
+# Python 3.13 removed audioop. Repair only this import error in pipx's aider.
+if ! error="$(aider --version 2>&1)"; then
+  if [[ "$error" == *"No module named 'pyaudioop'"* ]] &&
+    pipx list --short | grep '^aider-chat ' >/dev/null; then
+    if ! pipx inject aider-chat audioop-lts || ! aider --version >/dev/null; then
+      echo "⚠ aider repair failed" >&2
+    fi
+  else
+    echo "⚠ Check aider --version" >&2
+  fi
+fi
+{{- end }}

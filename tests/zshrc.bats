@@ -132,13 +132,22 @@ ZSHENV="$REPO_ROOT/home/zshenv"
   touch "$node_bin/node"
   chmod +x "$node_bin/node"
 
+  local -a tty_command
+  tty_command=(/bin/zsh -dfi -c 'source "$1"; source "$2"; whence -w dotfiles-full-shell; whence -w agent-browser; whence -w gclean || true; command -v node' zsh "$ZSHENV" "$ZSHRC")
+  if [[ "$OSTYPE" == linux* ]]; then
+    local quoted
+    printf -v quoted '%q ' "${tty_command[@]}"
+    tty_command=(/usr/bin/script -qec "$quoted" /dev/null)
+  else
+    tty_command=(/usr/bin/script -q /dev/null "${tty_command[@]}")
+  fi
   run env \
     HOME="$tmp/home" \
     DOTFILES_DIR="$REPO_ROOT" \
     PATH="/usr/bin:/bin" \
     TERM=xterm-256color \
     TERMINAL_EMULATOR=JetBrains-JediTerm \
-    /usr/bin/script -q /dev/null /bin/zsh -dfi -c 'source "$1"; source "$2"; whence -w dotfiles-full-shell; whence -w agent-browser; whence -w gclean || true; command -v node' zsh "$ZSHENV" "$ZSHRC"
+    "${tty_command[@]}" </dev/null
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"dotfiles-full-shell: function"* ]]

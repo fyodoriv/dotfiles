@@ -68,15 +68,18 @@ them type it. Then show the plan again.
 
 Ask these together, in one round:
 
-1. "Which profile? **core** sets up the essentials: shell, git, the main
-   developer tools, and safe macOS settings. **full** adds visual and app
-   preferences, more apps, and more background jobs." core (recommended) /
-   full.
+1. "Which profile? **core** sets up the essentials: shell, git, and the main
+   developer tools. **full** adds more apps and more background jobs (and,
+   if you say yes to question 3, visual and app preferences)." core
+   (recommended) / full.
 2. "What name and email should your git commits use?" (free text; suggest
    the values from `git config --global user.name` / `user.email` if set).
-3. "May I change macOS system settings (Finder, Dock, keyboard, screenshots,
-   and similar)? They are backed up first and can be restored." Yes
-   (recommended) / No, keep my settings.
+3. "May I also change your macOS preferences? This covers keyboard repeat,
+   Finder, Dock, animations, power settings (asks for your Mac password),
+   login items, and trackpad gestures. They are backed up first and can be
+   restored. Without them, your Mac keeps its own settings." No, keep my
+   settings (default) / Yes. Before the person answers, you can show each
+   change as current → new: `bash <DIR>/bin/dotfiles-defaults-preview --changed`.
 4. "Also install agentbrew? It gives your AI agents a shared set of skills,
    rules, and MCP servers, and keeps them in sync." Yes (recommended) / No.
    If yes, also ask agentbrew's three questions from
@@ -97,7 +100,8 @@ Ask these together, in one round:
    `key: none`: with no key nothing is sent and nobody is asked.
 
 Map the answers to flags: `--profile core|full`, `--name "<name>"`,
-`--email "<email>"`, `--no-macos-defaults`, `--no-agentbrew`,
+`--email "<email>"`, `--with-preferences` (for a yes to question 3; with
+no flag the install changes no macOS preference), `--no-agentbrew`,
 `--no-telemetry` (for a no to question 5; for a yes, run
 `bash <DIR>/bin/dotfiles telemetry on` after the install), and
 `--agentbrew-flags "<agentbrew flags>"` (for example `"--no-auto-repair"`).

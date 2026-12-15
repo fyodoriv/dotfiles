@@ -95,11 +95,10 @@ core_push() {
   [ "$OSS_READINESS_INTERNAL_PATTERN" = "from-xdg" ]
 }
 
-@test "today: the core pre-push runs the repo-local hooks/pre-push" {
+@test "today: the core pre-push runs the repo's own .git/hooks/pre-push" {
   make_push_repo "$TEST_DIR/repo" 0
-  mkdir -p "$TEST_DIR/repo/hooks"
-  printf '#!/bin/sh\ntouch "%s"\n' "$MARKER" > "$TEST_DIR/repo/hooks/pre-push"
-  chmod +x "$TEST_DIR/repo/hooks/pre-push"
+  printf '#!/bin/sh\ntouch "%s"\n' "$MARKER" > "$TEST_DIR/repo/.git/hooks/pre-push"
+  chmod +x "$TEST_DIR/repo/.git/hooks/pre-push"
   run core_push "$TEST_DIR/repo"
   [ "$status" -eq 0 ]
   [ -f "$MARKER" ]
@@ -233,18 +232,16 @@ s1_commit_blocks_without_patterns() {
 }
 
 @test "step 9: a person's one-time grant for a commit lets that blocked push through once" {
-  export XDG_STATE_HOME="$TEST_DIR/state"
-  mkdir -p "$TEST_DIR/env"
-  printf "OSS_READINESS_INTERNAL_PATTERN='acme-internal'\n" > "$TEST_DIR/env/oss.env"
-  export OSS_READINESS_ENV_FILE="$TEST_DIR/env/oss.env"
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  printf "OSS_READINESS_INTERNAL_PATTERN='acme-internal'\n" > "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
   make_push_repo "$TEST_DIR/repo" 1
   run core_push "$TEST_DIR/repo"
   [ "$status" -ne 0 ]
   [[ "$output" == *"dotfiles leak allow --once"* ]]
-  mkdir -p "$XDG_STATE_HOME/dotfiles"
+  mkdir -p "$HOME/.local/state/dotfiles"
   printf '%s %s\n' "$(git -C "$TEST_DIR/repo" rev-parse --short=12 HEAD)" "$(( $(date +%s) + 600 ))" \
-    > "$XDG_STATE_HOME/dotfiles/leak-allow-once"
+    > "$HOME/.local/state/dotfiles/leak-allow-once"
   run core_push "$TEST_DIR/repo"
   [ "$status" -eq 0 ]
-  [ ! -f "$XDG_STATE_HOME/dotfiles/leak-allow-once" ]
+  [ ! -f "$HOME/.local/state/dotfiles/leak-allow-once" ]
 }

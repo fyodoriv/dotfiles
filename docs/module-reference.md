@@ -115,7 +115,7 @@ Runs as `dotfiles audit`. Uses direct pass/fail/warn calls (no `check()` wrapper
 | `fd` available for SSH private-key enumeration | Warn if missing |
 | `~/.ssh/config` permissions (600 or 644) | Warn if wrong |
 | No global `ForwardAgent yes` in SSH config | Warn if present |
-| No secrets (API_KEY, TOKEN, etc.) in tracked git files; fixtures require explicit paths or `# dotfiles-secret-allowlist: reason` | Fail if found |
+| Gitleaks checks tracked files with its defaults plus `.gitleaks.toml`. Scan errors appear as `security.no_secrets` failures in JSON output. Fixtures require explicit paths or `# dotfiles-secret-allowlist: reason` | Fail if found |
 | No `.env` files tracked in git | Fail if found |
 | Sensitive files not world-readable (`.netrc`, `.npmrc`, `.aws/credentials`, etc.) | Warn if readable |
 | Git credential helper is not `store` (plaintext) | Warn if set |
@@ -196,6 +196,7 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 | `symlink.gitcommit` | `~/.gitcommit_template` symlinked | Create symlink |
 | `symlink.git_editor` | `~/.git-editor` symlinked | Create symlink |
 | `git.local_config` | `~/.gitconfig.local` exists (user name/email) | You create it without overwriting an existing file; see [onboarding](onboarding.md#step-3-set-up-personal-git-config). |
+| `git.private_patterns_compile` | grep accepts each configured private reference and email expression. Empty settings are skipped. | Correct the local `oss-readiness.env` file. |
 | `git.xcode_license` | Xcode CLT license accepted (an unaccepted one breaks git, python3, clang, make) | None (run `sudo xcodebuild -license accept` yourself) |
 | `git.pull_rebase` | `pull.rebase = true` | `git config --global` |
 | `git.push_autosetup` | `push.autoSetupRemote = true` | `git config --global` |
@@ -359,7 +360,7 @@ On `profile: core`, the module runs only when the `agent-browser` CLI is install
 
 ### chezmoi
 
-Sweeps every chezmoi-managed symlink. Catches links left behind when the repo moves. Also checks the telemetry state file that `dotfiles apply` reads.
+Sweeps every chezmoi-managed symlink. Catches links left behind when the repo moves. Verifies every managed file against chezmoi's target state with `chezmoi verify`. Also checks the telemetry state file that `dotfiles apply` reads.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
@@ -368,6 +369,16 @@ Sweeps every chezmoi-managed symlink. Catches links left behind when the repo mo
 | `chezmoi.managed_symlinks_valid` | No chezmoi-managed symlink points at a missing target | `chezmoi apply --exclude=scripts` |
 | `chezmoi.managed_symlinks_inventory` | advisory — lists the broken managed symlinks, when any | — |
 | `chezmoi.managed_symlinks_current` | Managed symlinks point into chezmoi's current source checkout | `chezmoi apply --exclude=scripts` |
+| `chezmoi.managed_files_current` | Every managed file, symlink, and directory matches its target state (`chezmoi verify --exclude=scripts`) | — (report-only; see below) |
+
+`chezmoi.managed_files_current` excludes scripts because `run_before_` and
+`run_after_` scripts run on every apply, so an unfiltered `chezmoi verify`
+would always fail here even right after `dotfiles apply`. It has no auto-fix:
+chezmoi asks before overwriting a changed file, which would stall behind
+`--fix`'s hidden output or discard your edits. Run `chezmoi status
+--exclude=scripts` and `chezmoi diff` to inspect the drift, then `chezmoi
+apply --force` to take the dotfiles version or `chezmoi re-add <file>` to
+keep yours.
 
 The doctor also adds each `chezmoi doctor` result as `chezmoi.<check>`. `chezmoi.latest-version` asks GitHub, so its error (a rate limit, no network) is only a warning.
 
@@ -456,6 +467,8 @@ Parallel agent work needs one CPU budget. Idle hardware wastes money. A gridlock
 ### macos
 
 `check_defaults` checks auto-fix via `defaults write`; special checks cover other system settings.
+
+Runs only when the `macos_preferences` setting is on (default `owner_machine`), so `dotfiles doctor --fix` never changes a preference a new user did not opt into. `--list` still records its check IDs.
 
 The macOS doctor checks `macos.dock_auto_swoosh` on every profile to keep background activation on the current Space. The full profile also checks `macos.dock_bottom_right_corner`, which keeps the bottom-right hot corner inactive.
 

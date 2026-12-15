@@ -29,7 +29,8 @@ answers. Agents start with [AGENTS.md](AGENTS.md).
 It backs up your files and macOS settings, applies dotfiles, heals, verifies,
 and installs agentbrew. It is safe to run again. A critical error restores the
 backup by itself; optional steps (agentbrew, a failing doctor check) only warn.
-macOS may ask for permission prompts on the way.
+It changes no macOS preference (defaults keys, Dock, power, login items) unless
+you add `--with-preferences`; `dotfiles-install plan` lists each permission first.
 
 Preview first with
 `bin/dotfiles-install plan`; undo with `bin/dotfiles-install restore` (it asks first). The
@@ -93,7 +94,7 @@ Settings drift. Scripts break. Nobody notices until something is slow again.
   on-demand localhost dashboard.
 - **Two profiles** — `core` for a team-friendly setup and `full` for more apps,
   preferences, and jobs. Individual features have their own gates.
-- **Managed macOS defaults** applied via lifecycle scripts — key repeat, Spotlight pruning/exclusions, 15-minute idle lock, Finder, animations, analytics, power management. See [notable changes](docs/onboarding.md#step-2-initialize-chezmoi).
+- **Opt-in macOS defaults** applied via lifecycle scripts when `macos_preferences` is on — key repeat, Spotlight pruning/exclusions, 15-minute idle lock, Finder, animations, analytics, power management. See [notable changes](docs/onboarding.md#step-2-initialize-chezmoi).
 - **298 ms median shell startup** across seven daily samples on one Mac. The CI budget is 200 ms.
 - **bats tests** + shellcheck on every script. Linux CI runs portable checks on each pull request; see [Where tests run](#where-tests-run).
 - **LaunchAgents** — doctor, Git maintenance, and eligible jobs such as sync, App Priority, and morning.
@@ -156,11 +157,12 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `endpoint_hardening` | `owner_machine` | Runs the endpoint-hardening scripts (`run_after_endpoint-security.sh`, `run_at_login_endpoint-bootstrap.sh`) and the `com.dotfiles.endpoint-bootstrap` and `com.dotfiles.adhoc-sign-bottles` LaunchAgents. Turning the setting off removes both jobs on the next apply. They ad-hoc sign Homebrew bottles and link shims into the Homebrew prefix for an endpoint-security agent. Off on a new user's Mac, so the install writes nothing outside `$HOME`. `DOTFILES_MANAGED_ENDPOINT=1` (endpoint-policy safe mode) turns the scripts on too. Set `true` in `~/.config/chezmoi/chezmoi.yaml` and run `chezmoi init` then `dotfiles apply` on a Mac with such an agent. With it off, the security doctor skips the endpoint-only bash PATH, Homebrew-sandbox and python publisher checks. Common zsh PATH checks still run. |
 | *(not prompted)* | `uv_python_downloads_never` | `false` | Keep unattended uv operations on installed Python versions. See [the uv download policy](docs/what-gets-changed.md#python-downloads-with-uv). |
 | *(not prompted)* | `shell_mlx_autostart` | `true` | Start MLX from eligible interactive shells. See [the shell startup policy](docs/local-llm.md#shell-startup). |
+| *(not prompted)* | `macos_preferences` | `owner_machine` | Lets `dotfiles apply` run `macos.sh` (and `macos-visual.sh`, `macos-apps.sh` on full, plus `macos-trackpad.sh`), and lets `dotfiles doctor --fix` repair the `macos` checks. Off on a new user's Mac: an install changes no `defaults` key, Dock item, login item, or `pmset` value. Opt in with `dotfiles-install run --with-preferences`, or `dotfiles config set macos_preferences true`, then `dotfiles apply`. Preview each key first: `dotfiles defaults-preview --changed`. |
 | *(not prompted)* | `capslock_control` | `owner_machine` | Maps Caps Lock to Control through the `com.dotfiles.capslock-control` LaunchAgent (and `macos-visual.sh` on full). Off on a new user's Mac, so Caps Lock stays Caps Lock. Set `true` in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`, to opt in; set `false` to opt out. The apply unloads the agent and clears the live Caps Lock → Control mapping (only when it is the sole key remap). |
 | *(not prompted)* | `gh_admin_scopes` | `false` | Makes the git doctor require the `workflow`, `admin:public_key` and `delete_repo` scopes when enabled. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
 | *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` and `com.dotfiles.agent-keepawake` LaunchAgents (the second keeps a closed-lid Mac awake on AC while Claude Code runs) and makes the doctor check it and Amphetamine (lid-close persistence). Set `true` on a core Mac to opt in, then run `chezmoi init`, `dotfiles apply` and `dotfiles-resilience-setup` in a terminal for App Store setup. |
 | *(not prompted)* | `trackpad_swipe_fingers` | `4` | Fingers for trackpad swipes between desktops and Mission Control (`macos-trackpad.sh`, every profile). `3` turns three-finger drag off and moves them to 3 fingers (4 still works), since macOS cannot use 3 fingers for both. `4` changes nothing. Set it in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`. |
-| *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
+| *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. On personal owner machines it also [sets up Kimi, OpenHands and aider](docs/local-llm.md#agent-clis) without downloading models. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `global_git_hooks` | `true` | Sets `core.hooksPath` to this repo's `git-hooks/` for every repo (leak gates fire only in repos that ship `lib/oss-readiness.sh`). Set `false` to keep each repo's own hooks. |
 | *(not prompted)* | `claude_remote_control` | `false` | Installs the `com.dotfiles.claude-remote-control` LaunchAgent, which runs `claude remote-control` in `~/apps` so this Mac stays reachable from the Claude mobile app and claude.ai/code. Remote sessions use the `~/bin/claude` default permission mode (`bypassPermissions`). Set `false` and run `dotfiles apply` to remove it. |
 | *(not prompted)* | `weekly_metrics` | `false` | Each full `dotfiles-doctor` run writes a weekly numbers-only file to `~/.local/share/dotfiles/metrics/` in the agentbrew metrics provider format. It stays local; `agentbrew metrics share` (also opt-in) owns the exit. See [security-model.md](docs/security-model.md#weekly-metrics-file-opt-in). |
@@ -382,7 +384,7 @@ This repo works for any macOS team. To adopt it at your organization:
 1. **Fork the repo** and clone your fork
 2. **Edit `.chezmoi.yaml.tmpl`** — change `work_email_domain` and `github_enterprise_host` defaults to your organization
 3. **Keep organization-specific config out of the fork** — put it in a signed company plugin; see [docs/plugins.md](docs/plugins.md)
-4. **Customize the Brewfile** — add or remove packages in `.chezmoiscripts/run_onchange_brew.sh.tmpl`
+4. **Customize the Brewfile** — edit `Brewfile.core` and `Brewfile.full` for shared packages. Edit only `Brewfile.full` for full-only extras.
 5. **Run `dotfiles doctor`** to verify your customized fork works
 6. **Run `dotfiles validate` before sharing** — see the [adoption checklist](docs/adoption-checklist.md#4-write-team-specific-docs) and [team rollout guide](docs/team-onboarding.md#pre-announcement-validation-gate)
 
@@ -508,6 +510,12 @@ dotfiles diff               # preview pending changes without writing
 The update prints the duration of each phase it ran. Its final doctor check
 warns if the checkout has uncommitted changes. Other failures keep their exit code.
 
+An update without a terminal (an agent, or the weekly LaunchAgent) never
+waits for a sudo password. When `sudo -n true` fails, the package upgrade
+sets Homebrew's `HOMEBREW_NO_SUDO=1`. A cask that needs sudo then keeps its
+old version, and the run names it with a "Skipped cask" line. Run
+`dotfiles update` in a terminal to upgrade it.
+
 Commands such as `dotfiles --help` check for updates (fetching at most once per
 hour). When behind:
 ```
@@ -520,6 +528,10 @@ Help still opens when your local branch is ahead and the last fetch is old.
 Checks are auto-discovered from `modules/*/doctor.sh`. Adding a new module automatically adds its checks — no editing the doctor script.
 An organization overlay is never auto-discovered from a folder name. It comes
 from `plugins.lock` ([docs/plugins.md](docs/plugins.md)).
+
+Wake recovery and `dotfiles doctor --fix` check the Git command and CPU activity
+before stopping an old worker. Preview the [Git recovery actions](docs/troubleshooting.md#stuck-agent-git-sessions)
+with `dotfiles-heal-stuck-agents --dry-run`.
 
 The `workspace` module extends the view beyond this repo: `dotfiles-workspace status` rolls up every declared workspace folder (repos, dirty/ahead state, TASKS.md queue estimates) — see [docs/workspace.md](docs/workspace.md).
 
@@ -678,7 +690,9 @@ overlay, those two checks have nothing to match; with an overlay but no
 pattern, the push is blocked.
 
 The hook then runs the overlay's
-`hooks/pre-push`, then the repo-local `hooks/pre-push`.
+`hooks/pre-push`, then the repo's own `.git/hooks/pre-push`. A tracked
+`hooks/pre-push` that came with a clone never runs, unless you opt that repo
+in with `git config --local dotfiles.chainTrackedHooks true`.
 
 The structural deletion guard remains active for `bin/`, `tests/`, `lib/`,
 `modules/`, and `skills/`. It has two audited exceptions:
@@ -695,16 +709,17 @@ Reporting a leak and the full design live in [SECURITY.md](SECURITY.md).
 ### Scaffolding
 
 ```bash
-dotfiles add <file> [--copy] [--module M]       # add a config file
-dotfiles unmanage <file>                        # remove a managed file
+chezmoi add <file>                              # store a copy in the source directory
+chezmoi forget <file>                           # release it and keep the local file
 dotfiles new-module <name> [--severity S]       # create a doctor module
 dotfiles brew-add <pkg> [--cask] [--full-only]  # add a Homebrew package
 dotfiles defaults-add <domain> <key> <val> <type>  # add a macOS default
 dotfiles profile [core|full]                    # show or switch profile
 ```
 
-`dotfiles add` keeps a nested file at its path under `~`: `~/.config/tool/tool.conf`
-links back to `~/.config/tool/tool.conf`, not `~/.tool.conf`.
+For a regular file such as `~/.config/tool/tool.conf`, `chezmoi add` records
+a copy and preserves the nested path. Check for secrets before adding a file
+to this public repo. [Manage doctor checks separately](CONTRIBUTING.md#adding-a-managed-file).
 
 ### Time tracking
 
@@ -1036,7 +1051,7 @@ For a fresh machine, run `agentbrew init` first, then `agentbrew setup` for any 
 
 **Ownership boundary:** dotfiles owns shell, git, macOS, and editor settings. agentbrew owns MCP servers, skills, rules, and agent instructions.
 
-**Agent public-write guard:** dotfiles wraps `gh` and `git` when `use_ai_tools` is enabled. Agent-shaped `gh pr create` calls must include a rationale and the canonical `_🤖 Written by an agent, not Fyodor..._` footer; cross-repo PR creation also requires an `AGENT_PUBLIC_WRITE_APPROVAL` marker that names the repo, base branch, title, and body hash. Agent-shaped GitHub pushes are limited to the exact repositories in `config/public-push-remotes.txt`; enterprise remotes pass through, and other public GitHub repositories are blocked. Agent-shaped `git push --no-verify` still requires the approval marker to cover the remote and ref. This is a user-owned backstop; the separately managed editor egress hook remains authoritative for editor sessions. Human interactive `gh` usage and read-only commands pass through unchanged. The `git` wrapper runs the real git it picks (`git --version`) before using it, so an executable `/usr/bin/git` that fails, for example after an unaccepted Xcode licence, falls through to the next git on `PATH`. A passing check is cached in `~/.cache/dotfiles/git-probe/` (or `$XDG_CACHE_HOME/dotfiles/git-probe/` when set; never a `HOME` a tool sets for git, so no marker lands in a test repo) until that git changes or Xcode or the Command Line Tools are reinstalled; `rm -rf ~/.cache/dotfiles/git-probe` clears it; run that after switching to an Xcode outside `/Applications/Xcode.app` (for example a beta) unless `DEVELOPER_DIR` points at it. `DOTFILES_REAL_GIT` overrides the choice.
+**Agent public-write guard:** dotfiles wraps `gh` and `git` when `use_ai_tools` is enabled. Agent-shaped `gh pr create` calls must include a rationale and the canonical `_🤖 Written by an agent, not Fyodor..._` footer; cross-repo PR creation also requires an `AGENT_PUBLIC_WRITE_APPROVAL` marker that names the repo, base branch, title, and body hash. Agent-shaped GitHub pushes are limited to the exact repositories in `config/public-push-remotes.txt`; enterprise remotes pass through, and other public GitHub repositories are blocked. Agent commits and pushes cannot override `core.hooksPath` for a single command. The [Git wrapper](docs/agent-hooks.md) checks abbreviations of `--no-verify` too. A push that skips hooks requires approval for the remote and ref. This is a user-owned backstop; the separately managed editor egress hook remains authoritative for editor sessions. Human interactive `gh` usage and read-only commands pass through unchanged. The `git` wrapper runs the real git it picks (`git --version`) before using it, so an executable `/usr/bin/git` that fails, for example after an unaccepted Xcode licence, falls through to the next git on `PATH`. A passing check is cached in `~/.cache/dotfiles/git-probe/` (or `$XDG_CACHE_HOME/dotfiles/git-probe/` when set; never a `HOME` a tool sets for git, so no marker lands in a test repo) until that git changes or Xcode or the Command Line Tools are reinstalled; `rm -rf ~/.cache/dotfiles/git-probe` clears it; run that after switching to an Xcode outside `/Applications/Xcode.app` (for example a beta) unless `DEVELOPER_DIR` points at it. `DOTFILES_REAL_GIT` overrides the choice.
 
 **Approved-family delivery mandate:** the approved families are any tooling repo under `~/apps/tooling`, any own repo on `github.com/<owner>/*`, and any extra repo family the org overlay declares. There, agent-delivered work is not done until it is verified, committed, and pushed to a feature branch. It must also be opened as a PR, watched through CI, and merged once checks are green. `/ship-it` explicitly covers all user-owned/current-session work in those approved repo families, not only the repo where the session began. In any other repository explicitly named by the active request, `/ship-it` also pre-approves normal feature-branch push/PR/CI delivery. It also pre-approves rebasing a verified user-owned/current-session PR branch onto its actual base. Rewritten branches must preserve the old remote OID and use explicit `git push --force-with-lease=<ref>:<old-oid>`. Product-repo delivery does not inherit the approved-family admin-bypass or release allowlist. `/ship-it` also resolves a clean canonical branch that is ahead/behind after delivery. It preserves local-only commits and sends them through a PR branch. It realigns the local branch only after backup plus merge proof. If duplicate PRs/branches contain the same intended changes, the reviewed PR wins by default. Move newer branch content onto the PR that already has human review history/comments/approvals. Close/supersede the duplicate only after the reviewed PR is open and complete. Duplicate closure includes a reasoned closing comment with replacement links and head-branch deletion unless a documented exception applies. If sibling worktrees exist, `/ship-it` inventories them before cleanup. It salvages any useful current-session/user-owned commits or dirty diffs into the winning PR/branch. It proves already-represented work with `git cherry`/tree-diff/PR evidence. It removes only clean or redundant worktrees after that proof is recorded. For the three own-tool repos (`agentbrew`, `dotfiles`, and `tasks.md`/`tasks-md`), `/ship-it` also runs the repo-documented release path automatically after merge. The release paths are agentbrew's auto-release plus `npm run publish-latest`, dotfiles' documented apply flow, and tasks.md's GitHub Release-triggered npm publish workflow. After tooling-repo delivery it also applies the machine's latest recommended updates, because merged-but-not-applied tooling work leaves the machine running stale config. It reconciles/rebuilds the canonical tooling checkout per repo docs. It runs `agentbrew sync --pull` (recommended installs enabled by default) or `dotfiles apply` from a directory without a project Agentfile. It confirms `agentbrew status` is clean. This is standing approval for these approved-family actions:
 
@@ -1210,7 +1225,7 @@ dotfiles brew-add firefox --cask           # GUI app
 dotfiles brew-add gradle --full-only       # only in full profile
 ```
 
-This adds the package to the Brewfile and creates a doctor check for it.
+This updates both profile Brewfiles by default. Use `--full-only` for full extras or `--enterprise` for the enterprise block in the installer. Run `dotfiles apply` to install.
 
 **Add a macOS default:**
 
@@ -1476,8 +1491,6 @@ dotfiles memory <subcommand>                      Deprecated: forwards to `agent
 dotfiles --help                                   Show the command list
 dotfiles --version                                Show the dotfiles commit and date
 
-dotfiles add <file> [--copy] [--module M]         Add a config file
-dotfiles unmanage <file>                          Remove a managed file
 dotfiles new-module <name> [--severity S]         Create a doctor module
 dotfiles brew-add <pkg> [--cask] [--full-only]    Add a Homebrew package
 dotfiles defaults-add <domain> <key> <val> <type> Add a macOS default
@@ -1569,7 +1582,7 @@ scratch work.
 | `agent-tab` | Owner, reason, and lease per tab of the agents Chrome (9223): `open --owner --reason [--lease] <url>`, `list`, `close --owner <id> <tab>`, `renew`; owner-only page commands `text`, `eval` (`-` reads the script from stdin), `nav`, `shot`, `upload` (file into a file input; refuses key, keychain, credential files and hard links unless `--force`); `health [--fix]`; `clear-cookies <domain>`. `AGENT_TAB_OWNER` sets the default owner. Acting on another owner's live tab exits 3 |
 | `slack-draft` | Attach a file to, count, and delete Slack drafts in a tab you own (through `agent-tab`, never takes focus): `open`, `attach <tab> <file>`, `count <tab> <text> --to <name>`, `delete <tab> <text> --to <name> [--all] [--yes]`. `delete` asks first unless `--yes`. `SLACK_DRAFT_URL` holds your workspace URL for `open`; no URL is stored in the repo. |
 | `agent-browser-temp-route` | Routes agent-browser calls with `--session-name`, `--profile`, or `--extension` to `temp-browser` through its lock; fails with the holder and reason when held |
-| `setup-dock` | Reset Dock to a developer-essential app layout |
+| `dotfiles-defaults-reapply` | Restore managed preferences once per major macOS upgrade. Use `--profile core` for core only or `--undo` to restore the previous values. [Details](docs/what-gets-changed.md#major-macos-upgrades) |
 
 **Utilities**
 
@@ -1596,7 +1609,7 @@ scratch work.
 | Script | Description |
 |--------|-------------|
 | `bats-affected` | Print bats test files affected by current git changes (`--pairs`: with the changed file behind each) |
-| `heavy-run` | Run heavy commands (full suite, e2e, timing) on this Mac at `nice 15`, one at a time by default, in shared slots under `~/.local/state/heavy-run` (private to you: the folder is mode 0700). The slot count is 1 (set `heavy_run_slots` to run more at once). The first run always starts; another starts only when a slot is free, memory pressure is normal, and the last start was `heavy_run_ramp_seconds` ago (15). `heavy-run --exclusive <command>` runs alone once no job is active. It returns status 75 if its wait limit expires. A crashed run frees its slot at once (the kernel drops its flock). The command sees `HEAVY_RUN_SLOT`. Waiters run in arrival order (numbered ticket files in `queue/`; a ticket nobody holds is dropped; a waiter whose caller died leaves the queue and exits 129 unless its output goes to a file, it runs under `nohup`, or `HEAVY_RUN_KEEP_ORPHAN=1`). One `heavy-run` process at a time is the scheduler: it reads the settings live and decides for every waiter, and older `heavy-run` waiters keep their place through a gate ticket (known limits: a stopped Ctrl-Z scheduler holds the queue until resumed, and a scheduler keeps its code until it exits). `heavy-run status` and `heavy-run --status` list running slots with elapsed time and shows why each queued run waits (no free slot, memory pressure, free disk below `heavy_run_min_free_disk_gb`, ramp, an exclusive run); `scripts/heavy-run-bench.sh` measures the median wait of 1 slot vs. N; each run appends `waited=<seconds>` to `~/.local/state/dotfiles/heavy-run-waits.log` (`HEAVY_RUN_WAIT_LOG` moves it). The agent hook `agent-hooks/require-heavy-run.sh` blocks unwrapped full suites and builds, project gate scripts (`check.sh`, `e2e.sh`, `public-readiness.sh --first-run`) and parallel or whole-suite `pytest` (single-file runs pass; `HEAVY_RUN_HOOK=off` turns it off). `headless-chrome-unlocked` counts headless Chrome runs outside the lock; the resilience doctor warns above 3 |
+| `heavy-run` | Run heavy commands (full suite, e2e, timing) on this Mac at `nice 15`, one at a time by default, in shared slots under `~/.local/state/heavy-run` (private to you: the folder is mode 0700). The slot count is 1 (set `heavy_run_slots` to run more at once). The first run always starts; another starts only when a slot is free, memory pressure is normal, and the last start was `heavy_run_ramp_seconds` ago (15). `heavy-run --exclusive <command>` runs alone once no job is active. It returns status 75 if its wait limit expires. A crashed run frees its slot at once (the kernel drops its flock). The command sees `HEAVY_RUN_SLOT`. Waiters run in arrival order (numbered ticket files in `queue/`; a ticket nobody holds is dropped; a waiter whose caller died leaves the queue and exits 129 unless its output goes to a file, it runs under `nohup`, or `HEAVY_RUN_KEEP_ORPHAN=1`). One `heavy-run` process at a time is the scheduler: it reads the settings live and decides for every waiter, and older `heavy-run` waiters keep their place through a gate ticket (known limits: a stopped Ctrl-Z scheduler holds the queue until resumed, and a scheduler keeps its code until it exits). `heavy-run status` and `heavy-run --status` list running slots with elapsed time and shows why each queued run waits (no free slot, memory pressure, free disk below `heavy_run_min_free_disk_gb`, ramp, an exclusive run); `scripts/heavy-run-bench.sh` measures the median wait of 1 slot vs. N; each run appends `waited=<seconds>` to `~/.local/state/dotfiles/heavy-run-waits.log` (`HEAVY_RUN_WAIT_LOG` moves it). The agent hook `agent-hooks/require-heavy-run.sh` blocks unwrapped full suites and builds, project gate scripts (`check.sh`, `e2e.sh`, `public-readiness.sh --first-run`) and parallel or whole-suite `pytest`, and prints the exact `heavy-run` command to run instead (single-file runs pass; `HEAVY_RUN_HOOK=off` turns it off). `headless-chrome-unlocked` counts headless Chrome runs outside the lock; the resilience doctor warns above 3 |
 | `cached-run` | Skip commands when the git working tree hasn't changed; `--per-file` skips each file that already passed unchanged (`make lint`, `make test`, the install e2e) |
 | `check-all` | Run cached lint and test across all `~/apps` repos |
 
@@ -1697,7 +1710,7 @@ So push, watch the hosted `CI` run by its ID (`gh run watch <id> --exit-status`,
 
 `make install-deps` installs the Homebrew tools used by local validation:
 required for `make check`/tests (`shellcheck`, `bats-core`, `parallel`,
-`chezmoi`, `fd`, `jq`) plus the optional `shfmt` helper
+`chezmoi`, `commitlint`, `fd`, `gitleaks`, `jq`) plus the optional `shfmt` helper
 for `make fmt`.
 `make coverage` is served by the in-tree `bin/dotfiles-coverage` harness, so
 no extra Homebrew formula is required there. The shared coverage floor lives
@@ -1713,8 +1726,8 @@ The monthly Brew manifest audit can be rerun locally without installing every
 package:
 
 ```bash
-.github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
-BREW_AUDIT_SKIP_LIVECHECK=1 .github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
+.github/scripts/brew-audit-manifest.sh
+BREW_AUDIT_SKIP_LIVECHECK=1 .github/scripts/brew-audit-manifest.sh
 ```
 
 Livecheck calls have a per-entry timeout; use the skip mode for metadata-only
@@ -1770,7 +1783,7 @@ In `~/.zshenv.secrets` — this file is gitignored and sourced automatically by 
 ### How do I add a new tool?
 
 ```bash
-dotfiles brew-add <package>              # adds to Brewfile + doctor check
+dotfiles brew-add <package>              # adds to both profile Brewfiles
 dotfiles brew-add <package> --cask       # GUI app
 dotfiles brew-add <package> --full-only  # only in full profile
 ```

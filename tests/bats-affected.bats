@@ -6,7 +6,7 @@ SCRIPT="$DOTFILES_DIR/bin/bats-affected"
 
 setup_file() {
   export TEST_REPO="$BATS_FILE_TMPDIR/repo"
-  mkdir -p "$TEST_REPO"/{bin,lib,modules/git,tests,git-hooks,home,.chezmoiscripts,launchagents,.github/scripts,.github/workflows,skills/update-tooling,skills/tooling-checkup}
+  mkdir -p "$TEST_REPO"/{bin,lib,modules/git,tests,config,git-hooks,home,.chezmoiscripts,launchagents,.github/scripts,.github/workflows,skills/update-tooling,skills/tooling-checkup}
 
   # Initialize a git repo with basic structure
   git -C "$TEST_REPO" init -q
@@ -15,7 +15,7 @@ setup_file() {
 
   # Create bin scripts
   for name in dotfiles dotfiles-doctor dotfiles-audit dotfiles-sync \
-              dotfiles-add dotfiles-unmanage dotfiles-enterprise \
+              dotfiles-enterprise \
               dotfiles-uninstall dotfiles-stats dotfiles-new-module \
               dotfiles-brew-add dotfiles-defaults-add dotfiles-defaults-preview \
               dotfiles-profile dotfiles-quickstart dotfiles-upgrade dotfiles-validate \
@@ -34,12 +34,12 @@ setup_file() {
   printf '#!/bin/bash\nsource lib/stats.sh\n' > "$TEST_REPO/bin/morning"
 
   # Create test files
-  for name in cli doctor audit dotfiles-sync add-unmanage enterprise \
+  for name in cli doctor audit dotfiles-sync enterprise \
               uninstall stats scaffolding smoke cleanup morning validate \
               defaults-preview quickstart dotfiles-upgrade dotfiles-new-module \
               dotfiles-brew-add dotfiles-defaults-add dotfiles-profile \
               cached-run git-maintain gh-wrapper git-wrapper output chezmoi \
-              pre-commit brew-audit coverage tasks-lint verify-counts makefile-bats-jobs \
+              pre-commit commit-msg commit-msg-chain git-hook-chain brew-audit coverage tasks-lint verify-counts makefile-bats-jobs \
               agent-artifact-coverage update-tooling-skill tooling-checkup-skill user-stories \
               hook-fixture-verdict github-workflows release; do
     echo "# $name tests" > "$TEST_REPO/tests/$name.bats"
@@ -49,6 +49,7 @@ setup_file() {
   echo '# shared helpers' > "$TEST_REPO/tests/test_helper.bash"
 
   # Create other source files
+  echo "{}" > "$TEST_REPO/config/commitlint.cjs"
   echo '# module' > "$TEST_REPO/modules/git/doctor.sh"
   echo '# macos' > "$TEST_REPO/macos.sh"
   echo '# hook' > "$TEST_REPO/git-hooks/pre-commit"
@@ -235,16 +236,6 @@ assert_affected_includes() {
   assert_affected_includes "bin/dotfiles-upgrade" "dotfiles-upgrade"
 }
 
-@test "bin/dotfiles-add change triggers add-unmanage.bats" {
-  result=$(affected_for "bin/dotfiles-add")
-  echo "$result" | basenames | grep -q "add-unmanage"
-}
-
-@test "bin/dotfiles-unmanage change triggers add-unmanage.bats" {
-  result=$(affected_for "bin/dotfiles-unmanage")
-  echo "$result" | basenames | grep -q "add-unmanage"
-}
-
 @test "bin/dotfiles-new-module change triggers scaffolding.bats" {
   result=$(affected_for "bin/dotfiles-new-module")
   echo "$result" | basenames | grep -q "scaffolding"
@@ -391,6 +382,13 @@ assert_affected_includes() {
 @test "git-hooks/commit-msg change triggers commit-msg.bats" {
   result=$(affected_for "git-hooks/commit-msg")
   echo "$result" | basenames | grep -q "commit-msg"
+}
+
+@test "commitlint config changes exercise validation and both hook chains" {
+  result=$(affected_for "config/commitlint.cjs")
+  for suite in commit-msg commit-msg-chain git-hook-chain; do
+    echo "$result" | basenames | grep -qx "$suite"
+  done
 }
 
 @test "git-hooks/pre-push change triggers pre-push.bats" {

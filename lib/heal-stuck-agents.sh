@@ -44,18 +44,11 @@ dotfiles_heal_etime_to_seconds() {
 }
 
 dotfiles_heal_parse_ps_line() {
-  # Input: one ps line "  pid etime args…". Sets REPLY_PID, REPLY_AGE, REPLY_ARGS.
-  local line="$1" pid etime args
-  line="${line#"${line%%[![:space:]]*}"}"
-  pid="${line%% *}"
-  rest="${line#"$pid"}"
-  rest="${rest#"${rest%%[![:space:]]*}"}"
-  etime="${rest%% *}"
-  args="${rest#"$etime"}"
-  args="${args#"${args%%[![:space:]]*}"}"
-  REPLY_PID="$pid"
-  REPLY_AGE="$(dotfiles_heal_etime_to_seconds "$etime" 2>/dev/null || true)"
-  REPLY_ARGS="$args"
+  local etime
+  read -r REPLY_PID etime REPLY_CPU REPLY_ARGS <<< "$1"
+  [[ "$REPLY_PID" =~ ^[1-9][0-9]*$ && "$etime" =~ ^[0-9:-]+$ ]] || return 1
+  [[ "$REPLY_CPU" =~ ^([0-9]+-)?([0-9]+:)?[0-9]+:[0-9]+([.][0-9]+)?$ ]] || return 1
+  REPLY_AGE="$(dotfiles_heal_etime_to_seconds "$etime")"
 }
 
 dotfiles_heal_is_mux_master() {
@@ -80,43 +73,58 @@ dotfiles_heal_ghe_ssh_host() {
 }
 
 dotfiles_heal_is_hung_git_session() {
-  local args="$1" age="$2" ghe_host=""
+  local args="$1" age="$2" ghe_host
+  local -a words
   [[ "$age" =~ ^[0-9]+$ ]] || return 1
+  [ "$age" -ge "$HEAL_GIT_UPLOAD_PACK_MAX_AGE_SEC" ] || return 1
   dotfiles_heal_is_mux_master "$args" && return 1
-  [[ "$args" != *git-upload-pack* ]] || { [ "$age" -ge "$HEAL_GIT_UPLOAD_PACK_MAX_AGE_SEC" ] && return 0; }
-  ghe_host="$(dotfiles_heal_ghe_ssh_host 2>/dev/null || true)"
-  if [ -n "$ghe_host" ] && [[ "$args" == *"ssh"*"$ghe_host"* ]] \
-    && [ "$age" -ge "$HEAL_GIT_UPLOAD_PACK_MAX_AGE_SEC" ]; then
-    return 0
-  fi
-  return 1
+
+  # ps flattens argv. Accept only known Git SSH options before the destination.
+  read -r -a words <<< "$args"
+  [ -n "${words[0]:-}" ] || return 1
+  case "${words[0]##*/}" in
+    git-upload-pack) return 0 ;;
+    ssh) ;;
+    *) return 1 ;;
+  esac
+  set -- "${words[@]:1}"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -4|-6|-T|-oSendEnv=GIT_PROTOCOL) shift ;;
+      -o) [ "${2:-}" = SendEnv=GIT_PROTOCOL ] || return 1; shift 2 ;;
+      -p|-i|-F) [ "$#" -ge 2 ] || return 1; shift 2 ;;
+      --) shift; break ;;
+      -*) return 1 ;;
+      *) break ;;
+    esac
+  done
+  [ "${2:-}" = git-upload-pack ] || return 1
+  ghe_host="$(dotfiles_heal_ghe_ssh_host 2>/dev/null)" || return 1
+  [ -n "$ghe_host" ] && [ "$1" = "git@$ghe_host" ]
 }
 
-dotfiles_heal_iter_git_ps_lines() {
-  local ghe_host pattern
-  ghe_host="$(dotfiles_heal_ghe_ssh_host 2>/dev/null || true)"
-  pattern='git-upload-pack|\[mux\]'
-  if [ -n "$ghe_host" ]; then
-    pattern="${pattern}|${ghe_host}"
-  fi
-  ps -ax -o pid= -o etime= -o args= 2>/dev/null \
-    | grep -E "$pattern" 2>/dev/null \
-    || true
+dotfiles_heal_git_candidates() {
+  local line
+  # Filter on the executable column before parsing ages or resolving the host.
+  ps -axww -o pid= -o etime= -o time= -o args= 2>/dev/null \
+    | awk '$4 ~ /^(.*\/)?(ssh|git-upload-pack)$/' \
+    | while IFS= read -r line; do
+        dotfiles_heal_parse_ps_line "$line" || continue
+        dotfiles_heal_is_hung_git_session "$REPLY_ARGS" "$REPLY_AGE" || continue
+        printf '%s %s %s\n' "$REPLY_PID" "$REPLY_CPU" "$REPLY_ARGS"
+      done
 }
 
 dotfiles_heal_list_hung_git_session_pids() {
-  local line pid age args
-  while IFS= read -r line; do
-    [ -z "$line" ] && continue
-    dotfiles_heal_parse_ps_line "$line"
-    pid="$REPLY_PID"
-    age="$REPLY_AGE"
-    args="$REPLY_ARGS"
-    [ -n "$pid" ] && [[ "$pid" =~ ^[0-9]+$ ]] || continue
-    [ -n "$age" ] || continue
-    dotfiles_heal_is_hung_git_session "$args" "$age" || continue
-    printf '%s\n' "$pid"
-  done < <(dotfiles_heal_iter_git_ps_lines)
+  local first second
+  first="$(dotfiles_heal_git_candidates)" || return 0
+  [ -n "$first" ] || return 0
+  # Elapsed time includes sleep. Require the same PID, CPU time and command
+  # after one shared observation interval, even when many workers qualify.
+  sleep 3 || return 0
+  second="$(dotfiles_heal_git_candidates)" || return 0
+  awk 'NR == FNR { seen[$0] = 1; next } $0 in seen { print $1 }' \
+    <(printf '%s\n' "$first") <(printf '%s\n' "$second")
 }
 
 dotfiles_heal_count_hung_git_sessions() {

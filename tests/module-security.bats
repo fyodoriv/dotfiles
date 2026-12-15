@@ -15,7 +15,8 @@ setup() {
   mkdir -p "$TEST_DOTFILES/lib"
   mkdir -p "$TEST_DOTFILES/bin"
   cp "$BATS_TEST_DIRNAME/../lib/brew-bottle-audit.sh" "$TEST_DOTFILES/lib/brew-bottle-audit.sh"
-  cp "$BATS_TEST_DIRNAME/../lib/secret-scan.sh" "$TEST_DOTFILES/lib/secret-scan.sh"
+  cp "$BATS_TEST_DIRNAME/../lib/gitleaks.py" "$TEST_DOTFILES/lib/"
+  cp "$BATS_TEST_DIRNAME/../.gitleaks.toml" "$TEST_DOTFILES/"
   cp "$BATS_TEST_DIRNAME/../lib/heal-stuck-agents.sh" "$TEST_DOTFILES/lib/heal-stuck-agents.sh"
   cp "$BATS_TEST_DIRNAME/../lib/dotfiles-endpoint-paths.sh" "$TEST_DOTFILES/lib/dotfiles-endpoint-paths.sh"
   cp "$BATS_TEST_DIRNAME/../lib/launchctl-timeout.sh" "$TEST_DOTFILES/lib/launchctl-timeout.sh"
@@ -80,7 +81,7 @@ EOF
 [ "\${1:-}" = "source-path" ] && printf '%s\n' "$TEST_DOTFILES"
 FAKE
   chmod +x "$TEST_DIR/fakebin/chezmoi"
-  # Keep /usr/bin/grep ahead of dotfiles shims so doctor.sh and secret-scan use real grep.
+  # Keep /usr/bin/grep ahead of dotfiles shims so doctor.sh uses real grep.
   export PATH="$TEST_DIR/fakebin:$TEST_HOME/.local/bin:${PATH:-}"
 
   # Doctor framework state

@@ -93,20 +93,16 @@ teardown() {
   grep -q 'source.*lib/colors.sh' "$TEST_DOTFILES/macos.sh"
 }
 
-@test "macos.sh sources apply-defaults.sh" {
-  grep -q 'source.*lib/apply-defaults.sh' "$TEST_DOTFILES/macos.sh"
+@test "macos.sh requests defaults with core filter" {
+  grep -q 'dotfiles-defaults-reapply" --tier core' "$TEST_DOTFILES/macos.sh"
 }
 
-@test "macos.sh calls apply_defaults with core filter" {
-  grep -q 'apply_defaults "core"' "$TEST_DOTFILES/macos.sh"
+@test "macos-visual.sh requests defaults with visual filter" {
+  grep -q 'dotfiles-defaults-reapply" --tier visual' "$TEST_DOTFILES/macos-visual.sh"
 }
 
-@test "macos-visual.sh calls apply_defaults with visual filter" {
-  grep -q 'apply_defaults "visual"' "$TEST_DOTFILES/macos-visual.sh"
-}
-
-@test "macos-apps.sh calls apply_defaults with apps filter" {
-  grep -q 'apply_defaults "apps"' "$TEST_DOTFILES/macos-apps.sh"
+@test "macos-apps.sh requests defaults with apps filter" {
+  grep -q 'dotfiles-defaults-reapply" --tier apps' "$TEST_DOTFILES/macos-apps.sh"
 }
 
 @test "macos.sh creates snapshot guard when run directly" {

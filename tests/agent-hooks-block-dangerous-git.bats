@@ -416,3 +416,172 @@ _check_command_text() {
   _check_command_text "$command"
   [ "$status" -eq 2 ]
 }
+
+# Issue #880: the guard reads parsed command words, so quoted data never
+# matches, and it closes five gaps that skill text assumed were guarded.
+_guard_in() {
+  local payload
+  payload=$(jq -n --arg command "$2" --arg cwd "$1" '{tool_input: {command: $command}, cwd: $cwd}')
+  run bash -c 'printf "%s" "$1" | ./agent-hooks/block-dangerous-git.sh' _ "$payload"
+}
+
+_guard_repo() {
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  mkdir -p "$1"
+  git -C "$1" init -q -b main
+  git -C "$1" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m one
+}
+
+@test "#880 quoted data that names dangerous Git commands passes" {
+  local text
+  for text in \
+    "echo 'do not run git reset --hard or git stash drop'" \
+    "jq -n --arg note 'git stash drop, git push --force, git clean -fd' '\$note'" \
+    'git commit -m "never git push --force or git stash"' \
+    "gh pr create --title x --body 'git commit --allow-empty re-triggers CI'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#880 a quoted heredoc that names dangerous Git commands passes" {
+  _check_command_text "$(printf "cat <<'NOTE'\ngit stash drop\ngit push --force\nNOTE\n")"
+  [ "$status" -eq 0 ]
+  _check_command_text "$(printf 'git commit -m "$(cat <<\047EOF\047\nfix: stop git stash drop\nEOF\n)"\n')"
+  [ "$status" -eq 0 ]
+}
+
+@test "#880 text run by a shell or interpreter keeps the conservative scan" {
+  local text
+  for text in \
+    "bash -c 'git stash drop'" \
+    "python3 -c \"import os; os.system('git push --force')\"" \
+    "$(printf "while read -r l; do \$l; done <<'E'\ngit stash drop\nE\n")" \
+    "$(printf "bash <<'E'\ngit stash\nE\n")" \
+    'echo "$(git stash drop)"'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#880 quoted arguments of a command that may run them stay visible" {
+  local text
+  for text in \
+    "awk 'BEGIN{system(\"git stash drop\")}'" \
+    "make X='git reset --hard'" \
+    "git -c alias.x='!git stash drop' x"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#880 a heredoc written to a named pipe keeps the conservative scan" {
+  mkfifo "$BATS_TEST_TMPDIR/pipe.md"
+  _check_command_text "$(printf "cat > %s/pipe.md <<'NOTE'\ngit stash drop\nNOTE\n" "$BATS_TEST_TMPDIR")"
+  [ "$status" -eq 2 ]
+}
+
+@test "#880 bare git stash blocks with a fix hint" {
+  local text
+  for text in 'git stash' 'git stash -u' 'git stash push' 'git -C . stash'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+    [[ "$output" == *'git stash push -u -m "<unique-tag>"'* ]]
+  done
+}
+
+@test "#880 git stash drop and clear block" {
+  local text
+  for text in 'git stash drop' 'git stash drop stash@{0}' 'git stash clear'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+    [[ "$output" == *"shared by every worktree"* ]]
+  done
+}
+
+@test "#880 a tagged stash and read-only stash commands pass" {
+  local text
+  for text in 'git stash push -u -m "sprint-tag"' 'git stash list' 'git stash show -p' 'git stash apply abc1234'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#880 a plain force push blocks with a lease hint" {
+  local text
+  for text in 'git push --force origin main' 'git push -f' 'git push origin +main'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+    [[ "$output" == *"--force-with-lease=<branch>:<expected-oid>"* ]]
+  done
+}
+
+@test "#880 pull, merge and push block when HEAD shares no commit with the default branch" {
+  local repo="$BATS_TEST_TMPDIR/replaced" text
+  _guard_repo "$repo"
+  git -C "$repo" checkout -q --orphan fresh
+  git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m new
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  git -C "$repo" checkout -q main
+  for text in 'git pull' 'git merge fresh' 'git push origin main' "git -C $repo push"; do
+    _guard_in "$repo" "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+    [[ "$output" == *"replaced history"* ]]
+  done
+  _guard_in "$BATS_TEST_TMPDIR" "cd $repo && git pull"
+  [ "$status" -eq 2 ]
+}
+
+@test "#880 pull, merge and push pass with shared history" {
+  local repo="$BATS_TEST_TMPDIR/shared" text
+  _guard_repo "$repo"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  git -C "$repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m two
+  for text in 'git pull --ff-only' 'git merge origin/main' 'git push -u origin feat/x' 'git push --force-with-lease=main:abc1234 origin main'; do
+    _guard_in "$repo" "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#880 an empty commit blocks, except the first commit of a new repo" {
+  local repo="$BATS_TEST_TMPDIR/empty" fresh="$BATS_TEST_TMPDIR/fresh"
+  _guard_repo "$repo"
+  _guard_in "$repo" 'git commit --allow-empty -m "re-trigger CI"'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"gh run rerun"* ]]
+  mkdir -p "$fresh"
+  git -C "$fresh" init -q -b main
+  _guard_in "$fresh" 'git commit --allow-empty -m init'
+  [ "$status" -eq 0 ]
+}
+
+@test "#880 worktrees of a tooling repo go under its wt folder" {
+  local root="$BATS_TEST_TMPDIR/tooling" text
+  _guard_repo "$root/demo"
+  export DOTFILES_TOOLING_ROOT="$root"
+  for text in 'git worktree add /tmp/elsewhere -b x' 'git worktree add "$WT" -b x' 'git worktree add ../../outside'; do
+    _guard_in "$root/demo" "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+    [[ "$output" == *"~/apps/tooling/wt/"* ]]
+  done
+  for text in "git worktree add $root/wt/demo-x -b x" 'git worktree add ../wt/demo-y -b y' 'git worktree list'; do
+    _guard_in "$root/demo" "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+  _guard_repo "$BATS_TEST_TMPDIR/other"
+  _guard_in "$BATS_TEST_TMPDIR/other" 'git worktree add /tmp/elsewhere -b x'
+  [ "$status" -eq 0 ]
+}
+
+@test "#880 restore and checkout block only a whole-tree discard" {
+  local text
+  for text in 'git restore --staged .' 'git checkout .github/workflows/ci.yml' 'git checkout main'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+  for text in 'git restore --staged --worktree .' 'git checkout -- .' 'git -C . reset --hard HEAD' 'git clean -df'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}

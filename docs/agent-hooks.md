@@ -515,6 +515,10 @@ A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the sam
 while a listed app is in front. The list defaults to `GeForceNOW`. Set
 `HEAVY_RUN_PAUSE_APPS=""` to disable it. Focus changes take effect within about two seconds.
 
+Each pause applies to the current job in a slot. If a paused job exits and
+another job takes its slot, the same app or memory pressure can pause the
+new job. Run `heavy-run --status` to see the reason beside each paused job.
+
 An idle foreground client holds runs. A background client can still stream, but it releases
 the queue when another app is known to be in front. This includes a locked screen when
 macOS reports `loginwindow`. Set `HEAVY_RUN_PAUSE_FOCUS=0` to protect background streams

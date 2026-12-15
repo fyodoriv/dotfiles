@@ -1081,6 +1081,43 @@ wait_for_realtime_status() {
   [ ! -e "$BATS_RT_PROBE_ROOT/seen/error3" ]
 }
 
+@test "heavy-run: a reused slot pauses again for the same real-time app" {
+  rt_probe_setup
+  start_fifo_holder
+  local leader=$! controller child pidfile trial result
+  local mark="$HEAVY_RUN_DIR/slots/s2.paused"
+  BATS_RT_PROBE_CHILDREN="$leader"
+  wait_held
+
+  # Keep the same scheduler for the initial pause and ten replacements.
+  for trial in {0..10}; do
+    pidfile="$BATS_RT_PROBE_ROOT/pid-$trial"
+    "$SCRIPT" sh -c 'test "$HEAVY_RUN_SLOT" = 2 || exit 1; echo $$ > "$1"; exec sleep 60' _ "$pidfile" &
+    controller=$!
+    BATS_RT_PROBE_CHILDREN="$leader $controller"
+    rt_probe_wait_path "$pidfile"
+    child=$(cat "$pidfile")
+    [ ! -e "$mark" ]
+
+    # Start the app between probes, away from the two-second cache boundary.
+    sleep 0.6
+    rt_probe_mode present
+    timeout 2 bash -c '
+      until [ -f "$1" ] && [[ $(ps -o state= -p "$2") == *T* ]]; do
+        sleep 0.05
+      done
+    ' _ "$mark" "$child"
+    [ "$(cat "$mark")" = 'queue-probe-fixture is running (a real-time app)' ]
+
+    # Let the wrapper remove its own mark while the app is still present.
+    kill -KILL "$child"
+    result=0
+    wait "$controller" || result=$?
+    [ "$result" -eq 137 ]
+    rt_probe_mode clear
+  done
+}
+
 @test "heavy-run: realtime probe: unknown retains an existing pause until verified clear" {
   rt_probe_setup
   "$SCRIPT" perl -e '$SIG{ALRM}="DEFAULT"; alarm 35; open(my $p,">",$ARGV[0]) or die; print $p $$; close $p; until(-e $ARGV[1]) { select undef,undef,undef,0.05 } open(my $f,">",$ARGV[2]) or die; print $f "continued";' "$BATS_RT_PROBE_ROOT/workload-pid" "$BATS_RT_PROBE_ROOT/release-workload" "$BATS_RT_PROBE_ROOT/continued" > "$BATS_RT_PROBE_ROOT/controller.log" 2>&1 &

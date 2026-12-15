@@ -275,6 +275,33 @@ fake_live_ticket() {
   return 1
 }
 
+@test "heavy-run: multiline commands cannot add ticket or owner fields" {
+  export HEAVY_RUN_SLOTS=2
+  FIFO_RELEASE="$BATS_TEST_TMPDIR/release-holder"
+  timeout 10 "$SCRIPT" sh -c $'true\nproject=x\nproject_id=y\nwhile [ ! -f "$1" ]; do sleep 0.1; done\ntest "$project" = x' sh "$FIFO_RELEASE" $'a\rb' &
+  holder=$!
+  wait_held
+  run "$SCRIPT" --status
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"queue project metadata unavailable"* ]]
+  [[ "$output" == *'true\nproject=x\nproject_id=y\n'*'a\rb'* ]]
+  run --separate-stderr timeout 8 "$SCRIPT" echo second
+  [ "$status" -eq 0 ]
+  [ "$output" = second ]
+  release_fifo_holder
+  wait "$holder"
+}
+
+@test "heavy-run: a multiline working directory cannot add project fields" {
+  local dir="$BATS_TEST_TMPDIR/"$'work\r\nproject=other'
+  mkdir "$dir"
+  cd "$dir"
+  unset HEAVY_RUN_PROJECT
+  run --separate-stderr timeout 10 "$SCRIPT" sh -c 'printf %s "$PWD"'
+  [ "$status" -eq 0 ]
+  [ "$output" = "$dir" ]
+}
+
 @test "heavy-run: three waiters run in arrival order behind a holder" {
   log="$BATS_TEST_TMPDIR/fifo"
   start_fifo_holder

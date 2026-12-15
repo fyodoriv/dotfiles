@@ -97,8 +97,60 @@ The Git-guard suite keeps multiline command samples in fixture files. Hosted CI
 also runs the suite as a standalone Bats invocation so its parser and complete
 test count are checked independently of the affected-test runner.
 
-`agent-hooks/block-dangerous-git.sh` blocks `git reset --hard`,
-`git clean -f`, `git checkout .`, `git restore .`, and the force-delete of a
+### Parsed Git checks (#880)
+
+The guard reads each simple command as words from `shfmt`'s typed tree. Quoted
+text stays data: an `echo`, a `jq --arg` value, a commit message or a quoted
+heredoc that only names a dangerous command passes. It blocks these Git calls,
+each with a fix hint:
+
+| Command | Blocks when | Fix hint |
+|---|---|---|
+| `git reset` | `--hard` | ask the user |
+| `git clean` | `-f` in any short-flag group, or `--force` | ask the user |
+| `git checkout` | a `.` or `./` path (whole tree) | ask the user |
+| `git restore` | a `.` path, unless only `--staged` (`-S`) | ask the user |
+| `git stash` | no message: bare, `-u`, `push` without `-m`, `save` alone | WIP commit, or `git stash push -u -m "<unique-tag>"` |
+| `git stash drop`, `git stash clear` | always: the stash list is shared by every worktree | ask the user |
+| `git push` | `--force`, `-f`, or a `+<refspec>` | `--force-with-lease=<branch>:<expected-oid>` |
+| `git pull`, `git merge`, `git push` | `git merge-base HEAD origin/<default>` is empty (replaced history) | new branch from the default, cherry-pick |
+| `git commit` | `--allow-empty`, except a repo's first commit | read the log, `gh run rerun <run-id> --failed` |
+| `git worktree add` | in a repo under `~/apps/tooling`, a path outside `~/apps/tooling/wt/` or `~/orca/workspaces/` | literal path under `wt/` |
+
+How it decides:
+
+1. A text scan runs first, with no new process. It drops quotes, so it sees
+   every word the parse sees. Most commands stop here.
+2. Only a possible hit pays for the parse (`shfmt` and `jq`, about 20 ms). The
+   parsed words decide.
+3. Quoted words count as data only in a known inert command: `echo`,
+   `printf`, `jq`, `cat`, `gh`, `git` (without a global `-c` or
+   `--config-env`), `test`, and plain file and text tools (`ls`, `grep`,
+   `head`, `diff`, ...). Any other command (`rg --pre`, `awk`, `make`, `npm`,
+   a shell, an interpreter, `ssh`), a rewritten command word (`$cmd`), or a
+   write to a pipe, device or symlink falls back to the text scan, the old
+   conservative check. A failed parse or a missing `shfmt` also falls back.
+   The text scan splits words at `=` and `!` too, so `X='git reset --hard'`
+   and `alias.x='!git ...'` show their `git` word.
+4. The repo checks run in the folder the command acts on: the hook's `cwd`,
+   then each `-C <dir>` and literal `cd <dir>`. An unknown folder skips the
+   history check. A shallow clone, an unborn `HEAD` or a missing default
+   branch also skips it. The default branch is `origin/HEAD`, else
+   `origin/main` or `origin/master`. A stale `origin/HEAD` can cause a false
+   block; the hint names `git remote set-head origin --auto`.
+5. The history and worktree queries run the first real `git` binary, not a
+   script wrapper such as dotfiles `bin/git` (about 20 ms less per call).
+   `DOTFILES_TOOLING_ROOT` (default `~/apps/tooling`) names the tooling root.
+
+Known gaps: a `cd` inside a subshell is still followed for later commands; a
+Git alias (`git -c alias.x='stash drop' x`) is not expanded.
+
+Replaying the hook by hand: set `DOTFILES_NATIVE_GUARD_BYPASS=1`, and run
+outside the agent sandbox. In the sandbox, bash here-strings and `mktemp -d`
+fail. A fixture script must stop when `mktemp` or `cd` fails; otherwise its
+`git init`, `commit` and `update-ref` steps run in your worktree.
+
+`agent-hooks/block-dangerous-git.sh` also blocks the force-delete of a
 local branch. A force-delete passes only when every named branch is proven
 merged:
 

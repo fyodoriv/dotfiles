@@ -280,11 +280,16 @@ fake_live_ticket() {
   FIFO_RELEASE="$BATS_TEST_TMPDIR/release-holder"
   timeout 10 "$SCRIPT" sh -c $'true\nproject=x\nproject_id=y\nwhile [ ! -f "$1" ]; do sleep 0.1; done\ntest "$project" = x' sh "$FIFO_RELEASE" $'a\rb' &
   holder=$!
-  wait_held
-  run "$SCRIPT" --status
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"queue project metadata unavailable"* ]]
-  [[ "$output" == *'true\nproject=x\nproject_id=y\n'*'a\rb'* ]]
+  # A slot lock can precede its owner record. Wait for the displayed command.
+  local i
+  for i in $(seq 50); do
+    run "$SCRIPT" --status
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"queue project metadata unavailable"* ]]
+    [[ "$output" == *"slot "*"cmd=sh -c true"* ]] && break
+    sleep 0.1
+  done
+  [[ "$output" == *"slot "*'true\nproject=x\nproject_id=y\n'*'a\rb'* ]]
   run --separate-stderr timeout 8 "$SCRIPT" echo second
   [ "$status" -eq 0 ]
   [ "$output" = second ]

@@ -608,11 +608,18 @@ and pending grants use the same normalized key when applying the project cap.
 Missing, invalid or duplicate identity in a live record holds new grants with
 `queue project metadata unavailable` until valid metadata can be read.
 
-This is reader preparation only. New owners and tickets still write the raw
-project in its existing field and append `reader=project-id-v1`. Owner line
-three stays the numeric `start=` used by memory ordering, and tickets keep
-`kind=v2` for the existing scheduler. Raw command and folder metadata remains;
-this release does not complete the privacy change.
+Tickets and owners keep the command and working directory on the first
+line. `heavy-run --status` shows carriage returns as `\r` and newlines as
+`\n`. A line such as `project=x` inside a shell script cannot add a queue
+field. The command receives its original arguments and working directory.
+
+Controllers still write `project=` and append `reader=project-id-v1`. The
+project name can come from the working directory. Controllers escape its
+backslashes before escaping line breaks so a literal `\n` stays distinct
+from a newline. Controllers already running older code may count names
+with backslashes separately until those runs finish. Owner line three
+stays the numeric `start=` used by memory ordering. Tickets keep `kind=v2`.
+These records still contain readable commands and paths.
 
 Do not enable opaque writers while strict older controllers can still make
 admission decisions or lead the scheduler. A source-file update does not

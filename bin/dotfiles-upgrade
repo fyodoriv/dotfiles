@@ -150,6 +150,22 @@ if [ -d "$_opencode_bin" ]; then
 fi
 unset _opencode_bin
 
+# ── Headless cask upgrades without sudo (#919) ──────────────────────
+# A cask upgrade runs `sudo rm` on an app bundle it cannot remove itself.
+# Without a terminal nobody can type the password, so sudo waits until the
+# caller's timeout kills the run, and the app is left as an empty folder.
+# HOMEBREW_NO_SUDO=1 is Homebrew's own switch: that step fails at once, and
+# Homebrew rolls the old app back. Each cask still outdated after the run is
+# named below with the command to run in a terminal.
+_no_sudo_run=false
+if ! $DRY_RUN && [ ! -t 0 ] && [ -z "${HOMEBREW_NO_SUDO:-}" ] \
+    && ! sudo -n true >/dev/null 2>&1; then
+  export HOMEBREW_NO_SUDO=1
+  _no_sudo_run=true
+  echo "○ No terminal and no cached sudo: Homebrew runs without sudo, so a cask that needs sudo keeps its old version." \
+    | tee -a "$UPGRADE_LOG"
+fi
+
 # ── Run topgrade ────────────────────────────────────────────────────
 # topgrade flags:
 #   --no-tmux      Don't auto-launch inside tmux — we want headless
@@ -185,6 +201,17 @@ if topgrade "${_args[@]}" 2>&1 | tee -a "$UPGRADE_LOG"; then
   rc=0
 else
   rc=$?
+fi
+
+# ── Casks left behind by a run without sudo (#919) ──────────────────
+# --greedy matches greedy_cask in dot_config/topgrade.toml.tmpl.
+if $_no_sudo_run && command -v brew >/dev/null 2>&1; then
+  _left_casks="$(brew outdated --cask --greedy --quiet 2>/dev/null || true)"
+  for _cask in $_left_casks; do
+    echo -e "${YELLOW}⏭${NC} Skipped cask $_cask: not upgraded without sudo. Run \`dotfiles update\` in a terminal." \
+      | tee -a "$UPGRADE_LOG"
+  done
+  unset _left_casks _cask
 fi
 
 # ── Re-sign bottles after brew upgrade (belt-and-suspenders) ─────────

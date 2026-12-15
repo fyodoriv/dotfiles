@@ -43,6 +43,13 @@ STUB
 exit 0
 STUB
 
+  # sudo — `sudo -n true` succeeds unless SUDO_STUB_RC says otherwise, so
+  # the host's real sudo never decides a test (#919).
+  cat > "$stub_bin/sudo" <<'STUB'
+#!/bin/bash
+exit "${SUDO_STUB_RC:-0}"
+STUB
+
   # date — pass through to the real one (the wrapper uses `date '+%s'`).
   # We DON'T stub it; just chmod the stubs that exist.
   chmod +x "$stub_bin"/*
@@ -371,4 +378,53 @@ EOF2
   [ "$status" -eq 0 ]
   cat "$RECORD"
   grep -q $'\tdotfiles-upgrade\t2 Homebrew package(s): foo 1.0 → 1.1, new 0.1 (new)' "$RECORD"
+}
+
+# ── Headless cask upgrades without sudo (#919) ──────────────────────
+# A headless run must not wait on a sudo password: Homebrew gets
+# HOMEBREW_NO_SUDO=1, and each cask still outdated is named.
+no_sudo_stubs() {
+  cat > "$TEST_BIN/topgrade" <<'STUB'
+#!/bin/bash
+echo "[topgrade-stub] HOMEBREW_NO_SUDO=${HOMEBREW_NO_SUDO:-unset}"
+STUB
+  cat > "$TEST_BIN/brew" <<'STUB'
+#!/bin/bash
+case "$*" in
+  "outdated --cask --greedy --quiet") printf 'visual-studio-code\nslack\n' ;;
+esac
+exit 0
+STUB
+  chmod +x "$TEST_BIN/topgrade" "$TEST_BIN/brew"
+}
+
+@test "headless run without cached sudo runs Homebrew without sudo and names each skipped cask" {
+  no_sudo_stubs
+  unset HOMEBREW_NO_SUDO
+  SUDO_STUB_RC=1 run "$SCRIPT" --yes < /dev/null
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[topgrade-stub] HOMEBREW_NO_SUDO=1"* ]]
+  [[ "$output" == *'Skipped cask visual-studio-code: not upgraded without sudo. Run `dotfiles update` in a terminal.'* ]]
+  [[ "$output" == *'Skipped cask slack: not upgraded without sudo. Run `dotfiles update` in a terminal.'* ]]
+  grep -Fq 'Skipped cask slack' "$TEST_HOME/.local/share/dotfiles/logs/dotfiles-upgrade.log"
+}
+
+@test "headless run with cached sudo keeps Homebrew's sudo and lists no cask" {
+  no_sudo_stubs
+  unset HOMEBREW_NO_SUDO
+  SUDO_STUB_RC=0 run "$SCRIPT" --yes < /dev/null
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[topgrade-stub] HOMEBREW_NO_SUDO=unset"* ]]
+  [[ "$output" != *"Skipped cask"* ]]
+}
+
+@test "--dry-run never checks sudo or lists casks" {
+  no_sudo_stubs
+  unset HOMEBREW_NO_SUDO
+  SUDO_STUB_RC=1 run "$SCRIPT" --dry-run < /dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[topgrade-stub] HOMEBREW_NO_SUDO=unset"* ]]
+  [[ "$output" != *"Skipped cask"* ]]
 }

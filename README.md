@@ -508,6 +508,12 @@ dotfiles diff               # preview pending changes without writing
 The update prints the duration of each phase it ran. Its final doctor check
 warns if the checkout has uncommitted changes. Other failures keep their exit code.
 
+An update without a terminal (an agent, or the weekly LaunchAgent) never
+waits for a sudo password. When `sudo -n true` fails, the package upgrade
+sets Homebrew's `HOMEBREW_NO_SUDO=1`. A cask that needs sudo then keeps its
+old version, and the run names it with a "Skipped cask" line. Run
+`dotfiles update` in a terminal to upgrade it.
+
 Commands such as `dotfiles --help` check for updates (fetching at most once per
 hour). When behind:
 ```

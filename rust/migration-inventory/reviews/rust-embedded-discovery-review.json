@@ -2,7 +2,7 @@
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
   "unparsed_shell_files": 388,
-  "unresolved_findings": 16082,
+  "unresolved_findings": 16086,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -1781,6 +1781,17 @@
       "language": "jq",
       "start": 8136,
       "end": 8165,
+      "owner": "dotfiles",
+      "caller": "doctor",
+      "state": "exception",
+      "reason": "Recorded doctor-core and the doctor module groups exception in rust-migration.md."
+    },
+    {
+      "path": "modules/local-ai/doctor.sh",
+      "source_object": "f908eaa470c4209fae3b17d96ace610dcafe3503",
+      "language": "python",
+      "start": 7726,
+      "end": 8012,
       "owner": "dotfiles",
       "caller": "doctor",
       "state": "exception",

@@ -25,6 +25,43 @@ run_hook() {
 
 # ── Valid conventional commits ────────────────────────────────────
 
+@test "commit-msg checks the X11 subjects outside a Git repo" {
+  cd "$TEST_DIR"
+  run_hook "bad subject"
+  [ "$status" -ne 0 ]
+  run_hook "feat: add revamp fixture"
+  [ "$status" -eq 0 ]
+}
+
+@test "commit-msg ignores valid headers and exemptions in the body" {
+  run_hook $'bad subject\n\nfeat: valid body line'
+  [ "$status" -ne 0 ]
+  run_hook $'bad subject\n\nfixup! unrelated change'
+  [ "$status" -ne 0 ]
+}
+
+@test "commit-msg does not load commitlint config from the clone" {
+  cd "$TEST_DIR"
+  echo 'throw new Error("untrusted config")' > commitlint.config.cjs
+  run_hook "feat: fixture"
+  [ "$status" -eq 0 ]
+  run_hook "v1.2.3"
+  [ "$status" -ne 0 ]
+}
+
+@test "commit-msg sends only the header to commitlint and honors its rejection" {
+  cat > "$TEST_DIR/commitlint" <<'SH'
+#!/bin/sh
+cat > "$HEADER_FILE"
+exit 1
+SH
+  chmod +x "$TEST_DIR/commitlint"
+  export HEADER_FILE="$TEST_DIR/header" PATH="$TEST_DIR:$PATH"
+  run_hook $'feat: add revamp fixture\n\nBody text'
+  [ "$status" -ne 0 ]
+  [ "$(cat "$HEADER_FILE")" = "feat: add revamp fixture" ]
+}
+
 @test "commit-msg accepts feat: message" {
   run_hook "feat: add login flow"
   [ "$status" -eq 0 ]
@@ -61,7 +98,7 @@ run_hook() {
 }
 
 @test "commit-msg accepts all valid types" {
-  for type in feat fix docs style refactor perf test build ci chore revert; do
+  for type in feat fix docs style refactor perf test build ci chore revert hotfix release; do
     echo "$type: valid message" > "$MSG_FILE"
     run "$HOOK" "$MSG_FILE"
     [ "$status" -eq 0 ]

@@ -1711,7 +1711,7 @@ So push, watch the hosted `CI` run by its ID (`gh run watch <id> --exit-status`,
 
 `make install-deps` installs the Homebrew tools used by local validation:
 required for `make check`/tests (`shellcheck`, `bats-core`, `parallel`,
-`chezmoi`, `fd`, `jq`) plus the optional `shfmt` helper
+`chezmoi`, `commitlint`, `fd`, `gitleaks`, `jq`) plus the optional `shfmt` helper
 for `make fmt`.
 `make coverage` is served by the in-tree `bin/dotfiles-coverage` harness, so
 no extra Homebrew formula is required there. The shared coverage floor lives

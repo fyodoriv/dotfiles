@@ -19,7 +19,7 @@ assert_file_mentions_tools() {
   # bin/dotfiles-coverage harness. The Makefile must still mention the
   # current dep set.
   assert_file_mentions_tools "$DOTFILES_DIR/Makefile" \
-    "shellcheck" "bats-core" "parallel" "chezmoi" "fd" "jq" "shfmt"
+    "shellcheck" "bats-core" "parallel" "chezmoi" "commitlint" "gitleaks" "fd" "jq" "shfmt"
   grep -Fq 'brew install $(DEV_DEPS) $(OPTIONAL_DEV_DEPS)' "$DOTFILES_DIR/Makefile"
 }
 
@@ -34,7 +34,7 @@ assert_file_mentions_tools() {
 @test "README and CONTRIBUTING list the install-deps tool set" {
   for doc in "$DOTFILES_DIR/README.md" "$DOTFILES_DIR/CONTRIBUTING.md"; do
     assert_file_mentions_tools "$doc" \
-      "shellcheck" "bats-core" "parallel" "chezmoi" "fd" "jq" "shfmt"
+      "shellcheck" "bats-core" "parallel" "chezmoi" "commitlint" "gitleaks" "fd" "jq" "shfmt"
   done
 }
 
@@ -49,5 +49,10 @@ assert_file_mentions_tools() {
 
 @test "CI dependency installs include the tools used by each gate" {
   assert_file_mentions_tools "$DOTFILES_DIR/.github/workflows/macos.yml" \
-    "shellcheck" "bats-core" "parallel" "chezmoi" "jq" "fd"
+    "shellcheck" "bats-core" "parallel" "chezmoi" "commitlint" "gitleaks" "jq" "fd"
+}
+
+@test "core setup installs commitlint before the full profile extras" {
+  sed '/if eq .profile "full"/q' "$DOTFILES_DIR/.chezmoiscripts/run_onchange_brew.sh.tmpl" |
+    grep -Fxq 'brew "commitlint"'
 }

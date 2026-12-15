@@ -24,8 +24,9 @@ teardown() { rm -rf "$TEST_DIR"; }
 
 _init_config() {
   local email="$1"
-  HOME="$NEW_HOME" chezmoi init --source "$SRC" --config-path "$TEST_DIR/cfg.yaml" \
-    --promptDefaults \
+  env -i HOME="$NEW_HOME" PATH="$PATH" XDG_CONFIG_HOME="$NEW_HOME/.config" \
+    chezmoi init --source "$SRC" --config-path "$TEST_DIR/cfg.yaml" \
+    --prompt --promptDefaults \
     --promptString "Git commit name for work/default identity=Alex Example" \
     --promptString "Git commit email for work/default identity=$email" >/dev/null 2>&1
 }
@@ -90,7 +91,7 @@ _render_home() {
 
 @test "global_git_hooks=false drops core.hooksPath" {
   _init_config alex@example.com
-  printf '  global_git_hooks: false\n' >> "$TEST_DIR/cfg.yaml"
+  sed -i.bak 's/^  global_git_hooks: true$/  global_git_hooks: false/' "$TEST_DIR/cfg.yaml"
   _render_home
   run grep -q 'hooksPath' "$TEST_DIR/out/.gitconfig"
   [ "$status" -ne 0 ]

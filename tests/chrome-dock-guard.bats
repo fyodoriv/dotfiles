@@ -22,6 +22,7 @@ teardown() {
 }
 
 need_swiftc() {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires the macOS Swift SDK and AppKit"
   command -v swiftc >/dev/null 2>&1 || skip "swiftc not installed"
 }
 
@@ -118,6 +119,10 @@ need_swiftc() {
 }
 
 @test "doctor skips the guard check when the guard is off" {
+  # Core omits the entire module on a runner without agent-browser.
+  export XDG_CONFIG_HOME="$HOME/.config"
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  printf 'data:\n  profile: full\n' > "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
   run env DOTFILES_CHROME_DOCK_GUARD=false DOTFILES_CHROME_PURPOSE_HEADED=true \
     "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --module agent-browser --list
   [[ "$output" != *agent-browser.chrome_dock_guard* ]]

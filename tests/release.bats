@@ -41,7 +41,10 @@ def api(path):
         return {"object": {"sha": branch}}
     if path.startswith("actions/runs?event=push&"):
         return {"workflow_runs": runs, "total_count": len(runs)}
-    return {"jobs": [{"name": n, "conclusion": result} for n in jobs[int(path.split("/")[2])]]}
+    names = jobs[int(path.split("/")[2])]
+    return {"total_count": len(names), "jobs": [
+        {"name": n, "conclusion": "skipped" if n == "skipped-extra" else result} for n in names
+    ]}
 
 release.api = api
 assert release.green("tip")
@@ -54,6 +57,15 @@ result = "success"
 jobs[1].remove("test")
 assert not release.green("tip")
 jobs[1].append("test")
+filtered = dict(ci, id=3, path=".github/workflows/migration-inventory.yml")
+runs.append(filtered)
+jobs[3] = ["offline-core"]
+assert not release.green("tip")
+jobs[3].append("linux-controls")
+assert release.green("tip")
+jobs[3].append("skipped-extra")
+assert not release.green("tip")
+runs.pop()
 for runs in [[ci], [oss], [], [ci, dict(oss, conclusion="failure")],
              [dict(ci, head_sha="other"), oss], [dict(ci, conclusion=None), oss]]:
     assert not release.green("tip"), runs
@@ -117,4 +129,32 @@ SH
   [ ! -s result ]
   GITHUB_EVENT_NAME=workflow_dispatch bash -e gate.sh
   grep -Fx 'eligible=true' result
+}
+
+@test "release: expected jobs match every default branch push workflow" {
+  python3 - <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import release
+
+root = Path(release.__file__).resolve().parents[2]
+required, filtered = {}, {}
+for path in (root / ".github/workflows").glob("*.y*ml"):
+    workflow = json.loads(subprocess.check_output([
+        "ruby", "-rjson", "-ryaml", "-e",
+        "puts JSON.dump(YAML.safe_load(File.read(ARGV.first), aliases: true))", str(path)
+    ]))
+    triggers = workflow.get("on", workflow.get("true"))
+    if "push" not in triggers:
+        continue
+    push = triggers["push"] or {}
+    if "tags" in push:
+        continue
+    jobs = {job.get("name", key) for key, job in workflow["jobs"].items()}
+    target = filtered if "paths" in push else required
+    target[str(path.relative_to(root))] = jobs
+assert required == release.REQUIRED
+assert filtered == release.PATH_FILTERED
+PY
 }

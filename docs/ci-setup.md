@@ -43,21 +43,37 @@ was under 60 seconds. CI still uses `make lint-full`.
 ## How CI works in this repo
 
 `ci.yml` runs on Ubuntu for draft and ready PRs, pushes to `feat/chezmoi` and
-manual dispatch. The release script checks `lint`, `test`, `audit` and the
-OSS Readiness leak check on the same push SHA.
+manual dispatch. A PR runs `make test` with the PR base SHA after checking
+that Git can resolve the merge base. This uses `bin/bats-affected --pairs`.
+A push or manual run uses `make test-force e2e`, with no file exclusions or
+restored passes. Tests that require Apple frameworks, code signing, launchd
+or Seatbelt report the reason in Bats. Doctor and macOS-only suites run nightly.
+
+The release script requires lint, test, audit and OSS Readiness on the same
+push SHA. It also checks every job of each triggered path-filtered workflow.
+A missing job, skipped job, incomplete response or non-green run blocks release.
+Keep both job maps in `.github/scripts/release.py` aligned with the workflows.
 
 | Job | Checks |
 |-----|--------|
-| lint | Fixed Ubuntu runners, PR cancellation, ShellCheck and task source |
-| test | Workflow, release, Perl alarm, dependency, task, docs and OpenCode contracts plus affected Rust crates |
+| lint | Ubuntu runner labels and matrices, PR cancellation, ShellCheck and task source |
+| test | Affected or full Bats suite, OpenCode error categories and affected Rust crates |
 | audit | Tracked secrets and environment files |
 
 Path filters select additional Linux jobs for the selector, guard, hook,
-app priority and migration inventory. Only standard Ubuntu labels are
-allowed on PR, push and merge group workflows. A runner selected by a matrix
-or expression fails `scripts/lint-workflow-runners.rb`, even behind a job
-condition. Each PR workflow groups by workflow and PR number and cancels
-superseded runs.
+app priority and migration inventory. Runner lint accepts literal `ubuntu-*` labels and
+matrix axes with only Ubuntu labels, including explicit include rows.
+Unresolved runner expressions fail lint. PRs group by workflow and PR number.
+Pushes use a unique run ID so even a pending run cannot be replaced.
+
+The Linux setup installs pinned Bats, chezmoi, git-cliff and shfmt. It maps
+BSD file metadata and date flags to GNU tools. Linux fixtures read the
+runner's actual CPU count and memory size for the macOS sysctl keys.
+The installer test gives interactive zsh a pseudo-terminal and loads the
+fixture's startup file without the runner's completion settings. The Linux plist fixture uses
+Python plistlib for hook inputs and property lists. The nightly suite uses
+Apple plutil. The managed OpenCode trial needs a Darwin binary and Seatbelt,
+so Linux runs the diagnostic classifier on every PR and push.
 
 ### Native checks
 
@@ -82,7 +98,9 @@ When `rust/` changes, Linux CI also tests and builds the locked
 app-priority crate through `heavy-run`. The Rust candidate is not installed
 or active until its behavior, resource and delivery gates pass.
 
-`bin/cached-run` records each test or lint file that passed, keyed on its content and on every file it reads. A later run skips a file whose inputs did not change. Lint files, the bash 3.2 plugin suites and the install e2e gain most. The key of a test file also holds the commit, so a test is skipped only when the same commit runs again (a re-run of a job). On a new pull request commit the lint entries are reused and the affected tests run. The `test` job keeps that record between runs with `actions/cache` (`~/.cache/cached-run`). A cache entry cannot be changed, so each run saves a new entry and restores the newest one. A pull request can read the entries of `feat/chezmoi` and its own; it cannot write to the entries of `feat/chezmoi`. The summary line shows the effect: `cached-run: N files: M unchanged (passed before), K checked`. To run everything, delete the entries: `gh cache delete --all`.
+PRs use `bin/cached-run` with file dependencies and the current commit as
+the cache key on a fresh runner. Linux pushes bypass the cache. Only the
+macOS job restores `~/.cache/cached-run` across runs.
 
 ### Homebrew download cache (removed 2026-11-16)
 

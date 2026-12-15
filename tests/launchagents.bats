@@ -194,6 +194,10 @@ _program_resolves() {
     prog=$(_plist_program_arg0 "$rendered")
     rm -f "$rendered"
     [ -n "$prog" ] || { echo "$basename: ProgramArguments[0] is empty"; return 1; }
+    if [[ "$prog" == /usr/bin/hidutil && "$OSTYPE" != darwin* ]]; then
+      echo "# Skipping $basename executable check because hidutil ships with macOS" >&3
+      continue
+    fi
     _program_resolves "$prog" || {
       echo "$basename: ProgramArguments[0] does not resolve to an executable"
       echo "  prog: $prog"

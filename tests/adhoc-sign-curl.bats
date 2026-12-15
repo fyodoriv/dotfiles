@@ -38,12 +38,14 @@ teardown() {
 }
 
 @test "adhoc-sign-curl: signs curl binary" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   run "$TEST_DOTFILES/bin/dotfiles-adhoc-sign-curl"
   [ "$status" -eq 0 ]
   codesign -dvv "$CURL_KEG/bin/curl" 2>&1 | grep -q "Signature=adhoc"
 }
 
 @test "adhoc-sign-curl: signs mode-444 libcurl.4.dylib" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   run "$TEST_DOTFILES/bin/dotfiles-adhoc-sign-curl"
   [ "$status" -eq 0 ]
   codesign -dvv "$CURL_KEG/lib/libcurl.4.dylib" 2>&1 | grep -q "Signature=adhoc"

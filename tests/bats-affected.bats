@@ -41,7 +41,7 @@ setup_file() {
               cached-run git-maintain gh-wrapper git-wrapper output chezmoi \
               pre-commit brew-audit coverage tasks-lint verify-counts makefile-bats-jobs \
               agent-artifact-coverage update-tooling-skill tooling-checkup-skill user-stories \
-              hook-fixture-verdict; do
+              hook-fixture-verdict github-workflows release; do
     echo "# $name tests" > "$TEST_REPO/tests/$name.bats"
   done
 
@@ -438,6 +438,12 @@ assert_affected_includes() {
   assert_affected_includes ".github/workflows/ci.yml" "github-workflows"
   echo '# release workflow' > "$TEST_REPO/.github/workflows/release.yml"
   assert_affected_includes ".github/workflows/release.yml" "github-workflows"
+}
+
+@test "release code and push workflow changes select the release gate" {
+  assert_affected_includes ".github/scripts/release.py" "release"
+  assert_affected_includes ".github/workflows/ci.yml" "release"
+  assert_affected_includes ".github/workflows/release.yml" "release"
 }
 
 @test "Makefile changes trigger task lint focused tests" {

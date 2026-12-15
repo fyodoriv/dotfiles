@@ -359,8 +359,8 @@ Test files live in `tests/*.bats`:
 
 ### Running tests
 
-Linux CI runs portable tests on PRs and pushes. The full suite runs nightly
-on macOS and on manual dispatch of `macos.yml`. AI agents never run
+Linux CI runs affected tests on PRs and the full suite on pushes. Native cases
+state why Linux skips them. Doctor and macOS-only suites run nightly and on manual dispatch of `macos.yml`. AI agents never run
 them on a dev Mac: the hook `agent-hooks/block-local-tests.sh` refuses `bats`,
 `make check`, `make test*` and `make e2e` in a dotfiles checkout. You, a human
 in a terminal, can set `DOTFILES_ALLOW_LOCAL_TESTS=1` to run them yourself.

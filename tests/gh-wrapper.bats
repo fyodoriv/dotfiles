@@ -822,8 +822,11 @@ JSON
   # someone passes --input to a non-`api` subcommand the wrapper should
   # NOT try to filter it as JSON.
   input=$(printf '{"body":"unrelated"}' | _write_input_json)
+  # The leak guard scans positional arguments. Linux CI puts TMPDIR
+  # under HOME, so use a relative path to isolate JSON handling.
+  cd "$TEST_DIR"
   run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr edit 42 \
-    --input "$input"
+    --input "${input##*/}"
 
   # The wrapper passes through; the stub captures --input via its case
   # statement, but the filtering should NOT have happened.

@@ -274,6 +274,57 @@ _history_pipe_case() {
   _history_pipe_case H06 message 0
 }
 
+@test "pre-push rejects an invalid private pattern without printing it" {
+  local repo="$TEST_DIR/repo" base
+  _make_repo "$repo" "public@example.test"
+  base="$(git -C "$repo" rev-parse HEAD)"
+  _commit_file "$repo" notes.md "plain text"
+  _pattern_env 'zorbcorp|(unclosed'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the private pattern does not compile"* ]]
+  [[ "$output" != *zorbcorp* && "$output" != *unclosed* ]]
+}
+
+@test "pre-push stops on git grep and history grep errors after validation" {
+  local repo="$TEST_DIR/repo" base tip
+  _make_repo "$repo" "public@example.test"
+  base="$(git -C "$repo" rev-parse HEAD)"
+  _commit_file "$repo" notes.md "plain text"
+  tip="$(git -C "$repo" rev-parse HEAD)"
+  _pattern_env 'zz-scan-fixture'
+  mkdir "$TEST_DIR/bin"
+  export FIXTURE_GIT FIXTURE_GREP
+  FIXTURE_GIT="$(command -v git)"
+  FIXTURE_GREP="$(command -v grep)"
+  cat > "$TEST_DIR/bin/git" <<'SH'
+#!/bin/bash
+if [ "$3" = grep ]; then echo "zz-scan-fixture" >&2; exit 2; fi
+exec "$FIXTURE_GIT" "$@"
+SH
+  chmod +x "$TEST_DIR/bin/git"
+  export PATH="$TEST_DIR/bin:$PATH"
+  _push_range "$repo" origin "$tip" "$base"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
+
+  rm "$TEST_DIR/bin/git"
+  cat > "$TEST_DIR/bin/grep" <<'SH'
+#!/bin/bash
+if [ "$3" = zz-scan-fixture ] && [ -p /dev/stdin ]; then
+  echo "zz-scan-fixture" >&2
+  exit 2
+fi
+exec "$FIXTURE_GREP" "$@"
+SH
+  chmod +x "$TEST_DIR/bin/grep"
+  _push_range "$repo" origin "$tip" "$base"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
+}
+
 @test "pre-push blocks when a pushed file matches the private pattern" {
   local repo="$TEST_DIR/repo" base
   _make_repo "$repo" "public@example.test"

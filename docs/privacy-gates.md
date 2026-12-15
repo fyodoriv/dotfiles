@@ -48,7 +48,11 @@ short version every contributor needs:
    which `lib/oss-readiness.sh` parses as data (never `source`). With an
    overlay installed and no pattern loaded, the hook blocks. For the owner's public repos the
    hook fails closed: a missing or outdated pattern file (version below
-   `config/oss-readiness-min-version`) blocks the push. Generic markers
+   `config/oss-readiness-min-version`) blocks the push. The hook also checks
+   that the private reference and optional email expressions compile.
+   A matcher error stops the push without printing the expression. Fix the
+   local file and run `dotfiles doctor --full --module git` before retrying.
+   Generic markers
    (home paths, enterprise hosts, `git@` remotes) run on pushed lines and
    messages with no pattern file. The SSH marker treats an escaped dot inside a
    host like a plain dot before applying the same public host list. See `SECURITY.md` § "Private pattern

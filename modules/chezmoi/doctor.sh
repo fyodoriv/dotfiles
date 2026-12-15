@@ -1,6 +1,6 @@
 #!/bin/bash
 # Doctor checks for what `dotfiles apply` (chezmoi) needs: a usable telemetry
-# state file, and chezmoi-managed symlink integrity.
+# state file, chezmoi-managed symlink integrity, and managed-file drift.
 #
 # When the dotfiles repo is relocated (e.g. `~/apps/dotfiles` →
 # `~/apps/tooling/dotfiles`) the chezmoi-managed symlinks like `~/.zshrc`,
@@ -144,3 +144,12 @@ check "chezmoi.managed_symlinks_current" \
   "chezmoi-managed symlinks point into chezmoi's source checkout" \
   "_chezmoi_drifted_managed_symlinks >/dev/null 2>&1" \
   "chezmoi apply --exclude=scripts"
+
+# Managed files, symlinks, and directories verified by chezmoi itself (X17).
+# Scripts are excluded because run_before/run_after scripts run on every apply,
+# so an unfiltered `chezmoi verify` always exits 1 on this repo even right
+# after an apply. Report-only: chezmoi prompts before overwriting a drifted
+# target, which would stall behind --fix's hidden output or clobber hand edits.
+check "chezmoi.managed_files_current" \
+  "chezmoi-managed files match their target state (chezmoi verify)" \
+  "chezmoi verify --exclude=scripts"

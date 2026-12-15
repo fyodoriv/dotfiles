@@ -74,7 +74,7 @@ Every module declares one of four severity tiers in `modules/<name>/severity`. T
 | Tier | One-liner | Modules |
 |------|-----------|---------|
 | **critical** | Security & safety — failures need immediate attention | `security`, `ssh`, `workflow` |
-| **important** | Core developer config — should be correct for daily work | `agent-browser`, `agentbrew`, `chezmoi`, `chrome`, `editor`, `git`, `local-bin`, `memory`, `personal-machine`, `resilience`, `shell`, `sync`, `upgrade` |
+| **important** | Core developer config — should be correct for daily work | `agent-browser`, `agentbrew`, `chezmoi`, `chrome`, `editor`, `git`, `local-bin`, `memory`, `mise`, `personal-machine`, `resilience`, `shell`, `sync`, `upgrade` |
 | **performance** | System performance — nice to have, not blocking | `macos`, `tools` |
 | **cosmetic** | Personal preference — ok to skip | `claude`, `codex`, `enterprise`, `extras`, `jetbrains`, `local-llm`, `prompt`, `terminal`; no `severity` file (defaults to cosmetic): `home-theater`, `local-ai`, `obsidian`, `vscode`, `workspace` |
 
@@ -287,6 +287,18 @@ disabled, and this check prints the difference. Dev links print a warning.
 | `upgrade.recent` | Last upgrade within 14 days | None |
 | `upgrade.brew` | Homebrew installed | None |
 | `upgrade.poetry_runs` | A non-uv `poetry` (official installer) still runs `--version`; only checked when one is on PATH | Moves the binary and `~/Library/Application Support/pypoetry/venv` aside to `*.bak` (no delete), then runs `uv tool install poetry` (`lib/poetry-repair.sh`). Only for a binary under `$HOME`; no fix when `uv` is missing. A second run is a no-op. |
+
+### mise
+
+Checks the opt-in [`mise bootstrap` pilot](mise-bootstrap.md) (pinned mise
+2026.12.2). `mise.bootstrap_status` is skipped until `dotfiles-mise adopt`
+links `~/.config/mise/config.toml`; chezmoi remains authoritative during the
+pilot.
+
+| ID | What it checks | Auto-fix |
+|----|---------------|----------|
+| `mise.preset_ownership` | `mise/config*.toml` and `mise/hooks/*` declare no agentbrew-owned paths (`~/.claude`, `~/.codex`, MCP config) | None (edit the preset) |
+| `mise.bootstrap_status` | Adopted preset only: `dotfiles-mise status` (`mise bootstrap status --missing` + `settings status git --missing`) exits 0 | `dotfiles-mise apply` (installs pinned mise via `dotfiles-mise ensure` when missing) |
 
 ### agentbrew (core checks + conditional MCP checks)
 

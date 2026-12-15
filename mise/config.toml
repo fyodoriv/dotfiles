@@ -1,0 +1,325 @@
+# dotfiles base preset for `mise bootstrap` (pilot, issue #977).
+# Pinned engine: mise 2026.12.2 (jdx/mise commit 0fcd81954543cce79e4777fda01ad3d32872efcf).
+#
+# chezmoi, Brewfiles, and topgrade remain authoritative during the pilot.
+# Adopt on a spare account with `dotfiles-mise adopt`, preview with
+# `dotfiles-mise plan`, check drift with `dotfiles-mise status`, and undo
+# file changes with `dotfiles-mise undo`. `-E full` adds config.full.toml.
+#
+# Ownership boundary: agentbrew owns ~/.claude, ~/.codex, MCP servers, skills,
+# and rules. scripts/lint-mise-preset.sh rejects any agentbrew-owned path here.
+
+# ── macOS defaults (core tier) ───────────────────────────────────────
+# Mirrors data/macos-defaults.json (script = "core"). Eight keys are written
+# by mise/hooks/post-defaults.sh instead: the 3 float32 keys mise misreads as
+# drift, $HOME expansion, and the Siri/App Store container keys.
+[bootstrap.settings.macos.defaults."NSGlobalDomain"]
+"NSAutomaticWindowAnimationsEnabled" = false
+"NSWindowResizeTime" = 0.001
+"NSScrollAnimationEnabled" = false
+"com.apple.springing.enabled" = true
+"KeyRepeat" = 1
+"InitialKeyRepeat" = 15
+"ApplePressAndHoldEnabled" = false
+"NSAutomaticSpellingCorrectionEnabled" = false
+"NSAutomaticCapitalizationEnabled" = false
+"NSAutomaticDashSubstitutionEnabled" = false
+"NSAutomaticPeriodSubstitutionEnabled" = false
+"NSAutomaticQuoteSubstitutionEnabled" = false
+"NSAutomaticTextCompletionEnabled" = false
+"NSAppSleepDisabled" = true
+"WebKitDeveloperExtras" = true
+"AppleShowAllExtensions" = true
+"NSDocumentSaveNewDocumentsToCloud" = false
+"NSNavPanelExpandedStateForSaveMode" = true
+"NSNavPanelExpandedStateForSaveMode2" = true
+"PMPrintingExpandedStateForPrint" = true
+"PMPrintingExpandedStateForPrint2" = true
+"NSQuitAlwaysKeepsWindows" = false
+
+[bootstrap.settings.macos.defaults."com.apple.dock"]
+"autohide-delay" = 0.0
+"launchanim" = false
+"minimize-to-application" = true
+"mineffect" = "scale"
+"workspaces-auto-swoosh" = false
+"mru-spaces" = false
+"expose-group-apps" = true
+"show-process-indicators" = true
+
+[bootstrap.settings.macos.defaults."com.apple.desktopservices"]
+"DSDontWriteNetworkStores" = true
+"DSDontWriteUSBStores" = true
+
+[bootstrap.settings.macos.defaults."com.apple.CrashReporter"]
+"DialogType" = "none"
+"AutoSubmit" = false
+
+[bootstrap.settings.macos.defaults."com.apple.TimeMachine"]
+"DoNotOfferNewDisksForBackup" = true
+
+[bootstrap.settings.macos.defaults."com.apple.Safari"]
+"IncludeDevelopMenu" = true
+"WebKitDeveloperExtrasEnabledPreferenceKey" = true
+"com.apple.Safari.ContentPageGroupIdentifier.WebKit2DeveloperExtrasEnabled" = true
+
+[bootstrap.settings.macos.defaults."com.apple.ActivityMonitor"]
+"ShowCategory" = 100
+"SortColumn" = "CPUUsage"
+"SortDirection" = 0
+"UpdatePeriod" = 1
+"IconType" = 5
+"OpenMainWindow" = true
+
+[bootstrap.settings.macos.defaults."com.apple.DiskUtility"]
+"SidebarShowAllDevices" = true
+"DUDebugMenuEnabled" = true
+
+[bootstrap.settings.macos.defaults."com.apple.screencapture"]
+"type" = "png"
+"disable-shadow" = true
+"show-thumbnail" = false
+
+[bootstrap.settings.macos.defaults."com.apple.Terminal"]
+"ShowLineMarks" = false
+"FocusFollowsMouse" = true
+
+[bootstrap.settings.macos.defaults."com.apple.TextEdit"]
+"RichText" = 0
+"PlainTextEncoding" = 4
+"PlainTextEncodingForWrite" = 4
+
+[bootstrap.settings.macos.defaults."com.apple.finder"]
+"AppleShowAllFiles" = true
+"ShowPathbar" = true
+"ShowStatusBar" = true
+"FXEnableExtensionChangeWarning" = false
+"FXDefaultSearchScope" = "SCcf"
+"NewWindowTarget" = "PfHm"
+"FXRemoveOldTrashItems" = true
+"FXPreferredViewStyle" = "clmv"
+"_FXSortFoldersFirst" = true
+"_FXSortFoldersFirstOnDesktop" = true
+"DisableAllAnimations" = true
+
+[bootstrap.settings.macos.defaults."com.apple.assistant.support"]
+"Assistant Enabled" = false
+"Siri Data Sharing Opt-In Status" = 2
+
+[bootstrap.settings.macos.defaults."com.apple.SubmitDiagInfo"]
+"AutoSubmit" = false
+
+[bootstrap.settings.macos.defaults."com.apple.universalaccess"]
+"reduceTransparency" = true
+
+[bootstrap.settings.macos.defaults."com.apple.ncprefs"]
+"content_visibility" = 1
+
+[bootstrap.settings.macos.defaults."com.apple.WindowManager"]
+"EnableTilingByEdgeDrag" = true
+"EnableTopTilingByEdgeDrag" = true
+"EnableTilingOptionAccelerator" = true
+"EnableStandardClickToShowDesktop" = false
+
+[bootstrap.settings.macos.defaults."com.apple.spaces"]
+"spans-displays" = false
+
+[bootstrap.settings.macos.defaults."com.apple.screensaver"]
+"askForPassword" = 1
+"askForPasswordDelay" = 0
+"idleTime" = 900
+
+[bootstrap.settings.macos.defaults."com.apple.menuextra.clock"]
+"ShowSeconds" = true
+"DateFormat" = "EEE MMM d  h:mm:ss a"
+
+[bootstrap.settings.macos.defaults."com.apple.menuextra.battery"]
+"ShowPercent" = "YES"
+
+[bootstrap.settings.macos.defaults."com.apple.print.PrintingPrefs"]
+"Quit When Finished" = true
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.controlcenter"
+key = "AirplayReceiver"
+host = "current"
+value = 0
+
+# ── Dotfiles (symlinked shell and git entry points) ──────────────────
+# Relative sources resolve from this file's directory inside the checkout.
+[dotfiles]
+"~/.git-editor" = { source = "../home/git-editor", mode = "symlink" }
+"~/.gitcommit_template" = { source = "../home/gitcommit_template", mode = "symlink" }
+"~/.gitignore_global" = { source = "../home/gitignore_global", mode = "symlink" }
+"~/.zshenv" = { source = "../home/zshenv", mode = "symlink" }
+"~/.zshrc" = { source = "../home/zshrc", mode = "symlink" }
+
+# ── Hooks ────────────────────────────────────────────────────────────
+# pre-dotfiles enrolls existing targets so `mise dot undo` can restore them.
+# pre-defaults snapshots macOS preferences (mise never deletes a preference).
+# post-defaults writes the keys mise 2026.12.2 cannot express idempotently.
+[bootstrap.hooks]
+pre-dotfiles = "bash '{{ xdg_config_home }}/mise/hooks/track-targets.sh'"
+pre-defaults = "bash '{{ xdg_config_home }}/mise/hooks/pre-defaults.sh'"
+post-defaults = "bash '{{ xdg_config_home }}/mise/hooks/post-defaults.sh'"
+
+# ── LaunchAgents (core) ──────────────────────────────────────────────
+# One scheduled heal agent: updates mise, refreshes the preset, upgrades
+# packages and tools, and heals drift. Full and opt-in agents live in
+# config.full.toml, config.owner.toml, or the machine's mise.local.toml.
+[bootstrap.macos.launchd.agents.mise-heal]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-mise", "heal"]
+start_calendar_interval = [{ hour = 9, minute = 0 }]
+process_type = "Background"
+low_priority_io = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/mise-heal.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/mise-heal.log"
+
+[bootstrap.macos.launchd.agents.dotfiles-doctor]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-doctor", "--fix"]
+start_calendar_interval = [{ weekday = 1, hour = 9, minute = 0 }]
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-doctor.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-doctor.log"
+
+# Git maintenance uses Git's own org.git-scm.git.* scheduler, set up by
+# bin/dotfiles-git-maintenance and checked by git.maintenance_scheduler (#1214).
+
+[bootstrap.macos.launchd.agents.gui-path]
+program = "/bin/bash"
+args = ["-c", 'FNM_DIR="$HOME/.local/share/fnm"; NODE_VER=$(cat "$HOME/.node-version" 2>/dev/null | sed "s/^v//"); NODE_BIN="$FNM_DIR/node-versions/v${NODE_VER}/installation/bin"; GUI_PATH="$NODE_BIN:{{ xdg_config_home }}/mise/../bin:/opt/homebrew/opt/curl/bin:/opt/homebrew/bin:$HOME/.local/bin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$HOME/bin"; launchctl setenv PATH "$GUI_PATH"; launchctl setenv BASH_ENV "$HOME/.config/dotfiles/bash-env.sh"; launchctl setenv ENV "$HOME/.config/dotfiles/bash-env.sh"; if [ -z "$(launchctl getenv NODE_EXTRA_CA_CERTS)" ]; then for CA in "$HOME/.config/ssl/corporate-combined-ca.pem" "$HOME/.config/ssl/macos-trust-bundle.pem"; do if [ -f "$CA" ]; then launchctl setenv NODE_EXTRA_CA_CERTS "$CA"; break; fi; done; fi']
+run_at_load = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/gui-path.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/gui-path.log"
+
+[bootstrap.macos.launchd.agents.network-resilience]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/network-watchdog", "--quiet"]
+start_interval = 300
+throttle_interval = 30
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/network-resilience.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/network-resilience.log"
+
+[bootstrap.macos.launchd.agents.load-sampler]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-load-sampler"]
+run_at_load = true
+start_interval = 30
+process_type = "Background"
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/load-sampler.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/load-sampler.log"
+
+[bootstrap.macos.launchd.agents.agent-scratch-prune]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/agent-scratch-prune"]
+run_at_load = true
+start_interval = 21600
+process_type = "Background"
+nice = 15
+low_priority_io = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", AGENT_SCRATCH_DIR_IDLE_DAYS = "30", LOCAL_MODELS_PRUNE_DAYS = "14" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-scratch-prune.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-scratch-prune.log"
+
+[bootstrap.macos.launchd.agents.memory-sync-projects]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-memory-sync-projects", "--quiet"]
+start_calendar_interval = [{ hour = 5, minute = 30 }]
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", DOTFILES_MEMORY_SYNC_LAUNCHAGENT = "1" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/memory-sync-projects.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/memory-sync-projects.log"
+
+# ── Homebrew packages (Brewfile.core) ────────────────────────────────
+[bootstrap.brew.taps]
+"fyodoriv/tap" = "https://github.com/fyodoriv/homebrew-tap.git"
+
+[bootstrap.packages]
+"brew:commitlint" = "latest"
+"brew:git-delta" = "latest"
+"brew:gitleaks" = "latest"
+"brew:gh" = "latest"
+"brew:lefthook" = "latest"
+"brew:atuin" = "latest"
+"brew:direnv" = "latest"
+"brew:fnm" = "latest"
+"brew:fzf" = "latest"
+"brew:pyenv" = "latest"
+"brew:pipx" = "latest"
+"brew:uv" = "latest"
+"brew:yarn" = "latest"
+"brew:zoxide" = "latest"
+"brew:zsh-autosuggestions" = "latest"
+"brew:zsh-fast-syntax-highlighting" = "latest"
+"brew:zsh-history-substring-search" = "latest"
+"brew:zsh-syntax-highlighting" = "latest"
+"brew:fyodoriv/tap/agentbrew-hook" = { version = "latest", os = "macos/arm64" }
+"brew:bat" = "latest"
+"brew:bats-core" = "latest"
+"brew:coreutils" = "latest"
+"brew:btop" = "latest"
+"brew:eza" = "latest"
+"brew:fastfetch" = "latest"
+"brew:fd" = "latest"
+"brew:fswatch" = "latest"
+"brew:gum" = "latest"
+"brew:htop" = "latest"
+"brew:jq" = "latest"
+"brew:findutils" = "latest"
+"brew:gnu-sed" = "latest"
+"brew:gawk" = "latest"
+"brew:grep" = "latest"
+"brew:perl" = "latest"
+"brew:curl" = "latest"
+"brew:mas" = "latest"
+"brew:defaultbrowser" = "latest"
+"brew:ripgrep" = "latest"
+"brew:shellcheck" = "latest"
+"brew:shfmt" = "latest"
+"brew:sleepwatcher" = "latest"
+"brew:terminal-notifier" = "latest"
+"brew:tealdeer" = "latest"
+"brew:tree" = "latest"
+"brew:yq" = "latest"
+"brew:starship" = "latest"
+
+# ── Git settings (universal keys from home/gitconfig) ────────────────
+# Identity and core.hooksPath stay in ~/.gitconfig.local (machine-owned).
+[bootstrap.settings.git]
+core.excludesfile = "~/.gitignore_global"
+core.pager = "delta 2>/dev/null || less"
+core.editor = "~/.git-editor"
+core.untrackedCache = true
+core.fsmonitor = false
+interactive.diffFilter = "delta --color-only"
+delta.navigate = true
+delta.side-by-side = true
+delta.line-numbers = true
+delta.hyperlinks = true
+init.defaultBranch = "main"
+pull.rebase = true
+push.autoSetupRemote = true
+push.default = "current"
+fetch.prune = true
+fetch.pruneTags = true
+fetch.parallel = 0
+pack.threads = 0
+checkout.workers = 0
+index.threads = true
+maintenance.auto = true
+maintenance.strategy = "incremental"
+rebase.autoStash = true
+rebase.autoSquash = true
+merge.conflictstyle = "zdiff3"
+rerere.enabled = true
+diff.algorithm = "histogram"
+diff.colorMoved = "default"
+diff.renames = "copies"
+branch.sort = "-committerdate"
+tag.sort = "-version:refname"
+http.postBuffer = 524288000

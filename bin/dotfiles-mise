@@ -1,0 +1,130 @@
+#!/bin/bash
+# dotfiles-mise — adapter for the mise bootstrap pilot (issue #977, mise 2026.12.2).
+#
+# Usage:
+#   dotfiles-mise ensure            Install the pinned standalone mise into ~/.local/bin
+#   dotfiles-mise adopt             Link ~/.config/mise to this checkout's mise/
+#   dotfiles-mise plan              Dry-run the preset (mise bootstrap --dry-run)
+#   dotfiles-mise status            Exit 1 when declared state differs (--missing)
+#   dotfiles-mise apply [flags]     Snapshot, track existing targets, and bootstrap
+#   dotfiles-mise heal              apply --update --upgrade --self-update (LaunchAgent)
+#   dotfiles-mise undo              Restore tracked files changed by the last run
+#
+# Flags for apply/heal: --update, --upgrade, --self-update, --dry-run, -E/--env ENV.
+# chezmoi stays authoritative until each area's cutover PR.
+set -euo pipefail
+
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MISE_PIN="2026.12.2"
+export DOTFILES_MISE_BIN="${DOTFILES_MISE_BIN:-$(command -v mise || echo "$HOME/.local/bin/mise")}"
+
+usage() {
+  sed -n '/^# Usage:/,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'
+}
+
+run_mise() {
+  "$DOTFILES_MISE_BIN" "$@"
+}
+
+cmd=""
+env_args=()
+selected_envs=()
+extra_args=()
+dry_run=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -E|--env)
+      [ $# -ge 2 ] || { echo "dotfiles-mise: $1 needs a value" >&2; exit 2; }
+      env_args+=("-E" "$2")
+      selected_envs+=("$2")
+      shift 2 ;;
+    --dry-run|-n) dry_run=1; extra_args+=("--dry-run"); shift ;;
+    --update|--upgrade|--self-update) extra_args+=("$1"); shift ;;
+    --only|--skip)
+      [ $# -ge 2 ] || { echo "dotfiles-mise: $1 needs a value" >&2; exit 2; }
+      extra_args+=("$1" "$2")
+      shift 2 ;;
+    --yes|-y) shift ;;
+    --help|-h|help) usage; exit 0 ;;
+    -*) echo "dotfiles-mise: unknown flag: $1" >&2; exit 2 ;;
+    *)
+      if [ -z "$cmd" ]; then cmd="$1"; shift; else echo "dotfiles-mise: unexpected argument: $1" >&2; exit 2; fi ;;
+  esac
+done
+if [ "${#selected_envs[@]}" -gt 0 ]; then
+  MISE_ENV="$(IFS=,; echo "${selected_envs[*]}")"
+  export MISE_ENV
+fi
+
+case "$cmd" in
+  version) echo "$MISE_PIN"; exit 0 ;;
+  ensure)
+    if [ -x "$DOTFILES_MISE_BIN" ] && [ "$("$DOTFILES_MISE_BIN" --version | awk '{print $1}')" = "$MISE_PIN" ]; then
+      echo "✓ mise $MISE_PIN already installed at $DOTFILES_MISE_BIN"
+      exit 0
+    fi
+    os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+    arch="$(uname -m)"
+    case "$arch" in arm64|aarch64) arch="arm64" ;; x86_64|amd64) arch="x64" ;; *) echo "unsupported arch: $arch" >&2; exit 1 ;; esac
+    tgz="mise-v${MISE_PIN}-${os}-${arch}.tar.gz"
+    base="https://github.com/jdx/mise/releases/download/v${MISE_PIN}"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    curl -fsSL -o "$tmp/$tgz" "$base/$tgz"
+    curl -fsSL -o "$tmp/SHASUMS256.txt" "$base/SHASUMS256.txt"
+    if command -v shasum >/dev/null 2>&1; then
+      (cd "$tmp" && grep "  $tgz\$" SHASUMS256.txt | shasum -a 256 -c -)
+    else
+      (cd "$tmp" && grep "  $tgz\$" SHASUMS256.txt | sha256sum -c -)
+    fi
+    mkdir -p "$HOME/.local/bin" "$tmp/extract"
+    tar xzf "$tmp/$tgz" -C "$tmp/extract"
+    install -m 0755 "$tmp/extract/mise/bin/mise" "$HOME/.local/bin/mise"
+    DOTFILES_MISE_BIN="$HOME/.local/bin/mise"
+    echo "✓ Installed pinned mise $MISE_PIN to ~/.local/bin/mise"
+    exit 0
+    ;;
+  adopt|plan|status|apply|heal|undo) ;;
+  "") usage; exit 2 ;;
+  *) echo "dotfiles-mise: unknown command: $cmd" >&2; usage >&2; exit 2 ;;
+esac
+
+case "$cmd" in
+  adopt)
+    checkout="$(chezmoi source-path 2>/dev/null || echo "$DOTFILES_DIR")"
+    url="$(git -C "$checkout" remote get-url origin 2>/dev/null || echo "https://github.com/fyodoriv/dotfiles.git")"
+    run_mise ${env_args[@]+"${env_args[@]}"} bootstrap --from "$url" --from-dir "$checkout" --config-dir mise ${extra_args[@]+"${extra_args[@]}"} --yes
+    ;;
+  plan)
+    run_mise ${env_args[@]+"${env_args[@]}"} bootstrap --dry-run
+    ;;
+  status)
+    rc=0
+    run_mise ${env_args[@]+"${env_args[@]}"} bootstrap status --missing || rc=1
+    run_mise ${env_args[@]+"${env_args[@]}"} bootstrap settings status git --missing || rc=1
+    exit "$rc"
+    ;;
+  apply|heal)
+    if [ "$cmd" = heal ]; then
+      extra_args=(--update --upgrade --self-update ${extra_args[@]+"${extra_args[@]}"})
+    fi
+    if [ ! -x "$DOTFILES_MISE_BIN" ]; then
+      echo "dotfiles-mise: mise not found at $DOTFILES_MISE_BIN (run: dotfiles-mise ensure)" >&2
+      exit 1
+    fi
+    stamp_dir="$(mktemp -d)"
+    trap 'rm -rf "$stamp_dir"' EXIT
+    export DOTFILES_MISE_SNAPSHOT_STAMP="$stamp_dir/snapshot-done"
+    # Track existing targets before the capture opens so even the first apply
+    # has a real pre-bootstrap checkpoint for `mise dot undo`.
+    if [ "$dry_run" -eq 0 ]; then
+      DOTFILES_MISE_BIN="$DOTFILES_MISE_BIN" bash "$DOTFILES_DIR/mise/hooks/track-targets.sh"
+    fi
+    label="dotfiles-mise $cmd"
+    run_mise ${env_args[@]+"${env_args[@]}"} dot capture --label "$label" -- \
+      "$DOTFILES_MISE_BIN" ${env_args[@]+"${env_args[@]}"} bootstrap --yes --force-dotfiles ${extra_args[@]+"${extra_args[@]}"}
+    ;;
+  undo)
+    run_mise dot undo --yes
+    ;;
+esac

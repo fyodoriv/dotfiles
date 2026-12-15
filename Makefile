@@ -57,8 +57,9 @@ help: ## Show this help message
 # make lint-full is the old single uncached shellcheck call: same verdict.
 LINT_FLAGS := -S warning
 lint-key = $(shell shellcheck --version 2>/dev/null | sed -n 2p) rc=$(shell git hash-object .shellcheckrc 2>/dev/null) opts=$(SHELLCHECK_OPTS)
-lint: ## Check CI runners and shellcheck changed scripts
+lint: ## Check CI runners, mise preset ownership, and shellcheck changed scripts
 	@ruby scripts/lint-workflow-runners.rb
+	@bash scripts/lint-mise-preset.sh
 	@echo "═══ Shellcheck ═══"
 	@$(FULLPOWER) ./bin/cached-run --per-file --jobs $(JOBS) --key "$(lint-key)" shellcheck $(LINT_FLAGS) -- $(SCRIPTS) && echo "✓ All scripts pass shellcheck" || exit 1
 

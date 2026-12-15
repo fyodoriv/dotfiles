@@ -1,0 +1,170 @@
+# Full-profile layer for the mise bootstrap pilot (`mise -E full bootstrap`).
+# Mirrors the visual/apps tiers of data/macos-defaults.json, full-only
+# symlinks, Brewfile.full extras, and full-profile LaunchAgents.
+# Opt-in jobs (auto_sync, auto_upgrade, telemetry, endpoint_hardening,
+# capslock_control, agent-browser Chrome) live in config.owner.toml or the
+# machine's mise.local.toml so selecting `full` never starts an unapproved job.
+
+[bootstrap.settings.macos.defaults."com.apple.universalaccess"]
+"reduceMotion" = true
+
+[bootstrap.settings.macos.defaults."NSGlobalDomain"]
+"AppleFontSmoothing" = 0
+"AppleReduceDesktopTinting" = true
+"AppleShowScrollBars" = "WhenScrolling"
+"AppleAccentColor" = 1
+"AppleHighlightColor" = "1.000000 0.874510 0.701961 Orange"
+"NSTableViewDefaultSizeMode" = 2
+"com.apple.mouse.scaling" = 3.0
+"com.apple.trackpad.scaling" = 3.0
+
+[bootstrap.settings.macos.defaults."com.apple.dock"]
+"autohide" = true
+"tilesize" = 44
+"magnification" = true
+"largesize" = 56
+"show-recents" = false
+"wvous-tl-corner" = 0
+"wvous-tl-modifier" = 0
+"wvous-tr-corner" = 2
+"wvous-tr-modifier" = 0
+"wvous-bl-corner" = 5
+"wvous-bl-modifier" = 0
+"wvous-br-corner" = 1
+"wvous-br-modifier" = 0
+
+[bootstrap.settings.macos.defaults."com.apple.finder"]
+"SidebarWidth" = 180
+"CreateDesktop" = true
+
+[bootstrap.settings.macos.defaults."com.apple.WindowManager"]
+"StandardHideDesktopIcons" = false
+
+[bootstrap.settings.macos.defaults."com.apple.AppleMultitouchTrackpad"]
+"Clicking" = true
+"TrackpadThreeFingerDrag" = true
+
+[bootstrap.settings.macos.defaults."com.apple.driver.AppleBluetoothMultitouch.trackpad"]
+"Clicking" = true
+"TrackpadThreeFingerDrag" = true
+
+[bootstrap.settings.macos.defaults."com.google.Chrome"]
+"BackgroundModeEnabled" = false
+"TabFreezingEnabled" = true
+"AppleEnableSwipeNavigateWithScrolls" = false
+"AppleEnableMouseSwipeNavigateWithScrolls" = false
+"ExternalProtocolDialogShowAlwaysOpenCheckbox" = true
+"DisablePrintPreview" = true
+"DevToolsAvailability" = 1
+"DeveloperToolsAvailability" = 1
+"ShowFullURLsInAddressBar" = true
+"HomepageIsNewTabPage" = true
+
+[bootstrap.settings.macos.defaults."us.zoom.xos"]
+"ZAutoUpdate" = false
+"ZDisableVideo" = true
+"kZPSettingDualScreenOn" = false
+"kZMSettingHDVideo" = false
+"kZMSettingAlwaysMuteMyMicrophone" = true
+"ZMEnableMuteOnEntry" = true
+"BounceApplicationSetting" = 0
+"ZMSettingShowMeetingElapsedTime" = true
+"ZMEnableShowConnectedTime" = true
+"ZMSettingCopyMeetingURLWhenStart" = true
+"ZMEnableHideNonVideoParticipants" = true
+"kZMSettingScreenShareOnlyWhenMaximize" = true
+"kCaptureWithoutChatWindow" = true
+"ZMInputTextViewAutomaticSpellingCorrectionEnabled" = false
+"ZMInputTextViewContinuousSpellCheckingEnabled" = false
+"ZMInputTextViewGrammarCheckingEnabled" = false
+
+[bootstrap.settings.macos.defaults."org.p0deje.Maccy"]
+"historySize" = 200
+"pasteByDefault" = true
+
+[bootstrap.settings.macos.defaults."com.apple.LaunchServices"]
+"LSQuarantine" = false
+
+[dotfiles]
+"~/.ideavimrc" = { source = "../home/ideavimrc", mode = "symlink" }
+"~/.sleep" = { source = "../home/sleep", mode = "symlink" }
+"~/.tmux.conf" = { source = "../home/tmux.conf", mode = "symlink" }
+"~/.wakeup" = { source = "../home/wakeup", mode = "symlink" }
+
+[bootstrap.packages]
+"brew:tmux" = "latest"
+"brew-cask:ghostty" = "latest"
+"brew-cask:font-jetbrains-mono-nerd-font" = "latest"
+"brew:difftastic" = "latest"
+"brew:dockutil" = "latest"
+"brew:duf" = "latest"
+"brew:dust" = "latest"
+"brew:duti" = "latest"
+"brew:git-trim" = "latest"
+"brew:hyperfine" = "latest"
+"brew:lazygit" = "latest"
+"brew:poppler" = "latest"
+"brew:procs" = "latest"
+"brew:tig" = "latest"
+"brew:topgrade" = "latest"
+"brew:watchexec" = "latest"
+"brew:yazi" = "latest"
+"brew-cask:hiddenbar" = "latest"
+"brew-cask:maccy" = "latest"
+"brew:agent-browser" = "latest"
+"brew-cask:visual-studio-code" = "latest"
+"brew:sd" = "latest"
+"brew:xh" = "latest"
+"brew:bottom" = "latest"
+"brew:glow" = "latest"
+"brew:hexyl" = "latest"
+"brew:bandwhich" = "latest"
+"brew:git-absorb" = "latest"
+"brew:git-cliff" = "latest"
+"brew:presenterm" = "latest"
+
+[bootstrap.macos.launchd.agents.morning]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/morning"]
+start_calendar_interval = [{ hour = 8, minute = 30 }]
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/morning.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/morning.log"
+
+[bootstrap.macos.launchd.agents.app-priority]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/app-priority"]
+run_at_load = true
+start_interval = 60
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/app-priority.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/app-priority.log"
+
+[bootstrap.macos.launchd.agents.agent-keepawake]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-agent-keepawake"]
+run_at_load = true
+start_interval = 5
+abandon_process_group = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-keepawake.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-keepawake.log"
+
+[bootstrap.macos.launchd.agents.atuin-daemon]
+program = "/bin/sh"
+args = ["-c", "rm -f \"$HOME/.local/share/atuin/atuin.sock\" && exec /opt/homebrew/bin/atuin daemon"]
+run_at_load = true
+keep_alive = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/atuin-daemon.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/atuin-daemon.log"
+
+[bootstrap.macos.launchd.agents.chrome-dock-guard]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-chrome-dock-guard"]
+run_at_load = true
+keep_alive_on_failure = true
+process_type = "Background"
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/chrome-dock-guard.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/chrome-dock-guard.log"

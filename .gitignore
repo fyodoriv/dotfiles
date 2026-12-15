@@ -56,3 +56,8 @@ home/.profile.secrets
 
 # Cargo build output of the Rust migration tools.
 rust/*/target/
+
+# Machine-local mise state when ~/.config/mise links into a checkout.
+mise/conf.d/
+mise/*.local.toml
+mise/miserc.local.toml

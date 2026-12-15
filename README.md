@@ -1582,7 +1582,7 @@ scratch work.
 | `agent-tab` | Owner, reason, and lease per tab of the agents Chrome (9223): `open --owner --reason [--lease] <url>`, `list`, `close --owner <id> <tab>`, `renew`; owner-only page commands `text`, `eval` (`-` reads the script from stdin), `nav`, `shot`, `upload` (file into a file input; refuses key, keychain, credential files and hard links unless `--force`); `health [--fix]`; `clear-cookies <domain>`. `AGENT_TAB_OWNER` sets the default owner. Acting on another owner's live tab exits 3 |
 | `slack-draft` | Attach a file to, count, and delete Slack drafts in a tab you own (through `agent-tab`, never takes focus): `open`, `attach <tab> <file>`, `count <tab> <text> --to <name>`, `delete <tab> <text> --to <name> [--all] [--yes]`. `delete` asks first unless `--yes`. `SLACK_DRAFT_URL` holds your workspace URL for `open`; no URL is stored in the repo. [Drafts readiness and retry](docs/plans/slack-draft-readiness-retry.md). |
 | `agent-browser-temp-route` | Routes agent-browser calls with `--session-name`, `--profile`, or `--extension` to `temp-browser` through its lock; fails with the holder and reason when held |
-| `setup-dock` | Reset Dock to a developer-essential app layout |
+| `dotfiles-defaults-reapply` | Restore managed preferences once per major macOS upgrade. Use `--profile core` for core only or `--undo` to restore the previous values. [Details](docs/what-gets-changed.md#major-macos-upgrades) |
 
 **Utilities**
 

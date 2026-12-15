@@ -57,6 +57,29 @@ Applied via `defaults write` in chezmoi lifecycle scripts. All settings are defi
 
 To keep one of your own settings, list it in `~/.config/dotfiles/macos-defaults-skip`, one `domain key` per line (for example `com.apple.screencapture show-thumbnail`; the key may contain spaces). Applies never write a listed key. Run `defaults delete <domain> <key>` once to get the macOS default back. If `dotfiles doctor` checks that key, also add its check ID to the doctor overrides.
 
+### Major macOS upgrades
+
+With preferences enabled, each apply checks `sw_vers -productVersion`.
+The first check records the major version. On the full profile it also adds
+missing Dock folders for Applications, `~/apps` (or `DOTFILES_REPOS_DIR`)
+and Downloads. Existing apps and other tiles stay in place. Skip
+`com.apple.dock persistent-others` to keep the folder list unchanged.
+
+After a major upgrade the next apply restores the selected profile's JSON
+keys and checks the folders again. Minor updates and repeat checks write
+nothing. Changes to the setup scripts or data still trigger normal setup.
+To check manually, run `dotfiles-defaults-reapply --profile core` or
+`--profile full`. Running the command without a profile selects all tiers.
+`DOTFILES_MACOS_DEFAULTS_SKIP` can point to a different skip file.
+
+Before upgrade writes, the command saves the affected keys in
+`~/.local/state/dotfiles/macos-defaults/undo.json` for this user on this Mac.
+A failed read stops the upgrade. Retry a failed write with the same command.
+Run `dotfiles-defaults-reapply --undo` to restore recorded keys and delete
+those previously absent. Undo respects the current skip list. It leaves the
+major version recorded after a successful upgrade. The next major upgrade
+replaces the snapshot. This snapshot does not cover initial setup.
+
 ### Core defaults (all profiles)
 
 | Category | Count | Key changes |
@@ -125,6 +148,11 @@ These tables show representative packages. The [uv lifecycle script](../.chezmoi
 | Shell | `atuin`, `direnv`, `fnm`, `fzf`, `pyenv`, `uv`, `yarn`, `zoxide`, `zsh-autosuggestions`, `zsh-fast-syntax-highlighting`, `zsh-history-substring-search`, `zsh-syntax-highlighting` |
 | Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `jq`, `ripgrep`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
 | Prompt | `starship` |
+
+On Apple Silicon, every profile adds `fyodoriv/tap` and trusts only the
+`fyodoriv/tap/agentbrew-hook` formula from that tap. Installing the native
+binary leaves Claude's hook selection unchanged. To skip the formula, add
+`fyodoriv/tap/agentbrew-hook` to `brew_skip`. The tap has no Intel Mac build.
 
 ### Full profile additions
 
@@ -283,6 +311,7 @@ These chezmoi scripts run automatically during `chezmoi apply`:
 | `run_once_bootstrap.sh` | First run only | Install Xcode CLT, Homebrew, chezmoi; prompt for git identity |
 | `run_onchange_brew.sh.tmpl` | When Brewfile changes | Install/update Homebrew packages |
 | `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
+| `run_after_macos-upgrade.sh.tmpl` | Every apply with preferences enabled | Check for a major upgrade and restore the selected tiers once |
 | `run_onchange_launchagents.sh.tmpl` | When plist files change | Deploy and load LaunchAgents |
 | `run_after_app-priority-native.sh.tmpl` | Every apply; builds only when the `rust/app-priority` source hash differs from the last good build | Rebuild the native app-priority (at most 10 min wait for a heavy-run slot; retried next apply), only if `dotfiles priority-native install` was run |
 | `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship, fnm init scripts to `~/.cache/zsh/` |

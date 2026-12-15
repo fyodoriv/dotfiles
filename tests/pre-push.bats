@@ -274,6 +274,20 @@ _history_pipe_case() {
   _history_pipe_case H06 message 0
 }
 
+@test "pre-push rejects an invalid private pattern without printing it" {
+  local repo="$TEST_DIR/repo" base
+  _make_repo "$repo" "public@example.test"
+  base="$(git -C "$repo" rev-parse HEAD)"
+  _commit_file "$repo" notes.md "plain text"
+  _pattern_env 'zorbcorp|(unclosed'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the private pattern does not compile"* ]]
+  [[ "$output" != *zorbcorp* && "$output" != *unclosed* ]]
+}
+
 @test "pre-push blocks when a pushed file matches the private pattern" {
   local repo="$TEST_DIR/repo" base
   _make_repo "$repo" "public@example.test"

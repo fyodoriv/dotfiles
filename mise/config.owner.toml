@@ -1,0 +1,118 @@
+# Owner / opt-in LaunchAgent layer (`mise -E owner bootstrap`).
+# Mirrors the gated agents in .chezmoiscripts/run_onchange_launchagents.sh.tmpl
+# (auto_sync, auto_upgrade, telemetry consent, capslock_control,
+# endpoint_hardening, agent-browser Chrome, sleepwatcher). Selecting this
+# environment is the explicit opt-in for those jobs.
+# Machine- or enterprise-only jobs (chrome-profile, podman-idle-stop,
+# claude-remote-control, opencode-serve) belong in the machine's
+# mise.local.toml or the company `--from` layer.
+
+[bootstrap.macos.launchd.agents.dotfiles-sync]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-sync"]
+run_at_load = true
+start_interval = 1800
+throttle_interval = 30
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-sync.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-sync.log"
+
+[bootstrap.macos.launchd.agents.tooling-sync]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/tooling-sync"]
+run_at_load = true
+start_interval = 3600
+throttle_interval = 30
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/tooling-sync.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/tooling-sync.log"
+
+[bootstrap.macos.launchd.agents.dotfiles-upgrade]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-upgrade", "--yes"]
+start_calendar_interval = [{ weekday = 0, hour = 9, minute = 0 }]
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-upgrade.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-upgrade.log"
+
+[bootstrap.macos.launchd.agents.telemetry]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-telemetry", "daily"]
+run_at_load = true
+start_interval = 900
+process_type = "Background"
+nice = 15
+low_priority_io = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/telemetry.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/telemetry.log"
+
+[bootstrap.macos.launchd.agents.capslock-control]
+program = "/usr/bin/hidutil"
+args = ["property", "--set", '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000039,"HIDKeyboardModifierMappingDst":0x7000000E0}]}']
+run_at_load = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/capslock-control.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/capslock-control.log"
+
+[bootstrap.macos.launchd.agents.endpoint-bootstrap]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../.chezmoiscripts/run_at_login_endpoint-bootstrap.sh"]
+run_at_load = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/endpoint-bootstrap.launchagent.out.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/endpoint-bootstrap.launchagent.err.log"
+
+[bootstrap.macos.launchd.agents.adhoc-sign-bottles]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../.chezmoiscripts/run_after_endpoint-security.sh"]
+run_at_load = true
+start_interval = 86400
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", DOTFILES_ENDPOINT_HARDENING = "1" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/adhoc-sign-bottles.launchagent.out.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/adhoc-sign-bottles.launchagent.err.log"
+
+[bootstrap.macos.launchd.agents.sleepwatcher]
+program = "/opt/homebrew/sbin/sleepwatcher"
+args = ["-V", "-s", "{{ config_root }}/.sleep", "-w", "{{ config_root }}/.wakeup"]
+run_at_load = true
+keep_alive = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/sleepwatcher.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/sleepwatcher.log"
+
+# RunAtLoad-only on purpose: never KeepAlive, so quitting Chrome stays quit.
+[bootstrap.macos.launchd.agents.agent-browser-chrome]
+program = "/bin/bash"
+args = [
+  "{{ xdg_config_home }}/mise/../bin/dotfiles-quit-relay",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "--remote-debugging-port=9223",
+  "--user-data-dir={{ config_root }}/.agent-browser/chrome-profile",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--silent-launch",
+  "--headless=new",
+  "--disable-sync",
+  "--disable-background-networking",
+  "--enable-gpu-rasterization",
+  "--enable-zero-copy",
+  "--renderer-process-limit=8",
+  "--enable-features=V8CodeCache",
+  "--disk-cache-size=536870912",
+]
+run_at_load = true
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-browser-chrome.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-browser-chrome.log"
+
+# mise 2026.12.2 has no WatchPaths key (upstream contribution tracked in
+# agentbrew revamp X08); the 300 s StartInterval already in the plist remains.
+[bootstrap.macos.launchd.agents.pmset-drift-watch]
+program = "/bin/bash"
+args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-pmset-drift-watch"]
+run_at_load = true
+start_interval = 300
+environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/pmset-drift-watch.launchagent.log"
+stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/pmset-drift-watch.launchagent.log"

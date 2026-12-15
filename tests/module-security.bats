@@ -1170,6 +1170,25 @@ _locale_warning() {
   [ "$before" = "$(cat "$TEST_HOME/Library/LaunchAgents/com.example.a.plist")" ]
 }
 
+@test "security: agent_config_backup_bearer repair runs in a child bash process" {
+  chmod 700 "$TEST_HOME/.ssh"
+  printf '{"token":"Bearer %s"}' "$(printf 'x%.0s' $(seq 1 32))" > "$TEST_HOME/.claude.json.bak"
+  local saved_check
+  saved_check="$(declare -f check)"
+  check() {
+    local id="$1" desc="$2" test_cmd="$3" fix_cmd="${4:-}"
+    [ "$id" = "security.agent_config_backup_bearer" ] || return 0
+    if eval "$test_cmd" >/dev/null 2>&1; then return 0; fi
+    [ -n "$fix_cmd" ] || return 1
+    bash -c "$fix_cmd" || return 1
+    eval "$test_cmd" >/dev/null 2>&1
+  }
+  source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  eval "$saved_check"
+  grep -q 'Bearer REDACTED' "$TEST_HOME/.claude.json.bak"
+  ! grep -q "$(printf 'x%.0s' $(seq 1 32))" "$TEST_HOME/.claude.json.bak"
+}
+
 @test "setup links the jq shim into the test HOME, never the real one" {
   # Regression: setup ran dotfiles-link-jq-shim before it set HOME, so the
   # real ~/.local/bin/jq became an echo stub and broke jq in later suites.

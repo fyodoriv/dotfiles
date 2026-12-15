@@ -934,6 +934,7 @@ Profile selection happens at `chezmoi init` time. Each module provides health ch
 | **ssh** | macOS Keychain agent, connection multiplexing, keep-alive |
 | **tools** | bat, eza, fd, ripgrep, jq, btop, gum, fastfetch, htop, tealdeer, tree, coreutils (`gtimeout`) |
 | **workflow** | Scripts + LaunchAgents (sync, doctor, agent-scratch-prune, capslock-control, gui-path) |
+| **mise** | Mise bootstrap pilot: preset ownership lint, and `mise bootstrap status --missing` drift once adopted ([pilot guide](docs/mise-bootstrap.md)) |
 | **sync** | Dotfiles auto-sync health: launchagent loaded, recent sync, clean working tree |
 | **security** | SSH key permissions, secrets scanning, git credential audit, endpoint-security signing checks |
 
@@ -1585,6 +1586,7 @@ scratch work.
 | `slack-draft` | Attach a file to, count, and delete Slack drafts in a tab you own (through `agent-tab`, never takes focus): `open`, `attach <tab> <file>`, `count <tab> <text> --to <name>`, `delete <tab> <text> --to <name> [--all] [--yes]`. `delete` asks first unless `--yes`. `SLACK_DRAFT_URL` holds your workspace URL for `open`; no URL is stored in the repo. [Drafts readiness and retry](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/slack-draft-readiness-retry.md). |
 | `agent-browser-temp-route` | Routes agent-browser calls with `--session-name`, `--profile`, or `--extension` to `temp-browser` through its lock; fails with the holder and reason when held |
 | `dotfiles-defaults-reapply` | Restore managed preferences once per major macOS upgrade. Use `--profile core` for core only or `--undo` to restore the previous values. [Details](docs/what-gets-changed.md#major-macos-upgrades) |
+| `dotfiles-mise` | Opt-in `mise bootstrap` pilot (pinned mise 2026.12.2): `ensure`, `adopt`, `plan`, `status`, `apply`, `heal`, `undo`. chezmoi stays authoritative until cutover. [Pilot guide](docs/mise-bootstrap.md) |
 
 **Utilities**
 

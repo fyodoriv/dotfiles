@@ -28,6 +28,7 @@ choose which parts of dotfiles to use.
 | [team-onboarding.md](team-onboarding.md) | How do I roll this out to a team? | human |
 | [ci-setup.md](ci-setup.md) | How do I run the checks in CI for a team fork? | human |
 | [multi-machine.md](multi-machine.md) | How do I keep several Macs in sync, and move my personal agent files? | human |
+| [mise-bootstrap.md](mise-bootstrap.md) | How do I try the mise bootstrap pilot, and what does it manage? | both |
 | [key-rotation.md](key-rotation.md) | How do I rotate SSH and API keys? | human |
 | [agentbrew-setup.md](agentbrew-setup.md) | How do I set up or repair agentbrew on this Mac? | both |
 | [local-llm.md](local-llm.md) | How do I run the local-LLM stack? | both |

@@ -4,6 +4,7 @@
 # and standalone via dotfiles-audit.
 
 DOTFILES_MODULE_DIR="$DOTFILES_DIR"
+export DOTFILES_MODULE_DIR
 if [ -n "${DOTFILES_MODULE_DIR:-}" ] && [ -f "$DOTFILES_MODULE_DIR/lib/dotfiles-endpoint-paths.sh" ]; then
   source "$DOTFILES_MODULE_DIR/lib/dotfiles-endpoint-paths.sh"
 fi
@@ -18,6 +19,7 @@ dotfiles_backup_check() {
 dotfiles_backup_repair() {
   /usr/bin/python3 "$DOTFILES_MODULE_DIR/lib/gitleaks.py" repair
 }
+export -f dotfiles_backup_repair
 DOTFILES_LINK_DIR="${DOTFILES_LINK_DIR:-$DOTFILES_MODULE_DIR}"
 DOTFILES_LINK_BIN="$DOTFILES_LINK_DIR/bin"
 # A doctor invoked from a dev checkout or worktree audits the applied machine

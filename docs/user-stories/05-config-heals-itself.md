@@ -38,7 +38,7 @@ without those runtimes.
 | Severity | Modules | Meaning |
 |----------|---------|---------|
 | 🚨 Critical | security, ssh, workflow | Security and safety |
-| ⚙️ Important | agent-browser, agentbrew, chezmoi, chrome, editor, git, local-bin, memory, personal-machine, plugins, resilience, shell, sync, upgrade | Core developer config |
+| ⚙️ Important | agent-browser, agentbrew, chezmoi, chrome, editor, git, local-bin, memory, mise, personal-machine, plugins, resilience, shell, sync, upgrade | Core developer config |
 | ⚡ Performance | macos, tools | System performance |
 | 💅 Cosmetic | claude, codex, enterprise, extras, home-theater, jetbrains, local-ai, local-llm, obsidian, prompt, terminal, vscode, workspace | Personal preference |
 

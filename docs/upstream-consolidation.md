@@ -1,5 +1,12 @@
 # Upstream consolidation research
 
+> **Update (2026-12-15):** the follow-up 2026-12-04 research picked `mise
+> bootstrap` (pinned 2026.12.2) as a single setup engine. The shadow pilot
+> from [#977](https://github.com/fyodoriv/dotfiles/issues/977) lives in
+> `mise/config*.toml` and `bin/dotfiles-mise`; see
+> [mise-bootstrap.md](mise-bootstrap.md). chezmoi, Brewfiles, and topgrade
+> stay authoritative until the per-area cutover PRs.
+
 Researched 2026-12-03 at `d47936e4`. Method: the agentbrew
 [upstream-consolidation workflow](https://github.com/fyodoriv/agentbrew/pull/1605)
 (skill `prefer-reuse-over-reinvent`, reference `upstream-consolidation.md`).

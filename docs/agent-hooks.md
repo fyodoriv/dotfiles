@@ -123,11 +123,15 @@ How it decides:
    every word the parse sees. Most commands stop here.
 2. Only a possible hit pays for the parse (`shfmt` and `jq`, about 20 ms). The
    parsed words decide.
-3. The parse falls back to the text scan (the old conservative check) when the
-   command runs text it cannot read: a shell, `eval`, `alias`, `trap`, `env`,
-   `ssh`, `tmux`, an interpreter (`python3`, `perl`, `node`, ...), a
-   rewritten command word (`$cmd`), or a write to a pipe, device or symlink.
-   A failed parse or a missing `shfmt` also falls back.
+3. Quoted words count as data only in a known inert command: `echo`,
+   `printf`, `jq`, `cat`, `gh`, `git` (without a global `-c` or
+   `--config-env`), `test`, and plain file and text tools (`ls`, `grep`,
+   `head`, `diff`, ...). Any other command (`rg --pre`, `awk`, `make`, `npm`,
+   a shell, an interpreter, `ssh`), a rewritten command word (`$cmd`), or a
+   write to a pipe, device or symlink falls back to the text scan, the old
+   conservative check. A failed parse or a missing `shfmt` also falls back.
+   The text scan splits words at `=` and `!` too, so `X='git reset --hard'`
+   and `alias.x='!git ...'` show their `git` word.
 4. The repo checks run in the folder the command acts on: the hook's `cwd`,
    then each `-C <dir>` and literal `cd <dir>`. An unknown folder skips the
    history check. A shallow clone, an unborn `HEAD` or a missing default

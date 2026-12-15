@@ -464,6 +464,17 @@ _guard_repo() {
   done
 }
 
+@test "#880 quoted arguments of a command that may run them stay visible" {
+  local text
+  for text in \
+    "awk 'BEGIN{system(\"git stash drop\")}'" \
+    "make X='git reset --hard'" \
+    "git -c alias.x='!git stash drop' x"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
 @test "#880 a heredoc written to a named pipe keeps the conservative scan" {
   mkfifo "$BATS_TEST_TMPDIR/pipe.md"
   _check_command_text "$(printf "cat > %s/pipe.md <<'NOTE'\ngit stash drop\nNOTE\n" "$BATS_TEST_TMPDIR")"

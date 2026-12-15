@@ -727,6 +727,29 @@ redirect_is_plain() {
   return 0
 }
 
+# Fail-safe default: quoted words count as data only for a known command that
+# never runs its arguments as code. Any other command (rg --pre, awk system(),
+# make, npm, ...) keeps the conservative scan. git qualifies unless a global
+# -c or --config-env could define an alias that runs a shell.
+is_inert_call() {
+  local i
+  case "${1##*/}" in
+    echo|printf|jq|cat|gh|test|'['|:|true|false|cd|pwd|ls|mkdir|touch) return 0 ;;
+    head|tail|wc|sort|uniq|cut|tr|diff|grep|date|tee|basename|dirname|realpath) return 0 ;;
+    git)
+      for ((i = 2; i <= $#; i++)); do
+        case "${!i}" in
+          -c|-c?*|--config-env|--config-env=*) return 1 ;;
+          -C|--git-dir|--work-tree|--namespace) i=$((i + 1)) ;;
+          -*) ;;
+          *) return 0 ;;
+        esac
+      done
+      return 0 ;;
+  esac
+  return 1
+}
+
 # True for a word that runs text the parser cannot read as commands.
 is_runner_word() {
   case "${1##*/}" in
@@ -922,7 +945,7 @@ check_call_words() {
   done
 }
 
-# Word scan of the whole text: $HOME expanded, quotes and backslashes dropped,
+# Word scan of the whole text: $HOME expanded, quotes, backslashes, = and ! dropped,
 # each shell separator starts a new command. It sees every word the parsed
 # scan sees, plus quoted data. Lines and words are split with IFS, not read: a
 # here-string needs a temp file, and a failed one would skip the checks (fail
@@ -935,6 +958,9 @@ text_scan() {
   text="${text//\'/}"
   text="${text//\"/}"
   text="${text//\\/}"
+  # X='git reset --hard' and alias.x='!git stash drop' must show the git word.
+  text="${text//=/ }"
+  text="${text//!/ }"
   text="${text//\$(/$'\n'}"
   for sep in ';' '&' '|' '(' ')' '`' '{' '}'; do
     text="${text//"$sep"/$'\n'}"
@@ -980,6 +1006,7 @@ parsed_scan() {
     # A rewritten command word ($cmd) could run any text, such as a line
     # read from a heredoc.
     case "${cw[0]}" in source|.|$'\001'*) runner=1 ;; esac
+    is_inert_call "${cw[@]}" || runner=1
     for ((i = 0; i < ${#cw[@]}; i++)); do
       is_runner_word "${cw[i]}" && runner=1
     done

@@ -603,7 +603,7 @@ file	docs/plans/affected-test-entrypoint.md	tracked-file	d684792e935d8c52a7da8de
 file	docs/plans/agent-browser-singleton-safe-launch.md	tracked-file	b4674eaec634a9c2bfcc8f162cf4f6578bc43404	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/agent-browser-spotlight-475.md	tracked-file	514400491a66b5fef57987d574098480820ac6f4	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/agent-guard-parser-470.md	tracked-file	38bc205842c26f0bdd3f5ee7c309a2062d461582	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/agent-hook-source-receipt.json	tracked-file	a9604830abb8a4c6dbda0157f6c2726dfeb805eb	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/agent-hook-source-receipt.json	tracked-file	a9604830abb8a4c6dbda0157f6c2726dfeb805eb	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/agent-hook-source-receipt.md	tracked-file	7bade6802ccb808bfd3c172cea5b412d08f1d587	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/agentbrew-source-shim-path.md	tracked-file	eea66f5ba7826f7b1f00bcaa331c288c7eafafff	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/amphetamine-privacy-hint-475.md	tracked-file	885a0831c9d804cb80cb75f2d98c176b7d6ebbac	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -617,47 +617,47 @@ file	docs/plans/app-priority-timing.md	tracked-file	ed68490ee508b33e9c67418be5db
 file	docs/plans/attach-first-browser-policy-wrapper.md	tracked-file	a4910ed0c58ec4c3a763efb3b17d95ebe6303cc1	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/bats-affected-vendor-speed.md	tracked-file	7c4807951218a104865dd1abf69675ea98452d8b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/bats-discovery-prediction.md	tracked-file	9da96b9d310d27220b58e35f0af09ea7cfbaf68d	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/bats-discovery-receipt.json	tracked-file	8568df46aae10dcac6ecf5bcbc5f834be1a82649	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/bats-discovery-receipt.py	tracked-file	b08036128cdcb1f9317aeba32503351cc8f769ab	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/bats-discovery-receipt.json	tracked-file	8568df46aae10dcac6ecf5bcbc5f834be1a82649	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/bats-discovery-receipt.py	tracked-file	b08036128cdcb1f9317aeba32503351cc8f769ab	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/browser-connect-867.md	tracked-file	5828f27eabcb4bdf1aaca91965e13a9988db8bf8	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/checkup-read-consumer.md	tracked-file	bf500a4e7b048718fc4e485ad4c12cbf4e926314	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/ci-perf-queue.md	tracked-file	083a289d4d7fc0d72625789b98ee7744d46ec438	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/ci-progress-while-queued.md	tracked-file	bf04d9e1ba06f9becd64c3e1c29966261b4c0ffc	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/ci-source-inventory-prediction.md	tracked-file	3232a101b562ab6a1bd8e2d83c7220e47ddbe0c5	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/ci-source-inventory.json	tracked-file	3dbbe073f4583690b87f6af24781c24804bf7d59	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/ci-source-inventory.py	tracked-file	055f867f07594809cd6d5cf9561e7e97f6e7955d	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/ci-source-inventory.json	tracked-file	3dbbe073f4583690b87f6af24781c24804bf7d59	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/ci-source-inventory.py	tracked-file	055f867f07594809cd6d5cf9561e7e97f6e7955d	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/claude-path-permission-compatibility.md	tracked-file	68efbd4566031dab9d7e629f1bfc42afc383d45d	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/codex-cli-install.md	tracked-file	79f91fee9c060a6e31df38bb8b27ada53d25a3cb	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/codex-proxy-config-ownership.md	tracked-file	a92e3f075ae9a0e8bbf2659dd1817c19078ebc08	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/commit-msg-overlay-838.md	tracked-file	b8d6e04b1058ca98a31841d3a3c33a8fb6c581a8	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/compiler-fixture-target-prediction.md	tracked-file	0f685b294f3abc4eb67e32a312b93b36e4f267a5	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/compiler-fixture-targets.json	tracked-file	750b5e96cc384bbe2da43258a6d483b91bc034a7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/compiler-fixture-targets.py	tracked-file	24617b9208d7c5f9a6668c7c4b3f8ef20c9f1a10	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/compiler-fixture-targets.json	tracked-file	750b5e96cc384bbe2da43258a6d483b91bc034a7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/compiler-fixture-targets.py	tracked-file	24617b9208d7c5f9a6668c7c4b3f8ef20c9f1a10	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/compiler-oracle-harness.md	tracked-file	d4979a0508d1e7663a5174844cb47ffbf11bc9fc	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/compiler-queue-decision-model.md	tracked-file	41b6915d3ed411efc73f551b501d1a56ff5b9590	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/compiler-queue-holdout-registration.md	tracked-file	a81f1035656630172c46420f644ab8484f397129	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/compiler-queue-holdout.sha256	tracked-file	2d32292b51824ebac1fcfa922fa5c3e3cb14834a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/compiler-queue-holdout.sha256	tracked-file	2d32292b51824ebac1fcfa922fa5c3e3cb14834a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/compiler-queue-observation.md	tracked-file	f48d60daf9c67af7e632a664072899ef8274464b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/compiler-root-companion.md	tracked-file	79c5c0f47e877e13a05ea5c7860c84e7137716fb	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/contributor-support-contracts.md	tracked-file	94e26f7bd9ace0f9f461be52acefb06943205eab	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/core-chrome-doctor-487.md	tracked-file	6848a72715a78d787bf577c459b89224a80e07de	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/current-bin-boundaries.json	tracked-file	655fc3b9d4b653d6e9edead528be6ca57d9d245e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/current-bin-boundaries.py	tracked-file	4fc88ec27ce1a67d8c1052fe5872cb89f6f8832f	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/current-bin-boundaries.json	tracked-file	655fc3b9d4b653d6e9edead528be6ca57d9d245e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/current-bin-boundaries.py	tracked-file	4fc88ec27ce1a67d8c1052fe5872cb89f6f8832f	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/current-bin-boundary-prediction.md	tracked-file	79ff6c5275e71ffbec37657d23b8a789e2dd572a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/current-doctor-anchors-prediction.md	tracked-file	58e5b942066118a60e853ecef1a689bfe6f632d2	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/current-doctor-anchors.json	tracked-file	3ac31244e02dee244ea609e3942a7ae497fe3b06	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/current-doctor-anchors.json	tracked-file	3ac31244e02dee244ea609e3942a7ae497fe3b06	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/current-lifecycle-reconciliation.md	tracked-file	7ef14d83919d287eb61700956317f3e7e10c9dbd	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/doctor-fixture-relationships-prediction.md	tracked-file	07da1228d4ee68900952a19e9c8f66ec14f6b912	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/doctor-fixture-relationships.json	tracked-file	aa607b5c3594cad2936c1e7122190b0b777425c2	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/doctor-fixture-relationships.py	tracked-file	04bde9a5bc858b0d24d0c647814cbc0c3aa330cf	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/doctor-fixture-relationships.json	tracked-file	aa607b5c3594cad2936c1e7122190b0b777425c2	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/doctor-fixture-relationships.py	tracked-file	04bde9a5bc858b0d24d0c647814cbc0c3aa330cf	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/doctor-gate-fixture-isolation.md	tracked-file	7e131da3bc6690f4f2eb458b86b1aa6cc5eb1095	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/doctor-json-boolean-diagnostic.md	tracked-file	ef04fc7f9b1178f54f90cc8bd92a0f89b06672a6	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/doctor-managed-compare-failure.md	tracked-file	29e0341a63973dd9b74d3c0c6a605e6bcb567921	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/doctor-noninteractive-ac-timers.md	tracked-file	0aefbf896cea62532b4199f4fad5bf347d770c11	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/doctor-override-ci-diagnostic.md	tracked-file	8ed3a899f74d4a70c06a84d30b6538b35bee4ee0	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/doctor-override-fixture-isolation.md	tracked-file	c15ff75a38082a158855bcbba71b316cc28b5e59	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/doctor-source-receipt-check.py	tracked-file	94ecfb1ac365b3e57d444a62a953f13f9cf33579	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
-file	docs/plans/doctor-source-receipt.json	tracked-file	d80c889011750c524e0f6f61bdaf1b75db330166	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/doctor-source-receipt-check.py	tracked-file	94ecfb1ac365b3e57d444a62a953f13f9cf33579	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/doctor-source-receipt.json	tracked-file	d80c889011750c524e0f6f61bdaf1b75db330166	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/doctor-verified-results-and-optional-modules.md	tracked-file	4a1fc31b20eece5de9c7057ca43574494990854f	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/doctor-warm-audit.md	tracked-file	de40b438933072b45617bd9d9185ade4886d4343	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/dotfiles-launchagent-node-version-sprawl.md	tracked-file	1a21f4277067f7b1374917ea5b92c1a5dde4aefd	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -683,7 +683,7 @@ file	docs/plans/git-guard-shell-text.md	tracked-file	d27c2e8a7fc648dc48330f1f3d4
 file	docs/plans/git-identity-guidance-475.md	tracked-file	6df63127dffd95670f19fdb70802c37a2ab60453	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/git-wrapper-lazy-path-483.md	tracked-file	d5d413d46d9ed8692dcb05749d014c8aa7a51c69	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/git-wrapper-read-fast-path-483.md	tracked-file	758b792ee81acd44635ce669170f281654ca4bf1	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/git_blob_batch.py	tracked-file	73465e3783c37005583dc44f3ab26ab8607d6fc1	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/git_blob_batch.py	tracked-file	73465e3783c37005583dc44f3ab26ab8607d6fc1	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/github-connector-machine-credentials.md	tracked-file	db75f41b2ee4c021efd83bfedff291736749c3fa	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/glove80-488.md	tracked-file	89c9c8798446a489d74f70b54aa5334616b61b92	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/glove80-layout-diagnostic.md	tracked-file	b8c80e470ab2187af4d5bf3b20ba0bc4b8691134	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -698,7 +698,7 @@ file	docs/plans/heavy-run-discovery-json-model.md	tracked-file	b4a6818dc882252cd
 file	docs/plans/heavy-run-exclusive-starvation.md	tracked-file	933cfcbfb7de0ea706e8f19408fb8e790f00a5fe	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/heavy-run-interruption.md	tracked-file	3f5652ca44f94f8ffa4a0b5c2c276c08e8b45bc8	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/heavy-run-legacy-handoff-snapshot.md	tracked-file	7e64c8e85d9b1feaa7738c343c1c12db0d2465ce	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/heavy-run-managed-routes.tsv	tracked-file	72fdfa9bf1eec5cf9648024da3ca5dc7dabf5155	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/heavy-run-managed-routes.tsv	tracked-file	72fdfa9bf1eec5cf9648024da3ca5dc7dabf5155	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/heavy-run-private-metadata.md	tracked-file	6d5234369eb150e3f292cf3e670b65cbf128c11e	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/heavy-run-project-cap-observation.md	tracked-file	a64180fec5894e080de6cb6b7e686b0cf25ffe14	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/heavy-run-read-only-reference.md	tracked-file	0c7e069a0358c573bd6db007c33608e405c11685	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -710,12 +710,12 @@ file	docs/plans/hook-native-dispatch-prediction.md	tracked-file	b817c473da383f49
 file	docs/plans/hook-retained-provenance-prediction.md	tracked-file	b33947acff9962e9bf374fa1587d6d406dc06180	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/hook-rss-provenance.md	tracked-file	f89db514fcd2c8338c9ca69607a950299787e205	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/hook-source-edge-prediction.md	tracked-file	63e0dad50b12b12329441da16f24116785b98c98	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/hook-source-edge.json	tracked-file	1b2439977ee372e81369691c3f7c436ca49ba135	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/hook-source-edge.py	tracked-file	19dbbc60ffe84a475518b76e417409780ef781ee	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/hook-source-edge.json	tracked-file	1b2439977ee372e81369691c3f7c436ca49ba135	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/hook-source-edge.py	tracked-file	19dbbc60ffe84a475518b76e417409780ef781ee	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/hook-trusted-launch-prediction.md	tracked-file	77898aa14eaa04674f6efdbfbca503f03d15045e	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/host-load-relationships-prediction.md	tracked-file	30ac8356bad1490736a58cfe4d3f2817403bb7c3	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/host-load-relationships.json	tracked-file	f4c12606b1fbb56e434001126738d7d00710457f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/host-load-relationships.py	tracked-file	af40f71042f23f8dbcf771d0cb8022a4725d03cb	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/host-load-relationships.json	tracked-file	f4c12606b1fbb56e434001126738d7d00710457f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/host-load-relationships.py	tracked-file	af40f71042f23f8dbcf771d0cb8022a4725d03cb	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/inventory-review-check-prediction.md	tracked-file	053ef91c0b9fb8c8a3214b33606666a697a08e79	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/inventory-shell-discovery-prediction.md	tracked-file	5e73364d5553f99fc628e61ef1ea4b8c1234604f	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/inventory-shell-options-prediction.md	tracked-file	dabdc54f113f3e8b07c0688afb499ced986b048c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -734,8 +734,8 @@ file	docs/plans/mlx-shell-autostart-policy.md	tracked-file	167d8f03a290b325d5324
 file	docs/plans/morning-fast-forward-only.md	tracked-file	3de5ddb3f1f60b1763170ff3d20162e210405bfd	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/morning-launchagent-tool-check.md	tracked-file	ce6ef6a5c4d67f424e146010648f635e783dac53	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/non-test-source-classification-prediction.md	tracked-file	15b64985e434be2e0a66aac7a62be3d4aeff7efd	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/non-test-source-classification.json	tracked-file	83885256b6e7033d1fd8c28bc74b5b69c9f4bcf0	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/non-test-source-classification.py	tracked-file	f7458f086b4f9900bae54bc4a6688b5e537fb93d	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/non-test-source-classification.json	tracked-file	83885256b6e7033d1fd8c28bc74b5b69c9f4bcf0	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/non-test-source-classification.py	tracked-file	f7458f086b4f9900bae54bc4a6688b5e537fb93d	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/one-command-start.md	tracked-file	119b97ba9635f7f13fdfa8dd06dc88ff780d203d	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/one-command-whole-machine-update.md	tracked-file	4d445d654ea7f7d9b3c23ae8a10c262e8ba4400b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/opencode-desktop-opt-in-554.md	tracked-file	bdc878a6460256f4c0bf2a336a1b20e8e762e987	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -775,43 +775,43 @@ file	docs/plans/resilience-unattended-475.md	tracked-file	3ce98c9c8efdcdfbc68d5b
 file	docs/plans/retire-async-human-comms-836.md	tracked-file	a851b4dd5d26daf58716309262cfe6b89f16bdb6	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/retire-usage-tip-overlay.md	tracked-file	22211b71503dcc91d88b9337aa2f4e63b2bb4081	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-bats-file-ledger-prediction.md	tracked-file	b70d6e884a2689dcca8390c1ad1d93f215005b06	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-bin-source-inventory-evidence.json	tracked-file	1aeaf83b309b3c2ea06f26197d4bfb435eb20cd4	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-bin-source-inventory-evidence.json	tracked-file	1aeaf83b309b3c2ea06f26197d4bfb435eb20cd4	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-cold-profile-fixture-audit.md	tracked-file	3d3a75acad0c58ee32302e02d3bd2cfe1f4fdc3f	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-current-bin-receipt.md	tracked-file	9517fe075640714245759a09b40b013bbcb7b78c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-current-bin-source-receipt.json	tracked-file	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-current-bin-source-receipt.json	tracked-file	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-document-ledger-prediction.md	tracked-file	58c2799cd78db29e5226fd7557eab2756be598ef	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-embedded-discovery-review.json	tracked-file	a6f47e86c8a831be29003a5df96e3e54b532bb8f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	tracked-file	a6f47e86c8a831be29003a5df96e3e54b532bb8f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-git-hook-receipt.md	tracked-file	86ae0ea9d4d3fbb7fa2b73358251a9aea9c2a720	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-git-hook-source-receipt.json	tracked-file	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-git-hook-source-receipt.json	tracked-file	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-hook-baseline-2026-11-11.md	tracked-file	75eb068fd8337981b9492fe5642c06f1f37c72e7	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-hook-load-diagnosis.md	tracked-file	5c796c33d6e5aafa52e2ccead9d833e4aab2504a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-hook-status-experiment.md	tracked-file	c0b65f24adcefa96d91728b59f109c9c3ea88f0a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-hook-status-trial.md	tracked-file	dabc8e70d322c7b3103cd00056df0c257b599839	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-library-caller-receipt.json	tracked-file	22cdcc342d9264c89a20327b5625512793f8b41d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-library-caller-receipt.json	tracked-file	22cdcc342d9264c89a20327b5625512793f8b41d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-library-caller-receipt.md	tracked-file	7c4e60b269530fbe1194b16016c13a7839b2407d	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-library-receipt.md	tracked-file	336efa577bc469588ee18dfdf014a39d8973285a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-library-source-receipt.json	tracked-file	f115b19545822da6d8a9888d77d9d59054e80bc6	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-library-source-receipt.json	tracked-file	f115b19545822da6d8a9888d77d9d59054e80bc6	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-migration.md	tracked-file	cb97dbb62d917b6167865e996cabe96ec10c52f1	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-partial-ledger-prediction.md	tracked-file	775ed3acfc2aa8fed994ae45a24d10aa4128c7e5	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-plugin-workspace-boundary-review.json	tracked-file	2ac0870891a863e11aac9ca965b246821c92cd14	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/rust-root-source-receipt.json	tracked-file	ce0c3af51b2c6407d831f0d9e1c768923f04df38	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-plugin-workspace-boundary-review.json	tracked-file	2ac0870891a863e11aac9ca965b246821c92cd14	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-root-source-receipt.json	tracked-file	ce0c3af51b2c6407d831f0d9e1c768923f04df38	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-root-source-receipt.md	tracked-file	0234ade7b6d201d19648670fed14a71a185b64a7	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-safety-boundary-review.json	tracked-file	f27a70e9d1e8e94ccbe0ecd3bb925f15dc9e9915	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-safety-boundary-review.json	tracked-file	f27a70e9d1e8e94ccbe0ecd3bb925f15dc9e9915	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-scripts-receipt.md	tracked-file	e328a59e6f4af519fdfe348e61561d898a38669c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-scripts-source-receipt.json	tracked-file	295c49d7e226103341b7bb5b34cba21bd23b53b3	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/rust-setup-service-boundary-review.json	tracked-file	4e53e2814a3c342ffaf9eb9609a6765283b5458b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-scripts-source-receipt.json	tracked-file	295c49d7e226103341b7bb5b34cba21bd23b53b3	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-setup-service-boundary-review.json	tracked-file	4e53e2814a3c342ffaf9eb9609a6765283b5458b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-shared-core-ownership-prediction.md	tracked-file	3ea9220834f4b1b491305f60188edad56d2ccd18	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-shared-core-ownership-review.json	tracked-file	2795725125057b95a361b1000ebea4f16c46c1af	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/rust-shell-cold-boundary-review.json	tracked-file	c337c3a40762f98181d3636b07189ab3948353c4	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/rust-shell-embedded-review.json	tracked-file	61ee63beaed03ca5ba6463f6b890eeeeeda15357	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/rust-shell-tooling-boundary-review.json	tracked-file	397636f4bac80ccf64b547b12a1c8e726120f56e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-shared-core-ownership-review.json	tracked-file	2795725125057b95a361b1000ebea4f16c46c1af	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-shell-cold-boundary-review.json	tracked-file	c337c3a40762f98181d3636b07189ab3948353c4	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-shell-embedded-review.json	tracked-file	61ee63beaed03ca5ba6463f6b890eeeeeda15357	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-shell-tooling-boundary-review.json	tracked-file	397636f4bac80ccf64b547b12a1c8e726120f56e	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-source-classification.md	tracked-file	6baa3d9bc6ea68e0bd688c23148aea5ffb0d8901	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-source-inventory-evidence.json	tracked-file	7e9cda89f49d276d4c92edeafadca27757181329	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-source-inventory-evidence.json	tracked-file	7e9cda89f49d276d4c92edeafadca27757181329	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	docs/plans/rust-source-inventory.md	tracked-file	bf8ec54f38d16725b1a63815fd146c4df07f406b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-vendor-ledger-prediction.md	tracked-file	6423f557121c2d051205f451d95af1f10bc5df6c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/rust-vendor-ownership-prediction.md	tracked-file	a6c31c3725da6f12e59d95f1bda904d2d322a0df	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/rust-vendor-ownership-review.json	tracked-file	e83b3609bbf08236a0fa32e88e384f7da7db7c07	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/rust-vendor-ownership-review.py	tracked-file	8cd15c79bfe109605e1fd79d39f43e594486ddaa	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/rust-vendor-ownership-review.json	tracked-file	e83b3609bbf08236a0fa32e88e384f7da7db7c07	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/rust-vendor-ownership-review.py	tracked-file	8cd15c79bfe109605e1fd79d39f43e594486ddaa	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/scratch-prune-launchagent-tool-check.md	tracked-file	ad22cff080b7a908d554784bca35557a6f8c591e	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/self-metrics-competitive-benchmark.md	tracked-file	17cc63eb690b60f4989dc564b187274bcd216a0a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/session-git-guard-path.md	tracked-file	0b2a101d6dd72acb89f6cb403eec31b63a519b8a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -819,8 +819,8 @@ file	docs/plans/shared-plugin-signer-fence.md	tracked-file	6488fc9edd7d1be02c4b1
 file	docs/plans/slack-draft-readiness-retry.md	tracked-file	e10103cd8cca471174881355d92e2f3e2878f906	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/slack-draft-readiness.md	tracked-file	058476b1057fe9fb1a6cf112dd9caea7982d61e2	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/sleepwatcher-guidance-475.md	tracked-file	607cf7ba88e11d462ed474cc9d744a770b8548ed	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/source-evidence-join.json	tracked-file	4aebfce191003553347f8f1ad90ebb20c727e0aa	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/source-evidence-join.py	tracked-file	3edda27d05b0650d97d68f02453075be2f3067a8	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/source-evidence-join.json	tracked-file	4aebfce191003553347f8f1ad90ebb20c727e0aa	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/source-evidence-join.py	tracked-file	3edda27d05b0650d97d68f02453075be2f3067a8	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/source-evidence-reconciliation-prediction.md	tracked-file	007c4e64cff0fe7321932becef8581f8d4949044	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/source-evidence-refresh-prediction.md	tracked-file	365d51c914c15d5c2f1d29ca4fc810275f7425a7	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/source-receipt-batch-prediction.md	tracked-file	e9e9f0cf26d666150555bfac8ec2210388b99363	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -829,13 +829,13 @@ file	docs/plans/speed-up-make-check.md	tracked-file	1aac64d5eb6a990ab6437f969bc2
 file	docs/plans/speed-up-make-lint.md	tracked-file	dabad29a051d1194292d31543a8600ad93819c06	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/spotlight-guidance-475.md	tracked-file	b1abcb4c54fa95a5955a6dec91c95cab7e8208d3	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/stale-hook-bin-ranges-prediction.md	tracked-file	2ce202758345e73f5a33f2dc54fea1f10642fa57	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/stale-hook-bin-ranges.json	tracked-file	818b27bfdc9e95cca269c06ae5a5beb518de9b0b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/stale-hook-bin-ranges.py	tracked-file	702d3706febf97c69a4948ae59725c54fb293f18	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/stale-hook-bin-ranges.json	tracked-file	818b27bfdc9e95cca269c06ae5a5beb518de9b0b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/stale-hook-bin-ranges.py	tracked-file	702d3706febf97c69a4948ae59725c54fb293f18	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/stale-lifecycle-ranges-prediction.md	tracked-file	eff82883ff0b495199fcc25d89e87da9ec176bb2	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/stale-lifecycle-ranges.json	tracked-file	0fc3ed07261c01a284e8840d39ef88c3e0efd78f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/stale-lifecycle-ranges.py	tracked-file	980800f485b3bdf7def4b50d5074cdf07ad0f3d6	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/stale-lifecycle-ranges.json	tracked-file	0fc3ed07261c01a284e8840d39ef88c3e0efd78f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/stale-lifecycle-ranges.py	tracked-file	980800f485b3bdf7def4b50d5074cdf07ad0f3d6	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/stray-tab-guidance-475.md	tracked-file	73cb7c9432f06f070f50a8d60d7bcc221602a822	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/strict_receipt_json.py	tracked-file	2574f21140af12cc784b10c097b66e303e599633	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/strict_receipt_json.py	tracked-file	2574f21140af12cc784b10c097b66e303e599633	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/sync-apply-failure-exit.md	tracked-file	92b9d36dad454200a4772f7a8f19725954a88016	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/team-review-notification-guard.md	tracked-file	c5576cf36c751b50ac0b96d553947701713e65a8	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/telemetry-agent-send.md	tracked-file	811eab6dfb51870a184a99da4baedcf015e26970	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -845,32 +845,32 @@ file	docs/plans/temp-browser-acquire-wait-555.md	tracked-file	b001fa3c7ad2a7b5b2
 file	docs/plans/temp-browser-headed-839.md	tracked-file	460581acf1feec09b406e38b71af65ff3e38cb7c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/temp-browser-keychain-flags.md	tracked-file	b9d37a621035f5a435481b2684967c794254da73	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/test-cargo-target-prediction.md	tracked-file	0d2dda790ed6c3c0e2e543c9a0f488c05de6c68a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/test-cargo-targets.json	tracked-file	d213d7196dbfe648a760af9af351e1e9eef0cc07	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/test-cargo-targets.py	tracked-file	e52e9c9975d2956d0e84cb7b025de063900338cf	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/test-cargo-targets.json	tracked-file	d213d7196dbfe648a760af9af351e1e9eef0cc07	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/test-cargo-targets.py	tracked-file	e52e9c9975d2956d0e84cb7b025de063900338cf	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/test-reference-role-prediction.md	tracked-file	a4d3a34d08d7bb1109ec38d2d9a1908cf925a869	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/test-reference-roles.json	tracked-file	469332391da1cc385e90b79ebb96c16206e4ef8c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/test-reference-roles.py	tracked-file	f87494b9c924616fb6f1abb49bffe894b2026bbc	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/test-reference-roles.json	tracked-file	469332391da1cc385e90b79ebb96c16206e4ef8c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/test-reference-roles.py	tracked-file	f87494b9c924616fb6f1abb49bffe894b2026bbc	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/test-source-reference-prediction.md	tracked-file	ff2760c5745747d6be25ae88acf979f08a03db7b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/test-source-references.json	tracked-file	c64572bfa653812b6930159c33038f4a123ffcbb	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/test-source-references.py	tracked-file	2d3bbfed8e6d36ef6af8f42b45d4a762a7ff517c	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/test-source-references.json	tracked-file	c64572bfa653812b6930159c33038f4a123ffcbb	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/test-source-references.py	tracked-file	2d3bbfed8e6d36ef6af8f42b45d4a762a7ff517c	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/test-unmatched-relationships-prediction.md	tracked-file	64f3447189c1581f206a8dc4dda237762cf7f364	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/test-unmatched-relationships.json	tracked-file	cc45f36639ce539abc412b72397d5a8a9941d8c1	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/test-unmatched-relationships.py	tracked-file	202251655a8a9fe03f933c2eaf4884f6e7163299	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/test-unmatched-relationships.json	tracked-file	cc45f36639ce539abc412b72397d5a8a9941d8c1	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/test-unmatched-relationships.py	tracked-file	202251655a8a9fe03f933c2eaf4884f6e7163299	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/tooling-checkup-callers-prediction.md	tracked-file	9ae8f9e0e879ebf1da821e584257a43340472968	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/tooling-checkup-callers.json	tracked-file	17887274b6c47a7a8a7179123987570338a5ec6f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/tooling-checkup-callers.py	tracked-file	9a7929ca65fecd8ec8e75d238b7f8ed2513d236a	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/tooling-checkup-callers.json	tracked-file	17887274b6c47a7a8a7179123987570338a5ec6f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/tooling-checkup-callers.py	tracked-file	9a7929ca65fecd8ec8e75d238b7f8ed2513d236a	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/tooling-sync-launchagent-git-check.md	tracked-file	9708d68f4716a8267affc1eec082b3524366d942	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/tracked-source-candidates-prediction.md	tracked-file	247cadbb3b2ce8e57e84f11d2f99c04caf12ad5c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/tracked-source-candidates.json	tracked-file	78c5ffcca64e4fd4e4f9b6c79a58ec8145daea5d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/tracked-source-candidates.py	tracked-file	835cbc7c86ce22713635e64549f2093fa92b610e	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/tracked-source-candidates.json	tracked-file	78c5ffcca64e4fd4e4f9b6c79a58ec8145daea5d	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/tracked-source-candidates.py	tracked-file	835cbc7c86ce22713635e64549f2093fa92b610e	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/update-phase-report-866.md	tracked-file	7799685ed320f80ba538a09b9dd4eada958bb636	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/update-tooling-build-capability.md	tracked-file	877a12140699ba36a05a73f35c900d675e616dd6	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/update-tooling-stale-agentbrew-dist.md	tracked-file	4b648f5ef963503f94c19bb70309405c742dfd31	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/user-dir-installers-for-aws-gcloud.md	tracked-file	bd86101f85ded76ea6d562522f9250f69f8aee5a	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/uv-python-download-policy.md	tracked-file	3403bfffc508dda4cc970dafd6a87cf7ccc374c8	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/workflow-source-inventory-prediction.md	tracked-file	029c89d4f3a3c7e51fec579d0ff4a2b2d28ca246	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/plans/workflow-source-inventory.json	tracked-file	853cb524189b8265305a0bdf41798c9895392b32	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	docs/plans/workflow-source-inventory.py	tracked-file	2619b8ed9e7188342167e9d3c1cf149983302348	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
+file	tests/fixtures/migration-receipts/workflow-source-inventory.json	tracked-file	853cb524189b8265305a0bdf41798c9895392b32	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	tests/fixtures/migration-receipts/workflow-source-inventory.py	tracked-file	2619b8ed9e7188342167e9d3c1cf149983302348	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.
 file	docs/plans/workspace-folder-doctor.md	tracked-file	f36298161138a35ee0ae39c7ac9699c2a41bee7c	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plans/zsh-completion-audit-479.md	tracked-file	98a2bf292f8c75a61566b61625f3d1f629b1b4c1	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/plugins.md	tracked-file	ce1d935afd45dfbb1366f3dd13a7b9815ef0a3de	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.

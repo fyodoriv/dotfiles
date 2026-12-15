@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.dont_write_bytecode = True
-plan_dir = Path(__file__).parents[1] / "docs/plans"
+plan_dir = Path(__file__).parents[1] / "tests/fixtures/migration-receipts"
 sys.path.insert(0, str(plan_dir))
 spec = importlib.util.spec_from_file_location("join", plan_dir / "source-evidence-join.py")
 module = importlib.util.module_from_spec(spec)
@@ -83,7 +83,7 @@ class EvidenceJoin(unittest.TestCase):
 
     def test_refresh_preserves_prior_links_and_expected_partition(self):
         old = json.loads(subprocess.check_output(["git", "show", "3d3b904ea144b3b49fac3130d3f28c9ddcd205c1:docs/plans/source-evidence-join.json"]))
-        new = json.loads((Path(__file__).parents[1] / "docs/plans/source-evidence-join.json").read_text())
+        new = json.loads((Path(__file__).parents[1] / "tests/fixtures/migration-receipts/source-evidence-join.json").read_text())
         self.assertTrue(module.prior_links_preserved(old["candidates"], new["candidates"]))
         counts = {status: sum(row["status"] == status for row in new["candidates"]) for status in ("exact", "stale", "absent")}
         self.assertEqual(counts, {"exact": 321, "stale": 6, "absent": 417})

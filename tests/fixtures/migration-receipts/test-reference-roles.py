@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 PIN = "b93b8a6a7b50613cc971ae1a5069e7e17dbb084d"
-OUTPUT = Path("docs/plans/test-reference-roles.json")
+OUTPUT = Path("tests/fixtures/migration-receipts/test-reference-roles.json")
 CLAIMS = {
     "tests/e2e/hermetic-exec.sh": ("tests/e2e/stories-e2e.bats", 26, "invocation", 'in_home() { "$REPO/tests/e2e/hermetic-exec.sh" "$SCRATCH" "$@"; }'),
     "tests/e2e/hermetic-install.sh": ("tests/e2e/stories-e2e.bats", 20, "invocation", '  "$REPO/tests/e2e/hermetic-install.sh" "$SCRATCH" run --yes --profile core \\'),

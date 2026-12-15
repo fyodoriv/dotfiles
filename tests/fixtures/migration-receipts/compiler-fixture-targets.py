@@ -11,7 +11,7 @@ from strict_receipt_json import same_json, strict_json
 
 PIN = "025f0a0473f9f60d27d07d8a1ef47fcc1ec1787b"
 ROOT = "tests/fixtures/compiler-queue-observer"
-OUTPUT = Path("docs/plans/compiler-fixture-targets.json")
+OUTPUT = Path("tests/fixtures/migration-receipts/compiler-fixture-targets.json")
 TARGETS = {"epoch.rs": "compiler_queue_epoch", "harness.rs": "compiler_queue_harness",
            "receipts.rs": "compiler_queue_receipts"}
 

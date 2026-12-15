@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Join pinned source identity receipts without assigning ownership."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -11,8 +12,11 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 PIN = "e80b74812d2c697ad82886ff891d2a0884fc117b"
-OUTPUT = Path("docs/plans/source-evidence-join.json")
+OUTPUT = Path("tests/fixtures/migration-receipts/source-evidence-join.json")
+# INDEX, CHECKER and RECEIPTS are paths at PIN, where the receipts still lived
+# in docs/plans/. The working copy of INDEX is CURRENT_INDEX.
 INDEX = "docs/plans/tracked-source-candidates.json"
+CURRENT_INDEX = Path("tests/fixtures/migration-receipts/tracked-source-candidates.json")
 CHECKER = "docs/plans/tracked-source-candidates.py"
 RECEIPTS = (
     "docs/plans/rust-current-bin-source-receipt.json",
@@ -129,13 +133,18 @@ def generate():
     pin_tree = tree(PIN)
     pinned_index = git("show", f"{PIN}:{INDEX}")
     pinned_checker = git("show", f"{PIN}:{CHECKER}")
-    if Path(INDEX).read_bytes() != pinned_index:
+    if CURRENT_INDEX.read_bytes() != pinned_index:
         raise ValueError("candidate index differs from pinned input")
     with tempfile.TemporaryDirectory(prefix="source-check-") as scratch:
         checker = Path(scratch) / "pinned-checker.py"
         checker.write_bytes(pinned_checker)
+        # The pinned checker reads INDEX relative to its working directory.
+        (Path(scratch) / INDEX).parent.mkdir(parents=True)
+        (Path(scratch) / INDEX).write_bytes(pinned_index)
+        git_dir = git("rev-parse", "--absolute-git-dir").decode().strip()
         subprocess.run([sys.executable, str(checker), "--check"], stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, check=True)
+                       stderr=subprocess.DEVNULL, check=True, cwd=scratch,
+                       env={**os.environ, "GIT_DIR": git_dir})
     index = strict_json(pinned_index)
     if type(index) is not dict or set(index) != {"format", "revision", "files"} or type(index["format"]) is not int or index["format"] != 1:
         raise ValueError("invalid candidate index")

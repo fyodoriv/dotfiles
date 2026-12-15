@@ -23,7 +23,7 @@ fn cold_boundary_review_matches_the_committed_sources() {
 
 fn check_review(root: &std::path::Path, name: &str, expected: usize, valid_path: impl Fn(&str) -> bool) {
     let review: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(root.join("docs/plans").join(name)).unwrap(),
+        &std::fs::read(root.join("tests/fixtures/migration-receipts").join(name)).unwrap(),
     ).unwrap();
     let entries = review["entries"].as_array().unwrap();
     assert_eq!(entries.len(), expected);

@@ -15,11 +15,11 @@
     'exec "$RECEIPT_REAL_GIT" "$@"' > "$tmp/git"
   chmod +x "$tmp/git"
   run env PATH="$tmp:$PATH" RECEIPT_REAL_GIT="$real_git" RECEIPT_GIT_LOG="$tmp/log" \
-    python3 docs/plans/doctor-source-receipt-check.py --generate-bin-sources
+    python3 tests/fixtures/migration-receipts/doctor-source-receipt-check.py --generate-bin-sources
   [ "$status" -eq 0 ]
   [ "$(<"$tmp/log")" = "batch" ]
   printf '%s\n' "$output" > "$tmp/receipt"
-  cmp "$tmp/receipt" docs/plans/rust-current-bin-source-receipt.json
+  cmp "$tmp/receipt" tests/fixtures/migration-receipts/rust-current-bin-source-receipt.json
   rm "$tmp/git" "$tmp/log" "$tmp/receipt"
   rmdir "$tmp"
 }

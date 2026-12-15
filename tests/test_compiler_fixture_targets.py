@@ -10,8 +10,8 @@ import unittest
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path.cwd() / "docs/plans"))
-spec = importlib.util.spec_from_file_location("compiler_fixture_targets", "docs/plans/compiler-fixture-targets.py")
+sys.path.insert(0, str(Path.cwd() / "tests/fixtures/migration-receipts"))
+spec = importlib.util.spec_from_file_location("compiler_fixture_targets", "tests/fixtures/migration-receipts/compiler-fixture-targets.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

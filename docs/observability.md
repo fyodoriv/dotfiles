@@ -11,7 +11,14 @@ samples were rounded to whole seconds. The interval excludes the first clock
 process startup and the final stats write; assess both clock processes when
 measuring total job cost.
 
-The [same-day experiment](plans/app-priority-same-day.md) uses a controlled
+The window command prints the run count, mean and zero count for the valid
+samples from 7 days ending `$to` days ago (`tests/app-priority.bats` runs it):
+
+```sh
+jq -c -s --argjson to 0 '(now - ($to + 7) * 86400 | todate) as $a | (now - $to * 86400 | todate) as $b | [.[] | select(.task == "app-priority" and .timing_source == "monotonic-ms" and .timestamp >= $a and .timestamp < $b) | .duration_ms] | {runs: length, mean: (if length > 0 then add / length else null end), zeros: (map(select(. == 0)) | length)}' ~/.dotfiles-stats.jsonl
+```
+
+The [same-day experiment](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/app-priority-same-day.md) uses a controlled
 process-table fixture when the in-use baseline is unstable. Its benchmark
 runs on a GitHub-hosted macOS runner and compares reviewed source trees
 with mock priority commands. An explicit hosted Linux preflight checks the
@@ -321,7 +328,7 @@ A company plugin ships the file with `contributes.telemetry_sink` and the
 capability `telemetry_sink: true`. `dotfiles apply` checks the policy and
 installs it with mode 600; a `splunk-hec` host must also be in the plugin's
 `network_hosts` ([plugins.md](plugins.md#extension-points)). The steps for a
-company are in [plans/plugin-update-plan.md](plans/plugin-update-plan.md).
+company are in [the plugin update plan](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/plugin-update-plan.md).
 
 **Not tested against a real Splunk server.** The tests use a fake receiver
 and follow Splunk's public HTTP Event Collector (HEC) format.

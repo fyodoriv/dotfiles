@@ -43,7 +43,7 @@ and forks without embedding host-specific rules.
 Why this is a local skill and not an upstream tool: topgrade's `git_repos`
 step and `chezmoi update` (`git pull --autostash --rebase`) do not skip and
 report dirty or diverged checkouts. Decision and re-check triggers:
-`docs/plans/replace-relocate-update-tooling-orchestration.md`.
+[the replace-or-relocate decision](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/replace-relocate-update-tooling-orchestration.md).
 
 ## 1. Inventory every checkout
 

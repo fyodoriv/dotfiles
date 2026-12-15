@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 PIN = "025f0a0473f9f60d27d07d8a1ef47fcc1ec1787b"
-OUTPUT = Path("docs/plans/test-source-references.json")
+OUTPUT = Path("tests/fixtures/migration-receipts/test-source-references.json")
 
 
 def generate():

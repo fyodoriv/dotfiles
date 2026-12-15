@@ -11,7 +11,7 @@ from git_blob_batch import read_blobs
 from strict_receipt_json import same_json, strict_json
 
 PIN = "b3bc770aa64bc94668bd4ba9dd6bf376a726c2f5"
-OUTPUT = Path("docs/plans/stale-hook-bin-ranges.json")
+OUTPUT = Path("tests/fixtures/migration-receipts/stale-hook-bin-ranges.json")
 PATHS = ("agent-hooks/block-dangerous-git.sh", "agent-hooks/require-heavy-run.sh", "bin/kimi-goal")
 
 

@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 REVISION = "3d3b904ea144b3b49fac3130d3f28c9ddcd205c1"
-OUTPUT = Path("docs/plans/tooling-checkup-callers.json")
+OUTPUT = Path("tests/fixtures/migration-receipts/tooling-checkup-callers.json")
 
 
 def generate():

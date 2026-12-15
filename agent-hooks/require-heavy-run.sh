@@ -382,7 +382,7 @@ _wrap_segment() {
 # part is not found exactly once at a command boundary, when this hook would
 # still refuse the result, or when block-local-tests would refuse it.
 # The message must not echo environment values or queue markers
-# (docs/plans/queue-caller-coverage.md), and must not echo control
+# (docs/plans/queue-caller-coverage.md in git history), and must not echo control
 # characters to a terminal. So fail when the command assigns a variable,
 # names HEAVY_RUN_, or holds a character that is not printable ASCII.
 _suggest() {

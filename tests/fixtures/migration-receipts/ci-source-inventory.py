@@ -11,7 +11,7 @@ from strict_receipt_json import same_json, strict_json
 from git_blob_batch import read_blobs
 
 REVISION = "d70f8f0143857bff55eb3460b7a20a05bc1fd1cc"
-RECEIPT = Path("docs/plans/ci-source-inventory.json")
+RECEIPT = Path("tests/fixtures/migration-receipts/ci-source-inventory.json")
 
 
 def generate():

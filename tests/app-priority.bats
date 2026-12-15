@@ -83,7 +83,7 @@ MOCK
     "{\"task\":\"app-priority\",\"timestamp\":\"$now\",\"duration_ms\":1000}" \
     "{\"task\":\"app-priority\",\"timestamp\":\"$now\",\"duration_ms\":125,\"timing_source\":\"monotonic-ms\"}" \
     "{\"task\":\"other\",\"timestamp\":\"$now\",\"duration_ms\":1,\"timing_source\":\"monotonic-ms\"}" > "$HOME/.dotfiles-stats.jsonl"
-  query=$(grep '^jq -c -s --argjson to 0 ' "$REAL_DOTFILES/docs/plans/rust-migration.md")
+  query=$(grep '^jq -c -s --argjson to 0 ' "$REAL_DOTFILES/docs/observability.md")
   [ -n "$query" ]
   run bash -c "$query"
   [ "$status" -eq 0 ]

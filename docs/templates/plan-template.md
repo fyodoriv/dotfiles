@@ -1,6 +1,7 @@
 # Plan: <Title>
 
-<!-- Template for docs/plans/<task-id>.md — copy and fill in.
+<!-- Template for the plan in an issue or PR body — copy and fill in.
+     Never commit it as a file under docs/plans/.
      Required reading: next-task skill § "Plan and validate".
      Every section heading below is required; sections may be short, but
      must not be omitted. The reviewer subagent will use missing sections

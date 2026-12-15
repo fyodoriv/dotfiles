@@ -4,8 +4,8 @@ use std::process::Command;
 #[test]
 fn vendor_ledger_matches_reviewed_tree_and_stays_incomplete() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let registry: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("docs/plans/rust-vendor-ownership-review.json")).unwrap()).unwrap();
-    let core: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("docs/plans/rust-shared-core-ownership-review.json")).unwrap()).unwrap();
+    let registry: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("tests/fixtures/migration-receipts/rust-vendor-ownership-review.json")).unwrap()).unwrap();
+    let core: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("tests/fixtures/migration-receipts/rust-shared-core-ownership-review.json")).unwrap()).unwrap();
     let roots: Vec<_> = registry["packages"].as_array().unwrap().iter().map(|p| p["directory"].as_str().unwrap()).collect();
     let prefix = "rust/migration-inventory/vendor/migration-inventory-core-0.1.0/";
     let output = Command::new("git").current_dir(&root).args(["ls-tree", "-r", "-z", "HEAD", "--", "rust/vendor", prefix]).output().unwrap();
@@ -20,16 +20,16 @@ fn vendor_ledger_matches_reviewed_tree_and_stays_incomplete() {
         let (owner, reason, anchor) = if path.starts_with("rust/vendor/") {
             assert!(roots.iter().any(|directory| path.starts_with(*directory)));
             if path.ends_with("/.cargo-checksum.json") {
-                ("dotfiles", "Cargo-generated declarative checksum metadata.", "docs/plans/rust-vendor-ownership-review.json")
+                ("dotfiles", "Cargo-generated declarative checksum metadata.", "tests/fixtures/migration-receipts/rust-vendor-ownership-review.json")
             } else {
-                ("registry-upstream", "Third-party registry package; upstream owns the source.", "docs/plans/rust-vendor-ownership-review.json")
+                ("registry-upstream", "Third-party registry package; upstream owns the source.", "tests/fixtures/migration-receipts/rust-vendor-ownership-review.json")
             }
         } else {
             assert_eq!(core["vendor_files"][path], oid);
             if core["vendor_source"] == path {
-                ("agentbrew", "Agentbrew owns the pinned shared-core source.", "docs/plans/rust-shared-core-ownership-review.json")
+                ("agentbrew", "Agentbrew owns the pinned shared-core source.", "tests/fixtures/migration-receipts/rust-shared-core-ownership-review.json")
             } else {
-                ("dotfiles", "Vendored dependency metadata; declarative.", "docs/plans/rust-shared-core-ownership-review.json")
+                ("dotfiles", "Vendored dependency metadata; declarative.", "tests/fixtures/migration-receipts/rust-shared-core-ownership-review.json")
             }
         };
         assert!(reviews.insert(format!("review\t{path}\t{oid}\townership-review\t{anchor}")));

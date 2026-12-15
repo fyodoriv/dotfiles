@@ -107,10 +107,13 @@ file conflict; issues do not.
   Then `make lint-tasks` also runs the pinned
   `npx -y @tasks-md/lint@<version>` (`.tasks-lint-version`) and the rule-9
   field gate.
-- Non-trivial tasks (`/next-task` queue mode) need a plan at
-  `docs/plans/<task-id>.md` copied from
-  [`docs/templates/plan-template.md`](templates/plan-template.md) and
+- Non-trivial tasks (`/next-task` queue mode) need a plan in the issue or
+  PR body, built from
+  [`docs/templates/plan-template.md`](templates/plan-template.md), and
   reviewer approval before implementation.
+- Plans and predictions live only in the issue or PR body. Never add a
+  file under `docs/plans/`; `tests/no-docs-plans.bats` fails when one comes
+  back. Old plans stay in git history.
 ## Agentfile Lifecycle
 
 `Agentfile.yaml` is the declarative source for dotfiles' AI-agent setup. The

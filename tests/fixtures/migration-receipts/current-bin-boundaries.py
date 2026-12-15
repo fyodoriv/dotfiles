@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 CURRENT = "0490b7b981c976c03cde98e064fffb6e38623622"
-RECEIPT = Path("docs/plans/current-bin-boundaries.json")
+RECEIPT = Path("tests/fixtures/migration-receipts/current-bin-boundaries.json")
 
 
 def git(*args):

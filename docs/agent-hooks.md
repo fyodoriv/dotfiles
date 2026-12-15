@@ -398,6 +398,33 @@ inert documentation strings remain ignored. Each hook invocation owns only
 its input text and decision. This does not prove queue ownership or cover
 commands launched through other channels.
 
+A refusal also prints the exact command to run instead, so the retry
+takes one step. The hook puts `heavy-run` in front of each heavy part
+and keeps the rest of the command as typed:
+`cd app && yarn test` becomes `cd app && heavy-run yarn test`.
+Shell keywords, `time`, `exec`, and `command` stay in front.
+The message also tells Claude Code agents to set `run_in_background: true`,
+because a queued run can wait longer than the Bash timeout.
+The hook prints a suggestion only when it is sure that the suggestion is
+correct and safe to echo. It skips the suggestion when:
+
+- the command sets a variable (`FOO=1 npm test`, `env X=1 cargo build`),
+  so the message never echoes an environment value;
+- the command names `HEAVY_RUN_`, so it never suggests a queue marker;
+- the command holds a character that is not printable ASCII, such as a
+  terminal escape;
+- a heavy part is in quotes, `$(...)`, or `bash -c` text;
+- a heavy part shows up more than once;
+- the hook itself would still refuse the result;
+- `block-local-tests.sh`, installed next to this hook, would refuse it
+  (for example, `bats` or `make e2e` in a dotfiles checkout).
+
+The hook refuses and does not rewrite the command (#877). Claude Code can
+rewrite a command with `updatedInput`. But
+[#883](https://github.com/fyodoriv/dotfiles/issues/883) found that the
+other before-tool guards read the original command, not the rewritten one.
+A rewrite would therefore run a command that no other guard checked.
+
 Set `HEAVY_RUN_HOOK=off` to turn it off. Tests:
 `tests/agent-hooks-require-heavy-run.bats` and
 `tests/agent-hooks-heavy-build-callers.bats`.

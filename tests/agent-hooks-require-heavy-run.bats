@@ -253,3 +253,87 @@ run_hook() {
   done
   [ "$failures" -eq 0 ]
 }
+
+# #877: the hook keeps refusing (#883 shows earlier guards read the original
+# command, not a rewritten one), but it now prints the exact wrapped command.
+run_hook_in() {
+  local json
+  json="$(jq -cn --arg c "$2" --arg d "$1" '{tool_input:{command:$c},cwd:$d}')"
+  run env -u DOTFILES_ALLOW_LOCAL_TESTS bash -c 'printf "%s" "$1" | '"$HOOK" _ "$json"
+}
+
+# The suggested command: the lines between the two fixed message lines.
+suggested() {
+  printf '%s\n' "$output" | sed -n '/^Run this exact command instead:$/,/^In Claude Code/p' | sed '1d;$d'
+}
+
+@test "a refusal prints the exact heavy-run command and the run_in_background hint" {
+  local d="$BATS_TEST_TMPDIR/plain" c want failures=0
+  mkdir -p "$d"
+  while IFS='#' read -r c want; do
+    run_hook_in "$d" "$c"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; failures=$((failures + 1)); continue; }
+    [ "$(suggested)" = "$want" ] || { echo "suggested for $c: $(suggested)"; failures=$((failures + 1)); }
+    [[ "$output" == *'set run_in_background: true'* ]] || { echo "no background hint: $c"; failures=$((failures + 1)); }
+    run_hook_in "$d" "$want"
+    [ "$status" -eq 0 ] || { echo "suggestion still refused: $want"; failures=$((failures + 1)); }
+  done <<'CASES'
+cargo test#heavy-run cargo test
+cd app && yarn test#cd app && heavy-run yarn test
+time make e2e#time heavy-run make e2e
+if true; then make e2e; fi#if true; then heavy-run make e2e; fi
+yarn build && yarn lint && yarn test:coverage#heavy-run yarn build && yarn lint && heavy-run yarn test:coverage
+cargo test 2>&1 | tail -5#heavy-run cargo test 2>&1 | tail -5
+bats tests/#heavy-run bats tests/
+CASES
+  run_hook_in "$d" $'git status\ncargo build'
+  [ "$status" -eq 2 ] || { echo "multi-line not blocked"; failures=$((failures + 1)); }
+  [ "$(suggested)" = $'git status\nheavy-run cargo build' ] || { echo "multi-line: $(suggested)"; failures=$((failures + 1)); }
+  [ "$failures" -eq 0 ]
+}
+
+@test "a wrapped command stays unchanged and passes" {
+  local d="$BATS_TEST_TMPDIR/plain" c
+  mkdir -p "$d"
+  for c in "heavy-run cargo test" "cd app && heavy-run yarn test" "time heavy-run make e2e"; do
+    run_hook_in "$d" "$c"
+    [ "$status" -eq 0 ] || { echo "blocked: $c ($output)"; return 1; }
+    [ -z "$output" ] || { echo "output for $c: $output"; return 1; }
+  done
+}
+
+@test "no suggestion when the part is ambiguous, not plain text, or holds env values" {
+  local d="$BATS_TEST_TMPDIR/plain" c
+  mkdir -p "$d"
+  for c in "cargo test; cargo test" 'bash -c "make e2e"' 'make -j$(nproc) e2e' "exec -a x make e2e" \
+           "FOO=1 npm test" "env CARGO_BUILD_JOBS=1 cargo build" "cd app && SECRET=x yarn test" \
+           "HEAVY_RUN_HELD=SYNTHETIC_FOREIGN cargo test" "cargo test --features x # HEAVY_RUN_HELD" \
+           $'cargo test\e[2J' $'cargo test \xc3\xa9'; do
+    run_hook_in "$d" "$c"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
+    [[ "$output" == *'Run this as `heavy-run <command>`.'* ]] || { echo "no message: $c"; return 1; }
+    [[ "$output" != *'Run this exact command instead'* ]] || { echo "suggested for $c: $output"; return 1; }
+  done
+}
+
+@test "no suggestion where block-local-tests forbids local test runs" {
+  local d="$BATS_TEST_TMPDIR/checkout" c
+  mkdir -p "$d/agent-hooks" "$d/bin"
+  touch "$d/agent-hooks/require-heavy-run.sh" "$d/bin/dotfiles-doctor"
+  for c in "bats tests/" "make e2e" "cd sub && make test-all"; do
+    run_hook_in "$d" "$c"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
+    [[ "$output" != *'Run this exact command instead'* ]] || { echo "suggested in checkout for $c: $output"; return 1; }
+  done
+  # A build that block-local-tests allows still gets its exact command.
+  run_hook_in "$d" "cargo build"
+  [ "$status" -eq 2 ]
+  [ "$(suggested)" = "heavy-run cargo build" ]
+}
+
+@test "HEAVY_RUN_HOOK=off still turns the hook off with no message" {
+  json='{"tool_input":{"command":"cargo test"},"cwd":"/tmp"}'
+  run env HEAVY_RUN_HOOK=off bash -c 'printf "%s" "$1" | '"$HOOK" _ "$json"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}

@@ -1,8 +1,8 @@
 {
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
-  "unparsed_shell_files": 391,
-  "unresolved_findings": 16277,
+  "unparsed_shell_files": 393,
+  "unresolved_findings": 16213,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -545,7 +545,7 @@
     },
     {
       "path": "bin/cheat",
-      "source_object": "2c15d6b141eea714268f500199782d9d389489c2",
+      "source_object": "ceecb0c0869f99d6c5f6edeff2ef191160917af4",
       "language": "jq",
       "start": 1455,
       "end": 1912,
@@ -1785,6 +1785,17 @@
       "caller": "cli",
       "state": "exception",
       "reason": "Recorded metrics-checkup exception in rust-migration.md."
+    },
+    {
+      "path": "macos-apps.sh",
+      "source_object": "8f6b78415354c1c29a95ab15d5e5f5d27b6778a3",
+      "language": "osascript",
+      "start": 2130,
+      "end": 2200,
+      "owner": "dotfiles",
+      "caller": "chezmoi lifecycle",
+      "state": "exception",
+      "reason": "Recorded apply-install exception in rust-migration.md."
     },
     {
       "path": "modules/agentbrew/doctor.sh",

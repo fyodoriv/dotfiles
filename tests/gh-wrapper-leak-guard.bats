@@ -17,8 +17,10 @@ setup() {
   mkdir -p "$HOME"
 
   # Fixture private patterns. Never the real ones.
-  export OSS_READINESS_ENV_FILE="$TEST_DIR/oss-readiness.env"
-  cat > "$OSS_READINESS_ENV_FILE" <<'ENV'
+  export XDG_CONFIG_HOME="$HOME/.config"
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  PATTERN_FILE="$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+  cat > "$PATTERN_FILE" <<'ENV'
 OSS_READINESS_INTERNAL_PATTERN='zzwidgetcorp|zz-internal-tool'
 OSS_READINESS_PRIVATE_EMAIL_PATTERN='@corp-mail[.]test$'
 ENV
@@ -64,7 +66,7 @@ STUB
   export DOTFILES_REAL_GH="$GH_STUB"
   unset GH_HOST GH_REPO GH_TOKEN GITHUB_TOKEN MINSKY_PIPELINE \
     DOTFILES_ALLOW_GH_PRIVATE_REFS DOTFILES_GH_ALLOW_PRIVATE_REFS \
-    XDG_CONFIG_HOME DOTFILES_REPOS_DIR \
+    DOTFILES_REPOS_DIR \
     STUB_VISIBILITY STUB_PRIVATE_SLUGS STUB_LOOKUP_FAIL
   # Human context: no footer or PR-create approval rules in the way.
   unset AGENT_PUBLIC_WRITE_GUARD DEVIN_MODEL DEVIN_SESSION_ID \
@@ -312,7 +314,7 @@ make_checkout() {
 }
 
 @test "generic markers block without the private pattern file" {
-  rm -f "$OSS_READINESS_ENV_FILE"
+  rm -f "$PATTERN_FILE"
   run "$GH_WRAPPER" pr comment 8 -R octo/tool --body "Indexing $HOME/.config/tool"
   assert_blocked "body: home path"
   run "$GH_WRAPPER" pr comment 8 -R octo/tool --body "zzwidgetcorp is just a word here"
@@ -331,7 +333,7 @@ YML
 
 @test "owner post to an owner public repo is blocked when the pattern file is missing" {
   _sign_in_as_owner
-  rm -f "$OSS_READINESS_ENV_FILE"
+  rm -f "$PATTERN_FILE"
   run "$GH_WRAPPER" pr comment 8 -R fyodoriv/dotfiles --body "plain text"
   assert_blocked "pattern file"
   [[ "$output" == *"github.com/fyodoriv/dotfiles"* ]]
@@ -341,7 +343,7 @@ YML
   _sign_in_as_owner
   local min
   min="$(cat "$REPO_ROOT/config/oss-readiness-min-version")"
-  printf 'OSS_READINESS_PATTERN_VERSION=%s\n' "$((min - 1))" >> "$OSS_READINESS_ENV_FILE"
+  printf 'OSS_READINESS_PATTERN_VERSION=%s\n' "$((min - 1))" >> "$PATTERN_FILE"
   run "$GH_WRAPPER" pr comment 8 -R fyodoriv/dotfiles --body "plain text"
   assert_blocked "version $((min - 1))"
 }
@@ -349,7 +351,7 @@ YML
 @test "owner post rejects an invalid private pattern without printing it" {
   _sign_in_as_owner
   printf "OSS_READINESS_INTERNAL_PATTERN='zorbcorp|(unclosed'\nOSS_READINESS_PATTERN_VERSION=%s\n" \
-    "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" > "$OSS_READINESS_ENV_FILE"
+    "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" > "$PATTERN_FILE"
 
   run "$GH_WRAPPER" pr comment 8 -R fyodoriv/dotfiles --body "plain text"
   [ "$status" -eq 1 ]
@@ -359,7 +361,7 @@ YML
 
 @test "a public write stops on a private matcher error after validation" {
   _sign_in_as_owner
-  printf 'OSS_READINESS_PATTERN_VERSION=%s\n' "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" >> "$OSS_READINESS_ENV_FILE"
+  printf 'OSS_READINESS_PATTERN_VERSION=%s\n' "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" >> "$PATTERN_FILE"
   export FIXTURE_GREP
   FIXTURE_GREP="$(command -v grep)"
   cat > "$TEST_DIR/grep" <<'SH'
@@ -374,7 +376,7 @@ SH
 
 @test "owner post to an owner public repo goes through with a current pattern file" {
   _sign_in_as_owner
-  printf 'OSS_READINESS_PATTERN_VERSION=%s\n' "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" >> "$OSS_READINESS_ENV_FILE"
+  printf 'OSS_READINESS_PATTERN_VERSION=%s\n' "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" >> "$PATTERN_FILE"
   run "$GH_WRAPPER" pr comment 8 -R fyodoriv/dotfiles --body "plain text"
   assert_posted
 }
@@ -383,7 +385,7 @@ SH
   mkdir -p "$HOME/apps/tooling/dotfiles-acme"
   printf 'schema: 1\nname: acme\nversion: 1.0.0\n' > "$HOME/apps/tooling/dotfiles-acme/dotfiles-plugin.yaml"
   XDG_CONFIG_HOME="$HOME/.config" bash "$REPO_ROOT/bin/dotfiles-plugin" add --dev "$HOME/apps/tooling/dotfiles-acme" --yes >/dev/null
-  rm -f "$OSS_READINESS_ENV_FILE"
+  rm -f "$PATTERN_FILE"
   run "$GH_WRAPPER" pr comment 8 -R octo/tool --body "plain text"
   assert_blocked "overlay is installed"
   STUB_PRIVATE_SLUGS="octo/tool" run "$GH_WRAPPER" pr comment 8 -R octo/tool --body "plain text"
@@ -391,7 +393,7 @@ SH
 }
 
 @test "another user's post to an owner public repo does not need the pattern file" {
-  rm -f "$OSS_READINESS_ENV_FILE"
+  rm -f "$PATTERN_FILE"
   run "$GH_WRAPPER" pr comment 8 -R fyodoriv/dotfiles --body "plain text"
   assert_posted
 }
@@ -410,9 +412,8 @@ SH
 }
 
 @test "a one-time grant from a person lets exactly one blocked post through" {
-  export XDG_STATE_HOME="$TEST_DIR/state"
-  mkdir -p "$XDG_STATE_HOME/dotfiles"
-  printf 'any %s\n' "$(( $(date +%s) + 600 ))" > "$XDG_STATE_HOME/dotfiles/leak-allow-once"
+  mkdir -p "$HOME/.local/state/dotfiles"
+  printf 'any %s\n' "$(( $(date +%s) + 600 ))" > "$HOME/.local/state/dotfiles/leak-allow-once"
   run "$GH_WRAPPER" pr edit 8 -R octo/tool --body "zzwidgetcorp notes"
   assert_posted
   rm -f "$GH_POSTED"
@@ -421,9 +422,8 @@ SH
 }
 
 @test "an expired grant does not bypass" {
-  export XDG_STATE_HOME="$TEST_DIR/state"
-  mkdir -p "$XDG_STATE_HOME/dotfiles"
-  printf 'any %s\n' "$(( $(date +%s) - 1 ))" > "$XDG_STATE_HOME/dotfiles/leak-allow-once"
+  mkdir -p "$HOME/.local/state/dotfiles"
+  printf 'any %s\n' "$(( $(date +%s) - 1 ))" > "$HOME/.local/state/dotfiles/leak-allow-once"
   run "$GH_WRAPPER" pr edit 8 -R octo/tool --body "zzwidgetcorp notes"
   assert_blocked "body: private-pattern match"
 }
@@ -606,4 +606,12 @@ Actions: ${{ github.event.pull_request.number }} and github.event.repository.nam
   run bash -c 'printf "clean body" | "$0" issue comment 3 -R octo/tool --body-file -' "$GH_WRAPPER"
   assert_posted
   [ "$(cat "$GH_BODY")" = "clean body" ]
+}
+
+@test "owner writes still need a pattern file with a substitute public list" {
+  _sign_in_as_owner
+  rm -f "$PATTERN_FILE"
+  run env -u BATS_TEST_FILENAME DOTFILES_PUBLIC_PUSH_ALLOWLIST=/dev/null \
+    "$GH_WRAPPER" pr comment 8 -R fyodoriv/careerbrew --body "plain text"
+  assert_blocked "pattern file"
 }

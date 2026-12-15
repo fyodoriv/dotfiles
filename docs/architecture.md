@@ -366,3 +366,4 @@ Keep `$HOME` pointed at the applied checkout only:
 - `.chezmoiscripts/run_before_00-refuse-foreign-source.sh` stops any `chezmoi apply` whose source is not the configured `sourceDir`. To switch on purpose, run `chezmoi init --source <dir>`, or set `DOTFILES_ALLOW_SOURCE_SWITCH=1` for one apply.
 - `dotfiles doctor` checks and heals home links and `core.hooksPath` against `chezmoi source-path`, even when it runs from the development checkout.
 - The doctor check `chezmoi.managed_symlinks_current` fails when any chezmoi-managed symlink points somewhere other than its target state.
+- The doctor check `chezmoi.managed_files_current` runs `chezmoi verify --exclude=scripts` and fails (report-only, no auto-overwrite) when any managed file, symlink, or directory drifts from its target state.

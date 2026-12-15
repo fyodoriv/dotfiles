@@ -58,7 +58,7 @@ check_prerequisites() {
     missing=$((missing + 1))
   fi
 
-  # jq (required by apply-defaults.sh during chezmoi apply)
+  # jq (used by dotfiles defaults-preview)
   if command -v jq &>/dev/null; then
     ok "jq"
   else

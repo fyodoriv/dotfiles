@@ -158,7 +158,7 @@ done
 exec zsh
 ```
 
-To roll back only macOS defaults, each `defaults write` in `macos.sh` can be reversed with `defaults delete`. The `setup-dock` command saves a Dock backup automatically — restore with the command shown in its output.
+Run `dotfiles-defaults-reapply --undo` to undo the last [major upgrade](what-gets-changed.md#major-macos-upgrades). For a single preference, `defaults delete <domain> <key>` returns it to the system default.
 
 ## Keeping your old config alongside
 

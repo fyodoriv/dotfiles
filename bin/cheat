@@ -230,7 +230,7 @@ show_tools() {
   cmd "temp-browser status"  "Who holds the disposable agent browser"
   cmd "setup-chrome"         "Full Chrome dev setup (flags, search engines, extensions)"
   cmd "setup-chrome --ext"   "Show recommended extensions"
-  cmd "setup-dock"           "Reset Dock to dev-essential layout"
+  cmd "dotfiles-defaults-reapply" "Restore preferences after a major upgrade"
   cmd "rancher-desktop"      "Start Rancher Desktop + wait for Docker socket"
 }
 

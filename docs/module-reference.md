@@ -361,7 +361,7 @@ On `profile: core`, the module runs only when the `agent-browser` CLI is install
 
 ### chezmoi
 
-Sweeps every chezmoi-managed symlink. Catches links left behind when the repo moves. Also checks the telemetry state file that `dotfiles apply` reads.
+Sweeps every chezmoi-managed symlink. Catches links left behind when the repo moves. Verifies every managed file against chezmoi's target state with `chezmoi verify`. Also checks the telemetry state file that `dotfiles apply` reads.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
@@ -370,6 +370,16 @@ Sweeps every chezmoi-managed symlink. Catches links left behind when the repo mo
 | `chezmoi.managed_symlinks_valid` | No chezmoi-managed symlink points at a missing target | `chezmoi apply --exclude=scripts` |
 | `chezmoi.managed_symlinks_inventory` | advisory — lists the broken managed symlinks, when any | — |
 | `chezmoi.managed_symlinks_current` | Managed symlinks point into chezmoi's current source checkout | `chezmoi apply --exclude=scripts` |
+| `chezmoi.managed_files_current` | Every managed file, symlink, and directory matches its target state (`chezmoi verify --exclude=scripts`) | — (report-only; see below) |
+
+`chezmoi.managed_files_current` excludes scripts because `run_before_` and
+`run_after_` scripts run on every apply, so an unfiltered `chezmoi verify`
+would always fail here even right after `dotfiles apply`. It has no auto-fix:
+chezmoi asks before overwriting a changed file, which would stall behind
+`--fix`'s hidden output or discard your edits. Run `chezmoi status
+--exclude=scripts` and `chezmoi diff` to inspect the drift, then `chezmoi
+apply --force` to take the dotfiles version or `chezmoi re-add <file>` to
+keep yours.
 
 The doctor also adds each `chezmoi doctor` result as `chezmoi.<check>`. `chezmoi.latest-version` asks GitHub, so its error (a rate limit, no network) is only a warning.
 

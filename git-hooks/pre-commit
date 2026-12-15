@@ -6,9 +6,10 @@
 # line. Nothing rewrites history after a push to GitHub.com, so a leak
 # must stop at one of these two hooks.
 #
-# After the leak gate, this hook ALSO delegates to a repo-local
-# `hooks/pre-commit` if one exists (typically a husky / lefthook /
-# project-specific hook). This is the canonical shape recovered after
+# After the leak gate, this hook ALSO delegates to the repo's own
+# `.git/hooks/pre-commit` (typically lefthook / pre-commit / git-secrets).
+# A tracked `hooks/pre-commit` runs only after a local opt-in (#1136, see
+# lib/git-hook-chain.sh). This is the canonical shape recovered after
 # PR #59 silently replaced this file with a pure lefthook stub via a
 # transitive `pnpm install` from a sister repo; the leak-blocking gate
 # was lost for a week, and private author emails leaked in that time.
@@ -37,8 +38,11 @@ if [ "${1:-}" = "--self-test" ]; then
 fi
 
 # Runs the installed overlay's hooks/pre-commit (issue #145 gap S4), then
-# the repo-local hooks/pre-commit. Exits with the first failing status.
+# the repo's own hooks (lib/git-hook-chain.sh: .git/hooks/pre-commit, and
+# a tracked hooks/pre-commit only after a local opt-in, #1136). Exits with
+# the first failing status.
 delegate_hooks() {
+  local hook
   if ! declare -F oss_readiness_run_overlay_hook >/dev/null &&
     [ -f "$DOTFILES_DIR/lib/oss-readiness.sh" ]; then
     # shellcheck source=../lib/oss-readiness.sh
@@ -47,9 +51,12 @@ delegate_hooks() {
   if declare -F oss_readiness_run_overlay_hook >/dev/null; then
     oss_readiness_run_overlay_hook pre-commit "$@" || exit $?
   fi
-  if [ -n "$CURRENT_REPO" ] && [ -x "$CURRENT_REPO/hooks/pre-commit" ]; then
-    exec "$CURRENT_REPO/hooks/pre-commit" "$@"
-  fi
+  [ -f "$DOTFILES_DIR/lib/git-hook-chain.sh" ] || exit 0
+  # shellcheck source=../lib/git-hook-chain.sh
+  source "$DOTFILES_DIR/lib/git-hook-chain.sh"
+  while IFS= read -r hook <&3; do
+    "$hook" "$@" 3<&- || exit $?
+  done 3< <(git_hook_chain_targets pre-commit "$HOOK_DIR")
   exit 0
 }
 
@@ -76,8 +83,8 @@ if [ -n "$CURRENT_REPO" ]; then
 fi
 
 if [ "$has_leak_gate" -eq 0 ] && [ "$is_dotfiles_repo" -eq 0 ]; then
-  # Different repo entirely — delegate to repo-local hooks/pre-commit
-  # before exiting so husky / lefthook / custom hooks still fire.
+  # Different repo entirely — delegate to the repo's own hooks
+  # before exiting so lefthook / pre-commit / custom hooks still fire.
   delegate_hooks "$@"
   exit 0
 fi
@@ -338,7 +345,7 @@ fi
 
 # ── 6. Delegate to repo-local hook ─────────────────────────────────────
 # After our leak gates pass, hand off to the repo's own pre-commit hook
-# if it has one. This is the seam where husky, lefthook (when properly
-# installed in the repo), and custom project hooks plug in. `exec`
-# replaces this process so the downstream hook's exit code becomes ours.
+# if it has one. This is the seam where lefthook, pre-commit, git-secrets
+# (installed in .git/hooks), and opted-in project hooks plug in. The first
+# failing hook's exit code becomes ours.
 delegate_hooks "$@"

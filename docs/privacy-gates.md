@@ -44,7 +44,14 @@ short version every contributor needs:
    tag on a commit already on `origin`), the hook still scans the whole
    pushed tree, but it skips the per-commit history and marker scans:
    those commits are already public. A new branch or tag that adds
-   unpublished commits gets every scan. Both patterns come from the local-only `oss-readiness.env`,
+   unpublished commits gets every scan.
+   If the remote tip is missing from this clone, the hook uses the same
+   checks as for a new branch. It scans commits outside the local tracking
+   refs for that remote. If Git cannot list commits, roots, changed paths
+   or email addresses, the hook blocks the push. Fetch the remote, check
+   the local history and retry.
+
+   Both patterns come from the local-only `oss-readiness.env`,
    which `lib/oss-readiness.sh` parses as data (never `source`). With an
    overlay installed and no pattern loaded, the hook blocks. For the owner's public repos the
    hook fails closed: a missing or outdated pattern file (version below
@@ -57,7 +64,12 @@ short version every contributor needs:
    messages with no pattern file. The SSH marker treats an escaped dot inside a
    host like a plain dot before applying the same public host list. See `SECURITY.md` § "Private pattern
    file". The hook then runs the overlay's `hooks/pre-push`, then the
-   repo-local `hooks/pre-push`; both get the per-ref payload on stdin.
+   repo's own `.git/hooks/pre-push`; each gets the per-ref payload on stdin.
+   A tracked `hooks/pre-push` (or `hooks/pre-commit`, `hooks/commit-msg`)
+   came with the clone, so it runs only after
+   `git config --local dotfiles.chainTrackedHooks true` in that repo. A clone
+   cannot set local config, so a cloned repo cannot run its own code through
+   these hooks (#1136).
    The global `commit-msg` hook also calls the installed overlay's
    `hooks/commit-msg`, then the repo-local hook. Both receive the message-file
    path. Overlay execution uses the same verified plugin and declared

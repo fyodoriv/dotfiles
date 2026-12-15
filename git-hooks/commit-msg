@@ -101,6 +101,10 @@ fi
 . "$hook_dir/../lib/oss-readiness.sh"
 oss_readiness_run_overlay_hook commit-msg "$1"
 
-if [ -n "$REPO_DIR" ] && [ -x "$REPO_DIR/hooks/commit-msg" ]; then
-  (cd "$REPO_DIR" && "$REPO_DIR/hooks/commit-msg" "$1")
-fi
+# Then the repo's own hooks: .git/hooks/commit-msg, and a tracked
+# hooks/commit-msg only after a local opt-in (#1136, lib/git-hook-chain.sh).
+# shellcheck source=../lib/git-hook-chain.sh
+. "$hook_dir/../lib/git-hook-chain.sh"
+while IFS= read -r repo_hook <&3; do
+  (cd "${REPO_DIR:-.}" && "$repo_hook" "$1") 3<&-
+done 3< <(git_hook_chain_targets commit-msg "$hook_dir")

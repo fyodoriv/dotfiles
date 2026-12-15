@@ -291,7 +291,7 @@ MAKE
   [ "$status" -eq 0 ]
 }
 
-@test "pre-commit delegates to executable repo-local hooks/pre-commit" {
+@test "pre-commit never runs a tracked hooks/pre-commit from the clone (#1136)" {
   OTHER="$TEST_DIR/delegated"
   git init --quiet "$OTHER"
   echo "readme" > "$OTHER/README.md"
@@ -313,8 +313,8 @@ SCRIPT
   echo "change" >> README.md
   git add README.md
   run git commit -m "chore: change"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"repo-local pre-commit ran"* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"repo-local pre-commit ran"* ]]
 }
 
 @test "pre-commit leak gate handles a repo with no private env" {

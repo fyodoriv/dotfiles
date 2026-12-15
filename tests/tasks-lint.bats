@@ -83,7 +83,8 @@ ONE_SOURCE="$DOTFILES_DIR/.github/scripts/check-one-task-source.sh"
 }
 
 @test "pre-commit pins its TASKS.md lint and delegates project checks" {
-  grep -Fq 'exec "$CURRENT_REPO/hooks/pre-commit" "$@"' "$PRE_COMMIT"
+  grep -Fq 'git_hook_chain_targets pre-commit "$HOOK_DIR"' "$PRE_COMMIT"
+  ! grep -Fq '$CURRENT_REPO/hooks/pre-commit' "$PRE_COMMIT"
   grep -Fq '.tasks-lint-version' "$PRE_COMMIT"
   grep -Fq '"@tasks-md/lint${tasks_lint_version}"' "$PRE_COMMIT"
   ! grep -Fq 'npx -y @tasks-md/lint TASKS.md' "$PRE_COMMIT"

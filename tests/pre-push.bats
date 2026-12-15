@@ -54,16 +54,15 @@ EOF
 ' _ "$repo" "$HOOK" "$remote_name" "$remote_url" "$sha"
 }
 
-@test "pre-push delegates to executable repo-local hooks/pre-push" {
+@test "pre-push delegates to the repo's own .git/hooks/pre-push" {
   local repo="$TEST_DIR/repo"
   git init --quiet "$repo"
-  mkdir -p "$repo/hooks"
-  cat > "$repo/hooks/pre-push" <<'SCRIPT'
+  cat > "$repo/.git/hooks/pre-push" <<'SCRIPT'
 #!/bin/bash
 echo "repo-local pre-push ran remote=$1 url=$2" >&2
 exit 44
 SCRIPT
-  chmod +x "$repo/hooks/pre-push"
+  chmod +x "$repo/.git/hooks/pre-push"
 
   run bash -c 'cd "$1" && "$2" origin git@example.com:repo.git' _ "$repo" "$HOOK"
   [ "$status" -ne 0 ]
@@ -365,6 +364,47 @@ SH
   _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
 
   [ "$status" -eq 0 ]
+}
+
+@test "pre-push scans new commits over an unfetched remote tip" {
+  local repo="$TEST_DIR/repo" unknown=1111111111111111111111111111111111111111
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" old.md "company-private old"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  _pattern_env 'company-private'
+
+  _commit_file "$repo" notes.md "clean"
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$unknown"
+  [ "$status" -eq 0 ]
+
+  _commit_file "$repo" notes.md "company-private new"
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$unknown"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"notes.md"* && "$output" != *"old.md"* ]]
+  [[ "$output" == *"commit(s) in the push"* && "$output" != *"company-private"* ]]
+}
+
+@test "pre-push checks markers and emails over an unfetched tip without tracking refs" {
+  local repo="$TEST_DIR/repo" user="zz""corpuser"
+  _make_repo "$repo" "author@private.example"
+  cp "$PRIVATE_ENV_FILE" "$PATTERN_FILE"
+  _commit_file "$repo" notes.md "cache at /Users/$user/Library/x"
+  _commit_file "$repo" notes.md "clean"
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" 1111111111111111111111111111111111111111
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"user home path"* ]]
+  [[ "$output" == *"Private author or committer emails"* ]]
+}
+
+@test "pre-push blocks an unreadable revision range" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin 1111111111111111111111111111111111111111 "$(git -C "$repo" rev-parse HEAD)"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern scan failed"* ]]
 }
 
 @test "pre-push new-branch push scans only commits no remote ref has" {

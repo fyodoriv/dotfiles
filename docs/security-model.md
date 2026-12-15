@@ -266,7 +266,9 @@ When AI tooling is enabled, dotfiles also puts wrappers for `gh` and `git` on `P
 
 ### How `core.hooksPath` works
 
-Git's `core.hooksPath` config sets a global hooks directory that applies to every repo. When set to `~/apps/dotfiles/git-hooks`, these hooks run on every `git commit` across all repos. Per-repo `.git/hooks/` are ignored when `core.hooksPath` is set.
+Git's `core.hooksPath` config sets a global hooks directory that applies to every repo. When set to `~/apps/dotfiles/git-hooks`, these hooks run on every `git commit` across all repos. Git itself ignores per-repo `.git/hooks/` when `core.hooksPath` is set, so after their gates pass, the dotfiles hooks run the repo's own `.git/hooks/<name>` (lefthook, pre-commit, git-secrets keep working).
+
+A tracked `hooks/<name>` file comes with a clone, so it never runs by default: cloning a planted repo and committing must not run its code (#1136). To chain a repo's tracked hooks, opt that repo in with `git config --local dotfiles.chainTrackedHooks true`. A clone cannot set local config. The logic lives in `lib/git-hook-chain.sh`.
 
 The doctor check `git.hooks_path` verifies the path is correct. If the path is wrong or unset, `dotfiles doctor --fix` repairs it automatically.
 

@@ -12,8 +12,9 @@
 #
 # With no overlay, both patterns are empty and the checks have nothing to
 # match. With an overlay but no loaded pattern, the push is blocked. After
-# the gate, this hook runs the overlay's `hooks/pre-push`, then a repo-local
-# `hooks/pre-push` if one exists (husky / lefthook / project-specific hook).
+# the gate, this hook runs the overlay's `hooks/pre-push`, then the repo's
+# own `.git/hooks/pre-push` if one exists (lefthook / pre-commit). A tracked
+# `hooks/pre-push` runs only after a local opt-in (#1136).
 #
 # History: PR #59 once replaced this file with a pure lefthook stub via a
 # transitive `pnpm install` from a sister repo, and private author emails
@@ -36,10 +37,12 @@ fi
 
 # shellcheck source=../lib/oss-readiness.sh
 source "$DOTFILES_DIR/lib/oss-readiness.sh"
+# shellcheck source=../lib/git-hook-chain.sh
+source "$DOTFILES_DIR/lib/git-hook-chain.sh"
 payload=""
 
 # Keeps the per-ref payload (stdin) in a file, so the scan, the overlay
-# hook, and the repo-local hook each read it from the start.
+# hook, and the repo's own hooks each read it from the start.
 save_payload() {
   [ -z "$payload" ] || return 0
   payload="$(mktemp "${TMPDIR:-/tmp}/pre-push-payload.XXXXXX")"
@@ -47,22 +50,27 @@ save_payload() {
 }
 
 # Runs the installed overlay's hooks/pre-push (issue #145 gap S4), then the
-# repo-local hooks/pre-push. Both get the payload on stdin. Exits with the
-# first failing status. With no overlay hook and no saved payload, the
-# repo-local hook reads the original stdin, as before.
+# repo's own hooks (lib/git-hook-chain.sh: .git/hooks/pre-push, and a
+# tracked hooks/pre-push only after a local opt-in, #1136). Each gets the
+# payload on stdin. Exits with the first failing status. With no overlay
+# hook and one repo hook, that hook reads the original stdin, as before.
 run_chained_hooks() {
-  local status=0 overlay_root
+  local status=0 overlay_root hook hooks
   overlay_root="$(oss_readiness_overlay_root || true)"
+  hooks="$(git_hook_chain_targets pre-push "$HOOK_DIR")"
   if [ -n "$overlay_root" ] && [ -x "$overlay_root/hooks/pre-push" ]; then
     save_payload
     oss_readiness_run_overlay_hook pre-push "$@" < "$payload" || status=$?
   fi
-  if [ "$status" -eq 0 ] && [ -n "$CURRENT_REPO" ] && [ -x "$CURRENT_REPO/hooks/pre-push" ]; then
-    if [ -n "$payload" ]; then
-      "$CURRENT_REPO/hooks/pre-push" "$@" < "$payload" || status=$?
-    else
-      "$CURRENT_REPO/hooks/pre-push" "$@" || status=$?
-    fi
+  case "$hooks" in *$'\n'*) save_payload ;; esac
+  if [ "$status" -eq 0 ] && [ -n "$hooks" ]; then
+    while [ "$status" -eq 0 ] && IFS= read -r hook <&3; do
+      if [ -n "$payload" ]; then
+        "$hook" "$@" < "$payload" 3<&- || status=$?
+      else
+        "$hook" "$@" 3<&- || status=$?
+      fi
+    done 3< <(printf '%s\n' "$hooks")
   fi
   [ -z "$payload" ] || rm -f "$payload"
   exit "$status"
@@ -103,8 +111,7 @@ elif [ -n "$remote_key" ] && [ -r "$PRIVATE_REPO_ALLOWLIST" ] &&
 fi
 
 if [ "$gated_repo" -eq 0 ]; then
-  # Different repo — defer. Run the overlay hook and the repo-local
-  # hooks/pre-push so husky / lefthook / custom project hooks still fire.
+  # Defer to the overlay and the local hooks.
   run_chained_hooks "$@"
 fi
 
@@ -166,31 +173,26 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
     0000000000000000000000000000000000000000) continue ;;
   esac
 
-  # Range of NEW commits being pushed. history_args is the commit range for
-  # the per-commit scans (1b, 1d); empty means no commit needs that scan.
+  # The remote may advertise a commit this clone has never fetched.
+  # In that case use the same exclusions as for a new branch or tag.
   zero_sha=0000000000000000000000000000000000000000
-  scan_whole_tree=0
-  if [ "$remote_sha" = "$zero_sha" ]; then
-    # New remote branch or tag: only commits no remote-tracking ref has yet.
-    range_args=("$local_sha")
-    history_args=("$local_sha")
-    scan_whole_tree=1
-    if new_commit="$(git -C "$CURRENT_REPO" rev-list -n1 "$local_sha" --not "--remotes=$remote_name" 2>/dev/null)"; then
-      if [ -n "$new_commit" ]; then
-        range_args=("$local_sha" --not "--remotes=$remote_name")
-        history_args=("${range_args[@]}")
-        scan_whole_tree=0
-      else
-        # Nothing new: the remote already has every pushed commit (for
-        # example a new tag on a pushed commit). Scan the whole pushed
-        # tree, but skip the per-commit scans: those commits are public.
-        history_args=()
-      fi
-    fi
-    # If rev-list failed, scan the whole pushed tree and all its history.
+  use_remote_tracking=0
+  if [ "$remote_sha" = "$zero_sha" ] ||
+    ! git -C "$CURRENT_REPO" cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    range_args=("$local_sha" --not "--remotes=$remote_name")
+    use_remote_tracking=1
   else
     range_args=("$remote_sha..$local_sha")
-    history_args=("${range_args[@]}")
+  fi
+
+  # Check the walk before either per-commit scan reads it. A process
+  # substitution would hide a failed or partial walk from the loop.
+  git -C "$CURRENT_REPO" rev-list "${range_args[@]}" > "$marker_dir/commits" 2>/dev/null || private_scan_error
+  scan_whole_tree=0
+  if [ "$use_remote_tracking" -eq 1 ] && [ ! -s "$marker_dir/commits" ]; then
+    # Already public: keep the tree and email checks, skip history and markers.
+    scan_whole_tree=1
+    range_args=("$local_sha")
   fi
 
   # 1. Content scan: files changed in the pushed range, read AT THE PUSHED
@@ -200,9 +202,11 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
     private_hits=()
     pathspecs=()
     if [ "$scan_whole_tree" -eq 0 ]; then
+      git -C "$CURRENT_REPO" log --format= --name-only --diff-filter=ACMR --root -m "${range_args[@]}" 2>/dev/null |
+        sort -u > "$marker_dir/paths" || private_scan_error
       while IFS= read -r f; do
         [ -n "$f" ] && pathspecs+=(":(literal)$f")
-      done < <(git -C "$CURRENT_REPO" log --format= --name-only --diff-filter=ACMR --root -m "${range_args[@]}" 2>/dev/null | sort -u)
+      done < "$marker_dir/paths"
     fi
     if [ "$scan_whole_tree" -eq 1 ] || [ "${#pathspecs[@]}" -gt 0 ]; then
       matches="$(git -C "$CURRENT_REPO" grep -I -i -E -l -e "$OSS_READINESS_INTERNAL_PATTERN" \
@@ -241,7 +245,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
         # Only a complete history stream and a clean miss may pass.
         private_scan_error
       fi
-    done < <([ "${#history_args[@]}" -eq 0 ] || git -C "$CURRENT_REPO" rev-list "${history_args[@]}" 2>/dev/null || true)
+    done < "$marker_dir/commits"
 
     if [ "${#history_hits[@]}" -gt 0 ]; then
       printf '%s✗ %d commit(s) in the push add lines, file names, or messages that match the private-reference pattern:%s\n' "$RED" "${#history_hits[@]}" "$RST" >&2
@@ -257,6 +261,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   # history from reaching the public repo.
   # A private repo has no public history to protect, so it skips this check.
   if [ "$is_private_repo" -eq 0 ] && [ -n "${OSS_READINESS_ALLOWED_ROOTS:-}" ]; then
+    git -C "$CURRENT_REPO" rev-list --max-parents=0 "$local_sha" 2>/dev/null > "$marker_dir/roots" || private_scan_error
     while IFS= read -r root; do
       [ -n "$root" ] || continue
       case " $OSS_READINESS_ALLOWED_ROOTS " in
@@ -267,7 +272,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
           scan_failed=1
           ;;
       esac
-    done < <(git -C "$CURRENT_REPO" rev-list --max-parents=0 "$local_sha" 2>/dev/null || true)
+    done < "$marker_dir/roots"
   fi
 
   # 1d. Generic markers (lib/private-ref-markers.awk): the lines each pushed
@@ -289,7 +294,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
           /^\+/ && !skip { print substr($0, 2) }'
       git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
     } > "$marker_dir/c.$commit"
-  done < <([ "${#history_args[@]}" -eq 0 ] || git -C "$CURRENT_REPO" rev-list "${history_args[@]}" 2>/dev/null || true)
+  done < "$marker_dir/commits"
   marker_hits=()
   while IFS=$'\t' read -r f class; do
     [ -n "$f" ] || continue
@@ -312,6 +317,8 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   # would reach GitHub.com as-is. Run against CURRENT_REPO (the repo being
   # pushed FROM), not DOTFILES_DIR (where this hook lives).
   bad_emails=()
+  git -C "$CURRENT_REPO" log --format='%ae%n%ce' "${range_args[@]}" 2>/dev/null |
+    sort -u > "$marker_dir/emails" || private_scan_error
   while IFS= read -r email; do
     [ -z "$email" ] && continue
     if oss_readiness_email_is_safe "$email"; then
@@ -321,7 +328,7 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
     else
       private_scan_error
     fi
-  done < <(git -C "$CURRENT_REPO" log --format='%ae%n%ce' "${range_args[@]}" 2>/dev/null | sort -u)
+  done < "$marker_dir/emails"
 
   if [ "${#bad_emails[@]}" -gt 0 ]; then
     printf '%s✗ Private author or committer emails cannot reach GitHub.com:%s\n' "$RED" "$RST" >&2
@@ -349,8 +356,8 @@ if [ "$scan_failed" -ne 0 ]; then
   exit 1
 fi
 
-# ── Delegate to the overlay hook, then the repo-local hook ────────────
+# ── Delegate to the overlay hook, then the repo's own hooks ───────────
 # After our leak gates pass, run the installed overlay's hooks/pre-push and
-# then the repo's own hooks/pre-push. Each gets the per-ref payload on stdin.
+# then the repo's own hooks. Each gets the per-ref payload on stdin.
 rm -rf "$marker_dir"
 run_chained_hooks "$@"

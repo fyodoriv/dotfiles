@@ -174,6 +174,13 @@ assert_rule_9() {
   [ "$(cat "$GIT_ARGS")" = '-c core.hooksPath=/dev/null status' ]
 }
 
+@test "agent push keeps unrelated options and config-env values" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 COLOR=false "$GIT_WRAPPER" \
+    --config-env color.ui=COLOR push --no-verbose origin feature
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GIT_ARGS")" = '--config-env color.ui=COLOR push --no-verbose origin feature' ]
+}
+
 @test "the last verification flag wins when an agent restores commit hooks" {
   run env AGENT_PUBLIC_WRITE_GUARD=1 "$GIT_WRAPPER" commit --no-verify --verify
   [ "$status" -eq 0 ]

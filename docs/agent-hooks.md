@@ -57,10 +57,16 @@ See `agentbrew/hooks/manifest.yaml` for the canonical hook source and
 `agentbrew/docs/research/deterministic-rules-via-hooks.md` for the
 migration architecture.
 
-The managed `git` wrapper also enforces Rule 9 on direct agent commits.
-It refuses `--no-verify`, `-n`, and a command-local `core.hooksPath` of
-`/dev/null` before Git runs. `git-safe` uses the same check when it delegates
-to the managed wrapper. Push approval does not waive the commit rule.
+The managed `git` wrapper enforces Rule 9 on agent commits and pushes.
+It rejects any command-local `core.hooksPath` setting, even if a later
+setting replaces it. This covers `-c`, `--config-env`, indexed keys under
+`GIT_CONFIG_COUNT`, and `GIT_CONFIG_PARAMETERS`. Leave the configured hook
+directory in place. Push approval cannot override this check.
+
+The wrapper treats abbreviations such as `--no-verif` like `--no-verify`.
+It blocks hook skips on commit (including `-n`). On push, the existing
+approval must cover the remote and ref. `git-safe` uses the same checks
+when it delegates to the managed wrapper.
 
 When a Claude Code Bash session opts in to Agentbrew's Git script guard,
 Dotfiles shell startup keeps that managed guard first on PATH. Allowed

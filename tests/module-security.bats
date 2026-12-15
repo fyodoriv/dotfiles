@@ -178,20 +178,20 @@ FAKE
       case "${2:-}" in
         brew) return 1 ;;
         ggrep)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             [ -x "$TEST_DOTFILES/stubs/opt/homebrew/bin/ggrep" ] \
               && printf '%s\n' "$TEST_DOTFILES/stubs/opt/homebrew/bin/ggrep" && return 0
           fi
           [ -x "$TEST_DOTFILES/bin/ggrep" ] && printf '%s\n' "$TEST_DOTFILES/bin/ggrep" && return 0
           ;;
         grep)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             [ -x /usr/bin/grep ] && printf '%s\n' /usr/bin/grep && return 0
           fi
           [ -x "$TEST_DOTFILES/bin/grep" ] && printf '%s\n' "$TEST_DOTFILES/bin/grep" && return 0
           ;;
         jq)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             [ -x "$TEST_DOTFILES/stubs/opt/homebrew/bin/jq" ] \
               && printf '%s\n' "$TEST_DOTFILES/stubs/opt/homebrew/bin/jq" && return 0
           fi
@@ -204,14 +204,14 @@ FAKE
           [ -x "$TEST_DOTFILES/bin/python3.13" ] && printf '%s\n' "$TEST_DOTFILES/bin/python3.13" && return 0
           ;;
         perl)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             [ -x "$TEST_DOTFILES/stubs/opt/homebrew/bin/perl" ] \
               && printf '%s\n' "$TEST_DOTFILES/stubs/opt/homebrew/bin/perl" && return 0
           fi
           [ -x "$TEST_DOTFILES/bin/perl" ] && printf '%s\n' "$TEST_DOTFILES/bin/perl" && return 0
           ;;
         curl)
-          if [ -n "${PATH:-}" ] && ! echo "$PATH" | tr ':' '\n' | grep -qx "$TEST_DOTFILES/bin"; then
+          if [ -n "${PATH:-}" ] && [[ ":$PATH:" != *":$TEST_DOTFILES/bin:"* ]]; then
             if echo "$PATH" | tr ':' '\n' | grep -q 'opt/curl/bin'; then
               [ -x "$TEST_DOTFILES/stubs/opt/homebrew/opt/curl/bin/curl" ] \
                 && printf '%s\n' "$TEST_DOTFILES/stubs/opt/homebrew/opt/curl/bin/curl" && return 0
@@ -573,6 +573,7 @@ EOF
 }
 
 @test "security: unsigned endpoint shim is flagged" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   _find_target="$(readlink "$TEST_DOTFILES/bin/find" 2>/dev/null || true)"
   if [ -n "$_find_target" ] && [ "${_find_target#/}" = "$_find_target" ]; then
     _find_target="$TEST_DOTFILES/bin/$_find_target"
@@ -620,6 +621,7 @@ EOF
 }
 
 @test "security: unsigned uv python is flagged" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   mkdir -p "$TEST_HOME/.local/share/uv/python/cpython-3.13.13-macos-aarch64-none/bin"
   cp /bin/echo "$TEST_HOME/.local/share/uv/python/cpython-3.13.13-macos-aarch64-none/bin/python3.13"
   codesign --remove-signature "$TEST_HOME/.local/share/uv/python/cpython-3.13.13-macos-aarch64-none/bin/python3.13" 2>/dev/null || true
@@ -647,6 +649,7 @@ EOF
 }
 
 @test "security: homebrew-only sandbox PATH flags bare ggrep when unsigned" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   codesign --remove-signature "$TEST_DOTFILES/stubs/opt/homebrew/bin/ggrep" 2>/dev/null || true
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
   failed_ids_contains "security.sandbox_ggrep_signed"
@@ -654,6 +657,7 @@ EOF
 }
 
 @test "security: homebrew-only sandbox PATH flags bare perl when unsigned" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   codesign --remove-signature "$TEST_DOTFILES/stubs/opt/homebrew/bin/perl" 2>/dev/null || true
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
   failed_ids_contains "security.sandbox_perl_signed"
@@ -661,6 +665,7 @@ EOF
 }
 
 @test "security: homebrew-only sandbox PATH flags bare jq when unsigned" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   codesign --remove-signature "$TEST_DOTFILES/stubs/opt/homebrew/bin/jq" 2>/dev/null || true
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
   failed_ids_contains "security.sandbox_jq_signed"
@@ -668,6 +673,7 @@ EOF
 }
 
 @test "security: keg curl PATH without dotfiles/bin flags bare curl when unsigned" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires Mach-O binaries and Apple codesign"
   codesign --remove-signature "$TEST_DOTFILES/stubs/opt/homebrew/opt/curl/bin/curl" 2>/dev/null || true
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
   failed_ids_contains "security.sandbox_curl_signed"

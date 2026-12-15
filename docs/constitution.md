@@ -166,7 +166,7 @@ directly.
 - Never edit generated agent config under `~/.claude/`, or other agent directories to make a dotfiles change.
 ## Verification Gates
 
-- Locally, the gate is `make lint`. Linux CI runs portable tests on PRs and pushes.
+- Locally, the gate is `make lint`. Linux CI runs affected tests on PRs and full tests on pushes.
   The macOS suite runs nightly and on manual dispatch. Agents do not run tests on this Mac; the hook
   `block-local-tests.sh` refuses them (`docs/agent-hooks.md`).
 - The macOS runner installs the newest Homebrew ShellCheck, which can be

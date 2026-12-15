@@ -76,8 +76,8 @@ class BenchmarkTests(unittest.TestCase):
         ], text=True)
         concurrency = json.loads(data).get("concurrency")
         self.assertEqual(concurrency, {
-            "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
-            "cancel-in-progress": True,
+            "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}",
+            "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
         })
 
     def test_only_hosted_macos_is_admitted(self):

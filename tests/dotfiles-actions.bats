@@ -223,7 +223,7 @@ copy_cli() {
   run bash "$CLI" actions --json
   [ "$status" -eq 0 ]
   local name
-  for name in profile enterprise unmanage; do
+  for name in profile enterprise; do
     printf '%s' "$output" | jq -e --arg n "$name" '.[] | select(.name == $n) | ((.agent_note // .confirm // "") | length) > 0' ||
       { echo "$name has no note"; return 1; }
   done
@@ -250,9 +250,11 @@ copy_cli() {
   [ "$status" -eq 0 ]
   printf '%s' "$output" | jq -e 'all(.[]; has("name") and has("aliases") and has("command") and has("help") and has("forms") and has("subforms") and has("agent") and has("terminal_only") and has("confirm") and has("unattended") and has("agent_note"))'
   printf '%s' "$output" | jq -e 'all(.[]; all(.forms[], .subforms[]; has("usage") and has("help") and has("args") and has("needs_yes") and has("gated")))'
+  # File enrollment belongs to chezmoi.
+  printf '%s' "$output" | jq -e 'all(.[]; .name != "add" and .name != "unmanage")'
   # Arguments come from the usage text.
   printf '%s' "$output" | jq -e '.[] | select(.name == "apply") | .forms[0] | .usage == "dotfiles apply [--pull] [--no-fix] [--if-changed]" and ([.args[].flag] == ["--pull", "--no-fix", "--if-changed"]) and all(.args[]; .required == false and .kind == "flag")'
-  printf '%s' "$output" | jq -e '.[] | select(.name == "add") | .forms[0].args[0] == {"kind": "positional", "name": "file", "flag": null, "value": null, "choices": null, "required": true}'
+  printf '%s' "$output" | jq -e '.[] | select(.name == "new-module") | .forms[0].args[0] == {"kind": "positional", "name": "name", "flag": null, "value": null, "choices": null, "required": true}'
   printf '%s' "$output" | jq -e '.[] | select(.name == "metrics") | .forms[0].args | any(.flag == "--share" and .value == "FILE" and .kind == "option")'
   printf '%s' "$output" | jq -e '.[] | select(.name == "profile") | .forms[0].args[0] | .kind == "choice" and .choices == ["core", "full"] and .required == false'
   printf '%s' "$output" | jq -e '.[] | select(.name == "config") | [.forms[].usage] == ["dotfiles config [<key>]", "dotfiles config set <key> <value>"]'

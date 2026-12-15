@@ -25,7 +25,7 @@ R = [
  ("agent-integration", r"opencode|/oc$|mcp|memory|kimi|claude|codex|agentbrew|agent-hooks|agentfile|orca|learn-repos|agent-browser-session|dotfiles-agent-node|agent-session-env"),
  ("agent-performance", r"heavy-run|app-priority|realtime-hold|keepawake|cascade-caffeinate|amphetamine|graceful-restart|wake|sleepwatcher|network|resilience|podman|rancher|agent-scratch-prune|cleanup|cached-run|bats-affected|rust-affected|local-ai|local-models|ollama|mlx|opencode|oc$|mcp|memory|kimi|claude|codex|agentbrew|agent-hooks|agentfile|orca|agent-tmux|heal-stuck|launchctl-timeout|run-with-timeout|lock\.sh|learn-repos"),
  ("update-scheduler", r"upgrade|update|sync|topgrade|mas-|node-|pnpm|npm-global|uv-|git-maintain|tooling-sync|aws-gcloud|poetry|xcode"),
- ("install-backup", r"install|quickstart|bootstrap|uninstall|unmanage|apply-state|mac-baseline|refuse-foreign|gitconfig-user-migrate|self-reload|confirm|setup-dock|new-project|new-module|dotfiles-add|brew-add|defaults-add|run_once|brew"),
+ ("install-backup", r"install|quickstart|bootstrap|uninstall|apply-state|mac-baseline|refuse-foreign|gitconfig-user-migrate|self-reload|confirm|setup-dock|new-project|new-module|brew-add|defaults-add|run_once|brew"),
  ("system-defaults", r"macos|defaults|apply-defaults|trackpad|capslock|login-apps|spotlight|setup-dock"),
  ("terminal", r"ghostty|tmux|tigrc|atuin|starship|terminal|jetbrains|vscode|editor"),
  ("shell-cli", r"home/|zsh|dot_config|completion|direnv|cheat|note|timer|dotfiles-start|dotfiles-actions|^bin/dotfiles$|dotfiles-workspace|workspace|add-task|^bin/(gh|git|git-safe|pr|review|hotfix|land)$|contribute|strip-agent|push-error|colors|output|dotfiles-source-dir|dotfiles-arch|dotfiles-profile"),

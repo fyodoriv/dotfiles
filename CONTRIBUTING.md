@@ -240,19 +240,22 @@ Each module declares its severity in `modules/<name>/severity` (one word). This 
 
 ## Adding a managed file
 
-**Symlink mode** (for frequently-edited files):
+Check the file for secrets first. This repo is public and sync can push changes automatically.
+Start with a regular file. Leave existing symlink templates in place.
 
 ```bash
-dotfiles add ~/.config/foo/config.toml --module mymodule
+chezmoi add ~/.config/foo/config.toml
+chezmoi source-path ~/.config/foo/config.toml
 ```
 
-**Copy mode** (for templated or infrequently-edited files):
+The source holds a separate copy. After editing the local file, use
+`chezmoi re-add ~/.config/foo/config.toml` to update the copy.
+For an optional health check, add a line to the relevant `modules/<name>/doctor.sh`.
+Use the actual source path from the command above, relative to `$DOTFILES_DIR`.
 
 ```bash
-dotfiles add ~/.config/foo/config.toml --copy --module mymodule
+check_managed "managed.foo" "$DOTFILES_DIR/dot_config/foo/config.toml" "$HOME/.config/foo/config.toml"
 ```
-
-Both commands copy the file into the repo, create the chezmoi source entry, and add a doctor check to the module.
 
 ## Adding a Homebrew package
 
@@ -303,10 +306,11 @@ Per-task estimates live in `_task_estimate` inside `lib/stats.sh`. Adding a new 
 ## Removing a managed file
 
 ```bash
-dotfiles unmanage ~/.config/myapp/config.yaml
+chezmoi forget ~/.config/myapp/config.yaml
 ```
 
-Removes a file from chezmoi management and cleans up its doctor check, but leaves the actual file on disk untouched. Handles both symlink-mode and copy-mode files automatically.
+Confirm removal of the source copy. The local file stays in place.
+Remove any matching `check_managed` line from the doctor module yourself.
 
 ## Switching profiles
 

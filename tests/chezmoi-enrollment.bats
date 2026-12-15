@@ -4,10 +4,11 @@
   local scratch target source
   scratch="$(cd "$BATS_TEST_TMPDIR" && pwd -P)"
   export HOME="$scratch/home"
-  mkdir -p "$HOME" "$scratch/src"
-  : > "$scratch/chezmoi.toml"
-  local -a cmd=(chezmoi --config "$scratch/chezmoi.toml" --no-tty
-    --persistent-state "$scratch/state.boltdb" --source "$scratch/src" --destination "$HOME")
+  # Chezmoi protects the config directory and everything below it.
+  mkdir -p "$HOME" "$scratch/src" "$scratch/cfg"
+  : > "$scratch/cfg/chezmoi.toml"
+  local -a cmd=(chezmoi --config "$scratch/cfg/chezmoi.toml" --no-tty
+    --persistent-state "$scratch/cfg/state.boltdb" --source "$scratch/src" --destination "$HOME")
   target="$HOME/.toolrc"
   source="$scratch/src/dot_toolrc"
   printf 'original\n' > "$target"

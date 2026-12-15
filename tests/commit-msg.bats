@@ -413,16 +413,15 @@ Co-Authored-By: Claude <noreply@anthropic.com>
   [ "$output" = "1" ]
 }
 
-@test "commit-msg delegates to executable repo-local hooks/commit-msg" {
+@test "commit-msg delegates to the repo's own .git/hooks/commit-msg" {
   local repo="$TEST_DIR/repo"
   git init --quiet "$repo"
-  mkdir -p "$repo/hooks"
-  cat > "$repo/hooks/commit-msg" <<'SCRIPT'
+  cat > "$repo/.git/hooks/commit-msg" <<'SCRIPT'
 #!/bin/bash
 echo "repo-local commit-msg ran" >&2
 exit 43
 SCRIPT
-  chmod +x "$repo/hooks/commit-msg"
+  chmod +x "$repo/.git/hooks/commit-msg"
   write_msg "feat: add feature"
 
   run bash -c 'cd "$1" && "$2" "$3"' _ "$repo" "$HOOK" "$MSG_FILE"

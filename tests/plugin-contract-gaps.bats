@@ -95,11 +95,10 @@ core_push() {
   [ "$OSS_READINESS_INTERNAL_PATTERN" = "from-xdg" ]
 }
 
-@test "today: the core pre-push runs the repo-local hooks/pre-push" {
+@test "today: the core pre-push runs the repo's own .git/hooks/pre-push" {
   make_push_repo "$TEST_DIR/repo" 0
-  mkdir -p "$TEST_DIR/repo/hooks"
-  printf '#!/bin/sh\ntouch "%s"\n' "$MARKER" > "$TEST_DIR/repo/hooks/pre-push"
-  chmod +x "$TEST_DIR/repo/hooks/pre-push"
+  printf '#!/bin/sh\ntouch "%s"\n' "$MARKER" > "$TEST_DIR/repo/.git/hooks/pre-push"
+  chmod +x "$TEST_DIR/repo/.git/hooks/pre-push"
   run core_push "$TEST_DIR/repo"
   [ "$status" -eq 0 ]
   [ -f "$MARKER" ]

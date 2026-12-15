@@ -57,7 +57,12 @@ short version every contributor needs:
    messages with no pattern file. The SSH marker treats an escaped dot inside a
    host like a plain dot before applying the same public host list. See `SECURITY.md` § "Private pattern
    file". The hook then runs the overlay's `hooks/pre-push`, then the
-   repo-local `hooks/pre-push`; both get the per-ref payload on stdin.
+   repo's own `.git/hooks/pre-push`; each gets the per-ref payload on stdin.
+   A tracked `hooks/pre-push` (or `hooks/pre-commit`, `hooks/commit-msg`)
+   came with the clone, so it runs only after
+   `git config --local dotfiles.chainTrackedHooks true` in that repo. A clone
+   cannot set local config, so a cloned repo cannot run its own code through
+   these hooks (#1136).
    The global `commit-msg` hook also calls the installed overlay's
    `hooks/commit-msg`, then the repo-local hook. Both receive the message-file
    path. Overlay execution uses the same verified plugin and declared

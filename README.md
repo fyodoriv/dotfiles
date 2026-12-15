@@ -521,6 +521,10 @@ Checks are auto-discovered from `modules/*/doctor.sh`. Adding a new module autom
 An organization overlay is never auto-discovered from a folder name. It comes
 from `plugins.lock` ([docs/plugins.md](docs/plugins.md)).
 
+Wake recovery and `dotfiles doctor --fix` check the Git command and CPU activity
+before stopping an old worker. Preview the [Git recovery actions](docs/troubleshooting.md#stuck-agent-git-sessions)
+with `dotfiles-heal-stuck-agents --dry-run`.
+
 The `workspace` module extends the view beyond this repo: `dotfiles-workspace status` rolls up every declared workspace folder (repos, dirty/ahead state, TASKS.md queue estimates) — see [docs/workspace.md](docs/workspace.md).
 
 ```bash

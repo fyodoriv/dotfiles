@@ -54,38 +54,44 @@ fixture_git() {
   [[ "$output" == *"Ready to code"* ]]
 }
 
-@test "US03 e2e: dotfiles add puts a dotfile under management and apply links it" {
-  printf 'e2e=1\n' > "$SCRATCH/home/.e2erc"
-  run in_home bin/dotfiles add "$SCRATCH/home/.e2erc"
-  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ -f "$SCRATCH/home/apps/dotfiles/home/e2erc" ]
-  grep -qF 'symlink._e2erc' "$SCRATCH/home/apps/dotfiles/modules/tools/doctor.sh"
-  rm "$SCRATCH/home/.e2erc"
-  run in_home chezmoi apply --source . "$SCRATCH/home/.e2erc"
-  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ -L "$SCRATCH/home/.e2erc" ]
-  [ "$(cat "$SCRATCH/home/.e2erc")" = "e2e=1" ]
+@test "US03 e2e: chezmoi add, apply and forget preserve a regular file" {
+  local target="$SCRATCH/home/.e2erc" source="$SCRATCH/home/apps/dotfiles/dot_e2erc"
+  printf 'e2e=1\n' > "$target"
+  in_home chezmoi add --source . "$target"
+  [ ! -L "$target" ]
+  [ ! -L "$source" ]
+  cmp "$target" "$source"
+
+  rm "$target"
+  in_home chezmoi apply --source . "$target"
+  [ -f "$target" ]
+  [ ! -L "$target" ]
+  printf 'local edit\n' > "$target"
+  [ "$(cat "$source")" = "e2e=1" ]
+  in_home chezmoi forget --source . --force "$target"
+  [ ! -e "$source" ]
+  [ -f "$target" ]
+  [ ! -L "$target" ]
+  [ "$(cat "$target")" = "local edit" ]
 }
 
-@test "US03 e2e: dotfiles add keeps a nested file at its path under HOME" {
-  mkdir -p "$SCRATCH/home/.config/e2etool"
-  printf 'nested=1\n' > "$SCRATCH/home/.config/e2etool/e2e.conf"
-  run in_home bin/dotfiles add "$SCRATCH/home/.config/e2etool/e2e.conf"
-  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ -f "$SCRATCH/home/apps/dotfiles/home/config/e2etool/e2e.conf" ]
-  rm "$SCRATCH/home/.config/e2etool/e2e.conf"
-  run in_home chezmoi apply --source . "$SCRATCH/home/.config/e2etool/e2e.conf"
-  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ -L "$SCRATCH/home/.config/e2etool/e2e.conf" ]
-  [[ "$(readlink "$SCRATCH/home/.config/e2etool/e2e.conf")" == "$SCRATCH/home/apps/dotfiles/home/"* ]]
-  [ "$(cat "$SCRATCH/home/.config/e2etool/e2e.conf")" = "nested=1" ]
+@test "US03 e2e: chezmoi preserves the nested path under HOME" {
+  local target="$SCRATCH/home/.config/e2etool/e2e.conf"
+  mkdir -p "${target%/*}"
+  printf 'nested=1\n' > "$target"
+  in_home chezmoi add --source . "$target"
+  rm "$target"
+  in_home chezmoi apply --source . "$target"
+  [ ! -L "$target" ]
+  [ "$(cat "$target")" = "nested=1" ]
   [ ! -e "$SCRATCH/home/.e2e.conf" ]
+  in_home chezmoi forget --source . --force "$target"
 }
 
-@test "US03 e2e: dotfiles add refuses a file that does not exist" {
-  run in_home bin/dotfiles add "$SCRATCH/home/.no-such-file"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"does not exist"* ]]
+@test "US03 e2e: chezmoi add refuses a file that does not exist" {
+  run in_home chezmoi add --source . "$SCRATCH/home/.no-such-file"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *".no-such-file"* ]]
 }
 
 @test "US04 e2e: a personal override reaches the shell without changing the repo" {

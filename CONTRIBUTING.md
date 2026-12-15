@@ -154,7 +154,7 @@ In `.chezmoiscripts/`, scripts run automatically during `chezmoi apply`. Chezmoi
 
 | Script | What it does | Re-runs when |
 |--------|-------------|--------------|
-| `run_onchange_brew.sh.tmpl` | `brew bundle` with inline Brewfile (core + full + enterprise packages) | Brewfile content changes, or `profile`/`is_enterprise` config changes |
+| `run_onchange_brew.sh.tmpl` | `brew bundle` with the selected profile Brewfile and optional packages | Brewfile content changes, or `profile`/`is_enterprise` config changes |
 | `run_onchange_macos.sh.tmpl` | Runs `macos.sh` defaults, plus `macos-visual.sh`/`macos-apps.sh` on full profile | Any edit to `macos.sh`, `macos-visual.sh`, or `macos-apps.sh` (SHA256 hashes embedded), or `profile` changes |
 | `run_onchange_launchagents.sh.tmpl` | Renders plist templates, loads/reloads LaunchAgents | Any file added/changed/removed in `launchagents/`, or `profile`/`auto_upgrade` changes |
 
@@ -240,19 +240,22 @@ Each module declares its severity in `modules/<name>/severity` (one word). This 
 
 ## Adding a managed file
 
-**Symlink mode** (for frequently-edited files):
+Check the file for secrets first. This repo is public and sync can push changes automatically.
+Start with a regular file. Leave existing symlink templates in place.
 
 ```bash
-dotfiles add ~/.config/foo/config.toml --module mymodule
+chezmoi add ~/.config/foo/config.toml
+chezmoi source-path ~/.config/foo/config.toml
 ```
 
-**Copy mode** (for templated or infrequently-edited files):
+The source holds a separate copy. After editing the local file, use
+`chezmoi re-add ~/.config/foo/config.toml` to update the copy.
+For an optional health check, add a line to the relevant `modules/<name>/doctor.sh`.
+Use the actual source path from the command above, relative to `$DOTFILES_DIR`.
 
 ```bash
-dotfiles add ~/.config/foo/config.toml --copy --module mymodule
+check_managed "managed.foo" "$DOTFILES_DIR/dot_config/foo/config.toml" "$HOME/.config/foo/config.toml"
 ```
-
-Both commands copy the file into the repo, create the chezmoi source entry, and add a doctor check to the module.
 
 ## Adding a Homebrew package
 
@@ -262,7 +265,7 @@ dotfiles brew-add my-tool --full-only      # full profile only
 dotfiles brew-add my-tool --cask           # GUI app
 ```
 
-Adds the package to the Brewfile section in `.chezmoiscripts/run_onchange_brew.sh.tmpl` and creates a doctor check.
+Adds shared packages to `Brewfile.core` and `Brewfile.full`. Use `--full-only` for full extras. Keep `--enterprise` additions in `.chezmoiscripts/run_onchange_brew.sh.tmpl`. Update the required package rows in agentbrew’s `revamp/data/brew-profiles.tsv` when profile requirements change.
 
 ## Adding a macOS default
 
@@ -303,10 +306,11 @@ Per-task estimates live in `_task_estimate` inside `lib/stats.sh`. Adding a new 
 ## Removing a managed file
 
 ```bash
-dotfiles unmanage ~/.config/myapp/config.yaml
+chezmoi forget ~/.config/myapp/config.yaml
 ```
 
-Removes a file from chezmoi management and cleans up its doctor check, but leaves the actual file on disk untouched. Handles both symlink-mode and copy-mode files automatically.
+Confirm removal of the source copy. The local file stays in place.
+Remove any matching `check_managed` line from the doctor module yourself.
 
 ## Switching profiles
 
@@ -337,7 +341,7 @@ Selected at `chezmoi init` time (stored in `~/.config/chezmoi/chezmoi.yaml`):
 | `core` | git, macos, ssh, tools, workflow, sync, security |
 | `full` | core + shell, editor, jetbrains, terminal, prompt, extras, upgrade, claude, agentbrew, agent-browser, chrome, enterprise |
 
-Profile controls which files chezmoi deploys (via `.chezmoiignore` conditions) and which Brew packages are installed (via conditions in the Brewfile template).
+Profile controls which files chezmoi deploys (via `.chezmoiignore` conditions) and which Brew packages are installed (via the selected profile Brewfile).
 
 ## Testing
 

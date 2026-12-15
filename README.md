@@ -162,7 +162,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `gh_admin_scopes` | `false` | Makes the git doctor require the `workflow`, `admin:public_key` and `delete_repo` scopes when enabled. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
 | *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` and `com.dotfiles.agent-keepawake` LaunchAgents (the second keeps a closed-lid Mac awake on AC while Claude Code runs) and makes the doctor check it and Amphetamine (lid-close persistence). Set `true` on a core Mac to opt in, then run `chezmoi init`, `dotfiles apply` and `dotfiles-resilience-setup` in a terminal for App Store setup. |
 | *(not prompted)* | `trackpad_swipe_fingers` | `4` | Fingers for trackpad swipes between desktops and Mission Control (`macos-trackpad.sh`, every profile). `3` turns three-finger drag off and moves them to 3 fingers (4 still works), since macOS cannot use 3 fingers for both. `4` changes nothing. Set it in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`. |
-| *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
+| *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. On personal owner machines it also [sets up Kimi, OpenHands and aider](docs/local-llm.md#agent-clis) without downloading models. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `global_git_hooks` | `true` | Sets `core.hooksPath` to this repo's `git-hooks/` for every repo (leak gates fire only in repos that ship `lib/oss-readiness.sh`). Set `false` to keep each repo's own hooks. |
 | *(not prompted)* | `claude_remote_control` | `false` | Installs the `com.dotfiles.claude-remote-control` LaunchAgent, which runs `claude remote-control` in `~/apps` so this Mac stays reachable from the Claude mobile app and claude.ai/code. Remote sessions use the `~/bin/claude` default permission mode (`bypassPermissions`). Set `false` and run `dotfiles apply` to remove it. |
 | *(not prompted)* | `weekly_metrics` | `false` | Each full `dotfiles-doctor` run writes a weekly numbers-only file to `~/.local/share/dotfiles/metrics/` in the agentbrew metrics provider format. It stays local; `agentbrew metrics share` (also opt-in) owns the exit. See [security-model.md](docs/security-model.md#weekly-metrics-file-opt-in). |
@@ -385,7 +385,7 @@ This repo works for any macOS team. To adopt it at your organization:
 1. **Fork the repo** and clone your fork
 2. **Edit `.chezmoi.yaml.tmpl`** — change `work_email_domain` and `github_enterprise_host` defaults to your organization
 3. **Keep organization-specific config out of the fork** — put it in a signed company plugin; see [docs/plugins.md](docs/plugins.md)
-4. **Customize the Brewfile** — add or remove packages in `.chezmoiscripts/run_onchange_brew.sh.tmpl`
+4. **Customize the Brewfile** — edit `Brewfile.core` and `Brewfile.full` for shared packages. Edit only `Brewfile.full` for full-only extras.
 5. **Run `dotfiles doctor`** to verify your customized fork works
 6. **Run `dotfiles validate` before sharing** — see the [adoption checklist](docs/adoption-checklist.md#4-write-team-specific-docs) and [team rollout guide](docs/team-onboarding.md#pre-announcement-validation-gate)
 
@@ -710,16 +710,17 @@ Reporting a leak and the full design live in [SECURITY.md](SECURITY.md).
 ### Scaffolding
 
 ```bash
-dotfiles add <file> [--copy] [--module M]       # add a config file
-dotfiles unmanage <file>                        # remove a managed file
+chezmoi add <file>                              # store a copy in the source directory
+chezmoi forget <file>                           # release it and keep the local file
 dotfiles new-module <name> [--severity S]       # create a doctor module
 dotfiles brew-add <pkg> [--cask] [--full-only]  # add a Homebrew package
 dotfiles defaults-add <domain> <key> <val> <type>  # add a macOS default
 dotfiles profile [core|full]                    # show or switch profile
 ```
 
-`dotfiles add` keeps a nested file at its path under `~`: `~/.config/tool/tool.conf`
-links back to `~/.config/tool/tool.conf`, not `~/.tool.conf`.
+For a regular file such as `~/.config/tool/tool.conf`, `chezmoi add` records
+a copy and preserves the nested path. Check for secrets before adding a file
+to this public repo. [Manage doctor checks separately](CONTRIBUTING.md#adding-a-managed-file).
 
 ### Time tracking
 
@@ -1226,7 +1227,7 @@ dotfiles brew-add firefox --cask           # GUI app
 dotfiles brew-add gradle --full-only       # only in full profile
 ```
 
-This adds the package to the Brewfile and creates a doctor check for it.
+This updates both profile Brewfiles by default. Use `--full-only` for full extras or `--enterprise` for the enterprise block in the installer. Run `dotfiles apply` to install.
 
 **Add a macOS default:**
 
@@ -1492,8 +1493,6 @@ dotfiles memory <subcommand>                      Deprecated: forwards to `agent
 dotfiles --help                                   Show the command list
 dotfiles --version                                Show the dotfiles commit and date
 
-dotfiles add <file> [--copy] [--module M]         Add a config file
-dotfiles unmanage <file>                          Remove a managed file
 dotfiles new-module <name> [--severity S]         Create a doctor module
 dotfiles brew-add <pkg> [--cask] [--full-only]    Add a Homebrew package
 dotfiles defaults-add <domain> <key> <val> <type> Add a macOS default
@@ -1730,8 +1729,8 @@ The monthly Brew manifest audit can be rerun locally without installing every
 package:
 
 ```bash
-.github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
-BREW_AUDIT_SKIP_LIVECHECK=1 .github/scripts/brew-audit-manifest.sh .chezmoiscripts/run_onchange_brew.sh.tmpl
+.github/scripts/brew-audit-manifest.sh
+BREW_AUDIT_SKIP_LIVECHECK=1 .github/scripts/brew-audit-manifest.sh
 ```
 
 Livecheck calls have a per-entry timeout; use the skip mode for metadata-only
@@ -1787,7 +1786,7 @@ In `~/.zshenv.secrets` — this file is gitignored and sourced automatically by 
 ### How do I add a new tool?
 
 ```bash
-dotfiles brew-add <package>              # adds to Brewfile + doctor check
+dotfiles brew-add <package>              # adds to both profile Brewfiles
 dotfiles brew-add <package> --cask       # GUI app
 dotfiles brew-add <package> --full-only  # only in full profile
 ```

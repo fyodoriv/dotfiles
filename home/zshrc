@@ -244,8 +244,6 @@ autoload -Uz compinit
       'stats:Show automation stats'
       'cheat:Show commands and aliases'
       'uninstall:Remove dotfiles from this machine'
-      'add:Add a config file'
-      'unmanage:Remove a managed file'
       'new-module:Create a new doctor module'
       'brew-add:Add a Homebrew package'
       'defaults-add:Add a macOS default'
@@ -262,7 +260,6 @@ autoload -Uz compinit
         config)     (( CURRENT == 3 )) && compadd get set ;;
         doctor)     compadd --fix --quiet --skip --list --module ;;
         audit)      compadd --report ;;
-        add)        compadd --copy --module ;;
         brew-add)   compadd --cask --full-only ;;
         new-module) compadd --severity ;;
         profile)    compadd core full ;;

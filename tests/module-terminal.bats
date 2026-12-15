@@ -166,6 +166,7 @@ teardown() {
   echo "symlink.tmux" >> "$OVERRIDES_FILE"
   echo "tool.ghostty" >> "$OVERRIDES_FILE"
   echo "managed.ghostty" >> "$OVERRIDES_FILE"
+  sysctl() { [ "$*" = "-n hw.optional.arm64" ] && echo 1; }
   # With tool.ghostty overridden, tool.ghostty.arch still runs independently
   # (either passes because Ghostty isn't installed, or because pref is set)
   source "$BATS_TEST_DIRNAME/../modules/terminal/doctor.sh"

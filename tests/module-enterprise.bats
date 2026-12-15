@@ -43,6 +43,9 @@ setup() {
     fi
   }
 
+  # Keep runner-installed tools out of missing-tool cases.
+  mkdir -p "$TEST_DIR/base"
+  for tool in grep rm; do ln -s "$(command -v "$tool")" "$TEST_DIR/base/$tool"; done
   # Create mock enterprise tool binaries
   mkdir -p "$TEST_DIR/bin"
   for tool in kubectl gradle java node docker gh jq; do
@@ -71,8 +74,7 @@ teardown() {
 
 @test "enterprise: fails when tools missing" {
   rm -f "$TEST_HOME/.local/bin/aws" "$TEST_DIR/bin/kubectl"
-  # Include /bin and /usr/bin for shell builtins but not tool-specific paths
-  export PATH="$TEST_DIR/bin:/bin:/usr/bin"
+  local PATH="$TEST_DIR/bin:$TEST_DIR/base"
   source "$BATS_TEST_DIRNAME/../modules/enterprise/doctor.sh"
   [ "$fail_count" -ge 2 ]
 }
@@ -86,7 +88,7 @@ teardown() {
 
 @test "enterprise: individual tool missing fails only that check" {
   rm -f "$TEST_DIR/bin/gradle"
-  export PATH="$TEST_HOME/.local/bin:$TEST_DIR/bin:/bin:/usr/bin"
+  local PATH="$TEST_HOME/.local/bin:$TEST_DIR/bin:$TEST_DIR/base"
   source "$BATS_TEST_DIRNAME/../modules/enterprise/doctor.sh"
   [ "$pass_count" -ge 7 ]
   [ "$fail_count" -eq 1 ]
@@ -94,10 +96,9 @@ teardown() {
 
 @test "enterprise: all tools missing fails all checks" {
   rm -f "$TEST_HOME/.local/bin/aws" "$TEST_DIR/bin/kubectl" "$TEST_DIR/bin/gradle" "$TEST_DIR/bin/java" "$TEST_DIR/bin/node" "$TEST_DIR/bin/docker" "$TEST_DIR/bin/gh" "$TEST_DIR/bin/jq"
-  export PATH="$TEST_DIR/bin:/bin:/usr/bin"
+  local PATH="$TEST_DIR/bin:$TEST_DIR/base"
   source "$BATS_TEST_DIRNAME/../modules/enterprise/doctor.sh"
-  # At least 6 fail (java and jq may exist at /usr/bin on some systems)
-  [ "$fail_count" -ge 6 ]
+  [ "$fail_count" -eq 10 ]
 }
 
 @test "enterprise: LIST_MODE suppresses all checks" {
@@ -112,7 +113,7 @@ teardown() {
   rm -f "$TEST_HOME/.local/bin/aws" "$TEST_DIR/bin/aws"
   echo '#!/bin/bash' > "$TEST_DIR/bin/aws"
   chmod +x "$TEST_DIR/bin/aws"
-  export PATH="$TEST_HOME/.local/bin:$TEST_DIR/bin:/bin:/usr/bin"
+  local PATH="$TEST_HOME/.local/bin:$TEST_DIR/bin:$TEST_DIR/base"
   failed_ids=""
   fixes=""
   check() {
@@ -125,7 +126,7 @@ teardown() {
 
 @test "enterprise: missing aws and gcloud point at the user-dir installer, not brew" {
   rm -f "$TEST_HOME/.local/bin/aws" "$TEST_HOME/.local/bin/gcloud" "$TEST_DIR/bin/aws"
-  export PATH="$TEST_HOME/.local/bin:$TEST_DIR/bin:/bin:/usr/bin"
+  local PATH="$TEST_HOME/.local/bin:$TEST_DIR/bin:$TEST_DIR/base"
   fixes=""
   check() {
     case "$1" in enterprise.aws|enterprise.aws_user_dir|enterprise.gcloud_user_dir) fixes="$fixes|$1=$4" ;; esac

@@ -476,7 +476,7 @@ MORNING="$REPO_ROOT/bin/morning"
 
   # External tools we don't ship — these are upstream dependencies and
   # can't be expected to live in `bin/`.
-  local ext_tools_csv=" chezmoi git brew ollama launchctl npm yarn pnpm node python3 docker make ssh ssh-keygen age sudo cat echo cd ls cp mv rm mkdir chmod chown sed awk grep find date open which type test bash sh zsh "
+  local ext_tools_csv=" chezmoi curl git brew ollama launchctl npm yarn pnpm node python3 docker make ssh ssh-keygen age sudo cat echo cd ls cp mv rm mkdir chmod chown sed awk grep find date open which type test bash sh zsh "
 
   local doc
   declare -A documented=()

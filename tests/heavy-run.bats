@@ -922,7 +922,8 @@ release_all() {
 # Each test gets its own name, so a leftover app never holds another test.
 make_fake_app() {
   command -v cc >/dev/null || skip "needs a C compiler"
-  APP="fake-game-$$-$BATS_TEST_NUMBER"
+  # Linux pgrep -x compares at most 15 bytes of the executable name.
+  APP="fx-$$-$BATS_TEST_NUMBER"
   printf '#include <unistd.h>\nint main(void){sleep(%s);return 0;}\n' "$1" | cc -x c - -o "$BATS_TEST_TMPDIR/$APP"
   export HEAVY_RUN_PAUSE_APPS="$APP"
   # The stand-in is never the app in front; tests of the front rule opt back in.

@@ -104,6 +104,7 @@ codesign_call_count() {
 }
 
 @test "the signing repair invalidates the successful audit cache" {
+  [[ "$OSTYPE" != linux* ]] || skip "the signing sweep inspects a Mach-O /bin/echo with /usr/bin/file"
   dotfiles_brew_bottle_audit
   [ -f "$(dotfiles_brew_bottle_audit_cache_file)" ]
 
@@ -119,6 +120,7 @@ codesign_call_count() {
 }
 
 @test "a no-op signing sweep preserves the successful audit cache" {
+  [[ "$OSTYPE" != linux* ]] || skip "the signing sweep inspects a Mach-O /bin/echo with /usr/bin/file"
   dotfiles_brew_bottle_audit
 
   run bash "$BATS_TEST_DIRNAME/../bin/dotfiles-adhoc-sign-bottles"

@@ -363,6 +363,47 @@ SH
   [ "$status" -eq 0 ]
 }
 
+@test "pre-push scans new commits over an unfetched remote tip" {
+  local repo="$TEST_DIR/repo" unknown=1111111111111111111111111111111111111111
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" old.md "company-private old"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  _pattern_env 'company-private'
+
+  _commit_file "$repo" notes.md "clean"
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$unknown"
+  [ "$status" -eq 0 ]
+
+  _commit_file "$repo" notes.md "company-private new"
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$unknown"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"notes.md"* && "$output" != *"old.md"* ]]
+  [[ "$output" == *"commit(s) in the push"* && "$output" != *"company-private"* ]]
+}
+
+@test "pre-push checks markers and emails over an unfetched tip without tracking refs" {
+  local repo="$TEST_DIR/repo" user="zz""corpuser"
+  _make_repo "$repo" "author@private.example"
+  cp "$PRIVATE_ENV_FILE" "$TEST_DIR/pattern.env"
+  _commit_file "$repo" notes.md "cache at /Users/$user/Library/x"
+  _commit_file "$repo" notes.md "clean"
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" 1111111111111111111111111111111111111111
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"user home path"* ]]
+  [[ "$output" == *"Private author or committer emails"* ]]
+}
+
+@test "pre-push blocks an unreadable revision range" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin 1111111111111111111111111111111111111111 "$(git -C "$repo" rev-parse HEAD)"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern scan failed"* ]]
+}
+
 @test "pre-push new-branch push scans only commits no remote ref has" {
   local repo="$TEST_DIR/repo"
   _make_repo "$repo" "public@example.test"

@@ -88,6 +88,7 @@ teardown() {
 }
 
 @test "prompt: fix mode copies starship config" {
+  echo "tool.starship" >> "$OVERRIDES_FILE"
   FIX_MODE=true
   source "$BATS_TEST_DIRNAME/../modules/prompt/doctor.sh"
   [ -f "$TEST_HOME/.config/starship.toml" ]
@@ -120,6 +121,7 @@ teardown() {
 }
 
 @test "prompt: fix mode installs starship config to correct path" {
+  echo "tool.starship" >> "$OVERRIDES_FILE"
   FIX_MODE=true
   source "$BATS_TEST_DIRNAME/../modules/prompt/doctor.sh"
   [ -f "$TEST_HOME/.config/starship.toml" ]

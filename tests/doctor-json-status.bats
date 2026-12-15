@@ -108,6 +108,7 @@ DOCTOR
 }
 
 @test "json-fix-status: check_defaults uses macOS boolean literals when fixing" {
+  [[ "$OSTYPE" != linux* ]] || skip "requires the macOS defaults database and boolean conversion"
   local domain="$TEST_DIR/defaults-bool"
   local module_dir="$TEST_DIR/extra/defaults-bool-module"
   mkdir -p "$module_dir"

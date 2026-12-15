@@ -7,8 +7,8 @@ mkdir -p "$tools"
 # Fixture repos change HOME. Supply a fallback identity for this disposable VM.
 sudo git config --system user.name "CI Fixture"
 sudo git config --system user.email "fixture@example.com"
-# A fixture HOME must own its config and must not fall under cleanup's /tmp allowlist.
-printf 'XDG_CONFIG_HOME=\nTMPDIR=%s\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+# Let each fixture HOME own its config.
+echo 'XDG_CONFIG_HOME=' >> "$GITHUB_ENV"
 sudo install -m 755 tests/fixtures/linux-plutil.py /usr/bin/plutil
 sudo install -D -m 755 tests/fixtures/linux-plutil.py /usr/libexec/PlistBuddy
 for tool in jq rg; do

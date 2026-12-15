@@ -69,8 +69,10 @@ Pushes use a unique run ID so even a pending run cannot be replaced.
 The Linux setup installs pinned Bats, chezmoi, git-cliff and shfmt. It maps
 BSD file metadata and date flags to GNU tools. Linux fixtures read the
 runner's actual CPU count and memory size for the macOS sysctl keys.
-The Ubuntu job keeps fixture homes outside `/tmp` and clears the runner's
-XDG config path. Git gets a fallback fixture identity. The guard uses the
+The Ubuntu job clears the runner's XDG config path. Only the cleanup fixture
+needs a home outside its `/tmp` allowlist. Other tests rely on normal temporary
+paths to exercise privacy and install guards.
+Git gets a fallback fixture identity. The guard uses the
 pinned parser at its trusted path and verifies native hashes with sha256sum.
 The installer test gives interactive zsh a pseudo-terminal and loads the
 fixture's startup file without the runner's completion settings. The Linux plist fixture uses

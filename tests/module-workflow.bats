@@ -174,6 +174,7 @@ PLIST
 }
 
 @test "workflow: spotlight fix creates metadata_never_index" {
+  echo "agent.test-agent" >> "$OVERRIDES_FILE"
   FIX_MODE=true
   mkdir -p "$TEST_HOME/apps"
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
@@ -186,6 +187,7 @@ PLIST
   touch "$TEST_HOME/apps/.metadata_never_index"
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   [ "$fail_count" -ge 1 ]
+  echo "agent.test-agent" >> "$OVERRIDES_FILE"
   FIX_MODE=true
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   [ -L "$TEST_HOME/apps/tooling/wt" ]
@@ -196,6 +198,7 @@ PLIST
   mkdir -p "$TEST_DOTFILES/lib" "$TEST_HOME/apps"
   cp "$BATS_TEST_DIRNAME/../lib/agent-worktrees-noindex.sh" "$TEST_DOTFILES/lib/"
   touch "$TEST_HOME/apps/.metadata_never_index"
+  echo "agent.test-agent" >> "$OVERRIDES_FILE"
   FIX_MODE=true
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   [ "$fail_count" -eq 0 ]

@@ -272,6 +272,7 @@ data:
   github_enterprise_host: {{ $gheHost | quote }}
   dotfiles_dir: {{ $dotfilesDir | quote }}
   repos_dir: {{ $reposDir | quote }}
+  git_maintenance: {{ dig "git_maintenance" true . }}
   brew_skip:
 {{- range $brewSkip }}
     - {{ . | quote }}

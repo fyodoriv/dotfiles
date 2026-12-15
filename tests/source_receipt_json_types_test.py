@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
-REVIEWS_DIR = Path(__file__).parents[1] / "rust/migration-inventory/reviews"
+REVIEWS_DIR = Path(__file__).parents[1] / "tests/fixtures/migration-receipts"
 sys.path.insert(0, str(REVIEWS_DIR))
 CHECKERS = {
     "current-bin-boundaries": "RECEIPT",

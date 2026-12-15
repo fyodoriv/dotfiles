@@ -6,8 +6,8 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "rust/migration-inventory/reviews"))
-spec = importlib.util.spec_from_file_location("fixture_relationships", ROOT / "rust/migration-inventory/reviews/doctor-fixture-relationships.py")
+sys.path.insert(0, str(ROOT / "tests/fixtures/migration-receipts"))
+spec = importlib.util.spec_from_file_location("fixture_relationships", ROOT / "tests/fixtures/migration-receipts/doctor-fixture-relationships.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

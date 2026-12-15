@@ -9,7 +9,7 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[3]
-REVIEW = ROOT / "rust/migration-inventory/reviews/rust-vendor-ownership-review.json"
+REVIEW = ROOT / "tests/fixtures/migration-receipts/rust-vendor-ownership-review.json"
 
 
 def matches(expected_packages, actual_packages, expected_files, actual_files):

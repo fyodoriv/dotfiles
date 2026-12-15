@@ -10,7 +10,7 @@ from git_blob_batch import read_blobs
 from strict_receipt_json import same_json, strict_json
 
 PIN = "9e12006246eab25962be0a94311bc4d2a1f3e9fb"
-OUTPUT = Path("rust/migration-inventory/reviews/non-test-source-classification.json")
+OUTPUT = Path("tests/fixtures/migration-receipts/non-test-source-classification.json")
 # Populated from source review. Spans are one-based, inclusive.
 REVIEW = {
     '.chezmoi.yaml.tmpl': ('unresolved', 38, 38),

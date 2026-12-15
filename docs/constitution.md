@@ -112,10 +112,6 @@ file conflict; issues do not.
   [`docs/templates/plan-template.md`](templates/plan-template.md) and
   reviewer approval before implementation. Predictions go in the issue or
   PR body. Never commit plans or predictions to `docs/plans/` (#987).
-- **Rust port freeze (#987):** no new Rust port slices, crates, or port
-  scaffolding. Existing Rust binaries (`app-priority`, `hook-status`,
-  `migration-check`) and their tests keep working. A needed bug fix to
-  existing Rust code is allowed; record each fix in the issue and PR body.
 ## Agentfile Lifecycle
 
 `Agentfile.yaml` is the declarative source for dotfiles' AI-agent setup. The

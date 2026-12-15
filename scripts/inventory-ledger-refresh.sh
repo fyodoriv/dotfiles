@@ -15,7 +15,7 @@ set -euo pipefail
 GENERATOR=${INVENTORY_LEDGER_CMD:-python3 scripts/inventory-ledger.py}
 ALLOWED='rust/migration-inventory/inventory.tsv
 rust/migration-inventory/observations.tsv
-rust/migration-inventory/reviews/rust-embedded-discovery-review.json'
+tests/fixtures/migration-receipts/rust-embedded-discovery-review.json'
 
 commits=0
 for _round in 1 2 3; do

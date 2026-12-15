@@ -27,7 +27,7 @@ LEDGER_DIR = ROOT / "rust/migration-inventory"
 INVENTORY = "rust/migration-inventory/inventory.tsv"
 OBSERVATIONS = "rust/migration-inventory/observations.tsv"
 CHECKER = LEDGER_DIR / "target/release/migration-check"
-EMBEDDED_REVIEW = "rust/migration-inventory/reviews/rust-embedded-discovery-review.json"
+EMBEDDED_REVIEW = "tests/fixtures/migration-receipts/rust-embedded-discovery-review.json"
 PINNED_REVIEWS = [
     "rust-shell-cold-boundary-review.json", "rust-shell-tooling-boundary-review.json",
     "rust-setup-service-boundary-review.json", "rust-plugin-workspace-boundary-review.json",
@@ -167,7 +167,7 @@ def scan_embedded(paths, records):
         raise SystemExit("need shfmt and a release build of migration-check (heavy-run cargo build --locked --offline --release)")
     pinned = set()
     for name in PINNED_REVIEWS:
-        for entry in json.loads((ROOT / "rust/migration-inventory/reviews" / name).read_text())["entries"]:
+        for entry in json.loads((ROOT / "tests/fixtures/migration-receipts" / name).read_text())["entries"]:
             pinned.add((entry["path"], entry["start"], entry["end"], entry["language"]))
     entries, unparsed, unresolved = [], 0, 0
     for path, (mode, oid) in sorted(paths.items()):
@@ -215,7 +215,7 @@ def build():
     entries, unparsed, unresolved = scan_embedded(paths, records)
     embedded = list(entries)
     for name in PINNED_REVIEWS:
-        embedded += json.loads((ROOT / "rust/migration-inventory/reviews" / name).read_text())["entries"]
+        embedded += json.loads((ROOT / "tests/fixtures/migration-receipts" / name).read_text())["entries"]
 
     review_lines = [f"review\t{p}\t{paths[p][1]}\t{r[0]}\t{r[1]}" for p, r in sorted(records.items())]
     obs_lines = sorted(f"observation\tembedded\t{e['path']}\tbytes:{e['start']}-{e['end']}:{e['language']}\t{e['source_object']}"

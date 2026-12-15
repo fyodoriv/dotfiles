@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location("git_blob_batch", Path(__file__).parents[1] / "rust/migration-inventory/reviews/git_blob_batch.py")
+spec = importlib.util.spec_from_file_location("git_blob_batch", Path(__file__).parents[1] / "tests/fixtures/migration-receipts/git_blob_batch.py")
 batch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(batch)
 

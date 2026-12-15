@@ -109,7 +109,6 @@ Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew;
 - **Synced skills**: use `skillOverrides`, never delete `skills/synced`.
 - **`sed -i`**: GNU sed may be first. Use `sed -i.bak … && rm -f "$f.bak"`.
 - **Global gitignore lists `TASKS.md`**: fixture git repos in tests need `GIT_CONFIG_GLOBAL=/dev/null`.
-- **Rust port freeze (#987)**: no new Rust port work; existing `rust/` binaries stay. Record fix-only changes in the issue/PR.
 - **Agent perf `project`** is the session start repo, not a `cd` target; use `--all` across repos.
 - **Install e2e** (`tests/e2e/`): call OS-changing tools (`brew`, `defaults`, …) by name; writes outside `$HOME` fail it.
 - **Human-only**: `sudo` and `bin/land` need a human terminal.

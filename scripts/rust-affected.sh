@@ -2,14 +2,14 @@
 # Build and test Rust when its source differs from the current base.
 set -euo pipefail
 base="$(git merge-base HEAD "${BATS_AFFECTED_BASE:-origin/feat/chezmoi}" 2>/dev/null || true)"
-route_paths=(rust/migration-inventory/reviews/heavy-run-managed-routes.tsv scripts/rust-affected.sh tests/fixtures/queue-privacy-cutover)
+route_paths=(tests/fixtures/migration-receipts/heavy-run-managed-routes.tsv scripts/rust-affected.sh tests/fixtures/queue-privacy-cutover)
 if [ -z "$base" ] || [ -n "$(git diff --name-only "$base" -- "${route_paths[@]}"; git ls-files --others --exclude-standard -- "${route_paths[@]}")" ]; then
   ./bin/heavy-run cargo test --locked --offline --manifest-path tests/fixtures/queue-privacy-cutover/Cargo.toml \
     --test route_inventory --test route_staging
 fi
 changed=""
 if [ -n "$base" ]; then
-  changed="$(git diff --name-only "$base" -- rust/; git ls-files --others --exclude-standard -- rust/)"
+  changed="$(git diff --name-only "$base" -- rust/ tests/fixtures/migration-receipts/; git ls-files --others --exclude-standard -- rust/ tests/fixtures/migration-receipts/)"
   if [ -z "$changed" ]; then exit 0; fi
 fi
 cd rust
@@ -18,7 +18,7 @@ cd rust
 ../bin/heavy-run cargo test --locked --offline --manifest-path hook-status/Cargo.toml
 ../bin/heavy-run cargo build --locked --offline --release --manifest-path hook-status/Cargo.toml
 
-if [ -z "$base" ] || [[ "$changed" == *rust/migration-inventory/* ]]; then
+if [ -z "$base" ] || [[ "$changed" == *rust/migration-inventory/* || "$changed" == *tests/fixtures/migration-receipts/* ]]; then
   (cd migration-inventory && ../../bin/heavy-run cargo test --locked --offline &&
     ../../bin/heavy-run cargo build --locked --offline --release)
 fi

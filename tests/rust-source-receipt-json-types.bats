@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Reads rust/migration-inventory/reviews/strict_receipt_json.py through the seven checkers.
+# Reads tests/fixtures/migration-receipts/strict_receipt_json.py through the seven checkers.
 
 @test "source receipt checkers reject JSON type confusion and duplicate keys" {
   run python3 tests/source_receipt_json_types_test.py

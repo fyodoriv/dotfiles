@@ -16,7 +16,7 @@ ANCHORS = {
     "tests/brew-audit.bats": {9: 'source "$BATS_TEST_DIRNAME/host-load.bash"'},
     "tests/test_helper.bash": {75: 'source "${BATS_TEST_DIRNAME:-$(dirname "${BASH_SOURCE[0]}")}/host-load.bash"'},
 }
-RECEIPT = Path("rust/migration-inventory/reviews/host-load-relationships.json")
+RECEIPT = Path("tests/fixtures/migration-receipts/host-load-relationships.json")
 
 
 def validate(identity, sources):

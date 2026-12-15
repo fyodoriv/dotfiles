@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.dont_write_bytecode = True
-reviews_dir = Path(__file__).parents[1] / "rust/migration-inventory/reviews"
+reviews_dir = Path(__file__).parents[1] / "tests/fixtures/migration-receipts"
 sys.path.insert(0, str(reviews_dir))
 spec = importlib.util.spec_from_file_location("join", reviews_dir / "source-evidence-join.py")
 module = importlib.util.module_from_spec(spec)
@@ -43,7 +43,7 @@ class EvidenceJoin(unittest.TestCase):
             module.join([candidate], [source, source])
 
     def test_receipt_source_identities_and_schema_fail_closed(self):
-        name = "rust/migration-inventory/reviews/ci-source-inventory.json"
+        name = "tests/fixtures/migration-receipts/ci-source-inventory.json"
         row = {"path": "a", "mode": "100755", "blob": "x", "first_line": "#!"}
         receipt = {"format": 1, "revision": "a" * 40, "files": [row], "references": []}
         source_tree = {"a": {"mode": "100755", "blob": "x"}}
@@ -58,7 +58,7 @@ class EvidenceJoin(unittest.TestCase):
                 module.extract_records(name, changed, source_tree)
 
     def test_ledger_uses_source_tree_mode_and_rejects_duplicates(self):
-        name = "rust/migration-inventory/reviews/rust-source-inventory-evidence.json"
+        name = "tests/fixtures/migration-receipts/rust-source-inventory-evidence.json"
         row = {"source_path": "a", "git_blob": "x"}
         receipt = {"format": "dotfiles-source-collection-v1", "revision": "a" * 40,
                    "files": {"one": row}, "generated_outputs": {},
@@ -75,7 +75,7 @@ class EvidenceJoin(unittest.TestCase):
             module.strict_json('{"a": 1, "a": 2}')
 
     def test_literal_reference_receipt_uses_standard_identity_rows(self):
-        name = "rust/migration-inventory/reviews/tooling-checkup-callers.json"
+        name = "tests/fixtures/migration-receipts/tooling-checkup-callers.json"
         row = {"path": "a", "mode": "100755", "blob": "x"}
         receipt = {"format": 1, "revision": "a" * 40, "files": [row], "references": []}
         tree = {"a": {"mode": "100755", "blob": "x"}}
@@ -83,7 +83,7 @@ class EvidenceJoin(unittest.TestCase):
 
     def test_refresh_preserves_prior_links_and_expected_partition(self):
         old = json.loads(subprocess.check_output(["git", "show", "3d3b904ea144b3b49fac3130d3f28c9ddcd205c1:docs/plans/source-evidence-join.json"]))
-        new = json.loads((Path(__file__).parents[1] / "rust/migration-inventory/reviews/source-evidence-join.json").read_text())
+        new = json.loads((Path(__file__).parents[1] / "tests/fixtures/migration-receipts/source-evidence-join.json").read_text())
         self.assertTrue(module.prior_links_preserved(old["candidates"], new["candidates"]))
         counts = {status: sum(row["status"] == status for row in new["candidates"]) for status in ("exact", "stale", "absent")}
         self.assertEqual(counts, {"exact": 321, "stale": 6, "absent": 417})

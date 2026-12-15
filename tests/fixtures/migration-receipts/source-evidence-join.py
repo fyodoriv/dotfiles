@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 PIN = "e80b74812d2c697ad82886ff891d2a0884fc117b"
-OUTPUT = Path("rust/migration-inventory/reviews/source-evidence-join.json")
+OUTPUT = Path("tests/fixtures/migration-receipts/source-evidence-join.json")
 INDEX = "docs/plans/tracked-source-candidates.json"
 CHECKER = "docs/plans/tracked-source-candidates.py"
 RECEIPTS = (
@@ -130,7 +130,7 @@ def generate():
     pin_tree = tree(PIN)
     pinned_index = git("show", f"{PIN}:{INDEX}")
     pinned_checker = git("show", f"{PIN}:{CHECKER}")
-    if Path("rust/migration-inventory/reviews/tracked-source-candidates.json").read_bytes() != pinned_index:
+    if Path("tests/fixtures/migration-receipts/tracked-source-candidates.json").read_bytes() != pinned_index:
         raise ValueError("candidate index differs from pinned input")
     with tempfile.TemporaryDirectory(prefix="source-check-") as scratch:
         scratch_path = Path(scratch)

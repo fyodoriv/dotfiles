@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.dont_write_bytecode = True
-reviews_dir = Path(__file__).parents[1] / "rust/migration-inventory/reviews"
+reviews_dir = Path(__file__).parents[1] / "tests/fixtures/migration-receipts"
 sys.path.insert(0, str(reviews_dir))
 spec = importlib.util.spec_from_file_location("ranges", reviews_dir / "stale-lifecycle-ranges.py")
 module = importlib.util.module_from_spec(spec)

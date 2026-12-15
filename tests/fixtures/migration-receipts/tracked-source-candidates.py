@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 from strict_receipt_json import same_json, strict_json
 
 REVISION = "94eef660b9d531b401f1f78c7c788101eb3e7bfb"
-RECEIPT = Path("rust/migration-inventory/reviews/tracked-source-candidates.json")
+RECEIPT = Path("tests/fixtures/migration-receipts/tracked-source-candidates.json")
 SUFFIXES = {".sh", ".bash", ".zsh", ".py", ".pl", ".awk", ".rs", ".swift", ".mjs", ".cjs", ".js", ".ts", ".tsx", ".bats", ".tmpl"}
 
 

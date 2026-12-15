@@ -77,7 +77,7 @@ User stories under [`docs/user-stories/`](docs/user-stories/) are the contract:
 | 04 | Switch profiles and customize (per-host / per-context layers) |
 | 05 | Config heals itself (`dotfiles doctor --fix`) |
 | 06 | Stay safe from damage (no-leak contract, multi-agent git safety) |
-| 07 | Git workflow helpers (`git-maintain`, `gh-wrapper`, custom hooks) |
+| 07 | Git workflow helpers (`dotfiles-git-maintenance`, `gh-wrapper`, custom hooks) |
 | 08 | Time saved by automation (tracked via `bin/dotfiles-stats`) |
 | 09 | Run local models fast (Ollama + qwen3-coder) |
 | 10 | Fork for your company (overlay model, secrets architecture) |

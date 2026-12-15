@@ -1,0 +1,171 @@
+#!/bin/bash
+# Register local repos for `git maintenance` and start Git's own scheduler.
+# Replaces bin/git-maintain and com.dotfiles.git-maintain with Git's built-in
+# `git maintenance register` + `git maintenance start` (org.git-scm.git.*).
+#
+# Usage: dotfiles-git-maintenance [--check]
+#   (no flag)  Register unregistered primary checkouts under $DOTFILES_REPOS_DIR
+#              and its tooling/ folder, then start Git's scheduler when the
+#              hourly job is missing, unloaded, or running stale arguments.
+#   --check    Read-only. Exit 0 when every discovered repo is registered and
+#              (when launchctl exists) the hourly scheduler is loaded and runs
+#              its plist's arguments; exit 1 with the missing pieces otherwise.
+#
+# Opt out with DOTFILES_GIT_MAINTENANCE=0 (or git_maintenance: false in
+# chezmoi data). Opting out never unregisters repos or unloads Git's jobs.
+set -euo pipefail
+{ [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
+
+check_only=false
+case "${1:-}" in
+  "") ;;
+  --check) check_only=true ;;
+  *) echo "Usage: dotfiles-git-maintenance [--check]" >&2; exit 2 ;;
+esac
+
+case "${DOTFILES_GIT_MAINTENANCE:-true}" in
+  0|false)
+    $check_only || echo "⊘ Git maintenance disabled (DOTFILES_GIT_MAINTENANCE=0)"
+    exit 0 ;;
+esac
+
+if ! command -v git >/dev/null 2>&1; then
+  echo "⚠ git not found — cannot set up git maintenance" >&2
+  exit 1
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+# shellcheck source=../lib/launchagent-args.sh
+source "$SCRIPT_DIR/../lib/launchagent-args.sh"
+
+REPOS_DIR="${DOTFILES_REPOS_DIR:-$HOME/apps}"
+LAUNCHCTL="${DOTFILES_LAUNCHCTL:-launchctl}"
+SCHED_LABEL="org.git-scm.git.hourly"
+SCHED_PLIST="$HOME/Library/LaunchAgents/$SCHED_LABEL.plist"
+
+has_launchd() {
+  command -v "$LAUNCHCTL" >/dev/null 2>&1
+}
+
+# Primary checkouts under $REPOS_DIR and $REPOS_DIR/tooling, by physical path.
+# Worktrees (.git is a file) are skipped; symlinked aliases (~/apps/dotfiles)
+# collapse to one path via pwd -P + sort -u.
+discover_repos() {
+  local root dir physical
+  {
+    for root in "$REPOS_DIR" "$REPOS_DIR/tooling"; do
+      [ -d "$root" ] || continue
+      for dir in "$root"/*/; do
+        [ -d "$dir/.git" ] || continue
+        physical="$(cd "$dir" 2>/dev/null && pwd -P)" || continue
+        [ -n "$physical" ] && printf '%s\n' "$physical"
+      done
+    done
+  } | sort -u
+}
+
+registered_repos() {
+  local r
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    (cd "$r" 2>/dev/null && pwd -P) || printf '%s\n' "$r"
+  done < <(git config --global --get-all maintenance.repo 2>/dev/null || true)
+}
+
+unregistered_repos() {
+  local registered="$1" repo
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    grep -qxF -- "$repo" <<<"$registered" || printf '%s\n' "$repo"
+  done < <(discover_repos)
+}
+
+# Run `git maintenance start` when the hourly plist is absent, the job is not
+# loaded, or launchd runs other arguments than the plist (e.g. after an Xcode
+# or Git update moved the binary). Skipping an unchanged job keeps its minute.
+scheduler_needs_start() {
+  has_launchd || return 1
+  [ -f "$SCHED_PLIST" ] || return 0
+  local live plist_args loaded_args
+  live="$("$LAUNCHCTL" print "gui/$(id -u)/$SCHED_LABEL" 2>/dev/null)" || return 0
+  if [ -x /usr/bin/plutil ]; then
+    plist_args="$(launchagent_plist_args "$SCHED_PLIST")"
+    grep -Fx -- "--schedule=hourly" <<<"$plist_args" >/dev/null || return 0
+    loaded_args="$(launchagent_loaded_args "$live")"
+    [ "$plist_args" = "$loaded_args" ] || return 0
+  fi
+  return 1
+}
+
+registered="$(registered_repos)"
+unregistered="$(unregistered_repos "$registered")"
+needs_start=false
+scheduler_needs_start && needs_start=true
+
+if $check_only; then
+  if [ -z "$unregistered" ] && [ -z "$registered" ]; then
+    echo "ok: no repos to maintain"
+    exit 0
+  fi
+  rc=0
+  if [ -n "$unregistered" ]; then
+    echo "unregistered repos for git maintenance:"
+    while IFS= read -r repo; do
+      [ -n "$repo" ] && printf '  %s\n' "$repo"
+    done <<<"$unregistered"
+    rc=1
+  fi
+  if has_launchd; then
+    if [ ! -f "$SCHED_PLIST" ]; then
+      echo "missing $SCHED_PLIST"
+      rc=1
+    elif ! "$LAUNCHCTL" print "gui/$(id -u)/$SCHED_LABEL" >/dev/null 2>&1; then
+      echo "$SCHED_LABEL is not loaded"
+      rc=1
+    elif $needs_start; then
+      echo "$SCHED_LABEL runs other arguments than $SCHED_PLIST"
+      rc=1
+    fi
+  fi
+  if [ "$rc" -eq 0 ]; then
+    count=0
+    [ -z "$registered" ] || count="$(wc -l <<<"$registered" | tr -d ' ')"
+    if has_launchd; then
+      echo "ok: $count repo(s) registered for git maintenance, $SCHED_LABEL loaded"
+    else
+      echo "ok: $count repo(s) registered for git maintenance"
+    fi
+  fi
+  exit "$rc"
+fi
+
+if [ -n "$unregistered" ]; then
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    # Subshell cd, not `git -C`: Apple Git 2.54's `git -C <repo> maintenance
+    # register` also registers the caller's $PWD in maintenance.repo.
+    (cd "$repo" && git maintenance register)
+    echo "✓ Registered $repo for git maintenance"
+  done <<<"$unregistered"
+fi
+
+if $needs_start; then
+  # git-maintenance(1): `start` also registers its current repository. Run
+  # it inside a repo we already maintain, never the caller's $PWD.
+  start_repo="${unregistered%%$'\n'*}"
+  if [ -z "$start_repo" ]; then
+    all_repos="$(discover_repos)"
+    start_repo="${all_repos%%$'\n'*}"
+  fi
+  if [ -z "$start_repo" ]; then
+    start_repo="${registered%%$'\n'*}"
+  fi
+  if [ -n "$start_repo" ] && [ -d "$start_repo" ]; then
+    (cd "$start_repo" && git maintenance start)
+    echo "✓ Started Git's maintenance scheduler ($SCHED_LABEL)"
+  else
+    echo "⊘ No repos to maintain — skipped starting $SCHED_LABEL"
+  fi
+elif has_launchd; then
+  echo "✓ Git's maintenance scheduler already loaded ($SCHED_LABEL)"
+fi

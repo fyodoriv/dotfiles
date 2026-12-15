@@ -931,12 +931,13 @@ JSON
   cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
   local opening prediction
   opening=$'## Summary\nThe preview goes stale. This refreshes it.\n\n## Details\n- Refresh preview.\n\n## Docs\nUpdate the guide.'
-  for prediction in 'Exempt: <gate>' $'Hypothesis: ...\nMeasurement: ...\nSuccess: ...\nPivot: ...\nAnchor: ...'; do
+  for prediction in 'Exempt: <gate>' 'Exempt: ...' \
+    $'Hypothesis: fewer stale previews\nMeasurement: <runnable check>\nSuccess: 0 stale previews\nPivot: 1 stale preview\nAnchor: preview guide'; do
     run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create \
       --title "fix: unfilled template" --base main --body "$opening"$'\n\n'"$prediction"
 
     [ "$status" -eq 1 ]
-    [[ "$output" == *'Exempt:'* ]]
+    [[ "$output" == *'replace prediction placeholders'* ]]
     [ ! -f "$GH_BODY" ]
   done
 }

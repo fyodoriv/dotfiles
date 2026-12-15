@@ -295,11 +295,12 @@ _pr_body_structure() {
       if (line ~ fields) {
         sub(/^[[:blank:]]*([-*+][[:blank:]]+)?/, "", line)
         gsub(/([*][*]|__)/, "", line)
-        split(line, parts, ":")
-        key = parts[1]
+        key = substr(line, 1, index(line, ":") - 1)
         sub(/[[:blank:]]+$/, "", key)
         if (key == "status") status = 1
-        if (line ~ /:[[:blank:]]*[^[:blank:]]/) present[key] = 1
+        sub(/^[^:]*:[[:blank:]]*/, "", line)
+        if (line ~ /^([.][.][.]|<[a-z][a-z0-9 _-]*>)$/) placeholder = 1
+        if (line != "") present[key] = 1
       }
     }
     END {
@@ -308,6 +309,7 @@ _pr_body_structure() {
       else if (second != "details") print "put ## Details after ## Summary"
       else if (!docs) print "include ## Docs"
       else if (status) print "remove the Status: line and use GitHub draft or ready"
+      else if (placeholder) print "replace prediction placeholders or name the existing gate on the Exempt: line"
       else if (!present["exempt"] && !(present["hypothesis"] && present["measurement"] && present["success"] && present["pivot"] && present["anchor"])) {
         print "include a pre-registration block or an Exempt: line with the gate"
       } else if (vision) print "vision trace"
@@ -317,10 +319,27 @@ _pr_body_structure() {
 
 _block_pr_body() {
   printf 'gh wrapper: blocked agent-authored PR create: %s.\n' "$1" >&2
-  printf '\n%s\n' '## Summary' 'Explain why this is needed and what changes in two or three sentences.' \
-    '' '## Details' '- List the changes.' '' '## Docs' '- Name the updated docs, or explain why none changed.' \
-    '' '## Pre-registration' 'Hypothesis: ...' 'Measurement: ...' 'Success: ...' 'Pivot: ...' 'Anchor: ...' \
-    '' 'For an exempt change, replace the prediction with Exempt: <gate>.' >&2
+  cat >&2 <<'TEMPLATE'
+
+## Summary
+Explain why this is needed and what changes in two or three sentences.
+
+## Details
+- List the changes.
+
+## Docs
+- Name the updated docs, or explain why none changed.
+
+## Pre-registration
+Hypothesis: <expected outcome>
+Measurement: <runnable check>
+Success: <keep threshold>
+Pivot: <change threshold>
+Anchor: <primary source with link or year>
+
+For exempt changes only, replace the entire pre-registration block with this line and name the gate:
+Exempt: <gate>
+TEMPLATE
   exit 1
 }
 

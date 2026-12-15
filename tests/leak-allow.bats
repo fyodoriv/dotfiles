@@ -7,7 +7,7 @@ REPO_ROOT="$BATS_TEST_DIRNAME/.."
 
 setup() {
   TEST_DIR="$(mktemp -d)"
-  export XDG_STATE_HOME="$TEST_DIR/state"
+  export HOME="$TEST_DIR/home"
 }
 
 teardown() {
@@ -15,8 +15,8 @@ teardown() {
 }
 
 grant() {
-  mkdir -p "$XDG_STATE_HOME/dotfiles"
-  printf '%s %s\n' "$1" "$(( $(date +%s) + ${2:-600} ))" > "$XDG_STATE_HOME/dotfiles/leak-allow-once"
+  mkdir -p "$HOME/.local/state/dotfiles"
+  printf '%s %s\n' "$1" "$(( $(date +%s) + ${2:-600} ))" > "$HOME/.local/state/dotfiles/leak-allow-once"
 }
 
 consume() {
@@ -27,7 +27,7 @@ consume() {
   run bash "$REPO_ROOT/bin/dotfiles-leak" allow --once < /dev/null
   [ "$status" -ne 0 ]
   [[ "$output" == *"refused without a terminal"* ]]
-  [ ! -f "$XDG_STATE_HOME/dotfiles/leak-allow-once" ]
+  [ ! -f "$HOME/.local/state/dotfiles/leak-allow-once" ]
 }
 
 @test "a sha grant matches only that push, once" {
@@ -47,5 +47,5 @@ consume() {
   grant any -1
   run consume any
   [ "$status" -ne 0 ]
-  [ ! -f "$XDG_STATE_HOME/dotfiles/leak-allow-once" ]
+  [ ! -f "$HOME/.local/state/dotfiles/leak-allow-once" ]
 }

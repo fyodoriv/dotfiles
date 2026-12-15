@@ -63,10 +63,15 @@ short version every contributor needs:
    path. Overlay execution uses the same verified plugin and declared
    `capabilities.hooks` boundary. It runs after message validation and
    attribution cleanup. An overlay error stops the commit before the repo hook.
-   No environment variable bypasses the gates. A person who read the text
-   runs `dotfiles leak allow --once [<commit sha>]` in a terminal; the grant
-   lasts 10 minutes and covers one blocked push (with a sha) or one blocked
-   `gh` write (without). It is refused without a terminal.
+   The gates ignore `OSS_READINESS_ENV_FILE`. The committed public list
+   always applies. Only Bats fixtures can add entries through
+   `DOTFILES_PUBLIC_PUSH_ALLOWLIST` when `BATS_TEST_FILENAME` is set.
+
+   After reviewing the text, a person can run
+   `dotfiles leak allow --once [<commit sha>]` in a terminal. The grant
+   lives at `~/.local/state/dotfiles/leak-allow-once` even when
+   `XDG_STATE_HOME` is set. It lasts 10 minutes and covers one blocked
+   push (with a SHA) or one blocked `gh` write (without one).
 
 4. **`bats tests/no-internal-refs.bats`** + **`bats tests/oss-readiness-lib.bats`**
    lock the private-reference scanner and secret patterns in place.

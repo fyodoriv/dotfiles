@@ -311,17 +311,17 @@ check "security.network_watchdog_no_curl" "Recurring network watchdog uses signe
   "! grep -vE '^[[:space:]]*#' '$DOTFILES_DIR/bin/network-watchdog' | grep -qE '(^|[[:space:]])curl([[:space:]]|$)'" \
   "upgrade dotfiles and chezmoi apply  # network-watchdog must use /usr/bin/nc"
 
-check "security.local_ai_warmup_no_curl" "Recurring local-AI warmup uses publisher-signed clients, not unsigned curl" \
+check "security.local_ai_warmup_no_curl" "Manual local-AI probe uses publisher-signed clients, not unsigned curl" \
   "! grep -vE '^[[:space:]]*#' '$DOTFILES_DIR/bin/local-ai-warmup' | grep -qE '(^|[[:space:]])curl([[:space:]]|$)'" \
-  "upgrade dotfiles and reload com.dotfiles.local-ai-warmup  # use /usr/bin/nc HTTP helper"
+  "upgrade dotfiles  # use /usr/bin/nc HTTP helper"
 
-check "security.local_ai_no_model_spawn" "Recurring local-AI health check never spawns blocked model publishers" \
+check "security.local_ai_no_model_spawn" "Manual local-AI health check never spawns blocked model publishers" \
   "! grep -vE '^[[:space:]]*#' '$DOTFILES_DIR/bin/local-ai-warmup' | grep -qE 'api/generate|chat/completions|ollama (run|serve)|lms (load|server start)'" \
-  "upgrade dotfiles and reload com.dotfiles.local-ai-warmup  # health checks must remain GET-only"
+  "upgrade dotfiles  # health checks must remain GET-only"
 
-check "security.ollama_no_duplicate_supervisor" "Ollama LaunchAgent avoids duplicate serve retry loops" \
-  "grep -q 'bin/ollama-launchagent' '$DOTFILES_DIR/launchagents/com.dotfiles.ollama.plist.tmpl' && ! grep -q '<string>serve</string>' '$DOTFILES_DIR/launchagents/com.dotfiles.ollama.plist.tmpl' && grep -A4 '<key>KeepAlive</key>' '$DOTFILES_DIR/launchagents/com.dotfiles.ollama.plist.tmpl' | grep -q '<key>SuccessfulExit</key>'" \
-  "upgrade dotfiles and reload com.dotfiles.ollama  # probe :11434 before starting one server"
+check "security.ollama_no_duplicate_supervisor" "Dotfiles does not install an Ollama supervisor or warmup" \
+  "[ ! -e '$DOTFILES_DIR/launchagents/com.dotfiles.ollama.plist.tmpl' ] && [ ! -e '$DOTFILES_DIR/launchagents/com.dotfiles.local-ai-warmup.plist.tmpl' ]" \
+  "upgrade dotfiles and run dotfiles apply"
 
 check "security.jq_shim" "jq shim in dotfiles/bin (symlink to adhoc-signed Homebrew jq)" \
   "[ -L '$DOTFILES_DIR/bin/jq' ] && [ -x '$DOTFILES_DIR/bin/jq' ]" \

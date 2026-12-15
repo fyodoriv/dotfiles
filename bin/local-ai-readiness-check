@@ -48,39 +48,25 @@ else
 fi
 
 sec "3. LaunchAgents bootstrapped (will fire on next login)"
-for label in com.dotfiles.local-ai-warmup com.dotfiles.opencode-serve; do
-  if launchctl print "gui/$UID_NUM/$label" >/dev/null 2>&1; then
-    ok "$label is registered"
-  else
-    fail "$label NOT bootstrapped"
-  fi
-done
-# Ollama supervised LaunchAgent only matters if Ollama is the chosen engine
-if _ollama_installed; then
-  if launchctl print "gui/$UID_NUM/com.dotfiles.ollama" >/dev/null 2>&1; then
-    ok "com.dotfiles.ollama is registered (Ollama installed)"
-  else
-    warn "com.dotfiles.ollama NOT bootstrapped — Ollama installed but not supervised by launchd"
-  fi
+label=com.dotfiles.opencode-serve
+if launchctl print "gui/$UID_NUM/$label" >/dev/null 2>&1; then
+  ok "$label is registered"
+else
+  fail "$label NOT bootstrapped"
+fi
+if _ollama_installed && ! launchctl print "gui/$UID_NUM/com.ollama.ollama" >/dev/null 2>&1; then
+  warn "Check that Ollama.app opens at login"
 fi
 
-sec "4. plist files exist + parseable"
-PLISTS=(
-  "$HOME/Library/LaunchAgents/com.dotfiles.local-ai-warmup.plist"
-  "$HOME/Library/LaunchAgents/com.dotfiles.opencode-serve.plist"
-)
-_ollama_installed && PLISTS+=("$HOME/Library/LaunchAgents/com.dotfiles.ollama.plist")
-for plist in "${PLISTS[@]}"; do
-  if [ -f "$plist" ]; then
-    if plutil -lint -s "$plist" 2>/dev/null; then
-      ok "$(basename "$plist") exists + valid"
-    else
-      fail "$plist exists but FAILS plutil -lint"
-    fi
-  else
-    fail "$plist MISSING"
-  fi
-done
+sec "4. OpenCode plist exists and parses"
+plist="$HOME/Library/LaunchAgents/$label.plist"
+if [ ! -f "$plist" ]; then
+  fail "$plist MISSING"
+elif plutil -lint -s "$plist" 2>/dev/null; then
+  ok "$(basename "$plist") exists + valid"
+else
+  fail "$plist FAILS plutil -lint"
+fi
 
 sec "5. live runtime state"
 if _lmstudio_up; then
@@ -88,7 +74,7 @@ if _lmstudio_up; then
 elif _ollama_up; then
   ok "Ollama API responding on :11434"
 else
-  fail "neither inference API reachable — run ~/bin/local-ai-warmup"
+  fail "neither inference API reachable — open your inference app"
 fi
 
 if curl -sf -m 2 http://127.0.0.1:4096/ >/dev/null 2>&1; then

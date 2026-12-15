@@ -124,8 +124,9 @@ should_skip_agent() {
       [ "${LOCAL_AI_AGENTS:-false}" != "true" ] && return 0
       [ ! -x "$HOME/.opencode/bin/opencode" ] && return 0
       opencode_legacy_service_required "$HOME/.opencode/bin/opencode" || return 0 ;;
+    # Ollama.app owns startup. Health probes run only on demand.
     ollama|local-ai-warmup)
-      [ "${LOCAL_AI_AGENTS:-false}" != "true" ] && return 0 ;;
+      return 0 ;;
     # Retired: AgentBrew owns com.agentbrew.mcp-memory and maintenance.
     mcp-memory|mcp-memory-maintain)
       return 0 ;;
@@ -177,14 +178,21 @@ mkdir -p "$HOME/Library/LaunchAgents"
 mkdir -p "$HOME/.local/share/dotfiles/logs"
 
 backup_root="$HOME/.local/share/dotfiles/retired-launchagents"
-for retired_label in com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain; do
+for retired_label in com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain com.dotfiles.ollama com.dotfiles.local-ai-warmup; do
   retired_plist="$HOME/Library/LaunchAgents/$retired_label.plist"
   [ -f "$retired_plist" ] || continue
   mkdir -p "$backup_root"
   backup_dir=$(mktemp -d "$backup_root/$retired_label.XXXXXX")
   cp -p "$retired_plist" "$backup_dir/$retired_label.plist"
-  cmp "$retired_plist" "$backup_dir/$retired_label.plist"
+  # Rehearse recovery before touching the installed job.
+  cp -p "$backup_dir/$retired_label.plist" "$backup_dir/restore.plist"
+  cmp "$retired_plist" "$backup_dir/restore.plist"
+  rm "$backup_dir/restore.plist"
   launchctl unload "$retired_plist" 2>/dev/null || true
+  if launchctl print "gui/$(id -u)/$retired_label" >/dev/null 2>&1; then
+    echo "Cannot unload $retired_label. Preserving its plist." >&2
+    exit 1
+  fi
   rm -f "$retired_plist"
 done
 

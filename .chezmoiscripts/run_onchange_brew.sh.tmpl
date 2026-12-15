@@ -22,6 +22,7 @@ cat > "$RENDERED" << 'BREWFILE_EOF'
 # (bin/dotfiles-install-aws-gcloud, with gcloud). See AGENTS.md rule #10. Do NOT re-add.
 # ── Core: Git ────────────────────────────────────────────────────
 brew "git-delta"
+brew "gitleaks"
 brew "gh"
 # Git-hook runner the git-hooks/ wrappers delegate to (pre-commit, pre-push).
 # Without it those wrappers are silent no-ops — see git-hooks/pre-push.

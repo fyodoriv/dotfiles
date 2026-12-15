@@ -37,7 +37,8 @@ create_validate_fixture_repo() {
   cp "$DOTFILES_DIR/bin/dotfiles-validate" "$repo/bin/dotfiles-validate"
   cp "$DOTFILES_DIR/lib/colors.sh" "$repo/lib/colors.sh"
   cp "$DOTFILES_DIR/lib/output.sh" "$repo/lib/output.sh"
-  cp "$DOTFILES_DIR/lib/secret-scan.sh" "$repo/lib/secret-scan.sh"
+  cp "$DOTFILES_DIR/lib/gitleaks.py" "$repo/lib/"
+  cp "$DOTFILES_DIR/.gitleaks.toml" "$repo/"
   chmod +x "$repo/bin/dotfiles-validate"
   git -C "$repo" init -q
   git -C "$repo" add bin lib

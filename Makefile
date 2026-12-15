@@ -33,7 +33,7 @@ FULLPOWER := $(shell command -v taskpolicy >/dev/null 2>&1 && echo "taskpolicy -
 export DOTFILES_ERRORS_LOG := 0
 export DOTFILES_STATS_LOG := 0
 
-DEV_DEPS := shellcheck bats-core parallel chezmoi fd jq
+DEV_DEPS := shellcheck bats-core parallel chezmoi fd jq gitleaks
 # python3 is bundled with macOS / GitHub Actions runners; we use it via
 # bin/dotfiles-coverage instead of kcov because kcov 43 produces empty
 # coverage on macOS Tahoe (DYLD_INSERT_LIBRARIES blocked by SIP).

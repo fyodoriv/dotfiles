@@ -121,7 +121,7 @@ These tables show representative packages. The [uv lifecycle script](../.chezmoi
 
 | Category | Packages |
 |---|---|
-| Git | `git-delta`, `gh` |
+| Git | `git-delta`, `gh`, `gitleaks` |
 | Shell | `atuin`, `direnv`, `fnm`, `fzf`, `pyenv`, `uv`, `yarn`, `zoxide`, `zsh-autosuggestions`, `zsh-fast-syntax-highlighting`, `zsh-history-substring-search`, `zsh-syntax-highlighting` |
 | Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `jq`, `ripgrep`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
 | Prompt | `starship` |

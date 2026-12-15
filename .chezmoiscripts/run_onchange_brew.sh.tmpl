@@ -15,75 +15,8 @@ DEFERRED_CASKS=""
 trap 'rm -f "$RENDERED" "$DEFERRED_CASKS"' EXIT
 DEFERRED_CASKS="$(mktemp)"
 cat > "$RENDERED" << 'BREWFILE_EOF'
-# NOTE: poetry, httpie, jrnl, awscli are intentionally NOT brew-managed. The brew
-# formulae pull python@3.x, whose binaries endpoint agents flag on every
-# spawn. They are installed as user-dir tools instead — poetry/httpie/jrnl via
-# `.chezmoiscripts/run_after_uv-tools.sh` (uv tools), awscli via the AWS CLI v2 user pkg
-# (bin/dotfiles-install-aws-gcloud, with gcloud). See AGENTS.md rule #10. Do NOT re-add.
-# ── Core: Git ────────────────────────────────────────────────────
-brew "commitlint"
-brew "git-delta"
-brew "gh"
-# Git-hook runner the git-hooks/ wrappers delegate to (pre-commit, pre-push).
-# Without it those wrappers are silent no-ops — see git-hooks/pre-push.
-brew "lefthook"
-
-# ── Core: Shell ──────────────────────────────────────────────────
-brew "atuin"
-brew "direnv"
-brew "fnm"
-brew "fzf"
-brew "pyenv"
-brew "pipx"
-brew "uv"
-brew "yarn"
-brew "zoxide"
-brew "zsh-autosuggestions"
-brew "zsh-fast-syntax-highlighting"
-brew "zsh-history-substring-search"
-# zsh-syntax-highlighting kept as fallback for minimal/non-full profiles
-brew "zsh-syntax-highlighting"
-
-# ── Core: Tools ──────────────────────────────────────────────────
-# The tap publishes a macOS binary only for Apple Silicon.
-brew "fyodoriv/tap/agentbrew-hook", trusted: true if Hardware::CPU.arm?
-brew "bat"
-brew "bats-core"
-brew "coreutils"         # GNU coreutils as g-prefixed tools — gtimeout bounds doctor/morning/hook timeouts
-brew "btop"
-brew "eza"
-brew "fastfetch"
-brew "fd"
-brew "fswatch"
-brew "gum"
-brew "htop"
-brew "jq"
-brew "findutils"         # GNU find as gfind — bin/find shim (endpoint agents may block /usr/bin/find)
-brew "gnu-sed"           # GNU sed as gsed — bin/sed shim (endpoint agents may block /usr/bin/sed)
-brew "gawk"              # GNU awk as gawk — bin/awk shim (endpoint agents may block /usr/bin/awk)
-brew "grep"              # GNU grep as ggrep — bin/grep shim routes here (endpoint-safe after ad-hoc sign)
-brew "perl"              # user-dir perl — bin/perl shim routes here (endpoint agents may block /usr/bin/perl)
-brew "curl"              # keg-only patched curl — bin/curl shim + HOMEBREW_CURL_PATH (endpoint agent)
-brew "mas"               # App Store CLI — used by dotfiles-resilience-setup to install Amphetamine
-brew "defaultbrowser"    # CLI to set the macOS default browser — used by bin/chromework-install
-brew "ripgrep"
-brew "shellcheck"
-brew "shfmt"             # syntax tree for inert document writes in the git guard
-brew "sleepwatcher"
-brew "terminal-notifier"
-brew "tealdeer"          # tldr-compatible client; avoids deprecated tldr formula/link conflicts
-brew "tree"
-brew "yq"
-
-# ── Core: Prompt ─────────────────────────────────────────────────
-brew "starship"
-
 {{ if eq .profile "full" -}}
-# ── Full: Terminal ───────────────────────────────────────────────
-brew "tmux"
-cask "ghostty"
-cask "font-jetbrains-mono-nerd-font"
-
+{{ include "Brewfile.full" }}
 {{ if dig "obsidian" false . -}}
 # ── Full: Notes & Knowledge (opt-in: obsidian: true, #236) ───────
 cask "obsidian"
@@ -93,7 +26,6 @@ cask "obsidian"
 # ── Full: Home theater (opt-in: home_theater: true; docs/home-theater.md) ──
 cask "plex-media-server"
 cask "vlc"
-brew "duti"
 {{ end -}}
 
 {{ if .use_ai_tools -}}
@@ -104,52 +36,8 @@ tap "dyoshikawa/rulesync", "https://github.com/dyoshikawa/rulesync"
 brew "rulesync"
 {{ end -}}
 
-# ── Full: Extras ─────────────────────────────────────────────────
-brew "difftastic"
-brew "dockutil"
-brew "duf"
-brew "dust"
-brew "duti"
-brew "git-trim"
-brew "hyperfine"
-brew "lazygit"
-brew "poppler"
-brew "procs"
-brew "tig"
-# topgrade: canonical unified upgrader. Detects ~80+ package managers
-# (Homebrew, mas, npm, pipx, uv, fnm, gh extensions, JetBrains, VS Code
-# family, Ollama, etc.) and runs the right upgrade command for each.
-# Replaces the 239-line hand-rolled bin/dotfiles-upgrade (PR #126).
-# Config: dot_config/topgrade.toml (chezmoi → ~/.config/topgrade.toml).
-# Schedule: com.dotfiles.dotfiles-upgrade launchagent (weekly, Sunday 09:00).
-brew "topgrade"
-brew "watchexec"
-brew "yazi"
-cask "hiddenbar"
-cask "maccy"
-
-# ── Full: tools the full-profile doctor checks ───────────────────
-# modules/agent-browser and modules/vscode run on full and fail without these.
-brew "agent-browser"
-cask "visual-studio-code"
-
-# ── Full: Modern CLI replacements (2026 cohort) ──────────────────
-# Each fills a gap not covered by the core set above.
-brew "sd"            # sed replacement — intuitive regex syntax (Python/JS style, no escape hell)
-brew "xh"            # httpie replacement in Rust — 2–3× faster startup, drop-in compatible
-brew "bottom"        # btop alternative with TOML custom layouts (dotfiles-friendly)
-brew "glow"          # markdown viewer for terminal
-brew "hexyl"         # pretty hex viewer
-brew "bandwhich"     # per-process network bandwidth monitor (sudo bandwhich)
-brew "git-absorb"    # auto-fixup: git add -p && git absorb && git rebase -i --autosquash → one command
-brew "git-cliff"     # changelog generator from conventional commits
-brew "presenterm"    # terminal slideshow from markdown — version-controlled presentations
-
-# ── Full: gh extension CLI tools ─────────────────────────────────
-# Installed as a gh extension (separate from brew). The doctor module
-# in modules/tools/doctor.sh checks `gh extension list | grep gh-dash`.
-# To install manually: gh extension install dlvhdr/gh-dash
-
+{{ else -}}
+{{ include "Brewfile.core" }}
 {{ end -}}
 
 {{ if .is_enterprise -}}

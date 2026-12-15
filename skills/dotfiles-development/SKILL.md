@@ -149,7 +149,7 @@ load test_helper
 ## Rules
 
 - **Never edit files managed by agentbrew** (CLAUDE.md, MCP configs, agent skills)
-- **Brewfile is inlined** in `.chezmoiscripts/run_onchange_brew.sh.tmpl`, not a standalone file
+- **Homebrew**: `Brewfile.core` and `Brewfile.full` list required packages. `.chezmoiscripts/run_onchange_brew.sh.tmpl` adds opt-ins.
 - **New modules need `modules/<name>/doctor.sh`** — auto-discovered by dotfiles-doctor
 - **lib/ files are sourced**, not executed — they must not have `set -euo pipefail`
 - **doctor.sh files are sourced** into dotfiles-doctor — they have access to `check()`, `check_symlink()`, `check_managed()`, `check_defaults()`, and `run_checks_from_yaml()`

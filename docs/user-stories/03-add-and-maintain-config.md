@@ -88,4 +88,4 @@ Removes the managed file from the repo and cleans up the symlink template or cop
 | `symlink_dot_*.tmpl` | Symlink template pointers |
 | `dot_*`, `private_dot_*` | Copy-mode files |
 | `modules/*/doctor.sh` | Health checks (auto-discovered) |
-| `.chezmoiscripts/run_onchange_brew.sh.tmpl` | Brewfile + install script |
+| `Brewfile.core` and `Brewfile.full`, `.chezmoiscripts/run_onchange_brew.sh.tmpl` | Profile packages and install script |

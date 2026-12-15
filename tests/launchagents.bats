@@ -120,13 +120,13 @@ _program_resolves() {
     /opt/homebrew/*|/usr/local/*)
       # A Homebrew program (sleepwatcher: chezmoi picks /opt/homebrew/sbin
       # when present, else /usr/local/sbin). When its formula is installed
-      # the rendered path must exist. Only a clean runner, where the inlined
+      # the rendered path must exist. Only a clean runner, where the core
       # Brewfile has not run, may lack it, and then the Brewfile must list it.
       local name
       name="$(basename "$prog")"
       [ -x "$prog" ] && return 0
       [ ! -d "/opt/homebrew/Cellar/$name" ] && [ ! -d "/usr/local/Cellar/$name" ] &&
-        grep -qF "brew \"$name\"" "$REPO_ROOT/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+        grep -qF "brew \"$name\"" "$REPO_ROOT/Brewfile.core"
       ;;
     /*)
       # Absolute path — it must exist as an executable file.

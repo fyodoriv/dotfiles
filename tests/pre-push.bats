@@ -787,3 +787,39 @@ EOF
     "$gitwrap" push "https://github.com/fyodoriv/zz-unlisted-example.git"
   [ "$status" -ne 0 ]
 }
+
+# Exercise a listed remote without a special hook rule or a repo-local gate.
+_retry_fixture_push() {
+  local repo="$TEST_DIR/repo" sha
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" notes.md "zz-retry-fixture"
+  sha="$(git -C "$repo" rev-parse HEAD)"
+  export HOME="$TEST_DIR/home" XDG_CONFIG_HOME="$TEST_DIR/home/.config"
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  _pattern_env 'zz-retry-fixture'
+  cp "$TEST_DIR/pattern.env" "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+  if [ "$1" = XDG_STATE_HOME ]; then
+    mkdir -p "$TEST_DIR/state/dotfiles"
+    printf '%s %s\n' "$sha" "$(( $(date +%s) + 600 ))" > "$TEST_DIR/state/dotfiles/leak-allow-once"
+  fi
+  run env -u BATS_TEST_FILENAME -u OSS_READINESS_ENV_FILE -u DOTFILES_PUBLIC_PUSH_ALLOWLIST \
+    "$1=$2" bash -c 'cd "$1" && "$2" origin https://github.com/fyodoriv/careerbrew.git <<EOF
+refs/heads/topic $3 refs/heads/topic 0000000000000000000000000000000000000000
+EOF
+' _ "$repo" "$HOOK" "$sha"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"notes.md"* ]]
+}
+
+@test "#1146 pre-push keeps a listed remote gated with an empty substitute list" {
+  _retry_fixture_push DOTFILES_PUBLIC_PUSH_ALLOWLIST "$TEST_DIR/empty.env"
+}
+
+@test "#1146 pre-push scans with the installed pattern despite a substitute file" {
+  _retry_fixture_push OSS_READINESS_ENV_FILE "$PRIVATE_ENV_FILE"
+}
+
+@test "#1146 pre-push ignores a grant under an alternate state directory" {
+  _retry_fixture_push XDG_STATE_HOME "$TEST_DIR/state"
+  [ -f "$TEST_DIR/state/dotfiles/leak-allow-once" ]
+}

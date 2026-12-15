@@ -51,16 +51,15 @@ EOF
 ' _ "$repo" "$HOOK" "$remote_name" "$remote_url" "$sha"
 }
 
-@test "pre-push delegates to executable repo-local hooks/pre-push" {
+@test "pre-push delegates to the repo's own .git/hooks/pre-push" {
   local repo="$TEST_DIR/repo"
   git init --quiet "$repo"
-  mkdir -p "$repo/hooks"
-  cat > "$repo/hooks/pre-push" <<'SCRIPT'
+  cat > "$repo/.git/hooks/pre-push" <<'SCRIPT'
 #!/bin/bash
 echo "repo-local pre-push ran remote=$1 url=$2" >&2
 exit 44
 SCRIPT
-  chmod +x "$repo/hooks/pre-push"
+  chmod +x "$repo/.git/hooks/pre-push"
 
   run bash -c 'cd "$1" && "$2" origin git@example.com:repo.git' _ "$repo" "$HOOK"
   [ "$status" -ne 0 ]

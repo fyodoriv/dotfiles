@@ -682,7 +682,9 @@ overlay, those two checks have nothing to match; with an overlay but no
 pattern, the push is blocked.
 
 The hook then runs the overlay's
-`hooks/pre-push`, then the repo-local `hooks/pre-push`.
+`hooks/pre-push`, then the repo's own `.git/hooks/pre-push`. A tracked
+`hooks/pre-push` that came with a clone never runs, unless you opt that repo
+in with `git config --local dotfiles.chainTrackedHooks true`.
 
 The structural deletion guard remains active for `bin/`, `tests/`, `lib/`,
 `modules/`, and `skills/`. It has two audited exceptions:

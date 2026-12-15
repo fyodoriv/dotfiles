@@ -6,7 +6,7 @@ setup() {
   TEST_DIR="$(mktemp -d)"
   mkdir -p "$TEST_DIR/source/git-hooks" "$TEST_DIR/source/lib" "$TEST_DIR/overlay/hooks" "$TEST_DIR/repo/hooks"
   cp "$BATS_TEST_DIRNAME/../git-hooks/commit-msg" "$TEST_DIR/source/git-hooks/commit-msg"
-  cp "$BATS_TEST_DIRNAME/../lib/strip-agent-attribution.sh" "$TEST_DIR/source/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/strip-agent-attribution.sh" "$BATS_TEST_DIRNAME/../lib/git-hook-chain.sh" "$TEST_DIR/source/lib/"
   cat > "$TEST_DIR/source/lib/oss-readiness.sh" <<'SH'
 oss_readiness_run_overlay_hook() {
   local hook="$TEST_OVERLAY/hooks/$1"
@@ -48,11 +48,11 @@ SH
 echo 'overlay rejected fixture' >&2
 exit 43
 SH
-  cat > "$TEST_DIR/repo/hooks/commit-msg" <<'SH'
+  cat > "$TEST_DIR/repo/.git/hooks/commit-msg" <<'SH'
 #!/bin/bash
 echo 'repo hook must not run' >&2
 SH
-  chmod +x "$TEST_OVERLAY/hooks/commit-msg" "$TEST_DIR/repo/hooks/commit-msg"
+  chmod +x "$TEST_OVERLAY/hooks/commit-msg" "$TEST_DIR/repo/.git/hooks/commit-msg"
   run git -C "$TEST_DIR/repo" commit --quiet -m 'feat: fixture change'
   [ "$status" -ne 0 ]
   [[ "$output" == *'overlay rejected fixture'* ]]
@@ -62,11 +62,11 @@ SH
 }
 
 @test "without an overlay hook the repo hook still receives the message" {
-  cat > "$TEST_DIR/repo/hooks/commit-msg" <<'SH'
+  cat > "$TEST_DIR/repo/.git/hooks/commit-msg" <<'SH'
 #!/bin/bash
 printf '\nRepo-note: fixture\n' >> "$1"
 SH
-  chmod +x "$TEST_DIR/repo/hooks/commit-msg"
+  chmod +x "$TEST_DIR/repo/.git/hooks/commit-msg"
   run git -C "$TEST_DIR/repo" commit --quiet -m 'feat: fixture change'
   [ "$status" -eq 0 ]
   run git -C "$TEST_DIR/repo" log -1 --format=%B

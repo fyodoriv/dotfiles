@@ -709,16 +709,17 @@ Reporting a leak and the full design live in [SECURITY.md](SECURITY.md).
 ### Scaffolding
 
 ```bash
-dotfiles add <file> [--copy] [--module M]       # add a config file
-dotfiles unmanage <file>                        # remove a managed file
+chezmoi add <file>                              # store a copy in the source directory
+chezmoi forget <file>                           # release it and keep the local file
 dotfiles new-module <name> [--severity S]       # create a doctor module
 dotfiles brew-add <pkg> [--cask] [--full-only]  # add a Homebrew package
 dotfiles defaults-add <domain> <key> <val> <type>  # add a macOS default
 dotfiles profile [core|full]                    # show or switch profile
 ```
 
-`dotfiles add` keeps a nested file at its path under `~`: `~/.config/tool/tool.conf`
-links back to `~/.config/tool/tool.conf`, not `~/.tool.conf`.
+For a regular file such as `~/.config/tool/tool.conf`, `chezmoi add` records
+a copy and preserves the nested path. Check for secrets before adding a file
+to this public repo. [Manage doctor checks separately](CONTRIBUTING.md#adding-a-managed-file).
 
 ### Time tracking
 
@@ -1490,8 +1491,6 @@ dotfiles memory <subcommand>                      Deprecated: forwards to `agent
 dotfiles --help                                   Show the command list
 dotfiles --version                                Show the dotfiles commit and date
 
-dotfiles add <file> [--copy] [--module M]         Add a config file
-dotfiles unmanage <file>                          Remove a managed file
 dotfiles new-module <name> [--severity S]         Create a doctor module
 dotfiles brew-add <pkg> [--cask] [--full-only]    Add a Homebrew package
 dotfiles defaults-add <domain> <key> <val> <type> Add a macOS default

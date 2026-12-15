@@ -15,7 +15,7 @@ setup_file() {
 
   # Create bin scripts
   for name in dotfiles dotfiles-doctor dotfiles-audit dotfiles-sync \
-              dotfiles-add dotfiles-unmanage dotfiles-enterprise \
+              dotfiles-enterprise \
               dotfiles-uninstall dotfiles-stats dotfiles-new-module \
               dotfiles-brew-add dotfiles-defaults-add dotfiles-defaults-preview \
               dotfiles-profile dotfiles-quickstart dotfiles-upgrade dotfiles-validate \
@@ -34,7 +34,7 @@ setup_file() {
   printf '#!/bin/bash\nsource lib/stats.sh\n' > "$TEST_REPO/bin/morning"
 
   # Create test files
-  for name in cli doctor audit dotfiles-sync add-unmanage enterprise \
+  for name in cli doctor audit dotfiles-sync enterprise \
               uninstall stats scaffolding smoke cleanup morning validate \
               defaults-preview quickstart dotfiles-upgrade dotfiles-new-module \
               dotfiles-brew-add dotfiles-defaults-add dotfiles-profile \
@@ -234,16 +234,6 @@ assert_affected_includes() {
 
 @test "bin/dotfiles-upgrade change triggers dotfiles-upgrade.bats" {
   assert_affected_includes "bin/dotfiles-upgrade" "dotfiles-upgrade"
-}
-
-@test "bin/dotfiles-add change triggers add-unmanage.bats" {
-  result=$(affected_for "bin/dotfiles-add")
-  echo "$result" | basenames | grep -q "add-unmanage"
-}
-
-@test "bin/dotfiles-unmanage change triggers add-unmanage.bats" {
-  result=$(affected_for "bin/dotfiles-unmanage")
-  echo "$result" | basenames | grep -q "add-unmanage"
 }
 
 @test "bin/dotfiles-new-module change triggers scaffolding.bats" {

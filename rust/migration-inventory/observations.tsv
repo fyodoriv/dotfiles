@@ -1807,7 +1807,7 @@ review	tests/fixtures/migration-receipts/non-test-source-classification.json	838
 review	tests/fixtures/migration-receipts/non-test-source-classification.py	0b7c6a4c6d7e1267f7072ca09ba71da4958bef54	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-bin-source-inventory-evidence.json	1aeaf83b309b3c2ea06f26197d4bfb435eb20cd4	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-current-bin-source-receipt.json	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	rule-classification	docs/plans/rust-source-classification.md
-review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	caf93b25954fe426f2c555336785f3dbc58e4649	rule-classification	docs/plans/rust-source-classification.md
+review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	54ce93af363deef0b0a16e3d88339820990c420e	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-git-hook-source-receipt.json	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-caller-receipt.json	22cdcc342d9264c89a20327b5625512793f8b41d	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-source-receipt.json	f115b19545822da6d8a9888d77d9d59054e80bc6	rule-classification	docs/plans/rust-source-classification.md

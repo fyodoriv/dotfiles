@@ -66,7 +66,6 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `dotfiles-sync` | Git commit + push + pull (never commits deletions) | Every 30 min |
 | `tooling-sync` | Pull agentbrew; push agentbrew TASKS.md edits | Every hour |
 | `dotfiles-doctor` | Health check + auto-fix | Weekly |
-| `org.git-scm.git.*` (Git's own scheduler, not a `com.dotfiles.*` agent) | `git maintenance run` on registered repos | Hourly, daily, weekly |
 | `app-priority` | Keep terminal/desktop Claude Code and Codex interactive; background agents without an interactive ancestor | Every 60s |
 | `morning` | Morning startup routine | 8:30 AM daily |
 | `capslock-control` | Caps Lock → Control remapping | At login |
@@ -90,6 +89,8 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `load-sampler` | Append one system-load row to `~/.local/state/dotfiles/load-samples.tsv`, so a freeze leaves evidence | At login + every 30s |
 | `agent-scratch-prune` | Prune idle agent build output, clean pushed worktrees, and old scratch folders | At login + every 6 hours |
 | `telemetry` | Send anonymous performance numbers at most once a day; installed only while the telemetry answer is yes | At login + every hour |
+
+Git repository maintenance runs through Git's own `org.git-scm.git.{hourly,daily,weekly}` LaunchAgents, registered and loaded by `bin/dotfiles-git-maintenance` (`git maintenance register` + `git maintenance start`) instead of a `com.dotfiles.*` agent.
 
 ### Scheduling acceptance
 

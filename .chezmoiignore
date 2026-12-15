@@ -6,6 +6,7 @@
 .claude
 .github
 .gitignore
+.gitleaks.toml
 .idea
 .orchestrator
 .overrides

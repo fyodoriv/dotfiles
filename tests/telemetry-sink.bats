@@ -23,7 +23,7 @@ setup() {
   export DOTFILES_TELEMETRY_KEY_FILE="$TEST_DIR/key"
   export DOTFILES_POSTHOG_KEY="phc_publicCanaryKey1"
   export DOTFILES_TELEMETRY_SINK_FILE="$TEST_DIR/telemetry-sink.json"
-  export ORG_TEST_TOKEN="tokCanary123ABC"
+  export ORG_TEST_TOKEN="tokCanary123ABC" # dotfiles-secret-allowlist: synthetic sink canary
   unset DO_NOT_TRACK CI DOTFILES_TELEMETRY DOTFILES_TELEMETRY_TTY
   : >"$DOTFILES_TELEMETRY_KEY_FILE"
   FAKE="$TEST_DIR/fake-curl"
@@ -553,7 +553,7 @@ err_fixture() {
   printf '%s\n' "2026-11-11T10:00:00Z send failed (http 500) at $HOME/secret/dir" \
     "2026-11-11T10:00:01Z fetch https://bob:hunter2pw@host.example.com/x failed" \
     "2026-11-11T10:00:02Z Authorization $bearer abcdefghijklmnopqrstuvwxyz0123 seen" \
-    "2026-11-11T10:00:03Z $api=abcd1234efgh5678 leaked" >>"$TEST_DIR/telemetry.log"
+    "2026-11-11T10:00:03Z $api=abcd1234""efgh5678 leaked" >>"$TEST_DIR/telemetry.log"
   printf '{"ts":"2026-11-11T10:00:04Z","story":"US01","source":"doctor","code":"boom"}\n' >>"$DOTFILES_ERRORS_FILE"
   run bash "$TEL" send
   [[ "$output" == *"sent 5 event(s)"* ]]

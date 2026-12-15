@@ -499,16 +499,20 @@ setup_defaults_mock() {
   echo "machine github.com" > "$TEST_HOME/.netrc"
   chmod 644 "$TEST_HOME/.netrc"
   touch "$TEST_DIR/gitconfig"
+  mkdir -p "$TEST_DIR/scan-failure"
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/scan-failure/gitleaks"
+  chmod +x "$TEST_DIR/scan-failure/gitleaks"
 
   run env \
     HOME="$TEST_HOME" \
     DOTFILES_CI=false \
     GIT_CONFIG_GLOBAL="$TEST_DIR/gitconfig" \
     DOTFILES_LOCK="$TEST_DIR/doctor-json.lock" \
-    PATH="/usr/bin:/bin:/usr/sbin:/sbin" \
+    PATH="$TEST_DIR/scan-failure:/usr/bin:/bin:/usr/sbin:/sbin" \
     bash "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --module security --json
 
   [[ "$status" -eq 0 || "$status" -eq 1 ]]
+  echo "$output" | jq -e '.[] | select(.id == "security.no_secrets" and .status == "fail")' >/dev/null
   echo "$output" | jq -e '.[] | select(.id == "security.sensitive_perms..netrc" and .status == "warn" and .fix == "chmod 600 ~/.netrc")' >/dev/null
 }
 

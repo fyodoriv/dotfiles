@@ -112,8 +112,9 @@ are to commit by accident:
 
 3. **Secret leaks** — hardcoded API keys, OAuth tokens, AWS keys, private
    keys. Source of truth: `OSS_READINESS_SECRET_PATTERNS` in
-   `lib/oss-readiness.sh`, plus the env-var-style patterns in
-   `lib/secret-scan.sh` (referenced by `modules/security/doctor.sh`).
+   `lib/oss-readiness.sh`, for Git hooks. Audit, security doctor and
+   validate use [Gitleaks](https://github.com/gitleaks/gitleaks) with
+   [the repository rules](.gitleaks.toml). A failed scan fails the check.
 
 ### Gates (defense in depth)
 

@@ -693,28 +693,22 @@ count_events() {
 # err_batch FILE NAME FROM COUNT: COUNT lines of an error log after line FROM
 # as a PostHog-shaped batch body (events dotfiles.error_log with the fields
 # file and line), or nothing. Before a line leaves: your home path becomes ~,
-# URL credentials and the repo's secret patterns (lib/secret-scan.sh) become
+# URL credentials and lines flagged by Gitleaks become
 # REDACTED, the org token is removed, and the line is cut. The token reaches jq
 # through the environment, never an argument.
 err_batch() {
   local file="$1" name="$2" from="$3" count="$4"
-  if [ -f "$DOTFILES_DIR/lib/secret-scan.sh" ]; then
-    # shellcheck source=../lib/secret-scan.sh
-    source "$DOTFILES_DIR/lib/secret-scan.sh" 2>/dev/null
-  fi
   app_version
-  tail -n "+$((from + 1))" "$file" 2>/dev/null | head -n "$count" |
+  sed -n "$((from + 1)),$((from + count))p;$((from + count))q" "$file" |
+    /usr/bin/python3 "$DOTFILES_DIR/lib/gitleaks.py" redact |
     DOTFILES_TELEMETRY_REDACT="$SINK_TOKEN" jq -R -s -c \
       --arg id "$S_ID" --arg file "$name" --arg version "$VERSION" --arg home "$HOME" \
-      --arg secret "${DOTFILES_SECRET_PATTERNS:-}" --arg bearer "${DOTFILES_BEARER_PATTERN:-}" \
       --argjson max "$ERR_LINE_MAX_CHARS" '
       def sub_all($pattern; $with): if $pattern == "" then . else gsub($pattern; $with) end;
       def literal($text; $with): if $text == "" then . else split($text) | join($with) end;
       def clean:
         literal($home; "~")
         | sub_all("://[^/\\s@]+@"; "://REDACTED@")
-        | sub_all($bearer; "Bearer REDACTED")
-        | sub_all($secret; "REDACTED")
         | literal(env.DOTFILES_TELEMETRY_REDACT // ""; "REDACTED")
         | .[0:$max];
       [split("\n")[] | select(length > 0)
@@ -1302,7 +1296,7 @@ send_errors() {
     request_limit "$timeout" || { STOPPED_WHY="out of time; the rest goes later"; return 0; }
     take=$((total - cursor))
     [ "$take" -le "$budget" ] || take="$budget"
-    body="$(err_batch "$file" "$name" "$cursor" "$take" | sink_shape "dotfiles:error_log")"
+    body="$(err_batch "$file" "$name" "$cursor" "$take" | sink_shape "dotfiles:error_log")" || return 1
     if [ -n "$body" ]; then
       code="$(printf '%s' "$body" | deliver "$REQ_LIMIT")"
       if ! result_ok "$code"; then
@@ -1411,7 +1405,7 @@ dry_run() {
       [ "$take" -gt 0 ] || continue
       pending=$((pending + take))
       [ "$take" -le "$ERR_LINES_PER_SEND" ] || take="$ERR_LINES_PER_SEND"
-      body="$(err_batch "$file" "$name" "$ecursor" "$take" | sink_shape "dotfiles:error_log")"
+      body="$(err_batch "$file" "$name" "$ecursor" "$take" | sink_shape "dotfiles:error_log")" || return 1
       [ -n "$body" ] || continue
       dry_target
       jq . <<<"$body"

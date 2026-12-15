@@ -50,6 +50,14 @@ Detects active worktrees and `.orchestrator` / `.worktrees` directories to deter
 The `pre-commit` hook automatically:
 
 - **Blocks forbidden files** — SSH keys (`id_rsa`, `id_ed25519`, `id_dsa`), certificates (`.pem`, `.key`, `.p12`, `.pfx`, `.keystore`, `.jks`), and `.env.local` / `.env.production` cannot be committed (full list: `git-hooks/pre-commit:FORBIDDEN_PATTERNS`)
+- Checks secret patterns in `lib/oss-readiness.sh`. Private-name checks stay separate.
+
+Audit, security doctor and validate run Gitleaks on the current contents of
+tracked files. Install it with `brew install gitleaks` if missing. The scan
+uses the default provider rules, bearer tokens and the following assignments.
+A scan error fails the check. Use `# dotfiles-secret-allowlist: reason` only
+on a known fixture line.
+
 - **Scans for**: `API_KEY`, `SECRET_KEY`, `PRIVATE_KEY`, `ACCESS_TOKEN`, `AUTH_TOKEN`, `PASSWORD`, `CLIENT_SECRET` assignments (value of 8+ characters)
 
 ## Security Audit

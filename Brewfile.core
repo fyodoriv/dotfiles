@@ -6,6 +6,7 @@
 # ── Core: Git ────────────────────────────────────────────────────
 brew "commitlint"
 brew "git-delta"
+brew "gitleaks"
 brew "gh"
 # Git-hook runner the git-hooks/ wrappers delegate to (pre-commit, pre-push).
 # Without it those wrappers are silent no-ops — see git-hooks/pre-push.

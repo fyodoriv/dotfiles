@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# Focused tests for lib/secret-scan.sh.
+# Focused tests for lib/gitleaks.py.
 
-LIB="$BATS_TEST_DIRNAME/../lib/secret-scan.sh"
+LIB="$BATS_TEST_DIRNAME/../lib/gitleaks.py"
 
 setup() {
   TEST_DIR="$(mktemp -d)"
@@ -34,7 +34,7 @@ secret_line() {
 }
 
 scan_repo() {
-  run bash -c '. "$1"; dotfiles_scan_tracked_secrets "$2"' _ "$LIB" "$REPO"
+  run /usr/bin/python3 "$LIB" tracked "$REPO"
 }
 
 @test "secret scan detects every supported secret pattern in tracked text files" {
@@ -136,9 +136,8 @@ fake_bearer() {
   printf '{"args":["--header","Authorization: %s"]}\n' "$(fake_bearer)" > "$HOME/.claude.json.backup"
   printf '{"args":["Authorization: Bearer ${SPLUNK_TOKEN}"]}\n' > "$HOME/.config/agentbrew/backups/manual/claude.json.1.bak"
   printf '{"args":["--header","Authorization: %s"]}\n' "$(fake_bearer)" > "$HOME/.claude.json"
-  source "$LIB"
 
-  run dotfiles_agent_config_bearer_leaks
+  run /usr/bin/python3 "$LIB" backups
   [ "$status" -eq 0 ]
   [ "$output" = "$HOME/.claude.json.backup" ]
 }
@@ -147,10 +146,12 @@ fake_bearer() {
   export HOME="$TEST_DIR/home"
   mkdir -p "$HOME/.config/agentbrew/backups/manual"
   printf '{"args":["--header","Authorization: %s"]}\n' "$(fake_bearer)" > "$HOME/.config/agentbrew/backups/manual/claude.json.2.bak"
-  source "$LIB"
 
-  dotfiles_redact_agent_config_bearer_leaks
-  run dotfiles_agent_config_bearer_leaks
+  ln "$HOME/.config/agentbrew/backups/manual/claude.json.2.bak" "$HOME/.claude.json"
+  /usr/bin/python3 "$LIB" repair
+  grep -qF "$(fake_bearer)" "$HOME/.claude.json"
+  run /usr/bin/python3 "$LIB" backups
+  [ "$status" -eq 0 ]
   [ -z "$output" ]
   grep -q 'Authorization: Bearer REDACTED' "$HOME/.config/agentbrew/backups/manual/claude.json.2.bak"
   plutil -convert xml1 -o /dev/null "$HOME/.config/agentbrew/backups/manual/claude.json.2.bak"
@@ -160,28 +161,62 @@ fake_bearer() {
   export HOME="$TEST_DIR/home"
   mkdir -p "$HOME"
   printf '{"args":["Authorization: Bearer REDACTED-ROTATE-IN-SPLUNK"]}\n' > "$HOME/.claude.json.backup"
-  source "$LIB"
 
-  run dotfiles_agent_config_bearer_leaks
+  run /usr/bin/python3 "$LIB" backups
+  [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
 
-@test "secret scan spawns grep a bounded number of times, not once per file" {
-  # The doctor scans every tracked file. One grep per file cost about 50s
-  # on a busy Mac (668 files, two spawns each).
-  local i real_grep
-  for i in $(seq 1 20); do track_text "src/file$i.sh" "echo $i"; done
-  track_text "leaks/one.env" "$(secret_line API_KEY)"
-  real_grep="$(command -v grep)"
-  mkdir -p "$TEST_DIR/bin"
-  cat > "$TEST_DIR/bin/grep" <<STUB
+@test "secret scan runs Gitleaks once for the working contents of tracked files" {
+  local real
+  real="$(command -v gitleaks)"
+  mkdir "$TEST_DIR/bin"
+  cat > "$TEST_DIR/bin/gitleaks" <<STUB
 #!/bin/bash
-echo x >> "$TEST_DIR/grep-calls"
-exec "$real_grep" "\$@"
+echo x >> "$TEST_DIR/calls"
+exec "$real" "\$@"
 STUB
-  chmod +x "$TEST_DIR/bin/grep"
-  run env -u BASH_ENV -u ENV PATH="$TEST_DIR/bin:$PATH" bash -c '. "$1"; dotfiles_scan_tracked_secrets "$2"' _ "$LIB" "$REPO"
+  chmod +x "$TEST_DIR/bin/gitleaks"
+  track_text "clean.txt" "nothing here"
+  track_text "path with spaces.txt" "clean at staging"
+  secret_line PASSWORD > "$REPO/path with spaces.txt"
+  PATH="$TEST_DIR/bin:$PATH" scan_repo
   [ "$status" -eq 0 ]
-  [ "$output" = "leaks/one.env" ]
-  [ "$(wc -l < "$TEST_DIR/grep-calls")" -le 3 ]
+  [ "$output" = "path with spaces.txt" ]
+  [ "$(wc -l < "$TEST_DIR/calls")" -eq 1 ]
+}
+
+@test "default provider rules catch synthetic tokens in tracked test source" {
+  local letters="cQwxpHYzTfasjUMkRBnLEvDryoWgZAFbuX"
+  local seed="$letters$letters$letters"
+  track_text "src/classic.test.ts" "ghp_${seed:0:36}"
+  track_text "src/fine.test.ts" "github_pat_${seed:0:82}"
+  track_text "src/google.test.js" "AIza${seed:0:35}"
+  track_text "src/gitlab_test.go" "glpat-${seed:0:20}"
+  track_text "src/huggingface.test.ts" "hf_${seed:0:34}"
+  scan_repo
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(git -C "$REPO" ls-files)" ]
+}
+
+@test "scanner errors never count as a clean scan or release log data" {
+  mkdir "$TEST_DIR/bin"
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/bin/gitleaks"
+  chmod +x "$TEST_DIR/bin/gitleaks"
+  export PATH="$TEST_DIR/bin:$PATH"
+  track_text "clean.txt" "nothing here"
+  scan_repo
+  [ "$status" -ne 0 ]
+  run /usr/bin/python3 "$LIB" redact <<< "private log"
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"private log"* ]]
+}
+
+@test "Gitleaks masks only affected log lines even with a fixture comment" {
+  local seed="cQwxpHYzTfasjUMkRBnLEvDryoWgZAFbuX123"
+  run /usr/bin/python3 "$LIB" redact <<< "first
+ghp_${seed:0:36} # dotfiles-secret-allowlist: ignored in logs
+last"
+  [ "$status" -eq 0 ]
+  [ "$output" = $'first\nREDACTED\nlast' ]
 }

@@ -1,6 +1,7 @@
 # Shared packages also appear in Brewfile.core. Use dotfiles brew-add to edit both.
 brew "commitlint"
 brew "git-delta"
+brew "gitleaks"
 brew "gh"
 brew "lefthook"
 brew "atuin"

@@ -1125,14 +1125,14 @@ MORNING="$REPO_ROOT/bin/morning"
   [[ "$output" == *"update"* ]] || { echo "dotfiles --help is missing 'update' subcommand"; return 1; }
 }
 
-@test "story 06 secret-scan patterns list matches lib/secret-scan.sh" {
-  local secret_scan="$REPO_ROOT/lib/secret-scan.sh"
+@test "story 06 secret-scan patterns list matches .gitleaks.toml" {
+  local secret_scan="$REPO_ROOT/.gitleaks.toml"
   [ -f "$secret_scan" ] || { echo "missing: $secret_scan"; return 1; }
 
-  # Extract pattern names from the alternation in DOTFILES_SECRET_PATTERNS.
+  # Extract pattern names from the alternation in the assignment rule.
   local patterns
-  patterns=$(grep 'DOTFILES_SECRET_PATTERNS=' "$secret_scan" \
-    | grep -oE '\([A-Z_|]+\)' | tr -d '()' | tr '|' '\n')
+  patterns=$(grep '^regex = .*API_KEY' "$secret_scan" \
+    | grep -oE 'API_KEY[|A-Z_]*' | tr '|' '\n')
   [ -n "$patterns" ] || {
     echo "could not extract pattern names from $secret_scan"
     return 1
@@ -1141,7 +1141,7 @@ MORNING="$REPO_ROOT/bin/morning"
   local pattern
   while IFS= read -r pattern; do
     grep -qF "$pattern" "$STORY_06" || {
-      echo "story 06 is missing secret pattern '$pattern' from lib/secret-scan.sh"
+      echo "story 06 is missing secret pattern '$pattern' from .gitleaks.toml"
       echo "fix: add '\`$pattern\`' to the 'Scans for' bullet in $STORY_06"
       return 1
     }

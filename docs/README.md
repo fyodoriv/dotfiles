@@ -77,6 +77,7 @@ choose which parts of dotfiles to use.
 | [plans/](plans/) | Plans for non-trivial tasks (one per task ID) | agent |
 | [Native agentbrew hook](plans/1211.md) | How do we verify the Homebrew install on Apple Silicon? | agent |
 | [Skill and hook lint coverage](plans/1014.md) | How do we verify ShellCheck coverage and cache reuse? | agent |
+| [Gitleaks migration](plans/1218.md) | How do we verify secret detection and backup coverage? | agent |
 | [CI script lint coverage](plans/1042.md) | How do we verify ShellCheck covers every shell script CI runs? | agent |
 | [Orca integration plan](plans/orca-integration.md) | What must change so Orca runs Claude and Codex well? | agent |
 | [Bats test-file inventory](plans/rust-bats-file-ledger-prediction.md) | How are test files recorded without claiming embedded-code coverage? | agent |

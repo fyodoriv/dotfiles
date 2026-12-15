@@ -115,7 +115,7 @@ Runs as `dotfiles audit`. Uses direct pass/fail/warn calls (no `check()` wrapper
 | `fd` available for SSH private-key enumeration | Warn if missing |
 | `~/.ssh/config` permissions (600 or 644) | Warn if wrong |
 | No global `ForwardAgent yes` in SSH config | Warn if present |
-| No secrets (API_KEY, TOKEN, etc.) in tracked git files; fixtures require explicit paths or `# dotfiles-secret-allowlist: reason` | Fail if found |
+| Gitleaks checks tracked files with its defaults plus `.gitleaks.toml`. Scan errors appear as `security.no_secrets` failures in JSON output. Fixtures require explicit paths or `# dotfiles-secret-allowlist: reason` | Fail if found |
 | No `.env` files tracked in git | Fail if found |
 | Sensitive files not world-readable (`.netrc`, `.npmrc`, `.aws/credentials`, etc.) | Warn if readable |
 | Git credential helper is not `store` (plaintext) | Warn if set |

@@ -76,9 +76,10 @@ teardown() {
 }
 
 @test "lib: ps line parser uses etime not command path as age" {
-  dotfiles_heal_parse_ps_line "  123 03:57:51 /sbin/launchd"
+  dotfiles_heal_parse_ps_line "  123 03:57:51 0:01.23 /sbin/launchd"
   [ "$REPLY_PID" = "123" ]
   [ "$REPLY_AGE" -eq $((3 * 3600 + 57 * 60 + 51)) ]
+  [ "$REPLY_CPU" = "0:01.23" ]
   [ "$REPLY_ARGS" = "/sbin/launchd" ]
 }
 
@@ -137,6 +138,9 @@ teardown() {
 133 45:00 0:00.00 $worker repo
 134 45:00 0:00.00 ssh user@github.example.com git-upload-pack repo
 135 45:00 0:00.00 ssh -N git@github.example.com git-upload-pack repo
+136 45:00 $cpu ssh git@github.example.com git-upload-pack active
+137 45:00 - git-upload-pack unknown
+138 45:00 0:00.00 ssh -o LocalForward=8080:localhost:80 git@github.example.com git-upload-pack repo
 201 30:00 0:00.00 /usr/bin/git-upload-pack repo
 202 40:00 00:00:05 ssh git@github.example.com git-upload-pack 'org/repo.git'
 203 1-03:00:00 0:01.23 /usr/bin/ssh -o SendEnv=GIT_PROTOCOL -p 22 git@github.example.com git-upload-pack 'org/repo.git'

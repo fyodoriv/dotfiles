@@ -821,7 +821,9 @@ mlx_lm server`.
 
 Agents can appear frozen mid-task when a git fetch hangs:
 
-1. **Hung `git-upload-pack` SSH sessions** to your GHE host — editor and agent git workers can wait forever. SSH keepalive + `ConnectTimeout` in `~/.ssh/config` (chezmoi-managed) prevents new hangs; doctor check `security.git_ssh_hung_upload_pack` detects sessions older than 30 minutes.
+1. **Hung Git workers.** The doctor check `security.git_ssh_hung_upload_pack` looks for a local `git-upload-pack` process or an `ssh` command that runs `git-upload-pack` as `git` on the configured host. It skips SSH tunnels, mux masters and commands it cannot identify.
+
+   After 30 minutes of elapsed time, sleep included, the check compares two samples three seconds apart. Recovery selects a worker only if its PID, command and reported CPU time stay the same. A healthy worker waiting on the network can also look idle. Use `--dry-run` to preview the PIDs.
 
 2. **Idle SSH mux sockets** — a stale `ControlMaster` socket can block new git sessions. The heal resets it only when it has no active sessions.
 

@@ -8,7 +8,7 @@ Running `chezmoi apply` (or `dotfiles apply`) will:
 - Deploy config files to `~/.config/` (ghostty, starship, lazygit, atuin, fastfetch)
 - Deploy `~/.gitconfig` via chezmoi template (with machine-specific hooksPath)
 - Deploy `~/.ssh/config` with restricted permissions (0600)
-- Apply macOS `defaults write` settings (keyboard, Finder, Dock, animations, etc.)
+- Apply macOS `defaults write` settings (keyboard, Finder, Dock, animations, etc.), only when `macos_preferences` is on (off for a new user; see below)
 - Install the Homebrew bundle for the selected profile
 - Load LaunchAgents into `~/Library/LaunchAgents/com.dotfiles.*`
 - Cache shell tool init scripts to `~/.cache/zsh/`
@@ -51,7 +51,9 @@ Chezmoi renders [the Git template](../dot_gitconfig.tmpl) as `~/.gitconfig`. It 
 
 ## 2. macOS Defaults
 
-Applied via `defaults write` in chezmoi lifecycle scripts. All settings are defined in `data/macos-defaults.json` and split into three tiers:
+Applied via `defaults write` in chezmoi lifecycle scripts. All settings are defined in `data/macos-defaults.json` and split into three tiers.
+
+**Opt-in.** Every tier below, plus power (`sudo pmset`), login items, and trackpad gestures, runs only when the `macos_preferences` setting is on. It is off on a new user's Mac (default `owner_machine`), so a default install changes none of them, and `dotfiles doctor --fix` skips the `macos` module. Opt in with `dotfiles-install run --with-preferences` or `dotfiles config set macos_preferences true`, then `dotfiles apply`. The choice is saved in `~/.config/chezmoi/chezmoi.yaml` and in the script's change hash, so turning it on re-runs the script on the next apply.
 
 To keep one of your own settings, list it in `~/.config/dotfiles/macos-defaults-skip`, one `domain key` per line (for example `com.apple.screencapture show-thumbnail`; the key may contain spaces). Applies never write a listed key. Run `defaults delete <domain> <key>` once to get the macOS default back. If `dotfiles doctor` checks that key, also add its check ID to the doctor overrides.
 
@@ -279,7 +281,7 @@ These chezmoi scripts run automatically during `chezmoi apply`:
 |---|---|---|
 | `run_once_bootstrap.sh` | First run only | Install Xcode CLT, Homebrew, chezmoi; prompt for git identity |
 | `run_onchange_brew.sh.tmpl` | When Brewfile changes | Install/update Homebrew packages |
-| `run_onchange_macos.sh.tmpl` | When defaults change | Apply macOS `defaults write` settings |
+| `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
 | `run_onchange_launchagents.sh.tmpl` | When plist files change | Deploy and load LaunchAgents |
 | `run_after_app-priority-native.sh.tmpl` | Every apply; builds only when the `rust/app-priority` source hash differs from the last good build | Rebuild the native app-priority (at most 10 min wait for a heavy-run slot; retried next apply), only if `dotfiles priority-native install` was run |
 | `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship, fnm init scripts to `~/.cache/zsh/` |

@@ -5,8 +5,18 @@
 # macos-apps.sh hash: {{ include "macos-apps.sh" | sha256sum }}
 # macos-trackpad.sh hash: {{ include "macos-trackpad.sh" | sha256sum }}
 # trackpad_swipe_fingers: {{ dig "trackpad_swipe_fingers" 4 . }}
+# macos_preferences: {{ dig "macos_preferences" (dig "owner_machine" false .) . }}
 # data/macos-defaults.json hash: {{ include "data/macos-defaults.json" | sha256sum }}
 set -euo pipefail
+
+# macOS settings are preferences, so they are opt-in (#922): a new user's
+# install changes no defaults key, power setting, login item, or trackpad
+# gesture. The saved choice is in the hash line above, so turning it on
+# re-runs this script on the next apply.
+{{ if not (dig "macos_preferences" (dig "owner_machine" false .) .) -}}
+echo "→ Skipping macOS preferences (macos_preferences is off). Turn them on: dotfiles config set macos_preferences true, then dotfiles apply"
+exit 0
+{{- end }}
 
 # The installer sets this when the user chose to keep their macOS settings.
 # Apply them later with: bash {{ .chezmoi.sourceDir }}/macos.sh

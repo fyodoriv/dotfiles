@@ -29,7 +29,8 @@ answers. Agents start with [AGENTS.md](AGENTS.md).
 It backs up your files and macOS settings, applies dotfiles, heals, verifies,
 and installs agentbrew. It is safe to run again. A critical error restores the
 backup by itself; optional steps (agentbrew, a failing doctor check) only warn.
-macOS may ask for permission prompts on the way.
+It changes no macOS preference (defaults keys, Dock, power, login items) unless
+you add `--with-preferences`; `dotfiles-install plan` lists each permission first.
 
 Preview first with
 `bin/dotfiles-install plan`; undo with `bin/dotfiles-install restore` (it asks first). The
@@ -93,7 +94,7 @@ Settings drift. Scripts break. Nobody notices until something is slow again.
   on-demand localhost dashboard.
 - **Two profiles** — `core` for a team-friendly setup and `full` for more apps,
   preferences, and jobs. Individual features have their own gates.
-- **Managed macOS defaults** applied via lifecycle scripts — key repeat, Spotlight pruning/exclusions, 15-minute idle lock, Finder, animations, analytics, power management. See [notable changes](docs/onboarding.md#step-2-initialize-chezmoi).
+- **Opt-in macOS defaults** applied via lifecycle scripts when `macos_preferences` is on — key repeat, Spotlight pruning/exclusions, 15-minute idle lock, Finder, animations, analytics, power management. See [notable changes](docs/onboarding.md#step-2-initialize-chezmoi).
 - **298 ms median shell startup** across seven daily samples on one Mac. The CI budget is 200 ms.
 - **bats tests** + shellcheck on every script. Linux CI runs portable checks on each pull request; see [Where tests run](#where-tests-run).
 - **LaunchAgents** — doctor, Git maintenance, and eligible jobs such as sync, App Priority, and morning.
@@ -156,6 +157,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `endpoint_hardening` | `owner_machine` | Runs the endpoint-hardening scripts (`run_after_endpoint-security.sh`, `run_at_login_endpoint-bootstrap.sh`) and the `com.dotfiles.endpoint-bootstrap` and `com.dotfiles.adhoc-sign-bottles` LaunchAgents. Turning the setting off removes both jobs on the next apply. They ad-hoc sign Homebrew bottles and link shims into the Homebrew prefix for an endpoint-security agent. Off on a new user's Mac, so the install writes nothing outside `$HOME`. `DOTFILES_MANAGED_ENDPOINT=1` (endpoint-policy safe mode) turns the scripts on too. Set `true` in `~/.config/chezmoi/chezmoi.yaml` and run `chezmoi init` then `dotfiles apply` on a Mac with such an agent. With it off, the security doctor skips the endpoint-only bash PATH, Homebrew-sandbox and python publisher checks. Common zsh PATH checks still run. |
 | *(not prompted)* | `uv_python_downloads_never` | `false` | Keep unattended uv operations on installed Python versions. See [the uv download policy](docs/what-gets-changed.md#python-downloads-with-uv). |
 | *(not prompted)* | `shell_mlx_autostart` | `true` | Start MLX from eligible interactive shells. See [the shell startup policy](docs/local-llm.md#shell-startup). |
+| *(not prompted)* | `macos_preferences` | `owner_machine` | Lets `dotfiles apply` run `macos.sh` (and `macos-visual.sh`, `macos-apps.sh` on full, plus `macos-trackpad.sh`), and lets `dotfiles doctor --fix` repair the `macos` checks. Off on a new user's Mac: an install changes no `defaults` key, Dock item, login item, or `pmset` value. Opt in with `dotfiles-install run --with-preferences`, or `dotfiles config set macos_preferences true`, then `dotfiles apply`. Preview each key first: `dotfiles defaults-preview --changed`. |
 | *(not prompted)* | `capslock_control` | `owner_machine` | Maps Caps Lock to Control through the `com.dotfiles.capslock-control` LaunchAgent (and `macos-visual.sh` on full). Off on a new user's Mac, so Caps Lock stays Caps Lock. Set `true` in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`, to opt in; set `false` to opt out. The apply unloads the agent and clears the live Caps Lock → Control mapping (only when it is the sole key remap). |
 | *(not prompted)* | `gh_admin_scopes` | `false` | Makes the git doctor require the `workflow`, `admin:public_key` and `delete_repo` scopes when enabled. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
 | *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` and `com.dotfiles.agent-keepawake` LaunchAgents (the second keeps a closed-lid Mac awake on AC while Claude Code runs) and makes the doctor check it and Amphetamine (lid-close persistence). Set `true` on a core Mac to opt in, then run `chezmoi init`, `dotfiles apply` and `dotfiles-resilience-setup` in a terminal for App Store setup. |

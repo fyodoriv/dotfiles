@@ -215,7 +215,14 @@ Global git hooks are installed to `~/apps/dotfiles/git-hooks/` and activated via
 
 #### `commit-msg`
 
-Runs after you write a commit message, before the commit is created.
+The hook runs commitlint on the first line before Git creates a commit.
+Setup installs it for every profile. If Git cannot find it, run
+`brew install commitlint` and make sure Git has Homebrew on its PATH.
+
+Use `type: description` or `type(scope): description`. The
+[rules](../config/commitlint.cjs) allow `feat`, `fix`, `docs`, `style`,
+`refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`, `hotfix` and
+`release`. A valid line in the body cannot exempt a bad header.
 
 | Check | Behavior | Enterprise-only? |
 |-------|----------|-----------------|

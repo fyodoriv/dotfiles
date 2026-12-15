@@ -98,7 +98,7 @@ make coverage     # run bats through bin/dotfiles-coverage line coverage
 
 `make install-deps` installs the Homebrew tools used by those targets:
 required for `make check`/tests (`shellcheck`, `bats-core`, `parallel`,
-`chezmoi`, `fd`, `jq`) and the optional `shfmt` helper for
+`chezmoi`, `commitlint`, `fd`, `jq`) and the optional `shfmt` helper for
 formatting.
 GNU `parallel` lets bats run test files side by side (`bats --jobs`). The
 core profile does not install it. Without it, `make test`, `make test-all`,

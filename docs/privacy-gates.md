@@ -70,6 +70,9 @@ short version every contributor needs:
    `git config --local dotfiles.chainTrackedHooks true` in that repo. A clone
    cannot set local config, so a cloned repo cannot run its own code through
    these hooks (#1136).
+   The global `commit-msg` hook sends only the header to commitlint. It
+   resolves the rules and formatter from dotfiles so the clone cannot
+   supply executable configuration. See [header rules](security-model.md#commit-msg).
    The global `commit-msg` hook also calls the installed overlay's
    `hooks/commit-msg`, then the repo-local hook. Both receive the message-file
    path. Overlay execution uses the same verified plugin and declared

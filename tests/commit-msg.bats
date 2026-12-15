@@ -49,6 +49,19 @@ run_hook() {
   [ "$status" -ne 0 ]
 }
 
+@test "commit-msg sends only the header to commitlint and honors its rejection" {
+  cat > "$TEST_DIR/commitlint" <<'SH'
+#!/bin/sh
+cat > "$HEADER_FILE"
+exit 1
+SH
+  chmod +x "$TEST_DIR/commitlint"
+  export HEADER_FILE="$TEST_DIR/header" PATH="$TEST_DIR:$PATH"
+  run_hook $'feat: add revamp fixture\n\nBody text'
+  [ "$status" -ne 0 ]
+  [ "$(cat "$HEADER_FILE")" = "feat: add revamp fixture" ]
+}
+
 @test "commit-msg accepts feat: message" {
   run_hook "feat: add login flow"
   [ "$status" -eq 0 ]

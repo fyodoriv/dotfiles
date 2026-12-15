@@ -20,10 +20,27 @@ recovering from an `agentbrew sync` failure.
 | `~/.zshenv.secrets` | you | Local tokens used by MCP servers |
 | `~/.config/agentbrew/hooks-overlay/manifest.yaml` | you, plus dotfiles | Per-machine hook overlay. Your `disabled:` list and unrelated comments stay. The modify template adds missing owner-workflow hooks (`gh-pr-body-requires-docs`, `perf-task-review`, `poll-loop-hint`, `no-home-crawl`, and others) only when `owner_machine` is true. It also removes the retired `usage-tip` and `async-human-comms-blocks` IDs from existing enabled lists and refuses to restore it through a custom override. This retires usage-tips and the unused communication-file guard, not ordinary compaction. List a supported hook under `disabled:` to opt out on one machine. |
 
-The owner overlay enables Git staging and commit guards, PR proof checks,
-and the guard against binary screenshots in Git. Run `dotfiles apply`
-and `agentbrew sync` to update the registration. The verifier-tier hooks
-stay opted out while Agentbrew works on its local-model verifier task.
+The owner overlay guards Git staging, commit checks, screenshots, PR text,
+agent tests and skill evaluations. After `dotfiles apply` and `agentbrew sync`,
+check the seven Bash hooks without printing any commands. Expect one
+registration per hook unless you opted out on this Mac.
+
+```sh
+for id in no-commit-no-verify no-git-add-all no-binary-screenshots \
+  gh-pr-agent-artifacts-require-tests gh-pr-skill-requires-evals \
+  gh-pr-body-no-review-response gh-pr-body-related-prs-not-first; do
+  jq -r --arg id "$id" '
+    [.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[]
+     | select(.type == "command" and (.command | endswith("/" + $id + ".sh")))]
+    | "\($id) \(length)"' ~/.claude/settings.json
+done
+```
+
+Leave `git-commit-conventional`, `git-strip-agent-attribution` and
+`no-force-push-protected` out of the overlay. Git hooks and
+`block-dangerous-git` already cover them. `no-cross-workspace-publish`
+conflicts with standing PR approvals. The ten retired judge hooks stay off
+pending [Agentbrew's local model work](https://github.com/fyodoriv/agentbrew/issues/1389).
 
 If `enabled:` has an inline list with entries, the renderer adds missing
 owner hooks inside that list. Entries under `disabled:` still take precedence.

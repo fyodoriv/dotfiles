@@ -69,11 +69,20 @@ Pushes use a unique run ID so even a pending run cannot be replaced.
 The Linux setup installs pinned Bats, chezmoi, git-cliff and shfmt. It maps
 BSD file metadata and date flags to GNU tools. Linux fixtures read the
 runner's actual CPU count and memory size for the macOS sysctl keys.
+The Ubuntu job keeps fixture homes outside `/tmp` and clears the runner's
+XDG config path. Git gets a fallback fixture identity. The guard uses the
+pinned parser at its trusted path and verifies native hashes with sha256sum.
 The installer test gives interactive zsh a pseudo-terminal and loads the
 fixture's startup file without the runner's completion settings. The Linux plist fixture uses
 Python plistlib for hook inputs and property lists. The nightly suite uses
 Apple plutil. The managed OpenCode trial needs a Darwin binary and Seatbelt,
 so Linux runs the diagnostic classifier on every PR and push.
+
+To check a Linux runner change before merge, dispatch
+`gh workflow run ci.yml --ref <branch>` and check the test job on that SHA.
+The PR job alone only covers affected files. Compare failures with the
+[full Ubuntu baseline](https://github.com/fyodoriv/dotfiles/actions/runs/49436230653)
+and the [affected baseline](https://github.com/fyodoriv/dotfiles/actions/runs/49453177341).
 
 ### Native checks
 

@@ -66,6 +66,9 @@ jobs:
           echo "$RUNNER_TEMP/timing-tools" >> "$GITHUB_PATH"
       - name: Verify timing queue is available
         run: test "$(command -v heavy-run)" = "$RUNNER_TEMP/timing-tools/heavy-run"
+      # Includes Linux skips in agent-tab (300 KB argv), brew-bottle-audit-cache
+      # and endpoint-login-bootstrap (Mach-O signing), kimi-usage (BSD date)
+      # and quickstart (Xcode and Homebrew).
       - name: Full suite (make test-all)
         run: make test-all
       - name: Check native performance, Bash 3.2 plugins and sandboxed install

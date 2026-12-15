@@ -70,6 +70,14 @@ read response files, expand shell variables, or load another workspace.
 For a known heavy or unresolved recognized Rust invocation, exit 2 with the
 fixed safe refusal message. Do not echo raw argv, paths, configuration or
 environment values. Inert text and the exact inspection forms below exit 0.
+
+Amendment (#877, 2026-12-15): the fixed refusal line stays the first line.
+After it, the hook may print the exact command with `heavy-run` in front, so
+the agent that wrote the command can retry in one step. This echoes argv and
+paths back to that agent only. The hook still never echoes environment values
+or queue markers: it skips the suggestion when the command sets a variable,
+names `HEAVY_RUN_`, or holds a character that is not printable ASCII.
+See [agent-hooks.md](../agent-hooks.md#require-heavy-run-dotfiles-hook).
 Unrelated commands retain the current hook policy.
 
 A syntactic `heavy-run` wrapper means only that this hook delegates admission.

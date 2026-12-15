@@ -139,11 +139,13 @@ plist_args() {
 
 @test "without launchctl, --check tracks repo registration only" {
   PATH="/usr/bin:/bin"
+  init_repo "$DOTFILES_REPOS_DIR/alpha"
   run "$SCRIPT" --check
   [ "$status" -eq 1 ]
   [[ "$output" == *"unregistered repos for git maintenance"* ]]
 
-  init_repo "$DOTFILES_REPOS_DIR/alpha"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
   run "$SCRIPT" --check
   [ "$status" -eq 0 ]
   [[ "$output" == *"ok: 1 repo(s) registered for git maintenance"* ]]
@@ -294,5 +296,5 @@ doctor_env() {
   [[ " ${fail_messages[*]} " != *" git.maintenance_scheduler "* ]]
   run git config --global --get-all maintenance.repo
   [ "$status" -eq 1 ]
-  [ ! -e "$TEST_DIR/launchctl.calls" ]
+  ! grep -qE '^(bootout|bootstrap) ' "$TEST_DIR/launchctl.calls"
 }

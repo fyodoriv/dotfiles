@@ -338,7 +338,7 @@ done
 # pass above unloads the old plist. Register repos under repos_dir and
 # start org.git-scm.git.* unless git_maintenance is false.
 if [ "$GIT_MAINTENANCE" != "false" ] && [ -x "$SOURCE_DIR/bin/dotfiles-git-maintenance" ]; then
-  if ! DOTFILES_REPOS_DIR="$HOME/{{ .repos_dir }}" bash "$SOURCE_DIR/bin/dotfiles-git-maintenance"; then
+  if ! DOTFILES_REPOS_DIR="$HOME/{{ dig "repos_dir" "apps" . }}" bash "$SOURCE_DIR/bin/dotfiles-git-maintenance"; then
     echo "⚠ Could not set up git maintenance" >&2
     failed=$((failed + 1))
   fi

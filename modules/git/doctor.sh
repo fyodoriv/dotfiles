@@ -73,7 +73,9 @@ case "${DOTFILES_GIT_MAINTENANCE:-$_git_maintenance_setting}" in
   *) _git_maintenance_on=true ;;
 esac
 if ! $_git_maintenance_on || [ ! -x "$DOTFILES_DIR/bin/dotfiles-git-maintenance" ]; then
-  $LIST_MODE || skipped "git maintenance disabled or dotfiles-git-maintenance not installed"
+  if declare -F skipped >/dev/null && ! $LIST_MODE; then
+    skipped "git maintenance disabled or dotfiles-git-maintenance not installed"
+  fi
 else
   check "git.maintenance_scheduler" "repos registered for git maintenance and Git's scheduler loaded" \
     "DOTFILES_GIT_MAINTENANCE=1 \"$DOTFILES_DIR/bin/dotfiles-git-maintenance\" --check >/dev/null 2>&1" \

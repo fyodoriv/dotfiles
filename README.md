@@ -731,7 +731,7 @@ Every automated task records how much manual time it saved:
 | `sync` | LaunchAgent (every 30 min) | 3s | — |
 | `doctor` | LaunchAgent (weekly) | 2s (flat) | — |
 | `cleanup` | On demand or after Topgrade | 10s / cache | Number of cache locations cleaned |
-| `git-maintain` (retired) | Historical logs (replaced by Git's own scheduler) | 5s / repo | Number of repos in `~/apps` |
+| `git-maintain` | Historical logs (retired LaunchAgent, replaced by Git's own scheduler) | 5s / repo | Number of repos in `~/apps` |
 | `app-priority` | LaunchAgent (every 60s) | 0 (bookkeeping) | — |
 | `morning` | Manual (daily) | 15s / repo | Number of repos pulled |
 

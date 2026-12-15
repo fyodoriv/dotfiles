@@ -75,6 +75,12 @@ Python plistlib for hook inputs and property lists. The nightly suite uses
 Apple plutil. The managed OpenCode trial needs a Darwin binary and Seatbelt,
 so Linux runs the diagnostic classifier on every PR and push.
 
+To check a Linux runner change before merge, dispatch
+`gh workflow run ci.yml --ref <branch>` and check the test job on that SHA.
+The PR job alone only covers affected files. Compare failures with the
+[full Ubuntu baseline](https://github.com/fyodoriv/dotfiles/actions/runs/49436230653)
+and the [affected baseline](https://github.com/fyodoriv/dotfiles/actions/runs/49453177341).
+
 ### Native checks
 
 `macos.yml` is separate and never required. Run

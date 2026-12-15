@@ -81,8 +81,8 @@ fi
 # ── Secrets in Tracked Files ─────────────────────────────────────
 
 secrets_found=0
-if ! secret_paths="$(/usr/bin/python3 "$DOTFILES_MODULE_DIR/lib/gitleaks.py" tracked "$DOTFILES_DIR")"; then
-  check "security.no_secrets" "Gitleaks scan failed" "false"
+if ! secret_paths="$(/usr/bin/python3 "$DOTFILES_MODULE_DIR/lib/gitleaks.py" tracked "$DOTFILES_DIR" 2>/dev/null)"; then
+  check "security.no_secrets" "Gitleaks scan failed. Check the installation and .gitleaks.toml." "false"
   secrets_found=1
 fi
 while IFS= read -r rel; do

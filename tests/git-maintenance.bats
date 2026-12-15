@@ -228,14 +228,16 @@ seed_loaded_scheduler() {
   seed_hourly_plist
   seed_loaded_scheduler
   local plist="$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist"
+  cp "$plist" "$TEST_DIR/hourly.before"
+
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already loaded"* ]]
+
   run "$SCRIPT" --check
   [ "$status" -eq 0 ]
   [[ "$output" == *"org.git-scm.git.hourly loaded"* ]]
 
-  cp "$plist" "$TEST_DIR/hourly.before"
-  run "$SCRIPT"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"already loaded"* ]]
   run grep -qE '^(bootout|bootstrap) ' "$TEST_DIR/launchctl.calls"
   [ "$status" -eq 1 ]
   cmp "$TEST_DIR/hourly.before" "$plist"

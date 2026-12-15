@@ -4,6 +4,21 @@ set -euo pipefail
 [[ "${RUNNER_OS:-}" == Linux && "${GITHUB_ACTIONS:-}" == true ]]
 tools="$RUNNER_TEMP/linux-test-tools"
 mkdir -p "$tools"
+# Use the same CLI as the Homebrew formula. Report startup cost outside parallel Bats.
+npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts @commitlint/cli@21.3.0
+ln -s "$tools/node_modules/.bin/commitlint" "$tools/commitlint"
+bin/heavy-run --exclusive python3 - "$tools/commitlint" <<'PYTHON'
+import os, statistics, subprocess, sys, time
+
+samples = []
+for _ in range(5):
+    start = time.monotonic()
+    subprocess.run([sys.argv[1], "--cwd", "git-hooks", "--config", os.path.abspath("config/commitlint.cjs")],
+                   input=b"feat: add revamp fixture\n", check=True)
+    samples.append((time.monotonic() - start) * 1000)
+print(f"commitlint median (5 runs): {statistics.median(samples):.0f} ms")
+PYTHON
+
 # Fixture repos change HOME. Supply a fallback identity for this disposable VM.
 sudo git config --system user.name "CI Fixture"
 sudo git config --system user.email "fixture@example.com"

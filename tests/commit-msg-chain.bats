@@ -5,6 +5,8 @@ load test_helper
 setup() {
   TEST_DIR="$(mktemp -d)"
   mkdir -p "$TEST_DIR/source/git-hooks" "$TEST_DIR/source/lib" "$TEST_DIR/overlay/hooks" "$TEST_DIR/repo/hooks"
+  mkdir -p "$TEST_DIR/source/config"
+  cp "$BATS_TEST_DIRNAME/../config/commitlint.cjs" "$TEST_DIR/source/config/"
   cp "$BATS_TEST_DIRNAME/../git-hooks/commit-msg" "$TEST_DIR/source/git-hooks/commit-msg"
   cp "$BATS_TEST_DIRNAME/../lib/strip-agent-attribution.sh" "$BATS_TEST_DIRNAME/../lib/git-hook-chain.sh" "$TEST_DIR/source/lib/"
   cat > "$TEST_DIR/source/lib/oss-readiness.sh" <<'SH'

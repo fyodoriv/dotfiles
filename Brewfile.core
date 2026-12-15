@@ -28,6 +28,8 @@ brew "zsh-history-substring-search"
 brew "zsh-syntax-highlighting"
 
 # ── Core: Tools ──────────────────────────────────────────────────
+# The tap publishes a macOS binary only for Apple Silicon.
+brew "fyodoriv/tap/agentbrew-hook", trusted: true if Hardware::CPU.arm?
 brew "bat"
 brew "bats-core"
 brew "coreutils"         # GNU coreutils as g-prefixed tools — gtimeout bounds doctor/morning/hook timeouts

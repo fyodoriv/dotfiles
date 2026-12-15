@@ -55,7 +55,7 @@ BREWFILE_EOF
 
 # Filter out packages the user opted to skip via brew_skip config
 {{ range .brew_skip -}}
-sed -i.bak '/^brew "{{ . }}"/d;/^cask "{{ . }}"/d' "$RENDERED" && rm -f "$RENDERED.bak"
+sed -i.bak '\|^brew "{{ . }}"|d;\|^cask "{{ . }}"|d' "$RENDERED" && rm -f "$RENDERED.bak"
 {{ end -}}
 # Company plugins add names through the core option brew.skip (issue #145).
 if [ -f "{{ .chezmoi.sourceDir }}/lib/plugin-extensions.sh" ] && command -v yq >/dev/null 2>&1; then

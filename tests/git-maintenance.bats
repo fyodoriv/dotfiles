@@ -16,7 +16,10 @@ setup() {
   export GIT_CONFIG_GLOBAL="$TEST_DIR/gitconfig"
   export GIT_CONFIG_NOSYSTEM=1
   export DOTFILES_REPOS_DIR="$HOME/apps"
-  unset BASH_ENV ENV DOTFILES_GIT_MAINTENANCE DOTFILES_LAUNCHCTL
+  unset BASH_ENV ENV DOTFILES_GIT_MAINTENANCE
+  # Default to no launchd even on macOS (where /bin/launchctl always exists);
+  # make_launchctl_stub opts a test into the stubbed scheduler.
+  export DOTFILES_LAUNCHCTL="$TEST_DIR/no-launchctl"
   : > "$GIT_CONFIG_GLOBAL"
   mkdir -p "$HOME/Library/LaunchAgents" "$DOTFILES_REPOS_DIR/tooling" "$TEST_DIR/bin"
 }
@@ -64,6 +67,7 @@ esac
 exit 0
 STUB
   chmod +x "$TEST_DIR/stub/launchctl"
+  export DOTFILES_LAUNCHCTL="$TEST_DIR/stub/launchctl"
   export PATH="$TEST_DIR/stub:/usr/bin:/bin"
 }
 
@@ -267,7 +271,7 @@ doctor_env() {
 }
 
 @test "git doctor: git.maintenance_scheduler fails when unregistered and --fix registers the repos" {
-  PATH="/usr/bin:/bin"
+  make_launchctl_stub
   init_repo "$DOTFILES_REPOS_DIR/tooling/dotfiles"
   doctor_env
   source "$REPO_ROOT/modules/git/doctor.sh"
@@ -281,7 +285,7 @@ doctor_env() {
 }
 
 @test "git doctor: git.maintenance_scheduler is skipped when DOTFILES_GIT_MAINTENANCE=0" {
-  PATH="/usr/bin:/bin"
+  make_launchctl_stub
   export DOTFILES_GIT_MAINTENANCE=0
   init_repo "$DOTFILES_REPOS_DIR/tooling/dotfiles"
   doctor_env
@@ -290,4 +294,5 @@ doctor_env() {
   [[ " ${fail_messages[*]} " != *" git.maintenance_scheduler "* ]]
   run git config --global --get-all maintenance.repo
   [ "$status" -eq 1 ]
+  [ ! -e "$TEST_DIR/launchctl.calls" ]
 }

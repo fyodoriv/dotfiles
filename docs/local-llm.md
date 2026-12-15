@@ -127,6 +127,17 @@ curl -s http://127.0.0.1:8080/v1/models | jq .
 `dotfiles-doctor --module local-llm` does this for you and reports
 `local-llm.server.reachable` as ✓ when the endpoint responds.
 
+## Agent CLIs
+
+On a personal Mac with `owner_machine: true`, `dotfiles apply` installs missing
+Kimi Code (npm under `~/.local`), OpenHands (uv with Python 3.12 and `authlib`) and
+aider (pipx). This runs even when `use_local_ai` is off. Set
+`local_ai_agents: false` to skip it. Enterprise machines skip this step.
+
+Python 3.13 removed `audioop`. If pipx aider fails to import `pyaudioop`,
+apply adds `audioop-lts` to its environment. Check startup without a login
+or model request with `kimi --version && openhands --version && aider --version`.
+
 ## Integrating with aider
 
 ```bash

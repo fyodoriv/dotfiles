@@ -728,7 +728,7 @@ CONFIG
   grep -q 'set -euo pipefail' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl"
 }
 
-@test "macos template: always runs core macos.sh" {
+@test "macos template: runs core macos.sh when macos_preferences is on" {
   grep -q 'bash.*macos.sh' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl"
 }
 

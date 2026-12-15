@@ -97,6 +97,10 @@ settings:
     type: bool
     default: "@owner_machine"
     description: Map Caps Lock to Control (com.dotfiles.capslock-control LaunchAgent).
+  macos_preferences:
+    type: bool
+    default: "@owner_machine"
+    description: Let dotfiles apply and doctor --fix change macOS preferences (defaults keys, Dock, power with sudo, login items, trackpad). Off on a new user's Mac.
   trackpad_swipe_fingers:
     type: int
     default: 4

@@ -1,6 +1,13 @@
 #!/bin/bash
 # Doctor checks for macos module
 
+# Opt-in (#922): with macos_preferences off, --fix must not change a defaults
+# key, Dock item, or pmset value. List mode still records the check IDs, so
+# saved overrides stay valid.
+if [ "${MACOS_PREFERENCES:-true}" != "true" ] && [ "${LIST_MODE:-false}" != "true" ]; then
+  return 0 2>/dev/null || exit 0
+fi
+
 pmset_custom_value_is() {
   local profile="$1" key="$2" expected="$3"
   pmset -g custom 2>/dev/null | awk -v profile="$profile" -v key="$key" -v expected="$expected" '

@@ -458,6 +458,8 @@ Parallel agent work needs one CPU budget. Idle hardware wastes money. A gridlock
 
 `check_defaults` checks auto-fix via `defaults write`; special checks cover other system settings.
 
+Runs only when the `macos_preferences` setting is on (default `owner_machine`), so `dotfiles doctor --fix` never changes a preference a new user did not opt into. `--list` still records its check IDs.
+
 The macOS doctor checks `macos.dock_auto_swoosh` on every profile to keep background activation on the current Space. The full profile also checks `macos.dock_bottom_right_corner`, which keeps the bottom-right hot corner inactive.
 
 | Category | Check IDs | Count | What it verifies |

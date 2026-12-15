@@ -12,7 +12,9 @@
 #   --profile core|full     core = essentials (default); full = everything, incl. visual settings and apps
 #   --name NAME             git commit name
 #   --email EMAIL           git commit email
-#   --no-macos-defaults     Do not change macOS system settings
+#   --with-preferences      Also change macOS preferences (defaults keys, Dock, power
+#                           with sudo, login items, trackpad); off by default
+#   --no-macos-defaults     Keep macOS settings as they are (saves the choice; the default)
 #   --no-agentbrew          Do not install agentbrew afterwards
 #   --no-telemetry          Record "no" to anonymous performance telemetry; do not ask
 #   --agentbrew-dir DIR     Where to clone agentbrew (default: next to this repo)
@@ -53,7 +55,7 @@ install_event() { log_run install 1 "$1" "$((SECONDS * 1000))" "${2:-}"; }
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
-usage() { sed -n '2,28p' "$0" | sed -E 's/^# ?//'; }
+usage() { sed -n '2,30p' "$0" | sed -E 's/^# ?//'; }
 
 # macOS settings domains that macos*.sh may change (data/macos-defaults.json).
 defaults_domains() {
@@ -101,7 +103,7 @@ cmd_plan() {
   step "What you need"
   preflight check
   say "  - 10-20 minutes for core, 30-60 for full (Homebrew downloads)."
-  say "  - Your Mac password once or twice (Homebrew; power settings are skipped without it)."
+  say "  - Your Mac password once or twice (Homebrew; power settings only with --with-preferences)."
   say "  - Stay on power and network. You can keep working; apps may restart."
   step "Your Mac today (compare after the install: dotfiles metrics --baseline)"
   baseline_report "  - "
@@ -111,8 +113,10 @@ cmd_plan() {
   say "     your chezmoi config, every config file dotfiles will manage (~/.zshrc,"
   say "     ~/.gitconfig, ~/.config/... ), dotfiles LaunchAgents, and $(defaults_domains | wc -l | tr -d ' ') macOS settings domains."
   say "  2. chezmoi apply: link shell and git config, install Homebrew packages for"
-  say "     the $profile profile, set macOS settings (unless you opt out), and add"
-  say "     background jobs (sync off for you, doctor weekly, load sampler)."
+  say "     the $profile profile, and add background jobs (sync off for you, doctor"
+  say "     weekly, load sampler). macOS preferences stay as they are unless you"
+  say "     opt in (--with-preferences). See each one as current -> new first:"
+  say "     bash $REPO_DIR/bin/dotfiles-defaults-preview --changed"
   say "  3. Heal: 'dotfiles doctor --fix' repairs what it can."
   say "  4. Verify: 'chezmoi verify' and a clean zsh start."
   say "  5. Install agentbrew (AI agent skills and rules) with its own installer, unless you opt out."
@@ -124,10 +128,19 @@ cmd_plan() {
   say "  the install created. Homebrew packages stay installed; caches and tools the"
   say "  install scripts made stay too, and the restore lists them."
   say "  Undo by hand any time: bash $REPO_DIR/bin/dotfiles-install restore"
+  step "Permissions it may ask for (before macOS asks you)"
+  say "  - Mac password (sudo): Homebrew may ask for it while it installs packages and"
+  say "    apps. Without it, the packages that need it are not installed."
+  say "  - Only with --with-preferences:"
+  say "    - Mac password (sudo) for power settings (sleep, disk sleep, Power Nap)."
+  say "      Without it, power settings stay as they are; the rest still applies."
+  say "    - Login items (full profile; the login_apps setting, default Ghostty)."
+  say "      Without them, you start those apps yourself."
+  say "    - Finder, Dock, and SystemUIServer restart once to load the new settings."
   step "Your choices (the agent asks you these)"
   say "  - Profile: core (recommended) or full"
   say "  - Your git name and email"
-  say "  - Change macOS system settings? (default yes)"
+  say "  - Change macOS preferences (keyboard, Finder, Dock, power, login items)? (default no)"
   say "  - Also install agentbrew? (default yes) and where to put it"
   say "  - Any other tool repo to install with it? (--tool URL; default none)"
 }
@@ -327,7 +340,7 @@ backup_failed() {
 }
 
 cmd_run() {
-  local yes=0 profile=core name="" email="" macos=1 agentbrew=1 telemetry_flag="" ab_dir="" ab_flags="" dir rel
+  local yes=0 profile=core name="" email="" macos="" agentbrew=1 telemetry_flag="" ab_dir="" ab_flags="" dir rel
   local tools_dir="" url tool_dir i
   local -a tool_urls=() tool_flags=()
   while [ "$#" -gt 0 ]; do
@@ -336,7 +349,8 @@ cmd_run() {
       --profile) profile="${2:-}"; shift ;;
       --name) name="${2:-}"; shift ;;
       --email) email="${2:-}"; shift ;;
-      --no-macos-defaults) macos=0 ;;
+      --with-preferences) macos=true ;;
+      --no-macos-defaults) macos=false ;;
       --no-agentbrew) agentbrew=0 ;;
       --no-telemetry) telemetry_flag="--no" ;;
       --agentbrew-dir) ab_dir="${2:-}"; shift ;;
@@ -374,7 +388,9 @@ cmd_run() {
   for rel in .config .config/chezmoi; do [ -e "$HOME/$rel" ] || printf '%s\n' "$rel" >> "$dir/absent-dirs.txt"; done
   home_paths > "$dir/home-before.txt"
   [ -f "$CHEZMOI_CONFIG" ] && cp "$CHEZMOI_CONFIG" "$dir/chezmoi.yaml"
-  chezmoi init --source "$REPO_DIR" --promptDefaults \
+  # macos_preferences (#922): a flag saves the choice; with no flag, the saved
+  # choice stays, and a new user gets the default (off).
+  DOTFILES_MACOS_PREFERENCES="$macos" chezmoi init --source "$REPO_DIR" --promptDefaults \
     --promptChoice "Installation profile (full = all modules, core = essential only)=$profile" \
     --promptString "Git commit name for work/default identity=$name" \
     --promptString "Git commit email for work/default identity=$email" \
@@ -386,7 +402,7 @@ cmd_run() {
 
   step "3/6 Apply"
   export DOTFILES_SNAPSHOT_DONE=1 DOTFILES_GIT_NAME="$name" DOTFILES_GIT_EMAIL="$email"
-  [ "$macos" -eq 1 ] || export DOTFILES_SKIP_MACOS_DEFAULTS=1
+  [ "$macos" != false ] || export DOTFILES_SKIP_MACOS_DEFAULTS=1
   chezmoi apply --source "$REPO_DIR" --force || critical "chezmoi apply"
 
   step "4/6 Heal"

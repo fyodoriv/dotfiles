@@ -105,11 +105,86 @@ teardown() {
   [ "$(cat "$GIT_ARGS")" = 'commit -n' ]
 }
 
-@test "the last option wins when an agent restores commit hooks" {
+assert_rule_9() {
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Rule 9"* ]]
+  [ ! -e "$GIT_ARGS" ]
+}
+
+@test "agent push refuses a disabled hooks path even with push approval" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 \
+    AGENT_PUBLIC_WRITE_APPROVAL="command=git push --no-verify remote=origin ref=feature" \
+    "$GIT_WRAPPER" -c core.hooksPath=/dev/null push origin feature
+  assert_rule_9
+}
+
+@test "agent commit refuses an arbitrary hooks directory and repeated overrides" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GIT_WRAPPER" -C /tmp -c "CORE.HOOKSPATH=$TEST_DIR" commit
+  assert_rule_9
   run env AGENT_PUBLIC_WRITE_GUARD=1 "$GIT_WRAPPER" \
-    -c core.hooksPath=/dev/null -c CORE.HOOKSPATH=.git/hooks commit --no-verify --verify
+    -c core.hooksPath=/dev/null -c CORE.HOOKSPATH=.git/hooks commit --verify
+  assert_rule_9
+}
+
+@test "agent push refuses abbreviated hook skips without approval" {
+  for flag in --no-v --no-ve --no-ver --no-veri --no-verif; do
+    run env AGENT_PUBLIC_WRITE_GUARD=1 AGENT_PUBLIC_WRITE_APPROVAL= "$GIT_WRAPPER" push "$flag" origin feature
+    assert_rule_9
+  done
+}
+
+@test "agent commit refuses an abbreviated hook skip" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GIT_WRAPPER" commit --no-verif
+  assert_rule_9
+}
+
+@test "agent push checks indexed config keys after unrelated settings" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 GIT_CONFIG_COUNT=2 \
+    GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=false \
+    GIT_CONFIG_KEY_1=Core.HooksPath GIT_CONFIG_VALUE_1=/dev/null \
+    "$GIT_WRAPPER" push origin feature
+  assert_rule_9
+}
+
+@test "agent writes refuse both Git parameter encodings" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 GIT_CONFIG_PARAMETERS="'color.ui=false' 'core.hooksPath=/dev/null'" \
+    "$GIT_WRAPPER" commit
+  assert_rule_9
+  run env AGENT_PUBLIC_WRITE_GUARD=1 GIT_CONFIG_PARAMETERS="'CORE.HOOKSPATH'='some path'" \
+    "$GIT_WRAPPER" push origin feature
+  assert_rule_9
+}
+
+@test "agent writes refuse both config-env spellings" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 HOOKS=/dev/null "$GIT_WRAPPER" --config-env core.hooksPath=HOOKS commit
+  assert_rule_9
+  run env AGENT_PUBLIC_WRITE_GUARD=1 HOOKS=/dev/null "$GIT_WRAPPER" --config-env=core.hooksPath=HOOKS push origin feature
+  assert_rule_9
+}
+
+@test "agent hook guard ignores config values, unused keys and read-only calls" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 GIT_CONFIG_COUNT=0 GIT_CONFIG_KEY_0=core.hooksPath \
+    GIT_CONFIG_PARAMETERS="'alias.showhooks'='config core.hooksPath'" \
+    "$GIT_WRAPPER" -c alias.example=core.hooksPath commit -m --no-verif
   [ "$status" -eq 0 ]
-  [ "$(cat "$GIT_ARGS")" = '-c core.hooksPath=/dev/null -c CORE.HOOKSPATH=.git/hooks commit --no-verify --verify' ]
+  [ "$(cat "$GIT_ARGS")" = '-c alias.example=core.hooksPath commit -m --no-verif' ]
+
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GIT_WRAPPER" -c core.hooksPath=/dev/null status
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GIT_ARGS")" = '-c core.hooksPath=/dev/null status' ]
+}
+
+@test "agent push keeps unrelated options and config-env values" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 COLOR=false "$GIT_WRAPPER" \
+    --config-env color.ui=COLOR push --no-verbose origin feature
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GIT_ARGS")" = '--config-env color.ui=COLOR push --no-verbose origin feature' ]
+}
+
+@test "the last verification flag wins when an agent restores commit hooks" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GIT_WRAPPER" commit --no-verify --verify
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GIT_ARGS")" = 'commit --no-verify --verify' ]
 }
 
 @test "agent git push --no-verify is blocked without current-session approval" {

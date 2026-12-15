@@ -7,6 +7,9 @@ HOOK="$BATS_TEST_DIRNAME/../git-hooks/pre-push"
 
 setup() {
   TEST_DIR="$(mktemp -d)"
+  export HOME="$TEST_DIR/home" XDG_CONFIG_HOME="$TEST_DIR/home/.config"
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  PATTERN_FILE="$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
   PRIVATE_ENV_FILE="$TEST_DIR/private-email.env"
   EMPTY_ENV_FILE="$TEST_DIR/empty.env"
   MIN_VERSION="$(cat "$BATS_TEST_DIRNAME/../config/oss-readiness-min-version")"
@@ -44,8 +47,8 @@ _run_pre_push() {
   local repo="$1" remote_name="$2" remote_url="$3"
   local sha
   sha="$(git -C "$repo" rev-parse HEAD)"
-  env OSS_READINESS_ENV_FILE="$PRIVATE_ENV_FILE" \
-    bash -c 'cd "$1" && "$2" "$3" "$4" <<EOF
+  cp "$PRIVATE_ENV_FILE" "$PATTERN_FILE"
+  bash -c 'cd "$1" && "$2" "$3" "$4" <<EOF
 refs/heads/main $5 refs/heads/main 0000000000000000000000000000000000000000
 EOF
 ' _ "$repo" "$HOOK" "$remote_name" "$remote_url" "$sha"
@@ -82,7 +85,7 @@ SCRIPT
   local sha
   sha="$(git -C "$repo" rev-parse HEAD)"
 
-  run env -u OSS_READINESS_INTERNAL_PATTERN -u OSS_READINESS_PRIVATE_EMAIL_PATTERN OSS_READINESS_ENV_FILE="$EMPTY_ENV_FILE" bash -c 'cd "$1" && "$2" origin git@example.com:repo.git <<EOF
+  run env -u OSS_READINESS_INTERNAL_PATTERN -u OSS_READINESS_PRIVATE_EMAIL_PATTERN bash -c 'cd "$1" && "$2" origin git@example.com:repo.git <<EOF
 refs/heads/main $3 refs/heads/main 0000000000000000000000000000000000000000
 EOF' _ "$repo" "$HOOK" "$sha"
   [ "$status" -eq 0 ]
@@ -141,9 +144,9 @@ EOF' _ "$repo" "$HOOK" "$sha"
   _make_repo "$repo" "author@private.example"
   local sha
   sha="$(git -C "$repo" rev-parse HEAD)"
-  printf '%s\n' "$ARMED_ENV" > "$TEST_DIR/armed.env"
+  printf '%s\n' "$ARMED_ENV" > "$PATTERN_FILE"
 
-  run env -u OSS_READINESS_PRIVATE_EMAIL_PATTERN OSS_READINESS_ENV_FILE="$TEST_DIR/armed.env" bash -c 'cd "$1" && "$2" "$3" "$4" <<EOF
+  run env -u OSS_READINESS_PRIVATE_EMAIL_PATTERN bash -c 'cd "$1" && "$2" "$3" "$4" <<EOF
 refs/heads/main $5 refs/heads/main 0000000000000000000000000000000000000000
 EOF
 ' _ "$repo" "$HOOK" origin "https://github.com/fyodoriv/agentbrew.git" "$sha"
@@ -154,12 +157,12 @@ EOF
 # ── Private-reference content gate ─────────────────────────────────────
 
 _pattern_env() {
-  printf "OSS_READINESS_INTERNAL_PATTERN='%s'\nOSS_READINESS_PATTERN_VERSION=%s\n" "$1" "$MIN_VERSION" > "$TEST_DIR/pattern.env"
+  printf "OSS_READINESS_INTERNAL_PATTERN='%s'\nOSS_READINESS_PATTERN_VERSION=%s\n" "$1" "$MIN_VERSION" > "$PATTERN_FILE"
 }
 
 _push_range() {
   # $1 repo, $2 remote name, $3 local sha, $4 remote sha
-  run env OSS_READINESS_ENV_FILE="$TEST_DIR/pattern.env" bash -c 'cd "$1" && "$2" "$3" "$4" <<EOF
+  run bash -c 'cd "$1" && "$2" "$3" "$4" <<EOF
 refs/heads/topic $5 refs/heads/topic $6
 EOF
 ' _ "$1" "$HOOK" "$2" "https://github.com/fyodoriv/dotfiles.git" "$3" "$4"
@@ -384,7 +387,7 @@ SH
 @test "pre-push checks markers and emails over an unfetched tip without tracking refs" {
   local repo="$TEST_DIR/repo" user="zz""corpuser"
   _make_repo "$repo" "author@private.example"
-  cp "$PRIVATE_ENV_FILE" "$TEST_DIR/pattern.env"
+  cp "$PRIVATE_ENV_FILE" "$PATTERN_FILE"
   _commit_file "$repo" notes.md "cache at /Users/$user/Library/x"
   _commit_file "$repo" notes.md "clean"
 
@@ -449,7 +452,7 @@ _public_history_repo() {
   git -C "$repo" tag undo-point
   sha="$(git -C "$repo" rev-parse undo-point)"
 
-  run env OSS_READINESS_ENV_FILE="$TEST_DIR/pattern.env" bash -c 'cd "$1" && "$2" origin "https://github.com/fyodoriv/dotfiles.git" <<EOF
+  run bash -c 'cd "$1" && "$2" origin "https://github.com/fyodoriv/dotfiles.git" <<EOF
 refs/tags/undo-point $3 refs/tags/undo-point 0000000000000000000000000000000000000000
 EOF
 ' _ "$repo" "$HOOK" "$sha"
@@ -482,7 +485,7 @@ EOF
   _commit_file "$repo" notes.md "company-private"
   sha="$(git -C "$repo" rev-parse HEAD)"
 
-  run env -u OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_ENV_FILE="$EMPTY_ENV_FILE" bash -c 'cd "$1" && "$2" origin "https://github.com/fyodoriv/dotfiles.git" <<EOF
+  run env -u OSS_READINESS_INTERNAL_PATTERN bash -c 'cd "$1" && "$2" origin "https://github.com/fyodoriv/dotfiles.git" <<EOF
 refs/heads/topic $3 refs/heads/topic 0000000000000000000000000000000000000000
 EOF
 ' _ "$repo" "$HOOK" "$sha"
@@ -496,7 +499,7 @@ EOF
   _make_repo "$repo" "public@example.test"
   base="$(git -C "$repo" rev-parse HEAD)"
   _commit_file "$repo" notes.md "clean"
-  printf "OSS_READINESS_INTERNAL_PATTERN='zz-fixture'\nOSS_READINESS_PATTERN_VERSION=%s\n" "$((MIN_VERSION - 1))" > "$TEST_DIR/pattern.env"
+  printf "OSS_READINESS_INTERNAL_PATTERN='zz-fixture'\nOSS_READINESS_PATTERN_VERSION=%s\n" "$((MIN_VERSION - 1))" > "$PATTERN_FILE"
 
   _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
 
@@ -511,7 +514,7 @@ EOF
   : > "$repo/lib/oss-readiness.sh"
   sha="$(git -C "$repo" rev-parse HEAD)"
 
-  run env -u OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_ENV_FILE="$EMPTY_ENV_FILE" bash -c 'cd "$1" && "$2" origin "https://github.com/someone/dotfiles.git" <<EOF
+  run env -u OSS_READINESS_INTERNAL_PATTERN bash -c 'cd "$1" && "$2" origin "https://github.com/someone/dotfiles.git" <<EOF
 refs/heads/topic $3 refs/heads/topic 0000000000000000000000000000000000000000
 EOF
 ' _ "$repo" "$HOOK" "$sha"
@@ -599,7 +602,7 @@ EOF
 }
 
 _roots_env() {
-  printf "OSS_READINESS_ALLOWED_ROOTS='%s'\n%s\n" "$1" "$ARMED_ENV" > "$TEST_DIR/pattern.env"
+  printf "OSS_READINESS_ALLOWED_ROOTS='%s'\n%s\n" "$1" "$ARMED_ENV" > "$PATTERN_FILE"
 }
 
 @test "pre-push allows history that starts at an approved root" {
@@ -693,11 +696,10 @@ _private_allowlist() {
 }
 
 _push_with_lists() {
-  # $1 repo, $2 url; env: PRIVATE_LIST, ENV_FILE
+  # $1 repo, $2 url; env: PRIVATE_LIST
   local sha
   sha="$(git -C "$1" rev-parse HEAD)"
   run env DOTFILES_PRIVATE_PUSH_ALLOWLIST="${PRIVATE_LIST:-$TEST_DIR/none.txt}" \
-    OSS_READINESS_ENV_FILE="${ENV_FILE:-$TEST_DIR/pattern.env}" \
     bash -c 'cd "$1" && "$2" origin "$3" <<EOF
 refs/heads/topic $4 refs/heads/topic 0000000000000000000000000000000000000000
 EOF
@@ -722,7 +724,7 @@ EOF
   _roots_env "$OTHER_ROOT"
   sha="$(git -C "$repo" rev-parse HEAD)"
 
-  run env DOTFILES_PUBLIC_PUSH_ALLOWLIST="$TEST_DIR/public-allow.txt" OSS_READINESS_ENV_FILE="$TEST_DIR/pattern.env" \
+  run env DOTFILES_PUBLIC_PUSH_ALLOWLIST="$TEST_DIR/public-allow.txt" \
     bash -c 'cd "$1" && "$2" origin "$3" <<EOF
 refs/heads/topic $4 refs/heads/topic 0000000000000000000000000000000000000000
 EOF
@@ -737,7 +739,7 @@ EOF
   _make_repo "$repo" "public@example.test"
   _commit_file "$repo" notes.md "see company-private wiki"
   _private_allowlist
-  printf "OSS_READINESS_INTERNAL_PATTERN='company-private'\nOSS_READINESS_PATTERN_VERSION=%s\n" "$MIN_VERSION" > "$TEST_DIR/pattern.env"
+  printf "OSS_READINESS_INTERNAL_PATTERN='company-private'\nOSS_READINESS_PATTERN_VERSION=%s\n" "$MIN_VERSION" > "$PATTERN_FILE"
 
   PRIVATE_LIST="$TEST_DIR/private-allow.txt" _push_with_lists "$repo" "$PRIVATE_URL"
 
@@ -762,7 +764,8 @@ EOF
   _make_repo "$repo" "author@private.example"
   printf 'github.com/fyodoriv/dotfiles\n' > "$TEST_DIR/private-allow.txt"
 
-  PRIVATE_LIST="$TEST_DIR/private-allow.txt" ENV_FILE="$PRIVATE_ENV_FILE" _push_with_lists "$repo" "https://github.com/fyodoriv/dotfiles.git"
+  cp "$PRIVATE_ENV_FILE" "$PATTERN_FILE"
+  PRIVATE_LIST="$TEST_DIR/private-allow.txt" _push_with_lists "$repo" "https://github.com/fyodoriv/dotfiles.git"
 
   [ "$status" -ne 0 ]
   [[ "$output" == *"Private author or committer emails"* ]]
@@ -773,7 +776,7 @@ EOF
   _make_repo "$repo" "public@example.test"
   printf 'github.com/fyodoriv/dotfiles\n' > "$TEST_DIR/private-allow.txt"
 
-  PRIVATE_LIST="$TEST_DIR/private-allow.txt" ENV_FILE="$EMPTY_ENV_FILE" _push_with_lists "$repo" "https://github.com/fyodoriv/dotfiles.git"
+  PRIVATE_LIST="$TEST_DIR/private-allow.txt" _push_with_lists "$repo" "https://github.com/fyodoriv/dotfiles.git"
 
   [ "$status" -ne 0 ]
   [[ "$output" == *"pattern file"*"missing"* ]]
@@ -788,7 +791,7 @@ EOF
   # check is the second reader, so it must still see the list.
   # A bin/git wrapper on the host PATH would read the pipe first (it makes
   # its own copy), so the hook runs with a system-only PATH.
-  run env -u OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_ENV_FILE="$EMPTY_ENV_FILE" \
+  run env -u OSS_READINESS_INTERNAL_PATTERN \
     PATH="/usr/bin:/bin:/usr/sbin:/sbin" \
     bash -c 'cd "$1" && DOTFILES_PUBLIC_PUSH_ALLOWLIST=<(echo github.com/fyodoriv/zz-pipe-example) "$2" origin "$3" <<EOF
 refs/heads/topic $4 refs/heads/topic 0000000000000000000000000000000000000000
@@ -826,4 +829,52 @@ EOF
   run env AGENT_PUBLIC_WRITE_GUARD=1 DOTFILES_REAL_GIT="$stub" DOTFILES_PRIVATE_PUSH_ALLOWLIST="$TEST_DIR/private-allow.txt" \
     "$gitwrap" push "https://github.com/fyodoriv/zz-unlisted-example.git"
   [ "$status" -ne 0 ]
+}
+
+# Exercise a listed remote without a special hook rule or a repo-local gate.
+_retry_fixture_push() {
+  local repo="$TEST_DIR/repo" sha
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" notes.md "zz-retry-fixture"
+  sha="$(git -C "$repo" rev-parse HEAD)"
+  _pattern_env 'zz-retry-fixture'
+  if [ "$1" = XDG_STATE_HOME ]; then
+    mkdir -p "$TEST_DIR/state/dotfiles"
+    printf '%s %s\n' "$sha" "$(( $(date +%s) + 600 ))" > "$TEST_DIR/state/dotfiles/leak-allow-once"
+  fi
+  run env -u BATS_TEST_FILENAME -u OSS_READINESS_ENV_FILE -u DOTFILES_PUBLIC_PUSH_ALLOWLIST \
+    "$1=$2" bash -c 'cd "$1" && "$2" origin https://github.com/fyodoriv/careerbrew.git <<EOF
+refs/heads/topic $3 refs/heads/topic 0000000000000000000000000000000000000000
+EOF
+' _ "$repo" "$HOOK" "$sha"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"notes.md"* ]]
+}
+
+@test "#1146 pre-push keeps a listed remote gated with an empty substitute list" {
+  _retry_fixture_push DOTFILES_PUBLIC_PUSH_ALLOWLIST "$TEST_DIR/empty.env"
+}
+
+@test "#1146 pre-push scans with the installed pattern despite a substitute file" {
+  _retry_fixture_push OSS_READINESS_ENV_FILE "$PRIVATE_ENV_FILE"
+}
+
+@test "#1146 pre-push ignores a grant under an alternate state directory" {
+  _retry_fixture_push XDG_STATE_HOME "$TEST_DIR/state"
+  [ -f "$TEST_DIR/state/dotfiles/leak-allow-once" ]
+}
+
+@test "git wrapper ignores substitute public destinations outside Bats" {
+  local gitwrap="$BATS_TEST_DIRNAME/../bin/git" stub="$TEST_DIR/real-git"
+  printf '#!/bin/bash\necho stub-git-ran\n' > "$stub"
+  chmod +x "$stub"
+  printf 'github.com/fyodoriv/zz-unlisted-example\n' > "$TEST_DIR/public.txt"
+  export AGENT_PUBLIC_WRITE_GUARD=1 DOTFILES_REAL_GIT="$stub"
+  export DOTFILES_PUBLIC_PUSH_ALLOWLIST="$TEST_DIR/public.txt"
+  run env -u BATS_TEST_FILENAME "$gitwrap" push https://github.com/fyodoriv/zz-unlisted-example.git
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"unapproved public repository"* ]]
+  run env -u BATS_TEST_FILENAME "$gitwrap" push https://github.com/fyodoriv/careerbrew.git
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"stub-git-ran"* ]]
 }

@@ -18,7 +18,9 @@ primary enforcement happens via agentbrew Claude Code hooks deployed to
 For public writes, `bin/gh` blocks a failed private pattern scan without
 printing the expression. On the owner’s public repos, it also checks that
 each configured pattern compiles before scanning the text. See the
-[privacy gates](privacy-gates.md) for the local check.
+[privacy gates](privacy-gates.md) for the local check. Both wrappers use
+the committed public repository list. The hook and `bin/gh` share the
+same pattern lookup and one-use grant path.
 
 The Claude Code hooks fire ahead of the dotfiles wrappers — they catch
 violations at the `PreToolUse` protocol layer, before the wrapper ever

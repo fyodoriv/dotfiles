@@ -131,3 +131,10 @@ EOF
   [ ! -f "$marker" ]
   rm -f "$marker"
 }
+
+@test "a Bats public list can add a fixture but cannot remove a committed repo" {
+  export DOTFILES_PUBLIC_PUSH_ALLOWLIST="$TMP_FILE"
+  printf 'github.com/example/fixture\n' > "$TMP_FILE"
+  oss_readiness_is_owner_public github.com/example/fixture
+  oss_readiness_is_owner_public github.com/fyodoriv/careerbrew
+}

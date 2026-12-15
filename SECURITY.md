@@ -205,9 +205,10 @@ Private overlays provide `oss-readiness.env`, which defines:
 - `OSS_READINESS_PRIVATE_EMAIL_PATTERN` — author/committer emails that must
   never reach github.com
 
-`lib/oss-readiness.sh` looks for the file in this order: `OSS_READINESS_ENV_FILE`,
-the local-only `${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/oss-readiness.env`,
-then the overlay root. Keep the local file out of every repo.
+`lib/oss-readiness.sh` checks the local file
+`${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/oss-readiness.env` first,
+then the overlay root. It ignores `OSS_READINESS_ENV_FILE`. Keep the local
+file out of every repo.
 
 The file is data. `oss_readiness_parse_env_file` reads `KEY=VALUE` lines for
 the `OSS_READINESS_*` keys only; it never runs the file. A value in double
@@ -246,8 +247,13 @@ and the pre-push hook skips only the approved-root check. Every other gate
 still runs. A repo in `config/public-push-remotes.txt` is never treated as
 private, whatever the local list says.
 
-A one-shot `DOTFILES_PUBLIC_PUSH_ALLOWLIST=<(...)` pipe is copied to a temp
-file once, so `bin/git` and the hook read the same list.
+The Git wrapper and leak gates ignore `DOTFILES_PUBLIC_PUSH_ALLOWLIST`
+outside Bats. With `BATS_TEST_FILENAME` set, a fixture list can add
+destinations but cannot remove committed entries. Unattended sync always
+uses the committed list.
+
+The [one-use grant](docs/privacy-gates.md) for a reviewed push or post
+lives under `~/.local/state/dotfiles/` regardless of `XDG_STATE_HOME`.
 
 ### Private pattern file
 

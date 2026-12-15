@@ -5,7 +5,9 @@ load test_helper
 setup() {
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home" GH_CONFIG_DIR="$TEST_DIR/gh"
-  export OSS_READINESS_ENV_FILE="$TEST_DIR/patterns.env"
+  export XDG_CONFIG_HOME="$HOME/.config"
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  PATTERN_FILE="$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 DOTFILES_DOCTOR_NOTIFY=0
   REPO="$TEST_DIR/repo"
   mkdir -p "$HOME" "$REPO/bin" "$REPO/modules" "$TEST_DIR/bin" "$TEST_DIR/no-hooks"
@@ -20,7 +22,7 @@ SH
   export PATH="$TEST_DIR/bin:$PATH" REPO
   local version
   version="$(cat "$BATS_TEST_DIRNAME/../config/oss-readiness-min-version")"
-  printf "OSS_READINESS_PRIVATE_EMAIL_PATTERN='@private\\.example$'\nOSS_READINESS_INTERNAL_PATTERN='zz-fixture-never-matches'\nOSS_READINESS_PATTERN_VERSION=%s\n" "$version" > "$OSS_READINESS_ENV_FILE"
+  printf "OSS_READINESS_PRIVATE_EMAIL_PATTERN='@private\\.example$'\nOSS_READINESS_INTERNAL_PATTERN='zz-fixture-never-matches'\nOSS_READINESS_PATTERN_VERSION=%s\n" "$version" > "$PATTERN_FILE"
   git init --quiet "$REPO"
   git -C "$REPO" config core.hooksPath "$TEST_DIR/no-hooks"
   git -C "$REPO" config commit.gpgsign false
@@ -52,7 +54,7 @@ teardown() { rm -rf "$TEST_DIR"; }
 }
 
 @test "git doctor reports a malformed private email pattern without exposing it" {
-  printf "OSS_READINESS_PRIVATE_EMAIL_PATTERN='zz-broken('\n" >> "$OSS_READINESS_ENV_FILE"
+  printf "OSS_READINESS_PRIVATE_EMAIL_PATTERN='zz-broken('\n" >> "$PATTERN_FILE"
   run bash "$REPO/bin/dotfiles-doctor" --module git --json
   [[ "$output" != *zz-broken* ]]
   [ "$(printf '%s' "$output" | jq -r '.[] | select(.id == "git.private_patterns_compile") | .status')" = fail ]

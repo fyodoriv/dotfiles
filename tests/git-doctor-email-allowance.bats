@@ -50,3 +50,10 @@ teardown() { rm -rf "$TEST_DIR"; }
   [ "$status" -ne 0 ]
   [[ "$output" == *"Private author or committer emails cannot reach GitHub.com"* ]]
 }
+
+@test "git doctor reports a malformed private email pattern without exposing it" {
+  printf "OSS_READINESS_PRIVATE_EMAIL_PATTERN='zz-broken('\n" >> "$OSS_READINESS_ENV_FILE"
+  run bash "$REPO/bin/dotfiles-doctor" --module git --json
+  [[ "$output" != *zz-broken* ]]
+  [ "$(printf '%s' "$output" | jq -r '.[] | select(.id == "git.private_patterns_compile") | .status')" = fail ]
+}

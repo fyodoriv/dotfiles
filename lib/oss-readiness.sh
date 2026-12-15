@@ -158,6 +158,20 @@ oss_readiness_min_version() {
   printf '%s\n' "${v:-1}"
 }
 
+# Empty input gives grep nothing to match. A valid expression returns 1.
+# Some matchers include the expression in their diagnostics.
+oss_readiness_check_private_patterns() {
+  local pattern
+  for pattern in "$OSS_READINESS_INTERNAL_PATTERN" "$OSS_READINESS_PRIVATE_EMAIL_PATTERN"; do
+    [ -n "$pattern" ] || continue
+    grep -E -- "$pattern" </dev/null >/dev/null 2>&1 || [ "$?" -eq 1 ] || {
+      echo "the private pattern does not compile"
+      return 1
+    }
+  done
+  return 0
+}
+
 # Succeeds when the loaded private env can guard a write to an owner's
 # public repo: it has a private pattern, and its OSS_READINESS_PATTERN_VERSION
 # is at least the minimum. Otherwise prints the reason and fails, so the
@@ -176,7 +190,7 @@ oss_readiness_check_private_env() {
     echo "the private pattern file is version $have, and this dotfiles needs version $min or later; copy the current ~/.config/oss-readiness/ from the machine that has it"
     return 1
   fi
-  return 0
+  oss_readiness_check_private_patterns
 }
 
 # Prints one extended regex for the path globs in .oss-readiness-allow at
@@ -200,13 +214,15 @@ oss_readiness_allow_regex() {
     } END { if (out != "") print out }'
 }
 
+# Return 1 for a private email and 2 if the matcher failed.
 oss_readiness_email_is_safe() {
   local email="$1"
   [ -n "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" ] || return 0
-  if printf '%s\n' "$email" | grep -Eq -- "$OSS_READINESS_PRIVATE_EMAIL_PATTERN"; then
+  if grep -E -- "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" <<< "$email" >/dev/null 2>&1; then
     return 1
+  else
+    [ "$?" -eq 1 ] || return 2
   fi
-  return 0
 }
 
 oss_readiness_scan_internal_refs() {

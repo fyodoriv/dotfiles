@@ -166,6 +166,11 @@ trap 'rm -rf "$marker_dir" "$payload"; [ -z "$allowlist_snapshot" ] || rm -f "$a
 # Format: <local ref> <local sha> <remote ref> <remote sha>\n …
 # We only scan refs we're actually about to push.
 
+private_scan_error() {
+  echo "Push blocked: private pattern scan failed." >&2
+  exit 1
+}
+
 scan_failed=0
 # Stdin payload format: <local ref> <local sha> <remote ref> <remote sha>
 # We don't use remote_ref ourselves (the local sha + range covers our
@@ -209,21 +214,19 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   # names file paths only; it never prints the matched text or the pattern.
   if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ]; then
     private_hits=()
-    if [ "$scan_whole_tree" -eq 1 ]; then
-      while IFS= read -r f; do
-        # git grep prints <sha>:<path>; keep the path only.
-        [ -n "$f" ] && private_hits+=("${f#*:}")
-      done < <(git -C "$CURRENT_REPO" grep -I -i -E -l -e "$OSS_READINESS_INTERNAL_PATTERN" "$local_sha" 2>/dev/null || true)
-    else
-      pathspecs=()
+    pathspecs=()
+    if [ "$scan_whole_tree" -eq 0 ]; then
       while IFS= read -r f; do
         [ -n "$f" ] && pathspecs+=(":(literal)$f")
       done < <(git -C "$CURRENT_REPO" log --format= --name-only --diff-filter=ACMR --root -m "${range_args[@]}" 2>/dev/null | sort -u)
-      if [ "${#pathspecs[@]}" -gt 0 ]; then
-        while IFS= read -r f; do
-          [ -n "$f" ] && private_hits+=("${f#*:}")
-        done < <(git -C "$CURRENT_REPO" grep -I -i -E -l -e "$OSS_READINESS_INTERNAL_PATTERN" "$local_sha" -- "${pathspecs[@]}" 2>/dev/null || true)
-      fi
+    fi
+    if [ "$scan_whole_tree" -eq 1 ] || [ "${#pathspecs[@]}" -gt 0 ]; then
+      matches="$(git -C "$CURRENT_REPO" grep -I -i -E -l -e "$OSS_READINESS_INTERNAL_PATTERN" \
+        "$local_sha" -- "${pathspecs[@]}" 2>/dev/null)" || [ "$?" -eq 1 ] || private_scan_error
+      while IFS= read -r f; do
+        # git grep prints <sha>:<path>; keep the path only.
+        [ -n "$f" ] && private_hits+=("${f#*:}")
+      done <<< "$matches"
     fi
 
     if [ "${#private_hits[@]}" -gt 0 ]; then
@@ -242,15 +245,17 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
     history_hits=()
     while IFS= read -r commit; do
       [ -n "$commit" ] || continue
-      if git -C "$CURRENT_REPO" show --format= --no-color --no-ext-diff -m "$commit" 2>/dev/null \
-        | grep -E '^\+' | grep -Ev '^\+\+\+ ' \
-        | grep -iE -- "$OSS_READINESS_INTERNAL_PATTERN" >/dev/null ||
-        git -C "$CURRENT_REPO" show --format= --name-only --diff-filter=ACR -m "$commit" 2>/dev/null \
-        | grep -iE -- "$OSS_READINESS_INTERNAL_PATTERN" >/dev/null ||
-        git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null \
-        | grep -iE -- "$OSS_READINESS_INTERNAL_PATTERN" >/dev/null; then
+      if {
+        git -C "$CURRENT_REPO" show --format= --no-color --no-ext-diff -m "$commit" 2>/dev/null |
+          awk '/^\+/ && !/^\+\+\+ /' &&
+          git -C "$CURRENT_REPO" show --format= --name-only --diff-filter=ACR -m "$commit" 2>/dev/null &&
+          git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
+      } | grep -iE -- "$OSS_READINESS_INTERNAL_PATTERN" >/dev/null 2>&1; then
         history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
         [ "${#history_hits[@]}" -ge 20 ] && break
+      elif [ "${PIPESTATUS[*]}" != "0 1" ]; then
+        # Only a complete history stream and a clean miss may pass.
+        private_scan_error
       fi
     done < <([ "${#history_args[@]}" -eq 0 ] || git -C "$CURRENT_REPO" rev-list "${history_args[@]}" 2>/dev/null || true)
 
@@ -325,8 +330,12 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   bad_emails=()
   while IFS= read -r email; do
     [ -z "$email" ] && continue
-    if ! oss_readiness_email_is_safe "$email"; then
+    if oss_readiness_email_is_safe "$email"; then
+      continue
+    elif [ "$?" -eq 1 ]; then
       bad_emails+=("$email")
+    else
+      private_scan_error
     fi
   done < <(git -C "$CURRENT_REPO" log --format='%ae%n%ce' "${range_args[@]}" 2>/dev/null | sort -u)
 

@@ -357,6 +357,21 @@ YML
   [[ "$output" != *zorbcorp* && "$output" != *unclosed* ]]
 }
 
+@test "a public write stops on a private matcher error after validation" {
+  _sign_in_as_owner
+  printf 'OSS_READINESS_PATTERN_VERSION=%s\n' "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" >> "$OSS_READINESS_ENV_FILE"
+  export FIXTURE_GREP
+  FIXTURE_GREP="$(command -v grep)"
+  cat > "$TEST_DIR/grep" <<'SH'
+#!/bin/bash
+if [[ "$3" == *zzwidgetcorp* && -f "$4" ]]; then echo "$3" >&2; exit 2; fi
+exec "$FIXTURE_GREP" "$@"
+SH
+  chmod +x "$TEST_DIR/grep"
+  PATH="$TEST_DIR:$PATH" run "$GH_WRAPPER" pr comment 8 -R fyodoriv/dotfiles --body "plain text"
+  assert_blocked "private pattern scan failed"
+}
+
 @test "owner post to an owner public repo goes through with a current pattern file" {
   _sign_in_as_owner
   printf 'OSS_READINESS_PATTERN_VERSION=%s\n' "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" >> "$OSS_READINESS_ENV_FILE"

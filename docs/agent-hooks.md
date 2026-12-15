@@ -15,6 +15,11 @@ an owner-only temporary file, unlinked before it is written and closed on exit.
 primary enforcement happens via agentbrew Claude Code hooks deployed to
 `~/.claude/codeassist/hooks-scripts/` and wired into `~/.claude/settings.json`.
 
+For public writes, `bin/gh` blocks a failed private pattern scan without
+printing the expression. On the owner’s public repos, it also checks that
+each configured pattern compiles before scanning the text. See the
+[privacy gates](privacy-gates.md) for the local check.
+
 The Claude Code hooks fire ahead of the dotfiles wrappers — they catch
 violations at the `PreToolUse` protocol layer, before the wrapper ever
 runs. The wrappers stay because:

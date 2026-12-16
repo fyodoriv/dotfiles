@@ -21,7 +21,7 @@ setup() {
   # No real-time app holds the tests, even while one runs on this Mac.
   export HEAVY_RUN_PAUSE_APPS=""
   unset XDG_CONFIG_HOME HEAVY_RUN_MAX_LOAD HEAVY_RUN_EXCLUSIVE_WAIT HEAVY_RUN_LOAD_FLOOR HEAVY_RUN_LOAD_PROBE
-  unset HEAVY_RUN_HELD FIFO_RELEASE orphan_pids
+  unset HEAVY_RUN_HELD HEAVY_RUN_TOKEN FIFO_RELEASE orphan_pids
   unset BATS_RT_PROBE_ROOT BATS_RT_PROBE_CHILDREN
 }
 
@@ -201,6 +201,12 @@ SH
   [[ "${lines[1]}" == busy:* ]]
 }
 
+@test "heavy-run: a nested call reuses an exclusive lock" {
+  HEAVY_RUN_EXCLUSIVE_WAIT=2 run "$SCRIPT" --exclusive "$SCRIPT" --exclusive sh -c 'echo "$HEAVY_RUN_SLOT"'
+  [ "$status" -eq 0 ]
+  [ "$output" = exclusive ]
+}
+
 @test "heavy-run: rejects a bad HEAVY_RUN_NICE" {
   HEAVY_RUN_NICE=x run "$SCRIPT" true
   [ "$status" -eq 2 ]
@@ -237,6 +243,25 @@ SH
   mkdir -p "$HEAVY_RUN_DIR"
   HEAVY_RUN_HELD="$HEAVY_RUN_DIR/lock" run "$SCRIPT" sh -c "'$SCRIPT' --status"
   [[ "$output" == busy:* ]]
+}
+
+@test "heavy-run: a stale HEAVY_RUN_HELD queues when another run reuses the slot" {
+  local saved="$BATS_TEST_TMPDIR/saved" started="$BATS_TEST_TMPDIR/started" waiter
+  "$SCRIPT" sh -c 'printf "%s\n" "$HEAVY_RUN_HELD" "$HEAVY_RUN_TOKEN" > "$1"' sh "$saved"
+  start_fifo_holder
+  wait_held
+  {
+    read -r HEAVY_RUN_HELD
+    read -r HEAVY_RUN_TOKEN
+  } < "$saved"
+  export HEAVY_RUN_HELD HEAVY_RUN_TOKEN
+  "$SCRIPT" touch "$started" &
+  waiter=$!
+  wait_queued 1
+  [ ! -e "$started" ]
+  release_fifo_holder
+  wait "$waiter"
+  [ -e "$started" ]
 }
 
 # Wait up to 5 s until --status lists $1 live queue entries, each past its

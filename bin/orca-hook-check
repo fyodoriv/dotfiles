@@ -6,7 +6,7 @@
 #   fail open  each Orca hook exits 0 and prints nothing or {} within the
 #              budget on every event it is wired to, outside Orca, with
 #              Orca quit (no endpoint file, a closed port), and after an Orca
-#              crash (a stale endpoint file naming the closed port); a command
+#              crash (stale raw-json-v1 files on the closed port); a command
 #              that reads $ORCA_AGENT_HOOK_ROOT also runs with Orca quit and
 #              that root set; SessionStart is sent as a resumed session; a
 #              background child that keeps stdout open counts as a hang
@@ -128,8 +128,18 @@ probe_command() { # label command event
       [ "$scenario" = orca-quit-root ] && root="ORCA_AGENT_HOOK_ROOT=${ORCA_HOOK_CHECK_ROOT:-$HOME/.orca}"
       if [ "$scenario" = orca-crashed ]; then
         endpoint="$tmp/orca-crashed/endpoint.env"
-        mkdir -p "$tmp/orca-crashed"
-        printf 'ORCA_AGENT_HOOK_PORT=%s\nORCA_AGENT_HOOK_TOKEN=orca-hook-check\n' "$port" > "$endpoint"
+        # Orca reads the transport here and checks the matching curl header.
+        if ! mkdir -p "$tmp/orca-crashed" ||
+          ! printf '%s\n' "ORCA_AGENT_HOOK_PORT=$port" \
+            'ORCA_AGENT_HOOK_TOKEN=orca-hook-check' \
+            'ORCA_AGENT_HOOK_ENV=test' \
+            'ORCA_AGENT_HOOK_VERSION=0.0.0' \
+            'ORCA_AGENT_HOOK_OPENCODE_TUI=0' \
+            'ORCA_AGENT_HOOK_TRANSPORT=raw-json-v1' > "$endpoint" ||
+          ! printf '%s\n' 'header = "X-Orca-Agent-Hook-Token: orca-hook-check"' > "$tmp/orca-crashed/endpoint.curl"; then
+          fail "$label $scenario/$event: could not write the crash endpoint files"
+          continue
+        fi
       fi
       run_hook "$cmd" "$payload" ORCA_PANE_KEY=orca-hook-check ORCA_TAB_ID=orca-hook-check \
         ORCA_AGENT_HOOK_PORT="$port" ORCA_AGENT_HOOK_TOKEN=orca-hook-check \

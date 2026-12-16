@@ -389,6 +389,16 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   [[ "$output" != *"orca-quit/Stop"* ]]
 }
 
+@test "raw-json-v1: only the crash probe triggers a transport-specific failure" {
+  write_one PreToolUse blocks-on-raw-json.sh
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude hook 1 orca-crashed/PreToolUse: exit 2"* ]]
+  [[ "$output" != *"outside-orca/PreToolUse"* ]]
+  [[ "$output" != *"orca-quit/PreToolUse"* ]]
+}
+
 @test "background child: a hook that exits but keeps stdout open fails at the budget" {
   write_one Stop background-child.sh
   start=$SECONDS

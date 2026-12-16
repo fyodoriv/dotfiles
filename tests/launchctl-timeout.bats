@@ -58,6 +58,6 @@ EOF
   [ "$SECONDS" -le 3 ]
   [[ "$output" == *"kickstart timed out after 1s"* ]]
   [ -s "$HOME/kickstart.pid" ]
-  ! kill -0 "$(cat "$HOME/kickstart.pid")" 2>/dev/null
   [ "$status" -eq 124 ]
+  ! kill -0 "$(cat "$HOME/kickstart.pid")" 2>/dev/null
 }

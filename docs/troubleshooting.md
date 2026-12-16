@@ -520,6 +520,10 @@ dotfiles doctor --fix --module workflow
 launchctl list | grep com.dotfiles
 ```
 
+If you see `kickstart timed out`, check the job with `launchctl list` before
+retrying. The timeout helper sends TERM to the `launchctl` client and KILL
+if it still runs one second later. The job itself may have started.
+
 If a specific agent won't load, check plist syntax:
 
 ```bash
@@ -924,12 +928,15 @@ with `dotfiles-amphetamine-sync apply`. If it reports `cannot read Amphetamine
 preferences`, macOS blocks your terminal from the Amphetamine app container.
 Grant the terminal Full Disk Access, then run `apply` again. If `dotfiles doctor`
 or `dotfiles-amphetamine-sync` warns `cannot read Amphetamine prefs (privacy
-prompt?)`, the read waited on the macOS "access data from other apps" prompt
-and was stopped after 5 seconds (set `AMPHETAMINE_DEFAULTS_TIMEOUT_SEC` to
-change it). The doctor skips the policy check instead of hanging. Run the
-command once in a normal terminal and answer the prompt. The sync reads only
-the keys it manages, so a date Amphetamine saves elsewhere (such as the last
-time picked in its menu) does not count as drift. Leave generic Amphetamine Triggers,
+prompt?)`, the read may be waiting for macOS permission. The helper sends
+TERM to `defaults` after 5 seconds (set `AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`
+to change it) and KILL if it still runs one second later. The doctor skips
+the policy check. Run the command in a terminal and answer the prompt.
+If `mktemp` reports an error, check space and write access in the temporary
+directory. The helper returns 124 without starting `defaults` in that case.
+
+The sync reads only the keys it manages, so a date Amphetamine saves elsewhere
+(such as the last time picked in its menu) does not count as drift. Leave generic Amphetamine Triggers,
 Start Session At Launch, Start Session On Wake, and AC-reconnect sessions off.
 In Amphetamine → Preferences → Sessions, toggle **Allow System to Sleep When
 Display is Closed** once and choose **Do Not Show This Message Again** in its

@@ -145,17 +145,53 @@ through, review the affected paths and native coverage under the
 `macos.yml` is separate and never required. Run
 `gh workflow run macos.yml --ref <branch>` for an early native check.
 
-| Job | Schedule | Checks |
-|-----|----------|--------|
-| Native suite | Nightly | Full Bats suite, performance against the previous commit, Bash 3.2 plugins and install e2e |
-| doctor | Nightly | Files-only chezmoi deployment, module checks and shell startup budget |
-| integrations | Nightly | Native process selection, priority fixtures, Apple plutil, installed hook and isolated OpenCode service |
-| coverage | Sundays | Traced full suite and coverage floor |
+Dotfiles shares [five GitHub Free Mac slots](https://docs.github.com/en/actions/reference/limits#job-concurrency-limits-for-github-hosted-runners)
+with other repositories. Two repository-wide job groups, `dotfiles-macos-1`
+and `dotfiles-macos-2`, each run one job. [`queue: max`](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+keeps waiting jobs from replacing each other. The delivery matrix also sets
+`max-parallel: 2`. A newer run of the same workflow and ref cancels stale
+work. Nightly, Sunday and manual runs of `macos.yml` have separate keys
+so coverage cannot cancel the nightly suite (#1022).
 
-Manual runs include all four jobs by default. The two schedules use separate concurrency
-groups so Sunday coverage cannot cancel the nightly run (#1022). Private
-pattern checks stay on the developer Mac. Native regressions can surface
-after a merge, so use manual dispatch when changing macOS integrations.
+All times are UTC. Each scheduled job also supports manual dispatch.
+A default manual run of `macos.yml` includes the first four jobs.
+
+| Workflow / job | Trigger | Typical duration | Native check |
+|---|---|---|---|
+| macos / Native suite | Daily 09:11 | 34m 38s (failed run) | Full Bats, performance, Bash 3.2 plugins and sandboxed install |
+| macos / doctor | Daily 09:11 | 35s | Files-only chezmoi deployment, module checks and shell startup |
+| macos / integrations | Daily 09:11 | 2m 52s | Process selection, Apple plutil, installed hook and isolated service |
+| macos / coverage | Sunday 09:53 | 76m 39s | Traced native suite and coverage floor |
+| macos / mise-heal | Manual only | 31s | Disposable LaunchAgent repair |
+| brew-audit / audit-manifest | First of month 09:37 | 2m 09s | Homebrew casks and livecheck for the Mac manifest |
+| app-priority-fixture / delivery-check | Manual only | 57s arm64, 76s Intel | Mach-O targets and rollback |
+| app-priority-fixture / owned-comparison | Manual only | 46s | Owned Mac processes and memory |
+| app-priority-fixture / rust-command | Manual only | 16s | Mac-only Rust code and tests |
+| app-priority-fixture / native-probe | Manual only | ~16s | Native process selection and timing |
+| app-priority-fixture / fixture | Manual only | 24s | Hosted Mac timing decision |
+| app-priority-native-probe / native-probe | Manual only | 16s | Native process selection and optional timing |
+
+Durations are sample medians of successful jobs through 2026-12-16 unless
+marked. The new nightly jobs have one observation each
+([suite](https://github.com/fyodoriv/dotfiles/actions/runs/49702039724),
+[mise](https://github.com/fyodoriv/dotfiles/actions/runs/49648025673)).
+Coverage uses [the earlier traced job](https://github.com/fyodoriv/dotfiles/actions/runs/43925646342).
+The fixture probe estimate uses the standalone probe. The daily 09:17
+`inventory-ledger-refresh / refresh` job (also manual, previously 13m 36s
+on Mac) now uses Ubuntu and the same verified shfmt as migration inventory.
+Ledger writes queue across refs, and releases keep their separate writer group.
+
+To check [#1320](https://github.com/fyodoriv/dotfiles/issues/1320), use
+`gh run list -w <workflow>.yml` and `gh run view <id> --json createdAt,jobs`.
+Take the newest 20 Mac jobs with executed steps by run creation time.
+Subtract run creation from each job start. Compare the median with the
+pre-change 596.5 seconds. Count overlapping start-to-finish intervals,
+excluding the finish instant. Target under 120 seconds and at most two
+simultaneous jobs. If the median exceeds 600 seconds, move all Mac jobs
+except the nightly suite to manual dispatch.
+
+Private pattern checks stay on the developer Mac. Native regressions can
+surface after a merge, so use manual dispatch when changing Mac integrations.
 
 ### Test mise defaults repair on a disposable Mac
 

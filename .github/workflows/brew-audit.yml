@@ -1,7 +1,7 @@
 name: Brew Audit
 on:
   schedule:
-    - cron: '0 9 1 * *' # First day of each month at 9 AM UTC
+    - cron: '37 9 1 * *' # First day of each month at 09:37 UTC
   workflow_dispatch: # Allow manual trigger
 
 permissions:
@@ -15,6 +15,9 @@ concurrency:
 jobs:
   audit-manifest:
     runs-on: macos-latest
+    concurrency:
+      group: dotfiles-macos-2
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

@@ -15,13 +15,14 @@ setup() {
   cp "$BATS_TEST_DIRNAME/../$SCRIPT_REL" "$DOTFILES_DIR/$SCRIPT_REL"
   # The doctor sources the whole module; the other run_after scripts it calls
   # are absent here, so their checks fail quietly and are ignored.
-  unset DOTFILES_CLAUDE_SHADOWED_SKILLS
+  unset DOTFILES_CLAUDE_SHADOWED_SKILLS XDG_STATE_HOME
   printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/bin/chezmoi"
   chmod +x "$TEST_DIR/bin/chezmoi"
   export PATH="$TEST_DIR/bin:$PATH"
   S="$HOME/.claude/settings.json"
   SYNCED="$HOME/.claude/skills/synced/acct_org"
   RPM="$HOME/Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm"
+  STATE="$HOME/.local/state/dotfiles/shadowed-skills.keys"
 
   checks=()
   check() { if eval "$3" >/dev/null 2>&1; then checks+=("pass $1"); else checks+=("fail $1|$2"); fi; }
@@ -111,6 +112,61 @@ desktop_plugin() {
   [ ! -e "$S" ]
 }
 
+@test "an override is removed once agentbrew drops the skill (#1059)" {
+  agentbrew_skill gift-ideas
+  synced_skill gift-ideas
+  echo '{"skillOverrides":{"x":"off"}}' > "$S"
+  bash "$DOTFILES_DIR/$SCRIPT_REL"
+  [ "$(cat "$STATE")" = "anthropic-skills:gift-ideas" ]
+  rm "$HOME/.claude/skills/gift-ideas"
+  run bash "$DOTFILES_DIR/$SCRIPT_REL"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"removed: anthropic-skills:gift-ideas"* ]]
+  [ "$(jq -c '.skillOverrides' "$S")" = '{"x":"off"}' ]
+  [ ! -e "$STATE" ]
+}
+
+@test "the last removed override drops the empty skillOverrides object" {
+  agentbrew_skill gift-ideas
+  synced_skill gift-ideas
+  echo '{"model":"m"}' > "$S"
+  bash "$DOTFILES_DIR/$SCRIPT_REL"
+  rm "$HOME/.claude/skills/gift-ideas"
+  bash "$DOTFILES_DIR/$SCRIPT_REL"
+  [ "$(jq -c . "$S")" = '{"model":"m"}' ]
+}
+
+@test "keep mode removes the overrides apply set, then changes nothing" {
+  agentbrew_skill gift-ideas
+  synced_skill gift-ideas
+  bash "$DOTFILES_DIR/$SCRIPT_REL"
+  DOTFILES_CLAUDE_SHADOWED_SKILLS=keep run bash "$DOTFILES_DIR/$SCRIPT_REL"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.skillOverrides["anthropic-skills:gift-ideas"]' "$S")" = "null" ]
+  [ ! -e "$STATE" ]
+  before="$(cat "$S")"
+  DOTFILES_CLAUDE_SHADOWED_SKILLS=keep run bash "$DOTFILES_DIR/$SCRIPT_REL"
+  [ -z "$output" ]
+  [ "$(cat "$S")" = "$before" ]
+}
+
+@test "overrides the owner set are never removed" {
+  agentbrew_skill gift-ideas
+  synced_skill gift-ideas
+  # Not recorded by apply: the owner's own key.
+  echo '{"skillOverrides":{"anthropic-skills:docs":"off"}}' > "$S"
+  bash "$DOTFILES_DIR/$SCRIPT_REL"
+  # Recorded, but the owner switched it on again.
+  jq '.skillOverrides["anthropic-skills:gift-ideas"] = "on"' "$S" > "$S.new"
+  mv "$S.new" "$S"
+  rm "$HOME/.claude/skills/gift-ideas"
+  run bash "$DOTFILES_DIR/$SCRIPT_REL"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.skillOverrides["anthropic-skills:docs"]' "$S")" = "off" ]
+  [ "$(jq -r '.skillOverrides["anthropic-skills:gift-ideas"]' "$S")" = "on" ]
+  [ ! -e "$STATE" ]
+}
+
 @test "invalid settings warn and leave the file unchanged without stopping apply" {
   agentbrew_skill gift-ideas
   synced_skill gift-ideas
@@ -137,6 +193,20 @@ desktop_plugin() {
 
 @test "doctor passes when nothing shadows an agentbrew skill" {
   agentbrew_skill gift-ideas
+  run_doctor
+  [[ "$(result_for claude.shadowed_skills)" == pass* ]]
+}
+
+@test "doctor fails while a stale override stays off and passes after apply" {
+  agentbrew_skill gift-ideas
+  synced_skill gift-ideas
+  bash "$DOTFILES_DIR/$SCRIPT_REL"
+  rm "$HOME/.claude/skills/gift-ideas"
+  run bash "$DOTFILES_DIR/$SCRIPT_REL" --print-stale
+  [ "$output" = "anthropic-skills:gift-ideas" ]
+  run_doctor
+  [[ "$(result_for claude.shadowed_skills)" == fail* ]]
+  bash "$DOTFILES_DIR/$SCRIPT_REL"
   run_doctor
   [[ "$(result_for claude.shadowed_skills)" == pass* ]]
 }

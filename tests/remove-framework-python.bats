@@ -171,7 +171,10 @@ _run_framework_doctor() {
   ' "$BATS_TEST_DIRNAME/../modules/security/doctor.sh" >> "$block"
 
   run env HOME="$fixture_root" DOTFILES_DIR="$BATS_TEST_DIRNAME/.." ENDPOINT_HARDENING="$1" FIX_MODE=true bash -c '
-    fd() { printf "%s\n" "$HOME/apps/project/venv/pyvenv.cfg"; }
+    fd() {
+      touch "$HOME/scanned"
+      printf "%s\n" "$HOME/apps/project/venv/pyvenv.cfg"
+    }
     # Simulate a failed interpreter lookup without using a real Python.
     uv() { echo false; }
     check_advisory() { eval "$3" || printf "%s\n" "$1" "$4"; }
@@ -202,7 +205,8 @@ _run_framework_doctor() {
     _run_framework_doctor "$setting"
     [ "$(cat "$packages/mypkg")" = installed ]
     [ "$status" -eq 0 ]
-    [[ "$output" == *security.framework_venv.apps_project_venv* ]]
+    [ "$(grep -cxF security.framework_venv.apps_project_venv <<< "$output")" -eq 1 ]
+    [[ "$output" == *"separate environment"* ]]
     [[ "$output" != *"unexpected required check"* ]]
   done
 }
@@ -212,5 +216,6 @@ _run_framework_doctor() {
     _run_framework_doctor "$setting"
     [ "$status" -eq 0 ]
     [ -z "$output" ]
+    [ ! -e "$BATS_TEST_TMPDIR/root/scanned" ]
   done
 }

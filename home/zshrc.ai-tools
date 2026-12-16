@@ -3,13 +3,9 @@
 # use_ai_tools enabled. It contains tmux agent launchers,
 # agent-browser tuning, and related helpers.
 
-# ── Secrets (loaded from macOS Keychain at shell startup) ────────────
-# Exported eagerly so MCP servers launched by GUI apps (Claude Desktop, editors)
-# inherit the token. The keychain lookup is fast (~5ms).
-export JIRA_PERSONAL_TOKEN="${JIRA_PERSONAL_TOKEN:-$(security find-generic-password -a "$(whoami)" -s jira-personal-token -w 2>/dev/null)}"
-
+# Read only on request. Never export the result to unrelated children.
 jira-token() {
-  echo "$JIRA_PERSONAL_TOKEN"
+  security find-generic-password -a "$(whoami)" -s jira-personal-token -w 2>/dev/null
 }
 
 # ── agent-browser performance ─────────────────────────────────────────

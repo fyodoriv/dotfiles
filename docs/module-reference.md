@@ -228,7 +228,7 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 | `git.hooks_path` | `core.hooksPath` points to dotfiles | `git config --global` |
 | `git.worktree_fsmon.*` | Per-repo fsmonitor off (repos with worktrees) | `git config` per repo |
 | `git.gh_protocol` | `gh` uses SSH protocol (if `gh` installed) | `gh config set` |
-| `git.gh_env_token` | Shell `GITHUB_TOKEN` is unset or valid; fails when it gets HTTP 401 while the `gh` keyring login works | Manual: replace the static export in `~/.zshenv.secrets` with `gh auth token` |
+| `git.gh_env_token` | Shell `GITHUB_TOKEN` is unset or valid; fails when it gets HTTP 401 while the `gh` keyring login works | Manual: remove the export from `~/.zshenv.secrets` and use `gh auth login` |
 | `git.gh_launchctl_token` | `launchctl` `GITHUB_TOKEN` (inherited by GUI apps) is unset or valid | `launchctl unsetenv GITHUB_TOKEN` |
 
 ### shell — full-only
@@ -334,7 +334,8 @@ Conditional MCP checks only run when the MCP server is present in `~/.config/age
 | `agentbrew.local_agentfile_valid` | `~/.config/dotfiles/Agentfile.local.yaml`, when present, is one document agentbrew can read, has no `hooks:` (also none through a YAML merge key), and uses lists for list keys; the description names the first problem ([agentbrew-setup.md](agentbrew-setup.md#add-an-mcp-server-on-one-mac)) | None (edit the file) |
 | `agentbrew.plugin_agentfile_shared` | No company plugin Agentfile takes from the shared layer: no hook that would drop, replace, or weaken a shared agent hook, no `excludeAgents:`, no MCP server re-defined under a shared name, no `recommended: true`, no command or agent file named like a shared one in any letter case, no local skill that a `skills:` entry asks for (checked with the real `agentbrew agentfile merge`); apply skips such an Agentfile, and the description names the plugin and what it would take ([plugins.md](plugins.md#extension-points)) | None (fix the plugin, release a new tag) |
 | `agentbrew.installed_agents_synced` | Every agent whose config folder exists (the parent of its skills folder, as agentbrew detects it) is synced, or the merged Agentfile lists it under `excludeAgents` on purpose. An old `excludeAgents:` entry leaves `detected: false` in `~/.config/agentbrew/state.yaml` until `agentbrew init` runs, so the agent silently misses the shared hooks and rules. The description names each such agent. | None: run `agentbrew init` to sync it, or ignore it on purpose by listing it under `excludeAgents:` in `~/.config/dotfiles/Agentfile.local.yaml` (the owner did this for `openhands`) |
-| `agentbrew.env_*` | Required env vars for registered MCP servers | `agentbrew setup` |
+| `agentbrew.env_*` | Atlassian URL and username, plus Jenkins settings | Check server settings |
+| `agentbrew.mcp_servers_ready` | Agentbrew reports no unresolved MCP variables | Check [Keychain references](../README.md#mcp-credentials) |
 | `agentbrew.memory_service_http` | Shared loopback memory MCP passes AgentBrew's stateful `initialize` → `notifications/initialized` → non-empty `tools/list` readiness contract when `use_ai_tools` is on and the memory MCP is registered | `agentbrew memory fix` |
 | `agentbrew.memory_launchagent_identity` | Loaded memory LaunchAgent uses the canonical `com.agentbrew.mcp-memory` plist path and operator `HOME` | `agentbrew memory fix` |
 | `agentbrew.memory_service_singleton` | No duplicate per-chat `mcp-memory-service` process is running beside the shared daemon | Stop the stale stdio memory server |

@@ -17,7 +17,7 @@ recovering from an `agentbrew sync` failure.
 | `~/.config/dotfiles/Agentfile.local.yaml` | you | Optional, untracked Agentfile layer for this Mac only, for example an extra MCP server. See [Add an MCP server on one Mac](#add-an-mcp-server-on-one-mac). |
 | `~/.config/agentbrew/state.yaml` | agentbrew | Local registry of installed items and detected agents |
 | `~/.claude/` | agentbrew or the agent | Generated agent config; do not edit by hand |
-| `~/.zshenv.secrets` | you | Local tokens used by MCP servers |
+| `~/.zshenv.secrets` | you | Settings shared by all shells |
 | `~/.config/agentbrew/hooks-overlay/manifest.yaml` | you, plus dotfiles | Per-machine hook overlay. Your `disabled:` list and unrelated comments stay. The modify template adds missing owner-workflow hooks (`gh-pr-body-requires-docs`, `perf-task-review`, `poll-loop-hint`, `no-home-crawl`, and others) only when `owner_machine` is true. It also removes the retired `usage-tip` and `async-human-comms-blocks` IDs from existing enabled lists and refuses to restore it through a custom override. This retires usage-tips and the unused communication-file guard, not ordinary compaction. List a supported hook under `disabled:` to opt out on one machine. |
 
 The owner overlay guards Git staging, commit checks, screenshots, PR text,
@@ -176,8 +176,7 @@ Rules for what goes where:
   (`contributes.agentbrew`, [plugins.md](plugins.md)), never to
   `Agentfile.yaml`.
 - Only this Mac needs it: use the local file. It can name servers that need
-  a login, because it never leaves the Mac. Keep tokens in
-  `~/.zshenv.secrets`, not in the file.
+  a login, because it never leaves the Mac. Keep tokens in Keychain.
 
 ## First-Time Setup
 
@@ -211,19 +210,11 @@ Rules for what goes where:
 
 3. **Configure MCP credentials.**
 
-   Run the guided setup for every MCP server that needs credentials:
-
-   ```bash
-   agentbrew setup
-   # or target one server:
-   agentbrew setup atlassian
-   agentbrew setup jenkins
-   ```
-
-   The wizard explains where to create each token and writes exports to
-   `~/.zshenv.secrets`. You can also copy
-   [`home/zshenv.secrets.example`](../home/zshenv.secrets.example) and fill in
-   only the servers you use.
+   For GitHub and Jira, configure the server to run through
+   [`dotfiles-mcp-launch`](../README.md#mcp-credentials). Remove the token
+   from the server's inherited env mapping. The launcher reads it from
+   Keychain when the server starts. Avoid wizard options that write token
+   exports to `~/.zshenv.secrets`. Every zsh reads that file.
 
 4. **Sync the canonical Agentfile.**
 
@@ -254,16 +245,15 @@ Rules for what goes where:
 
 ## Credential Prerequisites
 
-The current dotfiles Agentfile installs MCP servers that may need these local
-credentials:
+Optional MCP servers may need these local credentials:
 
 | Server | Required values | Setup command |
 |--------|-----------------|---------------|
-| Atlassian | `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` | `agentbrew setup atlassian` |
+| Atlassian | `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` | `dotfiles-mcp-launch --secret JIRA_API_TOKEN=keychain:jira-api-token -- <server>` |
 | Jenkins | `JENKINS_URL`, `JENKINS_USER`, `JENKINS_API_TOKEN` | `agentbrew setup jenkins` |
 | Google Drive | OAuth browser approval for the local MCP checkout | Follow the Google-Drive MCP setup prompt |
 
-Store secrets only in `~/.zshenv.secrets` or a secret manager. Never commit
+Store tokens in a secret manager. Never commit
 tokens to `Agentfile.yaml`, generated agent config, docs, or tests.
 
 ## Recovery Playbook
@@ -301,17 +291,9 @@ agentbrew agree about the generated state.
 
 ### MCP Server Reports Missing Credentials
 
-Check which credential is missing, then run the targeted setup wizard:
-
-```bash
-dotfiles doctor --module agentbrew
-agentbrew setup <server-name>
-source ~/.zshenv
-dotfiles apply
-```
-
-Use `home/zshenv.secrets.example` as the field list when pairing with a
-teammate. Keep the actual token values local to that user's machine.
+Run `dotfiles doctor --module agentbrew`. For GitHub or Jira, check the
+server's Keychain item and [launcher arguments](../README.md#mcp-credentials).
+Run `dotfiles apply` after correcting the configuration.
 
 ### Generated Config Keeps Drifting
 
@@ -366,7 +348,7 @@ folder too: a sync also applies an `Agentfile.yaml` in the working folder.
 
 - Enable `use_ai_tools: true` only for teammates who want AI agent integration.
 - Run `agentbrew init` before the first `agentbrew sync`.
-- Run `agentbrew setup` for credential-bearing MCP servers.
+- Check the [credential prerequisites](#credential-prerequisites) for each MCP server.
 - Verify with `agentbrew status` and `dotfiles doctor --module agentbrew`.
 - Keep all shared agent changes in `Agentfile.yaml`; never copy generated files
   between machines.

@@ -283,9 +283,9 @@ check "agentbrew.installed_agents_synced" \
   "[ -z \"\$_agentbrew_stale\" ]" \
   ""
 
-# ── MCP env vars — tokens needed by agentbrew-managed MCP servers ──
-# These vars must be in ~/.zshenv.secrets so MCP servers can start cleanly.
-# See home/zshenv.secrets.example for how to obtain each token.
+# Check the remaining shell settings for registered servers. GitHub and Jira
+# tokens can come from dotfiles-mcp-launch. The drift check below covers
+# inherited variables that agentbrew cannot resolve.
 _agentbrew_mcp_registered() {
   local server="$1"
   local state="$HOME/.config/agentbrew/state.yaml"
@@ -308,14 +308,12 @@ _check_env_for_mcp() {
   if _agentbrew_mcp_registered "$server"; then
     check "agentbrew.env_${id_var}" "$desc" \
       "[ -n \"\${$var_name:-}\" ]" \
-      "Run: agentbrew setup '$server' (or add 'export $var_name=...' to ~/.zshenv.secrets)"
+      ""
   fi
 }
 
-_check_env_for_mcp "github" "GITHUB_TOKEN" "GITHUB_TOKEN set (needed by github MCP)"
 _check_env_for_mcp "atlassian" "JIRA_URL" "JIRA_URL set (needed by atlassian MCP)"
 _check_env_for_mcp "atlassian" "JIRA_USERNAME" "JIRA_USERNAME set (needed by atlassian MCP)"
-_check_env_for_mcp "atlassian" "JIRA_API_TOKEN" "JIRA_API_TOKEN set (needed by atlassian MCP)"
 _check_env_for_mcp "jenkins" "JENKINS_URL" "JENKINS_URL set (needed by jenkins MCP)"
 _check_env_for_mcp "jenkins" "JENKINS_USER" "JENKINS_USER set (needed by jenkins MCP)"
 _check_env_for_mcp "jenkins" "JENKINS_API_TOKEN" "JENKINS_API_TOKEN set (needed by jenkins MCP)"
@@ -388,8 +386,8 @@ if command -v agentbrew >/dev/null 2>&1; then
     _agentbrew_mcp_ready_desc="all registered MCP servers resolve their env vars"
   fi
   check "agentbrew.mcp_servers_ready" "$_agentbrew_mcp_ready_desc" \
-    "_agentbrew_mcp_servers_ready" \
-    "agentbrew setup  # configure missing env vars (or add to ~/.zshenv.secrets / macOS Keychain)"
+    "_agentbrew_mcp_servers_ready" "" \
+    "$_agentbrew_mcp_ready_desc (for tokens use dotfiles-mcp-launch --secret NAME=keychain:<item> -- <server>)"
 fi
 
 # ── Shared local memory MCP daemon ─────────────────────────────────

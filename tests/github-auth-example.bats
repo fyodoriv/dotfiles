@@ -1,36 +1,60 @@
 #!/usr/bin/env bats
 
 setup() {
-  local example="$BATS_TEST_DIRNAME/../home/zshenv.secrets.example"
+  root="$BATS_TEST_DIRNAME/.."
   mkdir -p "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/home"
-  awk '/^# Option 1 / { selected=1; next }
-       /^# Never hardcode/ { exit }
-       selected { sub(/^# ?/, ""); print }' "$example" > "$BATS_TEST_TMPDIR/example.sh"
-  test -s "$BATS_TEST_TMPDIR/example.sh"
-  cat > "$BATS_TEST_TMPDIR/bin/gh" <<'FAKE'
-#!/bin/bash
-set -eu
-[[ "$*" == 'auth token -h github.com' ]] || exit 91
-[[ "${FAKE_LOOKUP_FAILURE:-0}" == 0 ]] || exit 1
-printf '%s\n' "${GH_TOKEN:-${GITHUB_TOKEN:-fixture-stored}}"
+  cat > "$BATS_TEST_TMPDIR/bin/security" <<'FAKE'
+#!/bin/sh
+echo called >> "$HOME/lookups"
+[ "$1" = find-generic-password ] || exit 1
+shift
+if [ "$1" = -a ]; then
+  [ "$2" = "$(whoami)" ] || exit 1
+  shift 2
+fi
+case "$*" in
+  '-s jira-personal-token -w') echo fixture-jira ;;
+  '-s github-token -w') echo fixture-github ;;
+  *) exit 1 ;;
+esac
 FAKE
-  chmod 700 "$BATS_TEST_TMPDIR/bin/gh"
+  chmod 700 "$BATS_TEST_TMPDIR/bin/security"
 }
 
-run_example() {
-  run /usr/bin/env -i HOME="$BATS_TEST_TMPDIR/home"     PATH="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin" "$@"     /bin/bash -c 'source "$1"; test "${GITHUB_TOKEN:-}" = "$EXPECTED"'     bash "$BATS_TEST_TMPDIR/example.sh"
+run_shell() {
+  run /usr/bin/env -i HOME="$BATS_TEST_TMPDIR/home" \
+    PATH="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin" zsh -efc '
+      source "$1/home/zshenv.secrets.example"
+      source "$1/home/zshrc.ai-tools"
+    '"$1" zsh "$root"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
 
-@test "GitHub CLI example replaces an inherited stale GITHUB_TOKEN" {
-  run_example GITHUB_TOKEN=fixture-stale EXPECTED=fixture-stored
+@test "fresh zsh and its children get no Jira or GitHub token" {
+  run_shell '
+    zsh -fc "[[ ! -v JIRA_PERSONAL_TOKEN && ! -v GITHUB_TOKEN ]]"
+    [[ ! -e "$HOME/lookups" ]]
+  '
 }
 
-@test "GitHub CLI example ignores an inherited stale GH_TOKEN" {
-  run_example GH_TOKEN=fixture-stale EXPECTED=fixture-stored
+@test "jira-token reads Keychain only on request and leaves no export" {
+  run_shell '
+    [[ "$(jira-token)" = fixture-jira ]]
+    [[ "$(cat "$HOME/lookups")" = called ]]
+    [[ ! -v JIRA_PERSONAL_TOKEN ]]
+  '
 }
 
-@test "GitHub CLI example preserves the existing token if lookup fails" {
-  run_example GITHUB_TOKEN=fixture-existing FAKE_LOOKUP_FAILURE=1 EXPECTED=fixture-existing
+@test "the secrets example avoids shell exports of GitHub and Jira tokens" {
+  ! grep -E 'export (GITHUB_TOKEN|JIRA_PERSONAL_TOKEN|JIRA_API_TOKEN)=' "$root/home/zshenv.secrets.example"
+}
+
+@test "MCP commands receive only their own token" {
+  run_shell '
+    "$1/bin/dotfiles-mcp-launch" --secret JIRA_PERSONAL_TOKEN=keychain:jira-personal-token -- \
+      zsh -fc "[[ \$JIRA_PERSONAL_TOKEN = fixture-jira && ! -v GITHUB_TOKEN ]]"
+    "$1/bin/dotfiles-mcp-launch" --secret GITHUB_TOKEN=keychain:github-token -- \
+      zsh -fc "[[ \$GITHUB_TOKEN = fixture-github && ! -v JIRA_PERSONAL_TOKEN ]]"
+  '
 }

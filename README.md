@@ -485,14 +485,14 @@ That list is a reservation. `local-models ensure` installs Ollama and pulls a re
 
 ### 4. Enterprise secrets
 
-Copy the example and fill in your Splunk, Jenkins, and GitHub Enterprise tokens:
+For settings that every shell needs, copy the example if you have no local file yet:
 
 ```bash
 cp ~/apps/dotfiles/home/zshenv.secrets.example ~/.zshenv.secrets
 # Edit with your credentials — this file is never tracked in git
 ```
 
-Or auto-populate MCP server credentials with `agentbrew setup` (or target one server, such as `agentbrew setup atlassian`).
+Keep GitHub and Jira tokens in Keychain. See [MCP credentials](#mcp-credentials).
 
 ### Full walkthrough
 
@@ -1074,28 +1074,8 @@ final non-draft PR opens or becomes ready, then done after it merges. It uses
 the configured team's available transition names and skips drafts, stack
 children, and ambiguous or unrelated tickets.
 
-**Adding an MCP server** (e.g. Jira/Atlassian) — deploys to **all agents** (Claude Code, Codex, etc.) in one command:
-
-```bash
-agentbrew install atlassian          # installs mcp-atlassian across all detected agents
-agentbrew setup atlassian            # interactive wizard: shows where to get each token, saves to ~/.zshenv.secrets
-agentbrew sync                       # propagate to any agents added later
-```
-
-The setup wizard shows per-var instructions (description, link, numbered steps) and writes the tokens directly to `~/.zshenv.secrets`.
-
-To share the setup with a colleague (gets Jira MCP in all their agents):
-
-```bash
-# On their machine:
-npm install -g agentbrew
-agentbrew init                       # detects Claude Code, Codex, etc.
-agentbrew install atlassian          # deploys to all detected agents globally
-agentbrew setup atlassian            # guided wizard — tells you exactly where to get the tokens
-agentbrew sync
-```
-
-The wizard walks through each required token (`JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN`) with step-by-step instructions and a direct link to `id.atlassian.com/manage-profile/security/api-tokens`.
+**Adding an MCP server** — follow the [Agentbrew setup guide](docs/agentbrew-setup.md).
+For a server that needs a GitHub or Jira token, configure its [MCP credentials](#mcp-credentials) before syncing.
 
 | Target | Owner | Notes |
 |--------|-------|-------|
@@ -1300,6 +1280,27 @@ Each module declares a tier via a one-line `modules/<name>/severity` file (defau
 See [docs/onboarding.md](docs/onboarding.md) for the full onboarding guide.
 
 ## How it works
+
+### MCP credentials
+
+Every zsh reads `~/.zshenv.secrets`. Its exports reach unrelated child processes.
+Remove old GitHub and Jira token exports there and restart affected shells and agents.
+Use `gh auth login` for the GitHub CLI. With AI tools enabled, `jira-token`
+reads the `jira-personal-token` Keychain item only when called. It prints the
+token, so keep its output out of logs.
+
+For an MCP server, store the token as a Keychain generic password. Set
+`dotfiles-mcp-launch` as the server command. Put the secret reference before
+`--` and the original command and arguments after it. For example, replace
+`<server>` with the Jira command and use the variable name that server expects:
+
+```text
+dotfiles-mcp-launch --secret JIRA_PERSONAL_TOKEN=keychain:jira-personal-token -- <server>
+```
+
+For GitHub, use `--secret GITHUB_TOKEN=keychain:github-token` if the server
+expects `GITHUB_TOKEN`. The item names are examples. The launcher supplies
+the token to the server and its descendants.
 
 ### One command to start
 
@@ -1688,8 +1689,6 @@ User-configurable variables that customize dotfiles behavior. Set them in `~/.zs
 |----------|---------|
 | `SPLUNK_MCP_URL` | Splunk MCP server endpoint |
 | `JENKINS_URL` / `JENKINS_USER` / `JENKINS_TOKEN` | Jenkins CI credentials |
-| `GITHUB_TOKEN` | GitHub Personal Access Token |
-| `JIRA_PERSONAL_TOKEN` | JIRA API token (or use `jira-token` Keychain helper) |
 
 ## Repo layout
 
@@ -1811,7 +1810,7 @@ No. Symlinked files point directly to `home/*` in this repo — chezmoi only man
 
 ### Where do I put personal secrets?
 
-In `~/.zshenv.secrets` — this file is gitignored and sourced automatically by `~/.zshenv`. See `home/zshenv.secrets.example` for the template. For encrypted secrets, use chezmoi's age encryption (`encrypted_*.age`).
+Keep [MCP credentials](#mcp-credentials) in Keychain. Only put settings needed by every shell in the gitignored `~/.zshenv.secrets`. See `home/zshenv.secrets.example` for the template. For encrypted secrets, use chezmoi's age encryption (`encrypted_*.age`).
 
 ### Where do I put personal aliases?
 

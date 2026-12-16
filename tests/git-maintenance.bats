@@ -71,6 +71,30 @@ STUB
   export PATH="$TEST_DIR/stub:/usr/bin:/bin"
 }
 
+# assert_no_scheduler_writes: an absent launchctl.calls means the stub was
+# never invoked (zero calls). A present log must be readable and contain no
+# bootout or bootstrap; read errors fail rather than passing as zero calls.
+assert_no_scheduler_writes() {
+  local calls="$TEST_DIR/launchctl.calls" matches rc=0
+  if [ ! -e "$calls" ] && [ ! -L "$calls" ]; then
+    return 0
+  fi
+  matches="$(grep -E '^(bootout|bootstrap) ' "$calls")" || rc=$?
+  case "$rc" in
+    0)
+      printf 'unexpected launchctl scheduler write:\n%s\n' "$matches" >&2
+      return 1
+      ;;
+    1)
+      return 0
+      ;;
+    *)
+      printf 'could not read launchctl call log %s (grep status %s)\n' "$calls" "$rc" >&2
+      return "$rc"
+      ;;
+  esac
+}
+
 # plist_args <plist>: ProgramArguments, one per line, without plutil.
 plist_args() {
   awk '
@@ -238,8 +262,7 @@ seed_loaded_scheduler() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"org.git-scm.git.hourly loaded"* ]]
 
-  run grep -qE '^(bootout|bootstrap) ' "$TEST_DIR/launchctl.calls"
-  [ "$status" -eq 1 ]
+  assert_no_scheduler_writes
   cmp "$TEST_DIR/hourly.before" "$plist"
 }
 
@@ -377,6 +400,29 @@ doctor_env() {
   [[ " ${fail_messages[*]} " != *" git.maintenance_scheduler "* ]]
   run git config --global --get-all maintenance.repo
   [ "$status" -eq 1 ]
-  run grep -qE '^(bootout|bootstrap) ' "$TEST_DIR/launchctl.calls"
+  assert_no_scheduler_writes
+}
+
+@test "assert_no_scheduler_writes allows no calls, catches a bootstrap write, and keeps read errors visible" {
+  make_launchctl_stub
+  run assert_no_scheduler_writes
+  [ "$status" -eq 0 ]
+
+  seed_hourly_plist
+  seed_loaded_scheduler
+  "$DOTFILES_LAUNCHCTL" print "gui/501/org.git-scm.git.hourly" >/dev/null
+  run assert_no_scheduler_writes
+  [ "$status" -eq 0 ]
+
+  "$DOTFILES_LAUNCHCTL" bootstrap "gui/501" "$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist"
+  run assert_no_scheduler_writes
   [ "$status" -eq 1 ]
+  [[ "$output" == *"unexpected launchctl scheduler write:"* ]]
+  [[ "$output" == *"bootstrap gui/501"* ]]
+
+  rm -f "$TEST_DIR/launchctl.calls"
+  mkdir "$TEST_DIR/launchctl.calls"
+  run assert_no_scheduler_writes
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"could not read launchctl call log"* ]]
 }

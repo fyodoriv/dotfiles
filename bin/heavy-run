@@ -487,10 +487,17 @@ priority_code='
   exit 127;
 '
 
-# Already inside a heavy-run that still holds its slot: run at once.
-# A leftover daemon keeps HEAVY_RUN_HELD after the run ends, so check the flock.
-if [ -n "${HEAVY_RUN_HELD:-}" ] && [ -e "$HEAVY_RUN_HELD" ] &&
-  ! perl -e 'use Fcntl qw(:flock); open(my $f, "<", $ARGV[0]) or exit 0; exit(flock($f, LOCK_SH | LOCK_NB) ? 0 : 1)' "$HEAVY_RUN_HELD"; then
+# A helper can outlive its run. Only reuse the lock for the original owner.
+if [ -n "${HEAVY_RUN_HELD:-}" ] && [ -n "${HEAVY_RUN_TOKEN:-}" ] &&
+  perl -e "$common_code"'
+    my $path = $ENV{HEAVY_RUN_HELD};
+    open(my $fh, "<", $path) or exit 1;
+    exit 1 if flock($fh, LOCK_SH | LOCK_NB) || !$!{EWOULDBLOCK};
+    my $record = $path;
+    $record =~ s{/lock\z}{/owner} or $record .= ".owner";
+    my %owner = fields($record);
+    exit(($owner{token} // "") eq $ENV{HEAVY_RUN_TOKEN} ? 0 : 1);
+  '; then
   exec perl -e "$priority_code" "$level" "$command_umask" "$@"
 fi
 
@@ -966,6 +973,7 @@ exec perl -e "$common_code"'
   my $mark = $slot eq "exclusive" ? "$dir/exclusive.paused" : "$slotdir/s$slot.paused";
   $ENV{HEAVY_RUN_HELD} = $slotfile;
   $ENV{HEAVY_RUN_SLOT} = $slot;
+  $ENV{HEAVY_RUN_TOKEN} = sprintf "%d-%.6f", $$, Time::HiRes::time();
   if (open(my $wl, ">>", $waitlog)) {
     my @lt = localtime;
     printf $wl "%04d-%02d-%02dT%02d:%02d:%02d waited=%d pid=%d slot=%s\n", $lt[5] + 1900, $lt[4] + 1, @lt[3,2,1,0], time - $t0, $$, $slot;
@@ -990,6 +998,7 @@ exec perl -e "$common_code"'
   # Publish the owner atomically before retiring the grant or starting work.
   my @t = localtime;
   my $record = sprintf "%02d:%02d:%02d pid=%d %s\nproject=%s\nstart=%.3f\nreader=project-id-v1\nnopause=%d\n", @t[2,1,0], $pid, $display, $proj, Time::HiRes::time(), $nopause_run;
+  $record .= "token=$ENV{HEAVY_RUN_TOKEN}\n";
   put($ownerfile, $record) or die "heavy-run: cannot publish $ownerfile: $!\n";
   if ($ticket) { unlink "$ticket.grant", "$ticket.why", $ticket; close $tfh; }
 

@@ -28,7 +28,7 @@ echo "[topgrade-stub] skip breaking changes: ${TOPGRADE_SKIP_BRKC_NOTIFY:-unset}
 case " $* " in
   *" --dry-run "*) echo "[topgrade-stub] --dry-run passed" ;;
 esac
-exit 0
+exit "${TOPGRADE_STUB_RC:-0}"
 STUB
 
   # pgrep — reports no active grind/devin sessions
@@ -61,6 +61,8 @@ setup() {
   TEST_BIN="$TEST_DIR/bin"
   mkdir -p "$TEST_HOME/.local/share/dotfiles/logs" "$TEST_BIN"
   export HOME="$TEST_HOME"
+  # Keep the post-upgrade signing pass out of the host's Homebrew Cellar.
+  export DOTFILES_BREW_BOTTLE_AUDIT_PREFIXES="$TEST_HOME/Cellar"
   export DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
 
   # Fast copy of the prebuilt stubs.
@@ -144,10 +146,12 @@ teardown() {
   [ "$status" -eq 0 ]
 }
 
-@test "--dry-run does not create last-upgrade file" {
+@test "--dry-run does not create last-upgrade or record stats" {
+  export DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$TEST_HOME/stats.jsonl"
   run "$SCRIPT" --dry-run
   [ "$status" -eq 0 ]
   [ ! -f "$TEST_HOME/.local/share/dotfiles/last-upgrade" ]
+  [ ! -f "$DOTFILES_STATS_FILE" ]
 }
 
 @test "--dry-run passes --dry-run flag to topgrade" {
@@ -203,10 +207,25 @@ STUB
 
 # ── Full run ─────────────────────────────────────────────────────────
 
-@test "full run creates last-upgrade timestamp file" {
+@test "successful upgrade creates last-upgrade and records success" {
+  export DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$TEST_HOME/stats.jsonl"
   run "$SCRIPT" --yes
   [ "$status" -eq 0 ]
-  [ -f "$TEST_HOME/.local/share/dotfiles/last-upgrade" ]
+  [ -s "$TEST_HOME/.local/share/dotfiles/last-upgrade" ]
+  grep -q '"task":"upgrade".*"ok":true' "$DOTFILES_STATS_FILE"
+}
+
+@test "failed upgrade preserves last-upgrade and records one failure" {
+  export DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$TEST_HOME/stats.jsonl"
+  export TOPGRADE_STUB_RC=7
+  local stamp="$TEST_HOME/.local/share/dotfiles/last-upgrade"
+  echo 1234567890 > "$stamp"
+
+  run "$SCRIPT" --yes
+  [ "$status" -eq 7 ]
+  [ "$(cat "$stamp")" = 1234567890 ]
+  [ "$(wc -l < "$DOTFILES_STATS_FILE")" -eq 1 ]
+  grep -q '"task":"upgrade".*"ok":false' "$DOTFILES_STATS_FILE"
 }
 
 @test "full run creates log file" {

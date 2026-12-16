@@ -27,13 +27,17 @@ setup() {
   cat > "$TEST_DIR/stubs/launchctl" <<STUB
 #!/bin/bash
 echo "\$*" >> "$TEST_DIR/launchctl.log"
+if [ "\$1" = bootstrap ] && [ "\${FAIL_BOOTSTRAP:-}" = yes ]; then
+  echo "Bootstrap failed: 5: Input/output error" >&2
+  exit 5
+fi
 exit 0
 STUB
   chmod +x "$TEST_DIR/stubs/launchctl"
   export PATH="$TEST_DIR/stubs:$PATH"
 
   # Source plist and the deployed copy that install_plist replaces.
-  printf '%s\n' '<plist new/>' > "$TEST_DIR/$SYNC_LABEL.plist"
+  printf '%s\n' '<plist version="1.0"><dict><key>Label</key><string>com.dotfiles.dotfiles-sync</string></dict></plist>' > "$TEST_DIR/$SYNC_LABEL.plist"
   printf '%s\n' '<plist old/>' > "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
 }
 
@@ -48,6 +52,7 @@ write_install_script() {
     sed -n '/^should_skip_agent()/,/^}/p' "$LAUNCHAGENT_TMPL"
     sed -n '/^install_plist()/,/^}/p' "$LAUNCHAGENT_TMPL"
     echo "install_plist '$TEST_DIR/$SYNC_LABEL.plist' '$SYNC_LABEL.plist' '$SYNC_LABEL' dotfiles-sync"
+    sed -n '/^if \[ "\$failed" -eq 0 \]; then/,$p' "$LAUNCHAGENT_TMPL"
   } > "$TEST_DIR/install.sh"
 }
 
@@ -64,13 +69,36 @@ count_log() {
   [ -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
 }
 
-@test "install_plist from another job still unloads and loads at once" {
+@test "install_plist from another job replaces the job in the user GUI domain" {
   write_install_script
-  XPC_SERVICE_NAME="com.dotfiles.dotfiles-doctor" run bash "$TEST_DIR/install.sh"
+  DOTFILES_RELOAD_SELF_LABEL="com.dotfiles.dotfiles-doctor" run bash "$TEST_DIR/install.sh"
   [ "$status" -eq 0 ]
-  [ "$(count_log '^unload')" -eq 1 ]
-  [ "$(count_log '^load')" -eq 1 ]
+  [[ "$output" == *"✓ $SYNC_LABEL"* ]]
+  [ "$(cat "$TEST_DIR/launchctl.log")" = "bootout gui/$UID/$SYNC_LABEL
+bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist" ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
+}
+
+@test "install_plist counts bootstrap exit 5 and shows the error" {
+  write_install_script
+  FAIL_BOOTSTRAP=yes run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Bootstrap failed: 5"* ]]
+  [[ "$output" == *"⚠ Could not load: $SYNC_LABEL"* ]]
+  [[ "$output" == *"⚠ 1 LaunchAgent(s) need manual follow-up"* ]]
+  [[ "$output" != *"✓"* ]]
+}
+
+@test "install_plist rejects invalid XML before replacing or stopping the job" {
+  local dst="$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
+  echo '<plist><dict>' > "$TEST_DIR/$SYNC_LABEL.plist"
+  write_install_script
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"⚠ 1 LaunchAgent(s) need manual follow-up"* ]]
+  [ "$(cat "$dst")" = '<plist old/>' ]
+  [ ! -e "$dst.tmp" ]
+  [ ! -s "$TEST_DIR/launchctl.log" ]
 }
 
 @test "install_plist from a manual apply defers while a sync run holds the lock" {
@@ -80,10 +108,9 @@ count_log() {
   run bash "$TEST_DIR/install.sh"
   kill "$sync_pid" 2>/dev/null || true
   [ "$status" -eq 0 ]
-  [ "$(count_log '^unload')" -eq 0 ]
-  [ "$(count_log '^load')" -eq 0 ]
+  [ ! -s "$TEST_DIR/launchctl.log" ]
   [ -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
-  grep -q 'plist new' "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
+  cmp "$TEST_DIR/$SYNC_LABEL.plist" "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
 }
 
 @test "install_plist reloads at once when the sync lock owner is dead" {
@@ -93,8 +120,8 @@ count_log() {
   printf '%s\n%s\n' "$dead_pid" sync > "$DOTFILES_LOCK"
   run bash "$TEST_DIR/install.sh"
   [ "$status" -eq 0 ]
-  [ "$(count_log '^unload')" -eq 1 ]
-  [ "$(count_log '^load')" -eq 1 ]
+  [ "$(count_log '^bootout')" -eq 1 ]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
 }
 
@@ -105,7 +132,7 @@ count_log() {
   run bash "$TEST_DIR/install.sh"
   kill "$apply_pid" 2>/dev/null || true
   [ "$status" -eq 0 ]
-  [ "$(count_log '^unload')" -eq 1 ]
+  [ "$(count_log '^bootout')" -eq 1 ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
 }
 

@@ -1103,7 +1103,9 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 
 ## LaunchAgents
 
-Apply deploys eligible per-user jobs to `~/Library/LaunchAgents/`. See the
+Apply validates each core plist before replacing it in `~/Library/LaunchAgents/`.
+An invalid plist leaves the installed job untouched. If `launchctl bootstrap`
+fails, apply shows the error and counts the job in the follow-up summary. See the
 [full job inventory and activation rules](docs/what-gets-changed.md#4-launchagents).
 
 **Periodic tasks**

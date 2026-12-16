@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 
 load test_helper
+load log-trim
 
 setup() {
   TEST_DIR="$(mktemp -d)"
@@ -98,4 +99,10 @@ SH
   [[ "$output" == *"local-ai.no_unreserved_models"* ]]
   [[ "$output" != *"local-ai.lmstudio_primary"* ]]
   [ ! -e "$PROBE_MARKER" ]
+}
+
+@test "doctor output reaches the log after trimming" {
+  touch "$OPTIONAL_REPO/.overrides"
+  check_log_trim dotfiles-doctor "All overrides are valid" \
+    "$OPTIONAL_REPO/bin/dotfiles-doctor" --validate-overrides
 }

@@ -4,14 +4,10 @@
 set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
 
-# Trim log to last 500 lines (prevents unbounded growth from LaunchAgent)
-_log="$HOME/.local/share/dotfiles/logs/morning.log"
-if [ -f "$_log" ]; then
-  tail -n 500 "$_log" > "$_log.tmp" && mv "$_log.tmp" "$_log" || rm -f "$_log.tmp"
-fi
-
 # shellcheck source=../lib/stats.sh
 source "$(cd "$(dirname "$0")/.." && pwd)/lib/stats.sh"
+trim_job_log morning
+
 # shellcheck source=../lib/errors-log.sh
 source "$(cd "$(dirname "$0")/.." && pwd)/lib/errors-log.sh"
 

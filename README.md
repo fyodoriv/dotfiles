@@ -1540,6 +1540,11 @@ dotfiles uninstall [--dry-run] [--yes]            Remove dotfiles from this mach
 dotfiles cd                                       Print dotfiles directory (use: cd $(dotfiles cd))
 ```
 
+For `browser-connect`, start the session name with a letter or digit.
+Use only letters, digits, hyphens and underscores. For example, run
+`dotfiles browser-connect my-build`. A name like `my.build` exits with
+status 2 before the first browser probe.
+
 If another command holds the lock, `dotfiles upgrade` and `dotfiles doctor` exit 75.
 Wait for the lock owner to finish, then retry. The upgrade logs the skip so
 `dotfiles-lock-checked --log` ignores earlier Summary sections.

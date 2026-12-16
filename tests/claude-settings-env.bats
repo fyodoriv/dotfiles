@@ -44,13 +44,16 @@ teardown() { rm -rf "$TEST_DIR"; }
   [ ! -f "$HOME/.claude/settings.json" ]
 }
 
-@test "invalid JSON is refused and left byte-for-byte the same" {
-  printf '{"env": {broken' > "$HOME/.claude/settings.json"
-  cp "$HOME/.claude/settings.json" "$TEST_DIR/before"
-  run bash "$SCRIPT"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"refusing to overwrite"* ]]
-  cmp "$TEST_DIR/before" "$HOME/.claude/settings.json"
+@test "invalid settings warn and leave the file unchanged without stopping apply" {
+  local S="$HOME/.claude/settings.json"
+  for bad in '{"model":"x",}' '[1]' '{} {}'; do
+    printf '%s' "$bad" > "$S"
+    cp "$S" "$TEST_DIR/before"
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"⚠"*"settings.json"*"refusing to overwrite"* ]]
+    cmp "$TEST_DIR/before" "$S"
+  done
 }
 
 @test "an empty file gets the pin" {

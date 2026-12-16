@@ -98,6 +98,10 @@ mkdir -p "$HOME/.claude"
 
 # Read current state, defaulting to {} if file missing/empty.
 if [ -s "$SETTINGS" ]; then
+  jq -se 'length == 1 and (.[0] | type == "object")' "$SETTINGS" >/dev/null 2>&1 || {
+    echo "⚠ $SETTINGS is not a single JSON object — refusing to overwrite it" >&2
+    exit 0
+  }
   CURRENT="$(cat "$SETTINGS")"
 else
   CURRENT="{}"

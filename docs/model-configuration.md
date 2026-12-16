@@ -24,6 +24,17 @@ Each agent keeps its own default model. Do not infer a cross-agent model change 
 **Debugging:** wrong model? Check, in order:
 1. For Claude Code: `cat ~/.claude/settings.json | jq '.model, .effortLevel'` → `"claude-opus-5-5"` and `"xhigh"` (or this machine's override). The fix path is `dotfiles-doctor --module claude --fix` (which sources `.chezmoiscripts/run_after_claude-settings-model.sh`) — never hand-edit settings.json, Claude Code rewrites it on shutdown.
 
+## Invalid Claude Code settings
+
+If a nonempty `~/.claude/settings.json` does not contain exactly one JSON object,
+the plugin, env, model and shadowed skill scripts warn and leave the file
+unchanged. Apply continues with later scripts. Missing and empty files still
+get defaults.
+
+Run `dotfiles doctor --module claude` to check the file. If
+`claude.settings_json` fails, restore a valid copy from backup, then run
+`dotfiles apply`. Doctor cannot recover settings from broken JSON.
+
 ## Claude Code env pins
 
 `.chezmoiscripts/run_after_claude-settings-env.sh` merges `AGENT_GUARD_DEPTH_MAX=2` into the `env` object of `~/.claude/settings.json` on every apply. This lets the agent-usage-guard plugin allow nested subagents up to depth 2 instead of its default depth 1. It also pins `AGENT_GUARD_AGENT_MAX=10` by default, the guard's limit on agents running at once on this Mac (owner choice 2026-11-06; to raise it, see [Raising the guard limits](#raising-the-guard-limits-owner-approval)); it also pins `AGENT_GUARD_AGENT_TOKENS_MAX=25000000`, the guard's subagent token budget per window. It pins `AGENT_GUARD_LIMIT_ASK_PERCENT=95` and `AGENT_GUARD_LIMIT_DENY_PERCENT=98`: the guard starts subagents until a Claude plan window is 95% used, not its default 80%. In a `/goal` run nobody can approve its "ask", so 80% refused every subagent for hours while Claude still had 16% left (2026-11-08). In a `/goal` run the 95% ask still refuses (nobody can answer it), and the burn rule (`AGENT_GUARD_BURN_PERCENT`, 20 points) can refuse earlier. It pins `AGENT_GUARD_ROLLING_MAX=40`, the cap on agent starts per 10 minutes, instead of the default 12. The guard's "wind down" notice to the main session moves to 98% with the deny cutoff. Its other agent limits keep their defaults. It writes through a symlink, keeps the file mode, and refuses to touch a settings file that is not valid JSON. The doctor check `claude.env_pins` warns on drift (`dotfiles doctor --module claude --fix` repairs it). It also pins `CLAUDE_CODE_AUTO_COMPACT_WINDOW=350000`, so Claude Code compacts a conversation near 350k tokens. Without it, a 1M-context model grows past 400k, where the guard refuses tool calls that nobody can approve, and a long `/goal` run stops until someone types `/compact`. It also pins `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, which turns on [agent teams](https://code.claude.com/docs/en/agent-teams): ask for a team in plain words ("spawn three teammates: …") and the lead starts teammates that share a task list. In an interactive session a named subagent then starts as a teammate. To turn teams off, set the value to `"0"` in the script. Check all of them with `jq .env ~/.claude/settings.json`. Test: `tests/claude-settings-env.bats`.

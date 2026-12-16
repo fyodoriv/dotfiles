@@ -85,9 +85,9 @@ if [ -L "$SETTINGS" ]; then
   TARGET="$(cd "$(dirname "$SETTINGS")" && cd "$(dirname "$(readlink "$SETTINGS")")" && pwd)/$(basename "$(readlink "$SETTINGS")")"
 fi
 if [ -s "$TARGET" ]; then
-  jq -e 'type == "object"' "$TARGET" >/dev/null 2>&1 || {
-    echo "✗ $TARGET is not a JSON object — refusing to overwrite it" >&2
-    exit 1
+  jq -se 'length == 1 and (.[0] | type == "object")' "$TARGET" >/dev/null 2>&1 || {
+    echo "⚠ $TARGET is not a single JSON object — refusing to overwrite it" >&2
+    exit 0
   }
   CURRENT="$(cat "$TARGET")"
 else

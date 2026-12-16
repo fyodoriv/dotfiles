@@ -380,6 +380,10 @@ With `use_ai_tools: true`, apply installs the npm terminal CLI and links
 Node and move the link. This does not replace ChatGPT.app's bundled CLI or
 write agent config. See [Codex health checks](module-reference.md#codex).
 
+If the Codex CLI installer fails, apply prints a warning and continues with
+the remaining steps. Run `dotfiles doctor --full --module codex` to check the
+installation.
+
 ## Orca CLI
 
 When the Orca app bundle in `/Applications` contains an executable CLI,

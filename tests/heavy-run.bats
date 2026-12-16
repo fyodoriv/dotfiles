@@ -160,6 +160,26 @@ SH
   [ "${lines[3]}" = "end2" ]
 }
 
+@test "heavy-run: nohup preserves ignored HUP for the wrapper and command" {
+  run nohup "$SCRIPT" sh -ec 'kill -HUP "$PPID"; kill -HUP "$$"; echo ok'
+  [ "$status" -eq 0 ]
+  [ "$output" = ok ]
+}
+
+@test "heavy-run: inherited ignored INT and TERM survive the queue and exec" {
+  start_fifo_holder
+  wait_held
+  perl -e '$SIG{INT} = $SIG{TERM} = "IGNORE"; exec @ARGV or die $!' \
+    "$SCRIPT" sh -ec 'kill -INT "$$"; kill -TERM "$$"; echo ok' >"$BATS_TEST_TMPDIR/result" &
+  pid=$!
+  wait_queued 1
+  kill -INT "$pid"
+  kill -TERM "$pid"
+  release_fifo_holder
+  wait "$pid"
+  [ "$(cat "$BATS_TEST_TMPDIR/result")" = ok ]
+}
+
 @test "heavy-run: SIGTERM to the wrapper stops the command and frees the lock only then" {
   log="$BATS_TEST_TMPDIR/order"
   "$SCRIPT" sh -c "trap 'echo term1 >>\"$log\"; exit 143' TERM; echo start1 >>'$log'; sleep 5 & wait" &
@@ -373,7 +393,8 @@ fake_live_ticket() {
 @test "heavy-run: a waiter stopped by SIGINT exits 130 and by SIGHUP exits 129" {
   "$SCRIPT" sleep 3 &
   wait_held
-  "$SCRIPT" true & pid=$!
+  # Bash ignores INT for background jobs. Model an interruptible caller.
+  perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV or die $!' "$SCRIPT" true & pid=$!
   wait_queued 1
   kill -INT "$pid"
   rc=0; wait "$pid" || rc=$?
@@ -394,7 +415,8 @@ fake_live_ticket() {
   wait_held
   for ((i=1; i<=20; i++)); do
     kill -0 "$INCOMPLETE_HOLDER"
-    "$SCRIPT" touch "$BATS_TEST_TMPDIR/cancelled-$i" >"$BATS_TEST_TMPDIR/interrupted-$i.log" 2>&1 &
+    perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV or die $!' \
+      "$SCRIPT" touch "$BATS_TEST_TMPDIR/cancelled-$i" >"$BATS_TEST_TMPDIR/interrupted-$i.log" 2>&1 &
     pid=$!
     INCOMPLETE_WAITER="$pid"
     wait_queued 1

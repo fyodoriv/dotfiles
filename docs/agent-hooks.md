@@ -578,6 +578,10 @@ Each pause applies to the current job in a slot. If a paused job exits and
 another job takes its slot, the same app or memory pressure can pause the
 new job. Run `heavy-run --status` to see the reason beside each paused job.
 
+If the caller ignores TERM, INT or HUP, `heavy-run` keeps that signal ignored
+while waiting and passes the same setting to the command. For example,
+`nohup heavy-run make test` survives a hangup even after the command starts.
+
 When `heavy-run` forwards TERM, INT or HUP to a paused command, it briefly
 resumes the process tree so the command can handle the signal. If the command
 keeps running and the pause still applies, `heavy-run` stops the tree again.

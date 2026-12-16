@@ -54,8 +54,8 @@
 # holds the queue until it resumes; a scheduler keeps its code until it exits.
 #
 # A perl parent and its watcher hold the flocks (closed on exec, so the command
-# cannot pass them to a daemon). The parent forwards TERM/INT/HUP to it and
-# exits with its status. A slot lasts exactly as long as the command. The
+# cannot pass them to a daemon). The parent forwards TERM/INT/HUP unless the
+# caller ignored them. A slot lasts exactly as long as the command. The
 # command sees HEAVY_RUN_SLOT (its slot number, or "exclusive"), so a gate can
 # pick ports or folders per slot. heavy-run itself shares no writable temp path
 # between runs. The folder is mode 0700 and its files 0600.
@@ -925,14 +925,15 @@ exec perl -e "$common_code"'
   }
 
   my ($slot, $sfh);
-  # Checked before the HUP handler below replaces an inherited nohup "ignore".
+  # Leave inherited ignores untouched through the queue, fork and exec.
+  my %signo = (TERM => 15, INT => 2, HUP => 1);
+  my @handled = grep { ($SIG{$_} // "") ne "IGNORE" } keys %signo;
   my $caller = getppid();
   my $keep = ($ENV{HEAVY_RUN_KEEP_ORPHAN} // "") eq "1" || -f STDOUT || -f STDERR
     || ($SIG{HUP} // "") eq "IGNORE" || $caller <= 1;
   if ($ticket) {
     # A waiter stopped before it starts takes its ticket with it.
-    my %signo = (TERM => 15, INT => 2, HUP => 1);
-    for my $sig (keys %signo) { $SIG{$sig} = sub { unlink $ticket, "$ticket.grant", "$ticket.why"; ungate(); exit(128 + $signo{$sig}) }; }
+    for my $sig (@handled) { $SIG{$sig} = sub { unlink $ticket, "$ticket.grant", "$ticket.why"; ungate(); exit(128 + $signo{$sig}) }; }
   }
   my $hinted = 0;
   while (1) {
@@ -958,7 +959,7 @@ exec perl -e "$common_code"'
     select(undef, undef, undef, 0.2);
   }
   # Both paths leave the loop with a lock. The wait deadline no longer applies.
-  for my $sig (qw(TERM INT HUP)) { $SIG{$sig} = "DEFAULT"; }
+  for my $sig (@handled) { $SIG{$sig} = "DEFAULT"; }
   if (open(my $ls, ">", $last_start)) { close $ls; }
   $nopause_run = 1 if $exclusive && $slot ne "exclusive";
   my $slotfile = $slot eq "exclusive" ? $lock : "$slotdir/s$slot";
@@ -1021,7 +1022,7 @@ exec perl -e "$common_code"'
   my ($load0, $peak, $peak_at, $busy0) = (load1(), 0, 0, snapshot()->{busy});
   $peak = $load0;
   my $stopped = 0;
-  for my $sig (qw(TERM INT HUP)) {
+  for my $sig (@handled) {
     $SIG{$sig} = sub {
       kill $sig, $pid;
       return unless $stopped;

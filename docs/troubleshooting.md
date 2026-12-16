@@ -829,7 +829,9 @@ Agents can appear frozen mid-task when a git fetch hangs:
 
    After 30 minutes of elapsed time, sleep included, the check compares two samples three seconds apart. Recovery selects a worker only if its PID, command and reported CPU time stay the same. A healthy worker waiting on the network can also look idle. Use `--dry-run` to preview the PIDs.
 
-2. **Idle SSH mux sockets** — a stale `ControlMaster` socket can block new git sessions. The heal resets it only when it has no active sessions.
+   With `--fix`, recovery sends SIGTERM to each selected worker. It waits up to three seconds before sending SIGKILL to a surviving worker with the same start time and command. Recovery checks workers in parallel. A `killed` entry names the last signal sent and means the PID disappeared. An unconfirmed exit adds nothing to `actions`.
+
+2. **Idle SSH mux sockets** — a stale `ControlMaster` socket can block new Git sessions. Recovery leaves a responsive master alone. Only a removed socket counts as a reset.
 
 **Manual heal (no focus steal):**
 

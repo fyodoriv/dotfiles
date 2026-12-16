@@ -46,30 +46,73 @@ _heal_log() {
   $QUIET || echo "$1"
 }
 
+# These workers are not our children. Only ESRCH confirms disappearance.
+_wait_for_exit() {
+  local pid="$1" ticks="$2" error
+  while kill -0 "$pid" 2>/dev/null; do
+    [ "$ticks" -gt 0 ] || return 1
+    sleep 0.1 || return 2
+    ticks=$((ticks - 1))
+  done
+  error="$(LC_ALL=C kill -0 "$pid" 2>&1)" && return 1
+  [[ "$error" == *"No such process"* ]] || return 2
+}
+
 _kill_pid() {
-  local pid="$1" reason="$2"
-  if $DRY_RUN; then
-    _heal_log "dry-run: would kill pid $pid ($reason)"
+  local pid="$1" reason="$2" identity current
+  identity="$(ps -p "$pid" -o lstart= -o args= 2>/dev/null)" || identity=""
+  if [ -z "$identity" ]; then
+    _heal_log "skipped unidentified pid $pid ($reason)"
+    return 1
+  fi
+  if ! kill -TERM "$pid" 2>/dev/null; then
+    _heal_log "could not send SIGTERM to pid $pid ($reason)"
+    return 1
+  fi
+  if _wait_for_exit "$pid" 30; then
+    _heal_log "killed (SIGTERM) pid $pid ($reason)"
+    return 0
+  elif [ "$?" -ne 1 ]; then
+    _heal_log "could not confirm exit of pid $pid after SIGTERM ($reason)"
+    return 1
+  fi
+
+  # Never escalate against a different process after the grace period.
+  current="$(ps -p "$pid" -o lstart= -o args= 2>/dev/null)" || current=""
+  if [ -z "$current" ] || [ "$current" != "$identity" ]; then
+    _heal_log "skipped SIGKILL for changed or missing pid $pid ($reason)"
+    return 1
+  fi
+  if kill -KILL "$pid" 2>/dev/null && _wait_for_exit "$pid" 5; then
+    _heal_log "killed (SIGKILL) pid $pid ($reason)"
     return 0
   fi
-  if $FIX_MODE; then
-    kill "$pid" 2>/dev/null || kill -9 "$pid" 2>/dev/null || true
-    _heal_log "killed pid $pid ($reason)"
-  fi
+  _heal_log "could not confirm exit of pid $pid after SIGKILL ($reason)"
+  return 1
 }
 
 hung_git=0
 actions=0
+healers=()
 
 if [ "${HEAL_SKIP_PS:-0}" != "1" ]; then
 while IFS= read -r pid; do
   [ -z "$pid" ] && continue
   hung_git=$((hung_git + 1))
-  if $FIX_MODE || $DRY_RUN; then
-    _kill_pid "$pid" "hung git-upload-pack/GHE ssh"
+  if $DRY_RUN; then
+    _heal_log "dry-run: would kill pid $pid (hung git-upload-pack/GHE ssh)"
     actions=$((actions + 1))
+  elif $FIX_MODE; then
+    # Overlap grace periods so a batch does not wait three seconds per PID.
+    _kill_pid "$pid" "hung git-upload-pack/GHE ssh" &
+    healers+=("$!")
   fi
 done < <(dotfiles_heal_list_hung_git_session_pids || true)
+for healer in "${healers[@]+"${healers[@]}"}"; do
+  if wait "$healer"; then
+    actions=$((actions + 1))
+  fi
+done
 
 sock="$(dotfiles_heal_ssh_mux_socket 2>/dev/null || true)"
 if [ -n "$sock" ] && [ -S "$sock" ]; then
@@ -80,7 +123,7 @@ if [ -n "$sock" ] && [ -S "$sock" ]; then
     elif $FIX_MODE; then
       if dotfiles_heal_reset_ssh_mux_if_idle; then
         actions=$((actions + 1))
-        _heal_log "reset idle SSH mux socket (if any)"
+        _heal_log "reset idle SSH mux socket"
       fi
     fi
   fi

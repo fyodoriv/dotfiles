@@ -150,6 +150,14 @@ through, review the affected paths and native coverage under the
 `macos.yml` is separate and never required. Run
 `gh workflow run macos.yml --ref <branch>` for an early native check.
 
+[PR #1184](https://github.com/fyodoriv/dotfiles/pull/1184) retired the
+path-filtered PR smoke script. The nightly `integrations` job runs the
+native probe, app priority fixture, Git guard, hook fixture and OpenCode
+trial together. Keep these steps unconditional. `tests/github-workflows.bats`
+checks their commands and verifies that the runner lint rejects native PR
+jobs even behind draft guards. It also checks that PRs trigger on
+`ready_for_review`.
+
 Dotfiles shares [five GitHub Free Mac slots](https://docs.github.com/en/actions/reference/limits#job-concurrency-limits-for-github-hosted-runners)
 with other repositories. Two repository-wide job groups, `dotfiles-macos-1`
 and `dotfiles-macos-2`, each run one job. [`queue: max`](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)

@@ -116,8 +116,29 @@ workflow_code() {
   ' "$file"
   ! workflow_code "$file" | grep -q TEST_SKIP_FILE || return 1
   workflow_code "$file" | grep -q 'run: make test-all'
-  grep -q 'bash scripts/ci-opencode-managed-trial.sh' "$file"
-  grep -q 'bash .github/scripts/hook-status-fixture.sh' "$file"
+}
+
+@test "native suites run every integration without step filters" {
+  ruby -ryaml -e '
+    workflow = YAML.safe_load(File.read(ARGV.first), aliases: true)
+    job = workflow.fetch("jobs").fetch("integrations")
+    abort "integrations needs a Mac" unless job.fetch("runs-on").start_with?("macos-")
+    commands = job.fetch("steps").reject { |step| step.key?("if") }.flat_map do |step|
+      step["run"].to_s.lines.map(&:strip)
+    end
+    required = [
+      "./bin/heavy-run scripts/app-priority-native-probe/target/release/app-priority-native-probe",
+      "bash scripts/app-priority-fixture.sh",
+      "bash .github/scripts/hook-status-fixture.sh",
+      "bash scripts/ci-opencode-managed-trial.sh"
+    ]
+    missing = required - commands
+    abort "Missing unconditional integration: #{missing.join(", ")}" unless missing.empty?
+    guards = commands.select { |line| line.start_with?("printf ") && line.include?("| ./agent-hooks/block-dangerous-git.sh") }
+    %w[status reset].each do |action|
+      abort "Missing guard check for git #{action}" unless guards.any? { |line| line.include?("git #{action}") }
+    end
+  ' "$REPO_ROOT/.github/workflows/macos.yml"
 }
 
 @test "mise heal trial runs alone on request and refuses a self-hosted Mac" {
@@ -258,6 +279,52 @@ YAML
       [ "$status" -eq 1 ]
       [[ "$output" == *"fixture.yaml/check: use only Ubuntu runners"* ]]
     done
+  done
+}
+
+@test "runner lint checks every PR job even with draft guards or delegation" {
+  cd "$BATS_TEST_TMPDIR"
+  mkdir -p .github/workflows
+  local file=.github/workflows/pr.yml job
+  cat > "$file" <<'YAML'
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+YAML
+  run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+  [ "$status" -eq 0 ]
+
+  sed -i.bak 's/, ready_for_review//' "$file"
+  run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+  [ "$status" -eq 1 ]
+  [ "$output" = "$file: missing ready_for_review" ]
+  mv "$file.bak" "$file"
+
+  cat >> "$file" <<'YAML'
+  unguarded:
+    runs-on: macos-latest
+  ready:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: macos-latest
+  bypass:
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && success() || true
+    runs-on: macos-latest
+  delegated:
+    uses: ./.github/workflows/reusable.yml
+YAML
+  run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+  [ "$status" -eq 1 ]
+  for job in unguarded ready bypass delegated; do
+    [[ "$output" == *"$file/$job: use only Ubuntu runners"* ]] || {
+      echo "Missing rejection for $job: $output"
+      return 1
+    }
   done
 }
 

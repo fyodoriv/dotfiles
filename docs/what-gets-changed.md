@@ -333,7 +333,11 @@ The SSH config includes:
 
 ## 8. Lifecycle Scripts
 
-These chezmoi scripts run automatically during `chezmoi apply`:
+Chezmoi runs temporary copies of scripts during `chezmoi apply`, including
+both `run_at_login_*` scripts. Endpoint signing, uv Python setup, JetBrains,
+agent hooks and agentbrew sync use helpers from `CHEZMOI_SOURCE_DIR`.
+If a helper is missing, these scripts do not borrow it from another checkout.
+Standalone runs without that variable keep their existing search paths.
 
 | Script | Trigger | Purpose |
 |---|---|---|

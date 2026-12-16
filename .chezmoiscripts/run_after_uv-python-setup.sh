@@ -17,6 +17,21 @@ if [ "$(chezmoi execute-template '{{ dig "uv_python_downloads_never" false . }}'
   export UV_PYTHON_DOWNLOADS=never
 fi
 
+# Chezmoi runs a temporary copy. Only standalone runs should search
+# beside the script and then try the usual checkout for each missing helper.
+_helper_bin() {
+  if [ -n "${CHEZMOI_SOURCE_DIR:-}" ]; then
+    printf '%s/bin\n' "$CHEZMOI_SOURCE_DIR"
+    return
+  fi
+  local dir
+  dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" 2>/dev/null && pwd || true)"
+  if [ -n "$dir" ] && [ ! -x "$dir/$1" ]; then
+    dir=""
+  fi
+  printf '%s\n' "${dir:-$HOME/apps/tooling/dotfiles/bin}"
+}
+
 # ── uv python ────────────────────────────────────────────────────
 if command -v uv &>/dev/null; then
   # Detect architecture for the right python build
@@ -50,15 +65,10 @@ if command -v uv &>/dev/null; then
   # ad-hoc signs them (`codesign --sign -` → Signature=adhoc, which endpoint agent
   # accepts as signed). It is the SINGLE source of truth: the topgrade
   # [post_commands] block calls the same script after `dotfiles upgrade`
-  # (whose `uv python upgrade` re-extracts and re-unsigns pythons). Locate it
-  # relative to this script when run from the repo, else via the known path
-  # (chezmoi runs run_after_* scripts detached from the source tree) — same
-  # dual-locate pattern as run_onchange_brew.sh.tmpl.
-  _dotfiles_bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" 2>/dev/null && pwd || echo "")"
+  # (whose `uv python upgrade` re-extracts and re-unsigns pythons).
+  _dotfiles_bin_dir="$(_helper_bin dotfiles-adhoc-sign-uv-pythons)"
   if [ -x "$_dotfiles_bin_dir/dotfiles-adhoc-sign-uv-pythons" ]; then
     "$_dotfiles_bin_dir/dotfiles-adhoc-sign-uv-pythons"
-  elif [ -x "$HOME/apps/tooling/dotfiles/bin/dotfiles-adhoc-sign-uv-pythons" ]; then
-    "$HOME/apps/tooling/dotfiles/bin/dotfiles-adhoc-sign-uv-pythons"
   else
     echo "⚠ dotfiles-adhoc-sign-uv-pythons not found — uv pythons may trigger endpoint agent"
   fi
@@ -136,10 +146,9 @@ if command -v uv &>/dev/null; then
     brew unlink python@3.13 2>/dev/null || true
     brew unlink python@3.14 2>/dev/null || true
     # Replace bash python shims with symlinks to signed uv Mach-O (endpoint agent unsigned fix)
+    _dotfiles_bin_dir="$(_helper_bin dotfiles-link-python-shim)"
     if [ -x "$_dotfiles_bin_dir/dotfiles-link-python-shim" ]; then
       DOTFILES_UV_PYTHON="$uv_python" "$_dotfiles_bin_dir/dotfiles-link-python-shim"
-    elif [ -x "$HOME/apps/tooling/dotfiles/bin/dotfiles-link-python-shim" ]; then
-      DOTFILES_UV_PYTHON="$uv_python" "$HOME/apps/tooling/dotfiles/bin/dotfiles-link-python-shim"
     fi
   else
     echo "⚠ No managed Python 3.13 found under uv's install directory. Skipping Python links and cache."
@@ -182,11 +191,9 @@ launchctl setenv UV_PYTHON_PREFERENCE only-managed 2>/dev/null && \
 # The python.org installer prepends its framework bin to ~/.zprofile, so
 # python3 resolves to the framework before Homebrew or uv. Strip those
 # blocks on every apply; the script keeps a backup of each changed file.
-_rfp_bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" 2>/dev/null && pwd || echo "")"
+_rfp_bin_dir="$(_helper_bin dotfiles-remove-framework-python)"
 if [ -x "$_rfp_bin_dir/dotfiles-remove-framework-python" ]; then
   "$_rfp_bin_dir/dotfiles-remove-framework-python" --profile-only || true
-elif [ -x "$HOME/apps/tooling/dotfiles/bin/dotfiles-remove-framework-python" ]; then
-  "$HOME/apps/tooling/dotfiles/bin/dotfiles-remove-framework-python" --profile-only || true
 fi
 
 # ── Check for framework Python install (operator action needed) ──

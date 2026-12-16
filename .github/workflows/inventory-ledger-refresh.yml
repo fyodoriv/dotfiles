@@ -14,15 +14,15 @@ on:
 permissions:
   contents: read
 
+# Every dispatch writes the same branch. Let the active push finish.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: inventory-ledger-writer
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   refresh:
-    # All dispatch refs write to the same ledger branch. Serialize writers.
-    concurrency: inventory-ledger-writer
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: write
@@ -31,8 +31,11 @@ jobs:
         with:
           ref: feat/chezmoi
           persist-credentials: false
-      - name: Install shell parser
-        run: brew install shfmt
+      - name: Install shell parser on Linux
+        run: |
+          curl -fsSL https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_amd64 -o "$RUNNER_TEMP/shfmt"
+          echo "76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf  $RUNNER_TEMP/shfmt" | sha256sum -c -
+          sudo install -m 755 "$RUNNER_TEMP/shfmt" /usr/local/bin/shfmt
       - name: Build the scanner offline
         run: |
           export CARGO_HOME="$RUNNER_TEMP/empty-cargo"

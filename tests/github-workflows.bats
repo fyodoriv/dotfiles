@@ -233,6 +233,9 @@ test_job_adds_repo_bin() {
   [ "$(workflow_code "$file" | grep -cE 'contents:[[:space:]]*write')" -eq 1 ]
   [ "$(grep -c 'persist-credentials: false' "$file")" -eq "$(workflow_code "$file" | grep -c 'uses: actions/checkout@')" ]
   grep -q 'scripts/inventory-ledger-refresh.sh' "$file"
+  grep -q 'runs-on: ubuntu-latest' "$file"
+  grep -q 'cancel-in-progress: false' "$file"
+  grep -q 'queue: max' "$file"
 }
 
 @test "runner lint rejects guarded macOS jobs, mixed matrices and unverified labels on every CI event" {
@@ -272,11 +275,14 @@ YAML
   cat > .github/workflows/night.yml <<'YAML'
 on:
   schedule:
-    - cron: '0 1 * * *'
-    - cron: '0 2 * * 1'
+    - cron: '11 9 * * *'
+    - cron: '53 9 * * 0'
 jobs:
   check:
     runs-on: macos-latest
+    concurrency:
+      group: dotfiles-macos-1
+      queue: max
 YAML
   run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
   [ "$status" -eq 1 ]
@@ -289,11 +295,49 @@ concurrency:
 YAML
   cat >> .github/workflows/night.yml <<'YAML'
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.schedule || github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}
+  cancel-in-progress: true
 YAML
   run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
   [ "$status" -eq 0 ]
+}
+
+@test "runner lint limits scheduled and manual Mac jobs across workflows" {
+  cd "$BATS_TEST_TMPDIR"
+  mkdir -p .github/workflows
+  local file=.github/workflows/native.yml
+  cat > "$file" <<'YAML'
+on:
+  schedule:
+    - cron: '37 9 1 * *'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      max-parallel: 2
+      matrix:
+        include:
+          - {runner: macos-15, slot: 1}
+          - {runner: macos-15-intel, slot: 2}
+    concurrency:
+      group: dotfiles-macos-${{ matrix.slot }}
+      queue: max
+YAML
+  run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+  [ "$status" -eq 0 ]
+  local change
+  for change in 's/37 9/37 8/' 's/37 9/00 9/' 's/slot: 2/slot: 3/' \
+    's/max-parallel: 2/max-parallel: 3/' '/max-parallel/d' '/queue:/d' \
+    's/cancel-in-progress: true/cancel-in-progress: false/'; do
+    sed -i.bak "$change" "$file"
+    run ruby "$REPO_ROOT/scripts/lint-workflow-runners.rb"
+    [ "$status" -eq 1 ] || { echo "accepted $change"; return 1; }
+    mv "$file.bak" "$file"
+  done
 }
 
 @test "runner lint accepts Ubuntu versions and verifies every matrix include" {

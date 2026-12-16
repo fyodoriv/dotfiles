@@ -2,8 +2,8 @@ name: Nightly macOS
 
 on:
   schedule:
-    - cron: "31 6 * * *"
-    - cron: "53 6 * * 0"
+    - cron: "11 9 * * *"
+    - cron: "53 9 * * 0"
   workflow_dispatch:
     inputs:
       mise_heal_only:
@@ -16,8 +16,8 @@ permissions:
 
 # Weekly coverage must never cancel the nightly suite (#1022).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.schedule || github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}
+  cancel-in-progress: true
 
 env:
   DOTFILES_CI: "1"
@@ -29,6 +29,9 @@ jobs:
   mise-heal:
     if: inputs.mise_heal_only
     runs-on: macos-latest
+    concurrency:
+      group: dotfiles-macos-2
+      queue: max
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,8 +43,11 @@ jobs:
   test:
     name: Native suite
     # Not on the weekly coverage cron: that run traces the full suite already.
-    if: github.event.schedule != '53 6 * * 0' && !inputs.mise_heal_only
+    if: github.event.schedule != '53 9 * * 0' && !inputs.mise_heal_only
     runs-on: macos-latest
+    concurrency:
+      group: dotfiles-macos-1
+      queue: max
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,8 +100,11 @@ jobs:
 
   doctor:
     # Apply files only. The sandboxed install covers lifecycle scripts.
-    if: github.event.schedule != '53 6 * * 0' && !inputs.mise_heal_only
+    if: github.event.schedule != '53 9 * * 0' && !inputs.mise_heal_only
     runs-on: macos-latest
+    concurrency:
+      group: dotfiles-macos-2
+      queue: max
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,8 +155,11 @@ jobs:
           echo "OK (under ${threshold}ms threshold)"
 
   integrations:
-    if: github.event.schedule != '53 6 * * 0' && !inputs.mise_heal_only
+    if: github.event.schedule != '53 9 * * 0' && !inputs.mise_heal_only
     runs-on: macos-latest
+    concurrency:
+      group: dotfiles-macos-2
+      queue: max
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -178,8 +190,11 @@ jobs:
     # slower than the plain suite, so it stays off pull requests. The suite
     # targets macOS, so the job runs there with the same Homebrew tools as
     # `test` (the packaged Bats; no clone of bats-core).
-    if: (github.event.schedule == '53 6 * * 0' || github.event_name == 'workflow_dispatch') && !inputs.mise_heal_only
+    if: (github.event.schedule == '53 9 * * 0' || github.event_name == 'workflow_dispatch') && !inputs.mise_heal_only
     runs-on: macos-latest
+    concurrency:
+      group: dotfiles-macos-2
+      queue: max
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

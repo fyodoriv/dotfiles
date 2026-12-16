@@ -3,8 +3,8 @@ require "yaml"
 
 PR_GROUP = { "group" => "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}",
              "cancel-in-progress" => "${{ github.event_name == 'pull_request' }}" }
-CRON_GROUP = { "group" => "${{ github.workflow }}-${{ github.event.schedule || github.ref }}",
-               "cancel-in-progress" => false }
+REF_GROUP = { "group" => "${{ github.workflow }}-${{ github.ref }}", "cancel-in-progress" => true }
+CRON_GROUP = REF_GROUP.merge("group" => "${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}")
 
 def ubuntu?(label)
   label.is_a?(String) && label.match?(/\Aubuntu-[a-z0-9][a-z0-9._-]*\z/i)
@@ -30,6 +30,23 @@ def linux_job?(job)
   end
 end
 
+# These groups span all refs and workflows. Keep every waiting job, including
+# siblings of the same dispatch, when more than one waits for a slot.
+def bounded_job?(job)
+  group = job["concurrency"]
+  return false unless group.is_a?(Hash) && group["queue"] == "max"
+
+  strategy = job["strategy"] || {}
+  return %w[dotfiles-macos-1 dotfiles-macos-2].include?(group["group"]) unless strategy["matrix"]
+
+  limit = strategy["max-parallel"]
+  return false unless limit.is_a?(Integer) && limit.between?(1, 2)
+  matrix = strategy["matrix"]
+  group["group"] == "dotfiles-macos-${{ matrix.slot }}" &&
+    matrix.is_a?(Hash) && matrix.keys == ["include"] &&
+    matrix.fetch("include").all? { |row| [1, 2].include?(row["slot"]) }
+end
+
 errors = []
 jobs = 0
 Dir[".github/workflows/*.{yaml,yml}"].sort.each do |path|
@@ -37,8 +54,20 @@ Dir[".github/workflows/*.{yaml,yml}"].sort.each do |path|
   # Psych reads the unquoted YAML key "on" as true.
   triggers = workflow.fetch("on") { workflow.fetch(true) }
   events = triggers.is_a?(Hash) ? triggers.keys : Array(triggers)
-  if triggers.is_a?(Hash) && Array(triggers["schedule"]).size > 1
+  schedules = triggers.is_a?(Hash) ? Array(triggers["schedule"]) : []
+  native = workflow.fetch("jobs").reject { |_, job| linux_job?(job) }
+  if schedules.size > 1
     errors << "#{path}: isolate each cron from cancellation" unless workflow["concurrency"] == CRON_GROUP
+  elsif !native.empty?
+    errors << "#{path}: cancel superseded runs by ref" unless workflow["concurrency"] == REF_GROUP
+  end
+  unless native.empty?
+    schedules.each do |entry|
+      errors << "#{path}: use an odd minute at 09 UTC" unless entry["cron"].match?(/\A[0-5]?[13579] 9 /)
+    end
+    native.each do |name, job|
+      errors << "#{path}/#{name}: queue in one of two macOS slots" unless bounded_job?(job)
+    end
   end
   next if (events & %w[pull_request push merge_group]).empty?
 

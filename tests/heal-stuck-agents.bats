@@ -18,7 +18,7 @@ setup() {
 }
 
 teardown() {
-  if [ -n "${supervisor:-}" ] && [ -n "${worker:-}" ]; then
+  if [ -n "${supervisor:-}" ] && kill -0 "$supervisor" 2>/dev/null; then
     kill -KILL "$worker" 2>/dev/null || true
     wait "$supervisor" 2>/dev/null || true
   fi
@@ -161,12 +161,14 @@ run_fixture_heal() {
   ps() {
     if [ "$1" = -axww ]; then
       [ -z "${worker:-}" ] || echo "$worker 45:00 0:00.00 git-upload-pack repo"
-    else
+    elif [ "${worker:-}" = 2147483647 ]; then
       echo "Mon Jan  1 00:00:00 2024"
+    else
+      command ps "$@"
     fi
   }
   sleep() {
-    [ "$1" = 3 ] || [ "${worker:-}" = 123 ] || command sleep "$@"
+    [ "$1" = 3 ] || [ "${worker:-}" = 2147483647 ] || command sleep "$@"
   }
   export worker TEST_DIR
   local shims
@@ -217,11 +219,11 @@ start_worker() {
 }
 
 @test "fix does not claim success when a worker survives both signals" {
-  worker=123
+  worker=2147483647
   kill() { echo "$1" >> "$TEST_DIR/signals"; }
   run run_fixture_heal
-  unset worker
   [ "$status" -eq 1 ]
+  grep -qx -- -TERM "$TEST_DIR/signals"
   grep -qx -- -KILL "$TEST_DIR/signals"
   [[ "$output" != *"killed "* ]]
   [[ "$output" == *"hung_git=1 actions=0"* ]]
@@ -232,6 +234,8 @@ start_worker() {
   sock="$(dotfiles_heal_ssh_mux_socket)"
   (cd "$HOME" && python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind(".ssh/sockets/git@github.example.com-22")')
   ssh() { return 0; }
+  run dotfiles_heal_reset_ssh_mux_if_idle
+  [ "$status" -eq 2 ]
   run run_fixture_heal
   [ "$status" -eq 0 ]
   [ -S "$sock" ]
@@ -244,4 +248,14 @@ start_worker() {
   [ ! -e "$sock" ]
   [[ "$output" == *"reset idle SSH mux socket"* ]]
   [[ "$output" == *"actions=1"* ]]
+}
+
+@test "fix does not escalate or count a failed TERM delivery" {
+  worker=2147483647
+  kill() { echo "$1" >> "$TEST_DIR/signals"; return 1; }
+  run run_fixture_heal
+  [ "$status" -eq 1 ]
+  [ "$(cat "$TEST_DIR/signals")" = -TERM ]
+  [[ "$output" == *"could not send SIGTERM"* ]]
+  [[ "$output" == *"hung_git=1 actions=0"* ]]
 }

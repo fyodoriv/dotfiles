@@ -470,6 +470,43 @@ fake_live_ticket() {
   [[ "${lines[0]}" == busy:* ]]
 }
 
+@test "heavy-run: a locked slot with an empty owner leaves the other slot free" {
+  export HEAVY_RUN_SLOTS=2
+  local owner="$HEAVY_RUN_DIR/slots/s1.owner" i snapshot
+  start_fifo_holder
+  INCOMPLETE_HOLDER=$!
+  # Hold the lock through both windows so even a fast scheduler sees them.
+  for i in {1..50}; do
+    grep -q '^project=' "$owner" 2>/dev/null && break
+    sleep 0.1
+  done
+  grep -q '^project=' "$owner"
+  rm "$owner"
+  for i in {1..50}; do
+    if [ "$i" -eq 26 ]; then : > "$owner"; fi
+    timeout 5 "$SCRIPT" sh -c 'test "$HEAVY_RUN_SLOT" = 2' &
+    INCOMPLETE_WAITER=$!
+    while kill -0 "$INCOMPLETE_WAITER" 2>/dev/null; do
+      snapshot=$("$SCRIPT" --status)
+      [[ "$snapshot" != *"queue project metadata unavailable"* ]]
+      sleep 0.1
+    done
+    wait "$INCOMPLETE_WAITER"
+    INCOMPLETE_WAITER=""
+  done
+
+  # A nonempty record without an identity must still hold admission.
+  printf 'incomplete\n' > "$owner"
+  "$SCRIPT" touch "$BATS_TEST_TMPDIR/started" &
+  INCOMPLETE_WAITER=$!
+  wait_queued 1 "queue project metadata unavailable"
+  [ ! -e "$BATS_TEST_TMPDIR/started" ]
+  release_fifo_holder
+  wait "$INCOMPLETE_HOLDER"
+  wait "$INCOMPLETE_WAITER"
+  [ -e "$BATS_TEST_TMPDIR/started" ]
+}
+
 @test "heavy-run: an incomplete live identity holds new admissions" {
   start_fifo_holder
   holder=$!

@@ -375,6 +375,30 @@ work.
 
 Tests: `tests/agent-hooks-block-tasks-md-edit.bats`.
 
+## block-guard-limits-edit (dotfiles hook)
+
+`agent-hooks/block-guard-limits-edit.sh` is a `PreToolUse` hook for Claude
+Code `Edit`, `Write` and `MultiEdit`, and for `Bash` in every agent that
+runs the dotfiles Agentfile hooks. Only the owner approves an
+agent-usage-guard limit, with `dotfiles guard-limits set` (dotfiles#905).
+
+- It blocks (exit 2) a tool edit whose file name is `guard-limits.env` or
+  `guard-limits.log` in any letter case, or a symlink that points at one.
+- It blocks a shell command that names either file and also writes: an
+  output redirect to any target but `/dev/null`, `/dev/stdout` or
+  `/dev/stderr`, `sed -i`, or a write tool such as `cp`, `mv`, `tee`, `rm`,
+  `touch`, `perl`, `python3` or `apply_patch`.
+- The message names `dotfiles guard-limits set <KEY> <value>`.
+- Allowed: reads (`cat`, `rg`, `jq`, `sed -n`, `stat`) and every
+  `dotfiles guard-limits` command, which never names the file.
+- A path built from parts is not visible to the hook. The doctor check
+  `claude.guard_limits_approved` is the backstop: it warns when the file
+  holds a value with no approved log line. See
+  [Raising the guard limits](model-configuration.md#raising-the-guard-limits-owner-approval).
+- It has no opt-out variable. The owner edits the file in their own shell.
+
+Tests: `tests/agent-hooks-block-guard-limits-edit.bats`.
+
 ## require-heavy-run (dotfiles hook)
 
 The heavy-run controller creates private queue records. A wrapped program

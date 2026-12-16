@@ -53,6 +53,8 @@ setup() {
       fail "$desc"
     fi
   }
+  # Advisory checks only warn; they never change the pass or fail counts.
+  check_advisory() { :; }
 }
 
 teardown() {
@@ -148,17 +150,19 @@ WRAPPER
   LIST_MODE=true
   collected=()
   check() { collected+=("$1"); }
+  check_advisory() { collected+=("$1"); }
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
-  [ "${#collected[@]}" -eq 9 ]
+  [ "${#collected[@]}" -eq 10 ]
   [ "${collected[0]}" = "claude.model_wrapper" ]
   [ "${collected[1]}" = "claude.settings_json" ]
   [ "${collected[2]}" = "claude.model_default" ]
   [ "${collected[3]}" = "claude.env_pins" ]
-  [ "${collected[4]}" = "claude.observe_plugin_server" ]
-  [ "${collected[5]}" = "claude.disabled_plugins" ]
-  [ "${collected[6]}" = "claude.shadowed_skills" ]
-  [ "${collected[7]}" = "claude.mods" ]
-  [ "${collected[8]}" = "claude.no_context7_mcp" ]
+  [ "${collected[4]}" = "claude.guard_limits_approved" ]
+  [ "${collected[5]}" = "claude.observe_plugin_server" ]
+  [ "${collected[6]}" = "claude.disabled_plugins" ]
+  [ "${collected[7]}" = "claude.shadowed_skills" ]
+  [ "${collected[8]}" = "claude.mods" ]
+  [ "${collected[9]}" = "claude.no_context7_mcp" ]
 }
 
 @test "claude: observe check fails when the plugin is enabled and its server is down" {

@@ -160,14 +160,14 @@ MOCK
 #!/bin/bash
 case "$*" in
   *"command= -p 11"*) echo "mysql -u root -pFAKE_SECRET_123" ;;
-  *"command= -p 12"*) echo "curl -u user:FAKE_SECRET_123 https://example.com" ;;
+  *"command= -p 12"*) printf 'curl -u %s https://example.com\n' "$MOCK_CURL_AUTH" ;;
   *"command= -p 13"*) echo "tool --password FAKE_SECRET_123" ;;
   *"comm= -p 1"*) echo "/sbin/launchd" ;;
   *"-o pid=,"*) printf '11 1 98.0 /bin/mysql\n12 1 40.5 /bin/curl\n13 1 3.0 /bin/tool\n' ;;
   *"-o pid="*) printf '11\n12\n13\n' ;;
 esac
 MOCK
-  env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
+  env PATH="$TEST_BIN:$PATH" MOCK_CURL_AUTH=user:FAKE_SECRET_123 "$SAMPLER_CMD"
   [[ "$(cat "$DOTFILES_LOAD_SAMPLES")" != *FAKE_SECRET* ]]
   [ "$(cut -f12 "$DOTFILES_LOAD_SAMPLES")" = "11/1/launchd/mysql | 12/1/launchd/curl | 13/1/launchd/tool" ]
 }

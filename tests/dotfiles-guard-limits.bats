@@ -213,7 +213,9 @@ SH
     if [[ "$reply" == *-128* ]]; then rc=1; fi
     run env DIALOG_REPLY="$reply" DIALOG_STATUS="$rc" bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
     [ "$status" -eq 1 ]
-    tail -1 "$LOG" | grep -q 'decision=denied-dialog '
+    expected=denied-dialog
+    if [ "$reply" = timeout ]; then expected=refused-timeout; fi
+    [[ "$(tail -1 "$LOG")" == *"decision=$expected "* ]]
     [ ! -e "$LIMITS" ]
     [ ! -e "$SETTINGS" ]
   done

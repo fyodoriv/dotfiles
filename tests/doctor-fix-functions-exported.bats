@@ -57,12 +57,14 @@ for module in sorted(root.glob("modules/*/doctor.sh")):
             continue
         prefix, complete = literal_prefix(args[4])
         match = re.match(r"([A-Za-z_][A-Za-z0-9_]*)(?:\s|$)", prefix)
-        if not match or (not complete and len(prefix) == len(match[1])) or match[1] not in functions:
-            continue
-        function = match[1]
-        export = r"^\s*export -f\b[^\n]*\b" + re.escape(function) + r"\b"
-        if not re.search(export, source.replace("\\\n", ""), re.M):
-            print(f"{module.relative_to(root)}:{function}")
+        # A deferred $(helper) can resolve the executable or one of its arguments.
+        repairs = set(re.findall(r"\$\(\s*([A-Za-z_][A-Za-z0-9_]*)(?=\s|\))", prefix))
+        if match and (complete or len(prefix) > len(match[1])):
+            repairs.add(match[1])
+        for function in sorted(repairs & functions):
+            export = r"^\s*export -f\b[^\n]*\b" + re.escape(function) + r"\b"
+            if not re.search(export, source.replace("\\\n", ""), re.M):
+                print(f"{module.relative_to(root)}:{function}")
 PYTHON
 }
 
@@ -75,7 +77,7 @@ PYTHON
 @test "the export guard distinguishes predicates from missing and exported repairs" {
   local root="$BATS_TEST_TMPDIR/guard" source expected
   mkdir -p "$root/modules/control"
-  for source in predicate missing exported advisory dynamic-name dynamic-argument; do
+  for source in predicate missing exported advisory dynamic-name dynamic-argument deferred immediate; do
     printf 'helper() { :; }\n' > "$root/modules/control/doctor.sh"
     expected=""
     case "$source" in
@@ -85,6 +87,8 @@ PYTHON
       advisory) printf 'check_advisory "id" "description" "helper"\n' ;;
       dynamic-name) printf 'check "id" "description" "true" "helper$(printf suffix)"\n' ;;
       dynamic-argument) expected="modules/control/doctor.sh:helper"; printf 'check "id" "description" "true" "helper $arg"\n' ;;
+      deferred) expected="modules/control/doctor.sh:helper"; printf 'check "id" "description" "true" "tool \\$(helper)"\n' ;;
+      immediate) printf 'check "id" "description" "true" "tool $(helper)"\n' ;;
     esac >> "$root/modules/control/doctor.sh"
     run _missing_fix_exports "$root"
     [ "$status" -eq 0 ] || { echo "$source: $output"; false; }

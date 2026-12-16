@@ -31,6 +31,42 @@ SH
 
 teardown() { rm -rf "$TEST_DIR"; }
 
+record_hook_order() {
+  cat > "$TEST_OVERLAY/hooks/commit-msg" <<'SH'
+#!/bin/bash
+echo overlay >> "$TEST_OVERLAY/order"
+SH
+  cat > "$TEST_DIR/repo/.git/hooks/commit-msg" <<'SH'
+#!/bin/bash
+echo repo >> "$TEST_OVERLAY/order"
+SH
+  chmod +x "$TEST_OVERLAY/hooks/commit-msg" "$TEST_DIR/repo/.git/hooks/commit-msg"
+}
+
+@test "a wipe body line still runs the overlay before the repo hook" {
+  record_hook_order
+  run git -C "$TEST_DIR/repo" commit --quiet -m 'feat: clear cache' -m 'wipe stale cache files on start'
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_OVERLAY/order")" = $'overlay\nrepo' ]
+}
+
+@test "a Revert body line cannot exempt an invalid header" {
+  record_hook_order
+  run git -C "$TEST_DIR/repo" commit --quiet -m 'not conventional' -m 'Revert note'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"conventional commits"* ]]
+  [ ! -e "$TEST_OVERLAY/order" ]
+}
+
+@test "merge and fixup headers still skip both hooks" {
+  record_hook_order
+  for header in "Merge branch 'topic'" 'fixup! feat: clear cache'; do
+    run git -C "$TEST_DIR/repo" commit --quiet --allow-empty -m "$header" -m 'body'
+    [ "$status" -eq 0 ]
+    [ ! -e "$TEST_OVERLAY/order" ]
+  done
+}
+
 @test "overlay commit-msg edit persists in a real commit" {
   cat > "$TEST_OVERLAY/hooks/commit-msg" <<'SH'
 #!/bin/bash

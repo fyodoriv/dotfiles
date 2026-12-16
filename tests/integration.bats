@@ -245,6 +245,7 @@ chezmoi_verify() {
   [ ! -e "$TEST_HOME/tests" ]
   [ ! -e "$TEST_HOME/modules" ]
   [ ! -e "$TEST_HOME/Makefile" ]
+  [ ! -e "$TEST_HOME/orca.yaml" ]
   [ ! -e "$TEST_HOME/README.md" ]
   [ ! -e "$TEST_HOME/TASKS.md" ]
 }

@@ -1,0 +1,3 @@
+scripts:
+  # No package.json at the repo root. Use the shell's no-op.
+  setup: ":"

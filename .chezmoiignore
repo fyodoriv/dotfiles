@@ -52,6 +52,7 @@ macos-visual.sh
 macos.sh
 mise
 modules
+orca.yaml
 rust
 scripts
 skills

@@ -659,6 +659,24 @@ release_all() {
   [ "$output" = "free: 0/4 slots busy" ]
 }
 
+@test "heavy-run: exclusive deadline does not cancel a successful lock" {
+  # Advance the clock during the final scheduler pass, when the grant appears.
+  cat > "$BATS_TEST_TMPDIR/GrantClock.pm" <<'PERL'
+package GrantClock;
+use Time::HiRes ();
+no warnings 'redefine';
+*Time::HiRes::clock_gettime = sub {
+  my @grants = glob "$ENV{HEAVY_RUN_DIR}/queue/*.grant";
+  return @grants ? 2 : 0;
+};
+1;
+PERL
+  run timeout 10 env PERL5LIB="$BATS_TEST_TMPDIR" PERL5OPT=-MGrantClock \
+    HEAVY_RUN_EXCLUSIVE_WAIT=2 "$SCRIPT" --exclusive sh -c 'echo "$HEAVY_RUN_SLOT"'
+  [ "$status" -eq 0 ]
+  [ "$output" = exclusive ]
+}
+
 @test "heavy-run: exclusive deadline retires only the waiting run" {
   export HEAVY_RUN_SLOTS=2 HEAVY_RUN_FREE_PROBE='echo 99'
   mkdir -p "$HOME/.config/chezmoi"

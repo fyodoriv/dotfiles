@@ -1,8 +1,7 @@
 #!/bin/bash
 # Check that Orca's agent hooks share the hook files safely with agentbrew
-# (#926). agentbrew owns ~/.claude/settings.json and ~/.codex/hooks.json; the
-# Orca app adds its own entries there (their command runs a script in
-# ~/.orca/agent-hooks/).
+# (#926). agentbrew owns both files. Orca adds entries that run scripts in
+# ~/.orca/agent-hooks/.
 #   ownership  at most one Orca hook per event; other hooks are counted
 #   fail open  each Orca hook exits 0 and prints nothing or {} within the
 #              budget on every event it is wired to, outside Orca, with
@@ -14,7 +13,8 @@
 # The probe never reads orca-runtime.json and sends no real token.
 #
 # Usage: orca-hook-check [--claude FILE] [--codex FILE] [--budget SECONDS] [--no-probe]
-#   Defaults: ~/.claude/settings.json, ~/.codex/hooks.json, a 2 second budget.
+#   Defaults: settings.json in CLAUDE_CONFIG_DIR (default ~/.claude),
+#   hooks.json in CODEX_HOME (default ~/.codex), a 2 second budget.
 #   ORCA_HOOK_CHECK_PORT sets the closed port for "Orca quit" (default 9).
 #   ORCA_HOOK_CHECK_ROOT sets the Orca root for that run (default ~/.orca).
 #   A missing default file is skipped; a missing --claude or --codex file fails.
@@ -23,8 +23,8 @@
 
 set -uo pipefail
 
-claude_file="$HOME/.claude/settings.json"
-codex_file="$HOME/.codex/hooks.json"
+claude_file="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+codex_file="${CODEX_HOME:-$HOME/.codex}/hooks.json"
 budget=2
 probe=1
 claude_required=0

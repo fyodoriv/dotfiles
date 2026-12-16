@@ -524,8 +524,13 @@ Run `orca-hook-check` to check both files (#926):
   budget. Python 3 starts the hook in a new session. At the deadline the
   check kills that process group, including children that inherited stdout.
 
-A missing default file is skipped. A file named with `--claude` or `--codex`
-must exist. `--no-probe` checks ownership only. Exit codes: 0 when every check
+Set `CLAUDE_CONFIG_DIR` to check `settings.json` in another directory.
+Set `CODEX_HOME` to do the same for `hooks.json`. An empty or unset variable
+keeps the default directory. The check skips missing files unless you pass
+`--claude FILE` or `--codex FILE`. These flags take precedence and require
+the named file to exist.
+
+`--no-probe` checks ownership only. Exit codes: 0 when every check
 passes, 1 when one fails, 2 on a usage error.
 
 The probe never reads `orca-runtime.json` and sends no real token. Under heavy

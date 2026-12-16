@@ -270,6 +270,9 @@ The idle window defaults to 30 minutes. Change it with
 `dotfiles config set podman_idle_minutes <minutes>` and apply again. To turn
 off the job, set the name to `""` and apply.
 
+The job looks for `podman` on the LaunchAgent's PATH first. It then checks
+`/opt/podman/bin`, where the official macOS installer puts the CLI.
+
 The job requires both the current boot system journal and the managed
 user's journal to cover the window. It checks both Podman stores for recent
 events and active containers, and leaves the VM running if a check fails. Podman checks

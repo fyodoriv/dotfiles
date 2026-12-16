@@ -11,6 +11,8 @@ if [[ $# -ne 2 || ! "$machine" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ||
   exit 2
 fi
 
+# launchd skips the macOS installer's /etc/paths.d entry. Keep PATH matches first.
+export PATH="$PATH:${DOTFILES_PODMAN_PREFIX:-/opt/podman}/bin"
 command -v podman >/dev/null 2>&1 || exit 0
 timeout_bin="$(command -v gtimeout || command -v timeout)" || exit 0
 unset CONTAINER_HOST CONTAINER_CONNECTION

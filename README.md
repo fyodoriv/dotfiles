@@ -1520,6 +1520,10 @@ dotfiles uninstall [--dry-run] [--yes]            Remove dotfiles from this mach
 dotfiles cd                                       Print dotfiles directory (use: cd $(dotfiles cd))
 ```
 
+If another command holds the lock, `dotfiles upgrade` and `dotfiles doctor` exit 75.
+Wait for the lock owner to finish, then retry. The upgrade logs the skip so
+`dotfiles-lock-checked --log` ignores earlier Summary sections.
+
 The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
 
 

@@ -266,3 +266,19 @@ STUB
   cmp "$TEST_DOTFILES/Agentfile.yaml" "$SELECTED"
   [ ! -e "$MERGED" ]
 }
+
+@test "a live lock stops update before packages can report success" {
+  local name
+  copy_script_to_test_repo
+  for name in git dotfiles agentbrew topgrade dotfiles-doctor; do
+    make_recording_stub "$TEST_DOTFILES/bin/$name" "$name" "$TEST_DIR/invocations"
+  done
+  export DOTFILES_LOCK="$TEST_HOME/.dotfiles.lock"
+  printf '%s\nsync\n' "$$" > "$DOTFILES_LOCK"
+
+  run env PATH="$TEST_DOTFILES/bin:$REPO/bin:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  [ "$status" -eq 75 ]
+  [[ "$output" == *"Phase failed: packages (exit 75)"* ]]
+  [[ "$output" != *"Phase complete: packages"* ]]
+  ! grep -Eq '^(topgrade|dotfiles-doctor)' "$TEST_DIR/invocations"
+}

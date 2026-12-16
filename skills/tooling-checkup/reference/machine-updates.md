@@ -33,7 +33,7 @@ Phases 5 to 8. Its log is `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
 
 Start it only after Phase 3 (the dotfiles apply) is done; both take the
 dotfiles lock. When the lock is taken, the upgrade prints `[lock] Skipping`
-and exits 0 without a Summary section. Check the log when it ends:
+and exits 75. The skip in the log overrides any earlier Summary. Check the log when it ends:
 
 ```bash
 env -u DOTFILES_DIR "$DOTFILES_APPLIED/bin/dotfiles-lock-checked" \

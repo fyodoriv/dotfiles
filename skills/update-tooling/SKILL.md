@@ -312,8 +312,8 @@ cd "$HOME" && heavy-run env -u DOTFILES_DIR "$CHECKED" -- "$DOTFILES_APPLIED/bin
 env -u DOTFILES_DIR "$DOTFILES_APPLIED/bin/dotfiles-reload-launchagents"
 ```
 
-A dotfiles command that finds the dotfiles lock taken prints
-`[lock] Skipping` or `[lock] Timed out` and still exits 0. Never count that
+Upgrade and doctor exit 75 on a lock skip. Other commands may print
+`[lock] Skipping` or `[lock] Timed out` and still exit 0. Never count that
 as applied. `dotfiles-lock-checked` runs the command, finds those lines,
 waits for the lock owner, and re-runs it (3 tries, 60 s apart by default). It
 exits 75 when the lock never frees: report that step as "not applied" with

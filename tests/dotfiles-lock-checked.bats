@@ -79,3 +79,45 @@ stub_cmd() {
   run "$SCRIPT"
   [ "$status" -eq 2 ]
 }
+
+@test "a live lock overrides an old Summary until the next upgrade runs" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export DOTFILES_LOCK="$HOME/.dotfiles.lock"
+  local log="$HOME/.local/share/dotfiles/logs/dotfiles-upgrade.log"
+  mkdir -p "$(dirname "$log")"
+  printf '── Summary ──\n' > "$log"
+  printf '%s\nsync\n' "$$" > "$DOTFILES_LOCK"
+  stub_cmd topgrade 'exit 0'
+
+  run env PATH="$STUB_DIR:/usr/bin:/bin" "$BATS_TEST_DIRNAME/../bin/dotfiles-upgrade" --yes
+  [ "$status" -eq 75 ]
+  [[ "$output" == *"[lock] Skipping"* ]]
+  [ ! -s "$COUNT" ]
+  grep -Fq '[lock] Skipping' "$log"
+  run "$SCRIPT" --log "$log"
+  [ "$status" -eq 75 ]
+  [[ "$output" == *"lock-skipped"* ]]
+
+  printf '── dotfiles-upgrade 2026-01-01 12:00 ──\n── Summary ──\n' >> "$log"
+  run "$SCRIPT" --log "$log"
+  [ "$status" -eq 0 ]
+}
+
+@test "--log: a new upgrade without a Summary cannot reuse an old Summary" {
+  printf '── Summary ──\n── dotfiles-upgrade 2026-01-01 12:00 ──\n' > "$STUB_DIR/up.log"
+  run "$SCRIPT" --log "$STUB_DIR/up.log"
+  [ "$status" -eq 75 ]
+}
+
+@test "a live lock prevents doctor from reporting health or fixes" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export DOTFILES_LOCK="$HOME/.dotfiles.lock"
+  mkdir -p "$HOME"
+  printf '%s\nsync\n' "$$" > "$DOTFILES_LOCK"
+  local mode
+  for mode in --quiet --fix; do
+    run "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$mode"
+    [ "$status" -eq 75 ]
+    [[ "$output" == *"[lock] Skipping"* ]]
+  done
+}

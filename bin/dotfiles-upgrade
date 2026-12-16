@@ -105,7 +105,12 @@ fi
 # ── Acquire lock so the weekly launchagent + manual invocation can't race
 if ! $DRY_RUN; then
   confirm_yes "$YES" "upgrades the software of every package manager on this Mac (topgrade); that is hard to roll back"
-  acquire_lock "upgrade" || exit 0
+  # Keep acquire_lock in this shell so its EXIT trap holds through topgrade.
+  if ! acquire_lock "upgrade" >&2; then
+    printf '[lock] Skipping dotfiles-upgrade at %s — could not acquire lock\n' \
+      "$(date '+%Y-%m-%d %H:%M')" >> "$UPGRADE_LOG" || true
+    exit 75
+  fi
 fi
 
 echo -e "${BLUE}── dotfiles-upgrade $(date '+%Y-%m-%d %H:%M') ──${NC}" \

@@ -216,10 +216,10 @@ is_known_check_id() {
   return 1
 }
 
-# Acquire lock to prevent concurrent sync/doctor runs (skip in list/quiet modes)
+# Acquire lock to prevent concurrent sync/doctor runs (including --quiet)
 case "${1:-}" in
   --list|--skip|--module|--validate-overrides|--severity|--json|--watch) ;; # no lock needed for read-only/filtered operations
-  *) acquire_lock "doctor" || exit 0 ;;
+  *) acquire_lock "doctor" || exit 75 ;;
 esac
 
 FIX_MODE=false

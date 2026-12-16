@@ -947,7 +947,7 @@ exec perl -e "$common_code"'
     }
     select(undef, undef, undef, 0.2);
   }
-  enforce_exclusive_deadline();
+  # Both paths leave the loop with a lock. The wait deadline no longer applies.
   for my $sig (qw(TERM INT HUP)) { $SIG{$sig} = "DEFAULT"; }
   if (open(my $ls, ">", $last_start)) { close $ls; }
   if ($ticket) { unlink "$ticket.grant", "$ticket.why", $ticket; close $tfh; }

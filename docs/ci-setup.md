@@ -90,6 +90,11 @@ Migration inventory uses the same path filter for PRs and pushes to
 the recorded Git blob IDs. If the same PR also changes a path in the
 [inventory filter](../.github/workflows/migration-inventory.yml), refresh
 the ledgers after committing the source changes and before pushing.
+Run `heavy-run --exclusive bash scripts/inventory-ledger-refresh.sh` with
+`shfmt` and the release build of `migration-check` installed. The generator
+hashes the new embedded review JSON with `git hash-object --stdin` before
+it writes either TSV. Both ledgers pin the new blob in one scan. To verify
+the result separately, run `heavy-run python3 scripts/inventory-ledger.py --check`.
 
 The lint, test, standalone guard and hook fixture jobs use
 `.github/scripts/ubuntu-apt.sh`. It limits APT to the runner's signed
@@ -277,7 +282,7 @@ previous commit. It uses the fastest run and the paired median to filter noise.
 - **Leak gates stay local.** The private-pattern file lives only on the owner's machine and is never uploaded. A hosted runner cannot run that gate, so the pre-commit hook, the pre-push hook, and `bin/gh` stay the authority ([privacy-gates.md](privacy-gates.md)). No step prints the environment.
 - **Actions and cloned code are pinned.** Every `uses:` names a full commit SHA, and only GitHub-owned actions are used. A workflow that runs `git clone` must also check out a full commit SHA. The coverage job uses the Homebrew Bats, not a clone. `tests/github-workflows.bats` enforces all of this. Dependabot proposes the SHA updates.
 - **Also armed when Actions is on**: `brew-audit.yml` runs on the 1st of each month and may open a public issue. [Release on need](../README.md#releases) publishes eligible changes after green push CI. `release.yml` handles manual `v*` tags.
-- **Bot commits to `feat/chezmoi`**: `inventory-ledger-refresh.yml` runs daily (and by hand: `gh workflow run inventory-ledger-refresh.yml`). It runs `scripts/inventory-ledger-refresh.sh`, which regenerates the Rust inventory ledgers and commits them until `--check` passes; the job pushes only when they changed. It refuses to commit any file other than the three generated ledgers, and it has no pull request trigger, so fork code never gets its write token. Branch protection is off and Actions cannot open pull requests here, so this is the one exception to the PR-only rule.
+- **Bot commits to `feat/chezmoi`**: `inventory-ledger-refresh.yml` runs daily (and by hand: `gh workflow run inventory-ledger-refresh.yml`). It runs `scripts/inventory-ledger-refresh.sh`, which regenerates the Rust inventory ledgers once. The job commits and pushes only when they change. It refuses to commit any file other than the three generated ledgers, and it has no pull request trigger, so fork code never gets its write token. Branch protection is off and Actions cannot open pull requests here, so this is the one exception to the PR-only rule.
 - **Local only**: the leak gates above, and anything that needs `sudo` or a login session.
 - **Turn it off**: `gh api -X PUT repos/fyodoriv/dotfiles/actions/permissions -F enabled=false`. Tests then run nowhere unless a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1` and runs `make check` by hand.
 

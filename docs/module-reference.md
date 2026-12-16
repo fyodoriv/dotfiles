@@ -105,8 +105,14 @@ It uses an installed uv-managed Python for pipx repair when available
 and lists active config references that still need your review.
 The command exits 1 when a pipx repair or the LaunchAgent environment
 update fails.
-An administrator can remove the system framework. Doctor keeps the
-framework's presence advisory and still flags active dependent environments.
+An administrator can remove the system framework.
+
+With `endpoint_hardening` off, Doctor skips the python.org framework
+check and its project and pipx scans. With it on, Doctor warns about
+project environments under `~/apps` that reference the framework.
+`doctor --fix` leaves those environments intact. Use the project's
+package manager to build a separate environment with a non-framework
+Python. Verify its dependencies before retiring the old environment.
 
 Runs as `dotfiles audit`. Uses direct pass/fail/warn calls (no `check()` wrapper).
 

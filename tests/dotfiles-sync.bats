@@ -1071,7 +1071,7 @@ push_conflicting_remote_edit() {
   XDG_STATE_HOME="$TEST_DIR/state" DOTFILES_PUBLIC_PUSH_ALLOWLIST=/dev/null \
     run "$TEST_DOTFILES/bin/dotfiles-sync" < /dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Not pushing to public remote origin"* ]]
+  [[ "$output" == *"Skipping origin without a terminal"* ]]
   [[ "$output" != *"Synced and pushed"* ]]
   [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$before" ]
   grep -q " origin " "$TEST_DIR/state/dotfiles/sync-needs-review"
@@ -1122,4 +1122,18 @@ push_conflicting_remote_edit() {
   [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" != "$before" ]
   [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$before" ]
   grep -q " origin " "$XDG_STATE_HOME/dotfiles/sync-needs-review"
+}
+
+@test "unattended sync checks the push URL against the operator's private list override" {
+  write_fake_chezmoi "$TEST_DOTFILES"
+  git init --bare --quiet "$TEST_DIR/private.git"
+  git -C "$TEST_DOTFILES" remote set-url --push origin "file://$TEST_DIR/private.git"
+  export DOTFILES_PRIVATE_PUSH_ALLOWLIST="$TEST_DIR/approved"
+  printf '  %s/private  # backup\n' "$TEST_DIR" > "$DOTFILES_PRIVATE_PUSH_ALLOWLIST"
+  echo "# edit" >> "$TEST_DOTFILES/lib/colors.sh"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync" < /dev/null
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$TEST_DIR/private.git" rev-parse HEAD)" = "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" ]
+  [ ! -e "$XDG_STATE_HOME/dotfiles/sync-needs-review" ]
 }

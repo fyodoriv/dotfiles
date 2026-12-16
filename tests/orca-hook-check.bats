@@ -9,6 +9,7 @@ load test_helper
 setup() {
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home"
+  unset CLAUDE_CONFIG_DIR CODEX_HOME
   mkdir -p "$HOME"
   CLI="$BATS_TEST_DIRNAME/../bin/orca-hook-check"
   FIX="$BATS_TEST_DIRNAME/fixtures/orca-hooks"
@@ -203,6 +204,26 @@ write_settings() {
   echo "$output"
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL codex: duplicate Orca hooks on Stop (2)"* ]]
+}
+
+@test "CODEX_HOME selects the Codex hooks file" {
+  export CODEX_HOME="$HOME/alt codex"
+  mkdir -p "$CODEX_HOME"
+  write_one Stop decides-without-socket.sh
+  mv "$TEST_DIR/settings.json" "$CODEX_HOME/hooks.json"
+  run "$CLI" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL codex hook 1 orca-quit/Stop: printed"* ]]
+}
+
+@test "CLAUDE_CONFIG_DIR selects the Claude settings file" {
+  export CLAUDE_CONFIG_DIR="$TEST_DIR"
+  write_one Stop decides-without-socket.sh
+  run "$CLI" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude hook 1 orca-quit/Stop: printed"* ]]
 }
 
 @test "a missing --claude file fails; missing default files are skipped" {

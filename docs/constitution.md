@@ -227,6 +227,10 @@ Pin a phrase that sits inside one line, and after you edit the rule, check
 each pinned phrase against the file before you push. On 2026-11-22 a
 rewrapped owner rule cost one red CI run (PR #831).
 
+In Bats loops, use `if grep …; then` and `return 1` to reject an unexpected
+match. Bash exempts `! grep` from `set -e`, so a later iteration can hide a
+failure. Name the failing case as in [the Podman idle-stop test](../tests/podman-idle-stop.bats).
+
 Bats 1.14 rejects `--jobs 1` with its file-parallel flags. `JOBS=1 make check`
 selects plain serial Bats and retains every gate step (the Makefile omits the
 parallel flags at one job). This invocation does not raise the

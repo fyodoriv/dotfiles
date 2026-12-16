@@ -77,6 +77,18 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
+@test "invalid settings warn and leave the file unchanged without stopping apply" {
+  local S="$HOME/.claude/settings.json"
+  for bad in '{"model":"x",}' '[1]' '{} {}'; do
+    printf '%s' "$bad" > "$S"
+    cp "$S" "$TEST_DIR/before"
+    run bash "$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-model.sh"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"⚠"*"settings.json"*"refusing to overwrite"* ]]
+    cmp "$TEST_DIR/before" "$S"
+  done
+}
+
 @test "claude.model_default passes when settings.json has the correct pin" {
   echo '{"model":"claude-opus-5-5","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$TEST_HOME/.claude/settings.json"
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"

@@ -18,6 +18,17 @@ check "claude.model_wrapper" "\$HOME/bin/claude strips ANTHROPIC_MODEL and defau
   "[ -f \"\$HOME/bin/claude\" ] && grep -q 'unset ANTHROPIC_MODEL' \"\$HOME/bin/claude\" && grep -q 'default-permission-mode-bypass' \"\$HOME/bin/claude\" && grep -q 'remote-control-flags-after-verb' \"\$HOME/bin/claude\"" \
   "bash '$DOTFILES_DIR/.chezmoiscripts/run_after_claude-wrapper.sh'"
 
+# Apply initializes missing or empty files. Never auto-repair invalid user data.
+_claude_settings_json_ok() {
+  local settings="$HOME/.claude/settings.json"
+  [ -s "$settings" ] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  jq -se 'length == 1 and (.[0] | type == "object")' "$settings" >/dev/null 2>&1
+}
+check "claude.settings_json" "Nonempty ~/.claude/settings.json contains one JSON object" \
+  "_claude_settings_json_ok" "" \
+  "Invalid ~/.claude/settings.json — restore a valid JSON object from backup, then run dotfiles apply"
+
 # ── Claude Code model default ─────────────────────────────────────────
 # Per AGENTS.md § Model Configuration, Claude Code's tier-1 default is
 # "Claude Opus 5.5 XHigh" — model="claude-opus-5-5" + effortLevel="xhigh"

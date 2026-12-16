@@ -455,7 +455,7 @@ the remaining failure is classified as fixed, intentionally skipped, or blocked.
 
 ## 5. Recommend the next work
 
-Read the current queue from the refreshed remote branch for both
+Run `gh issue list --label tasks.md --state open --limit 1000` in both
 `$TOOLING_ROOT/agentbrew` and `$TOOLING_ROOT/dotfiles`. Also read
 `RECURRING.md` when present, but include a recurring task only when its cadence
 is due.

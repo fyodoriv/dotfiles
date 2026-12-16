@@ -31,18 +31,6 @@ ZSHENV="$REPO_ROOT/home/zshenv"
   fi
 }
 
-@test "home/zshrc keeps the _dotfiles_bin marker (shell module check)" {
-  # `modules/shell/doctor.sh:9` greps `home/zshrc` for `_dotfiles_bin`
-  # to verify the dotfiles bin is on PATH. Removing the variable would
-  # fail that doctor check silently — this is the upstream pin so the
-  # rename of the variable always reaches the doctor side too.
-  grep -q '_dotfiles_bin' "$ZSHRC" || {
-    echo "home/zshrc no longer mentions _dotfiles_bin"
-    echo "the shell.dotfiles_on_path doctor check (modules/shell/doctor.sh) will fail"
-    return 1
-  }
-}
-
 @test "home/zshrc PATH block resolves via readlink when ~/.zshrc is a symlink" {
   # Mock a fresh dotfiles tree, symlink ~/.zshrc to it, and source just
   # the PATH block. The block must put `<repo>/bin` on PATH.

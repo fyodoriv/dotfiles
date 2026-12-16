@@ -103,7 +103,34 @@ teardown() { rm -rf "$TEST_DIR"; }
   if grep -q 'brew install' "$LOG" 2>/dev/null; then cat "$LOG"; return 1; fi
 }
 
+@test "preflight finds Homebrew outside PATH for plan and run" {
+  stub brew 'echo "brew $*" >> "$LOG"
+if [ "$1" = install ]; then
+  cp "$DOTFILES_BREW_PREFIX/bin/jq" "$DOTFILES_BREW_PREFIX/bin/$2"
+fi'
+  mv "$STUBS/brew" "$DOTFILES_BREW_PREFIX/bin/brew"
+  local args=(env PATH="$STUBS:/usr/bin:/bin" DOTFILES_INSTALL_TOOLS="jq missing-tool" /bin/bash "$REPO/bin/dotfiles-install")
+  run "${args[@]}" plan
+  [[ "$output" == *"✓ Homebrew"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"$DOTFILES_BREW_PREFIX/bin/brew shellenv"* ]]
+  [[ "$output" == *"missing-tool: will be installed"* ]]
+  [ ! -e "$DOTFILES_BREW_PREFIX/bin/missing-tool" ]
+
+  run "${args[@]}" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q 'brew install missing-tool' "$LOG"
+  [[ "$output" == *"✓ missing-tool (installed)"* ]]
+}
+
+@test "preflight stops when Homebrew is absent from PATH and the selected prefix" {
+  rm "$STUBS/brew"
+  run env PATH="$STUBS:/usr/bin:/bin" /bin/bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"✗ Homebrew: install it from https://brew.sh"* ]]
+}
+
 @test "run installs Homebrew jq when only /usr/bin/jq is on PATH" {
+  cp "$STUBS/brew" "$DOTFILES_BREW_PREFIX/bin/brew"
   rm -f "$TEST_DIR/brew/bin/jq"
   stub brew "echo \"brew \$*\" >> \"\$LOG\"; [ \"\$1 \$2\" = 'install jq' ] && printf '#!/bin/bash\\nexit 0\\n' > \"$TEST_DIR/brew/bin/jq\" && chmod +x \"$TEST_DIR/brew/bin/jq\"; exit 0"
   run env PATH="$STUBS:/usr/bin:/bin" /bin/bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew

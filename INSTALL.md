@@ -64,6 +64,11 @@ If a prerequisite is missing, help install it first. Homebrew and the Xcode
 tools ask for the person's password or show a dialog: tell them, and let
 them type it. Then show the plan again.
 
+If you just installed Homebrew, `plan` and `run` can find it in
+`/opt/homebrew` or `/usr/local` before it is on your PATH. If the installer
+prints a `brew shellenv` line, add it to `~/.zprofile` for future zsh
+sessions. You can continue the install in the current terminal.
+
 ## 3. Ask for preferences
 
 Ask these together, in one round:

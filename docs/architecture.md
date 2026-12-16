@@ -30,7 +30,7 @@ On `chezmoi apply`, scripts in `.chezmoiscripts/` run automatically in this orde
 1. run_once_bootstrap.sh          ← First-time setup (Xcode CLT, Homebrew)
 2. run_onchange_brew.sh.tmpl      ← Homebrew packages (re-runs when Brewfile changes)
 3. run_onchange_macos.sh.tmpl     ← macOS defaults (re-runs when macos*.sh changes)
-4. run_onchange_launchagents.sh.tmpl ← LaunchAgents (re-runs when templates change)
+4. run_onchange_launchagents.sh.tmpl ← LaunchAgents (tracks plist files, shared PATH and job settings)
 5. run_after_agentbrew-sync.sh    ← AI agent config sync (every apply)
 6. run_after_cache-inits.sh       ← Shell init caching (every apply)
 7. run_after_endpoint-security.sh ← Re-sign Homebrew bottles + uv pythons + endpoint shims (every apply; endpoint_hardening only)
@@ -268,9 +268,11 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
 
    Core-profile agents (sync, doctor, cleanup, capslock-control, gui-path, network-resilience) do not need gating.
 
-4. **Deploy**: `chezmoi apply` — the `run_onchange_launchagents.sh.tmpl` script auto-detects new plist files, validates the rendered files with `plutil -lint`, and reloads jobs in `gui/$UID`. A running sync defers its own reload.
+4. **Track inputs**: If a plist reads a new setting or environment variable, add it to the installer header so chezmoi detects changes.
 
-5. **Test manually**:
+5. **Deploy**: `chezmoi apply` — the `run_onchange_launchagents.sh.tmpl` script auto-detects new plist files, validates the rendered files with `plutil -lint`, and reloads jobs in `gui/$UID`. A running sync defers its own reload.
+
+6. **Test manually**:
 
    ```bash
    # Verify it loaded

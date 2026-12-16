@@ -156,7 +156,7 @@ In `.chezmoiscripts/`, scripts run automatically during `chezmoi apply`. Chezmoi
 |--------|-------------|--------------|
 | `run_onchange_brew.sh.tmpl` | `brew bundle` with the selected profile Brewfile and optional packages | Brewfile content changes, or `profile`/`is_enterprise` config changes |
 | `run_onchange_macos.sh.tmpl` | Runs `macos.sh` defaults, plus `macos-visual.sh`/`macos-apps.sh` on full profile | Any edit to `macos.sh`, `macos-visual.sh`, or `macos-apps.sh` (SHA256 hashes embedded), or `profile` changes |
-| `run_onchange_launchagents.sh.tmpl` | Renders plist templates, loads/reloads LaunchAgents | Any file added/changed/removed in `launchagents/`, or `profile`/`auto_upgrade` changes |
+| `run_onchange_launchagents.sh.tmpl` | Renders plist templates, loads/reloads LaunchAgents | Plist files, shared PATH, job settings or installer flags change |
 
 #### `run_after_*` — runs on every `chezmoi apply`
 

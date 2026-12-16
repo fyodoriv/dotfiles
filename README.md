@@ -1107,6 +1107,9 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 
 ## LaunchAgents
 
+Run `dotfiles apply` after changing a job setting, such as `morning_hour`.
+The installer also tracks changes to the shared LaunchAgent PATH.
+
 Apply validates each core plist before replacing it in `~/Library/LaunchAgents/`.
 An invalid plist leaves the installed job untouched. If `launchctl bootstrap`
 fails, apply shows the error and counts the job in the follow-up summary. See the

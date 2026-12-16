@@ -147,15 +147,36 @@ GHMOCK
   [ ! -e "$TARGET/TASKS.md" ]
 }
 
-@test "github-issues backend queues issue-intent file when tasks CLI fails (offline)" {
+assert_issue_failure() {
+  export GH_ERROR="$1" GH_STATUS="$2"
   mkdir -p "$WORKDIR/mocks"
   export PATH="$WORKDIR/mocks:$PATH"
-  printf '#!/bin/bash\nexit 1\n' > "$WORKDIR/mocks/gh"
+  cat > "$WORKDIR/mocks/gh" <<'GHMOCK'
+#!/bin/bash
+echo "$GH_ERROR" >&2
+exit "$GH_STATUS"
+GHMOCK
   chmod +x "$WORKDIR/mocks/gh"
-  
-  run "$TARGET_REPO_GITHUB/bin/add-task" --title "GitHub issue fallback" --priority P1 \
-    --hypothesis h --success s --pivot p --measurement m --anchor a
-  [ "$status" -eq 0 ]
-  # Should have created an issue-intent file in the target repo directory
-  ls "$TARGET_REPO_GITHUB"/.issue-intent-* >/dev/null 2>&1
+
+  run "$TARGET_REPO_GITHUB/bin/add-task" --title 'Task with "quotes"' "${RULE9[@]}"
+  [ "$status" -eq "$GH_STATUS" ]
+  [[ "$output" == *"$GH_ERROR"* ]]
+  [[ "$output" != *"created"* && "$output" != *"queued"* ]]
+  ! compgen -G "$TARGET_REPO_GITHUB/.issue-intent-*"
+}
+
+@test "issue creation failure exposes HTTP 401" {
+  assert_issue_failure "HTTP 401" 1
+}
+
+@test "issue creation failure leaves no copy of a blocked task" {
+  assert_issue_failure "blocked by leak gate" 1
+}
+
+@test "issue creation failure preserves the authentication exit code" {
+  assert_issue_failure "authentication required" 4
+}
+
+@test "issue creation failure reports a network outage without queuing" {
+  assert_issue_failure "network is unreachable" 1
 }

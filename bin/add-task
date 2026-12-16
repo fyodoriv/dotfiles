@@ -38,9 +38,10 @@
 #   --help              this message
 #
 # Exit codes
-#   0  task appended (or dry-run printed)
+#   0  task appended, issue created, or dry-run printed
 #   1  validation error (TASKS.md lint failed after write)
 #   2  bad args
+#   GitHub issue creation failures return the gh exit code.
 #
 
 set -o errexit -o nounset -o pipefail
@@ -166,56 +167,15 @@ build_entry() {
 
 # Handle github-issues backend: create a GitHub Issue instead of editing TASKS.md
 create_github_issue() {
-  local title="$1"
-  local priority="$2"
-  local tags="$3"
-  local details="$4"
-  local files="$5"
-  local acceptance="$6"
-  local hypothesis="$7"
-  local success="$8"
-  local pivot="$9"
-  local measurement="${10}"
-  local anchor="${11}"
-  local repo="${12}"
-  
   # The issue body is the task template: the field lines without the
   # checkbox title, dedented (`- **ID**: …`, Hypothesis, Measurement, …).
   local body
   body="$(build_entry | tail -n +2 | sed 's/^  //')"
 
-  # Online path: open the issue with the marker label and the priority label,
-  # so `gh issue list --label tasks.md` and `tasks list` see and rank it.
-  # Priority labels must exist in the repo (`priority/P0`..`priority/P3`).
-  if gh issue create --repo "$repo" --title "$title" --body "$body" \
-      --label tasks.md --label "priority/$priority" >/dev/null 2>&1; then
-    echo "✓ created GitHub Issue in $repo: $title"
-    return 0
-  fi
-
-  # Offline fallback: queue an issue-intent file that keeps the fields.
-  # Nothing consumes it automatically; re-run add-task when online.
-  local intent_file
-  intent_file="$DOTFILES_DIR/.issue-intent-$(date +%s)"
-  cat >"$intent_file" <<EOF
-{
-  "title": "$title",
-  "priority": "$priority",
-  "tags": "$tags",
-  "details": "$details",
-  "files": "$files",
-  "acceptance": "$acceptance",
-  "hypothesis": "$hypothesis",
-  "success": "$success",
-  "pivot": "$pivot",
-  "measurement": "$measurement",
-  "anchor": "$anchor",
-  "repo": "$repo"
-}
-EOF
-  echo "✓ queued issue-intent file (no network): $intent_file"
-  echo "  Re-run bin/add-task with the same fields when online, then delete the file."
-  return 0
+  # gh has no distinct offline exit code. Let errexit propagate failures.
+  gh issue create --repo "$BACKEND_REPO" --title "$TITLE" --body "$body" \
+    --label tasks.md --label "priority/$PRIORITY"
+  echo "✓ created GitHub Issue in $BACKEND_REPO: $TITLE"
 }
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -248,14 +208,7 @@ if [ "$BACKEND" = "github-issues" ]; then
     echo "✗ backend is github-issues but no 'repo: owner/name' is declared (Agentfile.yaml or .tasksmd.json)" >&2
     exit 1
   fi
-  create_github_issue "$TITLE" "$PRIORITY" "$TAGS" "$DETAILS" "$FILES" "$ACCEPTANCE" "$HYPOTHESIS" "$SUCCESS" "$PIVOT" "$MEASUREMENT" "$ANCHOR" "$BACKEND_REPO"
-  echo ""
-  echo "Next steps:"
-  echo "  cd $DOTFILES_DIR"
-  echo "  git status                   # verify no TASKS.md changes"
-  echo ""
-  echo "The GitHub Issue has been created (or an offline intent file was queued)."
-  echo "See: https://github.com/$BACKEND_REPO/issues"
+  create_github_issue
 else
   # Default tasks-md backend: insert into TASKS.md
   # Insert the entry just after the `## P<N>` header line.

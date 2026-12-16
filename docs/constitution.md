@@ -89,6 +89,9 @@ file conflict; issues do not.
 - Add: `bin/add-task --title "…" --priority P2 …` (it runs
   `gh issue create`), or by hand:
   `gh issue create --title "<title>" --label tasks.md --label priority/P2 --body "<field lines>"`.
+- If `gh issue create` fails, `bin/add-task` shows the error and returns
+  the same exit code. It saves no offline copy. If the connection drops,
+  check the issue list before retrying to avoid a duplicate.
 - The issue title is the task title. The body holds the task's field lines,
   one per line: `- **ID**: …`, `- **Tags**: …`, `- **Details**: …`,
   `- **Files**: …`, `- **Acceptance**: …`.

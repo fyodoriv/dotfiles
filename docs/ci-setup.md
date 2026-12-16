@@ -525,6 +525,12 @@ runs-on: [self-hosted, macOS]
 2. Serial: does it fail only under `bats --jobs`? Look for shared temp paths, ports, or fixtures; give each test its own `BATS_TEST_TMPDIR` path.
 3. Load: does it fail only on slow runners? Raise in-test deadlines to 30 s or more, and replace real tools with fakes that answer at once (a fake backend must answer `--version`).
 Count calls with a counter file in the fixture, not with timing; startup probes and preflight calls can bump the counter too, so assert on the calls you mean.
+When a stub writes its call log only on invocation (such as `launchctl`),
+an absent log means zero calls: check for the missing file before grepping
+for unexpected writes, and still fail on read errors or any matching write.
+`grep` returns 1 for no match and 2 for a missing or unreadable file, so
+`[ "$status" -eq 1 ]` on a missing log fails a zero-call run. See
+`assert_no_scheduler_writes` in `tests/git-maintenance.bats` (#1306).
 
 The timed canary in `tests/telemetry.bats` holds the background log write
 until both commands return. Release the writer and use `wait_for_command_lines`

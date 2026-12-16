@@ -1,8 +1,8 @@
 {
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
-  "unparsed_shell_files": 396,
-  "unresolved_findings": 16108,
+  "unparsed_shell_files": 399,
+  "unresolved_findings": 16248,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -1787,6 +1787,28 @@
       "reason": "Recorded metrics-checkup exception in rust-migration.md."
     },
     {
+      "path": "mise/hooks/post-defaults.sh",
+      "source_object": "8c9b26061444a55b8f6c61e12c38da7bfb95a35c",
+      "language": "python",
+      "start": 968,
+      "end": 3396,
+      "owner": "dotfiles",
+      "caller": "cli",
+      "state": "exception",
+      "reason": "Recorded developer-utilities exception in rust-migration.md."
+    },
+    {
+      "path": "mise/hooks/track-targets.sh",
+      "source_object": "b9521246028921801197b6139a9bb05e7ee15f93",
+      "language": "jq",
+      "start": 775,
+      "end": 849,
+      "owner": "dotfiles",
+      "caller": "cli",
+      "state": "exception",
+      "reason": "Recorded developer-utilities exception in rust-migration.md."
+    },
+    {
       "path": "modules/agentbrew/doctor.sh",
       "source_object": "60aa47c50b5a9bc96d09fe690ebb28ac437ecc72",
       "language": "jq",
@@ -1809,6 +1831,17 @@
       "reason": "Recorded doctor-core and the doctor module groups exception in rust-migration.md."
     },
     {
+      "path": "modules/security/doctor.sh",
+      "source_object": "caece8bf1a9e3121fdee071652ff24e2d307ab39",
+      "language": "jq",
+      "start": 29713,
+      "end": 30036,
+      "owner": "dotfiles",
+      "caller": "doctor",
+      "state": "exception",
+      "reason": "Recorded doctor-core and the doctor module groups exception in rust-migration.md."
+    },
+    {
       "path": "private_dot_agent-browser/modify_config.json",
       "source_object": "6fdb467685edcf632a59468e73dd0e648e738e85",
       "language": "jq",
@@ -1825,6 +1858,17 @@
       "language": "python",
       "start": 700,
       "end": 804,
+      "owner": "dotfiles",
+      "caller": "test tooling",
+      "state": "exception",
+      "reason": "Recorded test-build-tooling exception in rust-migration.md."
+    },
+    {
+      "path": "scripts/lint-mise-preset.sh",
+      "source_object": "aa9674c9786700c417330f93445929d368e3364a",
+      "language": "perl",
+      "start": 493,
+      "end": 1121,
       "owner": "dotfiles",
       "caller": "test tooling",
       "state": "exception",

@@ -81,9 +81,12 @@ amphetamine_installed() { [ -d "${AMPHETAMINE_APP_PATH:-/Applications/Amphetamin
 # macOS privacy protection can block access to the app container. Then
 # `defaults export` prints an empty dict and exits 0, which looks like
 # "no prefs set". Detect the block so callers never treat it as drift.
+# The `ls` probe can also wait on the privacy prompt with no end (issue
+# #912), so bound it and treat a timeout as a block.
 container_blocked() {
   local container="${AMPHETAMINE_CONTAINER_DIR:-$HOME/Library/Containers/$DOMAIN}"
-  [ -d "$container" ] && ! ls "$container/Data/Library/Preferences" >/dev/null 2>&1
+  [ -d "$container" ] \
+    && ! run_with_timeout "$DEFAULTS_TIMEOUT_SEC" ls "$container/Data/Library/Preferences" >/dev/null
 }
 
 report_container_blocked() {

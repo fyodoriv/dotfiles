@@ -939,7 +939,9 @@ LaunchAgents in `~/Library/LaunchAgents` that a closed lid would delay.
 **One-time lid-close setup:** Install Amphetamine. Apply the managed baseline
 with `dotfiles-amphetamine-sync apply`. If it reports `cannot read Amphetamine
 preferences`, macOS blocks your terminal from the Amphetamine app container.
-Grant the terminal Full Disk Access, then run `apply` again. If `dotfiles doctor`
+Grant the terminal Full Disk Access, then run `apply` again. The container
+check also stops after 5 seconds (`AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`) and
+reports the same block, so a privacy prompt cannot hold the dotfiles lock. If `dotfiles doctor`
 or `dotfiles-amphetamine-sync` warns `cannot read Amphetamine prefs (privacy
 prompt?)`, the read may be waiting for macOS permission. The helper sends
 TERM to `defaults` after 5 seconds (set `AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`

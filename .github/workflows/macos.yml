@@ -58,7 +58,7 @@ jobs:
       - name: Install dependencies
         # bash: the git hooks and the coverage harness need Homebrew bash;
         # the runner has only /bin/bash 3.2. coreutils: tests call gtimeout.
-        run: brew install bash coreutils shellcheck bats-core parallel chezmoi jq fd shfmt ripgrep git-cliff commitlint gitleaks
+        run: brew install bash coreutils shellcheck bats-core parallel chezmoi jq fd shfmt ripgrep git-cliff commitlint gitleaks topgrade
       - name: Write the chezmoi config
         # `dotfiles managed` and a few other tests need a chezmoi config, as
         # on any installed machine. Default answers, no prompt.
@@ -67,7 +67,7 @@ jobs:
         # Hosted-only test failures usually come from a different tool on
         # the runner. Print what the tests will find first on PATH.
         run: |
-          for t in bash bats jq yq chezmoi git gh node npm git-cliff; do
+          for t in bash bats jq yq chezmoi git gh node npm git-cliff topgrade; do
             printf '%-10s %s: ' "$t" "$(command -v "$t" || echo missing)"
             "$t" --version 2>&1 | head -1 || true
           done

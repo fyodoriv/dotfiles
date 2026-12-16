@@ -18,19 +18,12 @@ fi
 
 DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Trim log to last 500 lines (prevents unbounded growth from LaunchAgent).
-# Trim in place: launchd opens this file for stdout/stderr before the script
-# starts, so replacing it with mv would send this run's output to a deleted file.
-_log="$HOME/.local/share/dotfiles/logs/dotfiles-sync.log"
-if ! $DRY_RUN && [ -f "$_log" ]; then
-  if tail -n 500 "$_log" > "$_log.tmp"; then
-    cat "$_log.tmp" > "$_log"
-  fi
-  rm -f "$_log.tmp"
-fi
-
 # shellcheck source=../lib/stats.sh
 source "$DOTFILES_DIR/lib/stats.sh"
+if ! $DRY_RUN; then
+  trim_job_log dotfiles-sync
+fi
+
 # shellcheck source=../lib/errors-log.sh
 source "$DOTFILES_DIR/lib/errors-log.sh"
 # shellcheck source=../lib/lock.sh

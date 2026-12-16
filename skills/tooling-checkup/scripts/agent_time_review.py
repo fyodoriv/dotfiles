@@ -244,6 +244,35 @@ def tooling_repo(project: str) -> str:
     return ""
 
 
+def task_backend(repo_dir: pathlib.Path) -> tuple:
+    """The repo's declared (task_backend, repo) from its Agentfile.yaml top-level keys."""
+    try:
+        text = (repo_dir / "Agentfile.yaml").read_text(errors="replace")
+    except OSError:
+        return "", ""
+    found = dict(re.findall(r"(?m)^(task_backend|repo):[ \t]*['\"]?([^'\"\s#]+)", text))
+    return found.get("task_backend", ""), found.get("repo", "")
+
+
+def issue_filed(repo_dir: pathlib.Path, gh_repo: str, task_id: str):
+    """True when a `tasks.md` issue (open or closed) names the task id; None when gh fails."""
+    command = ["gh", "issue", "list", "--label", "tasks.md", "--state", "all", "--search", task_id,
+               "--json", "title,body", "--limit", "50"]
+    if gh_repo:
+        command[3:3] = ["-R", gh_repo]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30,
+                                stdin=subprocess.DEVNULL, cwd=repo_dir)
+        issues = json.loads(result.stdout) if result.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        return None
+    if not isinstance(issues, list):
+        return None
+    # GitHub search splits the id on hyphens, so check for the exact id.
+    exact = re.compile(rf"(?<![\w-]){re.escape(task_id)}(?![\w-])")
+    return any(exact.search(f"{i.get('title') or ''}\n{i.get('body') or ''}") for i in issues if isinstance(i, dict))
+
+
 def top_steps(report: dict, limit: int = 3) -> list:
     keys = sorted(report.get("keys", []), key=lambda k: k.get("sumMs", 0), reverse=True)
     recurring = [k for k in keys if k.get("count", 0) >= RECURRING_MIN_CALLS]
@@ -288,6 +317,10 @@ def task_candidates(per_project: dict, days: int, sessions: dict) -> list:
                 item["action"] = "inspect"  # redacted key: find the real step by session first
             elif not repo:
                 item["action"] = "report"
+            elif (backend := task_backend(root / repo))[0] == "github-issues":
+                filed = issue_filed(root / repo, backend[1], item["taskId"])
+                # gh is missing or failed: look by hand rather than file a duplicate.
+                item["action"] = "inspect" if filed is None else ("filed" if filed else "file")
             else:
                 tasks = root / repo / "TASKS.md"
                 text = tasks.read_text(errors="replace") if tasks.exists() else ""

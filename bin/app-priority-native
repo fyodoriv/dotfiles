@@ -47,6 +47,8 @@ record_native_predecessor() (
     echo 'App Priority: refusing to replace an unowned predecessor receipt.' >&2
     exit 1
   fi
+  # Pausing removes current. Keep this build's receipt when resuming.
+  [ -n "$prior" ] || exit 0
   if ! verify_native_target "$prior"; then
     rm -f "$receipt"
     exit $?

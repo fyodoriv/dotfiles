@@ -365,6 +365,22 @@ install_priority_variant() {
   [ ! -s "$PGREP_LOG" ]
 }
 
+@test "plain rollback restores the previous release after pause and resume" {
+  install_priority_variant first
+  first="$(readlink "$DIRECTORY/current")"
+  install_priority_variant second
+  second="$(readlink "$DIRECTORY/current")"
+  [ "$second" != "$first" ]
+
+  "$INSTALLER" rollback --disable
+  [ ! -L "$DIRECTORY/current" ]
+  "$INSTALLER" install
+  [ "$(readlink "$DIRECTORY/current")" = "$second" ]
+
+  env NATIVE_EXIT=2 "$INSTALLER" rollback
+  [ "$(readlink "$DIRECTORY/current")" = "$first" ]
+}
+
 @test "native rollback stays selected across an automatic refresh" {
   install_priority_variant first
   first="$(readlink "$DIRECTORY/current")"

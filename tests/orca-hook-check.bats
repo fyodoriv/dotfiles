@@ -216,6 +216,31 @@ write_settings() {
   [[ "$output" == *"skip claude"* ]]
 }
 
+@test "a statusMessage that repeats the Orca path counts once and still allows the probe" {
+  jq -n --arg c "$(orca_cmd fail-open.sh)" '{hooks: {Stop: [{hooks: [
+    {type: "command", command: $c, statusMessage: "Orca: ~/.orca/agent-hooks/claude-hook.sh"}
+  ]}]}}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok claude: 1 Orca hooks on 1 events"* ]]
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 Orca hook command(s) fail open on 1 event(s)"* ]]
+}
+
+@test "a repeated Orca path in a hook leaves one misplaced path to report" {
+  jq -n --arg c "$(orca_cmd fail-open.sh)" '{hooks: {Stop: [
+    {hooks: [{type: "command", command: $c, statusMessage: $c}]},
+    {type: "command", command: $c}
+  ]}}' > "$TEST_DIR/settings.json"
+  run "$CLI" --claude "$TEST_DIR/settings.json" --no-probe
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude: 1 Orca hook(s) in an unexpected shape were not checked"* ]]
+}
+
 @test "an Orca hook in an unexpected shape fails instead of being skipped" {
   jq -n --arg c "$(orca_cmd fail-open.sh)" '{hooks: {Stop: [{type: "command", command: $c}]}}' > "$TEST_DIR/settings.json"
   run "$CLI" --claude "$TEST_DIR/settings.json"

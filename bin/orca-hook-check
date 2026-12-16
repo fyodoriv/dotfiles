@@ -154,9 +154,11 @@ probe_command() { # label command event
 # shape (a string, a non-array event) are skipped, not fatal. An Orca hook
 # runs Orca's script; a command that only names an ORCA_ variable is not one.
 # shellcheck disable=SC2016 # $e and $c are jq variables
-jq_items='def items: (.hooks // {}) | objects | to_entries[] | .key as $e
-  | .value | arrays[] | objects | (.hooks // []) | arrays[] | objects
-  | ((.command // "") | strings) as $c | {e: $e, command: $c, orca: ($c | test("\\.orca/agent-hooks/"))};'
+jq_items='def orca_path: test("\\.orca/agent-hooks/");
+def hook_entries: arrays[] | objects | .hooks | arrays[] | objects;
+def items: (.hooks // {}) | objects | to_entries[] | .key as $e
+  | .value | hook_entries
+  | ((.command // "") | strings) as $c | {e: $e, command: $c, orca: ($c | orca_path)};'
 
 check_file() { # label file required
   local label="$1" file="$2" required="$3" counts orca events other dupes pairs n=0 probed=0 cmd event prev="" before="$failed"
@@ -177,22 +179,28 @@ check_file() { # label file required
     fail "$label: $file is not a JSON object"
     return 0
   fi
-  # The 4th count is every string under .hooks that names Orca's script path:
-  # more than the Orca hooks found means some sit in a shape this check skips.
-  # The path elsewhere (a permission rule) is not a hook.
+  # Remove recognized Orca entries from the shape scan. Their metadata can
+  # repeat the script path. Any remaining match under .hooks went unchecked.
   counts="$(jq -r "$jq_items"'
-      . as $doc | [items] | "\(map(select(.orca)) | length) \(map(select(.orca) | .e) | unique | length) \(map(select(.orca | not)) | length) \([$doc | (.hooks // {}) | .. | strings | select(test("\\.orca/agent-hooks/"))] | length)"' "$file")"
+      [items] as $all
+      | ($all | map(select(.orca))) as $orca
+      | (.hooks // {} | del(objects[] | hook_entries | select(.command | strings | orca_path)))
+      | [($orca | length),
+         ($orca | map(.e) | unique | length),
+         ($all | length) - ($orca | length),
+         ([.. | strings | select(orca_path)] | length)]
+      | join(" ")' "$file")"
   # No here-string: bash writes those to a temp file, and a failed write
   # left the counts blank and the file reported as ok.
-  # shellcheck disable=SC2086 # split the three counts
+  # shellcheck disable=SC2086 # split the four counts
   set -- $counts
   if [ $# -ne 4 ]; then
     fail "$label: could not count the hooks in $file"
     return 0
   fi
   orca="$1" events="$2" other="$3"
-  if [ "$4" -gt "$orca" ]; then
-    fail "$label: $(($4 - orca)) Orca hook(s) in an unexpected shape were not checked"
+  if [ "$4" -gt 0 ]; then
+    fail "$label: $4 Orca hook(s) in an unexpected shape were not checked"
     return 0
   fi
   if [ "$orca" -eq 0 ]; then

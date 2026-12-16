@@ -518,8 +518,10 @@ dotfiles apply --if-changed # skip the apply when nothing changed and chezmoi st
 dotfiles diff               # preview pending changes without writing
 ```
 
-The update prints the duration of each phase it ran. Its final doctor check
-warns if the checkout has uncommitted changes. Other failures keep their exit code.
+The update prints the duration of each phase it ran. If it receives TERM,
+INT, HUP or ALRM, it writes the completed times and the elapsed time of the
+current phase to stderr, then exits. The final doctor check warns if the
+checkout has uncommitted changes. Other failures keep their exit code.
 
 An update without a terminal (an agent, or the weekly LaunchAgent) never
 waits for a sudo password. When `sudo -n true` fails, the package upgrade
@@ -1123,7 +1125,7 @@ jobs by name, then exits with status 1.
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
 | `com.dotfiles.app-priority` | `app-priority` | Every 60s | Prioritize interactive apps; background agent/model and verification workers so they yield under contention |
-| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`). When the remote default branch is known, only that branch gets auto-commits. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
+| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. When the remote default branch is known, only that branch gets auto-commits. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
 | `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh agentbrew when automatic sync is enabled. A failed fetch exits 1. The sync log at `~/.local/share/tooling-sync/sync.log` has a 1,000-line cap. |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
 | `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
@@ -1540,6 +1542,11 @@ dotfiles uninstall [--dry-run] [--yes]            Remove dotfiles from this mach
 dotfiles cd                                       Print dotfiles directory (use: cd $(dotfiles cd))
 ```
 
+For `browser-connect`, start the session name with a letter or digit.
+Use only letters, digits, hyphens and underscores. For example, run
+`dotfiles browser-connect my-build`. A name like `my.build` exits with
+status 2 before the first browser probe.
+
 If another command holds the lock, `dotfiles upgrade` and `dotfiles doctor` exit 75.
 Wait for the lock owner to finish, then retry. The upgrade logs the skip so
 `dotfiles-lock-checked --log` ignores earlier Summary sections.
@@ -1600,6 +1607,11 @@ to pause priority changes. A successful manual install enables updates and
 priority changes again. If you resume with the same build, plain rollback
 can still restore the previous verified binary. Each run checks the binary's
 digest and keeps its timing record.
+
+An old rollback or an interrupted first install can leave a binary without
+a `current` link or a `disabled` marker. On the next `dotfiles apply`, setup
+writes `disabled` so the LaunchAgent stays quiet and leaves priorities alone.
+Run `dotfiles priority-native install` to resume.
 
 If an App Priority build stops without releasing its lock, the next build
 can reclaim it when the process group exits. After six hours

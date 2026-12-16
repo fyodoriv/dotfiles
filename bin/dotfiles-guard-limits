@@ -159,7 +159,7 @@ _set() {
       echo "✓ Approved. Saved $LIMITS_FILE."
       bash "$ENV_SCRIPT"
       ;;
-    denied-*)
+    denied-* | refused-timeout)
       _log "$id" "$decision" "$changes" || true
       die "Not approved; nothing changed." 1
       ;;
@@ -177,7 +177,7 @@ _set() {
   esac
 }
 
-# _dialog <summary>: prints approved-dialog, denied-dialog, or unavailable.
+# _dialog <summary>: prints approved-dialog, denied-dialog, refused-timeout, or unavailable.
 # Off in CI and when DOTFILES_GUARD_LIMITS_NO_DIALOG=1; turning it off can
 # only refuse, never approve. The path is absolute, so PATH cannot swap it.
 _dialog() {
@@ -197,6 +197,8 @@ OSA
 )" || rc=$?
   if [ "$rc" -eq 0 ] && [ "$out" = Approve ]; then
     echo approved-dialog
+  elif [ "$rc" -eq 0 ] && [ "$out" = timeout ]; then
+    echo refused-timeout
   elif [ "$rc" -eq 0 ] || [[ "$out" == *"-128"* ]]; then
     echo denied-dialog
   else

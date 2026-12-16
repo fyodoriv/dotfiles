@@ -103,13 +103,21 @@ prepare_toolchain() {
   app_priority_toolchain_prepare "$directory/toolchain"
 }
 
+pause_native() {
+  apply_with_rollback_hold native_delivery_rollback "$directory" app-priority app-priority-native
+  echo 'App Priority paused. Run dotfiles priority-native install to resume.'
+}
+
 ensure_first_native() {
   local artifact
   if [ -e "$directory/current" ] || [ -L "$directory/current" ] ||
     [ -e "$directory/disabled" ] || [ -L "$directory/disabled" ]; then return 0; fi
-  # Older rollback removed current and left the verified artifact in place.
+  # An interrupted install looks like an old rollback. Preserve the pause.
   for artifact in "$directory"/app-priority-*; do
-    if [[ "${artifact##*/}" =~ ^app-priority-[0-9a-f]{64}$ ]]; then return 0; fi
+    if [[ "${artifact##*/}" =~ ^app-priority-[0-9a-f]{64}$ ]]; then
+      pause_native
+      return 0
+    fi
   done
   prepare_toolchain
   native_delivery_install "$app_priority_root" app-priority dotfiles-app-priority "$directory" app-priority app-priority-native verify_native_copy record_native_predecessor
@@ -179,8 +187,7 @@ case "${1:-}" in
     fi
     lock_install rollback
     if [ "${2:-}" = --disable ]; then
-      apply_with_rollback_hold native_delivery_rollback "$directory" app-priority app-priority-native
-      echo 'App Priority paused. Run dotfiles priority-native install to resume.'
+      pause_native
     else
       restore_native_predecessor
     fi

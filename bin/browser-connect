@@ -3,14 +3,15 @@ set -euo pipefail
 
 usage() {
   printf '%s\n' 'Usage: browser-connect <session>' \
-    'Wait for the configured local browser, then attach and pin the named session.'
+    'Wait for the configured local browser, then attach and pin the named session.' \
+    'Start the session name with a letter or digit. Use only letters, digits, hyphens and underscores.'
 }
 
 if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
   usage
   exit 0
 fi
-if [ "$#" -ne 1 ] || ! [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
+if [ "$#" -ne 1 ] || ! [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]; then
   usage >&2
   exit 2
 fi

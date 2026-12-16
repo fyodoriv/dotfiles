@@ -11,7 +11,8 @@ setup() {
   TEST_DIR="$(mktemp -d)"
   TEST_BIN="$TEST_DIR/mockbin"
   export HOME="$TEST_DIR/home"
-  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$TEST_DIR/data"
+  xdg_dir="$TEST_DIR/xdg-config"
+  export XDG_CONFIG_HOME="$xdg_dir" XDG_DATA_HOME="$TEST_DIR/data"
   export PRIORITY_ARGS="$TEST_DIR/native-args" PRIORITY_CONFIG="$TEST_DIR/native-config"
   native_dir="$XDG_DATA_HOME/dotfiles/native/app-priority"
   mkdir -p "$HOME" "$TEST_BIN" "$native_dir"
@@ -100,10 +101,10 @@ MOCK
 }
 
 @test "app-priority passes the config environment to the verified executable" {
-  xdg_dir="$TEST_DIR/xdg-config"
+  # Seed the private path even if setup accidentally inherits XDG_CONFIG_HOME.
   mkdir -p "$xdg_dir/dotfiles"
   printf '%s\n' "XDGApp" > "$xdg_dir/dotfiles/priority-apps.txt"
-  run env XDG_CONFIG_HOME="$xdg_dir" "$PRIORITY_CMD"
+  run "$PRIORITY_CMD"
   [ "$status" -eq 0 ]
   [ "$(cat "$PRIORITY_ARGS")" = --apply ]
   [ "$(cat "$PRIORITY_CONFIG")" = XDGApp ]

@@ -101,7 +101,7 @@ Settings drift. Scripts break. Nobody notices until something is slow again.
 - **Time tracking** — `dotfiles stats` shows runs, time saved, and streak.
 - **Anonymous performance telemetry, with your yes** — asked at install; on only after you say yes (Enter counts as yes). `dotfiles telemetry off` or `DO_NOT_TRACK=1` stops it ([what is sent](#telemetry)).
 - **Metrics and contributing back** — `dotfiles metrics` shows agent time, hook blocks, MCP health, and machine load on your Mac. `--share FILE` writes a privacy-safe snapshot. `--table` prints every [outcome metric](docs/metrics.md) with its goal and pivot. `--baseline` prints the zsh start, free disk, and LaunchAgent lines that `dotfiles-install plan` showed before the install. `dotfiles contribute` opens a PR to `fyodoriv/dotfiles` (or `--repo agentbrew`) from your branch, forking it for you; it asks first (`--yes` skips the question).
-- **Never destroys personal config** — `~/.zshrc.local` and `~/.gitconfig.local` are gitignored and never overwritten.
+- **Preserves personal config** — keeps `~/.zshrc.local` and [imports existing Git, SSH and Gradle settings](docs/what-gets-changed.md#first-install-on-a-mac-you-already-use).
 
 ## Personal and corporate machines
 

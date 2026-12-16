@@ -111,6 +111,11 @@ preflight() {
   return "$ok"
 }
 
+config_plan() {
+  say "     Keep settings from ~/.ssh/config in ~/.ssh/config.local and ~/.gitconfig in ~/.gitconfig.local."
+  say "     Add missing defaults to ~/.gradle/gradle.properties. Keep existing values."
+}
+
 cmd_plan() {
   local profile="core"
   [ "${1:-}" = "--profile" ] && profile="${2:-core}"
@@ -127,6 +132,7 @@ cmd_plan() {
   say "  1. Back up to $BACKUP_ROOT/<time>/:"
   say "     your chezmoi config, every config file dotfiles will manage (~/.zshrc,"
   say "     ~/.gitconfig, ~/.config/... ), dotfiles LaunchAgents, and $(defaults_domains | wc -l | tr -d ' ') macOS settings domains."
+  config_plan
   say "  2. chezmoi apply: link shell and git config, install Homebrew packages for"
   say "     the $profile profile, and add background jobs (sync off for you, doctor"
   say "     weekly, load sampler). macOS preferences stay as they are unless you"
@@ -169,11 +175,29 @@ latest_backup() {
 
 backup_files() {
   local dir="$1" rel plist existing=()
+  # Back up a local file only if this run will merge into it. Otherwise
+  # a later restore could remove unrelated edits made after installation.
+  chezmoi managed --source "$REPO_DIR" --include files,symlinks > "$dir/targets.txt" || return 1
+  : > "$dir/imports.txt" || return 1
+  for rel in .ssh/config .gitconfig; do
+    [ -s "$HOME/$rel" ] && grep -qxF "$rel" "$dir/targets.txt" || continue
+    # Recognize shipped templates even when the order of sections changes.
+    case "$rel" in
+      .ssh/config) grep -qF '# ── GitHub Enterprise (optional — set chezmoi `ghe_ssh_host`' "$HOME/$rel" && continue ;;
+      .gitconfig) grep -qF '# ── Git config (universal) ──' "$HOME/$rel" && continue ;;
+    esac
+    if [ -d "$HOME/$rel.local" ]; then
+      say "  Expected a file at ~/$rel.local. Move the directory aside before installing."
+      return 1
+    fi
+    printf '%s\n' "$rel" >> "$dir/imports.txt" || return 1
+    printf '%s.local\n' "$rel" >> "$dir/targets.txt" || return 1
+  done
   : > "$dir/absent.txt"
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     if [ -e "$HOME/$rel" ] || [ -L "$HOME/$rel" ]; then existing+=("$rel"); else printf '%s\n' "$rel" >> "$dir/absent.txt"; fi
-  done < <(chezmoi managed --source "$REPO_DIR" --include files,symlinks 2>/dev/null)
+  done < "$dir/targets.txt"
   # Directories apply may create (for example ~/.agent-browser). Restore
   # removes the ones that were absent, so a rollback leaves nothing behind.
   touch "$dir/absent-dirs.txt"
@@ -198,6 +222,44 @@ backup_files() {
   fi
   say "  ✓ ${#existing[@]} file(s) and LaunchAgent(s)"
 }
+
+# Preserve the whole file, including repeated keys, comments and relative
+# includes. Do not import our own defaults on subsequent installs.
+preserve_config() (
+  local rel="$1" src="$HOME/$1" dst="$HOME/$1.local" tmp rc
+  if [ -L "$dst" ] || { [ -e "$dst" ] && [ ! -f "$dst" ]; }; then return 1; fi
+  tmp="$(mktemp "$dst.XXXXXXXX")" || return 1
+  trap 'rm -f "$tmp"' EXIT
+  cat "$src" > "$tmp" || return 1
+  if [ "$rel" = .ssh/config ]; then
+    # A local file must not include itself. Leave complex includes to the user.
+    if grep -Ei '^[[:space:]]*include[[:space:]=].*config\.local' "$src" >/dev/null; then return 1; fi
+    # Reset the last Host or Match before the existing local overrides.
+    if [ -s "$dst" ]; then
+      printf '\nHost *\n' >> "$tmp" && cat "$dst" >> "$tmp" || return 1
+    fi
+  else
+    # The template supplies this include. Git returns 5 if it was absent.
+    git config -f "$tmp" --unset-all include.path '^(~/|\./)?\.gitconfig\.local$' || {
+      rc=$?
+      [ "$rc" = 5 ] || return 1
+    }
+    if [ -s "$dst" ]; then
+      printf '\n' >> "$tmp" && cat "$dst" >> "$tmp" || return 1
+    fi
+    # Creating .gitconfig.local skips bootstrap. Fill only missing identity keys.
+    if [ -n "$DOTFILES_GIT_NAME" ] && ! git config -f "$tmp" --includes user.name >/dev/null; then
+      git config -f "$tmp" user.name "$DOTFILES_GIT_NAME" || return 1
+    fi
+    if [ -n "$DOTFILES_GIT_EMAIL" ] && ! git config -f "$tmp" --includes user.email >/dev/null; then
+      git config -f "$tmp" user.email "$DOTFILES_GIT_EMAIL" || return 1
+    fi
+  fi
+  mv "$tmp" "$dst" || return 1
+  if [ "$rel" = .gitconfig ]; then
+    git config -f "$dst" --includes --list >/dev/null || return 1
+  fi
+)
 
 backup_defaults() {
   local dir="$1" domain n=0
@@ -400,7 +462,7 @@ cmd_run() {
   step "2/6 Back up current settings"
   BACKUP_ID="$(date +%Y%m%d-%H%M%S)"
   dir="$BACKUP_ROOT/$BACKUP_ID"
-  mkdir -p "$dir" || { say "Cannot create $dir. Nothing was changed."; exit 1; }
+  (umask 077; mkdir -p "$dir") || { say "Cannot create $dir. Nothing was changed."; exit 1; }
   # chezmoi init below creates ~/.config/chezmoi; restore removes it if it is new.
   : > "$dir/absent-dirs.txt"
   for rel in .config .config/chezmoi; do [ -e "$HOME/$rel" ] || printf '%s\n' "$rel" >> "$dir/absent-dirs.txt"; done
@@ -427,6 +489,13 @@ cmd_run() {
   step "3/6 Apply"
   export DOTFILES_SNAPSHOT_DONE=1 DOTFILES_GIT_NAME="$name" DOTFILES_GIT_EMAIL="$email"
   [ "$macos" != false ] || export DOTFILES_SKIP_MACOS_DEFAULTS=1
+  config_plan
+  while IFS= read -r rel; do
+    if ! preserve_config "$rel" 2>/dev/null; then
+      say "  Cannot safely merge ~/$rel into ~/$rel.local. Check links and includes, then merge by hand."
+      critical "preserving ~/$rel"
+    fi
+  done < "$dir/imports.txt"
   chezmoi apply --source "$REPO_DIR" --force || critical "chezmoi apply"
 
   step "4/6 Heal"

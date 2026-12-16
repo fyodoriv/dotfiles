@@ -64,7 +64,7 @@ setup() {
   }
 
   # Create source files
-  echo "org.gradle.jvmargs=-Xmx4g" > "$TEST_DOTFILES/dot_gradle/gradle.properties"
+  echo "org.gradle.jvmargs=-Xmx4g" > "$TEST_DOTFILES/dot_gradle/modify_private_gradle.properties"
   echo "gui: {}" > "$TEST_DOTFILES/dot_config/lazygit/config.yml"
   echo "set main-view = date:default" > "$TEST_DOTFILES/dot_tigrc"
 
@@ -80,7 +80,7 @@ teardown() {
 }
 
 @test "extras: passes when all managed files match source" {
-  cp "$TEST_DOTFILES/dot_gradle/gradle.properties" "$TEST_HOME/.gradle/gradle.properties"
+  cp "$TEST_DOTFILES/dot_gradle/modify_private_gradle.properties" "$TEST_HOME/.gradle/gradle.properties"
   cp "$TEST_DOTFILES/dot_config/lazygit/config.yml" "$TEST_HOME/.config/lazygit/config.yml"
   cp "$TEST_DOTFILES/dot_tigrc" "$TEST_HOME/.tigrc"
   source "$BATS_TEST_DIRNAME/../modules/extras/doctor.sh"
@@ -114,7 +114,7 @@ teardown() {
 @test "extras: dockutil missing fails only that check" {
   rm -f "$TEST_DIR/bin/dockutil"
   export PATH="$TEST_DIR/bin:/usr/bin:/bin"
-  cp "$TEST_DOTFILES/dot_gradle/gradle.properties" "$TEST_HOME/.gradle/gradle.properties"
+  cp "$TEST_DOTFILES/dot_gradle/modify_private_gradle.properties" "$TEST_HOME/.gradle/gradle.properties"
   cp "$TEST_DOTFILES/dot_config/lazygit/config.yml" "$TEST_HOME/.config/lazygit/config.yml"
   cp "$TEST_DOTFILES/dot_tigrc" "$TEST_HOME/.tigrc"
   source "$BATS_TEST_DIRNAME/../modules/extras/doctor.sh"
@@ -123,7 +123,7 @@ teardown() {
 }
 
 @test "extras: managed file with different content fails" {
-  cp "$TEST_DOTFILES/dot_gradle/gradle.properties" "$TEST_HOME/.gradle/gradle.properties"
+  cp "$TEST_DOTFILES/dot_gradle/modify_private_gradle.properties" "$TEST_HOME/.gradle/gradle.properties"
   cp "$TEST_DOTFILES/dot_config/lazygit/config.yml" "$TEST_HOME/.config/lazygit/config.yml"
   echo "different content" > "$TEST_HOME/.tigrc"
   source "$BATS_TEST_DIRNAME/../modules/extras/doctor.sh"

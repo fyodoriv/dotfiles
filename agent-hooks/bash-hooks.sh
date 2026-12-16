@@ -3,7 +3,7 @@
 # registered hook as its own program on every Bash call. Under load, program
 # start-up, not the checks, took 4 to 24 s per hook, and five hooks ran.
 # This hook starts once: it reads the input once with bash builtins, reads the
-# command and cwd once, and runs each guard in a forked subshell (no new
+# command once, and runs each guard in a forked subshell (no new
 # program, no second PATH bootstrap). Each guard keeps its own fast exit.
 # The endpoint PATH update runs at the same time; its JSON is this hook's
 # output, unless a guard blocks (exit 2) with its message on stderr.
@@ -17,15 +17,19 @@ case "${BASH_SOURCE[0]}" in
   *) _dotfiles_hook_dir=. ;;
 esac
 _dotfiles_hook_dir="$(cd "$_dotfiles_hook_dir" && pwd -P)"
+# The guards use PATH and need no individual tool exports.
+# shellcheck disable=SC2034 # read by bootstrap-endpoint-path.sh
+_dotfiles_guard_path_only=1
 # shellcheck source=bootstrap-endpoint-path.sh
 source "$_dotfiles_hook_dir/bootstrap-endpoint-path.sh"
+unset _dotfiles_guard_path_only
 
 _dotfiles_hook_input=
 IFS= read -r -d '' _dotfiles_hook_input || true
 _dotfiles_hook_command="$(printf '%s' "$_dotfiles_hook_input" \
   | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)"
-_dotfiles_hook_cwd="$(printf '%s' "$_dotfiles_hook_input" \
-  | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)"
+# Let guards read cwd from the shared input in parallel, after fast exits.
+unset _dotfiles_hook_cwd
 # The shell guard decides here. The native git status shortcut would start a
 # second program, and its fallback reads stdin, which this hook already read.
 # shellcheck disable=SC2034 # read by native-dispatch.sh in the Git guard

@@ -104,12 +104,22 @@ slowest. Five separate dotfiles hooks took 4 to 24 s each on a loaded,
 managed Mac, mostly in program start-up.
 
 - It reads the hook input once, with bash builtins, and reads the command
-  and `cwd` once with `plutil`. It loads the PATH setup once.
+  once with `plutil`. Guards read `cwd` from that input in parallel after
+  their fast exits. The hook loads the PATH setup once.
+- The combined hook clears `DOTFILES_PYTHON3` and `DOTFILES_PYTHON3_13`
+  for its process and skips both Python lookups (#1366). No guard, PATH
+  updater or dotfiles shim reads either variable. The Git guard calls
+  `/usr/bin/python3` directly for document boundaries. Standalone hooks
+  and `with-endpoint-path.sh` keep the usual interpreter checks.
+- The guards find `jq` and `find` on PATH. The combined hook skips the
+  unused `DOTFILES_JQ` and `DOTFILES_FIND` lookups and reuses its hook
+  directory when it needs to locate the checkout.
 - It runs the four guards side by side, each in a forked subshell of the
   same process: `block-guard-limits-edit.sh`, `block-local-tests.sh`,
   `require-heavy-run.sh` and `block-dangerous-git.sh`. Each guard keeps its
   own fast exit and its own opt-out variable.
 - At the same time it runs `prepend-endpoint-path.sh` for the PATH update.
+  The updater builds the PATH prefix only for commands that need it.
   Its JSON is the hook output, unless a guard blocks.
 - Exit 2 from any guard blocks the call with that guard's message. Another
   failure is reported on stderr and does not block, as before.

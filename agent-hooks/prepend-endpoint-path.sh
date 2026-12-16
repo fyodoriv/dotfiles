@@ -14,10 +14,6 @@ _hook_dir="${_dotfiles_hook_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 source "$_hook_dir/bootstrap-endpoint-path.sh"
 
 _resolve_dotfiles_dir() {
-  if [ -n "${DOTFILES_DIR:-}" ]; then
-    printf '%s\n' "$DOTFILES_DIR"
-    return 0
-  fi
   local candidate home="${HOME:-}"
   for candidate in \
     "${home}/apps/tooling/dotfiles" \
@@ -78,18 +74,6 @@ if $_is_claude && [ "$_permission_mode" = "auto" ]; then
   exit 0
 fi
 
-_dotfiles_dir="$(_resolve_dotfiles_dir || true)"
-_home="${HOME:-}"
-
-_lib_root="${_dotfiles_dir:-$(cd "$_hook_dir/.." && pwd)}"
-
-if [ -z "$_dotfiles_dir" ]; then
-  _emit_no_update
-  exit 0
-fi
-
-_path_prefix="$(dotfiles_agent_path_prefix "$_dotfiles_dir" "$_home")"
-
 # plutil encodes the new command (one or two calls, no temp file: #921).
 _emit_updated_input() {
   local command="$1" updated slash="/"
@@ -104,6 +88,8 @@ _emit_updated_input() {
   fi
   # Foundation escapes "/" as "\/"; normalize it for stable hook output and
   # readable policy-guard classification without changing JSON semantics.
+  # Match ASCII escapes byte by byte, even on a long UTF-8 PATH.
+  local LC_ALL=C
   updated="${updated//\\\//$slash}"
   if $_is_claude; then
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":%s}}\n' "$updated"
@@ -130,8 +116,11 @@ if [ -z "${cmd//[[:space:]]/}" ]; then
   exit 0
 fi
 
-[ -n "$_path_prefix" ] \
-  || _path_prefix="${_dotfiles_dir}/bin:${_home}/.local/bin"
+_dotfiles_dir="${DOTFILES_DIR:-$(_resolve_dotfiles_dir || true)}"
+if [ -z "$_dotfiles_dir" ]; then
+  _emit_no_update
+  exit 0
+fi
 
 # Some explicit tool paths still need managed shims after PATH is set.
 # Keep explicit Apple Python paths so the hook preserves the interpreter choice.
@@ -172,6 +161,12 @@ if [[ "$cmd" == *dotfiles/bin* ]] \
   fi
   exit 0
 fi
+
+_home="${HOME:-}"
+_path_prefix="$(dotfiles_agent_path_prefix "$_dotfiles_dir" "$_home")"
+
+[ -n "$_path_prefix" ] \
+  || _path_prefix="${_dotfiles_dir}/bin:${_home}/.local/bin"
 
 _new_path="$_path_prefix"
 [ -z "${PATH:-}" ] || _new_path="${_new_path}:${PATH}"

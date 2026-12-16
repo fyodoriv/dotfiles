@@ -682,6 +682,32 @@ CONFIG
   grep -Fq 'hasconfig:remote.*.url:ssh://git@github.com/*/*' "$HOME/.gitconfig.local"
 }
 
+@test "git personal includeIf: a damaged END preserves all settings and warns in both modes" {
+  config="$HOME/.gitconfig.local"
+  cat > "$TEST_DIR/original" <<'CONFIG'
+[user]
+	name = A
+# BEGIN git-personal-includeif (managed by dotfiles — do not edit)
+stale = true
+CONFIG
+  printf '%s \n' '# END git-personal-includeif' >> "$TEST_DIR/original"
+  cat >> "$TEST_DIR/original" <<'CONFIG'
+[credential]
+	helper = store
+[url "https://example.com/"]
+	insteadOf = example:
+CONFIG
+  cp "$TEST_DIR/original" "$config"
+  for mode in disabled enabled; do
+    script="$(render_git_personal_includeif_script "$mode")"
+    run bash "$script"
+    [ "$status" -eq 0 ]
+    cmp "$TEST_DIR/original" "$config"
+    [[ "$output" == *warning*END* ]]
+    [ ! -e "$config.bak" ]
+  done
+}
+
 @test "git personal includeIf: removes managed block when disabled" {
   script="$(render_git_personal_includeif_script disabled)"
   cat > "$HOME/.gitconfig.local" <<'CONFIG'
@@ -692,11 +718,16 @@ CONFIG
 [includeIf "hasconfig:remote.*.url:https://github.com/*/*"]
 	path = ~/.gitconfig.personal
 # END git-personal-includeif
+[credential]
+	helper = store
 CONFIG
+  cp "$HOME/.gitconfig.local" "$TEST_DIR/original"
 
   run bash "$script"
 
   [ "$status" -eq 0 ]
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig.local.bak"
+  grep -Fq 'helper = store' "$HOME/.gitconfig.local"
   grep -Fq '[user]' "$HOME/.gitconfig.local"
   ! grep -Fq '# BEGIN git-personal-includeif' "$HOME/.gitconfig.local"
   [ ! -e "$HOME/.gitconfig.local.tmp" ]

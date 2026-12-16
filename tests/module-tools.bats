@@ -95,3 +95,52 @@ teardown() {
   [ "$fail_count" -eq 1 ]
   [[ "$fix_cmds" == *"brew install coreutils"* ]]
 }
+
+# #835: Docker Desktop's Resource Saver stops its idle VM. Use the real jq.
+docker_saver_result() {
+  rm -f "$TEST_DIR/bin/jq"
+  saver_ids=() saver_status=()
+  check_advisory() {
+    saver_ids+=("$1")
+    if eval "$3" >/dev/null 2>&1; then saver_status+=(pass); else saver_status+=(warn); fi
+  }
+  source "$BATS_TEST_DIRNAME/../modules/tools/doctor.sh"
+}
+
+docker_settings() {
+  mkdir -p "$HOME/Library/Group Containers/group.com.docker"
+  printf '%s\n' "$2" > "$HOME/Library/Group Containers/group.com.docker/$1"
+}
+
+@test "tools: Docker Resource Saver check runs only when Docker Desktop settings exist" {
+  docker_saver_result
+  [ "${#saver_ids[@]}" -eq 0 ]
+}
+
+@test "tools: Docker Resource Saver passes when on within 30 minutes or left at Docker's default" {
+  for settings in '{"UseResourceSaver":true,"AutoPauseTimeoutSeconds":300}' \
+                  '{"UseResourceSaver":true,"AutoPauseTimeoutSeconds":1800}' '{}'; do
+    docker_settings settings-store.json "$settings"
+    docker_saver_result
+    [ "${saver_ids[*]}" = tools.docker_resource_saver ] || { echo "ids for $settings"; return 1; }
+    [ "${saver_status[*]}" = pass ] || { echo "warned on $settings"; return 1; }
+  done
+}
+
+@test "tools: Docker Resource Saver warns when off, too slow, or unreadable" {
+  for settings in '{"UseResourceSaver":false,"AutoPauseTimeoutSeconds":300}' \
+                  '{"UseResourceSaver":true,"AutoPauseTimeoutSeconds":3600}' 'not json'; do
+    docker_settings settings-store.json "$settings"
+    docker_saver_result
+    [ "${saver_status[*]}" = warn ] || { echo "passed on $settings"; return 1; }
+  done
+}
+
+@test "tools: Docker Resource Saver reads the older settings.json keys" {
+  docker_settings settings.json '{"useResourceSaver":false,"autoPauseTimeoutSeconds":300}'
+  docker_saver_result
+  [ "${saver_status[*]}" = warn ]
+  docker_settings settings.json '{"useResourceSaver":true,"autoPauseTimeoutSeconds":600}'
+  docker_saver_result
+  [ "${saver_status[*]}" = pass ]
+}

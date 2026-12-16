@@ -263,6 +263,9 @@ Logs are written to `~/.local/share/dotfiles/logs/<agent-name>.log`.
 For Docker Desktop, enable Resource Saver under **Settings → Resources** and
 set the idle window to 30 minutes. Docker Desktop stops its Linux VM and
 starts it again when needed. [Docker Resource Saver](https://docs.docker.com/desktop/use-desktop/resource-saver/)
+`dotfiles doctor` warns (`tools.docker_resource_saver`) when Resource Saver
+is off or its timer is longer than 30 minutes. It only reads the Docker
+settings file; it never changes it.
 
 For Podman, use `podman machine list` to find the local machine you control.
 Run `dotfiles config set podman_idle_machine <name>` and `dotfiles apply`.

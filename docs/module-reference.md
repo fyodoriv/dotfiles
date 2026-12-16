@@ -279,6 +279,7 @@ to verify `PATH`, `NODE_OPTIONS`, the open-file limit or `HOMEBREW_NO_AUTO_UPDAT
 | `tool.delta` | delta installed | `brew install git-delta` |
 | `tool.fastfetch` | fastfetch installed | `brew install fastfetch` |
 | `tool.gtimeout` | gtimeout installed (bounds doctor and hook timeouts) | `brew install coreutils` |
+| `tools.docker_resource_saver` | Warning only. When Docker Desktop settings exist, Resource Saver is on and stops the idle VM within 30 minutes. A missing key counts as Docker's default (on, 5 minutes) | None (turn it on in Docker Desktop **Settings → Resources**) |
 
 ### plugins
 

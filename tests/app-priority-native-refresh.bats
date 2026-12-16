@@ -22,6 +22,48 @@ refresh() {
   XDG_DATA_HOME="$DATA" DOTFILES_NATIVE_BUILD_MAX_WAIT="${1:-30}" run bash "$BATS_TEST_TMPDIR/refresh.sh"
 }
 
+priority_doctor() {
+  printf '#!/bin/bash\necho com.dotfiles.app-priority\n' > "$SRC/bin/launchctl"
+  chmod +x "$SRC/bin/launchctl"
+  run env -u DOTFILES_REPOS_DIR PATH="$SRC/bin:$PATH" \
+    HOME="$BATS_TEST_TMPDIR/home" XDG_DATA_HOME="$DATA" DOTFILES_CI=false \
+    DOTFILES_LOCK="$BATS_TEST_TMPDIR/doctor.lock" bash "$ROOT/bin/dotfiles-doctor" --module workflow --json
+  # Other workflow checks can fail in the empty home.
+  [[ "$status" -eq 0 || "$status" -eq 1 ]]
+  jq -e 'type == "array"' <<< "$output" >/dev/null
+}
+
+@test "workflow doctor reports failed first setup without another build on apply" {
+  mkdir -p "$BATS_TEST_TMPDIR/home/Library/LaunchAgents"
+  touch "$BATS_TEST_TMPDIR/home/Library/LaunchAgents/com.dotfiles.app-priority.plist"
+  fake_installer 'echo "$1" >> "$XDG_DATA_HOME/attempts"; exit 1'
+  XDG_DATA_HOME="$DATA" run bash "$SRC/bin/app-priority-native" ensure
+  [ "$status" -eq 1 ]
+  refresh
+  [ "$status" -eq 0 ]
+  refresh
+  [ "$status" -eq 0 ]
+  priority_doctor
+  [ "$(cat "$DATA/attempts")" = ensure ]
+  jq -e '[.[] | select(.id == "workflow.app_priority_native")] |
+    length == 1 and .[0].status == "warn" and .[0].fix == "dotfiles priority-native install"' <<< "$output"
+}
+
+@test "workflow doctor respects undeployed, disabled and installed App Priority" {
+  local agents="$BATS_TEST_TMPDIR/home/Library/LaunchAgents"
+  mkdir -p "$agents"
+  priority_doctor
+  jq -e 'all(.[]; .id != "workflow.app_priority_native")' <<< "$output"
+  touch "$agents/com.dotfiles.app-priority.plist" "$NATIVE/disabled"
+  priority_doctor
+  jq -e '.[] | select(.id == "workflow.app_priority_native" and .status == "pass")' <<< "$output"
+  mv "$NATIVE/disabled" "$NATIVE/app-priority-x"
+  chmod +x "$NATIVE/app-priority-x"
+  ln -s app-priority-x "$NATIVE/current"
+  priority_doctor
+  jq -e '.[] | select(.id == "workflow.app_priority_native" and .status == "pass")' <<< "$output"
+}
+
 @test "the apply script hashes every app-priority crate file" {
   local f rel
   while IFS= read -r f; do

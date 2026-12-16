@@ -1122,6 +1122,10 @@ the file in place so launchd can append the current run’s output.
 `cleanup` uses the same rule for `cleanup.log`. `dotfiles-sync --dry-run`
 leaves its log untouched.
 
+If a template fails to render, the installer leaves the existing plist and
+running job in place. It finishes the other jobs and cleanup, lists the failed
+jobs by name, then exits with status 1.
+
 **Periodic tasks**
 
 | Agent | Script | Schedule | What it does |

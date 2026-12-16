@@ -5,10 +5,8 @@
 # acquire_lock "caller-name"  →  returns 0 if acquired, 1 if locked by another
 # release_lock                →  removes the lock file
 #
-# Lock includes PID for stale-lock detection. A process-group lock stays held
-# until its group has exited. A live process can lose a process lock
-# when the lock is older than DOTFILES_LOCK_MAX_AGE seconds (default 6 hours)
-# and the PID's command is not a dotfiles process: the OS reused the PID.
+# A group lock records its leader's PID. After DOTFILES_LOCK_MAX_AGE seconds
+# (default 6 hours), check for reuse of the process or group ID.
 
 # Ensure warn() is available — callers usually source colors.sh first, but
 # scripts that source lock.sh directly need a fallback.
@@ -36,10 +34,11 @@ _lock_age() {
 _lock_owner_alive() {
   local pid="$1" scope="${2:-process}" cmd
   if [ "$scope" = group ] && [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
-    kill -0 -- "-$pid" 2>/dev/null
-    return
+    # Workers may outlive the leader. Check the group before reading its leader.
+    kill -0 -- "-$pid" 2>/dev/null || return 1
+  else
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
   fi
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
   [ "$(_lock_age)" -ge "$(_lock_max_age)" ] || return 0
   cmd=$(ps -o command= -p "$pid" 2>/dev/null || true)
   # No command readable: keep the lock. Never steal from a process we cannot identify.

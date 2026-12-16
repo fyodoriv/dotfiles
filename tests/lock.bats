@@ -185,6 +185,37 @@ EOF
   [ "$lock_caller" = "replacement" ]
 }
 
+@test "acquire_lock reclaims a reused group ID only after the lock ages" {
+  (
+    # Give the unrelated process and the contender their own process groups.
+    set -m
+    sleep 60 3>&- &
+    owner=$!
+    trap 'kill "$owner" 2>/dev/null || true; wait "$owner" 2>/dev/null || true' EXIT
+    printf '%s\nensure\ngroup\n' "$owner" > "$DOTFILES_LOCK"
+    bash -ec '
+      source "$1"
+      if acquire_lock retry group; then exit 1; fi
+      [ "$(head -1 "$DOTFILES_LOCK")" = "$2" ]
+      perl -e "utime time, time - 7 * 3600, @ARGV or die" "$DOTFILES_LOCK"
+      acquire_lock retry group
+      [ "$(head -1 "$DOTFILES_LOCK")" = "$$" ]
+      kill -0 -- "-$2"
+    ' bash "$LOCK_LIB" "$owner" 3>&- &
+    wait $!
+  )
+}
+
+@test "an old live group keeps its lock when the leader command is unavailable" {
+  source "$LOCK_LIB"
+  local pgid
+  pgid=$(ps -o pgid= -p "$$" | tr -d '[:space:]')
+  printf '%s\nensure\ngroup\n' "$pgid" > "$DOTFILES_LOCK"
+  touch -t 202001010000 "$DOTFILES_LOCK"
+  ps() { return 1; }
+  _lock_owner_alive "$pgid" group
+}
+
 @test "acquire_lock steals an old lock whose PID was reused by a non-dotfiles process" {
   source "$LOCK_LIB"
   sleep 60 &

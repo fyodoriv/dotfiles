@@ -98,7 +98,7 @@ if [ -z "$_git_top" ] || [ "$(cd "$_git_top" && pwd -P)" != "$(pwd -P)" ]; then
   exit 0
 fi
 
-# Collect all remotes (push to every one)
+# Collect all remotes for the push decision.
 REMOTES=()
 while IFS= read -r r; do REMOTES+=("$r"); done < <(git remote)
 if [ ${#REMOTES[@]} -eq 0 ]; then
@@ -106,14 +106,24 @@ if [ ${#REMOTES[@]} -eq 0 ]; then
   exit 0
 fi
 
-# Succeeds when remote "$1" is a public repo listed in
-# config/public-push-remotes.txt.
-_sync_remote_is_public() {
-  local url key list
-  url="$(git remote get-url "$1" 2>/dev/null)" || return 1
-  key="$(printf '%s' "$url" | sed -E 's#^[a-z+]+://##; s#^[^@/]+@##; s#:#/#; s#/$##; s#\.git$##' | tr '[:upper:]' '[:lower:]')"
-  list="$DOTFILES_DIR/config/public-push-remotes.txt"
-  [ -r "$list" ] && grep -qxF -- "$key" < <(sed 's/#.*//; s/[[:space:]]//g' "$list" | tr '[:upper:]' '[:lower:]')
+# A single git push can publish to several URLs, different from the fetch URL.
+# Require private approval for all of them. As in pre-push, public wins ties.
+_sync_remote_is_private() {
+  local urls url key private_list private public
+  private_list="${DOTFILES_PRIVATE_PUSH_ALLOWLIST:-${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/private-push-remotes.txt}"
+  [ -f "$private_list" ] || return 1
+  private="$(sed 's/#.*//; s/[[:space:]]//g' "$private_list")" || return 1
+  public="$(sed 's/#.*//; s/[[:space:]]//g' "$DOTFILES_DIR/config/public-push-remotes.txt")" || return 1
+  urls="$(git remote get-url --push --all "$1" 2>/dev/null)" || return 1
+  while IFS= read -r url; do
+    key="$(printf '%s' "$url" | sed -E 's#^[a-z+]+://##; s#^[^@/]+@##; s#:#/#; s#/$##; s#\.git$##')" || return 1
+    [ -n "$key" ] || return 1
+    grep -qixF -- "$key" <<< "$private" || return 1
+    if grep -qixF -- "$key" <<< "$public"; then
+      return 1
+    fi
+  done <<< "$urls"
+  return 0
 }
 
 # Pick a pull remote — prefer origin, fall back to first available
@@ -124,7 +134,7 @@ fi
 
 # ── Multi-agent safety: only auto-sync the canonical branch ──────────
 # Everything below (pull --autostash, `git add -u`, the `sync: auto-update`
-# commit, and the push to every remote) operates on whatever branch HEAD
+# commit, and the push to approved remotes) operates on whatever branch HEAD
 # points to. In a shared working tree, when a concurrent agent has a feature
 # branch checked out, an unguarded sync sweeps their uncommitted tracked
 # changes into a commit on THAT branch and pushes it — the 2026-06-02 PR #142
@@ -425,19 +435,15 @@ if [ -n "$(git status --porcelain)" ]; then
   fi
 
   git commit -m "sync: auto-update $(date '+%Y-%m-%d %H:%M')" --quiet
-  # Push to every configured remote. The global pre-push hook still
-  # blocks private identities before anything reaches GitHub.com.
-  # A public remote (config/public-push-remotes.txt) gets no unattended push
-  # (issue #145, step 9): a run without a terminal commits locally and
-  # leaves a "needs review" note; a person runs `dotfiles sync` to push.
+  # Without a terminal, leave unapproved remotes for a person to review.
   _direct_push_count=0
   _push_failed=false
   _review_file="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/sync-needs-review"
   for remote in "${REMOTES[@]}"; do
-    if ! [ -t 0 ] && _sync_remote_is_public "$remote"; then
+    if ! [ -t 0 ] && ! _sync_remote_is_private "$remote"; then
       mkdir -p "$(dirname "$_review_file")"
       printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$remote" "$(git rev-parse --short HEAD)" >> "$_review_file"
-      warn "[sync] Not pushing to public remote $remote without a person. Review the commit, then run: dotfiles sync"
+      warn "[sync] Skipping $remote without a terminal. Review the commit before running git push $remote."
       continue
     fi
     if _push_err=$(git push "$remote" --quiet 2>&1); then
@@ -457,7 +463,7 @@ if [ -n "$(git status --porcelain)" ]; then
   if [ "$_direct_push_count" -gt 0 ]; then
     ok "[sync] Synced and pushed (${_direct_push_count} remote(s))."
   else
-    ok "[sync] Committed locally. Public push needs review."
+    ok "[sync] Committed locally. Push needs review."
   fi
   log_run sync
 else

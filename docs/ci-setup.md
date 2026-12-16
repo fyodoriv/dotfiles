@@ -94,6 +94,38 @@ The PR job alone only covers affected files. Compare failures with the
 [full Ubuntu baseline](https://github.com/fyodoriv/dotfiles/actions/runs/49436230653)
 and the [affected baseline](https://github.com/fyodoriv/dotfiles/actions/runs/49453177341).
 
+### Measure PR test queue time
+
+[PR #1184](https://github.com/fyodoriv/dotfiles/pull/1184) moved both PR and
+push tests to Ubuntu. The [queue target](https://github.com/fyodoriv/dotfiles/issues/965)
+is a median below 600 seconds across 20 distinct PRs. Measure from job creation
+to runner start. A queued job can already show a start time, so count only
+completed tests that passed or failed.
+
+Run this from the checkout with `gh` and `jq`. It takes one CI test from each
+of the 20 newest eligible PR heads among the last 100 PRs. It prints the PR
+numbers so you can check the sample in Actions.
+
+```bash
+gh pr list --state all --base feat/chezmoi --limit 100 --json number,statusCheckRollup |
+  jq -r '[.[] | .number as $pr | first(.statusCheckRollup[] |
+    select(.workflowName == "CI" and .name == "test") |
+    select(.conclusion == "SUCCESS" or .conclusion == "FAILURE") |
+    [$pr, (.detailsUrl | split("/") | last)])][:20][] | @tsv' |
+  while read -r pr job; do
+    gh api "repos/{owner}/{repo}/actions/jobs/$job" |
+      jq -e --arg pr "$pr" 'select(.labels == ["ubuntu-latest"] and .runner_name != "") |
+        {pr: $pr, seconds: ((.started_at | fromdateiso8601) - (.created_at | fromdateiso8601))}'
+  done |
+  jq -cs 'if length != 20 then error("Need 20 completed Ubuntu jobs")
+    else sort_by(.seconds) | {prs: map(.pr), median_seconds: ((.[9].seconds + .[10].seconds) / 2)} end'
+```
+
+Check the nightly native results for 30 days after the switch. The target
+is zero macOS-only regressions on `feat/chezmoi`. If more than two get
+through, review the affected paths and native coverage under the
+[Linux CI policy](https://github.com/fyodoriv/dotfiles/issues/1183).
+
 ### Native checks
 
 `macos.yml` is separate and never required. Run

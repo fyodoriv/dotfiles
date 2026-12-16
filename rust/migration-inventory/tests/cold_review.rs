@@ -4,7 +4,7 @@ use std::process::Command;
 #[test]
 fn cold_boundary_review_matches_the_committed_sources() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    check_review(&root, "rust-shell-cold-boundary-review.json", 40, |path| {
+    check_review(&root, "rust-shell-cold-boundary-review.json", 41, |path| {
         path.starts_with(".chezmoiscripts/") || (path.starts_with("modules/") && path.ends_with("/doctor.sh"))
     });
     check_review(&root, "rust-shell-tooling-boundary-review.json", 16, |path| {

@@ -128,6 +128,23 @@ teardown() {
   [[ "$output" == *"cannot read Amphetamine prefs (privacy prompt?)"* ]]
 }
 
+@test "diff reports a blocked container when the ls probe hangs (issue #912)" {
+  # A fake `ls` waits like the unanswerable macOS privacy prompt.
+  cat > "$STUB_BIN/ls" <<'EOF'
+#!/bin/bash
+exec sleep 30
+EOF
+  chmod +x "$STUB_BIN/ls"
+  export AMPHETAMINE_DEFAULTS_TIMEOUT_SEC=1
+  local start=$SECONDS
+  run "$FAKE_DOTFILES/bin/dotfiles-amphetamine-sync" diff
+  [ "$status" -ne 0 ]
+  [ $((SECONDS - start)) -lt 10 ]
+  [[ "$output" == *"cannot read Amphetamine preferences"* ]]
+  [[ "$output" == *"Full Disk Access"* ]]
+  [[ "$output" != *"drift detected"* ]]
+}
+
 # plutil cannot turn a plist with a date into JSON. Amphetamine writes a date
 # when you pick a time in its menu, and diff then failed on every run.
 @test "diff ignores a date in a key it does not sync" {

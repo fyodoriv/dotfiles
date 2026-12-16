@@ -1,5 +1,5 @@
 {
-  "baseline_revision": "2c4c17bd9cbfdecc26f467de1e015ff46d3816b5",
+  "baseline_revision": "1be7ceeeed988f07aa16acc22773bdb620b92458",
   "scope": "Confirmed scanner candidates in lifecycle scripts and doctor modules only; not complete discovery or proof of execution.",
   "entries": [
     {
@@ -204,8 +204,8 @@
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
       "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
       "language": "jq",
-      "start": 7310,
-      "end": 7432,
+      "start": 7092,
+      "end": 7134,
       "owner": "dotfiles",
       "caller": "chezmoi lifecycle",
       "state": "exception",
@@ -215,8 +215,8 @@
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
       "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
       "language": "jq",
-      "start": 7092,
-      "end": 7134,
+      "start": 7310,
+      "end": 7432,
       "owner": "dotfiles",
       "caller": "chezmoi lifecycle",
       "state": "exception",
@@ -272,6 +272,17 @@
       "language": "jq",
       "start": 2903,
       "end": 2936,
+      "owner": "dotfiles",
+      "caller": "dotfiles doctor module discovery",
+      "state": "exception",
+      "reason": "Unmeasured cold path; doctor-core exception in rust-migration.md."
+    },
+    {
+      "path": "modules/claude/doctor.sh",
+      "source_object": "fe1b6fd68ef9eea9df15669fd3a2cad6c64a4f76",
+      "language": "jq",
+      "start": 1624,
+      "end": 1667,
       "owner": "dotfiles",
       "caller": "dotfiles doctor module discovery",
       "state": "exception",

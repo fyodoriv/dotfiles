@@ -256,7 +256,7 @@ safety_fixture() {
 safe_cli() {
   run env -i HOME="$root/home" PATH="$root/bin:/usr/bin:/bin" EDITOR=editor \
     /bin/bash "$root/bin/dotfiles" "$@"
-  echo "$* -> $status: $output"
+  echo "$* -> $status"
   [ -z "$(ls -A "$root/home")" ]
 }
 
@@ -289,7 +289,7 @@ safe_cli() {
 @test "CLI safety: a misspelled option cannot start work" {
   safety_fixture
   local name
-  for name in apply init sync edit cd status version upgrade uninstall doctor quickstart brew-add new-module; do
+  for name in apply init sync edit cd status version upgrade uninstall doctor quickstart brew-add new-module contribute; do
     safe_cli "$name" --typo
     [ "$status" -eq 2 ]
     [[ "$output" == *"--typo"* ]]
@@ -298,4 +298,20 @@ safe_cli() {
   [ "$status" -eq 2 ]
   safe_cli uninstall --yes -x
   [ "$status" -eq 2 ]
+  safe_cli telemetry send --dry-rnu
+  [ "$status" -eq 2 ]
+  safe_cli plugin remove example --yes --typo
+  [ "$status" -eq 2 ]
+}
+
+@test "apply still forwards preview flags and targets without repairs" {
+  safety_fixture
+  printf '#!/bin/bash\nprintf "%%s\\n" "$@"\n' > "$root/bin/chezmoi"
+  run env -i HOME="$root/home" PATH="$root/bin:/usr/bin:/bin" \
+    /bin/bash "$root/bin/dotfiles" apply --dry-run "$root/home/a file"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = apply ]
+  [ "${lines[3]}" = --dry-run ]
+  [ "${lines[4]}" = "$root/home/a file" ]
+  [ ! -e "$root/home/dotfiles-doctor" ]
 }

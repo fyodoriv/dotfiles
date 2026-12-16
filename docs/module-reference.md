@@ -288,7 +288,7 @@ disabled, and this check prints the difference. Dev links print a warning.
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `sync.launchagent` | Sync LaunchAgent loaded and running | None |
-| `sync.recent` | Last sync within 2 hours | None |
+| `sync.recent` | Latest sync ran within 2 hours and did not record a failure | None |
 | `sync.clean` | No uncommitted dotfiles changes | None |
 
 ### upgrade — full-only

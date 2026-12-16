@@ -15,15 +15,17 @@ if [ "$_AUTO_SYNC_ENABLED" != "false" ]; then
   STATS_FILE="${DOTFILES_STATS_FILE:-$HOME/.dotfiles-stats.jsonl}"
   _last_sync_recent() {
     [ -f "$STATS_FILE" ] || return 1
-    local last_ts
-    last_ts=$(grep '"task":"sync"' "$STATS_FILE" | tail -1 | grep -o '"timestamp":"[^"]*"' | cut -d'"' -f4)
+    local last_sync last_ts
+    last_sync=$(grep '"task":"sync"' "$STATS_FILE" | tail -1) || return 1
+    [[ "$last_sync" != *'"ok":false'* ]] || return 1
+    last_ts=$(printf '%s\n' "$last_sync" | grep -o '"timestamp":"[^"]*"' | cut -d'"' -f4)
     [ -n "$last_ts" ] || return 1
     local last_epoch now_epoch
     last_epoch=$(date -jf "%Y-%m-%dT%H:%M:%SZ" "$last_ts" "+%s" 2>/dev/null) || return 1
     now_epoch=$(date "+%s")
     [ $((now_epoch - last_epoch)) -lt 7200 ]
   }
-  check "sync.recent" "last sync within 2 hours (fix: dotfiles sync)" "_last_sync_recent" ""
+  check "sync.recent" "last sync succeeded within 2 hours (fix: dotfiles sync)" "_last_sync_recent" ""
 fi
 
 # ── No uncommitted dotfiles changes lingering ───────────────────────

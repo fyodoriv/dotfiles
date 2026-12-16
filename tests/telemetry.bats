@@ -641,6 +641,20 @@ ask_starts() {
 @test "a failure in the middle of a command still stops it when the run is timed" {
   mkdir -p "$TEST_DIR/repo/bin" "$TEST_DIR/repo/lib"
   cp "$REPO"/lib/*.sh "$TEST_DIR/repo/lib/"
+  # Hold the background writer until both foreground commands have returned.
+  sed 's/^log_command() {/write_command() {/' "$REPO/lib/stats.sh" >"$TEST_DIR/repo/lib/stats.sh"
+  cat >>"$TEST_DIR/repo/lib/stats.sh" <<'SH'
+log_command() {
+  local i
+  for ((i = 0; i < 100; i++)); do
+    if [ -f "$DOTFILES_COMMANDS_FILE.release" ]; then
+      write_command "$@"
+      return
+    fi
+    sleep 0.05
+  done
+}
+SH
   awk '/^  cd\)$/ { print "  canary-arm)"; print "    false"; print "    echo AFTER-FALSE"; print "    ;;" } { print }' \
     "$REPO/bin/dotfiles" >"$TEST_DIR/repo/bin/dotfiles"
   grep -q 'canary-arm)' "$TEST_DIR/repo/bin/dotfiles"
@@ -650,6 +664,10 @@ ask_starts() {
   DOTFILES_STATS_LOG=0 run bash "$TEST_DIR/repo/bin/dotfiles" canary-arm
   [ "$status" -eq 1 ]
   [[ "$output" != *"AFTER-FALSE"* ]]
+  [ ! -e "$DOTFILES_COMMANDS_FILE" ]
+  touch "$DOTFILES_COMMANDS_FILE.release"
+  wait_for_command_lines 1
+  jq -e '.command == "canary-arm" and .ok == false' "$DOTFILES_COMMANDS_FILE" >/dev/null
 }
 
 @test "a command with no terminal never asks; nor with CI or DO_NOT_TRACK; nor telemetry itself" {

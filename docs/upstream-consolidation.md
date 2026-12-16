@@ -308,8 +308,9 @@ so a runner must treat an empty or zero result as a failure.
   and after, showed no new file (`new files after apply: none`). **Missing**
   backup, so dotfiles keeps its backup step.
 
-**F4. topgrade dry run (verified).** The config was
-`only = ["brew_formula"]`, `assume_yes`, `no_retry`. The output was
+**F4. topgrade dry run (verified).** The fixture uses
+`only = ["brew_formula"]`, `assume_yes = true`, and `ask_retry = false`.
+The output was
 `Dry running: /opt/homebrew/bin/brew update`, then
 `… brew upgrade --formula -y`, then `Brew (ARM): OK`, with exit 0. topgrade
 has no scheduler of its own, so the LaunchAgent stays.

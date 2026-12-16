@@ -120,7 +120,7 @@ chezmoi --source "$S" --destination "$H" verify >/dev/null 2>&1; echo "base veri
 rm "$CO/dot_zshrc"
 
 say "F4 topgrade $(topgrade --version | cut -d' ' -f2): dry run, brew formulas only"
-printf '[misc]\nassume_yes = true\nno_retry = true\nonly = ["brew_formula"]\n' > "$FX/topgrade.toml"
+printf '[misc]\nassume_yes = true\nask_retry = false\nonly = ["brew_formula"]\n' > "$FX/topgrade.toml"
 topgrade --config "$FX/topgrade.toml" --dry-run 2>&1 | grep -E 'Dry running|Brew'; echo "exit=${PIPESTATUS[0]}"
 
 rm -rf "$PQRUN"

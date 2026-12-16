@@ -320,10 +320,10 @@ speedup lines. Each speedup line says what to do:
 
 | Line | Do this |
 |---|---|
-| `file` | Add the task id to that tooling repo's task backend (a `tasks.md` issue when its `Agentfile.yaml` says `task_backend: github-issues`, else `TASKS.md`), with the step, its cost per day, and the fix. Ship it in Phase 12. |
+| `file` | File the task id in that repo's declared task backend, with the step, its cost per day, and the fix. Ship it in Phase 12. |
 | `filed` | The task exists. Re-rank it when the cost grew. |
 | `report` | Not a tooling repo. Report it only. |
-| `inspect` | The key is redacted, or `gh` could not search the repo's issues. Find the real step with `agent-perf.mjs report --session <id>`, or search the issues by hand, then file or report it. |
+| `inspect` | A redacted key or a failed issue search. Find the step with `agent-perf.mjs report --session <id>` or search issues, then file or report it. |
 
 Known fixes: a polling loop becomes a blocking wait; a repeated full install
 is skipped when the lockfile is unchanged; a full gate in the inner loop uses

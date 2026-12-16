@@ -133,7 +133,7 @@ releases in the last 90 days.
 | [osquery](https://github.com/osquery/osquery) | 23,824 | Apache-2.0 or GPL-2.0 | 5.24.1, 2026-10-29 | System state as SQL: checks, history | 286 | 18% | 2 |
 | [Fleet](https://github.com/fleetdm/fleet) | 7,304 | MIT core, `ee/` separate | v4.96.0, 2026-11-24 | Company policies over osquery | 10,434 | 12% | 16 |
 | [pueue](https://github.com/Nukesor/pueue) | 6,466 | Apache-2.0 | v4.0.5, 2026-11-18 | Persistent job queue with slot limits | 66 | 91% (Nukesor) | 1 |
-| [mise](https://github.com/jdx/mise) | 36,775 | MIT | v2026.12.2, 2026-12-03 | Runtimes and per-folder env (replaces fnm and direnv) | 5,363 | 65% (jdx) | 61 |
+| [mise](https://github.com/jdx/mise) | 36,775 | MIT | v2026.12.2, 2026-12-03 | Runtimes and per-folder environment variables | 5,363 | 65% (jdx) | 61 |
 | [macOS Security Compliance Project](https://github.com/usnistgov/macos_security) | 2,550 | public domain (NIST) | release_27.1, 2026-10-22 | Security baselines with check and fix scripts | 775 | 44% | 2 |
 | [Finicky](https://github.com/johnste/finicky) | 5.3k | MIT | v4.2.2, 2025-10-03 | Route URLs to a Chrome profile | 43 | 72% (johnste) | 0 |
 | [agent-browser](https://agent-browser.dev/) | 55.4k | Apache-2.0 | v0.45.0, 2026-11-25 | Agents attach to a Chrome by port and profile (in use) | 846 | 51% | 18 |
@@ -206,7 +206,7 @@ Labels follow the workflow:
 | # | Feature | Owner (one) | Uses | Label | Stays owned | Better than today |
 |---|---|---|---|---|---|---|
 | 1 | Doctor and repair | dotfiles (runner and fix map) | osquery SQL for checks; `chezmoi verify`; `brew bundle check` | **requires adaptation**. launchd, preferences, and Homebrew checks verified (F1); security checks assumed, not run. osquery has no repair. | Runner, the check-to-fix map, about 110 agent checks | Defaults checks are generated from the same JSON the apply uses, so the check and the apply cannot drift. The company layer reuses the same SQL in Fleet. |
-| 2 | Stable shell and CLI | dotfiles (`home/zshrc`) | zsh config plus Starship, Atuin, fzf, zoxide (in use); mise replaces fnm and direnv | **documented** ([mise direnv guide](https://mise.jdx.dev/direnv.html)) | `home/zshrc`, Git and GitHub wrappers (privacy gates) | One runtime manager instead of two. Running both direnv and mise is unsupported, so switch both at once. |
+| 2 | Stable shell and CLI | dotfiles (`home/zshrc`) | zsh config plus Starship, Atuin, fzf, zoxide (in use); mise replaces fnm for Node.js | **documented** ([mise direnv guide](https://mise.jdx.dev/direnv.html)) | `home/zshrc`, Git and GitHub wrappers (privacy gates) | Homebrew installs direnv, but dotfiles adds no shell hook for it. There is no direnv hook to migrate. |
 | 3 | Install with backup | dotfiles (backup step) | chezmoi `init --apply` | **missing** in chezmoi. F3-B: `apply --force` kept no backup. | Backup step before apply, restore command | Back up every target that `chezmoi status` reports as changing, not a fixed list |
 | 4 | Overrides | chezmoi | `.chezmoidata` layers plus local `chezmoi.toml` data | **verified** (F3: machine config won over company data, and company data won over base data) | `~/.zshrc.local`, precedence docs | One written order: base, then company, then machine |
 | 5 | System defaults | dotfiles (defaults applier) | Keep `data/macos-defaults.json` and the one applier; adopt mSCP rules for security defaults | **verified** for reading the state (F1 `preferences` table); mSCP **documented** | The JSON and the applier | The NIST baseline replaces hand-picked security defaults |
@@ -240,7 +240,7 @@ These limits decide where each pick can run. Labels follow the matrix.
 | osquery and the defaults applier | MDM configuration profiles can lock a preference. A `defaults write` to a managed key has no effect, and the doctor would report a false failure (**documented**, Apple configuration profile reference). | The doctor reads the osquery `managed_policies` table and reports a managed key as "set by MDM", not as a failure. |
 | topgrade | A LaunchAgent gets a minimal PATH and no interactive prompts. Casks that need a password, and `mas` without a signed-in App Store, fail (**documented**, launchd.plist(5) and topgrade docs). | The existing upgrade LaunchAgent sets PATH from the `launchagent-path` template; keep it. Mark password-needing casks to skip in `topgrade.toml`. |
 | Homebrew | `brew pin` works for formulae only. Casks with `auto_updates true` update themselves and are skipped by `brew upgrade` unless `--greedy` (**documented**, `brew pin` and `brew upgrade` help). | Hold formulae with `brew pin`. Leave self-updating casks to their own updater, and track their versions in the doctor. |
-| chezmoi | Runs as the user; it cannot write root-owned paths without `sudo`. SIP-protected paths are out of reach for every pick (**documented**). | Keep root steps (for example `/etc/pam.d` Touch ID) in the human-only `sudo` scripts. |
+| chezmoi | Runs as the user; it cannot write root-owned paths without `sudo`. SIP-protected paths are out of reach for every pick (**documented**). | Keep the `sudo pmset` power settings in [`macos.sh`](../macos.sh). The script skips them if `sudo -v` fails. |
 | pueue | `pueued` runs in the user's launchd domain, so it needs no root. After a `kill -9` it loses track of running work (F2). | launchd keeps `pueued` alive, and the adapter checks for orphans before admitting work. |
 | Nix (plan A) | Needs root, a `/nix` APFS volume, and the `nix-daemon` LaunchDaemon. Endpoint tools on a managed Mac may block all three. A macOS upgrade rewrites `/etc/zshrc` (**documented**, Nix installer docs). | Gate plan A on the managed-Mac pilot (#955). |
 
@@ -308,8 +308,9 @@ so a runner must treat an empty or zero result as a failure.
   and after, showed no new file (`new files after apply: none`). **Missing**
   backup, so dotfiles keeps its backup step.
 
-**F4. topgrade dry run (verified).** The config was
-`only = ["brew_formula"]`, `assume_yes`, `no_retry`. The output was
+**F4. topgrade dry run (verified).** The fixture uses
+`only = ["brew_formula"]`, `assume_yes = true`, and `ask_retry = false`.
+The output was
 `Dry running: /opt/homebrew/bin/brew update`, then
 `… brew upgrade --formula -y`, then `Brew (ARM): OK`, with exit 0. topgrade
 has no scheduler of its own, so the LaunchAgent stays.
@@ -510,6 +511,9 @@ Hypothesis, Measurement, Success, Pivot, and Anchor.
 ## Appendix: reproduce
 
 Run these from the repo root. They are research tools, not runtime code.
+The retirement map and churn report match filenames and wildcards against
+the Git tree at `d47936e4`. Later additions and deletions do not change the
+totals. Use a clone that includes that commit and the preceding 90 days of history.
 
 - **Retirement map**: `python3 docs/upstream-consolidation/retire_map.py`
   ([source](upstream-consolidation/retire_map.py)). It counts the named

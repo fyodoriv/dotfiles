@@ -5,7 +5,10 @@ later HEAD give the same numbers. Owned runtime is the nine code dirs plus
 the four root macOS scripts (plan A retires those, so they must be in the
 baseline too).
 """
+import posixpath
 import subprocess
+from fnmatch import fnmatchcase
+from functools import lru_cache
 
 ANCHOR = "d47936e4"
 SINCE = "2026-09-04T21:47:08-05:00"  # 90 days before the anchor commit date
@@ -13,8 +16,28 @@ OWNED_DIRS = ["bin", "lib", "modules", "agent-hooks", "scripts", ".chezmoiscript
 ROOT_SCRIPTS = ["macos.sh", "macos-apps.sh", "macos-visual.sh", "macos-trackpad.sh"]
 
 
+@lru_cache(maxsize=1)
 def owned_files():
-    return subprocess.check_output(["git", "ls-tree", "-r", "--name-only", ANCHOR, "--", *OWNED_DIRS, *ROOT_SCRIPTS], text=True).split()
+    cmd = ["git", "ls-tree", "-rz", "--name-only", ANCHOR, "--", *OWNED_DIRS, *ROOT_SCRIPTS]
+    return subprocess.check_output(cmd, text=True).rstrip("\0").split("\0")
+
+
+def expand(patterns):
+    """Match the plans' filename globs within each named directory at ANCHOR."""
+    paths = set()
+    for pattern in patterns:
+        directory, name = posixpath.split(pattern)
+        matches = []
+        for path in owned_files():
+            parent, filename = posixpath.split(path)
+            if parent != directory or (filename.startswith(".") and not name.startswith(".")):
+                continue
+            if fnmatchcase(filename, name):
+                matches.append(path)
+        if not matches:
+            raise SystemExit(f"missing file in map at {ANCHOR}: {pattern}")
+        paths.update(matches)
+    return sorted(paths)
 
 
 def count_lines(paths):

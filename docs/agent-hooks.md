@@ -537,6 +537,11 @@ The probe never reads `orca-runtime.json` and sends no real token. Under heavy
 load (load average near 100), the "Orca quit" runs of Orca 1.4.287 took 2–5 s.
 Use `--budget 5` to tell a slow Mac apart from a hang.
 
+The [2026-12-12 Orca re-check](https://github.com/fyodoriv/dotfiles/issues/934#issuecomment-7703280499)
+used [`e2ef3bf0`](https://github.com/fyodoriv/dotfiles/commit/e2ef3bf05f1c2c93720de97cea0faa9808f36ae9)
+plus one unpushed sync commit that changed only `home/gitignore_global`.
+Its output omits the crash probe added in [#1013](https://github.com/fyodoriv/dotfiles/pull/1013).
+
 ## PATH hook output
 
 `prepend-endpoint-path.sh` recognizes Codex hook input by its nonempty

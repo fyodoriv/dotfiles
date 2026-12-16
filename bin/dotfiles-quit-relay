@@ -47,8 +47,18 @@ watcher_bin() {
 chrome_pid="" watcher_pid=""
 
 stop_watcher() {
-  [ -n "$watcher_pid" ] && kill "$watcher_pid" 2>/dev/null
-  [ -n "$watcher_pid" ] && wait "$watcher_pid" 2>/dev/null
+  local i
+  if [ -n "$watcher_pid" ]; then
+    # /bin/bash 3.2 can lose a SIGTERM that lands before the new watcher has
+    # started, and then `wait` hangs forever (#910). Repeat it until the
+    # watcher is gone; SIGKILL after 5 seconds.
+    for ((i = 0; i < 50; i++)); do
+      kill "$watcher_pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill -KILL "$watcher_pid" 2>/dev/null
+    wait "$watcher_pid" 2>/dev/null
+  fi
   watcher_pid=""
 }
 

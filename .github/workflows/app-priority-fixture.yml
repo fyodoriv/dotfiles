@@ -83,7 +83,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     env:
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
       EXPECTED_ARCHITECTURE: ${{ matrix.architecture }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,11 +110,13 @@ jobs:
             test ! -e "$fixture_dir/toolchain"
             set -o pipefail
             build_log="$RUNNER_TEMP/priority-pinned-build.log"
-            ./bin/app-priority-native ensure delivered-fixture-source 2>&1 | tee "$build_log"
+            # Only the pinned installer should supply the deployment target.
+            env -u MACOSX_DEPLOYMENT_TARGET ./bin/app-priority-native ensure delivered-fixture-source 2>&1 | tee "$build_log"
             test "$(cat "$fixture_dir/source-hash")" = delivered-fixture-source
             test -d "$fixture_dir/toolchain/rustup/toolchains"
           else
-            ./bin/app-priority-native install
+            # A fresh manual install uses the runner's compiler.
+            MACOSX_DEPLOYMENT_TARGET=13.0 ./bin/app-priority-native install
           fi
           selected="$(readlink "$fixture_dir/current")"
           [[ "$selected" =~ ^app-priority-[0-9a-f]{64}$ ]]
@@ -128,7 +129,10 @@ jobs:
           architecture="$(xcrun lipo -archs "$binary")"
           test "$architecture" = "$EXPECTED_ARCHITECTURE"
           minimum_os="$(xcrun vtool -show-build "$binary" | awk '$1 == "minos" {print $2}')"
-          [[ "$minimum_os" = 13.0 || "$minimum_os" = 13.0.0 ]]
+          [[ "$minimum_os" = 13.0 || "$minimum_os" = 13.0.0 ]] || {
+            echo "Expected macOS 13.0 on $architecture, got ${minimum_os:-no minos}" >&2
+            exit 1
+          }
           echo "Verified $architecture artifact with macOS target $minimum_os"
           no_apply_status=0
           "$binary" || no_apply_status=$?

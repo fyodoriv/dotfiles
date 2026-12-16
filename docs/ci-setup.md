@@ -185,6 +185,13 @@ before dispatch: the fixture PATH is not an operating-system sandbox.
 For the fixture-only batched selector, set `fixture_candidate=true`; the
 workflow copies it into a disposable candidate tree, not the installed path.
 
+To check the App Priority installer on arm64 and x86_64, run
+`gh workflow run app-priority-fixture.yml -f delivery_check=true -f isolated_toolchain=true`.
+The fixture clears `MACOSX_DEPLOYMENT_TARGET` before `ensure` and checks that
+the installed binary reports macOS 13.0 as its minimum OS. With
+`isolated_toolchain=false`, the fixture supplies 13.0 to the manual install
+because it uses the runner's compiler.
+
 The nightly and manual macOS integrations job runs
 `.github/scripts/hook-status-fixture.sh`. The script installs the native shortcut, runs the guard suites, and times the
 perf-gate rows. It judges the step check only for `hook-block-dangerous-git`

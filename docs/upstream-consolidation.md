@@ -510,6 +510,9 @@ Hypothesis, Measurement, Success, Pivot, and Anchor.
 ## Appendix: reproduce
 
 Run these from the repo root. They are research tools, not runtime code.
+The retirement map and churn report match filenames and wildcards against
+the Git tree at `d47936e4`. Later additions and deletions do not change the
+totals. Use a clone that includes that commit and the preceding 90 days of history.
 
 - **Retirement map**: `python3 docs/upstream-consolidation/retire_map.py`
   ([source](upstream-consolidation/retire_map.py)). It counts the named

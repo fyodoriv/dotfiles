@@ -4,7 +4,6 @@ Usage, from the repo root: python3 docs/upstream-consolidation/churn.py
 A commit counts once per set; a commit whose subject starts with "fix" is a fix.
 The window and baseline come from common.py, so reruns give the same numbers.
 """
-import glob
 import os
 import sys
 
@@ -23,12 +22,8 @@ SCOPE_CUT = [
 ]
 
 
-def expand(patterns):
-    return sorted({p for f in patterns for p in glob.glob(f)})
-
-
 def files(rows):
-    return expand(f for row in rows for f in row[2])
+    return common.expand(f for row in rows for f in row[2])
 
 
 def main():
@@ -39,7 +34,7 @@ def main():
     print(f"owned runtime: {tl} lines, {tc} commits, {tf} fix commits")
     plan_b = files(retire_map.PLAN_B)
     plan_a = files(retire_map.PLAN_B + retire_map.PLAN_A_EXTRA)
-    cut = expand(SCOPE_CUT)
+    cut = common.expand(SCOPE_CUT)
     verified = files(r for r in retire_map.PLAN_B if r[1] in retire_map.VERIFIED_BY)
     sets = {
         "mediator": verified,

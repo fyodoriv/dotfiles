@@ -8,15 +8,11 @@ lines that remain or get added (glue, SQL, config). Run from the repo root.
 Prints removed, added, and net lines per feature for plan B (chezmoi stack)
 and the extra rows plan A (Nix stack) adds on top of B.
 """
-import glob
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
-
-def n(path):
-    return common.count_lines(sorted(glob.glob(path)))
 
 # (feature, upstream, [removed files/globs], added lines estimate, note)
 PLAN_B = [
@@ -72,10 +68,7 @@ def run(rows, label):
     print(f"\n{label}")
     print(f"{'feature':18} {'removed':>7} {'added':>5} {'net':>6} {'fixture':>7}  upstream")
     for feat, up, files, added, note in rows:
-        r = sum(n(f) for f in files)
-        missing = [f for f in files if not glob.glob(f)]
-        if missing:
-            sys.exit(f"missing file in map: {missing}")
+        r = common.count_lines(common.expand(files))
         rem += r; add += added
         fx = VERIFIED_BY.get(up, "-")
         if fx != "-":

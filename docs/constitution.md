@@ -190,6 +190,9 @@ directly.
 - Doctor CLI fixtures load `test_helper` and use a per-test scratch HOME.
   This keeps their log-trim files separate from the owner's logs and other
   fixtures. Perl timer fixtures reset SIGALRM even for a safety deadline.
+- The Agentbrew PATH hook test sets `DOTFILES_REPOS_DIR` to the temporary
+  `$HOME/apps`. Otherwise, `agentbrew_locate` checks the developer's configured
+  checkout root first and can read a different hook manifest.
 - `tests/perl-alarm.bats` checks complete literal Perl snippets, including
   line continuations. It ignores comment lines, not whole test files; its
   own seeded negative cases are excluded. It does not interpret variable

@@ -746,6 +746,28 @@ setup_orca_worktree() {
   [[ "$output" != *"Would commit"* ]]
 }
 
+# On a case-insensitive file system (macOS APFS) the bash builtin `pwd -P`
+# keeps the typed letter case, so the guard must compare the real case (#1046).
+@test "sync --dry-run skips an Orca worktree reached through a path in another case" {
+  setup_orca_worktree
+  local upper; upper="$(printf '%s' "$ORCA_WT" | tr '[:lower:]' '[:upper:]')"
+  [ -d "$upper" ] || skip "file system is case-sensitive"
+  run "$upper/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"is an Orca worktree"* ]]
+  [[ "$output" != *"Would commit"* ]]
+}
+
+@test "sync --dry-run skips a worktree when DOTFILES_ORCA_WORKSPACES_DIR is in another case" {
+  setup_orca_worktree "$TEST_DIR/orca-root/dotfiles/w1"
+  export DOTFILES_ORCA_WORKSPACES_DIR="$TEST_DIR/ORCA-ROOT"
+  [ -d "$DOTFILES_ORCA_WORKSPACES_DIR" ] || skip "file system is case-sensitive"
+  run "$ORCA_WT/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] Would skip auto-sync"*"is an Orca worktree"* ]]
+  [[ "$output" != *"Would commit"* ]]
+}
+
 # With no Orca root on disk there is nothing to guard, so the run goes on.
 @test "sync --dry-run passes through when the Orca root does not exist" {
   [ ! -e "$HOME/orca/workspaces" ]

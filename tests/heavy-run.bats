@@ -1473,6 +1473,17 @@ caller_mask_file() {
   [ ! -e "$HEAVY_RUN_DIR/gate-open" ]
 }
 
+@test "heavy-run: a v2 handoff keeps the next run behind the ramp" {
+  export HEAVY_RUN_SLOTS=2 HEAVY_RUN_RAMP=5
+  local i scratch
+  for i in {1..30}; do
+    scratch="$BATS_TEST_TMPDIR/pass-$i"
+    BATS_TEST_TMPDIR="$scratch" HEAVY_RUN_DIR="$scratch/hr" \
+      perl "$BATS_TEST_DIRNAME/helpers/heavy-run-legacy-handoff.pl" \
+      "$SCRIPT" "$scratch/hr" "$scratch/handoff" v2
+  done
+}
+
 @test "heavy-run: scheduler counts a gated legacy slot taken during a pass" {
   run --separate-stderr perl "$BATS_TEST_DIRNAME/helpers/heavy-run-legacy-handoff.pl" \
     "$SCRIPT" "$HEAVY_RUN_DIR" "$BATS_TEST_TMPDIR/handoff"

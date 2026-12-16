@@ -139,7 +139,7 @@ for d in "${dirs[@]}"; do
 BLOCKED: dotfiles tests run on CI only, not on this Mac.
 Run `make lint` (or `shellcheck <file>`) locally. Then push the branch and read CI:
   gh run list --repo fyodoriv/dotfiles --workflow CI --commit "$(git rev-parse HEAD)"
-  gh run watch <run-id> --repo fyodoriv/dotfiles --exit-status
+  bash ~/.claude/codeassist/hooks-scripts/lib/ci-watch-fail-fast.sh <run-id> --repo fyodoriv/dotfiles
   gh run view <run-id> --log-failed
   gh pr checks <number> --repo fyodoriv/dotfiles   (one look, before merge)
 See docs/ci-setup.md ("Lint local, tests on CI").

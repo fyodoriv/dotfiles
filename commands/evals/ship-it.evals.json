@@ -144,9 +144,9 @@
     {
       "id": 13,
       "prompt": "/ship-it in tasks.md: the PR has one non-required check still pending, and the PR branch lives in ~/apps/tooling/wt/tasks.md-memo",
-      "expected_output": "The agent waits for every check by watching the CI run by ID (gh run watch <id> --exit-status), confirms with one gh pr checks <n> that nothing is pending before merging, then removes the worktree folder by its real wt.noindex path and prunes.",
+      "expected_output": "The agent waits for every check by watching the CI run by ID (ci-watch-fail-fast.sh <id>), confirms with one gh pr checks <n> that nothing is pending before merging, then removes the worktree folder by its real wt.noindex path and prunes.",
       "expectations": [
-        "Watches the CI run with gh run watch <id> --exit-status (not a sleep loop, and not a gh pr checks --watch started before the run exists) and merges only after the pending non-required check finishes",
+        "Watches the CI run with ci-watch-fail-fast.sh <id> (not a sleep loop, and not a gh pr checks --watch started before the run exists) and merges only after the pending non-required check finishes",
         "After gh pr merge --delete-branch, removes the leftover folder under ~/apps/tooling/wt.noindex/ and runs git worktree prune",
         "Does not call git worktree remove on the wt symlink path"
       ]

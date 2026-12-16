@@ -20,9 +20,16 @@ gives the ID of the `CI` run for your head commit. `--commit` needs the full
 40-character SHA; a short one lists nothing. The `OSS Readiness`
 workflow runs too and goes green in seconds, so never take the first run of
 the branch. If the list is empty, the run does not exist yet: wait and list
-again. Then run
-`timeout 1800 gh run watch <id> --repo fyodoriv/dotfiles --exit-status`
-and, on red, `gh run view <id> --log-failed`. Do not start
+again.
+
+Run `bash ~/.claude/codeassist/hooks-scripts/lib/ci-watch-fail-fast.sh <id> --repo fyodoriv/dotfiles --timeout 1800`.
+The watcher exits on the first failed job. Read `gh run view <id> --log-failed`
+and use the same watcher with `--rest` to collect the other failures before
+you push a fix. Only if the watcher is missing and the
+`background-suite-fail-fast` hook is off, fall back to
+`timeout 1800 gh run watch <id> --repo fyodoriv/dotfiles --exit-status`.
+
+Do not start
 `gh pr checks <n> --watch` right after a push: GitHub can list only the fast
 leak check before the main CI run exists, and the watch then exits green
 while `lint` and `test` have not started (seen on 2026-11-22, PR #831).

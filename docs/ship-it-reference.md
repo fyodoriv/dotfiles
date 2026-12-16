@@ -797,7 +797,11 @@ unready.
 
 ## 6. Watch CI and fix
 
-Run the repo's documented CI watcher, or `gh run watch <id> --exit-status` on the main CI workflow's run for the head commit (`gh run list --workflow <name> --commit "$(git rev-parse HEAD)"`; a fast side workflow can be green before it). A `gh pr checks --watch` started right after a push can exit green before the main CI run exists. If any check fails, inspect the failing log, fix root cause, verify locally, commit, push, and watch again. Repeat until checks pass or a hard external blocker remains.
+Find the main CI run for the head commit with `gh run list --workflow <name> --commit "$(git rev-parse HEAD)"`. A side workflow can finish first. If the main run is missing, list it again before you start the watcher.
+
+Run `bash ~/.claude/codeassist/hooks-scripts/lib/ci-watch-fail-fast.sh <id>` with that run ID. It exits on the first failed job. Use `--rest` on the same run to collect the remaining failures before you push fixes.
+
+A `gh pr checks --watch` started right after a push can exit green before the main CI run exists. If any check fails, inspect the failing log, fix root cause, verify locally, commit, push, and watch again. Repeat until checks pass or a hard external blocker remains.
 
 **PR-body gates after a body edit:** a body edit starts a new run (the `edited` event). Read that run. Do not re-run the old failed run: it reuses the old body and hides the passing run. If the old failed run stays on the head commit and keeps the PR red after the new run passes, get a new head by rebasing onto the base. Do not push an empty commit to re-trigger checks.
 
@@ -851,7 +855,7 @@ Run **§ Repo bypass allowlist** detection first. When required checks are green
 6. Process **every** session PR in the family inventory before final report — never stop after the first review-gate failure on one PR.
 7. If any condition other than an unbypassable review gate is false, report the exact blocker and what was already merged.
 
-Wait for every check before you merge, required or not: watch the CI run by ID (`gh run watch <id> --exit-status`), then confirm with one `gh pr checks <n>` that no check is pending. Do not poll with a foreground `sleep` loop (agent shells block it). `gh pr merge` accepts a PR while non-required checks are still pending, so a green required set is not enough.
+Wait for every check before you merge, required or not: watch the CI run by ID with `ci-watch-fail-fast.sh`, then confirm with one `gh pr checks <n>` that no check is pending. Do not poll with a foreground `sleep` loop (agent shells block it). `gh pr merge` accepts a PR while non-required checks are still pending, so a green required set is not enough.
 
 On a fresh Mac, run `dotfiles doctor --module tools` if the watcher cannot
 find `timeout`. The `tool.gtimeout` check gives the Homebrew fix,

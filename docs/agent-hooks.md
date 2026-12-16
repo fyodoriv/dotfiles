@@ -314,9 +314,24 @@ all calls together get `DOTFILES_GH_BUDGET` (default 15 s), then the PR proof
 fails closed. With neither binary the PR proof is skipped (a perl alarm cannot
 stop `gh`). A non-repo folder blocks.
 
+Prose that names the delete passes (#761). Before the checks above, the parser
+reads each simple command as words, as in the parsed Git checks (#880). A
+quoted argument or a heredoc body is one data word. The hook passes when no
+parsed call deletes or overwrites a branch. Examples: a commit message, a
+`gh issue create --body` or `--body-file -` heredoc, a `printf` to a note, or a
+real `git branch -d x && ls -f`, where the `-f` belongs to `ls`. The parse
+falls back to the text check in these cases:
+
+- A command that is not on the #880 inert list, for example `rm`, `make` or a
+  shell.
+- A runner word, a `$cmd` command word, or a write to a pipe or device.
+- A word that the parser cannot read (`$x`, `$'-D'`, `$(...)`, `$"..."`).
+- `git config` or `gh alias`, which store text that a later command runs.
+
 Known gaps (the same as before this change; none is newly allowed):
-- The hook matches the flag text anywhere in the command line, so a heredoc or
-  file body that only mentions it is blocked.
+- A real call before a command that is not on the inert list
+  (`git branch -d x; rm -rf build`) still uses the text check, so the `-f` of
+  `rm` counts and the command blocks.
 - A command before the delete (`git checkout main && git branch -D x`) is
   blocked, because a `cd` could change the repo the proof must check. Run the
   delete as its own command.

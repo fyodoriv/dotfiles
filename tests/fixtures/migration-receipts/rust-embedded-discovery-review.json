@@ -1,8 +1,8 @@
 {
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
-  "unparsed_shell_files": 405,
-  "unresolved_findings": 16656,
+  "unparsed_shell_files": 406,
+  "unresolved_findings": 16669,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -226,7 +226,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "3d1ad8e4484d8e37925929fafeaf3d7984fb9f5b",
+      "source_object": "70bd81e09e5ebc91f20bd9050c0c540c54551eb7",
       "language": "jq",
       "start": 1386,
       "end": 1400,
@@ -237,7 +237,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "3d1ad8e4484d8e37925929fafeaf3d7984fb9f5b",
+      "source_object": "70bd81e09e5ebc91f20bd9050c0c540c54551eb7",
       "language": "jq",
       "start": 2022,
       "end": 2029,

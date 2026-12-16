@@ -325,6 +325,12 @@ These chezmoi scripts run automatically during `chezmoi apply`:
 
 ### Python downloads with uv
 
+`dotfiles apply` ignores active and project virtual environments when it
+sets up Python 3.13. It updates the Python links, shims and cache only
+when the executable and its resolved path are inside `uv python dir`.
+If an old link points to a deleted environment, run `dotfiles apply`
+again with uv-managed Python 3.13 installed.
+
 Run `dotfiles config set uv_python_downloads_never true` and apply to keep
 unattended Dotfiles operations on installed Python versions. Apply can create
 `~/.config/uv/uv.toml` with `python-downloads = "never"` if the file is missing.

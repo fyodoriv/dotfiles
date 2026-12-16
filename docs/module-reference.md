@@ -588,6 +588,14 @@ sign-in probes (sign-in is bounded to two seconds). Routine audits use local
 file checks to stay within the module's 500 ms budget. `--list` includes the
 full-only check IDs, and overrides work for those IDs without `--full`.
 
+The full audit reuses the installed version for `codex.update`. If npm
+lists a newer stable release, the doctor suggests
+`dotfiles-install-codex --upgrade`. Even with `--fix`, you choose when to
+upgrade. The doctor caches a valid npm version for six hours and gives
+`npm view @openai/codex version` 700 ms to respond on a cache miss.
+It skips the comparison in npm offline mode (`npm_config_offline=true`)
+or when either version is unavailable or unrecognized.
+
 For native runtime diagnosis, use `codex doctor --json`. The
 [upstream boundary decision](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/replace-relocate-codex-readiness.md)
 records its current coverage and the machine checks that remain here.

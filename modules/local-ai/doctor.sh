@@ -40,8 +40,11 @@ check "local-ai.opencode_installed" "opencode binary present" \
 # macOS kills a binary whose signature no longer matches its contents
 # (launchd: OS_REASON_CODESIGNING), so opencode-serve never answers.
 # The fix re-signs it ad hoc, like the other user-dir binaries here.
-# shellcheck source=/dev/null
-[ -f "${DOTFILES_DIR:-}/lib/opencode-version.sh" ] && source "$DOTFILES_DIR/lib/opencode-version.sh"
+if [ -f "${DOTFILES_DIR:-}/lib/opencode-version.sh" ]; then
+  # shellcheck source=/dev/null
+  source "$DOTFILES_DIR/lib/opencode-version.sh"
+  export -f opencode_resolve_binary
+fi
 _opencode_bin() {
   if declare -F opencode_resolve_binary >/dev/null; then
     opencode_resolve_binary 2>/dev/null || printf '%s' "$HOME/.opencode/bin/opencode"
@@ -49,6 +52,7 @@ _opencode_bin() {
     command -v opencode 2>/dev/null || printf '%s' "$HOME/.opencode/bin/opencode"
   fi
 }
+export -f _opencode_bin
 _local_ai_doctor_opencode_major="$(opencode_major_version "$(_opencode_bin)" 2>/dev/null || true)"
 check "local-ai.opencode_signature_valid" "opencode binary code signature is valid" \
   "[ ! -x \"\$(_opencode_bin)\" ] || ! command -v codesign >/dev/null || codesign --verify \"\$(_opencode_bin)\"" \
@@ -93,6 +97,7 @@ _local_models() {
   if [ -x "${DOTFILES_DIR:-}/bin/local-models" ]; then printf '%s' "$DOTFILES_DIR/bin/local-models"
   else command -v local-models 2>/dev/null || printf 'local-models'; fi
 }
+export -f _local_models
 if [ "${LIST_MODE:-false}" = true ] || _ollama_up; then
   check "local-ai.reserved_models_present" "every model an app reserves is on disk (local-models check)" \
     "\"\$(_local_models)\" check >/dev/null" \

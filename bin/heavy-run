@@ -298,8 +298,12 @@ common_code='
   # The first line, then key=value fields of an owner or ticket file.
   sub fields {
     my ($p) = @_;
-    open(my $f, "<", $p) or return ();
-    my $first = <$f> // ""; chomp $first;
+    # Only a missing file or clean EOF before the first byte means no record.
+    open(my $f, "<", $p) or return $!{ENOENT} ? () : (line => "");
+    local $! = 0;
+    my $first = <$f>;
+    return () if !defined $first && !$!;
+    $first //= ""; chomp $first;
     my %f = (line => $first);
     my (%identity_keys, $duplicate);
     while (<$f>) {
@@ -575,7 +579,7 @@ exec perl -e "$common_code"'
     my ($p, $text, $alive) = @_;
     my $tmp = "$p.tmp$$";
     open(my $f, ">", $tmp) or return 0;
-    print $f $text; close $f;
+    unless (print($f $text) && close($f)) { unlink $tmp; return 0; }
     if (defined $alive && !-e $alive) { unlink $tmp; return 0; }
     rename($tmp, $p) or do { unlink $tmp; return 0 };
     return 1;
@@ -590,7 +594,8 @@ exec perl -e "$common_code"'
       $s{busy}++; $s{used}{$k} = 1;
       my $id = project_identity(\%f);
       if (defined $id) { $s{proj}{$id}++; }
-      else { $s{invalid_project} = 1; }
+      elsif (%f) { $s{invalid_project} = 1; }
+      else { $s{unowned}{$k} = 1; }
       push @{$s{runs}}, { id => "s$k", start => $f{start} // 9e9, mark => "$slotdir/s$k.paused", nopause => ($f{nopause} // 0) };
     }
     for my $k (slot_files($slotdir)) {
@@ -739,7 +744,12 @@ exec perl -e "$common_code"'
     # A grant not yet taken holds its slot.
     for my $t (@tickets) {
       my $g = $t->{grant};
-      next if $g =~ /^s(\d+)$/ && $s->{used}{$1};
+      if ($g =~ /^s(\d+)$/ && $s->{used}{$1}) {
+        # The lock counts the slot. Until the owner appears, the grant
+        # still counts its project against the cap.
+        $s->{proj}{$t->{project_id}}++ if $s->{unowned}{$1} && defined $t->{project_id};
+        next;
+      }
       took($s, $t, $g) if $g ne "";
     }
     my ($blocked, %why) = (0);
@@ -947,10 +957,9 @@ exec perl -e "$common_code"'
     }
     select(undef, undef, undef, 0.2);
   }
-  enforce_exclusive_deadline();
+  # Both paths leave the loop with a lock. The wait deadline no longer applies.
   for my $sig (qw(TERM INT HUP)) { $SIG{$sig} = "DEFAULT"; }
   if (open(my $ls, ">", $last_start)) { close $ls; }
-  if ($ticket) { unlink "$ticket.grant", "$ticket.why", $ticket; close $tfh; }
   $nopause_run = 1 if $exclusive && $slot ne "exclusive";
   my $slotfile = $slot eq "exclusive" ? $lock : "$slotdir/s$slot";
   my $ownerfile = $slot eq "exclusive" ? $owner : "$slotdir/s$slot.owner";
@@ -977,6 +986,12 @@ exec perl -e "$common_code"'
     exec("perl", "-e", $priority_code, $level, $command_umask, @cmd) or die "heavy-run: cannot run $cmd[0]: $!\n";
   }
   close $start;
+
+  # Publish the owner atomically before retiring the grant or starting work.
+  my @t = localtime;
+  my $record = sprintf "%02d:%02d:%02d pid=%d %s\nproject=%s\nstart=%.3f\nreader=project-id-v1\nnopause=%d\n", @t[2,1,0], $pid, $display, $proj, Time::HiRes::time(), $nopause_run;
+  put($ownerfile, $record) or die "heavy-run: cannot publish $ownerfile: $!\n";
+  if ($ticket) { unlink "$ticket.grant", "$ticket.why", $ticket; close $tfh; }
 
   # Only the controller owns the write end. Its watcher sleeps until a normal
   # completion byte or EOF, even when this run is the last scheduler. Keep the
@@ -1006,14 +1021,17 @@ exec perl -e "$common_code"'
   my ($load0, $peak, $peak_at, $busy0) = (load1(), 0, 0, snapshot()->{busy});
   $peak = $load0;
   my $stopped = 0;
-  for my $sig (qw(TERM INT HUP)) { $SIG{$sig} = sub { kill $sig, $pid; kill "CONT", tree($pid) if $stopped; }; }
+  for my $sig (qw(TERM INT HUP)) {
+    $SIG{$sig} = sub {
+      kill $sig, $pid;
+      return unless $stopped;
+      kill "CONT", tree($pid);
+      # If the command catches the signal, the loop must enforce the pause again.
+      $stopped = 0;
+    };
+  }
   POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), $set_sig);
   my $t_run = time;
-  my @t = localtime;
-  if (open(my $o, ">", $ownerfile)) {
-    printf $o "%02d:%02d:%02d pid=%d %s\nproject=%s\nstart=%.3f\nreader=project-id-v1\nnopause=%d\n", @t[2,1,0], $pid, $display, $proj, Time::HiRes::time(), $nopause_run;
-    close $o;
-  }
   # The run keeps the scheduler going while it leads, and stops (SIGSTOP) its
   # process tree while the scheduler marks it paused; it goes on (SIGCONT) after.
   while (1) {

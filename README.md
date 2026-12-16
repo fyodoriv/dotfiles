@@ -120,9 +120,13 @@ dotfiles sets up both kinds of Mac from the same repo. One answer at `chezmoi in
 
 ```bash
 ~/apps/dotfiles/bin/dotfiles-install plan        # explain what will change; change nothing
-~/apps/dotfiles/bin/dotfiles-install run --yes   # back up, apply, heal, verify (prompts: core or full)
+~/apps/dotfiles/bin/dotfiles-install run --yes   # back up, apply, heal, verify
 dotfiles doctor --fix                            # verify and auto-repair
 ```
+
+The installer uses `core` on a new Mac without asking. Add `--profile full` for more apps.
+On a rerun, `--profile`, `--name`, and `--email` update the saved profile and Git identity.
+Omit a flag to keep its saved value.
 
 Plain chezmoi works too (`chezmoi init --source ~/apps/dotfiles --apply`), without the backup. Chezmoi deploys all config files, installs Homebrew packages, applies macOS defaults, loads LaunchAgents, and syncs agent config via agentbrew — all from a single command. The doctor step verifies everything installed correctly and auto-fixes any issues.
 
@@ -1103,11 +1107,13 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 
 ## LaunchAgents
 
-Apply deploys eligible per-user jobs to `~/Library/LaunchAgents/`. See the
+Apply validates each core plist before replacing it in `~/Library/LaunchAgents/`.
+An invalid plist leaves the installed job untouched. If `launchctl bootstrap`
+fails, apply shows the error and counts the job in the follow-up summary. See the
 [full job inventory and activation rules](docs/what-gets-changed.md#4-launchagents).
 
 At startup, `dotfiles-doctor`, `morning`, and `dotfiles-sync` keep the last
-500 lines of each job’s log in `~/.local/share/dotfiles/logs/`. They trim
+500 log lines per job in `~/.local/share/dotfiles/logs/`. They trim
 the file in place so launchd can append the current run’s output.
 `cleanup` uses the same rule for `cleanup.log`. `dotfiles-sync --dry-run`
 leaves its log untouched.
@@ -1146,7 +1152,7 @@ a managed agent's name (`launchagents.no_same_name_twins`).
 |-------|-------------|
 | `com.dotfiles.atuin-daemon` | Shell history sync daemon |
 | `com.dotfiles.sleepwatcher` | Run scripts on sleep/wake events |
-| `com.dotfiles.chrome-dock-guard` | Event-driven: when a hidden agent Chrome takes the front (Dock click, Cmd-Tab), raise or start your own Chrome (`logs/chrome-dock-guard.log`). Off with core option `chrome.dock_guard: false` and a headed purpose Chrome |
+| `com.dotfiles.chrome-dock-guard` | Event-driven: when a hidden agent Chrome takes the front (Dock click, Cmd-Tab), raise or start your own Chrome (`logs/chrome-dock-guard.log`). If Swift is unavailable or a rebuild fails, the launcher runs the last cached guard and retries the build at the next start. Off with core option `chrome.dock_guard: false` and a headed purpose Chrome |
 | `com.dotfiles.pmset-drift-watch` | Records power-settings changes and running processes in `logs/pmset-drift.log`. The drift check verifies its tools before repair. |
 | `com.dotfiles.load-sampler` | Read-only: append load, memory, swap, and top CPU processes every 30s (`~/.local/state/dotfiles/load-samples.tsv`) |
 
@@ -1625,7 +1631,7 @@ scratch work.
 | Script | Description |
 |--------|-------------|
 | `bats-affected` | Print bats test files affected by current git changes (`--pairs`: with the changed file behind each) |
-| `heavy-run` | Run heavy commands (full suite, e2e, timing) on this Mac at `nice 15`, one at a time by default, in shared slots under `~/.local/state/heavy-run` (private to you: the folder is mode 0700). The slot count is 1 (set `heavy_run_slots` to run more at once). The first run always starts; another starts only when a slot is free, memory pressure is normal, and the last start was `heavy_run_ramp_seconds` ago (15). `heavy-run --exclusive <command>` runs alone once no job is active. It returns status 75 if its wait limit expires. A crashed run frees its slot at once (the kernel drops its flock). The command sees `HEAVY_RUN_SLOT`. Waiters run in arrival order (numbered ticket files in `queue/`; a ticket nobody holds is dropped; a waiter whose caller died leaves the queue and exits 129 unless its output goes to a file, it runs under `nohup`, or `HEAVY_RUN_KEEP_ORPHAN=1`). One `heavy-run` process at a time is the scheduler: it reads the settings live and decides for every waiter, and older `heavy-run` waiters keep their place through a gate ticket (known limits: a stopped Ctrl-Z scheduler holds the queue until resumed, and a scheduler keeps its code until it exits). `heavy-run status` and `heavy-run --status` list running slots with elapsed time and shows why each queued run waits (no free slot, memory pressure, free disk below `heavy_run_min_free_disk_gb`, ramp, an exclusive run); `scripts/heavy-run-bench.sh` measures the median wait of 1 slot vs. N; each run appends `waited=<seconds>` to `~/.local/state/dotfiles/heavy-run-waits.log` (`HEAVY_RUN_WAIT_LOG` moves it). The agent hook `agent-hooks/require-heavy-run.sh` blocks unwrapped full suites and builds, project gate scripts (`check.sh`, `e2e.sh`, `public-readiness.sh --first-run`) and parallel or whole-suite `pytest`, and prints the exact `heavy-run` command to run instead (single-file runs pass; `HEAVY_RUN_HOOK=off` turns it off). `headless-chrome-unlocked` counts headless Chrome runs outside the lock; the resilience doctor warns above 3 |
+| `heavy-run` | Run heavy commands (full suite, e2e, timing) on this Mac at `nice 15`, one at a time by default, in shared slots under `~/.local/state/heavy-run` (private to you: the folder is mode 0700). The slot count is 1 (set `heavy_run_slots` to run more at once). The first run always starts; another starts only when a slot is free, memory pressure is normal, and the last start was `heavy_run_ramp_seconds` ago (15). `heavy-run --exclusive <command>` runs alone once no job is active. It returns status 75 if the wait limit expires while it is still waiting. Once it takes the lock, the command starts even if the last scheduler pass crossed the deadline. A crashed run frees its slot at once (the kernel drops its flock). The command sees `HEAVY_RUN_SLOT`. Waiters run in arrival order (numbered ticket files in `queue/`; a ticket nobody holds is dropped; a waiter whose caller died leaves the queue and exits 129 unless its output goes to a file, it runs under `nohup`, or `HEAVY_RUN_KEEP_ORPHAN=1`). One `heavy-run` process at a time is the scheduler: it reads the settings live and decides for every waiter, and older `heavy-run` waiters keep their place through a gate ticket (known limits: a stopped Ctrl-Z scheduler holds the queue until resumed, and a scheduler keeps its code until it exits). `heavy-run status` and `heavy-run --status` list running slots with elapsed time and shows why each queued run waits (no free slot, memory pressure, free disk below `heavy_run_min_free_disk_gb`, ramp, an exclusive run); `scripts/heavy-run-bench.sh` measures the median wait of 1 slot vs. N; each run appends `waited=<seconds>` to `~/.local/state/dotfiles/heavy-run-waits.log` (`HEAVY_RUN_WAIT_LOG` moves it). The agent hook `agent-hooks/require-heavy-run.sh` blocks unwrapped full suites and builds, project gate scripts (`check.sh`, `e2e.sh`, `public-readiness.sh --first-run`) and parallel or whole-suite `pytest`, and prints the exact `heavy-run` command to run instead (single-file runs pass; `HEAVY_RUN_HOOK=off` turns it off). `headless-chrome-unlocked` counts headless Chrome runs outside the lock; the resilience doctor warns above 3 |
 | `cached-run` | Skip commands when the git working tree hasn't changed; `--per-file` skips each file that already passed unchanged (`make lint`, `make test`, the install e2e) |
 | `check-all` | Run cached lint and test across all `~/apps` repos |
 

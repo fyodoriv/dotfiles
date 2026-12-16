@@ -36,10 +36,6 @@ dotfiles_agent_amphetamine_quarantine_file() {
   printf '%s/agent-keepawake-amphetamine-quarantine\n' "$(dotfiles_agent_state_dir)"
 }
 
-dotfiles_agent_manager_lock_dir() {
-  printf '%s/agent-keepawake.lock\n' "$(dotfiles_agent_state_dir)"
-}
-
 dotfiles_agent_pmset_bin() {
   printf '%s\n' "${DOTFILES_AGENT_PMSET_BIN:-pmset}"
 }
@@ -99,7 +95,7 @@ dotfiles_agent_run_osascript() {
     return 1
   }
 
-  "$osascript_bin" -e "$script" > "$output_file" 2>&1 &
+  "$osascript_bin" -e "$script" > "$output_file" 2>&1 9>&- &
   child_pid="$!"
   for ((elapsed = 0; elapsed < timeout_seconds; elapsed++)); do
     if ! kill -0 "$child_pid" 2>/dev/null; then
@@ -401,7 +397,7 @@ dotfiles_agent_start_caffeinate() {
     return 1
   }
 
-  "$caffeinate_bin" -ims -w "$target_pid" </dev/null >/dev/null 2>&1 &
+  "$caffeinate_bin" -ims -w "$target_pid" </dev/null >/dev/null 2>&1 9>&- &
   REPLY_CHILD_PID="$!"
   return 0
 }
@@ -1023,41 +1019,35 @@ dotfiles_agent_amphetamine_session_is_owned() {
 }
 
 dotfiles_agent_acquire_manager_lock() {
-  local state_dir lock_dir lock_pid
+  local state_dir rc
   state_dir="$(dotfiles_agent_state_dir)"
-  lock_dir="$(dotfiles_agent_manager_lock_dir)"
-  mkdir -p "$state_dir" 2>/dev/null || return 1
+  mkdir -p "$state_dir" || return 2
 
-  if mkdir "$lock_dir" 2>/dev/null; then
-    printf '%s\n' "$$" > "$lock_dir/pid"
-    DOTFILES_AGENT_KEEPAWAKE_LOCK_DIR="$lock_dir"
-    return 0
-  fi
-
-  lock_pid="$(cat "$lock_dir/pid" 2>/dev/null || true)"
-  if [[ "$lock_pid" =~ ^[0-9]+$ ]] && kill -0 "$lock_pid" 2>/dev/null; then
-    return 1
-  fi
-
-  rm -f "$lock_dir/pid" 2>/dev/null || return 1
-  rmdir "$lock_dir" 2>/dev/null || return 1
-  mkdir "$lock_dir" 2>/dev/null || return 1
-  printf '%s\n' "$$" > "$lock_dir/pid"
-  DOTFILES_AGENT_KEEPAWAKE_LOCK_DIR="$lock_dir"
+  # Perl locks the same open file description the manager keeps on fd 9.
+  # Keep the file in place so all contenders lock the same inode. Close fd 9
+  # in background children so they cannot outlive the manager with its lock.
+  exec 9>> "$state_dir/agent-keepawake.flock" || return 2
+  /usr/bin/perl -MFcntl=:flock -e '
+    flock(STDOUT, LOCK_EX | LOCK_NB) and exit 0;
+    exit 1 if $!{EWOULDBLOCK};
+    warn "Cannot lock keepawake manager: $!\n";
+    exit 2;
+  ' >&9 && return 0
+  rc=$?
+  exec 9>&-
+  return "$rc"
 }
 
 dotfiles_agent_release_manager_lock() {
-  local lock_dir="${DOTFILES_AGENT_KEEPAWAKE_LOCK_DIR:-}"
-  [ -n "$lock_dir" ] || return 0
-  rm -f "$lock_dir/pid" 2>/dev/null || true
-  rmdir "$lock_dir" 2>/dev/null || true
-  DOTFILES_AGENT_KEEPAWAKE_LOCK_DIR=""
+  exec 9>&-
 }
 
 dotfiles_agent_kickstart_keepawake_agent() {
   local domain
   domain="gui/$(id -u)"
-  launchctl kickstart -k "$domain/com.dotfiles.agent-keepawake" 2>/dev/null \
+  # shellcheck source=launchctl-timeout.sh
+  source "${BASH_SOURCE[0]%/*}/launchctl-timeout.sh"
+  launchctl_kickstart_with_timeout "$domain/com.dotfiles.agent-keepawake" 7 2>/dev/null \
     || launchctl start com.dotfiles.agent-keepawake 2>/dev/null \
     || true
 }

@@ -643,8 +643,23 @@ check_symlink() {
     pass "$desc"
   elif $FIX_MODE; then
     local _f0=$fix_count _x0=$fail_count
-    _fix "$desc" "mkdir -p '$(dirname "$dst")'; [ -f '$dst' ] && [ ! -L '$dst' ] && mv '$dst' '${dst}.backup' 2>/dev/null; [ -L '$dst' ] && rm '$dst'; ln -s '$src' '$dst'" \
-      "[ -L '$dst' ] && [ \"\$(readlink '$dst')\" = '$src' ]"
+    local prepare backup="${dst}.backup" suffix=0 link_cmd verify_cmd
+    if [ -L "$dst" ]; then
+      printf -v prepare '[ -L %q ] && rm %q' "$dst" "$dst"
+    elif [ -f "$dst" ]; then
+      while [ -e "$backup" ] || [ -L "$backup" ]; do
+        suffix=$((suffix + 1))
+        backup="${dst}.backup.$suffix"
+      done
+      # mv -n can return success when it skips a collision.
+      printf -v prepare 'mv -n %q %q && [ ! -e %q ] && [ ! -L %q ]' "$dst" "$backup" "$dst" "$dst"
+      desc+=" (backup: $backup)"
+    else
+      printf -v prepare 'mkdir -p %q && [ ! -e %q ]' "$(dirname "$dst")" "$dst"
+    fi
+    printf -v link_cmd '%s && ln -s %q %q' "$prepare" "$src" "$dst"
+    printf -v verify_cmd '[ -L %q ] && [ "$(readlink %q)" = %q ]' "$dst" "$dst" "$src"
+    _fix "$desc" "$link_cmd" "$verify_cmd"
     if (( fix_count > _f0 )); then
       $JSON_MODE && _json_add "$id" "fixed" "$desc"
       fixed_check_ids+=("$id")

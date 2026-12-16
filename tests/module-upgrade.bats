@@ -18,6 +18,7 @@ setup() {
   # Stub chezmoi so the test does not depend on this machine's chezmoi data.
   # The doctor gates upgrade.launchagent/upgrade.recent on `auto_upgrade`.
   # Tests set AUTO_UPGRADE=false to cover the opt-out path.
+  export DOTFILES_APPLICATIONS_DIR="$TEST_DIR/Applications"
   export AUTO_UPGRADE=true
   mkdir -p "$TEST_DIR/chezmoibin"
   cat > "$TEST_DIR/chezmoibin/chezmoi" <<'STUB'
@@ -252,4 +253,56 @@ _broken_official_poetry() {
   PATH="$TEST_HOME/.local/bin:$TEST_DIR/nouv" source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   [ "${#fix_args[@]}" -eq 1 ]
   [ -z "${fix_args[0]}" ]
+}
+
+_cask_fixture() {
+  export AUTO_UPGRADE=false
+  export BREW_ROOT="$TEST_DIR/brew root"
+  brew() { [ "$1" = --prefix ] && echo "$BREW_ROOT"; }
+  app="$DOTFILES_APPLICATIONS_DIR/Editor & Tools.app"
+  version="$BREW_ROOT/Caskroom/editor/1.0"
+  backup="$version/.homebrew-backup-test"
+  mkdir -p "$app" "$backup/Contents"
+  touch "$backup/Contents/Info.plist"
+  ln -s "$app" "$version/Editor.app"
+  fail() { echo "$1"; }
+}
+
+@test "upgrade: empty cask app reports one working manual restore even under --fix" {
+  _cask_fixture
+  FIX_MODE=true
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ "${#lines[@]}" -eq 1 ]
+  [ "$output" = "empty cask app — restore: $(printf 'cp -npR %q %q' "$backup/." "$app")" ]
+  [ ! -e "$app/Contents" ]
+  bash -c "${output#*restore: }"
+  [ -f "$app/Contents/Info.plist" ]
+  [ -f "$backup/Contents/Info.plist" ]
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ -z "$output" ]
+}
+
+@test "upgrade: empty cask check ignores hidden files, unrelated apps and incomplete backups" {
+  _cask_fixture
+  mkdir -p "$DOTFILES_APPLICATIONS_DIR/Other.app"
+  touch "$app/.hidden"
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ -z "$output" ]
+  rm "$app/.hidden" "$backup/Contents/Info.plist"
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ -z "$output" ]
+}
+
+@test "upgrade: empty cask app uses only the newest match and skips ambiguous versions" {
+  _cask_fixture
+  local older="$version/.homebrew-backup-old"
+  mkdir -p "$older/Contents"
+  touch "$older/Contents/Info.plist"
+  touch -t 202001010000 "$older"
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "$output" == *".homebrew-backup-test/."* ]]
+  ln -s "$DOTFILES_APPLICATIONS_DIR/Other.app" "$version/Other.app"
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ -z "$output" ]
 }

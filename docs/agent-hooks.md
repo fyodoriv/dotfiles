@@ -561,6 +561,10 @@ Each pause applies to the current job in a slot. If a paused job exits and
 another job takes its slot, the same app or memory pressure can pause the
 new job. Run `heavy-run --status` to see the reason beside each paused job.
 
+When `heavy-run` forwards TERM, INT or HUP to a paused command, it briefly
+resumes the process tree so the command can handle the signal. If the command
+keeps running and the pause still applies, `heavy-run` stops the tree again.
+
 An idle foreground client holds runs. A background client can still stream, but it releases
 the queue when another app is known to be in front. This includes a locked screen when
 macOS reports `loginwindow`. Set `HEAVY_RUN_PAUSE_FOCUS=0` to protect background streams
@@ -659,7 +663,11 @@ Project identity readers accept existing raw project fields and typed
 `project_id=sha256:...` fields. Each controller keeps its selected raw project
 and normalized identity for that invocation. Running owners, queued tickets
 and pending grants use the same normalized key when applying the project cap.
-Missing, invalid or duplicate identity in a live record holds new grants with
+A locked `s<n>` slot stays busy while its owner file is absent at startup
+or empty during cleanup. Other slots remain available. The grant counts
+toward the project cap until the controller publishes the owner record.
+A missing, invalid or duplicate identity in a live ticket, a nonempty owner
+record or a legacy slot still holds new grants with
 `queue project metadata unavailable` until valid metadata can be read.
 
 Tickets and owners keep the command and working directory on the first

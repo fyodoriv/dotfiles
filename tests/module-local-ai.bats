@@ -98,3 +98,56 @@ _fake_opencode() {
   source "$TEST_DOTFILES/modules/local-ai/doctor.sh"
   printf '%s\n' "${failed_descs[@]}" | grep -q 'opencode binary code signature is valid'
 }
+
+@test "local-ai: doctor repairs signatures, both service checks and reserved models in child shells" {
+  load doctor-fix
+  load_doctor_fix
+  export LOCAL_AI_AGENTS=true
+  LIST_MODE=true # Include model checks without contacting Ollama.
+  mkdir -p "$DOTFILES_DIR/lib" "$DOTFILES_DIR/bin" "$HOME/.opencode/bin"
+  cp "$BATS_TEST_DIRNAME/../lib/opencode-version.sh" "$DOTFILES_DIR/lib/"
+  cat > "$HOME/.opencode/bin/opencode" <<'SH'
+#!/bin/sh
+case "$*" in
+  --version) echo 2.0.0 ;;
+  "service start") touch "$HOME/started" ;;
+  "service status") [ -f "$HOME/started" ] && echo http://localhost ;;
+  *) exit 1 ;;
+esac
+SH
+  cat > "$DOTFILES_DIR/bin/local-models" <<'SH'
+#!/bin/sh
+case "$1" in
+  ensure) touch "$HOME/installed" ;;
+  check) test -f "$HOME/installed" ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$HOME/.opencode/bin/opencode" "$DOTFILES_DIR/bin/local-models"
+  # A different PATH binary must never take precedence over the managed one.
+  ln -s /usr/bin/false "$DOTFILES_DIR/bin/opencode"
+  export PATH="$DOTFILES_DIR/bin:$PATH"
+  codesign() {
+    case "$*" in
+      "--force --sign - $HOME/.opencode/bin/opencode") touch "$HOME/signed" ;;
+      "--verify $HOME/.opencode/bin/opencode") test -f "$HOME/signed" ;;
+      *) return 1 ;;
+    esac
+  }
+  export -f codesign
+  check_advisory() { :; }
+  check() {
+    case "$1" in
+      local-ai.opencode_serve_agent_loaded|local-ai.opencode_serve_api) rm -f "$HOME/started" ;;
+      local-ai.opencode_signature_valid|local-ai.reserved_models_present) ;;
+      *) return 0 ;;
+    esac
+    if eval "$3"; then return 1; fi
+    _fix "$1" "$4" "$3"
+  }
+  source "$DOTFILES_DIR/modules/local-ai/doctor.sh"
+  [ "$(cat "$TEST_DIR/fixed")" = "local-ai.opencode_signature_valid
+local-ai.opencode_serve_agent_loaded
+local-ai.opencode_serve_api
+local-ai.reserved_models_present" ]
+}

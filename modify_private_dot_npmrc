@@ -1,5 +1,5 @@
 #!/bin/sh
-# Renders ~/.npmrc: repo-declared config, machine-local credentials preserved.
+# Renders ~/.npmrc: repo-declared config, machine-local settings preserved.
 #
 # npm writes registry credentials into ~/.npmrc itself — `npm login` appends a
 # line such as `//registry.npmjs.org/:_authToken=...`. A plain managed file
@@ -16,7 +16,7 @@
 # line and the next apply preserves whatever it finds.
 set -eu
 
-cat <<'MANAGED'
+managed=$(cat <<'MANAGED'
 # ── npm configuration ────────────────────────────────────────────────
 # Reduce noise during installs
 loglevel=warn
@@ -29,22 +29,45 @@ prefer-offline=true
 fund=false
 audit=false
 MANAGED
+)
 
 # Global CLIs whose install scripts may run. npm 11+ blocks them otherwise, and
 # topgrade's `npm update -g` then leaves the CLI broken. The list lives in one
 # place, data/npm-global-allow-scripts.json, shared with
 # bin/dotfiles-npm-global-scripts. chezmoi exports CHEZMOI_SOURCE_DIR.
 list="${DOTFILES_NPM_ALLOW_SCRIPTS_DATA:-${CHEZMOI_SOURCE_DIR:-}/data/npm-global-allow-scripts.json}"
+allow=
 if [ -f "$list" ]; then
   allow=$(grep -o '"package"[[:space:]]*:[[:space:]]*"[^"]*"' "$list" |
     sed 's/.*"\([^"]*\)"$/\1/' | paste -sd, -)
-  [ -n "$allow" ] && printf '# Install scripts allowed for global CLIs\nallow-scripts=%s\n' "$allow"
 fi
 
-# Registry-scoped lines (`//host/path/:key=value`) are where npm stores
-# credentials, and `_auth`/`_password` cover the legacy unscoped forms. Both are
-# machine state, never repo state.
-preserved=$(grep -E '^(//|_auth|_password)' || true)
-[ -n "$preserved" ] && printf '\n%s\n' "$preserved"
-
-exit 0
+# Reuse the header to identify our keys and comments on later applies.
+# Keep allow-scripts managed even when the package list disappears.
+awk -F= -v managed="$managed" -v allow="$allow" '
+  BEGIN {
+    print managed
+    n = split(managed, lines, "\n")
+    for (i = 1; i <= n; i++) {
+      if (lines[i] ~ /^#/) comments[lines[i]] = 1
+      else {
+        split(lines[i], parts, "=")
+        owned[parts[1]] = 1
+      }
+    }
+    caption = "# Install scripts allowed for global CLIs"
+    comments[caption] = owned["allow-scripts"] = 1
+    if (allow != "") {
+      print caption
+      print "allow-scripts=" allow
+    }
+  }
+  $0 in comments { next }
+  {
+    key = $1
+    sub(/^[[:space:]]+/, "", key)
+    sub(/[[:space:]]+$/, "", key)
+    sub(/\[\]$/, "", key)
+    if (!(key in owned)) print
+  }
+'

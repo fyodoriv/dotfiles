@@ -125,7 +125,24 @@ teardown() {
   [ "$pass_count" -ge 1 ]
 }
 
-@test "shell: config checks pass when patterns present in zshrc" {
+@test "shell: missing .zshrc fails the link check without reporting repo settings" {
+  ln -s "$TEST_DOTFILES/home/zshenv" "$TEST_HOME/.zshenv"
+  cp "$TEST_DOTFILES/dot_hushlogin" "$TEST_HOME/.hushlogin"
+
+  # The checkout contains all four settings, but HOME has no .zshrc.
+  local settings=0
+  check() {
+    case "$1" in
+      shell.dotfiles_on_path|shell.node_options|shell.ulimit|shell.homebrew_no_autoupdate)
+        settings=$((settings + 1)) ;;
+    esac
+  }
+  source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh"
+  [ "$fail_count" -eq 1 ]
+  [ "$settings" -eq 0 ]
+}
+
+@test "shell: linked files and populated caches pass" {
   ln -s "$TEST_DOTFILES/home/zshenv" "$TEST_HOME/.zshenv"
   ln -s "$TEST_DOTFILES/home/zshrc" "$TEST_HOME/.zshrc"
   cp "$TEST_DOTFILES/dot_hushlogin" "$TEST_HOME/.hushlogin"
@@ -133,17 +150,9 @@ teardown() {
   echo "# fzf init" > "$TEST_HOME/.cache/zsh/fzf.zsh"
   echo "# zoxide init" > "$TEST_HOME/.cache/zsh/zoxide.zsh"
   source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh"
-  # 2 symlinks + 1 managed + 2 caches + 4 grep checks = 9 passes
-  [ "$pass_count" -ge 8 ]
+  # Two symlinks, hushlogin and both caches.
+  [ "$pass_count" -ge 5 ]
   [ "$fail_count" -eq 0 ]
-}
-
-@test "shell: config checks fail when patterns missing from zshrc" {
-  # Create a zshrc without the expected patterns
-  echo "# empty zshrc" > "$TEST_DOTFILES/home/zshrc"
-  source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh"
-  # The 4 grep-based checks should fail
-  [ "$fail_count" -ge 4 ]
 }
 
 @test "shell: cache checks fail when files missing" {

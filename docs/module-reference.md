@@ -228,6 +228,9 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 
 ### shell — full-only
 
+Doctor checks the `~/.zshrc` link. It does not start an interactive shell
+to verify `PATH`, `NODE_OPTIONS`, the open-file limit or `HOMEBREW_NO_AUTO_UPDATE`.
+
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `symlink.zshenv` | `~/.zshenv` symlinked to dotfiles | Create symlink |
@@ -235,10 +238,6 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 | `managed.hushlogin` | `.hushlogin` managed by chezmoi | `chezmoi apply` |
 | `shell.fzf_cached` | fzf init cached at `~/.cache/zsh/fzf.zsh` | Regenerate cache |
 | `shell.zoxide_cached` | zoxide init cached at `~/.cache/zsh/zoxide.zsh` | Regenerate cache |
-| `shell.dotfiles_on_path` | dotfiles `bin/` on PATH | None |
-| `shell.node_options` | `NODE_OPTIONS` max-old-space-size configured (auto-detects RAM) | None |
-| `shell.ulimit` | `ulimit -n 65535` in `.zshrc` | None |
-| `shell.homebrew_no_autoupdate` | `HOMEBREW_NO_AUTO_UPDATE=1` set | None |
 | `shell.zshrc_no_appends` | No installer lines appended to the tracked `home/zshrc` (`~/.zshrc` links to it) | Move the appended lines to `~/.zshrc.local` |
 
 ### editor

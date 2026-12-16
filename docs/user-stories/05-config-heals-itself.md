@@ -14,7 +14,9 @@ Follow the [agent workflow acceptance](README.md#agent-workflow-acceptance) befo
 
 ### 1. Auto-sync (every 30 minutes)
 
-The `dotfiles-sync` LaunchAgent pulls remote changes, commits local modifications, and pushes to all remotes:
+The `dotfiles-sync` LaunchAgent pulls remote changes and commits local modifications. It leaves public pushes for a person to review.
+
+A failed pull stops sync before it commits. If a push fails, sync tries the remaining remotes and counts only successful pushes. Either failure keeps the review note, records `"ok":false`, and exits with status 1. Check the remote and your local commits before retrying.
 
 ```bash
 dotfiles sync    # manual trigger (same as what the LaunchAgent does)

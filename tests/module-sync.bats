@@ -102,6 +102,19 @@ teardown() {
   [ "$pass_count" -ge 1 ]
 }
 
+@test "sync: recent check rejects a failed latest sync until the next success" {
+  chezmoi() { echo true; }
+  date() { echo 10000; }
+  source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  local record='{"task":"sync","timestamp":"2026-01-01T00:00:00Z"'
+  echo "$record,\"ok\":true}" > "$DOTFILES_STATS_FILE"
+  echo "$record,\"ok\":false}" >> "$DOTFILES_STATS_FILE"
+  run _last_sync_recent
+  [ "$status" -eq 1 ]
+  echo "$record,\"ok\":true}" >> "$DOTFILES_STATS_FILE"
+  _last_sync_recent
+}
+
 @test "sync: recent check fails when no stats file" {
   rm -f "$DOTFILES_STATS_FILE"
   source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"

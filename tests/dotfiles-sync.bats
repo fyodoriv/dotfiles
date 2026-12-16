@@ -34,6 +34,7 @@ setup_file() {
   mkdir -p "$tmpl/dotfiles/bin" "$tmpl/dotfiles/lib"
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-sync" "$tmpl/dotfiles/bin/dotfiles-sync"
   chmod +x "$tmpl/dotfiles/bin/dotfiles-sync"
+  cp "$BATS_TEST_DIRNAME/../lib/default-branch.sh" "$tmpl/dotfiles/lib/default-branch.sh"
   cp "$BATS_TEST_DIRNAME/../lib/colors.sh" "$tmpl/dotfiles/lib/colors.sh"
   cp "$BATS_TEST_DIRNAME/../lib/stats.sh" "$tmpl/dotfiles/lib/stats.sh"
   cp "$BATS_TEST_DIRNAME/../lib/errors-log.sh" "$tmpl/dotfiles/lib/errors-log.sh"
@@ -618,6 +619,55 @@ setup_feature_branch_edit() {
   printf '\n# work in progress\n' >> "$TEST_DOTFILES/lib/colors.sh"
 }
 
+@test "sync repairs a stale origin/HEAD without committing the feature branch edit" {
+  local canon before
+  canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  setup_feature_branch_edit
+  git -C "$TEST_DOTFILES" remote set-head origin feat/in-progress
+  before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
+  [ "$(git -C "$REMOTE_REPO" rev-parse feat/in-progress)" = "$before" ]
+  [ -n "$(git -C "$TEST_DOTFILES" status --porcelain lib/colors.sh)" ]
+  [ "$(git -C "$TEST_DOTFILES" symbolic-ref --short refs/remotes/origin/HEAD)" = "origin/$canon" ]
+  [[ "$output" == *"Corrected origin/HEAD"*"feat/in-progress"*"$canon"* ]]
+}
+
+@test "sync repairs origin/HEAD when the new remote default has not been fetched" {
+  git -C "$REMOTE_REPO" branch release/current HEAD
+  git -C "$REMOTE_REPO" symbolic-ref HEAD refs/heads/release/current
+  printf '\n# pending edit\n' >> "$TEST_DOTFILES/lib/colors.sh"
+  local before; before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
+  [ "$(git -C "$TEST_DOTFILES" symbolic-ref --short refs/remotes/origin/HEAD)" = origin/release/current ]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse origin/release/current)" = "$before" ]
+}
+
+@test "sync dry-run checks a stale origin/HEAD but leaves it in place" {
+  setup_feature_branch_edit
+  git -C "$TEST_DOTFILES" remote set-head origin feat/in-progress
+  run "$TEST_DOTFILES/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Would skip auto-sync"*"Would fetch only"* ]]
+  [ "$(git -C "$TEST_DOTFILES" symbolic-ref --short refs/remotes/origin/HEAD)" = origin/feat/in-progress ]
+}
+
+@test "sync keeps a stale origin/HEAD offline without trusting it to commit" {
+  setup_feature_branch_edit
+  git -C "$TEST_DOTFILES" remote set-head origin feat/in-progress
+  git -C "$TEST_DOTFILES" remote set-url origin "$TEST_DIR/gone.git"
+  local before; before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  assert_remote_failure
+  [[ "$output" == *"Keeping origin/HEAD at 'feat/in-progress'"* ]]
+  [ "$(git -C "$TEST_DOTFILES" symbolic-ref --short refs/remotes/origin/HEAD)" = origin/feat/in-progress ]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
+}
+
 @test "sync never commits a feature branch's edit when origin/HEAD is unset" {
   local canon; canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
   unset_origin_head
@@ -628,7 +678,7 @@ setup_feature_branch_edit() {
   [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
   [ -n "$(git -C "$TEST_DOTFILES" status --porcelain lib/colors.sh)" ]
   [[ "$output" == *"Skipping auto-sync"*"not the canonical '$canon'"*"1 uncommitted tracked change(s)"* ]]
-  # The remote's answer is recorded, so the next run does not ask again.
+  # Record the remote default for offline runs.
   [ "$(git -C "$TEST_DOTFILES" symbolic-ref --short refs/remotes/origin/HEAD)" = "origin/$canon" ]
 }
 

@@ -146,22 +146,39 @@ fi
 # branch checked out, an unguarded sync sweeps their uncommitted tracked
 # changes into a commit on THAT branch and pushes it — the 2026-06-02 PR #142
 # pollution incident (a58046f landed a parallel session's work in an unrelated
-# PR). Gate the entire sync to the canonical branch (the remote's default,
-# from origin/HEAD); on any other branch, fetch only and leave it for its owner.
-CANONICAL_BRANCH="$(git symbolic-ref --short "refs/remotes/$PULL_REMOTE/HEAD" 2>/dev/null | sed "s@^$PULL_REMOTE/@@" || true)"
+# PR). A recorded origin/HEAD can point at that feature branch too (#1362).
+# shellcheck source=../lib/default-branch.sh
+source "$DOTFILES_DIR/lib/default-branch.sh"
+_remote_prefix="refs/remotes/$PULL_REMOTE"
+_recorded_ref="$(git symbolic-ref --quiet "$_remote_prefix/HEAD" 2>/dev/null || true)"
+_recorded_branch="${_recorded_ref#"$_remote_prefix/"}"
 CURRENT_BRANCH="$(git branch --show-current 2>/dev/null || true)"
 
-# A checkout made with `git init` + `git remote add` has no origin/HEAD. The
-# gate then could not tell a feature branch from the default one and let every
-# branch through (issue #908). Ask the remote, as bin/hotfix does, and record
-# the answer so the next run does not ask again.
-if [ -z "$CANONICAL_BRANCH" ]; then
-  CANONICAL_BRANCH="$(git ls-remote --symref "$PULL_REMOTE" HEAD 2>/dev/null |
-    awk '$1 == "ref:" && $2 ~ /^refs\/heads\// && $3 == "HEAD" { sub(/^refs\/heads\//, "", $2); print $2 }' || true)"
-  case "$CANONICAL_BRANCH" in *$'\n'*) CANONICAL_BRANCH="" ;; esac
-  if [ -n "$CANONICAL_BRANCH" ] && ! $DRY_RUN; then
-    git remote set-head "$PULL_REMOTE" "$CANONICAL_BRANCH" >/dev/null 2>&1 || true
+if CANONICAL_BRANCH="$(remote_default_branch "$PULL_REMOTE" 2>/dev/null)"; then
+  if [ -n "$CANONICAL_BRANCH" ] && [ "$CANONICAL_BRANCH" != "$_recorded_branch" ] && ! $DRY_RUN; then
+    # The new default may not have been fetched yet. Unlike remote set-head,
+    # symbolic-ref can record it before the fetch below.
+    if ! git symbolic-ref "$_remote_prefix/HEAD" "$_remote_prefix/$CANONICAL_BRANCH"; then
+      warn "[sync] Could not record $PULL_REMOTE/HEAD. Using the remote default '$CANONICAL_BRANCH'."
+    elif [ -n "$_recorded_branch" ]; then
+      info "[sync] Corrected $PULL_REMOTE/HEAD from '$_recorded_branch' to '$CANONICAL_BRANCH'."
+    fi
   fi
+elif [ -n "$_recorded_branch" ]; then
+  warn "[sync] Cannot reach $PULL_REMOTE. Keeping $PULL_REMOTE/HEAD at '$_recorded_branch'."
+  # A transient outage must not let a later successful pull authorize a
+  # commit on an unverified branch. Other branches still get a fetch only.
+  if [ "$CURRENT_BRANCH" = "$_recorded_branch" ]; then
+    if $DRY_RUN; then
+      info "[sync] [dry-run] Would skip auto-sync until the remote default can be verified."
+      exit 0
+    fi
+    warn "[sync] Pull failed during default branch lookup. No changes made."
+    log_error US05 sync pull_failed
+    log_run sync 1 error
+    exit 1
+  fi
+  CANONICAL_BRANCH="$_recorded_branch"
 fi
 
 # ~/.zshrc is a symlink to home/zshrc, so an installer that appends a PATH
@@ -326,8 +343,7 @@ _sync_fetch_only() {
   [ "$fetched" != "Nothing was fetched" ]
 }
 
-# Fail closed when the default branch is still unknown: origin/HEAD is unset
-# and the remote did not name one (offline, or its HEAD names no branch).
+# A reachable remote with no default cannot confirm even a recorded branch.
 if [ -z "$CANONICAL_BRANCH" ]; then
   _skip_reason="cannot tell the default branch of '$PULL_REMOTE', so '${CURRENT_BRANCH:-detached HEAD}' may be a feature branch"
   if $DRY_RUN; then

@@ -18,6 +18,10 @@ setup() {
 }
 
 teardown() {
+  if [ -n "${supervisor:-}" ] && [ -n "${worker:-}" ]; then
+    kill -KILL "$worker" 2>/dev/null || true
+    wait "$supervisor" 2>/dev/null || true
+  fi
   rm -rf "$TEST_DIR"
 }
 
@@ -149,4 +153,95 @@ ROWS
   run dotfiles_heal_list_hung_git_session_pids
   [ "$status" -eq 0 ]
   [ "$output" = $'201\n202\n203' ]
+}
+
+# Limit the scan to the fixture. Skip only the initial observation interval.
+run_fixture_heal() {
+  export HEAL_SKIP_PS=0 DOTFILES_GHE_SSH_HOST=github.example.com
+  ps() {
+    if [ "$1" = -axww ]; then
+      [ -z "${worker:-}" ] || echo "$worker 45:00 0:00.00 git-upload-pack repo"
+    else
+      echo "Mon Jan  1 00:00:00 2024"
+    fi
+  }
+  sleep() {
+    [ "$1" = 3 ] || [ "${worker:-}" = 123 ] || command sleep "$@"
+  }
+  export worker TEST_DIR
+  local shims
+  shims="$(declare -f ps sleep kill ssh || true)"
+  bash -c "$shims"$'\n''source "$0" --fix' "$HEAL_BIN"
+}
+
+start_worker() {
+  # A separate parent reaps the worker while Bats waits for the healer.
+  (
+    (
+      if [ "$1" = ignore ]; then trap '' TERM; fi
+      touch "$TEST_DIR/ready"
+      exec sleep 20
+    ) &
+    child=$!
+    echo "$child" > "$TEST_DIR/pid"
+    wait "$child"
+  ) 2>/dev/null &
+  supervisor=$!
+  for _ in {1..100}; do
+    [ -f "$TEST_DIR/ready" ] && [ -s "$TEST_DIR/pid" ] && break
+    sleep 0.02
+  done
+  worker="$(cat "$TEST_DIR/pid")"
+  [ -f "$TEST_DIR/ready" ]
+}
+
+@test "fix escalates a TERM-ignoring worker and confirms exit within four seconds" {
+  start_worker ignore
+  start=$SECONDS
+  run run_fixture_heal
+  [ "$status" -eq 1 ]
+  if kill -0 "$worker" 2>/dev/null; then return 1; fi
+  [ "$((SECONDS - start))" -le 4 ]
+  [[ "$output" == *"killed (SIGKILL) pid $worker"* ]]
+  [[ "$output" == *"hung_git=1 actions=1"* ]]
+}
+
+@test "fix confirms a graceful exit without escalating" {
+  start_worker normal
+  run run_fixture_heal
+  [ "$status" -eq 1 ]
+  if kill -0 "$worker" 2>/dev/null; then return 1; fi
+  [[ "$output" == *"killed (SIGTERM) pid $worker"* ]]
+  [[ "$output" != *SIGKILL* ]]
+  [[ "$output" == *"hung_git=1 actions=1"* ]]
+}
+
+@test "fix does not claim success when a worker survives both signals" {
+  worker=123
+  kill() { echo "$1" >> "$TEST_DIR/signals"; }
+  run run_fixture_heal
+  unset worker
+  [ "$status" -eq 1 ]
+  grep -qx -- -KILL "$TEST_DIR/signals"
+  [[ "$output" != *"killed "* ]]
+  [[ "$output" == *"hung_git=1 actions=0"* ]]
+}
+
+@test "fix counts a removed mux socket but skips a responsive master" {
+  export DOTFILES_GHE_SSH_HOST=github.example.com
+  sock="$(dotfiles_heal_ssh_mux_socket)"
+  (cd "$HOME" && python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind(".ssh/sockets/git@github.example.com-22")')
+  ssh() { return 0; }
+  run run_fixture_heal
+  [ "$status" -eq 0 ]
+  [ -S "$sock" ]
+  [[ "$output" != *"reset idle SSH mux socket"* ]]
+  [[ "$output" == *"actions=0"* ]]
+
+  ssh() { return 1; }
+  run run_fixture_heal
+  [ "$status" -eq 0 ]
+  [ ! -e "$sock" ]
+  [[ "$output" == *"reset idle SSH mux socket"* ]]
+  [[ "$output" == *"actions=1"* ]]
 }

@@ -59,7 +59,8 @@ check_store() {
   [ "$logger" = journald ] || return 1
   recent="$("$@" events --stream=false --since "${idle_minutes}m" --filter type=container --format '{{.Status}}' 2>&1)" || return 1
   [ -z "$recent" ] || return 1
-  states="$("$@" ps --all --format '{{.State}}' 2>&1)" || return 1
+  # Buildah working containers appear as "storage" only with --external.
+  states="$("$@" ps --all --external --format '{{.State}}' 2>&1)" || return 1
   [ -n "$states" ] || return 0
   while IFS= read -r state; do
     case "$state" in

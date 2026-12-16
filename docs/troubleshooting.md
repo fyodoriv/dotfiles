@@ -226,7 +226,11 @@ Node, also when safe mode is off.
 
 **Python:** `uv` Pythons have no publisher identity, so a strict policy can still
 flag them after ad-hoc signing. Python-dependent doctor modules stay off unless
-`DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=1` is set.
+`DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=1` is set. Under endpoint hardening,
+`security.python3_publisher_authority` warns when the `bin/python3` shim points
+at such a Python. The warning stops once that exception is set. Agent hooks
+keep explicit `/usr/bin/python3` paths, so use that path where the interpreter
+matters.
 
 ---
 

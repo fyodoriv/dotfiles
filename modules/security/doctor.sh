@@ -551,12 +551,15 @@ if [ -L "$DOTFILES_DIR/bin/python3" ] && command -v codesign >/dev/null 2>&1; th
     check_advisory "security.python3_shim_target_signed" "python3 symlink target is ad-hoc signed (still lacks publisher authority)" \
       "codesign -dvv \"\$_py_real\" 2>&1 | grep -q 'Signature=adhoc'" \
       "dotfiles-adhoc-sign-uv-pythons  # then dotfiles-link-python-shim"
-    # Publisher authority matters only where an endpoint agent enforces it.
-    case "${ENDPOINT_HARDENING:-true}" in true|1)
-      check_advisory "security.python3_publisher_authority" "python3 has publisher authority required by endpoint policy" \
-        "codesign -dvv \"\$_py_real\" 2>&1 | grep -q '^Authority='" \
-        "file the machine-scoped endpoint-policy exception for uv python-build-standalone; keep recurring automation in safe mode" ;;
-    esac
+    # Publisher authority matters only where an endpoint agent enforces it
+    # and no machine-scoped exception is approved (#784).
+    if [ "${DOTFILES_ALLOW_PUBLISHER_NA_PYTHON:-0}" != 1 ]; then
+      case "${ENDPOINT_HARDENING:-true}" in true|1)
+        check_advisory "security.python3_publisher_authority" "python3 has publisher authority required by endpoint policy" \
+          "codesign -dvv \"\$_py_real\" 2>&1 | grep -q '^Authority='" \
+          "file the machine-scoped endpoint-policy exception for uv python-build-standalone, then set DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=1; until then use /usr/bin/python3 where the interpreter matters" ;;
+      esac
+    fi
   fi
   unset _py_real
 fi

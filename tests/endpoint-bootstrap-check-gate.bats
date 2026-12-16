@@ -65,3 +65,42 @@ _path_check_ids() {
   [ "$(printf '%s\n' "$output" | grep -c '^security.zsh_minimal_path_')" -eq 4 ]
   [ "$(printf '%s\n' "$output" | grep -c '^security.bash_minimal_path_')" -eq 4 ]
 }
+
+# Run the python3 shim signature block with stub checks; print the check ids.
+_python_publisher_check_ids() {
+  local block fixture="$BATS_TEST_TMPDIR/dotfiles"
+  mkdir -p "$fixture/bin" "$BATS_TEST_TMPDIR/stub"
+  ln -sf /bin/bash "$fixture/bin/python3"
+  printf '#!/bin/bash\nexit 0\n' >"$BATS_TEST_TMPDIR/stub/codesign"
+  chmod +x "$BATS_TEST_TMPDIR/stub/codesign"
+  block="$(sed -n '/^if \[ -L "\$DOTFILES_DIR\/bin\/python3" \] && command -v codesign/,/^fi$/p' \
+    "$BATS_TEST_DIRNAME/../modules/security/doctor.sh")"
+  [ -n "$block" ] || return 2
+  (
+    DOTFILES_DIR="$fixture" ENDPOINT_HARDENING="$1" DOTFILES_ALLOW_PUBLISHER_NA_PYTHON="$2"
+    PATH="$BATS_TEST_TMPDIR/stub:$PATH"
+    check_advisory() { printf '%s\n' "$1"; }
+    eval "$block"
+  )
+}
+
+@test "python3 publisher advisory runs under endpoint hardening without the exception (#784)" {
+  for v in true 1 ""; do
+    run _python_publisher_check_ids "$v" 0
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"security.python3_publisher_authority"* ]]
+  done
+}
+
+@test "python3 publisher advisory is silent once the exception is approved (#784)" {
+  run _python_publisher_check_ids true 1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"security.python3_shim_target_signed"* ]]
+  [[ "$output" != *"security.python3_publisher_authority"* ]]
+}
+
+@test "python3 publisher advisory is silent with endpoint hardening off (#784)" {
+  run _python_publisher_check_ids false 0
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"security.python3_publisher_authority"* ]]
+}

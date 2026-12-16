@@ -74,6 +74,10 @@ setup() {
   mkdir -p "$HOME"
   export XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CONFIG_HOME="$HOME/.config"
+  unset DOTFILES_PRIVATE_PUSH_ALLOWLIST
+  PRIVATE_LIST="$XDG_CONFIG_HOME/oss-readiness/private-push-remotes.txt"
+  mkdir -p "$(dirname "$PRIVATE_LIST")"
+  printf '%s\n' "${REMOTE_REPO%.git}" > "$PRIVATE_LIST"
   export DOTFILES_LOCK="$TEST_DIR/dotfiles.lock"
   unset DOTFILES_REPOS_DIR DOTFILES_ORCA_WORKSPACES_DIR
   git config --global user.email "test@test.com"
@@ -244,6 +248,7 @@ teardown() {
   REMOTE2="$TEST_DIR/remote2.git"
   git init --bare --quiet "$REMOTE2"
   git -C "$TEST_DOTFILES" remote add backup "$REMOTE2"
+  printf '%s\n' "${REMOTE2%.git}" >> "$PRIVATE_LIST"
 
   echo "multi" > "$TEST_DOTFILES/multi.conf"
   git -C "$TEST_DOTFILES" add multi.conf
@@ -302,6 +307,7 @@ sys.exit(subprocess.call(sys.argv[1:], stdin=slave))
 @test "sync counts only successful pushes when one remote fails" {
   write_fake_chezmoi "$TEST_DOTFILES"
   git -C "$TEST_DOTFILES" remote add backup "$TEST_DIR/missing.git"
+  printf '%s\n' "$TEST_DIR/missing" >> "$PRIVATE_LIST"
   echo "pending" > "$TEST_DOTFILES/pending.conf"
   git -C "$TEST_DOTFILES" add pending.conf
 
@@ -1069,4 +1075,51 @@ push_conflicting_remote_edit() {
   [[ "$output" != *"Synced and pushed"* ]]
   [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$before" ]
   grep -q " origin " "$TEST_DIR/state/dotfiles/sync-needs-review"
+}
+
+@test "unattended sync skips unlisted HTTPS and SSH forks but pushes to the private origin" {
+  git -C "$TEST_DOTFILES" remote add fork https://github.com/alex/dotfiles.git
+  git -C "$TEST_DOTFILES" remote add sshfork git@github.com:alex/dotfiles.git
+  write_fake_chezmoi "$TEST_DOTFILES"
+  echo "# edit" >> "$TEST_DOTFILES/lib/colors.sh"
+
+  # Keep the fixture offline even if sync tries to push to a fork.
+  GIT_ALLOW_PROTOCOL=file GIT_TRACE="$TEST_DIR/trace" run "$TEST_DOTFILES/bin/dotfiles-sync" < /dev/null
+  [ "$status" -eq 0 ]
+  local head short review
+  head="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  short="$(git -C "$TEST_DOTFILES" rev-parse --short HEAD)"
+  review="$XDG_STATE_HOME/dotfiles/sync-needs-review"
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$head" ]
+  run grep -E 'git push (fork|sshfork) ' "$TEST_DIR/trace"
+  [ "$status" -eq 1 ]
+  [ "$(wc -l < "$review")" -eq 2 ]
+  grep -q " fork $short$" "$review"
+  grep -q " sshfork $short$" "$review"
+}
+
+@test "unattended sync skips the whole remote when a second push URL is unlisted" {
+  git -C "$TEST_DOTFILES" remote set-url --add --push origin "$REMOTE_REPO"
+  git -C "$TEST_DOTFILES" remote set-url --add --push origin https://github.com/alex/dotfiles.git
+  before="$(git -C "$REMOTE_REPO" rev-parse HEAD)"
+  write_fake_chezmoi "$TEST_DOTFILES"
+  echo "# edit" >> "$TEST_DOTFILES/lib/colors.sh"
+
+  GIT_ALLOW_PROTOCOL=file run "$TEST_DOTFILES/bin/dotfiles-sync" < /dev/null
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$before" ]
+  grep -q " origin " "$XDG_STATE_HOME/dotfiles/sync-needs-review"
+}
+
+@test "unattended sync keeps the commit local when the private list is missing" {
+  rm "$PRIVATE_LIST"
+  before="$(git -C "$REMOTE_REPO" rev-parse HEAD)"
+  write_fake_chezmoi "$TEST_DOTFILES"
+  echo "# edit" >> "$TEST_DOTFILES/lib/colors.sh"
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync" < /dev/null
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" != "$before" ]
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$before" ]
+  grep -q " origin " "$XDG_STATE_HOME/dotfiles/sync-needs-review"
 }

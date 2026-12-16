@@ -71,7 +71,7 @@ The four guard limits `AGENT_GUARD_AGENT_MAX` (default 10), `AGENT_GUARD_AGENT_T
 - **Log**: each proposal and its decision is one line in `~/.local/state/dotfiles/guard-limits.log` (time, id, decision, key names and numbers only). `dotfiles guard-limits log` prints it.
 - **Limits of the gate**: it stops an agent that follows the rules. A process that runs as the owner can still write any file, so the ceiling is also enforced when the values are read. In CI, or with `DOTFILES_GUARD_LIMITS_NO_DIALOG=1`, the dialog is off; this can only refuse.
 
-Test: `tests/dotfiles-guard-limits.bats`.
+`tests/dotfiles-guard-limits.bats` simulates process trees and dialog replies without opening a macOS dialog. It runs the real `claude.env_pins` check against approved values and detects drift in `settings.json`.
 
 ## Kimi Code plan in OpenCode
 

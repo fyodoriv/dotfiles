@@ -4,8 +4,8 @@
 # The LaunchAgent appends one row every 30 seconds and keeps about 7 days.
 # Row: epoch, time, load1, load5, load15, cpus, free memory %, swap MB used,
 # process count, top 3 processes by CPU (name:cpu, a space in a name as "_"), CPU busy %,
-# and who owns each top process (pid/ppid/parent name/first 80 chars of the command,
-# secret-shaped values replaced by ***; items joined by " | ").
+# and who owns each top process (pid/ppid/parent name/executable with an optional
+# known subcommand; items joined by " | ").
 # Load counts threads blocked in the kernel too, so a high load with a low
 # CPU busy % means a kernel or I/O stall, not CPU saturation.
 # Usage: dotfiles-load-sampler            # append one row
@@ -53,7 +53,12 @@ if [ "${1:-}" = "--report" ]; then
   exit 0
 fi
 
+umask 077
 mkdir -p "$(dirname "$SAMPLES")"
+# Older versions created readable logs. Restrict them before appending.
+if [ -f "$SAMPLES" ]; then
+  chmod 600 "$SAMPLES"
+fi
 
 read -r _ load1 load5 load15 _ <<< "$(sysctl -n vm.loadavg 2>/dev/null || echo '{ 0 0 0 }')"
 cpus="$(sysctl -n hw.ncpu 2>/dev/null || echo 0)"
@@ -73,12 +78,25 @@ ids="${cpu_line##*$'\t'}"
 cpu_line="${cpu_line%$'\t'*}"
 cpu_busy="${cpu_line##*$'\t'}"
 
-# Who owns each top process (#358): a bare "node" does not name the tool.
+# Reuse the basenames from comm. Even the first argument can be a password.
+read -r -a processes <<< "$top"
+i=0
 owners=""
 for id in $ids; do
   pid="${id%/*}" ppid="${id#*/}"
-  cmd="$(ps -o command= -p "$pid" 2>/dev/null | cut -c1-80 | tr '\t|' '  ' \
-    | sed -E 's/(([Tt]oken|TOKEN|[Kk]ey|KEY|[Ss]ecret|SECRET|[Pp]ass(word|wd)?|PASS(WORD|WD)?|[Aa]uth|AUTH)[A-Za-z_-]*[=:])[^ ]+/\1***/g; s/[A-Za-z0-9+_-]{32,}/***/g')" || cmd=""
+  cmd="${processes[i]%:*}"
+  i=$((i + 1))
+  case "$cmd" in
+    git|npm|cargo)
+      read -r exe verb _ <<< "$(ps -o command= -p "$pid" 2>/dev/null || true)"
+      if [ "${exe##*/}" = "$cmd" ]; then
+        case "$cmd $verb" in
+          "git fetch"|"git clone"|"git pull"|"git push"|"git status"|\
+          "npm install"|"npm run"|"npm test"|"cargo build"|"cargo test"|"cargo check")
+            cmd="$cmd $verb" ;;
+        esac
+      fi ;;
+  esac
   parent="$(ps -o comm= -p "$ppid" 2>/dev/null)" || parent=""
   parent="${parent##*/}"
   owners="${owners:+$owners | }$pid/$ppid/${parent// /_}/$cmd"
@@ -90,5 +108,8 @@ printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
 
 rows="$(wc -l < "$SAMPLES" | tr -d ' ')"
 if [ "$rows" -gt "$MAX_ROWS" ]; then
-  tail -n "$MAX_ROWS" "$SAMPLES" > "$SAMPLES.tmp" && mv "$SAMPLES.tmp" "$SAMPLES"
+  tmp="$(mktemp "$SAMPLES.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+  tail -n "$MAX_ROWS" "$SAMPLES" > "$tmp"
+  mv "$tmp" "$SAMPLES"
 fi

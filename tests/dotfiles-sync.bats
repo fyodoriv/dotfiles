@@ -602,6 +602,111 @@ _load_classifier() {
   [[ "$(git -C "$TEST_DOTFILES" log --oneline -1)" == *"sync: auto-update"* ]]
 }
 
+# ── Fetch only off the default branch (issue #908) ──────────────────
+# Without origin/HEAD the gate could not tell a feature branch from the
+# default one, so it let every branch through and committed work in progress.
+
+# Like a checkout made with `git init` + `git remote add`.
+unset_origin_head() {
+  git -C "$TEST_DOTFILES" symbolic-ref --delete refs/remotes/origin/HEAD
+}
+
+# A pushed feature branch with one modified tracked file.
+setup_feature_branch_edit() {
+  git -C "$TEST_DOTFILES" checkout -q -b feat/in-progress
+  git -C "$TEST_DOTFILES" push --quiet -u origin feat/in-progress 2>/dev/null
+  printf '\n# work in progress\n' >> "$TEST_DOTFILES/lib/colors.sh"
+}
+
+@test "sync never commits a feature branch's edit when origin/HEAD is unset" {
+  local canon; canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  unset_origin_head
+  setup_feature_branch_edit
+  local before; before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
+  [ -n "$(git -C "$TEST_DOTFILES" status --porcelain lib/colors.sh)" ]
+  [[ "$output" == *"Skipping auto-sync"*"not the canonical '$canon'"*"1 uncommitted tracked change(s)"* ]]
+  # The remote's answer is recorded, so the next run does not ask again.
+  [ "$(git -C "$TEST_DOTFILES" symbolic-ref --short refs/remotes/origin/HEAD)" = "origin/$canon" ]
+}
+
+@test "sync still commits on the default branch when origin/HEAD is unset" {
+  unset_origin_head
+  local before; before=$(git -C "$TEST_DOTFILES" rev-list --count HEAD)
+  printf '\n# drift\n' >> "$TEST_DOTFILES/lib/colors.sh"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$TEST_DOTFILES" rev-list --count HEAD)" -eq "$((before + 1))" ]
+  [[ "$(git -C "$TEST_DOTFILES" log --oneline -1)" == *"sync: auto-update"* ]]
+}
+
+@test "sync commits nothing and fails when it cannot tell the default branch" {
+  unset_origin_head
+  git -C "$REMOTE_REPO" symbolic-ref HEAD refs/heads/missing
+  setup_feature_branch_edit
+  local before; before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 1 ]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
+  [ -n "$(git -C "$TEST_DOTFILES" status --porcelain lib/colors.sh)" ]
+  [[ "$output" == *"cannot tell the default branch of 'origin'"*"git remote set-head origin --auto"* ]]
+  grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
+}
+
+@test "sync dry-run with origin/HEAD unset fetches and records nothing" {
+  local canon; canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  unset_origin_head
+  setup_feature_branch_edit
+  local remote_before; remote_before="$(git -C "$TEST_DOTFILES" rev-parse "origin/$canon")"
+  push_remote_commit >/dev/null
+  run "$TEST_DOTFILES/bin/dotfiles-sync" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Would skip auto-sync"*"not the canonical '$canon'"*"Would fetch only"* ]]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse "origin/$canon")" = "$remote_before" ]
+  run git -C "$TEST_DOTFILES" symbolic-ref --quiet refs/remotes/origin/HEAD
+  [ "$status" -ne 0 ]
+}
+
+@test "sync fetches on a feature branch and leaves the branch and its edit alone" {
+  local canon; canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  setup_feature_branch_edit
+  local before; before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  local remote_head; remote_head="$(push_remote_commit)"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Fetched origin only"* ]]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse "origin/$canon")" = "$remote_head" ]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
+  [ -n "$(git -C "$TEST_DOTFILES" status --porcelain lib/colors.sh)" ]
+}
+
+@test "sync reports a failed fetch on a feature branch and commits nothing" {
+  setup_feature_branch_edit
+  local before; before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  git -C "$TEST_DOTFILES" remote set-url origin "$TEST_DIR/gone.git"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Fetch failed"*"Nothing was fetched"* ]]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
+  [ -n "$(git -C "$TEST_DOTFILES" status --porcelain lib/colors.sh)" ]
+}
+
+@test "sync skips a default-named branch that tracks another upstream branch" {
+  local canon; canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
+  git -C "$TEST_DOTFILES" push --quiet origin "$canon:other" 2>/dev/null
+  git -C "$TEST_DOTFILES" fetch --quiet origin
+  git -C "$TEST_DOTFILES" branch --quiet --set-upstream-to=origin/other
+  printf '\n# work in progress\n' >> "$TEST_DOTFILES/lib/colors.sh"
+  local before; before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Skipping auto-sync"*"'$canon' tracks 'other', not the canonical '$canon'"* ]]
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
+  [ -n "$(git -C "$TEST_DOTFILES" status --porcelain lib/colors.sh)" ]
+}
+
 # ── Linked worktrees and the applied checkout ───────────────────────
 
 # Add a linked worktree on its own branch that tracks the canonical branch,

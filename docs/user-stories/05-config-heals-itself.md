@@ -18,6 +18,8 @@ The `dotfiles-sync` LaunchAgent pulls remote changes and commits local modificat
 It pushes only to [approved private remotes](../../SECURITY.md#approved-private-repos).
 It records other remotes in `~/.local/state/dotfiles/sync-needs-review`.
 
+Sync commits only on the remote default branch. On a feature branch, or when it cannot tell the default branch, it fetches and reports only, so work in progress stays uncommitted.
+
 A failed pull stops sync before it commits. If a push fails, sync tries the remaining remotes and counts only successful pushes. Either failure keeps the review note, records `"ok":false`, and exits with status 1. Check the remote and your local commits before retrying.
 
 ```bash

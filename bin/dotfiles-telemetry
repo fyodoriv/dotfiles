@@ -428,6 +428,7 @@ not_now() {
   ! is_root || { echo "running as root"; return 0; }
   [ "$READ_FAILED" -eq 0 ] || { echo "the state file could not be read"; return 0; }
   [ "$SINK_STATE" != "invalid" ] || { echo "sink policy invalid: $SINK_REASON"; return 0; }
+  [ "$CORP_OFF" -eq 0 ] || { echo "$CORP_WHY"; return 0; }
   [ "$SINK_KIND" != "off" ] || { echo "off by org policy"; return 0; }
   consent_yes && return 0
   case "$S_CONSENT" in
@@ -580,6 +581,28 @@ is_org_sink() { [ "$SINK_STATE" = "valid" ] && { [ "$SINK_KIND" = "splunk-hec" ]
 managed_sink() { is_org_sink && [ "$SINK_CONSENT" = "managed" ]; }
 # A yes: the stored answer, or a managed sink with no stored no.
 consent_yes() { [ "$S_CONSENT" = "yes" ] || { managed_sink && [ "$S_CONSENT" != "no" ]; }; }
+
+# ── Corporate machines ──────────────────────────────────────────────────
+# Owner rule (docs/observability.md#org-log-sink): a corporate machine never
+# sends to PostHog. A machine is corporate when enterprise mode is on
+# (is_enterprise: true in the chezmoi data, see `dotfiles enterprise`). The
+# file is read, not rendered, so the hourly LaunchAgent starts no chezmoi.
+# corporate_guard turns the PostHog destination off there (no file, or a
+# valid policy that says posthog). An org sink (splunk-hec, file) still sends
+# to the org; kind off and an invalid policy already send nothing.
+CHEZMOI_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
+CORP_OFF=0
+CORP_WHY="corporate machine: enterprise mode is on, so PostHog is never used"
+is_enterprise() {
+  [ -f "$CHEZMOI_CONFIG" ] &&
+    grep -Eq "^[[:space:]]+is_enterprise:[[:space:]]*[\"']?true[\"']?[[:space:]]*(#.*)?$" "$CHEZMOI_CONFIG" 2>/dev/null
+}
+corporate_guard() {
+  CORP_OFF=0
+  [ "$SINK_KIND" = "posthog" ] && [ "$SINK_STATE" != "invalid" ] || return 0
+  is_enterprise || return 0
+  CORP_OFF=1 SINK_KIND=off SINK_FP=off
+}
 # Where the events go, in words, for the question and status.
 sink_where() {
   case "$SINK_KIND" in
@@ -1371,6 +1394,7 @@ dry_target() {
 dry_run() {
   local file cursor event from total count body pending=0 name ecursor take
   if [ "$SINK_STATE" = "invalid" ]; then echo "dry run: nothing sent (sink policy invalid: $SINK_REASON)"; return 0; fi
+  if [ "$CORP_OFF" -eq 1 ]; then echo "dry run: nothing sent ($CORP_WHY)"; return 0; fi
   if [ "$SINK_KIND" = "off" ]; then echo "dry run: nothing sent (off by org policy)"; return 0; fi
   for file in "$STATS" "$COMMANDS"; do
     if [ "$file" = "$STATS" ]; then cursor="$S_SENT" event="dotfiles.run"; else cursor="$S_SENT_COMMANDS" event="dotfiles.command"; fi
@@ -1437,7 +1461,7 @@ cmd_status() {
   local why pending skipped
   why="$(not_now)"
   # The PostHog key is read only when the PostHog default is the destination.
-  if [ "$SINK_STATE" = "none" ] || { [ "$SINK_STATE" = "valid" ] && [ "$SINK_KIND" = "posthog" ]; }; then resolve_key
+  if [ "$CORP_OFF" -eq 0 ] && { [ "$SINK_STATE" = "none" ] || { [ "$SINK_STATE" = "valid" ] && [ "$SINK_KIND" = "posthog" ]; }; }; then resolve_key
   else KEY="" KEY_SOURCE="not used"; fi
   if is_org_sink && [ -z "$why" ]; then resolve_sink_token || why="sink token unavailable: $SINK_TOKEN_WHY"; fi
   if [ -n "$why" ]; then echo "telemetry: off ($why)"
@@ -1451,7 +1475,9 @@ cmd_status() {
     case "$S_CONSENT" in
       yes | no) echo "consent: $S_CONSENT (given ${S_CONSENT_AT:-on an unknown day})" ;;
       *)
-        if [ "$SINK_STATE" = "valid" ] && [ "$SINK_KIND" = "off" ]; then
+        if [ "$CORP_OFF" -eq 1 ]; then
+          echo "consent: not asked ($CORP_WHY)"
+        elif [ "$SINK_STATE" = "valid" ] && [ "$SINK_KIND" = "off" ]; then
           echo "consent: not asked (org policy turns telemetry off)"
         else
           echo "consent: unset (not asked yet; answer: dotfiles telemetry on, or off)"
@@ -1460,8 +1486,10 @@ cmd_status() {
     esac
   fi
   echo "key: $KEY_SOURCE"
-  if is_org_sink; then echo "endpoint: $(sink_where)"; else echo "endpoint: $URL"; fi
-  case "$SINK_STATE" in
+  if [ "$CORP_OFF" -eq 1 ]; then echo "endpoint: none"
+  elif is_org_sink; then echo "endpoint: $(sink_where)"; else echo "endpoint: $URL"; fi
+  [ "$CORP_OFF" -eq 0 ] || echo "sink: off ($CORP_WHY; only an org sink file can send events from here)"
+  [ "$CORP_OFF" -eq 1 ] || case "$SINK_STATE" in
     invalid) echo "sink: invalid policy ($SINK_REASON)" ;;
     valid)
       case "$SINK_KIND" in
@@ -1672,6 +1700,7 @@ cmd_on() {
   what_is_sent
   echo ""
   echo "telemetry: turned on. Turn it off: dotfiles telemetry off"
+  [ "$CORP_OFF" -eq 0 ] || echo "telemetry: nothing is sent from this Mac ($CORP_WHY)."
 }
 
 cmd_off() {
@@ -1779,6 +1808,7 @@ cmd_ask() {
 }
 
 load_sink
+corporate_guard
 load_state
 if [ "$STATE_INVALID" -eq 1 ] && [ "${1:-}" != "agent-wanted" ]; then
   # Repair a file with invalid content once, under the lock.

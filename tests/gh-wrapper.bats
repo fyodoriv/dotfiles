@@ -125,6 +125,87 @@ agent_pr_approval() {
   [[ "$output" == *"open with ## Summary"* ]]
 }
 
+@test "agent PR guard blocks pr new without the Summary opener" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr new --repo someone/else --body 'Status: wip'
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"open with ## Summary"* ]]
+  [ ! -e "$GH_ARGS" ]
+}
+
+@test "agent PR guard blocks pr new without a body" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr new
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"use --body/--body-file"* ]]
+  [ ! -e "$GH_ARGS" ]
+}
+
+@test "agent PR guard validates piped /dev/stdin" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 GH_WRAPPER="$GH_WRAPPER" \
+    bash -c 'printf "## Details\nStatus: wip" | "$GH_WRAPPER" pr create --repo someone/else --body-file /dev/stdin'
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"open with ## Summary"* ]]
+  [ ! -e "$GH_ARGS" ]
+}
+
+@test "agent PR guard validates a process substitution" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 GH_WRAPPER="$GH_WRAPPER" \
+    bash -c '"$GH_WRAPPER" pr create --repo someone/else --body-file <(printf "## Details\nStatus: wip")'
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"open with ## Summary"* ]]
+  [ ! -e "$GH_ARGS" ]
+}
+
+guard_body() {
+  printf '%s\n' '## Summary' 'Fix the guard. Cover both aliases.' '' \
+    '## Details' "- ${1:-Check approval.}" '' '## Docs' 'Update the guide.' '' \
+    'Exempt: existing wrapper fixture'
+}
+
+@test "agent PR guard validates --body-file=- and checks approval on pr new" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 GH_WRAPPER="$GH_WRAPPER" INPUT_BODY="$(guard_body)" \
+    bash -c 'printf "%s" "$INPUT_BODY" |
+      "$GH_WRAPPER" pr new --repo someone/else --title guard --base main --body-file=-'
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"without current-session approval"* ]]
+  [ ! -e "$GH_ARGS" ]
+}
+
+@test "agent PR guard filters a valid pr new body from a pipe" {
+  run env AGENT_PUBLIC_WRITE_GUARD=1 GH_WRAPPER="$GH_WRAPPER" INPUT_BODY="$(guard_body)" \
+    bash -c 'printf "%s\nGenerated with [Claude Code](https://example.com)\n" "$INPUT_BODY" |
+      "$GH_WRAPPER" pr new --title guard --base main --body-file=/dev/stdin'
+
+  [ "$status" -eq 0 ]
+  grep -q 'Fix the guard' "$GH_BODY"
+  [[ "$(cat "$GH_BODY")" != *"Generated with"* ]]
+  [ "$(grep -c 'Written by an agent, not Fyodor' "$GH_BODY")" -eq 1 ]
+}
+
+@test "agent PR guard refuses an unopened FIFO without waiting for a writer" {
+  mkfifo "$TEST_DIR/body"
+  run timeout 10 env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create --body-file="$TEST_DIR/body"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"use --body-file -"* ]]
+  [ ! -e "$GH_ARGS" ]
+}
+
+@test "agent PR guard scans a piped body for private references" {
+  cd "$(make_origin_checkout https://github.com/fyodoriv/dotfiles.git)"
+  run env AGENT_PUBLIC_WRITE_GUARD=1 GH_WRAPPER="$GH_WRAPPER" INPUT_BODY="$(guard_body zzfixture-private-marker)" \
+    bash -c 'printf "%s" "$INPUT_BODY" |
+      "$GH_WRAPPER" pr create --repo fyodoriv/dotfiles --body-file /dev/stdin'
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private reference"* ]]
+  [ ! -e "$GH_ARGS" ]
+}
+
 @test "agent PR create blocks bodies without Docs" {
   run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create \
     --title "fix: guard" \

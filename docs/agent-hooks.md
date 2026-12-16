@@ -30,6 +30,13 @@ one line naming the existing gate, for example `Exempt: make lint`.
 The wrapper rejects unfilled values such as `...` and `<gate>`.
 The hosted prediction check still grades the values where enabled.
 
+`gh pr new` runs the same checks as `gh pr create`. For either command,
+use a regular file or pipe the body to `--body-file -`.
+The wrapper also reads piped `/dev/stdin` and process substitutions through
+`/dev/fd/N`. It scans the body for private references, filters attribution
+and checks cross-repo approval before calling `gh`. It refuses named FIFO
+paths because opening one can wait indefinitely for a writer.
+
 The Claude Code hooks fire ahead of the dotfiles wrappers — they catch
 violations at the `PreToolUse` protocol layer, before the wrapper ever
 runs. The wrappers stay because:

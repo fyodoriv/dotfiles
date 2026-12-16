@@ -125,11 +125,7 @@ cleanup_main() {
   DRY_RUN=false
   [ "${1:-}" = "--dry-run" ] && DRY_RUN=true
 
-  # Trim log to last 500 lines (prevents unbounded growth from LaunchAgent)
-  local _log="$HOME/.local/share/dotfiles/logs/cleanup.log"
-  if [ -f "$_log" ]; then
-    tail -n 500 "$_log" > "$_log.tmp" && mv "$_log.tmp" "$_log" || rm -f "$_log.tmp"
-  fi
+  trim_job_log cleanup
 
   cleaned_count=0
 

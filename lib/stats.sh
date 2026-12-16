@@ -8,6 +8,18 @@ if [ -z "${_COLORS_SOURCED:-}" ]; then
   source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/colors.sh"
 fi
 
+# launchd opens stdout and stderr before the job starts. Replacing the file
+# would send this run's output to the unlinked copy. Keep the same inode.
+trim_job_log() {
+  local log="$HOME/.local/share/dotfiles/logs/$1.log" tmp
+  [ -f "$log" ] || return 0
+  tmp="$(mktemp "$log.XXXXXX")" || return 0
+  if tail -n 500 "$log" > "$tmp"; then
+    cat "$tmp" > "$log" || { rm -f "$tmp"; return 1; }
+  fi
+  rm -f "$tmp"
+}
+
 # ── Time-saved tracking ─────────────────────────────────────────
 DOTFILES_STATS_FILE="${DOTFILES_STATS_FILE:-$HOME/.dotfiles-stats.jsonl}"
 

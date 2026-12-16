@@ -2,6 +2,7 @@
 # Tests for bin/cleanup — is_safe_path logic, dry-run mode, safe path rejection.
 
 load test_helper
+load log-trim
 
 SCRIPT="$BATS_TEST_DIRNAME/../bin/cleanup"
 
@@ -274,4 +275,14 @@ _load_is_safe_path() {
 
   [ "$status" -eq 0 ]
   [ "$(ls "$snapshots" | wc -l | tr -d ' ')" -eq 3 ]
+}
+
+@test "cleanup output reaches the log after trimming" {
+  mkdir -p "$TEST_DIR/bin"
+  for tool in brew docker; do
+    printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/bin/$tool"
+    chmod +x "$TEST_DIR/bin/$tool"
+  done
+  export PATH="$TEST_DIR/bin:$PATH"
+  check_log_trim cleanup "Cleaning dev environment" "$SCRIPT" --dry-run
 }

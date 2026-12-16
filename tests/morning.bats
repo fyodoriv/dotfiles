@@ -2,6 +2,7 @@
 # Tests for morning startup script
 
 load test_helper
+load log-trim
 # These tests check stats writes, so they turn the stats log back on.
 export DOTFILES_STATS_LOG=1
 
@@ -286,4 +287,8 @@ create_test_repo() {
   [ "$status" -eq 0 ]
   [ -f "$TEST_DIR/stats.jsonl" ]
   grep -q '"morning"' "$TEST_DIR/stats.jsonl"
+}
+
+@test "morning output reaches the log after trimming" {
+  check_log_trim morning "Good morning!" "$MORNING_CMD"
 }

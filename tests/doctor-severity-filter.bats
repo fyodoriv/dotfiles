@@ -38,6 +38,7 @@ LOCKEOF
   cp "$BATS_TEST_DIRNAME/../lib/errors-log.sh" "$TEST_DOTFILES/lib/errors-log.sh"
   cat > "$TEST_DOTFILES/lib/stats.sh" <<'STATSEOF'
 log_run() { :; }
+trim_job_log() { :; }
 STATSEOF
 
   # Create modules with different severities

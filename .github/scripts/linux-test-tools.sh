@@ -40,7 +40,7 @@ fi
 if [[ -x /usr/bin/tmux ]]; then
   sudo mv /usr/bin/tmux "$tools/tmux"
 fi
-apt-get download parallel
+bash "$GITHUB_WORKSPACE/.github/scripts/ubuntu-apt.sh" download parallel
 dpkg-deb -x parallel_*.deb .
 ln -s "$tools/usr/bin/parallel" parallel
 ln -s /usr/bin/fdfind fd

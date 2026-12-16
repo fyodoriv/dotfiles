@@ -44,6 +44,18 @@ run_cmd() {
   ln -s "$BATS_TEST_TMPDIR/cfg/guard-limits.env" "$BATS_TEST_TMPDIR/limits"
   run_file "$BATS_TEST_TMPDIR/limits"
   [ "$status" -eq 2 ]
+  # A relative link, and a chain of two links.
+  ln -s cfg/guard-limits.env "$BATS_TEST_TMPDIR/rel"
+  ln -s rel "$BATS_TEST_TMPDIR/chain"
+  run_file "$BATS_TEST_TMPDIR/rel"
+  [ "$status" -eq 2 ]
+  run_file "$BATS_TEST_TMPDIR/chain" Edit
+  [ "$status" -eq 2 ]
+  # A link to another file passes.
+  : > "$BATS_TEST_TMPDIR/cfg/notes.md"
+  ln -s cfg/notes.md "$BATS_TEST_TMPDIR/notes"
+  run_file "$BATS_TEST_TMPDIR/notes"
+  [ "$status" -eq 0 ]
 }
 
 @test "other files pass, including the guard-limits command and its tests" {

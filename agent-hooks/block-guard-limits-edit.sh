@@ -18,9 +18,10 @@ set -euo pipefail
 
 input=$(cat)
 
-# Fast exit: most tool calls do not name either file.
+# Fast exit: most shell commands do not name either file. A file edit always
+# goes on: its path may be a symlink with another name.
 case "$input" in
-  *[Gg][Uu][Aa][Rr][Dd]-[Ll][Ii][Mm][Ii][Tt][Ss]*) ;;
+  *[Gg][Uu][Aa][Rr][Dd]-[Ll][Ii][Mm][Ii][Tt][Ss]* | *'"file_path"'*) ;;
   *) exit 0 ;;
 esac
 
@@ -47,11 +48,20 @@ names_re='guard-limits\.(env|log)'
 file="$(_json_field tool_input.file_path)"
 if [ -n "$file" ]; then
   [[ "${file##*/}" =~ ^${names_re}$ ]] && _block
-  # A symlink with another name that points at one of the files.
-  if [ -L "$file" ]; then
+  # A symlink with another name that points at one of the files: follow up
+  # to 8 links, each relative to the folder of the link.
+  case "$file" in
+    /*) ;;
+    *) cwd="$(_json_field cwd)"; file="${cwd:-$PWD}/$file" ;;
+  esac
+  hops=0
+  while [ -L "$file" ] && [ "$hops" -lt 8 ]; do
     target="$(/usr/bin/readlink "$file" 2>/dev/null || true)"
-    [[ "${target##*/}" =~ ^${names_re}$ ]] && _block
-  fi
+    [ -n "$target" ] || break
+    case "$target" in /*) file="$target" ;; *) file="${file%/*}/$target" ;; esac
+    [[ "${file##*/}" =~ ^${names_re}$ ]] && _block
+    hops=$((hops + 1))
+  done
   exit 0
 fi
 

@@ -17,6 +17,9 @@ setup() {
 
   stub() { printf '#!/bin/bash\n%s\n' "$2" > "$STUBS/$1"; chmod +x "$STUBS/$1"; }
   stub chezmoi 'echo "chezmoi $*" >> "$LOG"
+if [ -n "${REAL_CHEZMOI:-}" ]; then
+  case "$1" in init|execute-template) exec "$REAL_CHEZMOI" "$@" ;; esac
+fi
 case "$1" in
   init)
     # Models .chezmoi.yaml.tmpl: the installer env wins, then the saved choice, then off.
@@ -217,6 +220,26 @@ teardown() { rm -rf "$TEST_DIR"; }
   local backup; backup="$(ls "$XDG_STATE_HOME/dotfiles/install-backups")"
   [ -f "$XDG_STATE_HOME/dotfiles/install-backups/$backup/defaults/com.apple.dock.plist" ]
   [ "$(cat "$XDG_STATE_HOME/dotfiles/install-backups/$backup/chezmoi.yaml")" = "old-config" ]
+}
+
+@test "reruns update explicit answers and keep omitted answers and the receipt in sync" {
+  export XDG_CONFIG_HOME="$HOME/.config"
+  REAL_CHEZMOI="$(PATH="${PATH#*:}" command -v chezmoi)"
+  export REAL_CHEZMOI
+  rm "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  local receipt="$XDG_STATE_HOME/dotfiles/install-receipt.json"
+  local installer=(bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --no-telemetry)
+
+  "${installer[@]}" --profile core --name Alice --email alice@example.com
+  "$REAL_CHEZMOI" data --source "$REPO" | jq -e '.profile == "core" and .git_work_name == "Alice" and .git_work_email == "alice@example.com"'
+
+  "${installer[@]}" --profile full --name "Bob Example" --email bob@example.com
+  "$REAL_CHEZMOI" data --source "$REPO" | jq -e '.profile == "full" and .git_work_name == "Bob Example" and .git_work_email == "bob@example.com"'
+  jq -e '.profile == "full"' "$receipt"
+
+  "${installer[@]}"
+  "$REAL_CHEZMOI" data --source "$REPO" | jq -e '.profile == "full" and .git_work_name == "Bob Example" and .git_work_email == "bob@example.com"'
+  jq -e '.profile == "full"' "$receipt"
 }
 
 @test "a failed verify restores files, LaunchAgents, chezmoi config, and macOS settings by itself" {

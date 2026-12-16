@@ -145,9 +145,9 @@ rebuild.
   Homebrew for packages, Ollama and LM Studio for local models). It delegates
   to that tool and adds only what the tool lacks.
 - Code that duplicates the wrapped tool is a defect.
-- Re-check each choice every quarter, or when a stronger tool appears, with
-  the [scorecard](docs/competition/scorecard.md). When a better tool fits,
-  switch to it and delete our copy.
+- Re-check each choice every quarter or when a stronger tool appears.
+  Use the [review by capability](docs/competition/scorecard.md#review-by-capability).
+  When a better tool fits, switch to it and delete our copy.
 
 Each wrapper must also earn its place against the plain tool. A missed date
 below means the wrapper goes, not a new deadline.

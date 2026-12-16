@@ -305,6 +305,31 @@ EOF
   [ "$status" -ne 0 ]
 }
 
+@test "manager lock ignores a legacy PID reused by a live process on the first pass" {
+  start_tracked_process "$CLAUDE_PATH"
+  local lock_dir
+  lock_dir="$(manager_state_dir)/agent-keepawake.lock"
+  mkdir -p "$lock_dir"
+  printf '%s\n' "$$" > "$lock_dir/pid"
+
+  run bash "$KEEPAWAKE_BIN"
+  [ "$status" -eq 0 ]
+  grep -Fq "$REPLY_TARGET_PID" "$(manager_state_dir)/agent-keepawake-caffeinate.tsv"
+}
+
+@test "manager lock excludes a second pass only while held" {
+  start_tracked_process "$CLAUDE_PATH"
+  dotfiles_agent_acquire_manager_lock
+  run bash "$KEEPAWAKE_BIN"
+  dotfiles_agent_release_manager_lock
+  [ "$status" -eq 0 ]
+  [ ! -e "$(manager_state_dir)/agent-keepawake-caffeinate.tsv" ]
+
+  run bash "$KEEPAWAKE_BIN"
+  [ "$status" -eq 0 ]
+  grep -Fq "$REPLY_TARGET_PID" "$(manager_state_dir)/agent-keepawake-caffeinate.tsv"
+}
+
 @test "manager owns one caffeinate child per Claude Code process" {
   start_tracked_process "$CLAUDE2_PATH"
   second_pid="$REPLY_TARGET_PID"
@@ -410,7 +435,8 @@ EOF
   [ "$elapsed" -lt 5 ]
   [ -f "$(manager_state_dir)/agent-keepawake-caffeinate.tsv" ]
   grep -Fq "timed out after 1 seconds" "$(manager_state_dir)/agent-keepawake-amphetamine-error"
-  [ ! -d "$(manager_state_dir)/agent-keepawake.lock" ]
+  dotfiles_agent_acquire_manager_lock
+  dotfiles_agent_release_manager_lock
 }
 
 @test "protocol rejection of the session-state query is shown once and quarantined" {

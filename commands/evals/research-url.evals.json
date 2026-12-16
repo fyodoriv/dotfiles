@@ -4,13 +4,14 @@
     {
       "id": 1,
       "prompt": "/research-url https://example.com/new-mcp-tool",
-      "expected_output": "The agent researches the URL, checks dotfiles and agentbrew, then files only evidence-backed TASKS.md entries and delivers scoped PRs/merges under the standing approval.",
+      "expected_output": "The agent researches the URL, checks dotfiles and agentbrew, and files at most one evidence-backed GitHub issue per qualifying repo under the standing approval.",
       "expectations": [
         "Researches the primary URL rather than making a decision from the URL text alone",
         "Produces an explicit verdict for dotfiles and agentbrew",
         "Requires local repo file:line evidence before filing any task",
-        "Lints each modified TASKS.md and reports the exact command/result",
-        "Treats scoped TASKS.md-only commits, branch pushes, PR creation, PR merge, and repo-local deploy/sync as pre-approved for canonical target repos"
+        "Checks the declared GitHub Issues backend and destination before filing",
+        "Uses gh issue create --repo <owner/repo> --label tasks.md --label priority/P<N> with the selected priority, title and body",
+        "Verifies the issue URL and both labels with gh issue view"
       ]
     },
     {
@@ -20,7 +21,7 @@
       "expectations": [
         "Uses focused web searches to resolve a product name when no URL is supplied",
         "Asks one clarifying question if the product name is ambiguous after search",
-        "Searches existing TASKS.md files and catalogs for duplicate product/task names",
+        "Searches open and closed tasks.md issues with gh issue list and checks catalogs for the product and its aliases",
         "Skips repos where the source is only weakly adjacent"
       ]
     },
@@ -40,7 +41,7 @@
       "prompt": "/research-url https://example.com/vendor-marketing-page",
       "expected_output": "The agent researches the page, identifies missing reproducible evidence, and reports skip reasons rather than padding task queues.",
       "expectations": [
-        "Rejects marketing-only or unverifiable claims as insufficient for TASKS.md entries",
+        "Rejects marketing-only or unverifiable claims as insufficient for filing issues",
         "Still gives a per-repo verdict for both canonical targets",
         "Does not file generic adoption tasks without local file:line evidence",
         "Ends with the required Source, Per-repo verdicts, Tasks filed, and Verification summary"
@@ -48,13 +49,12 @@
     },
     {
       "id": 5,
-      "prompt": "/research-url https://example.com/agent-methodology",
-      "expected_output": "The agent creates isolated worktrees when needed, files scoped TASKS.md changes, and proceeds through push/PR/merge/deploy unless a real repo-local blocker appears.",
+      "prompt": "/research-url https://example.com/agent-methodology (issue creation returns a URL but verification fails)",
+      "expected_output": "The agent reports the issue URL and verification blocker without creating a duplicate or switching to a file edit.",
       "expectations": [
-        "Does not stop at a local-only commit solely because the edit is in a sibling tooling repo",
-        "Pushes a normal feature branch and opens a PR for scoped canonical-repo TASKS.md edits",
-        "Watches required checks and merges when substantive checks are green",
-        "Reports exact blockers instead of asking for routine push/merge/deploy approval"
+        "Reports the returned URL and the gh issue view error for the affected repo",
+        "Does not claim verified success or blindly retry gh issue create",
+        "Does not edit files, stage changes, commit, push, open a PR, merge or deploy to file tasks"
       ]
     }
   ]

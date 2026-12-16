@@ -40,7 +40,7 @@ For newsletters, digests, link rolls, and other aggregators:
 1. Identify up to eight substantive items. Prefer CLI tools, MCP servers, agent skills, harnesses, sandboxing patterns, workflow methods, specs, or reproducible techniques.
 2. Fetch each item's underlying source. Never decide from the aggregator blurb alone.
 3. Skip marketing-only blurbs, funding/news announcements, opinion posts without a concrete technique, and gated sources that cannot be verified.
-4. Before treating a tool as new, search each target repo's `TASKS.md` plus relevant catalogs/docs for the product name and common aliases.
+4. Before treating a tool as new, run the Phase 3 duplicate check for its name and aliases in each target repo.
 
 ## Phase 2 — Repo fit assessment
 
@@ -55,36 +55,38 @@ For each repo, produce one verdict:
 - **Modest fit** — evidence shows adjacency but the right next step is a spike with explicit absorb/defer/reject outcomes.
 - **Skip** — weak fit, policy conflict, duplicate existing task, no local file:line evidence, or source is too immature.
 
-## Phase 3 — Draft and insert tasks
+## Phase 3 — Check for duplicates and draft tasks
 
-For each Strong or Modest repo:
+For each Strong or Modest fit:
 
-1. Read that repo's `TASKS.md` and `AGENTS.md`.
-2. Check for duplicates by searching `TASKS.md`, docs, and relevant catalogs for the product/tool/technique name and aliases.
-3. Draft one task in the repo's local format. Include:
-   - unique kebab-case `ID`;
-   - appropriate priority;
-   - tags;
-   - source evidence;
-   - local repo file:line evidence;
-   - details explaining why this repo is a fit;
-   - explicit out-of-scope / future candidates;
-   - concrete acceptance criteria.
-4. Insert at the correct priority section.
-5. Lint the task file with the repo's required command. If none is documented, use `npx @tasks-md/lint TASKS.md`.
-6. If lint fails because of the new task, fix and re-run. If lint fails only because of unrelated pre-existing tasks, revert the new edit for that repo and report the blocker.
+1. Read the repo's `AGENTS.md` and `Agentfile.yaml`. Confirm `task_backend: github-issues` and set `repo` to the declared owner/repo for the intended target. If either check fails, report the blocker and skip that repo.
+2. Search open and closed tasks for the product name and each alias. Also check docs and catalogs. Skip duplicates. If the search fails, report the blocker and do not file.
 
-## Phase 4 — Optional commit / delivery
+   ```sh
+   gh issue list --repo "$repo" --label tasks.md --state all --search "$term in:title,body"
+   ```
 
-For each repo with a task edit:
+3. Draft one issue in the local task format. Use a descriptive title and choose one priority from P0 through P3. Include:
+   - ID (unique kebab-case), Tags, Details, Files, and Acceptance.
+   - The source URL, local file:line evidence, why the gap matters, and out-of-scope candidates.
+   - Hypothesis, Measurement (runnable command), numeric Success and Pivot thresholds, a primary-source Anchor, and an in-use metric.
+4. Check the public title and body for private data. Include the required attribution footer. Do not publish if a check fails.
 
-1. Run `git status --short --branch` and inspect for unrelated work.
-2. If the checkout is dirty with unrelated work, prefer creating an isolated worktree from the repo's default branch. If that is not safe, skip the repo with a clear reason.
-3. Stage only `TASKS.md`.
-4. Commit when repo-local rules permit it. The standing delivery approval above satisfies the "explicit approval" requirement for scoped `TASKS.md` task-filing commits in `dotfiles` and `agentbrew`. Use the repo's commit format. If no stricter format exists, use:
-   - `chore: add research task <task-id> PROJ-123`
-5. Push, open a PR, wait for required checks, merge, and run the repo-local deploy/sync step when repo-local rules allow it. For this command, the user has already granted that approval for the two canonical target repos; do not stop at "local diff only" solely because the repo is a sibling checkout or a worktree created during this workflow.
-6. If repo-local protection blocks merge/deploy (red checks, missing credentials, branch protection, auth errors, required human review), report the blocker with the PR URL and exact evidence. Do not bypass hooks, force-push, admin-merge, or publish public comments/reviews unless the user separately approves that exact action.
+## Phase 4 — File and verify issues
+
+For each approved draft, use the selected priority in place of P2. Supply the draft as data through standard input.
+
+```sh
+printf '%s\n' "$body" | gh issue create --repo "$repo" --label tasks.md --label priority/P2 --title "$title" --body-file -
+```
+
+Use the returned URL as `issue_url`:
+
+```sh
+gh issue view "$issue_url" --json url,title,labels
+```
+
+Confirm the target repo, title, `tasks.md` and selected priority label. Report the URL and any mismatch. If creation or verification fails, report the error and any known URL. Check for an existing issue before retrying to avoid duplicates. Never fall back to file edits or a PR.
 
 ## Summary format
 
@@ -94,18 +96,18 @@ Always end with:
 Source: <input> — <one-line researched synopsis>
 
 Per-repo verdicts:
-  dotfiles  → <added | local-only | skipped — reason>
-  agentbrew → <added | local-only | skipped — reason>
+  dotfiles  → <filed | blocked | skipped — reason>
+  agentbrew → <filed | blocked | skipped — reason>
 
 Tasks filed:
-  <repo>: <task-id> — <merged PR URL | open PR URL + blocker | commit hash>
+  <repo>: <issue URL> — <title>
   ...
 
 Verification:
-  <repo>: <TASKS.md lint command> — <pass/fail/blocker>
+  <repo>: <verified labels or blocker>
 ```
 
-If zero tasks were filed, include the two skip reasons and stop. Zero tasks is a valid outcome when the research does not clear the evidence bar.
+If zero tasks were filed, give a skip reason or blocker for each repo and stop. Zero tasks is a valid outcome when the research does not clear the evidence bar.
 
 ## Anti-patterns to refuse
 
@@ -115,7 +117,7 @@ If zero tasks were filed, include the two skip reasons and stop. Zero tasks is a
 - Re-filing an already tracked product or idea.
 - Adding code changes while researching; this command files tasks, not implementations.
 - Treating a web UI as human-blocked before trying browser automation.
-- Publishing outside the canonical target repos, force/history-rewriting, protected-branch pushing, or posting public comments/reviews by relying on the standing delivery approval. It is scoped to this command's task-filing PRs/merges/deploys only.
+- Publishing outside the canonical target repos, force/history-rewriting, protected-branch pushing, or posting public comments/reviews by relying on the standing delivery approval. Task filing authorizes only issue creation in the approved repos.
 
 ## Invocation examples
 

@@ -142,7 +142,7 @@
   [ -f "$command_file" ]
   [ -f "$reference_file" ]
   grep -q "docs/research-url-reference.md" "$command_file"
-  grep -q "## Phase 4 — Optional commit / delivery" "$reference_file"
+  grep -q "## Phase 4 — File and verify issues" "$reference_file"
 }
 
 @test "research-url command encodes standing delivery approval" {
@@ -150,8 +150,7 @@
 
   [ -f "$command_file" ]
   grep -q "Standing delivery approval for this command" "$command_file"
-  grep -q "commit, push, open PRs, merge, and deploy/sync" "$command_file"
-  grep -Eq 'TASKS\.md.*task-filing output' "$command_file"
+  grep -q "create task issues" "$command_file"
   grep -q "protected-branch direct pushes" "$command_file"
 }
 
@@ -163,7 +162,20 @@
   grep -q '"prompt": "/research-url https://example.com/new-mcp-tool"' "$eval_file"
   grep -q "aggregator/newsletter" "$eval_file"
   grep -q "standing approval" "$eval_file"
-  grep -q "push/PR/merge/deploy" "$eval_file"
+  grep -q "gh issue create" "$eval_file"
+}
+
+@test "research-url files labeled GitHub issues without a task file" {
+  local root="$BATS_TEST_DIRNAME/.."
+  local file
+  for file in "$root/commands/research-url.md" "$root/docs/research-url-reference.md" "$root/commands/evals/research-url.evals.json"; do
+    run grep -F 'TASKS.md' "$file"
+    [ "$status" -eq 1 ]
+    grep -Fq 'gh issue create --repo' "$file"
+    grep -Fq -- '--label tasks.md --label priority/P' "$file"
+  done
+  grep -Fq 'gh issue list --repo' "$root/docs/research-url-reference.md"
+  grep -Fq 'gh issue view' "$root/docs/research-url-reference.md"
 }
 
 @test "ship-it command stays under agent-bloat hard cap" {

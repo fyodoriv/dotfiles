@@ -22,7 +22,7 @@ Take one raw input string. It may be:
 - prose containing one or more URLs;
 - a product, library, tool, paper, or technique name with no URL.
 
-Research the source deeply, compare it against the user's active tooling repos, then add `TASKS.md` entries only where there is concrete evidence-backed fit. The command succeeds even when the result is zero filed tasks.
+Research the source deeply, compare it against the user's active tooling repos, then file GitHub issues only where there is concrete evidence-backed fit. The command succeeds even when the result is zero filed tasks.
 
 ## Canonical target repos
 
@@ -39,15 +39,14 @@ Do not silently expand the target list. If the source appears relevant only to a
 
 1. **No padding.** Consider every target repo, but file a task only when the fit is Strong or Modest. A clear skip reason is better than a weak task.
 2. **Every filed task needs repo file:line evidence.** Cite the source URL or product research evidence plus the local repo file and line that proves the gap. If you cannot produce local file:line evidence, skip.
-3. **Read-only before task edits.** Research and repo assessment are read-only. Do not edit code; only edit `TASKS.md` after a repo passes the fit gate.
+3. **Read-only until filing.** Research and repo assessment are read-only. The only write is a task issue after the fit and duplicate checks pass. Never edit files, stage changes, or open a PR to file a task.
 4. **One task per repo per invocation.** If one repo has several possible ideas, file the highest-value one and put the rest under an explicit "Out of scope / future candidates" sentence in the task body.
-5. **Respect repo rules.** Load each repo's `AGENTS.md` and task format before editing. Match its priority semantics, branch policy, and lint command.
-6. **No destructive git.** Never use `git reset --hard`, `git checkout .`, `git clean -fd`, `git stash`, `git add -A`, `git add .`, or `git add -u`.
-7. **Stage only `TASKS.md`.** If committing, use `git add TASKS.md` or `git commit --only TASKS.md`.
-8. **Standing delivery approval for this command.** The user has pre-approved this command to make scoped local changes, commit, push, open PRs, merge, and deploy/sync for the canonical target repos listed above, provided the change is the `TASKS.md`-only task-filing output of this workflow (or this command's own source/evals when maintaining `/research-url`). This approval does not cover destructive git, force/history rewrites, protected-branch direct pushes, package releases, public comments/reviews, Slack/Jira/email messages, secrets, production data changes, or repos outside the canonical target list unless the user names them in the invocation.
+5. **Respect repo rules.** Read each repo's `AGENTS.md` and `Agentfile.yaml`. Both canonical repos use `task_backend: github-issues`. Use the declared `repo` and priority rules. Stop for that repo if the backend or destination does not match.
+6. **File and verify.** Use `gh issue create --repo "$repo" --label tasks.md --label priority/P2` with the title and body from Phase 3. Replace P2 with the selected priority. Verify the returned issue URL and labels before reporting success.
+7. **Standing delivery approval for this command.** The user has approved this command to create task issues in the two canonical repos. Only when maintaining this command’s own source and evals may you also commit, push, open PRs, merge, and deploy/sync under this approval. The approval excludes destructive git, force/history rewrites, protected-branch direct pushes, package releases, public comments/reviews, Slack/Jira/email messages, secrets, and production data changes. File in other repos only when the user explicitly names and approves them.
 
 When `/research-url` is active, read and follow **`~/apps/tooling/dotfiles/docs/research-url-reference.md`** end-to-end (Phases 0–4, summary format, anti-patterns, examples). Execute without re-prompting unless repo-local rules block task filing.
 
 <!-- turbo -->
 
-Quick index (detail in reference): normalize input → research source → repo fit → draft tasks → optional delivery → summary.
+Quick index (detail in reference): normalize input → research source → repo fit → draft tasks → file and verify issues → summary.

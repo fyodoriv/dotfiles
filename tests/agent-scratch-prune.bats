@@ -166,6 +166,9 @@ make_worktree() {
   git -C "$goal/run/nested repo" switch -q main
   git -C "$TEST_DIR/main" worktree add -q --detach "$goal/linked" origin/main
   echo edit >> "$goal/linked/f"
+  git clone -q -b main "$TEST_DIR/remote.git" "$goal/stashed"
+  echo edit >> "$goal/stashed/f"
+  git -C "$goal/stashed" stash -q
   mkdir -p "$goal/broken/.git"
   age "$goal" 40
   age "$TEST_DIR/main/.git/worktrees" 40
@@ -176,6 +179,7 @@ make_worktree() {
   [ "$(git -C "$goal/run/nested repo" log -1 --format=%s topic)" = local ]
   grep -q edit "$goal/linked/f"
   [ -d "$goal/broken/.git" ]
+  git -C "$goal/stashed" rev-parse --verify refs/stash
 }
 
 @test "never deletes non-scratch state folders, however old" {

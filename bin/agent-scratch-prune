@@ -17,6 +17,7 @@
 #   3. Old scratch folders in ~/.local/state: mktemp-style folders
 #      (name.Ab3xYz) and the entries inside *-goal-YYYY-MM-DD folders, when
 #      nothing in them changed for DIR_IDLE_DAYS (default 30).
+#      Steps 3 and 4 keep the whole entry if any nested checkout is unsafe.
 #   4. Old temp entries: files and folders in the macOS per-user temp folder
 #      (getconf DARWIN_USER_TEMP_DIR, where agent mktemp runs land) with no
 #      change for TMP_IDLE_DAYS (default 3, the age macOS itself uses).
@@ -182,14 +183,20 @@ _is_protected_checkout() {
 }
 
 _worktree_safe_to_remove() {
-  local checkout="$1" gitdir status entry path
+  local checkout="$1" days="${2:-$WORKTREE_IDLE_DAYS}" gitdir status entry path
+  local refs=(HEAD)
+  # Removing a whole clone also removes other local branches and stashes.
+  if [ -d "$checkout/.git" ]; then
+    refs+=(--all)
+    [ ! -d "$checkout/.git/worktrees" ] || return 1
+  fi
   _is_protected_checkout "$checkout" && return 1
   gitdir="$(git -C "$checkout" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
   [ -f "$gitdir/locked" ] && return 1
   # Idle checks first: git status may refresh the index and bump its time.
-  _recent "$gitdir/HEAD" "$WORKTREE_IDLE_DAYS" && return 1
-  _recent "$gitdir/index" "$WORKTREE_IDLE_DAYS" && return 1
-  _recent "$checkout" "$WORKTREE_IDLE_DAYS" && return 1
+  _recent "$gitdir/HEAD" "$days" && return 1
+  _recent "$gitdir/index" "$days" && return 1
+  _recent "$checkout" "$days" && return 1
   status="$(git --no-optional-locks -C "$checkout" status --porcelain=v1 \
     --untracked-files=normal --ignored=matching 2>/dev/null)" || return 1
   while IFS= read -r entry; do
@@ -202,7 +209,10 @@ _worktree_safe_to_remove() {
     echo "kept (ignored files): $checkout"
     return 1
   done <<< "$status"
-  [ "$(git -C "$checkout" rev-list --count HEAD --not --remotes 2>/dev/null || echo 1)" = "0" ] || return 1
+  if [ "$(git -C "$checkout" rev-list --count --max-count=1 "${refs[@]}" --not --remotes 2>/dev/null || echo 1)" != "0" ]; then
+    echo "kept (unpushed work): $checkout"
+    return 1
+  fi
   return 0
 }
 
@@ -281,6 +291,19 @@ _is_mktemp_name() {
   grep -q '[A-Z0-9]' <<<"$suffix"
 }
 
+# Check every checkout, including linked worktrees (.git files). With
+# pipefail, a failed walk or a failed Git check keeps the entire entry.
+_scratch_safe_to_remove() {
+  local marker
+  [ "${1##*/}" != .git ] || return 1
+  [ -d "$1" ] || return 0
+  find "$1" -name .git -prune -print0 2>/dev/null |
+    while IFS= read -r -d '' marker; do
+      [ ! -L "$marker" ] || return 1
+      _worktree_safe_to_remove "${marker%/.git}" "$2" || return 1
+    done
+}
+
 prune_old_scratch() {
   local entry child
   [ -d "$STATE_DIR" ] || return 0
@@ -289,15 +312,19 @@ prune_old_scratch() {
     case "$(basename "$entry")" in
       *-goal-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9])
         [ -d "$entry" ] || continue
+        # A goal folder can itself be a checkout. Never prune it piecemeal.
+        [ ! -e "$entry/.git" ] && [ ! -L "$entry/.git" ] || continue
         for child in "$entry"/* "$entry"/.[!.]*; do
           [ -e "$child" ] && [ ! -L "$child" ] || continue
           _recent "$child" "$DIR_IDLE_DAYS" && continue
+          _scratch_safe_to_remove "$child" "$DIR_IDLE_DAYS" || continue
           _remove "old goal scratch" "$child"
         done
         ;;
       *)
         [ -d "$entry" ] && _is_mktemp_name "$(basename "$entry")" || continue
         _recent "$entry" "$DIR_IDLE_DAYS" && continue
+        _scratch_safe_to_remove "$entry" "$DIR_IDLE_DAYS" || continue
         _remove "old scratch folder" "$entry"
         ;;
     esac
@@ -306,12 +333,16 @@ prune_old_scratch() {
 
 # 4. Old temp entries ─────────────────────────────────────────────────────
 # _tmp_scan PATH CUTOFF — one walk prints "recent" (a file changed after the
-# CUTOFF epoch), "empty" (no files), or the size in KB. The temp folder can
+# CUTOFF epoch), "empty" (no files), or the size in KB (prefixed with git: for
+# entries that need a checkout scan). The temp folder can
 # hold 60,000+ entries, so one process walk per entry, not four.
 _tmp_scan() {
-  find "$1" \( -type f -o -type l \) -exec stat -f '%m %b' {} + 2>/dev/null \
-    | awk -v cut="$2" '{ n++; if ($1 > cut) r = 1; b += $2 }
-        END { if (r) print "recent"; else if (n == 0) print "empty"; else print int(b / 2) }' || true
+  # Marker paths end in /.git, distinct from the two numeric stat fields.
+  find "$1" \( ! -name .git -o -print \) \
+    \( -type f -o -type l \) -exec stat -f '%m %b' {} + 2>/dev/null \
+    | awk -v cut="$2" '/\/\.git$/ { prefix = "git:"; next }
+        { n++; if ($1 > cut) r = 1; b += $2 }
+        END { if (r) print "recent"; else if (n == 0) print "empty"; else print prefix int(b / 2) }'
 }
 
 prune_old_tmp() {
@@ -324,9 +355,15 @@ prune_old_tmp() {
     case "${entry##*/}" in
       com.* | .com.* | TemporaryItems) continue ;;
     esac
-    scan="$(_tmp_scan "$entry" "$cutoff")"
+    scan="$(_tmp_scan "$entry" "$cutoff")" || continue
     # "empty": a folder with no files may be a tool's fresh work area.
-    case "$scan" in recent | empty | "") continue ;; esac
+    case "$scan" in
+      recent | empty | "") continue ;;
+      git:*)
+        _scratch_safe_to_remove "$entry" "$TMP_IDLE_DAYS" || continue
+        scan="${scan#git:}"
+        ;;
+    esac
     _remove "old temp entry" "$entry" "$scan"
   done
 }

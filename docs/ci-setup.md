@@ -61,6 +61,12 @@ A push or manual run uses `make test-force e2e`, with no file exclusions or
 restored passes. Tests that require Apple frameworks, code signing, launchd
 or Seatbelt report the reason in Bats. Doctor and macOS-only suites run nightly.
 
+The native macOS suite installs Topgrade for `tests/topgrade-config.bats`.
+The test writes `16.0.0` to `$XDG_DATA_HOME/topgrade_keep` before each dry run.
+With stdin closed, the first run must prompt and fail. The second must succeed
+without prompting when `TOPGRADE_SKIP_BRKC_NOTIFY=true`. An empty data directory
+would simulate a first install and hide a missing skip flag.
+
 The release script requires lint, test, audit and OSS Readiness on the same
 push SHA. It also checks every job of each triggered path-filtered workflow.
 A missing job, skipped job, incomplete response or non-green run blocks release.

@@ -32,9 +32,9 @@ The default refresh does not commit, rebase, force-push, delete worktrees,
 open pull requests, or upgrade third-party packages. Those
 actions need their own explicit request or an active `/ship-it` session.
 
-Do not use the legacy `bin/tooling-sync` for this interactive workflow. Its
-separate background contract can commit and push task changes, while this skill
-must preserve unowned work and report it.
+Do not use the legacy `bin/tooling-sync` for this interactive workflow. It
+only fetches agentbrew and fast-forwards a clean checkout. This skill also
+refreshes dotfiles and reports unowned work.
 
 Do not assume remote hosts or default branches. Read each checkout's configured
 `origin` and `origin/HEAD`. This supports enterprise origins, GitHub origins,

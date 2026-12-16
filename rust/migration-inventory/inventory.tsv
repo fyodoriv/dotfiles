@@ -74,29 +74,32 @@ embedded	agent-hooks/require-heavy-run.sh	bytes:12041-12087:perl	547844dfed9e0d7
 embedded	agent-hooks/require-heavy-run.sh	bytes:12879-13007:perl	547844dfed9e0d7a4e4b0f84a8a5e519d5993712	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 embedded	agent-hooks/test-command.sh	bytes:3102-6064:perl	e0e10ccad837fb368e1534e74755f24c686eaccb	dotfiles	agent hook	exception	Recorded agent-hooks exception in rust-migration.md.
 embedded	bin/agent-browser-reap-strays	bytes:1223-1411:jq	ecf81ee49d0be51bcc78983d818e65f78ab54a97	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:11002-11061:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:11954-12012:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:12078-12103:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:12168-12235:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:12267-12327:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:12854-12865:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:15254-15268:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:15379-15407:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:15424-15438:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:15612-15639:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:15721-17102:node	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:17358-17415:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:17523-17598:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:19163-19215:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:19406-19438:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:19588-19710:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:19932-20010:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:4286-4307:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:6087-6101:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:6812-6986:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:7147-7306:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:9113-9120:jq	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
-embedded	bin/agent-tab	bytes:9286-10687:node	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:11158-11165:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:11331-12732:node	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:13047-13106:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:13999-14057:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:14123-14148:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:14213-14280:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:14312-14372:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:14899-14910:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:17299-17313:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:17424-17452:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:17469-17483:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:17657-17684:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:17766-19147:node	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:19403-19460:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:19568-19643:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:21208-21260:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:21451-21483:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:21633-21755:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:21977-22055:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:4370-4391:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:7217-7234:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:7527-7541:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:7671-7714:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:7868-7883:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:8857-9031:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+embedded	bin/agent-tab	bytes:9192-9351:jq	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 embedded	bin/app-priority	bytes:371-427:perl	c279f199e9328760688cef6c38f91b767369e0e1	dotfiles	launchd job	ported	Rust app-priority; ported 2026-11-15 (fixture ratio 0.267, live median 302 ms vs 920 ms).
 embedded	bin/bats-affected	bytes:7339-8291:ruby	a1ee828510d4596abdb6428f02ebf8f47460a501	dotfiles	cli	exception	Recorded shared-queue exception in rust-migration.md.
 embedded	bin/cheat	bytes:1455-1912:jq	ceecb0c0869f99d6c5f6edeff2ef191160917af4	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
@@ -424,7 +427,7 @@ file	bin/agent-browser-reap-strays	tracked-file	ecf81ee49d0be51bcc78983d818e65f7
 file	bin/agent-browser-singleton-preflight	tracked-file	e20b739e9c383a7305b80c320cd03c6931d6d7b8	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/agent-browser-temp-route	tracked-file	821648dbbf34b8973dfb5366033fd4cbea3dea1e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/agent-scratch-prune	tracked-file	b587895dcaed5f8d7bb34834e09a206bd9ea3e6f	dotfiles	launchd job	exception	Recorded services-power exception in rust-migration.md.
-file	bin/agent-tab	tracked-file	eb9ca287bc3ec9c3766d643d799975d20c20e20e	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
+file	bin/agent-tab	tracked-file	b3ab8eef53e248c0b91e6f522b5fe2a6746006e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/agent-tmux	tracked-file	9b7007fcd4fe8b9a474c99a22257a2eb4fc6ba78	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
 file	bin/agentbrew	tracked-file	7b8833ea15b5f03a8e9c292aa3e96c7fc04130f9	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/app-priority	tracked-file	c279f199e9328760688cef6c38f91b767369e0e1	dotfiles	launchd job	ported	Rust app-priority; ported 2026-11-15 (fixture ratio 0.267, live median 302 ms vs 920 ms).
@@ -600,7 +603,7 @@ file	data/plugin-template/tests/plugin.bats	tracked-file	2d23d57e29def8e0ea6d6cf
 file	data/plugin-template/validate/example.sh	tracked-file	05290d7bcef926b663d76343cedc5e3c86252d0d	dotfiles	plugin command	exception	Recorded plugin-trust exception in rust-migration.md.
 file	docs/README.md	tracked-file	ddbf211dd5aae3207a84fa094f0fe4050e0ce8c8	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/adoption-checklist.md	tracked-file	1f33fc22a37169351bb48e0f2720fd26f9112738	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/agent-browser-policy.md	tracked-file	335d6277724a6dc6fa61033c309e4014838584b8	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/agent-browser-policy.md	tracked-file	c6dc1cbc1cdcabdc64f64fe7bb2f1dafd5332ea5	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/agent-hooks.md	tracked-file	58ed0f8dade27d1503eb71ad6f0c4798047b48ba	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/agentbrew-setup.md	tracked-file	9451563324ac114fc02f82905fb02ba8de7c208f	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/architecture.md	tracked-file	1589bc7a026bb7854d3666ddf2bbe0a6db61a7cc	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -613,7 +616,7 @@ file	docs/audits/local-ai-speedup-research-2026-05-11.md	tracked-file	88b78d80d2
 file	docs/audits/local-ai-task-runs-2026-05-11.md	tracked-file	9d23371b11c059611914981f775d8187c3bf6be2	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/audits/spotlight-wt-noindex-mdworker-2026-10-16.md	tracked-file	b9a35dd3aa7e747d73927e7f3879c0f3c819e28b	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/changelog-archive.md	tracked-file	36bab51c1b91a3a2fe47371873acddaff2576170	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
-file	docs/ci-setup.md	tracked-file	0184fd88e095baa4cb493208166cf90f018a5b90	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
+file	docs/ci-setup.md	tracked-file	60eb52f71dbc5f0a2a2dadfa0c24d7d29aebadab	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/competition/scorecard.md	tracked-file	be7282bb0b703a17a8b3d3275654b89dc28b23a3	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/constitution.md	tracked-file	2077fa1b8cb5f9111f458f1003854b0d01d3cf7f	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
 file	docs/decisions/0001-canonical-branch-feat-chezmoi.md	tracked-file	b83faeb5dd5e7da1eff2e4c113937efbf73d9492	dotfiles	documentation	out-of-scope	Regular non-shebang Markdown documentation.
@@ -1954,7 +1957,7 @@ file	tests/agent-hooks-require-heavy-run.bats	tracked-file	1f90db44d16b2cd2b4d7a
 file	tests/agent-keepawake.bats	tracked-file	f6c403e10cfd786b4c82f9373979d033986a2b3b	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-scratch-prune.bats	tracked-file	3a9a71a5128fab47a6fcae7de313f0716c30cbd8	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-startup.bats	tracked-file	9d5eba34641406bac0543dc020dc500fe163e509	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/agent-tab.bats	tracked-file	11d7393310c9e35e0467fb554ed0876ac3f13a6c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/agent-tab.bats	tracked-file	43ae9ab23675648b0e39f0027f6f4102677ecf1f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-tmux.bats	tracked-file	90da9f9cc0c299235147c46142b3ecdc77ea2b4a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-wake-recover.bats	tracked-file	9dace090dc317680f24590883151bf6c09c68ab6	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/agent-worktrees-noindex.bats	tracked-file	2078c8909f68259847d4793436fcdc63be2dbd16	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2221,7 +2224,7 @@ file	tests/git-doctor-lefthook-hookspath.bats	tracked-file	ca19b84179e6a7aa6af42
 file	tests/git-doctor-public-email-guidance.bats	tracked-file	bc41a11c63a8c387a0dc2db20722a719360fddcf	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-doctor-xcode-license.bats	tracked-file	1c1a91bb84bbc693191b7f13c221be87cac20cea	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-hook-chain.bats	tracked-file	7a2d636bd4bd3fd604f875a8f0f2fafc81165917	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/git-maintenance.bats	tracked-file	91cf522c8ddc2a059b6a769a5b827e02c8cc6176	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/git-maintenance.bats	tracked-file	2c7338edff46339948328041831f986ed91ad9cb	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-safe.bats	tracked-file	dd55feed4a921595021d3f7ff234cb6c3e6e5834	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git-wrapper.bats	tracked-file	5c55f9a7f799ec40c46c9a6d208071b1f8e33ca2	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/git_blob_batch_test.py	tracked-file	e8fc60d44694c06f808a83a48d10a87044112496	dotfiles	test tooling	exception	Recorded test-build-tooling exception in rust-migration.md.

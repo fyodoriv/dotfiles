@@ -199,6 +199,8 @@ Packages can be excluded via the `brew_skip` config in `~/.config/chezmoi/chezmo
 
 Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagents.sh.tmpl`. The [deployment template](../.chezmoiscripts/run_onchange_launchagents.sh.tmpl) resolves settings, dependencies and profile gates before loading each job.
 
+If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-launchagents` warns when the `agent-keepawake` plist is missing. Run `dotfiles apply` to restore it. The setting defaults to on for `full` and off for `core`.
+
 | Agent | Schedule | Profile | Purpose |
 |---|---|---|---|
 | `dotfiles-sync` | Every 30 min + at load | `auto_sync` | Refresh and reapply the applied checkout. See [sync behavior](multi-machine.md#how-sync-works) for canonical checkout commits and public push rules. |

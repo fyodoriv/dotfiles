@@ -59,6 +59,31 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
+@test "claude: skip a fresh install with AI tools off" {
+  chezmoi() { [ "$*" = 'execute-template {{ .use_ai_tools }}' ] && echo false; }
+  PATH=/usr/bin:/bin source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
+
+  [ "$fail_count" -eq 0 ]
+  [ "$pass_count" -eq 0 ]
+}
+
+@test "claude: keep checks with AI tools off if Claude is on PATH" {
+  chezmoi() { echo false; }
+  ln -s /bin/true "$TEST_DIR/claude"
+  PATH="$TEST_DIR:/usr/bin:/bin" source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
+
+  [ "$fail_count" -eq 3 ]
+}
+
+@test "claude: keep checks with AI tools off for a broken local link" {
+  chezmoi() { echo false; }
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$HOME/missing" "$HOME/.local/bin/claude"
+  PATH=/usr/bin:/bin source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
+
+  [ "$fail_count" -eq 3 ]
+}
+
 @test "claude: wrapper check passes when ~/bin/claude strips ANTHROPIC_MODEL" {
   mkdir -p "$TEST_HOME/bin" "$TEST_HOME/.claude" "$TEST_HOME/.local/bin"
   touch "$TEST_HOME/.local/bin/claude"
@@ -93,7 +118,8 @@ WRAPPER
 }
 
 @test "claude: wrapper check fails when unmanaged wrapper is missing" {
-  source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
+  chezmoi() { echo true; }
+  PATH=/usr/bin:/bin source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
 
   [ "$pass_count" -eq 5 ]
   [ "$fail_count" -eq 3 ]

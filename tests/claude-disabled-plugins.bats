@@ -22,7 +22,7 @@ setup() {
   S="$HOME/.claude/settings.json"
 
   checks=()
-  check() { if eval "$3" >/dev/null 2>&1; then checks+=("pass $1"); else checks+=("fail $1|$2"); fi; }
+  check() { if eval "$3" >/dev/null 2>&1; then checks+=("pass $1"); else checks+=("fail $1|${5:-$2}"); fi; }
   check_advisory() { check "$@"; }
 }
 
@@ -103,16 +103,26 @@ run_doctor() { checks=(); source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh
   [[ "$(result_for claude.no_context7_mcp)" == pass* ]]
 }
 
-@test "apply refuses to overwrite a settings file that is not a JSON object" {
-  printf '{not json' > "$S"
-  run bash "$DOTFILES_DIR/$SCRIPT_REL"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"refusing to overwrite"* ]]
-  [ "$(cat "$S")" = "{not json" ]
-  echo '[1]' > "$S"
-  run bash "$DOTFILES_DIR/$SCRIPT_REL"
-  [ "$status" -eq 1 ]
-  [ "$(cat "$S")" = "[1]" ]
+@test "invalid settings warn and leave the file unchanged without stopping apply" {
+  for bad in '{"model":"x",}' '[1]' '{} {}'; do
+    printf '%s' "$bad" > "$S"
+    cp "$S" "$TEST_DIR/before"
+    run bash "$DOTFILES_DIR/$SCRIPT_REL"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"⚠"*"settings.json"*"refusing to overwrite"* ]]
+    cmp "$TEST_DIR/before" "$S"
+  done
+}
+
+@test "doctor names invalid settings and gives the recovery command" {
+  for bad in '{"model":"x",}' '[1]' '{} {}'; do
+    printf '%s' "$bad" > "$S"
+    run_doctor
+    [[ "$(result_for claude.settings_json)" == "fail claude.settings_json|"*"~/.claude/settings.json"*"dotfiles apply"* ]]
+  done
+  echo '{}' > "$S"
+  run_doctor
+  [ "$(result_for claude.settings_json)" = "pass claude.settings_json" ]
 }
 
 @test "apply writes through a symlinked settings file and keeps the link" {

@@ -199,6 +199,8 @@ Packages can be excluded via the `brew_skip` config in `~/.config/chezmoi/chezmo
 
 Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagents.sh.tmpl`. The [deployment template](../.chezmoiscripts/run_onchange_launchagents.sh.tmpl) resolves settings, dependencies and profile gates before loading each job.
 
+If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-launchagents` warns when the `agent-keepawake` plist is missing. Run `dotfiles apply` to restore it. The setting defaults to on for `full` and off for `core`.
+
 | Agent | Schedule | Profile | Purpose |
 |---|---|---|---|
 | `dotfiles-sync` | Every 30 min + at load | `auto_sync` | Refresh and reapply the applied checkout. See [sync behavior](multi-machine.md#how-sync-works) for canonical checkout commits and public push rules. |
@@ -325,6 +327,12 @@ These chezmoi scripts run automatically during `chezmoi apply`:
 
 ### Python downloads with uv
 
+`dotfiles apply` ignores active and project virtual environments when it
+sets up Python 3.13. It updates the Python links, shims and cache only
+when the executable and its resolved path are inside `uv python dir`.
+If an old link points to a deleted environment, run `dotfiles apply`
+again with uv-managed Python 3.13 installed.
+
 Run `dotfiles config set uv_python_downloads_never true` and apply to keep
 unattended Dotfiles operations on installed Python versions. Apply can create
 `~/.config/uv/uv.toml` with `python-downloads = "never"` if the file is missing.
@@ -379,6 +387,10 @@ With `use_ai_tools: true`, apply installs the npm terminal CLI and links
 `chatgpt` cask, the GUI host. Node upgrades reinstall the CLI on the selected
 Node and move the link. This does not replace ChatGPT.app's bundled CLI or
 write agent config. See [Codex health checks](module-reference.md#codex).
+
+If the Codex CLI installer fails, apply prints a warning and continues with
+the remaining steps. Run `dotfiles doctor --full --module codex` to check the
+installation.
 
 ## Orca CLI
 

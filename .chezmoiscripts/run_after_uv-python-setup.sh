@@ -75,6 +75,19 @@ if command -v brew &>/dev/null; then
   fi
 fi
 
+# A venv can win even with only-managed. Skip active and project venvs,
+# then check both the link path and its destination under uv's install root.
+_find_managed_python() {
+  local root candidate resolved_root resolved
+  root="$(uv python dir 2>/dev/null)" || return 1
+  candidate="$(env -u VIRTUAL_ENV uv python find --system 3.13 2>/dev/null)" || return 1
+  [[ "$root" = /* && "$candidate" = "${root%/}/"* && -f "$candidate" && -x "$candidate" ]] || return 1
+  resolved_root="$(realpath "$root")" || return 1
+  resolved="$(realpath "$candidate")" || return 1
+  [[ "$resolved" = "$resolved_root/"* ]] || return 1
+  printf '%s\n' "$candidate"
+}
+
 # ── Expose uv python on PATH for hardcoded callers ────────────────
 # Homebrew python's real binary lives inside Python.framework/ which
 # endpoint agent flags. Symlink uv python so GUI apps, LaunchAgents, and
@@ -85,8 +98,7 @@ fi
 # x86 tool resolution + Rosetta warnings. On Intel / Rosetta shells, keep
 # /usr/local/bin for legacy hardcoded callers.
 if command -v uv &>/dev/null; then
-  uv_python="$(uv python find 3.13 2>/dev/null || echo "")"
-  if [ -n "$uv_python" ] && [ -x "$uv_python" ]; then
+  if uv_python="$(_find_managed_python)"; then
     uv_dir="$(dirname "$uv_python")"
     if [ "$(uname -m)" = "arm64" ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" != "1" ]; then
       _py_link_dir="$HOME/.local/bin"
@@ -125,10 +137,12 @@ if command -v uv &>/dev/null; then
     brew unlink python@3.14 2>/dev/null || true
     # Replace bash python shims with symlinks to signed uv Mach-O (endpoint agent unsigned fix)
     if [ -x "$_dotfiles_bin_dir/dotfiles-link-python-shim" ]; then
-      "$_dotfiles_bin_dir/dotfiles-link-python-shim"
+      DOTFILES_UV_PYTHON="$uv_python" "$_dotfiles_bin_dir/dotfiles-link-python-shim"
     elif [ -x "$HOME/apps/tooling/dotfiles/bin/dotfiles-link-python-shim" ]; then
-      "$HOME/apps/tooling/dotfiles/bin/dotfiles-link-python-shim"
+      DOTFILES_UV_PYTHON="$uv_python" "$HOME/apps/tooling/dotfiles/bin/dotfiles-link-python-shim"
     fi
+  else
+    echo "⚠ No managed Python 3.13 found under uv's install directory. Skipping Python links and cache."
   fi
 fi
 

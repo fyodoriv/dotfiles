@@ -113,9 +113,9 @@ if [ -L "$SETTINGS" ]; then
 fi
 
 if [ -s "$TARGET" ]; then
-  jq -e 'type == "object"' "$TARGET" >/dev/null 2>&1 || {
-    echo "✗ $TARGET is not valid JSON — refusing to overwrite it" >&2
-    exit 1
+  jq -se 'length == 1 and (.[0] | type == "object")' "$TARGET" >/dev/null 2>&1 || {
+    echo "⚠ $TARGET is not a single JSON object — refusing to overwrite it" >&2
+    exit 0
   }
   CURRENT="$(cat "$TARGET")"
 else

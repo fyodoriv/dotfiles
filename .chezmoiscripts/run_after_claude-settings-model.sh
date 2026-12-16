@@ -96,8 +96,29 @@ command -v jq >/dev/null 2>&1 || {
 
 mkdir -p "$HOME/.claude"
 
+# Both the model pin and the MCP-only sync must rename over the target.
+if [ -L "$SETTINGS" ]; then
+  SETTINGS="$(readlink -f "$SETTINGS")"
+fi
+
+_install_settings() {
+  if [ -e "$SETTINGS" ]; then
+    chmod "$(stat -c '%a' "$SETTINGS" 2>/dev/null || stat -f '%Lp' "$SETTINGS")" "$TMP"
+  fi
+  mv "$TMP" "$SETTINGS"
+}
+
+_new_settings_tmp() {
+  TMP="$(mktemp "$(dirname "$SETTINGS")/.settings.json.XXXXXX")"
+  trap 'rm -f "$TMP"' EXIT
+}
+
 # Read current state, defaulting to {} if file missing/empty.
 if [ -s "$SETTINGS" ]; then
+  jq -se 'length == 1 and (.[0] | type == "object")' "$SETTINGS" >/dev/null 2>&1 || {
+    echo "⚠ $SETTINGS is not a single JSON object — refusing to overwrite it" >&2
+    exit 0
+  }
   CURRENT="$(cat "$SETTINGS")"
 else
   CURRENT="{}"
@@ -107,7 +128,7 @@ _sync_claude_mcp_permissions() {
   [ "$PERMISSIONS_MODE" = "keep" ] && return 0
   local claude_json="$HOME/.claude.json"
   [ -f "$claude_json" ] || return 0
-  local perm_tmp merged current_allow
+  local merged current_allow
   current_allow="$(jq -c '.permissions.allow // []' "$SETTINGS")"
   merged="$(jq -c --slurpfile cj "$claude_json" '
     ($cj[0].mcpServers // {}) as $servers |
@@ -117,20 +138,19 @@ _sync_claude_mcp_permissions() {
     $merged
   ' "$SETTINGS")"
   [ "$current_allow" = "$merged" ] && return 0
-  perm_tmp="$(mktemp)"
+  _new_settings_tmp
   jq --slurpfile cj "$claude_json" '
     ($cj[0].mcpServers // {}) as $servers |
     ($servers | keys | map("mcp__" + . + "__*")) as $desired |
     (.permissions.allow // [] | map(select(test("^mcp__") | not))) as $non_mcp |
     ($desired + $non_mcp | unique) as $merged |
     .permissions = ((.permissions // {}) + {allow: $merged})
-  ' "$SETTINGS" > "$perm_tmp"
-  jq -e . "$perm_tmp" >/dev/null 2>&1 || {
+  ' "$SETTINGS" > "$TMP"
+  jq -e . "$TMP" >/dev/null 2>&1 || {
     echo "✗ jq produced invalid JSON — refusing to merge MCP permissions into $SETTINGS"
-    rm -f "$perm_tmp"
     exit 1
   }
-  mv "$perm_tmp" "$SETTINGS"
+  _install_settings
   echo "✓ Claude Code MCP permission grants synced from ~/.claude.json"
 }
 
@@ -153,8 +173,7 @@ fi
 
 # Merge: set model and permission defaults, preserve everything else.
 # `--arg` for safe string interpolation. Atomic write via tmp file.
-TMP="$(mktemp)"
-trap 'rm -f "$TMP"' EXIT
+_new_settings_tmp
 if [ "$PERMISSIONS_MODE" = "keep" ]; then
   printf '%s' "$CURRENT" \
     | jq --arg model "$DESIRED_MODEL" --arg effort "$DESIRED_EFFORT" '.model = $model | .effortLevel = $effort' \
@@ -172,7 +191,7 @@ jq -e . "$TMP" >/dev/null 2>&1 || {
   exit 1
 }
 
-mv "$TMP" "$SETTINGS"
+_install_settings
 if [ "$PERMISSIONS_MODE" = "keep" ]; then
   echo "✓ Claude Code settings.json pinned: model=$DESIRED_MODEL, effortLevel=$DESIRED_EFFORT (permissions kept)"
 else

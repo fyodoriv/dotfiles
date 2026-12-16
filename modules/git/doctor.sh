@@ -154,16 +154,13 @@ while IFS= read -r _hook_path; do
   [ -z "$_hook_path" ] && continue
   _hook="${_hook_path#git-hooks/}"
   _head_sha="$(git -C "$DOTFILES_DIR" ls-tree HEAD -- "$_hook_path" 2>/dev/null | awk '{print $3}')"
-  _wt_sha=""
-  if [ -f "$DOTFILES_DIR/$_hook_path" ]; then
-    _wt_sha="$(git -C "$DOTFILES_DIR" hash-object "$DOTFILES_DIR/$_hook_path" 2>/dev/null)"
-  fi
   check "git.hook_integrity.$_hook" \
     "git-hooks/$_hook matches HEAD blob (no transitive overwrite)" \
-    "[ -n '$_head_sha' ] && [ '$_head_sha' = '$_wt_sha' ]" \
+    '[ -n "$_head_sha" ] && [ -f "$DOTFILES_DIR/$_hook_path" ] &&
+     [ "$_head_sha" = "$(git -C "$DOTFILES_DIR" hash-object "$_hook_path" 2>/dev/null)" ]' \
     "git -C '$DOTFILES_DIR' checkout HEAD -- '$_hook_path'"
 done < <(git -C "$DOTFILES_DIR" ls-tree --name-only HEAD -- git-hooks/ 2>/dev/null)
-unset _hook _hook_path _head_sha _wt_sha
+unset _hook _hook_path _head_sha
 # Scan repos for fsmonitor enabled + worktrees (index corruption risk)
 REPOS_DIR="${DOTFILES_REPOS_DIR:-$HOME/apps}"
 if [ -d "$REPOS_DIR" ]; then
@@ -172,10 +169,9 @@ for repo_dir in "$REPOS_DIR"/*/; do
   repo_name="$(basename "$repo_dir")"
   worktree_count=$(git -C "$repo_dir" worktree list 2>/dev/null | wc -l | tr -d ' ')
   if [ "$worktree_count" -gt 1 ]; then
-    fsmon=$(git -C "$repo_dir" config --local core.fsmonitor 2>/dev/null || echo "unset")
     check "git.worktree_fsmon.$repo_name" \
       "$repo_name: fsmonitor off (${worktree_count} worktrees)" \
-      "[ \"$fsmon\" = 'false' ]" \
+      '[ "$(git -C "$repo_dir" config --local core.fsmonitor 2>/dev/null)" = false ]' \
       "git -C \"$repo_dir\" config core.fsmonitor false"
   fi
 done
@@ -199,13 +195,12 @@ for _lh_repo in "$REPOS_DIR"/*/ "$REPOS_DIR"/tooling/*/; do
   { [ -f "$_lh_rp/lefthook.yml" ] || [ -f "$_lh_rp/lefthook.yaml" ]; } || continue
   [ -x "$_lh_rp/node_modules/.bin/lefthook" ] || continue
   _lh_name="$(basename "$_lh_rp")"
-  _lh_local="$(git -C "$_lh_rp" config --local --get core.hooksPath 2>/dev/null || echo "")"
   check "git.lefthook_local_hookspath.$_lh_name" \
     "$_lh_name: lefthook uses a LOCAL core.hooksPath (won't clobber dotfiles' global hooks)" \
-    "[ -n \"$_lh_local\" ]" \
+    '[ -n "$(git -C "$_lh_rp" config --local --get core.hooksPath 2>/dev/null)" ]' \
     "git -C \"$_lh_rp\" config --local core.hooksPath .git/hooks && ( cd \"$_lh_rp\" && \"$_lh_rp/node_modules/.bin/lefthook\" install >/dev/null 2>&1 )"
 done
-unset _lh_repo _lh_rp _lh_name _lh_local
+unset _lh_repo _lh_rp _lh_name
 
 if command -v gh &>/dev/null; then
   # This lazy snapshot belongs to one module run; clear its output after checks.

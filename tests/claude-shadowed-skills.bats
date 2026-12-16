@@ -111,13 +111,17 @@ desktop_plugin() {
   [ ! -e "$S" ]
 }
 
-@test "apply refuses to overwrite a settings file that is not a JSON object" {
+@test "invalid settings warn and leave the file unchanged without stopping apply" {
   agentbrew_skill gift-ideas
   synced_skill gift-ideas
-  echo '[1]' > "$S"
-  run bash "$DOTFILES_DIR/$SCRIPT_REL"
-  [ "$status" -eq 1 ]
-  [ "$(cat "$S")" = "[1]" ]
+  for bad in '{"model":"x",}' '[1]' '{} {}'; do
+    printf '%s' "$bad" > "$S"
+    cp "$S" "$TEST_DIR/before"
+    run bash "$DOTFILES_DIR/$SCRIPT_REL"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"⚠"*"settings.json"*"refusing to overwrite"* ]]
+    cmp "$TEST_DIR/before" "$S"
+  done
 }
 
 @test "doctor fails while a shadowing copy is on and passes after apply" {

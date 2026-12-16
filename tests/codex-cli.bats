@@ -50,6 +50,20 @@ STUB
   [ "$(cat "$HOME/.local/bin/codex")" = 'owner executable' ]
 }
 
+@test "apply warns and continues when Codex needs npm" {
+  local root="$BATS_TEST_DIRNAME/.."
+  chezmoi execute-template --source "$root" --override-data '{"use_ai_tools":true}' \
+    < "$root/.chezmoiscripts/run_after_codex.sh.tmpl" > "$TEST_DIR/apply-codex"
+
+  # Give the wrapper Bash but no npm, even on hosts with system Node.
+  mkdir "$TEST_DIR/no-npm"
+  ln -s "$BASH" "$TEST_DIR/no-npm/bash"
+  run env PATH="$TEST_DIR/no-npm" bash "$TEST_DIR/apply-codex"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Codex install needs npm"* ]]
+  [[ "$output" == *"⚠ Codex"* ]]
+}
+
 @test "blocked Node publisher prevents npm execution" {
   mkdir -p "$HOME/.local/state/dotfiles"
   touch "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked"

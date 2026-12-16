@@ -154,3 +154,22 @@ PYTHON
   [ "$status" -eq 0 ]
   [ "$output" = 'unset|unset' ]
 }
+
+@test "combined Bash guards neither resolve Python nor inherit Python paths" {
+  _make_unsigned_hook_python_fixture
+  local fixture="$BATS_TEST_TMPDIR/dotfiles"
+  cp -R agent-hooks "$fixture/"
+  cat >>"$fixture/lib/dotfiles-endpoint-paths.sh" <<'SH'
+dotfiles_resolve_python() { echo "$3" >>"$DOTFILES_DIR/lookups"; }
+SH
+  cat >"$fixture/agent-hooks/block-dangerous-git.sh" <<'SH'
+printf '%s|%s\n' "${DOTFILES_PYTHON3-unset}" "${DOTFILES_PYTHON3_13-unset}" >"$DOTFILES_DIR/paths"
+SH
+  run env -u BASH_ENV -u ENV HOME="$BATS_TEST_TMPDIR/home" \
+    DOTFILES_DIR="$fixture" DOTFILES_ENDPOINT_HARDENING=1 DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=0 \
+    DOTFILES_PYTHON3=/inherited/python3 DOTFILES_PYTHON3_13=/inherited/python3.13 \
+    "$fixture/agent-hooks/bash-hooks.sh" <<<'{"tool_input":{"command":"git status"},"cwd":"/tmp"}'
+  [ "$status" -eq 0 ]
+  [ "$(cat "$fixture/paths")" = 'unset|unset' ]
+  [ ! -e "$fixture/lookups" ]
+}

@@ -11,6 +11,31 @@ for tool in fzf eza bat fd rg zoxide tree htop jq gum delta fastfetch topgrade g
   check "tool.$tool" "$tool installed" "command -v $tool" "brew install $brew_pkg 2>/dev/null"
 done
 
+# Docker Desktop's Resource Saver stops its Linux VM when no container runs
+# (#835); bin/dotfiles-podman-idle-stop covers Podman. Docker 4.35+ writes
+# settings-store.json, older releases settings.json. A missing key means
+# Docker's default: on, after 5 minutes. A setting of false must not fall
+# back to the default, so read keys with has(), not //.
+docker_resource_saver_ok() {
+  jq -e '
+    def pick($new; $old; $default):
+      if has($new) then .[$new] elif has($old) then .[$old] else $default end;
+    pick("UseResourceSaver"; "useResourceSaver"; true) == true and
+      pick("AutoPauseTimeoutSeconds"; "autoPauseTimeoutSeconds"; 300) <= 1800
+  ' "$1" >/dev/null
+}
+_docker_dir="$HOME/Library/Group Containers/group.com.docker"
+for _docker_settings in "$_docker_dir/settings-store.json" "$_docker_dir/settings.json"; do
+  [ -f "$_docker_settings" ] || continue
+  printf -v _docker_settings_q '%q' "$_docker_settings"
+  check_advisory "tools.docker_resource_saver" \
+    "Docker Desktop Resource Saver stops the idle VM within 30 minutes" \
+    "docker_resource_saver_ok $_docker_settings_q" \
+    "You: open Docker Desktop, go to Settings → Resources, turn on Resource Saver, and set it to 30 minutes or less."
+  break
+done
+unset _docker_dir _docker_settings _docker_settings_q
+
 # topgrade config — managed by dotfiles. The wrapper script + LaunchAgent
 # both depend on this file existing at the path topgrade actually reads.
 # topgrade reads ~/.config/topgrade.toml (file directly under .config),

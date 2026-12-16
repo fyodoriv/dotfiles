@@ -190,6 +190,39 @@ STUB
   [[ "$output" == *"run dotfiles apply first"* ]]
 }
 
+@test "missing agent-keepawake warns by default only on full (#1121)" {
+  mkdir -p "$HOME/Library/Application Support/Claude/claude-code"
+  unset DOTFILES_KEEP_AWAKE_TOOLS KEEP_AWAKE_TOOLS
+
+  DOTFILES_PROFILE=full run bash "$RELOAD_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"com.dotfiles.agent-keepawake — plist not deployed ("*"agent-keepawake.plist missing; run dotfiles apply first)"* ]]
+
+  DOTFILES_PROFILE=core run bash "$RELOAD_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"com.dotfiles.agent-keepawake — not applicable for this profile"* ]]
+}
+
+@test "missing agent-keepawake respects the chezmoi opt-in and opt-out (#1121)" {
+  mkdir -p "$HOME/Library/Application Support/Claude/claude-code"
+  unset DOTFILES_KEEP_AWAKE_TOOLS KEEP_AWAKE_TOOLS
+  cat > "$STUB_DIR/chezmoi" <<STUB
+#!/bin/bash
+case "\$1" in
+  source-path) echo "$REPO_ROOT" ;;
+  execute-template) [[ "\$2" == *keep_awake_tools* ]] && echo "\$TEST_KEEP_AWAKE" ;;
+esac
+STUB
+
+  DOTFILES_PROFILE=core TEST_KEEP_AWAKE=true run bash "$RELOAD_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"com.dotfiles.agent-keepawake — plist not deployed"* ]]
+
+  DOTFILES_PROFILE=full TEST_KEEP_AWAKE=false run bash "$RELOAD_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"com.dotfiles.agent-keepawake — not applicable for this profile"* ]]
+}
+
 @test "reload list holds only dotfiles-owned agents (no watchman)" {
   ! grep -q 'com.github.facebook.watchman' "$RELOAD_CMD"
 }

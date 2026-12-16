@@ -867,33 +867,49 @@ MOCK
   grep -q 'LaunchAgent(s) need manual follow-up' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 }
 
-@test "launchagents template: rendered hash changes when existing plist content changes" {
-  if ! command -v chezmoi &>/dev/null; then
-    skip "chezmoi not installed"
-  fi
-
+render_launchagent_hash() {
   local fixture="$TEST_DIR/dotfiles-fixture"
+  cat > "$TEST_DIR/config.yaml" <<YAML
+data:
+  profile: full
+  dotfiles_dir: dotfiles
+  morning_hour: $1
+  morning_minute: 30
+YAML
+  chezmoi execute-template --source "$fixture" --config "$TEST_DIR/config.yaml" \
+    < "$fixture/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/installer.sh" || return 1
+  grep '^# launchagents hash:' "$TEST_DIR/installer.sh"
+}
+
+@test "launchagents template: rendered hash tracks the morning schedule" {
+  command -v chezmoi &>/dev/null || skip "chezmoi not installed"
+  cp -R "$TEST_DOTFILES" "$TEST_DIR/dotfiles-fixture"
+  local before repeat after
+  before="$(render_launchagent_hash 7)"
+  repeat="$(render_launchagent_hash 7)"
+  after="$(render_launchagent_hash 9)"
+  [ "$before" = "$repeat" ]
+  [ "$before" != "$after" ]
+}
+
+@test "launchagents template: rendered hash tracks the shared PATH" {
+  command -v chezmoi &>/dev/null || skip "chezmoi not installed"
+  local fixture="$TEST_DIR/dotfiles-fixture" before after
   cp -R "$TEST_DOTFILES" "$fixture"
+  before="$(render_launchagent_hash 7)"
+  printf '%s\n' '{{ define "launchagent-path" }}/new/bin:/usr/bin{{ end }}' > "$fixture/.chezmoitemplates/launchagent-path"
+  after="$(render_launchagent_hash 7)"
+  [ "$before" != "$after" ]
+}
 
-  local source="$fixture/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
-  local before="$TEST_DIR/launchagents-before.sh"
-  local after="$TEST_DIR/launchagents-after.sh"
-
-  {
-    printf '{{- $_ := set . "profile" "full" -}}\n'
-    cat "$source"
-  } | chezmoi execute-template --source "$fixture" > "$before"
+@test "launchagents template: rendered hash changes when existing plist content changes" {
+  command -v chezmoi &>/dev/null || skip "chezmoi not installed"
+  local fixture="$TEST_DIR/dotfiles-fixture" before after
+  cp -R "$TEST_DOTFILES" "$fixture"
+  before="$(render_launchagent_hash 7)"
   printf '\n<!-- regression sentinel -->\n' >> "$fixture/launchagents/com.dotfiles.dotfiles-sync.plist.tmpl"
-  {
-    printf '{{- $_ := set . "profile" "full" -}}\n'
-    cat "$source"
-  } | chezmoi execute-template --source "$fixture" > "$after"
-
-  local before_hash after_hash
-  before_hash="$(grep '^# launchagents hash:' "$before")"
-  after_hash="$(grep '^# launchagents hash:' "$after")"
-
-  [ "$before_hash" != "$after_hash" ]
+  after="$(render_launchagent_hash 7)"
+  [ "$before" != "$after" ]
 }
 
 @test "launchagents: should_skip_agent skips claude-remote-control unless opted in" {

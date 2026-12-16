@@ -231,6 +231,15 @@ class Interoperability(unittest.TestCase):
         self.release(b)
 
     def test_a_counts_typed_pending_grant(self):
+        self.check_pending_grant()
+
+    def test_a_counts_grant_project_while_slot_has_no_owner(self):
+        self.env["HEAVY_RUN_SLOTS"] = "2"
+        self.hold("lock", "", shared=True)
+        self.hold("slots/s1", "")
+        self.check_pending_grant()
+
+    def check_pending_grant(self):
         digest = hashlib.sha256(b"alpha").hexdigest()
         self.hold("queue/0000000001-999999", "synthetic ticket\nwait=\nproject_id=sha256:" + digest + "\nkind=v2\nexclusive=0\nreader=project-id-v1\n")
         (self.state / "queue/0000000001-999999.grant").write_text("s1\n")

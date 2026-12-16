@@ -703,9 +703,69 @@ CONFIG
     run bash "$script"
     [ "$status" -eq 0 ]
     cmp "$TEST_DIR/original" "$config"
+    [ "${#lines[@]}" -eq 1 ]
     [[ "$output" == *warning*END* ]]
     [ ! -e "$config.bak" ]
   done
+}
+
+@test "git personal includeIf: CRLF markers leave the file and existing backup alone" {
+  script="$(render_git_personal_includeif_script enabled)"
+  printf '%s\r\n' '# BEGIN git-personal-includeif (managed by dotfiles — do not edit)' \
+    '# END git-personal-includeif' '[credential]' '  helper = store' > "$TEST_DIR/original"
+  cp "$TEST_DIR/original" "$HOME/.gitconfig.local"
+  echo prior > "$HOME/.gitconfig.local.bak"
+
+  run bash "$script"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *warning*END* ]]
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig.local"
+  [ "$(cat "$HOME/.gitconfig.local.bak")" = prior ]
+}
+
+@test "git personal includeIf: a later complete block cannot close an earlier broken one" {
+  script="$(render_git_personal_includeif_script enabled)"
+  cat > "$TEST_DIR/original" <<'CONFIG'
+# BEGIN git-personal-includeif (managed by dotfiles — do not edit)
+[credential]
+	helper = store
+# BEGIN git-personal-includeif (managed by dotfiles — do not edit)
+# END git-personal-includeif
+CONFIG
+  cp "$TEST_DIR/original" "$HOME/.gitconfig.local"
+
+  run bash "$script"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *warning*END* ]]
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig.local"
+}
+
+@test "git personal includeIf: preserves the link and first backup on a repeat run" {
+  script="$(render_git_personal_includeif_script enabled)"
+  printf '[user]\n\tname = A\n' > "$TEST_DIR/original"
+  cp "$TEST_DIR/original" "$HOME/identity"
+  ln -s identity "$HOME/.gitconfig.local"
+
+  bash "$script"
+  bash "$script"
+
+  [ -L "$HOME/.gitconfig.local" ]
+  grep -Fq '# BEGIN git-personal-includeif' "$HOME/identity"
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig.local.bak"
+}
+
+@test "git personal includeIf: a failed backup prevents a rewrite" {
+  script="$(render_git_personal_includeif_script enabled)"
+  printf '[user]\n\tname = A\n' > "$TEST_DIR/original"
+  cp "$TEST_DIR/original" "$HOME/.gitconfig.local"
+  mkdir "$HOME/.gitconfig.local.bak"
+
+  run bash "$script"
+
+  [ "$status" -ne 0 ]
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig.local"
 }
 
 @test "git personal includeIf: removes managed block when disabled" {

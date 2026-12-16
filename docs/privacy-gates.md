@@ -112,3 +112,9 @@ base-repo task issues. Org-specific vendor names, ticket keys, and
 hostnames belong in the org overlay or in operator-only docs, not in
 tracked base-repo queue text. A failure of that gate after merge means
 ship-it is incomplete until the gate passes.
+
+## Local Git identity backup
+
+The [split Git identity script](architecture.md#split-git-identity) backs up
+`~/.gitconfig.local` to `~/.gitconfig.local.bak` before changing it. The backup
+can contain credentials or private URLs. Keep it out of version control.

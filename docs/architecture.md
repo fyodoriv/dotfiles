@@ -342,6 +342,8 @@ Enterprise-only variables (`work_email_domain`, `github_enterprise_host`) are on
 
 When `git_personal_enabled: true`, chezmoi writes `~/.gitconfig.personal` from `git_personal_name` + `git_personal_email` and runs `.chezmoiscripts/run_onchange_after_git-personal-includeif.sh.tmpl` to inject a `# BEGIN/END git-personal-includeif` block into `~/.gitconfig.local`. The block uses `[includeIf "hasconfig:remote.*.url:..."]` to load the personal identity whenever the current repo has any `github.com` remote. Enterprise remotes (`github.company.example` or custom `github_enterprise_host`) keep the default `git_work_*` identity. Flip the prompt to `false` and re-apply to remove the block cleanly.
 
+Before changing the file, the script saves its previous contents in `~/.gitconfig.local.bak`. A run that makes no changes keeps the previous backup. If a BEGIN marker has no matching exact `# END git-personal-includeif` line, the script warns and leaves both files alone. Check the block boundaries and remove any trailing spaces from the END line before retrying.
+
 ## Canonical branch: `feat/chezmoi`
 
 `github.com/fyodoriv/dotfiles` is the only canonical home. It uses

@@ -37,7 +37,7 @@ realtime_app_running() {
     pids="$(pgrep -x "$app" 2>/dev/null)" || continue
     if [ "${HEAVY_RUN_PAUSE_FOCUS:-1}" != "0" ]; then
       front="$(_realtime_front_pid)"
-      if [ -n "$front" ] && ! printf '%s\n' "$pids" | grep -qx "$front"; then
+      if [ -n "$front" ] && ! grep -qx -- "$front" <<<"$pids"; then
         continue
       fi
     fi

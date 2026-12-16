@@ -186,3 +186,15 @@ STUB
   run grep -vc "^$TEST_DIR/tmp/" "$TEST_DIR/calls"
   [ "$output" = "0" ]
 }
+
+@test "stream mode adds the footer to a body over the pipe buffer under pipefail (#1047)" {
+  # grep -q stops at the first match, so the writer of a 1 MB body got
+  # SIGPIPE and pipefail turned the match into a failure: no footer.
+  run bash -c 'set -o pipefail; . "$1"
+    { printf "Generated with [Claude Code](https://claude.com/code)\n"
+      head -c 1000000 /dev/zero | tr "\0" a | fold -w 100; } | _strip_agent_attribution_in_stream' _ "$LIB"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Generated with [Claude Code]"* ]]
+  [ "$(footer_count_in_output)" = "1" ]
+}

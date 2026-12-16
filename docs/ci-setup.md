@@ -41,6 +41,11 @@ local-gate speed has no consumer.
 Both lint targets include shell scripts in `skills/*/scripts/*.sh`,
 `agent-hooks/*.sh`, `scripts/*.sh`, and `tests/fixtures/*.sh`. CI runs
 some of these, such as `scripts/app-priority-fixture.sh`. The local gate reuses per-file ShellCheck passes.
+Both targets then run `scripts/lint-pipefail-grep.sh`. It finds a pipe that
+ends in `grep -q`, `-m` or `-L` in `lib/*.sh` and `.chezmoiscripts/*.tmpl`,
+where pipefail comes from the caller or the template hides the code from
+ShellCheck. Its pattern scan works with any ShellCheck. It also runs SC2337
+when the installed ShellCheck has it (0.12.0 and later; Ubuntu CI has 0.11).
 
 The per-file ShellCheck cache from [PR #257](https://github.com/fyodoriv/dotfiles/pull/257)
 met the follow-up target. Across 42 recorded `make lint` calls in the seven

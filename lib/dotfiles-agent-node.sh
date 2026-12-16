@@ -20,7 +20,7 @@ dotfiles_node_publisher_blocked() {
   local bin="${1:-}"
   [ -n "$bin" ] && [ -x "$bin" ] || return 1
   command -v codesign >/dev/null 2>&1 || return 1
-  codesign -dvv "$bin" 2>&1 | grep -q "TeamIdentifier=$DOTFILES_BLOCKED_NODE_TEAM_ID"
+  grep -q "TeamIdentifier=$DOTFILES_BLOCKED_NODE_TEAM_ID" < <(codesign -dvv "$bin" 2>&1)
 }
 
 # Print DOTFILES_AGENT_NODE_BIN when it is set, executable, and not blocked.

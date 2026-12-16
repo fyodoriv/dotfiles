@@ -118,7 +118,7 @@ plugin_verify() {
     [ "$tree" = "$(plugin_lock_get "$name" tree_hash)" ] ||
       { echo "$name: tree changed"; return 1; }
     signer="$(plugin_lock_get "$name" signer)"
-    if [ "$scope" != local ] && { [ -z "$signer" ] || ! plugin_signers_for "$name" | grep -qxF -- "$signer"; }; then
+    if [ "$scope" != local ] && { [ -z "$signer" ] || ! grep -qxF -- "$signer" < <(plugin_signers_for "$name"); }; then
       echo "$name: signer revoked or missing (trust it again with: dotfiles plugin trust $name --signer <key>)"
       return 1
     fi
@@ -159,7 +159,7 @@ _plugin_run_gone() {
     return 0
   fi
   out="$(LC_ALL=C kill -0 "$1" 2>&1)" && return 1
-  printf '%s\n' "$out" | grep -qi 'no such process'
+  grep -qi 'no such process' <<<"$out"
 }
 
 # plugin_staging_leftovers: prints each .staging.* folder whose owner is

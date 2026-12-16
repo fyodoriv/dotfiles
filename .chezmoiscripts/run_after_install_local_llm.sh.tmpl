@@ -53,7 +53,7 @@ _resolve_uv_python() {
 
 _pipx_package_present() {
   local app="$1"
-  pipx list --short 2>/dev/null | grep -Eq "^${app}[[:space:]]"
+  grep -Eq "^${app}[[:space:]]" < <(pipx list --short 2>/dev/null)
 }
 
 _pipx_install_if_missing() {

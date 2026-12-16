@@ -1733,8 +1733,8 @@ See [AGENTS.md](AGENTS.md) for the detailed repo layout with ownership boundarie
 ## Development
 
 ```bash
-make lint           # shellcheck all scripts (skips scripts that passed unchanged)
-make lint-full      # shellcheck all scripts, no cache
+make lint           # shellcheck all scripts (skips scripts that passed unchanged), plus grep -q pipe tails in libs and templates
+make lint-full      # the same checks, no cache
 make lint-tasks     # one task source: tasks are GitHub issues, so no TASKS.md
 make test           # affected tests only; skips a test that passed with the same inputs
 make test-all       # full suite (cached)

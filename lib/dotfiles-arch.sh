@@ -59,7 +59,7 @@ dotfiles_app_bundle_id_for_name() {
 
 dotfiles_app_has_x86_ls_priority() {
   local bundle_id="$1"
-  defaults read "$bundle_id" LSArchitecturePriority 2>/dev/null | grep -q x86_64
+  grep -q x86_64 < <(defaults read "$bundle_id" LSArchitecturePriority 2>/dev/null)
 }
 
 dotfiles_clear_app_ls_architecture_priority() {
@@ -106,5 +106,5 @@ dotfiles_app_binary_includes_arm64() {
   app_basename="$(basename "$app_path" .app)"
   main_exe="$app_path/Contents/MacOS/$app_basename"
   [ -x "$main_exe" ] || return 0
-  file "$main_exe" 2>/dev/null | grep -q arm64
+  grep -q arm64 < <(file "$main_exe" 2>/dev/null)
 }

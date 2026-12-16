@@ -269,7 +269,7 @@ dotfiles_agent_has_tracked_processes() {
 }
 
 dotfiles_agent_on_ac_power() {
-  "$(dotfiles_agent_pmset_bin)" -g batt 2>/dev/null | grep -q 'AC Power'
+  grep -q 'AC Power' < <("$(dotfiles_agent_pmset_bin)" -g batt 2>/dev/null)
 }
 
 dotfiles_agent_battery_keepawake_enabled() {

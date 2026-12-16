@@ -175,6 +175,10 @@ directly.
   `grep -q` or `grep -m`: grep exits early, the writer gets SIGPIPE, and the
   pipe fails even on a match (SC2337, ShellCheck 0.12.0). Write
   `grep -q pat < <(cmd)` or `grep -q pat <<<"$var"` instead (issue #1005).
+  This also applies to `lib/*.sh` (callers set pipefail) and chezmoi
+  templates, where plain ShellCheck cannot see it. A POSIX `sh` lib has no
+  `<<<`: capture the text and count with `grep -c`. Both lint targets run
+  `scripts/lint-pipefail-grep.sh` for these files (issue #1047).
 - `make lint-tasks` checks that the repo has one task source (GitHub issues
   here, so no `TASKS.md`). In a fork that uses the file, it also runs the
   pinned `npx -y @tasks-md/lint@<version>` from `.tasks-lint-version` and

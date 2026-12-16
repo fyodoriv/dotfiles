@@ -20,11 +20,11 @@ blocked_software_found() {
   command -v brew >/dev/null 2>&1 || return 0
   installed="$(brew list --cask -1 2>/dev/null)"
   while IFS= read -r item; do
-    [ -n "$item" ] && printf '%s\n' "$installed" | grep -qxF -- "$item" && printf 'cask %s\n' "$item"
+    [ -n "$item" ] && grep -qxF -- "$item" <<<"$installed" && printf 'cask %s\n' "$item"
   done < <(yq -r '.casks // [] | .[]' "$file" 2>/dev/null)
   installed="$(brew list --formula -1 2>/dev/null)"
   while IFS= read -r item; do
-    [ -n "$item" ] && printf '%s\n' "$installed" | grep -qxF -- "$item" && printf 'formula %s\n' "$item"
+    [ -n "$item" ] && grep -qxF -- "$item" <<<"$installed" && printf 'formula %s\n' "$item"
   done < <(yq -r '.formulae // [] | .[]' "$file" 2>/dev/null)
   return 0
 }

@@ -193,7 +193,7 @@ dotfiles_resolve_jq() {
   if [ -n "$dotfiles_dir" ]; then
     candidate="${dotfiles_dir}/bin/jq"
     if dotfiles_tool_candidate_usable "$candidate"; then
-      if [ -L "$candidate" ] || /usr/bin/file -b "$candidate" 2>/dev/null | grep -q 'Mach-O'; then
+      if [ -L "$candidate" ] || grep -q 'Mach-O' < <(/usr/bin/file -b "$candidate" 2>/dev/null); then
         printf '%s\n' "$candidate"
         return 0
       fi
@@ -251,7 +251,7 @@ dotfiles_resolve_python() {
 
   if [ -n "$dotfiles_dir" ] && [ -x "${dotfiles_dir}/bin/${name}" ]; then
     candidate="${dotfiles_dir}/bin/${name}"
-    if [ -L "$candidate" ] || /usr/bin/file -b "$candidate" 2>/dev/null | grep -q 'Mach-O'; then
+    if [ -L "$candidate" ] || grep -q 'Mach-O' < <(/usr/bin/file -b "$candidate" 2>/dev/null); then
       printf '%s\n' "$candidate"
       return 0
     fi

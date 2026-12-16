@@ -782,7 +782,7 @@ _ghpl_owner_public_write() {
   declare -F oss_readiness_is_owner_public >/dev/null || return 1
   login="$(_ghpl_github_login)"
   if [ -n "$login" ] &&
-     ! oss_readiness_owner_public_repos | cut -d/ -f2 | grep -qxF -- "$login"; then
+     ! grep -qxF -- "$login" < <(oss_readiness_owner_public_repos | cut -d/ -f2); then
     return 1
   fi
   for slug in "${_ghpl_ts[@]}"; do

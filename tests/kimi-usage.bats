@@ -32,6 +32,34 @@ write_no_weekly_fixture() {
 JSON
 }
 
+# Reconstruct the scrubbed values from #1179 with the zero used field omitted.
+write_full_window_fixture() {
+  export KIMI_USAGE_FIXTURE="$TEST_DIR/full.json"
+  cat > "$KIMI_USAGE_FIXTURE" <<'JSON'
+{
+  "limits": [{
+    "window": {"duration": 300, "timeUnit": "TIME_UNIT_MINUTE"},
+    "detail": {"remaining": "100", "limit": "100", "resetTime": "2026-12-13T21:48:00.913051Z"}
+  }],
+  "usages": {"limit_5h": {"used_ratio": 0}}
+}
+JSON
+}
+
+@test "a missing used field keeps the 5-hour total and fractional reset in place" {
+  write_full_window_fixture
+  FAKE_KEY=k run bash "$KU"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"5-hour: 100/100 quota units left (100%); resets Sun Dec 13 21:48 UTC"* ]]
+}
+
+@test "forecast accepts a fractional reset when the full window omits used" {
+  write_full_window_fixture
+  FAKE_KEY=k run bash "$KU" --forecast
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"5-hour forecast: reset is due now"* ]]
+}
+
 @test "shows actual 5-hour and monthly quotas when no weekly limit is reported" {
   [[ "$OSTYPE" != linux* ]] || skip "requires BSD /bin/date for quota reset times"
   write_no_weekly_fixture

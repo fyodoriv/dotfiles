@@ -513,9 +513,10 @@ Run `orca-hook-check` to check both files (#926):
 - **Fail open**: it runs each Orca command in a clean environment on every
   event the command is wired to, three times: outside Orca, with Orca quit (no
   endpoint file, a closed port), and after an Orca crash (`orca-crashed`: a
-  stale `endpoint.env` that names the closed port). A command that reads
-  `$ORCA_AGENT_HOOK_ROOT` (the Codex form) runs once more: Orca quit with that
-  root set to `~/.orca` (`ORCA_HOOK_CHECK_ROOT` changes it). Each payload carries the
+  stale `endpoint.env` that names the closed port). For commands that read
+  `$ORCA_AGENT_HOOK_ROOT` (the Codex form), the check repeats both cases
+  with the root set: `orca-quit-root` and `orca-crashed-root`. The root defaults
+  to `~/.orca`. Set `ORCA_HOOK_CHECK_ROOT` to change it. Each payload carries the
   fields its event sends (`prompt`, `tool_response`, `message`), and
   `SessionStart` is sent as a resumed session (`source: resume`). Each run must
   exit 0, print nothing or `{}`, and finish within `--budget` seconds

@@ -129,7 +129,7 @@ SH
 @test "live repair checks report fixed for hooks, worktree fsmonitor and lefthook" {
   export DOTFILES_CI=0 DOTFILES_REPOS_DIR="$TEST_DIR/apps"
   local repo="$DOTFILES_REPOS_DIR/sample"
-  mkdir -p "$VERIFY_REPO/git-hooks" "$repo/node_modules/.bin"
+  mkdir -p "$VERIFY_REPO/git-hooks"
   git init -q "$VERIFY_REPO"
   echo original > "$VERIFY_REPO/git-hooks/pre-commit"
   git -C "$VERIFY_REPO" add git-hooks/pre-commit
@@ -139,6 +139,7 @@ SH
   git clone -q "$VERIFY_REPO" "$repo"
   git -C "$repo" worktree add -q --detach "$TEST_DIR/linked"
   git -C "$repo" config --local core.fsmonitor true
+  mkdir -p "$repo/node_modules/.bin"
   touch "$repo/lefthook.yml"
   printf '#!/bin/sh\nexit 0\n' > "$repo/node_modules/.bin/lefthook"
   chmod +x "$repo/node_modules/.bin/lefthook"
@@ -150,6 +151,7 @@ SH
   [ "$(cat "$VERIFY_REPO/git-hooks/pre-commit")" = original ]
   [ "$(git -C "$repo" config --local core.fsmonitor)" = false ]
   [ "$(git -C "$repo" config --local core.hooksPath)" = .git/hooks ]
+  echo "$output"
   [ "$status" -eq 0 ]
   for id in git.hook_integrity.pre-commit git.worktree_fsmon.sample git.lefthook_local_hookspath.sample; do
     [ "$(printf '%s' "$output" | jq -r --arg id "$id" '.[] | select(.id == $id) | .status')" = fixed ]
@@ -172,6 +174,7 @@ SH
     "$BATS_TEST_DIRNAME/../modules/macos/doctor.sh" > "$VERIFY_REPO/modules/probe/doctor.sh"
   run bash "$VERIFY_REPO/bin/dotfiles-doctor" --module probe --fix --json
   [ ! -e "$VERIFY_MARKER" ]
+  echo "$output"
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -r '.[] | select(.id == "macos.dock_no_static_only") | .status')" = fixed ]
 }

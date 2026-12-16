@@ -58,6 +58,11 @@ verification call has a scoped `DOCTOR_VERIFY_REPAIR=true` flag; the
 Amphetamine policy helper uses it to bypass its module-run preference
 snapshot after a child process writes the preferences.
 
+Read values that a repair can change inside `test_cmd`. For example,
+use `'[ "$(git -C "$repo_dir" config --local core.fsmonitor)" = false ]'`.
+The single quotes defer the Git query until each check runs. Saving the
+value before calling `check` would make verification reuse the old setting.
+
 `--module <name>` also finds modules from verified plugins and runs only the
 selected module through the existing sandbox. Use `--module <plugin>/<name>`
 when plugins share a module name. Core module names take priority. The

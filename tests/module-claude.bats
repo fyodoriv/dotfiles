@@ -69,7 +69,8 @@ teardown() {
 
 @test "claude: keep checks with AI tools off if Claude is on PATH" {
   chezmoi() { echo false; }
-  ln -s /bin/true "$TEST_DIR/claude"
+  ln -s /usr/bin/true "$TEST_DIR/claude"
+  [ -x "$TEST_DIR/claude" ]
   PATH="$TEST_DIR:/usr/bin:/bin" source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
 
   [ "$fail_count" -eq 3 ]
@@ -79,6 +80,22 @@ teardown() {
   chezmoi() { echo false; }
   mkdir -p "$HOME/.local/bin"
   ln -s "$HOME/missing" "$HOME/.local/bin/claude"
+  PATH=/usr/bin:/bin source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
+
+  [ "$fail_count" -eq 3 ]
+}
+
+@test "claude: keep checks with AI tools off for a local install outside PATH" {
+  chezmoi() { echo false; }
+  mkdir -p "$HOME/.local/bin"
+  touch "$HOME/.local/bin/claude"
+  PATH=/usr/bin:/bin source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
+
+  [ "$fail_count" -eq 3 ]
+}
+
+@test "claude: keep checks when chezmoi cannot read the setting" {
+  chezmoi() { return 1; }
   PATH=/usr/bin:/bin source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
 
   [ "$fail_count" -eq 3 ]

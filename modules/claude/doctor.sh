@@ -2,6 +2,13 @@
 # Doctor checks for claude module — Claude Code CLI (claude.ai/code).
 # Agent config (MCP, skills, rules) is managed by agentbrew — see modules/agentbrew/.
 
+# Skip only an explicit opt-out with no install. Keep diagnosing broken links.
+if ! command -v claude >/dev/null 2>&1 \
+    && [ ! -e "$HOME/.local/bin/claude" ] && [ ! -L "$HOME/.local/bin/claude" ] \
+    && [ "$(chezmoi execute-template '{{ .use_ai_tools }}' 2>/dev/null || echo unknown)" = false ]; then
+  return 0 2>/dev/null || exit 0
+fi
+
 # ── Claude CLI wrapper ────────────────────────────────────────────────
 # A wrapper at ~/bin/claude strips any leaked ANTHROPIC_MODEL before exec and
 # starts Claude Code with bypassPermissions by default. For Remote Control

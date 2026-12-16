@@ -602,6 +602,10 @@ ChatGPT.app's bundled CLI. Install the GUI with `brew install --cask chatgpt`.
 
 ### claude — full-only · `ai-tools`
 
+Doctor skips this module when `use_ai_tools` is `false`, `claude` is absent
+from `PATH`, and `~/.local/bin/claude` is missing. A broken link at that
+path still triggers checks.
+
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `claude.settings_mcp_allowed` | MCP server allowed in settings | `agentbrew sync` |

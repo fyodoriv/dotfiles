@@ -135,7 +135,10 @@ teardown() {
     : > "$PODMAN_FIXTURE/calls"
     run env PODMAN_SCENARIO="$scenario" bash "$SCRIPT" local-fixture 30
     [ "$status" -eq 0 ]
-    ! grep -q '^stop ' "$PODMAN_FIXTURE/calls"
+    if grep -q '^stop ' "$PODMAN_FIXTURE/calls"; then
+      echo "stopped in $scenario"
+      return 1
+    fi
   done
 }
 

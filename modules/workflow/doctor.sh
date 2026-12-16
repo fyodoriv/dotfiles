@@ -28,6 +28,21 @@ for plist in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do
   agent_test="launchctl list 2>/dev/null | grep -q '$name'"
   agent_fix="launchctl load \"\$HOME/Library/LaunchAgents/$name.plist\" 2>/dev/null"
 
+  # The agent can load even when the first build failed. Keep retries manual
+  # because the installer can wait up to 600 seconds for a heavy-run slot.
+  if [ "$short" = app-priority ]; then
+    _wf_app_priority_ready() {
+      local dir="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/native/app-priority"
+      if [ -L "$dir/current" ] || [ -e "$dir/current" ]; then
+        [ -L "$dir/current" ] && [ -f "$dir/current" ] && [ -x "$dir/current" ]
+      else
+        [ -e "$dir/disabled" ] || [ -L "$dir/disabled" ]
+      fi
+    }
+    check_advisory "workflow.app_priority_native" "App Priority needs a native executable unless disabled" \
+      "_wf_app_priority_ready" "dotfiles priority-native install"
+  fi
+
   # Core option chrome.dock_guard false (with a headed purpose Chrome) turns
   # the Dock guard off on purpose; checking and reloading it would fight the
   # overlay that turned it off (#300).

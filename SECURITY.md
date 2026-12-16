@@ -250,8 +250,11 @@ private, whatever the local list says.
 
 The Git wrapper and leak gates ignore `DOTFILES_PUBLIC_PUSH_ALLOWLIST`
 outside Bats. With `BATS_TEST_FILENAME` set, a fixture list can add
-destinations but cannot remove committed entries. Unattended sync always
-uses the committed list.
+destinations but cannot remove committed entries. Without a terminal,
+`dotfiles-sync` requires every push URL for a remote to be on the local
+private list and absent from the committed public list. If either list is
+unreadable or Git cannot resolve the push URLs, sync keeps the commit
+local and records the remote for review.
 
 The [one-use grant](docs/privacy-gates.md) for a reviewed push or post
 lives under `~/.local/state/dotfiles/` regardless of `XDG_STATE_HOME`.

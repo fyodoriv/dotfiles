@@ -102,7 +102,25 @@ teardown() {
   [ ! -e "$PODMAN_FIXTURE/calls" ]
 }
 
+@test "Podman idle stop finds the official installer outside the LaunchAgent PATH" {
+  local prefix="$PODMAN_FIXTURE/opt/podman" agent_bin="$PODMAN_FIXTURE/agent-bin" tool
+  mkdir -p "$prefix/bin" "$agent_bin"
+  mv "$PODMAN_FIXTURE/bin/podman" "$prefix/bin/"
+  # Isolate the job from any Podman installed on the test host.
+  for tool in dirname mkdir ln rm sh grep date sudo journalctl; do
+    ln -s "$(command -v "$tool")" "$agent_bin/$tool"
+  done
+  ln -s "$(command -v gtimeout || command -v timeout)" "$agent_bin/gtimeout"
+
+  run env PATH="$agent_bin" DOTFILES_PODMAN_PREFIX="$prefix" /bin/bash "$SCRIPT" local-fixture 30
+  [ "$status" -eq 0 ]
+  grep -Fxq 'stop local-fixture' "$PODMAN_FIXTURE/calls"
+}
+
 @test "Podman idle stop selects the same named VM and logs one successful stop" {
+  export DOTFILES_PODMAN_PREFIX="$PODMAN_FIXTURE/opt/podman"
+  mkdir -p "$DOTFILES_PODMAN_PREFIX/bin"
+  ln -s /usr/bin/false "$DOTFILES_PODMAN_PREFIX/bin/podman"
   run bash "$SCRIPT" local-fixture 30
   [ "$status" -eq 0 ]
   [ "$(grep -c '^stop ' "$PODMAN_FIXTURE/calls")" -eq 1 ]

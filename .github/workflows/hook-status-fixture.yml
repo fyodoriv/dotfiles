@@ -7,6 +7,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [feat/chezmoi]
     paths: &affected_paths
+      - .github/scripts/ubuntu-apt.sh
       - rust/hook-status/**
       - rust/vendor/**
       - scripts/hook-status-owned-benchmark.py
@@ -36,7 +37,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install verdict test tools on Linux
-        run: sudo apt-get update -qq && sudo apt-get install -y bats jq
+        run: bash .github/scripts/ubuntu-apt.sh install bats jq
       - name: Pin the fixture verdict on sample reports
         # Needs only jq, so a PR gets this result on Linux (issue #1030).
         run: ./bin/heavy-run bats --print-output-on-failure --tap tests/hook-fixture-verdict.bats

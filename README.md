@@ -707,8 +707,14 @@ The structural deletion guard remains active for `bin/`, `tests/`, `lib/`,
 
 `dotfiles-sync --dry-run` preserves the live sync log. A regular sync trims older entries before adding new output.
 
-Scheduled `dotfiles-sync` pushes to the configured remotes (normally only
-`origin`). Every push passes the same pre-push gate.
+Without a terminal, `dotfiles-sync` pushes only to [approved private
+repos](SECURITY.md#approved-private-repos). List each private destination in
+`~/.config/oss-readiness/private-push-remotes.txt`, one `github.com/owner/repo`
+per line. Check every destination with `git remote get-url --push --all origin`.
+If any push URL is public or unlisted, sync skips that remote and records the
+remote name and commit in `~/.local/state/dotfiles/sync-needs-review`.
+Review the commit with `git show <commit>` before running `git push <remote>`.
+Every push passes the same pre-push gate.
 Reporting a leak and the full design live in [SECURITY.md](SECURITY.md).
 
 ### Scaffolding

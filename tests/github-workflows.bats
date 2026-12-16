@@ -326,3 +326,38 @@ YAML
     abort if job.to_s.include?("TEST_SKIP_FILE")
   ' "$REPO_ROOT/.github/workflows/ci.yml"
 }
+
+@test "Ubuntu package setup ignores an unrelated 403 and fails on a missing package" {
+  cd "$REPO_ROOT"
+  # An unrestricted refresh hits a broken feed on the simulated runner.
+  cat > "$BATS_TEST_TMPDIR/sudo" <<'SH'
+#!/bin/bash
+[[ $1 == apt-get ]] || exit 1
+case " $* " in
+  *" -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- "*) ;;
+  *) echo '403 Forbidden from unused feed'; exit 100 ;;
+esac
+case " $* " in
+  *" update "*) echo refreshed ;;
+  *" install -y missing-package "*) echo 'Unable to locate package'; exit 100 ;;
+  *" install -y "*) echo installed ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$BATS_TEST_TMPDIR/sudo"
+  export PATH="$BATS_TEST_TMPDIR:$PATH"
+  local line count=0
+  local -a args
+  while read -r line; do
+    read -r -a args <<< "${line#run: }"
+    run "${args[@]}"
+    [ "$status" -eq 0 ]
+    [ "$output" = $'refreshed\ninstalled' ]
+    count=$((count + 1))
+  done < <(grep -hE 'sudo apt-get|ubuntu-apt.sh install' .github/workflows/{ci,guard-standalone,hook-status-fixture}.yml)
+  [ "$count" -eq 4 ]
+
+  run bash .github/scripts/ubuntu-apt.sh install missing-package
+  [ "$status" -eq 100 ]
+  [[ "$output" == *"Unable to locate package"* ]]
+}

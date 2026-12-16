@@ -76,7 +76,7 @@ export both as `0`. `tests/errors-log.bats` fails if any of this goes away.
 | Source | Code | Story | When |
 |---|---|---|---|
 | `doctor` | `check_failed` (with `check`) | US05 | a check still fails at the end of a run |
-| `sync` | `apply_failed`, `fetch_failed`, `pull_failed`, `push_failed`, `unmerged` | US05 | the 30-minute sync job could not finish a step; `unmerged` means it stopped on conflict markers or an unfinished merge |
+| `sync` | `apply_failed`, `default_unknown`, `fetch_failed`, `pull_failed`, `push_failed`, `unmerged` | US05 | the 30-minute sync job could not finish a step; `unmerged` means it stopped on conflict markers or an unfinished merge; `default_unknown` means it could not tell the default branch, so it committed nothing |
 | `morning` | `pull_failed` | US02 | `morning` could not pull a repo |
 
 Read it:
@@ -318,6 +318,21 @@ machine in the corporate role, dotfiles, agentbrew and careerbrew send no
 usage data to PostHog. Usage data goes only to the company's own dashboards,
 through the `<org-overlay>` sink below (or `kind: off`). The base repos never
 name the company.
+
+dotfiles enforces this in code. A machine is corporate when enterprise mode is
+on (`is_enterprise: true` in `~/.config/chezmoi/chezmoi.yaml`; see
+`dotfiles enterprise`). There, `bin/dotfiles-telemetry` turns the PostHog
+destination off:
+
+- With no sink file, or a sink file with `kind: posthog`, nothing is sent and
+  nobody is asked. `dotfiles telemetry status` says
+  `telemetry: off (corporate machine: enterprise mode is on, so PostHog is never used)`
+  and `endpoint: none`.
+- With an org sink (`splunk-hec` or `file`), events go only to that sink.
+- Events recorded while enterprise mode is on never go to PostHog later, even
+  after you turn enterprise mode off.
+
+agentbrew and careerbrew need the same rule in their own repos.
 
 An org overlay can send the same events to a company log system instead of
 PostHog. The overlay drops one settings file. The base repo holds only this

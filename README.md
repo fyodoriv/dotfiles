@@ -837,6 +837,8 @@ gate.
 - `bin/dotfiles-install run --yes --no-telemetry` at install.
 - `DOTFILES_TELEMETRY=0` or `DO_NOT_TRACK=1` in your shell profile.
 - `CI` set: nothing is sent.
+- Enterprise mode on (`dotfiles enterprise on`): a corporate machine never
+  sends to PostHog. Only an org log sink (below) can send from it.
 
 A no is never asked again, and a later install never changes it. An opt-out
 flag or variable at a later install records no, also over an earlier yes.
@@ -1125,7 +1127,7 @@ jobs by name, then exits with status 1.
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
 | `com.dotfiles.app-priority` | `app-priority` | Every 60s | Prioritize interactive apps; background agent/model and verification workers so they yield under contention |
-| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. When the remote default branch is known, only that branch gets auto-commits. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
+| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. Only the remote default branch gets auto-commits; when `origin/HEAD` is unset, sync asks the remote for it. On any other branch, or when the default branch stays unknown, sync fetches and reports only. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
 | `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh agentbrew when automatic sync is enabled. A failed fetch exits 1. The sync log at `~/.local/share/tooling-sync/sync.log` has a 1,000-line cap. |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
 | `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
@@ -1489,6 +1491,13 @@ default app list; include `ghostty` and `WebStorm` to keep this policy.
 
 ## CLI reference
 
+Run `dotfiles <command> --help` or `-h` to see usage without running the
+command, checking for updates, or recording a run. For example,
+`dotfiles apply --pull --help` shows the options without pulling or applying.
+An unknown option stops the command. Pass file targets after `dotfiles apply`.
+Use `dotfiles apply --dry-run` to preview them without running doctor.
+Leave out `--pull` for a preview.
+
 ```
 dotfiles [--yes] [--health]                       Start screen: set up, applied, jobs, health, updates, Next
 dotfiles glove80 [<command>] [--yes]              Check or pair a Glove80 keyboard
@@ -1501,7 +1510,7 @@ dotfiles config get <key>                         Print one value
 dotfiles config set <key> <value>                 Check a value against config/settings.yaml and save it
 dotfiles actions [<name>] [--json]                Every command: usage, arguments, terminal-only and confirm notes
 dotfiles actions --check                          Fail when a command has no --help line (the parity test)
-dotfiles apply                                    Apply dotfiles (chezmoi apply)
+dotfiles apply [--pull] [--no-fix] [--if-changed] Apply dotfiles and run doctor unless you pass --no-fix
 dotfiles init [--yes]                             Initialize on new machine (chezmoi init --apply); asks first
 dotfiles diff                                     Show pending changes (chezmoi diff)
 dotfiles update [--dry-run] [--verbose] [--yes]   Whole-machine update (pull/apply/agentbrew/packages/doctor); asks first

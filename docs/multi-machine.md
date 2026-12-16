@@ -15,6 +15,13 @@ That setting defaults on for owner machines. Enable it on another Mac with
   staged files. Review and stage new files. Commit deletions explicitly. Background
   sync skips pushes to protected public remotes. Publish those changes through
   your normal reviewed Git workflow.
+- Sync commits only on the remote default branch. It reads `origin/HEAD`; when
+  that is unset it asks the remote and records the answer. On any other
+  branch, or on a branch that tracks another upstream branch, it fetches and
+  reports only, so work in progress stays uncommitted for its owner.
+- When sync cannot tell the default branch (for example offline with
+  `origin/HEAD` unset), it commits nothing, logs the `default_unknown` error
+  code and exits nonzero. Fix it with `git remote set-head origin --auto`.
 - A failed apply exits nonzero and is retried on a later run. On a second Mac,
   enable sync or update manually to pick up a published change.
 - Sync stops, exits nonzero and logs the `unmerged` error code before any

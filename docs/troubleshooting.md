@@ -226,7 +226,11 @@ Node, also when safe mode is off.
 
 **Python:** `uv` Pythons have no publisher identity, so a strict policy can still
 flag them after ad-hoc signing. Python-dependent doctor modules stay off unless
-`DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=1` is set.
+`DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=1` is set. Under endpoint hardening,
+`security.python3_publisher_authority` warns when the `bin/python3` shim points
+at such a Python. The warning stops once that exception is set. Agent hooks
+keep explicit `/usr/bin/python3` paths, so use that path where the interpreter
+matters.
 
 ---
 
@@ -545,6 +549,7 @@ The sync agent runs `dotfiles sync` on a schedule. It fails if the repo has unco
 cd ~/apps/dotfiles
 git status              # check for uncommitted changes
 git rebase --abort      # if a rebase is stuck
+git remote set-head origin --auto  # if sync cannot tell the default branch
 dotfiles sync --dry-run # test manually
 ```
 

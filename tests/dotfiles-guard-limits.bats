@@ -208,15 +208,14 @@ SH
 
 @test "dialog denial, timeout and cancellation all leave settings unchanged" {
   stub_dialog
-  local want
   for reply in Deny timeout 'User canceled. (-128)'; do
-    rc=0 want=denied-dialog
+    rc=0
     if [[ "$reply" == *-128* ]]; then rc=1; fi
-    # A timeout is not an owner denial (#1060).
-    if [ "$reply" = timeout ]; then want=refused-timeout; fi
     run env DIALOG_REPLY="$reply" DIALOG_STATUS="$rc" bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
     [ "$status" -eq 1 ]
-    [[ "$(tail -1 "$LOG")" == *"decision=$want "* ]]
+    expected=denied-dialog
+    if [ "$reply" = timeout ]; then expected=refused-timeout; fi
+    [[ "$(tail -1 "$LOG")" == *"decision=$expected "* ]]
     [ ! -e "$LIMITS" ]
     [ ! -e "$SETTINGS" ]
   done

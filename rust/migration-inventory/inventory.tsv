@@ -404,7 +404,7 @@ file	CONTRIBUTING.md	tracked-file	c7a484c0cb72604acbbcd27cfd0293ff10d23055	dotfi
 file	INSTALL.md	tracked-file	b7164b3b3c2c62ac1efe6ecc12963ee18b9a5ed1	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	LICENSE	tracked-file	bbdc7862942cde25efe2dfe1f68bc66fceddff75	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	Makefile	tracked-file	f19764f8bba80b0aa2dce1ddac7fd41202ac1a88	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	README.md	tracked-file	56f6c14a7403e39d4aa1bdcdf2bbf6e6173bbc59	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	README.md	tracked-file	f9c653eb9e87df9b52ebc3dc11c10f2b454150c4	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	ROADMAP.md	tracked-file	1a949e72b458331b95a5f46c73339923de9e710c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	SECURITY.md	tracked-file	77cab637fb3fd690ea65e75c74651462dbb7d22b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	VISION.md	tracked-file	c155706bb9b1fd71bdc3f4cc103c4f30394a747f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -445,7 +445,7 @@ file	bin/chromework-fix-http-routing	tracked-file	bbb7adc526db749de715b051869bcc
 file	bin/chromework-install	tracked-file	f17285eab77352deeb080ea82d8dfe13c2d3f61f	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/chromework-open-url	tracked-file	9e99e957f9034a0615373e4d46d902f843abe9e6	dotfiles	cli	exception	Recorded browser-native exception in rust-migration.md.
 file	bin/cleanup	tracked-file	3522f131b43f5ffe3bbfd0a2c2f0e4805b41d2e4	dotfiles	cli	exception	Recorded developer-utilities exception in rust-migration.md.
-file	bin/dotfiles	tracked-file	3b85cbf838fe39563553716112f04b6c0daccf01	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
+file	bin/dotfiles	tracked-file	ede7b85304fb0047112779deaf8cd50cfcf1b7ef	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
 file	bin/dotfiles-actions	tracked-file	2753a23ab4d3b91789ddcb10b8af271c32c1d103	dotfiles	cli	exception	Recorded cli-core exception in rust-migration.md.
 file	bin/dotfiles-adhoc-sign-bottles	tracked-file	2fff5dcb039c140ef3ac8877589e817dc23aa1e2	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-adhoc-sign-curl	tracked-file	8f69d95f4d22801063717780bc36a702295d45fc	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
@@ -2012,7 +2012,7 @@ file	tests/claude-mods.bats	tracked-file	bfd54986c02b233da45c90dc099ccd0d17a747d
 file	tests/claude-settings-env.bats	tracked-file	8cab79d2f6737417f515b5650b587f3adc24a4ec	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/claude-shadowed-skills.bats	tracked-file	44678b5831778b746a2276239d22f9746d34babf	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/cleanup.bats	tracked-file	834b68dcbe4d8a41b9e09d2693a453b8389ccebf	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/cli.bats	tracked-file	01a0d2d8b45a6230d111c3d64443ed1b15afea61	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/cli.bats	tracked-file	720610d1bd21835c45a572b9a509f24c31cb8f24	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/codex-cli.bats	tracked-file	154839f08cbdfabf3b272b1d3227d39ae73f6af3	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/codex-doctor.bats	tracked-file	7acf3d1dfadd7316f0d5cd635e5a6d0f2d650db2	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/colors.bats	tracked-file	bb1fbb22bb493cad786dbf791e2137f5b2b4ffd5	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2050,7 +2050,7 @@ file	tests/dotfiles-config.bats	tracked-file	ad9dd2c30e94e24bcb9bd371428782c37c3
 file	tests/dotfiles-contribute-metrics.bats	tracked-file	a67f915d264ca97f89aaedc2bed2e905594ab4b9	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-defaults-add.bats	tracked-file	7e8483fe317f3c561d5b028a92e68bd28eea3e71	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-defaults-reapply.bats	tracked-file	9023dcd0c0448e5cbb358c6c05b1ad3d6f5ac1bd	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/dotfiles-guard-limits.bats	tracked-file	c6af3cbc81d2ead88e370de45d4039c7ed533117	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/dotfiles-guard-limits.bats	tracked-file	a6853791c6e89589bf2d57cc2273e22e0a02081c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-install-aws-gcloud.bats	tracked-file	7ac27e691f658484ccf64ba2d24eaee27774e53b	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-install.bats	tracked-file	9cd46ac10bfe7775acb0c36750063684ea686688	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-launchagent-drift.bats	tracked-file	e19b9c7541045da5e71d6b3c75b4d169e75aada0	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.

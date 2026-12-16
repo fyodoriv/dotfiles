@@ -1115,6 +1115,12 @@ An invalid plist leaves the installed job untouched. If `launchctl bootstrap`
 fails, apply shows the error and counts the job in the follow-up summary. See the
 [full job inventory and activation rules](docs/what-gets-changed.md#4-launchagents).
 
+At startup, `dotfiles-doctor`, `morning`, and `dotfiles-sync` keep the last
+500 log lines per job in `~/.local/share/dotfiles/logs/`. They trim
+the file in place so launchd can append the current run’s output.
+`cleanup` uses the same rule for `cleanup.log`. `dotfiles-sync --dry-run`
+leaves its log untouched.
+
 **Periodic tasks**
 
 | Agent | Script | Schedule | What it does |

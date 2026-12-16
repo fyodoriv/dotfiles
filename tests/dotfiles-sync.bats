@@ -3,6 +3,7 @@
 # Runs via LaunchAgent; exercises git operations in isolated repos.
 
 load test_helper
+load log-trim
 
 # These jobs skip while a real-time app runs (lib/realtime-hold.sh); keep
 # them running here even when a game is open on this Mac.
@@ -948,15 +949,9 @@ push_conflicting_remote_edit() {
   cmp "$TEST_DIR/log.before" "$log"
 }
 
-@test "sync output still reaches the log after the log is trimmed" {
-  local log="$HOME/.local/share/dotfiles/logs/dotfiles-sync.log"
-  mkdir -p "$(dirname "$log")"
-  seq -f 'old line %g' 1 600 > "$log"
+@test "sync output reaches the log after trimming" {
   git -C "$TEST_DOTFILES" worktree add --quiet -b chore/log-agent "$TEST_DIR/wt"
-  # launchd opens the log once, in append mode, before the script starts.
-  bash -c '"$1" >> "$2" 2>&1' _ "$TEST_DIR/wt/bin/dotfiles-sync" "$log"
-  [ "$(head -n 1 "$log")" = "old line 101" ]
-  grep -q 'Skipping auto-sync' "$log"
+  check_log_trim dotfiles-sync "Skipping auto-sync" "$TEST_DIR/wt/bin/dotfiles-sync"
 }
 
 @test "sync leaves a dirty applied checkout untouched" {

@@ -17,6 +17,19 @@ setup() {
   source "$BATS_TEST_DIRNAME/../lib/stats.sh"
 }
 
+@test "trim_job_log leaves the log intact and removes the temporary file when tail fails" {
+  local dir="$HOME/.local/share/dotfiles/logs"
+  mkdir -p "$dir"
+  printf 'original\n' > "$dir/job.log"
+  tail() { printf 'partial\n'; return 1; }
+
+  trim_job_log job
+
+  [ "$(cat "$dir/job.log")" = original ]
+  local files=("$dir"/*)
+  [ "${#files[@]}" -eq 1 ]
+}
+
 @test "log_run creates stats file and appends JSONL line" {
   [ ! -f "$DOTFILES_STATS_FILE" ]
 

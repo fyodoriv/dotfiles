@@ -640,6 +640,14 @@ scheduler checks the held slots again before granting another ticket. A selected
 exclusive waiter holds later grants while it takes the domain lock. Never kill waiters to
 make them pick up new code or settings: their callers get exit 143.
 
+Each active run has a watcher that sleeps on a private pipe. If the
+controller dies, even from SIGKILL, the watcher holds the slot while it
+sends TERM and then CONT to the command and its descendants. This lets
+paused processes handle TERM even if they changed process groups or no
+other scheduler is running. A process that ignores TERM can keep running.
+On normal completion the controller dismisses the watcher and returns
+the command’s exit status.
+
 Project identity readers accept existing raw project fields and typed
 `project_id=sha256:...` fields. Each controller keeps its selected raw project
 and normalized identity for that invocation. Running owners, queued tickets

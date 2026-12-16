@@ -1588,8 +1588,9 @@ changes priorities. Run `dotfiles priority-native install` to retry setup.
 Run `dotfiles priority-native rollback` to select the verified previous binary
 and pause automatic refresh. Run `dotfiles priority-native rollback --disable`
 to pause priority changes. A successful manual install enables updates and
-priority changes again. Each run checks the binary's digest and keeps its
-timing record.
+priority changes again. If you resume with the same build, plain rollback
+can still restore the previous verified binary. Each run checks the binary's
+digest and keeps its timing record.
 
 If an App Priority build stops without releasing its lock, the next build
 can reclaim it when the process group exits. After six hours

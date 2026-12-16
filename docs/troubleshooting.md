@@ -891,7 +891,10 @@ stops local work. Dotfiles cannot override that kernel behavior.
    left unchanged.
 6. **Recovery after real sleep** — `~/.wakeup` runs
    `dotfiles-agent-wake-recover --quiet` to heal agents and restart the
-   network/keepawake agents.
+   network and keepawake agents. Each `launchctl kickstart` gets seven
+   seconds. If it fails or times out, recovery tries `launchctl start`
+   and continues to the browser check. Look for `wake-recover complete`
+   in `~/.local/share/dotfiles/logs/agent-wake-recover.log`.
 
 Display sleep and screen lock still work. The manager does not block an
 explicit Restart or Shut Down.

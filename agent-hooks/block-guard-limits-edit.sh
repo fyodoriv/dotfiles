@@ -42,7 +42,7 @@ MSG
 }
 
 # Case-insensitive, like the default macOS file system. Bash matching, not a
-# grep pipe: no race on grep -q, and no extra process.
+# pipe to a search tool: no early-exit race, and no extra process.
 shopt -s nocasematch
 names_re='guard-limits\.(env|log)'
 

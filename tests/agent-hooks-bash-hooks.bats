@@ -33,7 +33,7 @@ agentfile_hooks() {
 }
 
 @test "the Agentfile registers one dotfiles Bash hook, with a timeout" {
-  run bash -c "$(declare -f agentfile_hooks); agentfile_hooks" _
+  run agentfile_hooks
   [ "$status" -eq 0 ]
   echo "$output"
   bash_hooks="$(printf '%s\n' "$output" | awk -F'|' '$1 == "PreToolUse" && $2 == "Bash" && $3 ~ /^~\/.config\/dotfiles\/hooks\//')"

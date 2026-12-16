@@ -75,6 +75,34 @@ PY
   grep -q 'decision=refused-no-approver changes=AGENT_GUARD_AGENT_MAX:10>20$' "$LOG"
 }
 
+# Replace the fixed osascript path only in an isolated copy of the command.
+run_dialog() {
+  mkdir -p "$TEST_DIR/bin"
+  ln -s "$REPO_ROOT/.chezmoiscripts" "$TEST_DIR/.chezmoiscripts"
+  sed 's|^OSASCRIPT=/usr/bin/osascript$|OSASCRIPT="$HOME/osascript"|' "$CMD" > "$TEST_DIR/bin/guard"
+  grep -qx 'OSASCRIPT="$HOME/osascript"' "$TEST_DIR/bin/guard"
+  printf '#!/bin/bash\necho %s\n' "$1" > "$HOME/osascript"
+  chmod +x "$HOME/osascript"
+  run env CI= DOTFILES_GUARD_LIMITS_NO_DIALOG=0 bash "$TEST_DIR/bin/guard" set AGENT_GUARD_AGENT_MAX 20 < /dev/null
+}
+
+@test "a dialog timeout refuses the change without logging an owner denial" {
+  run_dialog timeout
+  [ "$status" -eq 1 ]
+  [ ! -e "$LIMITS" ]
+  [ ! -e "$SETTINGS" ]
+  [ "$(grep -c 'decision=refused-timeout ' "$LOG")" -eq 1 ]
+  ! grep -q 'decision=denied-dialog ' "$LOG"
+}
+
+@test "an explicit dialog denial still logs denied-dialog" {
+  run_dialog Deny
+  [ "$status" -eq 1 ]
+  [ ! -e "$LIMITS" ]
+  [ ! -e "$SETTINGS" ]
+  grep -q 'decision=denied-dialog ' "$LOG"
+}
+
 @test "--yes, --force and --approve are refused as approval" {
   for flag in --yes -y --force --approve; do
     run bash "$CMD" set AGENT_GUARD_AGENT_MAX 20 "$flag" < /dev/null

@@ -36,6 +36,8 @@ case "$1" in
     mkdir -p "$HOME/Library/LaunchAgents"; echo plist > "$HOME/Library/LaunchAgents/com.dotfiles.sync.plist"
     if grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" && [ "${DOTFILES_SKIP_MACOS_DEFAULTS:-}" != 1 ]; then
       defaults write com.apple.dock autohide -bool true; defaults write com.apple.finder X -bool true
+      defaults write com.apple.Spotlight orderedItems -array item
+      defaults -currentHost write com.apple.controlcenter AirplayReceiver -int 0
     fi
     exit "${FAIL_APPLY:-0}" ;;
   verify)
@@ -44,11 +46,30 @@ case "$1" in
     exit "${FAIL_VERIFY:-0}" ;;
 esac'
   stub defaults 'echo "defaults $*" >> "$LOG"
+if [ "$1" = -currentHost ]; then
+  case "$2" in
+    read) [ -e "$STORE/host" ] && cat "$STORE/host" || { echo "does not exist" >&2; exit 1; } ;;
+    read-type) echo "Type is integer" ;;
+    write) echo "$6" > "$STORE/host" ;;
+    delete) rm -f "$STORE/host" ;;
+  esac
+  exit 0
+fi
 case "$1" in
-  export) [ -f "$STORE/$2" ] && cp "$STORE/$2" "$3" ;;
-  import) cp "$3" "$STORE/$2" ;;
-  write) echo "changed $*" > "$STORE/$2" ;;
-  delete) rm -f "$STORE/$2" ;;
+  export)
+    [ "${FAIL_EXPORT:-}" != "$2" ] || exit 1
+    [ "$3" = - ] || exec > "$3"
+    echo "<plist version=\"1.0\"><dict>"
+    if [ -f "$STORE/$2" ]; then
+      while IFS= read -r key; do echo "<key>$key</key><true/>"; done < "$STORE/$2"
+    fi
+    echo "</dict></plist>"
+    ;;
+  import)
+    # Like macOS, merge into the live domain. Preserve keys missing from the snapshot.
+    sed -n "s|<key>\(.*\)</key><true/>|\1|p" "$3" >> "$STORE/$2" ;;
+  write) echo "changed-$3" >> "$STORE/$2" ;;
+  delete) [ "${IGNORE_DELETE:-}" = "$2" ] || rm -f "$STORE/$2" ;;
 esac'
   for tool in launchctl brew killall xcode-select; do stub "$tool" "echo \"$tool \$*\" >> \"\$LOG\""; done
   stub zsh 'exit 0'
@@ -65,7 +86,7 @@ teardown() { rm -rf "$TEST_DIR"; }
   [ "$status" -eq 0 ]
   for text in "~/.ssh/config" "~/.gradle/gradle.properties" "~/.gitconfig" "What you need" "Your Mac password" "Back up to" "macOS settings domains" \
     "restores the backup automatically" "Homebrew packages stay installed" "Also install agentbrew" \
-    "Permissions it may ask for" "--with-preferences" "dotfiles-defaults-preview --changed"; do
+    "Slack, Outlook, Ghostty, and WebStorm" "Permissions it may ask for" "--with-preferences" "dotfiles-defaults-preview --changed"; do
     [[ "$output" == *"$text"* ]] || { echo "missing: $text"; return 1; }
   done
   [ ! -e "$XDG_STATE_HOME/dotfiles" ]
@@ -291,6 +312,55 @@ fi'
   [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = "old-config" ]
   [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
   [ ! -e "$STORE/com.apple.finder" ]
+  [ ! -e "$STORE/host" ]
+}
+
+@test "manual restore removes added keys from populated and empty domains (#1125)" {
+  echo 1 > "$STORE/host"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --with-preferences
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx changed-autohide "$STORE/com.apple.dock"
+  [ -s "$STORE/com.apple.finder" ]
+  [ -s "$STORE/com.apple.Spotlight" ]
+  [ "$(cat "$STORE/host")" = 0 ]
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
+  [ ! -e "$STORE/com.apple.finder" ]
+  [ ! -e "$STORE/com.apple.Spotlight" ]
+  [ "$(cat "$STORE/host")" = 1 ]
+  [[ "$output" == *"0 differ from backup"* ]]
+  grep -Fxq com.apple.finder "$XDG_STATE_HOME"/dotfiles/install-backups/*/defaults-absent.txt
+}
+
+@test "an export failure stops before apply and never marks user settings absent (#1125)" {
+  FAIL_EXPORT=com.apple.dock run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"com.apple.dock"* ]]
+  ! grep -q "^chezmoi apply" "$LOG"
+  [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
+}
+
+@test "restore rejects a damaged snapshot before clearing the domain (#1125)" {
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  local dir
+  dir="$(ls -d "$XDG_STATE_HOME"/dotfiles/install-backups/*)"
+  echo broken > "$dir/defaults/com.apple.dock.plist"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"com.apple.dock"* && "$output" != *"✓ Restored"* ]]
+  ! grep -q "^defaults delete com.apple.dock" "$LOG"
+  [ "$(cat "$STORE/com.apple.dock")" = original-dock ]
+}
+
+@test "restore reports a domain that still has added keys after delete succeeds (#1125)" {
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --with-preferences
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  IGNORE_DELETE=com.apple.finder run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not restore settings domains com.apple.finder"* ]]
+  [ "$(cat "$STORE/com.apple.dock")" = original-dock ]
 }
 
 @test "a failed file backup keeps an unreadable file, restores nothing, and says nothing changed (#1123)" {
@@ -402,14 +472,14 @@ stub_interactive_zsh() {
 
   run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --with-preferences
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$(cat "$STORE/com.apple.dock")" == changed* ]]
+  grep -qx changed-autohide "$STORE/com.apple.dock"
 
   # A rerun with no flag keeps the saved yes.
   printf 'original-dock\n' > "$STORE/com.apple.dock"
   run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   grep -qx 'macos_preferences: true' "$HOME/.config/chezmoi/chezmoi.yaml"
-  [[ "$(cat "$STORE/com.apple.dock")" == changed* ]]
+  grep -qx changed-autohide "$STORE/com.apple.dock"
 
   # --no-macos-defaults saves the no again.
   printf 'original-dock\n' > "$STORE/com.apple.dock"

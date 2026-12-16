@@ -57,11 +57,6 @@ say() { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
 usage() { sed -n '2,30p' "$0" | sed -E 's/^# ?//'; }
 
-# macOS settings domains that macos*.sh may change (data/macos-defaults.json).
-defaults_domains() {
-  jq -r '[.[]? | .domain? // empty] | unique | .[]' "$REPO_DIR/data/macos-defaults.json" 2>/dev/null
-}
-
 # A fresh Homebrew install may not be on PATH until the next login.
 find_homebrew() {
   command -v brew >/dev/null 2>&1 && return 0
@@ -131,7 +126,8 @@ cmd_plan() {
   step "What will happen"
   say "  1. Back up to $BACKUP_ROOT/<time>/:"
   say "     your chezmoi config, every config file dotfiles will manage (~/.zshrc,"
-  say "     ~/.gitconfig, ~/.config/... ), dotfiles LaunchAgents, and $(defaults_domains | wc -l | tr -d ' ') macOS settings domains."
+  say "     ~/.gitconfig, ~/.config/... ), dotfiles LaunchAgents, and macOS settings domains."
+  say "     This includes Spotlight and per-host keys such as AirPlay Receiver."
   config_plan
   say "  2. chezmoi apply: link shell and git config, install Homebrew packages for"
   say "     the $profile profile, and add background jobs (sync off for you, doctor"
@@ -148,6 +144,9 @@ cmd_plan() {
   say "  files, LaunchAgents, and macOS settings, and it removes the files and folders"
   say "  the install created. Homebrew packages stay installed; caches and tools the"
   say "  install scripts made stay too, and the restore lists them."
+  say "  Restore replaces whole saved domains, including any later edits."
+  say "  It cannot undo power settings, login items, or App Nap changes outside"
+  say "  the saved domains (Slack, Outlook, Ghostty, and WebStorm)."
   say "  Undo by hand any time: bash $REPO_DIR/bin/dotfiles-install restore"
   step "Permissions it may ask for (before macOS asks you)"
   say "  - Mac password (sudo): Homebrew may ask for it while it installs packages and"
@@ -261,31 +260,6 @@ preserve_config() (
   fi
 )
 
-backup_defaults() {
-  local dir="$1" domain n=0
-  mkdir -p "$dir/defaults"
-  : > "$dir/defaults-absent.txt"
-  while IFS= read -r domain; do
-    [ -n "$domain" ] || continue
-    if defaults export "$domain" "$dir/defaults/$domain.plist" >/dev/null 2>&1; then n=$((n + 1))
-    else printf '%s\n' "$domain" >> "$dir/defaults-absent.txt"; fi
-  done < <(defaults_domains)
-  say "  ✓ $n macOS settings domain(s)"
-}
-
-restore_defaults() {
-  local dir="$1" file domain
-  for file in "$dir"/defaults/*.plist; do
-    [ -e "$file" ] || continue
-    domain="$(basename "$file" .plist)"
-    defaults import "$domain" "$file" >/dev/null 2>&1 || say "  ! could not restore settings domain $domain"
-  done
-  while IFS= read -r domain; do
-    [ -n "$domain" ] && defaults delete "$domain" >/dev/null 2>&1
-  done < "$dir/defaults-absent.txt"
-  killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
-}
-
 # HOME paths up to 3 levels deep, for the "left behind" report after a restore.
 # ~/Library is skipped: other apps write there all the time.
 home_paths() {
@@ -356,7 +330,8 @@ do_restore() {
   else
     rm -f "$CHEZMOI_CONFIG"
   fi
-  restore_defaults "$dir"
+  python3 -B "$REPO_DIR/lib/install_defaults.py" restore "$dir" || return 1
+  killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
   say "  ✓ Restored files, LaunchAgents, chezmoi config, and macOS settings from backup $id"
   report_leftovers "$dir"
 }
@@ -402,16 +377,19 @@ critical() {
 # Apply has not run, so no managed file changed: put back the chezmoi config
 # that init wrote, drop the partial backup, and never run a restore.
 backup_failed() {
-  local dir="$1"
-  receipt_finish false "the file backup"
+  local dir="$1" what="${2:-files}"
+  if [ "$what" = files ]; then receipt_finish false "the file backup"
+  else receipt_finish false "the macOS settings backup"; fi
   install_event error
   if [ -f "$dir/chezmoi.yaml" ]; then cp "$dir/chezmoi.yaml" "$CHEZMOI_CONFIG"; else rm -f "$CHEZMOI_CONFIG"; fi
   remove_created_dirs "$dir"
   rm -rf "${dir:?}"
   say ""
-  say "✗ Could not back up your files. Nothing was changed."
-  say "  Make sure you can read every file named above (a file owned by root, for"
-  say "  example after 'sudo npm login': sudo chown \"\$USER\" ~/<file>), then run again."
+  say "✗ Could not back up your $what. Nothing was changed."
+  if [ "$what" = files ]; then
+    say "  Make sure you can read every file named above (a file owned by root, for"
+    say "  example after 'sudo npm login': sudo chown \"\$USER\" ~/<file>), then run again."
+  fi
   feedback_step
   exit 1
 }
@@ -483,7 +461,7 @@ cmd_run() {
     esac
   fi
   backup_files "$dir" || backup_failed "$dir"
-  backup_defaults "$dir"
+  python3 -B "$REPO_DIR/lib/install_defaults.py" backup "$dir" || backup_failed "$dir" "macOS settings"
   say "  Backup: $dir"
 
   step "3/6 Apply"

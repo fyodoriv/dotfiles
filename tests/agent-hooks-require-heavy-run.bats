@@ -188,6 +188,7 @@ run_hook() {
 @test "the hook is wired in the Agentfile and installed by the agent-hooks script" {
   grep -q 'require-heavy-run.sh' Agentfile.yaml
   grep -q 'require-heavy-run.sh' .chezmoiscripts/run_after_agent-hooks.sh
+  grep -q 'test-command.sh' .chezmoiscripts/run_after_agent-hooks.sh
 }
 
 @test "Bats exemptions require explicit test scope" {
@@ -336,4 +337,34 @@ CASES
   run env HEAVY_RUN_HOOK=off bash -c 'printf "%s" "$1" | '"$HOOK" _ "$json"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
+}
+
+@test "#1171 blocks unqueued runs behind wrappers and literal command names" {
+  local c
+  for c in 'eval make test-all' '/usr/bin/time make e2e' "'make' e2e" '"make" e2e' \
+           '\make e2e' 'xargs make test-all <<< x' $'bash <<\'EOF\'\nmake test-all\nEOF' \
+           'arch -arm64 make e2e' 'mise exec -- make e2e' 'direnv exec . make e2e' \
+           'yarn workspace web test' 'gtimeout 30 make e2e' 'stdbuf -o L make e2e' \
+           'taskpolicy -b make e2e' 'eval "make test-all"' '/usr/bin/env "time" \make e2e' \
+           'xargs -I{} -n 1 make e2e' $'/bin/sh <<-END\n\tmake e2e\n\tEND'; do
+    run_hook "$c"
+    [ "$status" -eq 2 ] && [[ "$output" == *"must queue"* ]] || {
+      echo "expected a refusal, got $status for $c ($output)"; return 1
+    }
+  done
+}
+
+@test "#1171 allows light commands, inert text and queued runs" {
+  local c
+  for c in 'eval make lint' '/usr/bin/time make lint' "'make' -n e2e" '"make" lint' \
+           '\make lint' 'xargs -n 1 echo make test-all' $'cat <<EOF\nmake test-all\nEOF' \
+           $'bash <<EOF\necho "make e2e"\nEOF' $'bash -n <<EOF\nmake test-all\nEOF' \
+           $'heavy-run bash <<EOF\nmake test-all\nEOF' 'arch -arm64 make lint' \
+           'mise exec -- heavy-run make e2e' 'direnv exec . make lint' 'yarn workspace web lint' \
+           'yarn workspace web test src/a.test.js' 'gtimeout 30 make -n e2e' \
+           'stdbuf -o L rg make' 'taskpolicy -b git status' 'echo "eval make e2e"' \
+           'git commit -m "yarn workspace web test"'; do
+    run_hook "$c"
+    [ "$status" -eq 0 ] || { echo "expected 0, got $status for $c"; return 1; }
+  done
 }

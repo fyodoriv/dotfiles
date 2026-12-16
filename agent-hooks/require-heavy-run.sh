@@ -97,61 +97,14 @@ _playwright_test_run() {
   [ "${1%%@*}" = playwright ] && [ "${2:-}" = test ]
 }
 
-# Drop leading flags of a command prefix from the array w. Arguments name the
-# flags that take a value, which is dropped too.
-_skip_flags() {
-  local vf=" $* "
-  while [ "${#w[@]}" -gt 0 ] && [[ "${w[0]}" == -* ]]; do
-    if [[ "$vf" == *" ${w[0]} "* ]]; then w=("${w[@]:2}"); else w=("${w[@]:1}"); fi
-  done
-}
-
-# True when the words in w after `command` are a lookup: -v or -V (alone or
-# with -p), then only literal names and output redirections. A lookup prints
-# where a name resolves and never runs it. Any other word is not proven inert.
-_lookup_only() {
-  local n names=0
-  case "${w[0]:-}" in -v|-V|-pv|-pV|-vp|-Vp) ;; *) return 1 ;; esac
-  for n in "${w[@]:1}"; do
-    case "$n" in
-      '>/dev/null'|'1>/dev/null'|'2>/dev/null'|'&>/dev/null'|'2>&1'|'>&2') ;;
-      -*|*[!A-Za-z0-9_.+@/-]*) return 1 ;;
-      *) names=$((names + 1)) ;;
-    esac
-  done
-  [ "$names" -gt 0 ]
-}
+# shellcheck source=test-command.sh
+source "$_hook_dir/test-command.sh"
 
 # True when one simple command (no && ; |) is a heavy run.
 _is_heavy() {
   local -a w
   read -r -a w <<< "$1" || true
-  # Strip VAR=x, control words (if, then, do, ...), and the prefixes time,
-  # command, exec, nohup, timeout, env, sudo, nice, caffeinate with their own
-  # flags and flag values.
-  while [ "${#w[@]}" -gt 0 ]; do
-    case "${w[0]}" in
-      *=*|if|while|until|then|do|else|elif|'!') w=("${w[@]:1}") ;;
-      command)
-        w=("${w[@]:1}")
-        [ "$_lookup_ok" = 1 ] && _lookup_only && return 1
-        _skip_flags ;;
-      time|nohup) w=("${w[@]:1}"); _skip_flags ;;
-      exec) w=("${w[@]:1}"); _skip_flags -a ;;
-      timeout)
-        w=("${w[@]:1}"); _skip_flags -s -k --signal --kill-after
-        w=("${w[@]:1}") ;;
-      env) w=("${w[@]:1}"); _skip_flags -u -S -C ;;
-      sudo) w=("${w[@]:1}"); _skip_flags -u -g -h -p -C -D -R -T -U -r -t ;;
-      nice) w=("${w[@]:1}"); _skip_flags -n --adjustment ;;
-      caffeinate) w=("${w[@]:1}"); _skip_flags -t -w ;;
-      *) break ;;
-    esac
-  done
-  [ "${#w[@]}" -gt 0 ] || return 1
-  # A path runs the same program: ./node_modules/.bin/playwright, /usr/bin/make.
-  w[0]="${w[0]##*/}"
-  [ "${w[0]}" = heavy-run ] && return 1
+  _normalize_command queue "$_lookup_ok" || return 1
   # uv run / uvx / python -m pytest / bash <script>.sh run the program after them.
   case "${w[0]}" in
     uv|uvx)
@@ -198,6 +151,9 @@ _is_heavy() {
   local i=0
   # Drop workspace selectors (and their value) so `pnpm --filter web e2e` reads as `pnpm e2e`.
   while [ "$i" -lt "${#raw[@]}" ]; do
+    if [ "$tool" = yarn ] && [ "$i" -eq 0 ] && [ "${raw[$i]}" = workspace ]; then
+      i=$((i + 2)); continue
+    fi
     case "${raw[$i]}" in
       --filter|-F|--workspace|-w|--prefix|-C) i=$((i + 2)); continue ;;
     esac
@@ -298,55 +254,10 @@ _is_heavy() {
   return 1
 }
 
-# Remove heredoc bodies, then replace each quoted string with Q (empty quotes vanish; a lone . or .* stays), so words inside commit messages and PR bodies are never matched.
-# Text that runs as a command moves to its own line at the end: $(...) and backticks (quoted or inside a word, so `make -j$(nproc) e2e` keeps its words) and the string after `bash -c` / `sh -c`.
-_strip_text() {
-  /usr/bin/perl -0777 -pe '
-    sub strip {
-      my ($s) = @_;
-      my @extra;
-      $s =~ s/<<-?\s*(["\x27]?)(\w+)\1([^\n]*\n)(?:.*?\n)??[ \t]*\2[ \t]*$/ $3/gms;
-      $s =~ s/("(?:[^"\\]|\\.)*"|\x27[^\x27]*\x27)/
-        my $q = $1; my $pre = $`; my $in = substr($q, 1, -1);
-        my $dq = substr($q, 0, 1) eq "\"";
-        # A quoted path (one word with a slash), a pytest file or test id, or a
-        # program or gate script name keeps its text so the command checks can
-        # read it. ${X} becomes $X: braces and parentheses split commands.
-        my $n = $in =~ s{\$\{(\w+)\}}{\$$1}gr;
-        my $r = $in =~ m{^\.\*?$} ? $in
-          : $n =~ m{^[\w.\x2f\$-]+\.py::[^"\x27`\\]*$} ? $n =~ s{[\s(){};&|<>]}{_}gr
-          : $n =~ m{^[\w.\$-]*\x2f[\w.\x2f\$-]*$} ? $n
-          : $n =~ m{^(?:[\w.\x2f\$-]+\.py|pytest|py\.test|python[\d.]*|uvx?|bash|sh|zsh|(?:check|e2e|public-readiness|batch-gate)\.sh)$} ? $n
-          : length($in) ? "Q" : "";
-        if ($dq) {
-          while ($in =~ m{\$\(([^)]*)\)|`([^`]*)`}g) { push @extra, defined $1 ? $1 : $2; }
-        }
-        # Preserve only literal Rust executable identity at command position.
-        # Replace its path with the basename so spaces remain one safe token.
-        if ($pre =~ m{(?:^|[;&|(){}\n])[ \t]*$}
-            && (!$dq || $in !~ m{[\$`\\]})
-            && $in =~ m{(?:^|\x2f)(cargo|rustc)$}) {
-          $r = $1;
-        }
-        if ($pre =~ m{(?:^|[;&|(){}\n]|\b(?:then|do|else)\b)[ \t]*(?:[A-Za-z_]\w*=\S*[ \t]+)*(?:(?:sudo|env|time|nohup|exec|command|nice|caffeinate|timeout)[ \t]+(?:-\S+[ \t]+|\d\S*[ \t]+|[A-Z]+[ \t]+)*)*(?:\S*\/)?(?:ba|z|da|k)?sh[ \t]+(?:-\w+[ \t]+(?:[A-Za-z]\w*[ \t]+)?)*-\w*c\w*[ \t]+$}) {
-          $in =~ s{\\(["\\$`])}{$1}g if $dq;
-          push @extra, strip($in);
-        }
-        $r/gsex;
-      $s =~ s/\$(\((?:[^()]++|(?1))*\))/push @extra, substr($1, 1, -1); "S"/ge;
-      $s =~ s/`([^`]*)`/push @extra, $1; "S"/ge;
-      # Mark every lifted line with \x01 so its output is known to feed another command.
-      return $s . join("", map { my $e = $_; $e =~ s/^(?!\x01)/\x01/mg; "\n$e\n" } @extra);
-    }
-    $_ = strip($_);
-  '
-}
-
-
 # Print each heavy part of a command, one per line, without leading space.
 _heavy_segments() {
-  local stripped line seg piped=0
-  stripped="$(printf '%s\n' "$1" | _strip_text)"
+  local stripped line seg piped=0 _lookup_ok
+  stripped="$(printf '%s\n' "$1" | _strip_text queue)"
   # The command -v lookup allowance holds only for a top-level probe whose
   # output feeds nothing: no pipe (| or |&) or process substitution anywhere in
   # the command, and not a line lifted out of $(...), backticks, sh -c, or eval
@@ -360,7 +271,7 @@ _heavy_segments() {
       seg="${seg#"${seg%%[![:space:]]*}"}"
       case "$seg" in heavy-run|heavy-run\ *) continue ;; esac
       _is_heavy "$seg" && printf '%s\n' "$seg"
-    done < <(printf '%s\n' "$line" | sed -E 's/(&&|\|\||;|\||[(){}])/\n/g')
+    done < <(printf '%s\n' "$line" | sed -E 's/\{\}/ARG/g; s/(&&|\|\||;|\||[(){}])/\n/g')
   done <<< "$stripped"
 }
 
@@ -374,7 +285,7 @@ _wrap_segment() {
     head+="${BASH_REMATCH[1]}"
     s="${s:${#BASH_REMATCH[1]}}"
   done
-  [[ "$s" != -* ]] || return 1
+  case "$s" in -*|eval|eval\ *) return 1 ;; esac
   printf '%s' "${head}heavy-run $s"
 }
 

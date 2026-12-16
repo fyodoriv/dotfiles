@@ -134,6 +134,7 @@ each with a fix hint:
 
 | Command | Blocks when | Fix hint |
 |---|---|---|
+| `git branch`, `git update-ref` | `"$@"` or a plain variable alongside another argument could hide a delete flag | spell out options and put `--` before names |
 | `git reset` | `--hard` | ask the user |
 | `git clean` | `-f` in any short-flag group, or `--force` | ask the user |
 | `git checkout` | a `.` or `./` path (whole tree) | ask the user |
@@ -144,6 +145,11 @@ each with a fix hint:
 | `git pull`, `git merge`, `git push` | `git merge-base HEAD origin/<default>` is empty (replaced history) | new branch from the default, cherry-pick |
 | `git commit` | `--allow-empty`, except a repo's first commit | read the log, `gh run rerun <run-id> --failed` |
 | `git worktree add` | in a repo under `~/apps/tooling`, a path outside `~/apps/tooling/wt/` or `~/orca/workspaces/` | literal path under `wt/` |
+
+The variable check applies to each Git call, even after a branch comparison.
+It allows a single branch name (`git branch "$name"`) and read-only queries
+such as `git branch --list "$pattern"`. To create a branch from a start point,
+use `git branch -- "$name" HEAD`.
 
 How it decides:
 

@@ -35,11 +35,12 @@ case "${1:-}" in
   *) echo "usage: agent-browser-temp-route --needs-isolation|-- [args...]" >&2; exit 2 ;;
 esac
 
-session="" is_close=0 args=()
+session="" is_close=0 args=() acquire=(acquire)
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --session-name) session="${2:-}"; args+=("$1" "${2:-}"); shift 2 || shift ;;
     --session-name=*) session="${1#*=}"; args+=("$1"); shift ;;
+    --headed) acquire+=("$1"); args+=("$1"); shift ;;
     --profile) shift 2 || shift ;;
     --profile=*) shift ;;
     *) [ "$1" = close ] && is_close=1; args+=("$1"); shift ;;
@@ -53,7 +54,7 @@ if [ -z "$owner" ]; then
 fi
 reason="${AGENT_BROWSER_TEMP_REASON:-isolated agent-browser session}"
 
-port="$("$TEMP_BROWSER" acquire --owner "$owner" --reason "$reason")"
+port="$("$TEMP_BROWSER" "${acquire[@]}" --owner "$owner" --reason "$reason")"
 rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "agent-browser: temp-browser not available (exit $rc); see the holder above" >&2

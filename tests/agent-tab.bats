@@ -876,3 +876,39 @@ STUB
   run open_tab agent-a r
   [ "$status" -eq 1 ]
 }
+
+# --- window (#911) ---
+
+@test "window opens one background window when Chrome has none" {
+  cdp_setup
+  printf '#!/bin/bash\necho "$1 $2 $3" >> "$CDP_CALLS"\necho %s\n' "'{\"targetId\":\"W1\"}'" > "$TEST_DIR/cdp"
+  run "$SCRIPT" window
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"opened background window W1"* ]]
+  [ "$(wc -l < "$CDP_CALLS" | tr -d ' ')" -eq 1 ]
+  grep -q '^ws://b/browser Target.createTarget ' "$CDP_CALLS"
+  jq -e '.url == "about:blank#agent-tab-window" and .newWindow == true and .background == true' \
+    <<< "$(cut -d' ' -f3- "$CDP_CALLS")"
+}
+
+@test "window does nothing when Chrome already has a page" {
+  cdp_setup
+  chrome_has P1 https://example.com/
+  run "$SCRIPT" window
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already has a window"* ]]
+  [ ! -e "$CDP_CALLS" ]
+}
+
+@test "window fails when Chrome does not answer" {
+  run "$SCRIPT" window
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not reachable"* ]]
+}
+
+@test "window fails when CDP returns no target id" {
+  cdp_setup
+  run "$SCRIPT" window
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"did not return a window target id"* ]]
+}

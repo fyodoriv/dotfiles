@@ -23,6 +23,7 @@
 #   agent-tab upload --owner <id> [--selector <css>] [--force] <tab> <file>
 #   agent-tab health [--fix]
 #   agent-tab clear-cookies <domain>
+#   agent-tab window       # make sure Chrome has one window, in the background
 #
 # Page commands (text, eval, nav, shot) need the caller to own the tab with a
 # live lease. They talk CDP over the tab's websocket (Node built-in WebSocket).
@@ -64,6 +65,8 @@ Usage: agent-tab open --owner <id> --reason <text> [--lease <seconds>] <url>
        agent-tab health [--fix]                   # list tabs that do not answer;
                                                   # --fix reloads, closes unowned
        agent-tab clear-cookies <domain>           # only if no live-lease tab uses it
+       agent-tab window                           # open one background window if
+                                                  # Chrome has none; no focus change
 --owner defaults to $AGENT_TAB_OWNER. text, eval, nav, and shot need your own
 live lease.
 Exit 0 ok, 1 error, 2 usage, Exit 3 busy: the tab has a live lease held by
@@ -509,6 +512,28 @@ cmd_clear_cookies() {
   echo "agent-tab: cleared $n cookies for $domain"
 }
 
+# Makes sure the agents Chrome has a window (#911). A --silent-launch Chrome
+# starts with none; then a tab opened over CDP fails or opens a foreground
+# window that takes focus. Target.createTarget with background: true opens the
+# window behind the others. Its page has a marker URL, so the stray-target
+# check and agent-browser-reap-strays leave it alone.
+WINDOW_URL="about:blank#agent-tab-window"
+cmd_window() {
+  local tabs bws out id
+  tabs="$(chrome_tabs)"
+  if printf '%s' "$tabs" | jq -e 'type == "array" and any(.[]; .type == "page")' >/dev/null 2>&1; then
+    echo "agent-tab: Chrome already has a window"
+    return 0
+  fi
+  bws="$(curl -sf --max-time 5 "$CDP/json/version" | jq -r '.webSocketDebuggerUrl // empty')" || bws=""
+  [ -n "$bws" ] || die "agents Chrome not reachable on port $PORT"
+  out="$(cdp "$bws" Target.createTarget "$(jq -cn --arg u "$WINDOW_URL" '{url: $u, newWindow: true, background: true}')")" ||
+    die "could not open a window"
+  id="$(printf '%s' "$out" | jq -r '.targetId // empty')"
+  [ -n "$id" ] || die "CDP did not return a window target id"
+  echo "agent-tab: opened background window $id"
+}
+
 case "${1:-}" in
   text|eval|nav|shot) sub="$1"; shift; cmd_page "$sub" "$@" ;;
   upload) shift; cmd_upload "$@" ;;
@@ -518,6 +543,7 @@ case "${1:-}" in
   list) shift; cmd_list ;;
   close|close-verified) cmd_close "$@" ;;
   renew) shift; cmd_renew "$@" ;;
+  window) shift; cmd_window ;;
   -h|--help) usage ;;
   *) usage >&2; exit 2 ;;
 esac

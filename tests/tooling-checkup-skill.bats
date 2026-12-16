@@ -586,6 +586,43 @@ JS
   [[ "$output" == *"no agent-perf data"* ]]
 }
 
+@test "time review checks GitHub issues for a github-issues repo (#1056)" {
+  command -v node >/dev/null || skip "node not installed"
+  make_tooling_root
+  make_perf_fixtures
+  printf 'task_backend: github-issues\nrepo: acme/alpha\n' > "$TOOLING/alpha/Agentfile.yaml"
+  # A stale TASKS.md must not decide it: the issue backend wins.
+  printf '#### speed-up-npm-ci\n' > "$TOOLING/alpha/TASKS.md"
+  mkdir -p "$TEST_DIR/bin"
+  cat > "$TEST_DIR/bin/gh" <<EOF2
+#!/bin/bash
+echo "\$*" >> "$TEST_DIR/gh.log"
+[ -f "$TEST_DIR/gh-fail" ] && exit 1
+cat "$TEST_DIR/gh-issues.json"
+EOF2
+  chmod +x "$TEST_DIR/bin/gh"
+  review() {
+    run env -u BASH_ENV -u ENV PATH="$TEST_DIR/bin:$PATH" TOOLING_ROOT="$TOOLING" \
+      python3 "$SCRIPTS/agent_time_review.py" --days 7 --json
+    [ "$status" -eq 0 ]
+    printf '%s' "$output" | jq -r '.tasks[] | select(.key == "npm ci") | .action'
+  }
+
+  printf '[{"title":"Speed up npm ci","body":"Task id: speed-up-npm-ci"}]' > "$TEST_DIR/gh-issues.json"
+  [ "$(review)" = "filed" ]
+  grep -q -- "-R acme/alpha .*--label tasks.md .*--state all .*--search speed-up-npm-ci" "$TEST_DIR/gh.log"
+
+  # Search hits that only share words are not the task.
+  printf '[{"title":"speed up npm","body":"speed-up-npm-ci-cache"}]' > "$TEST_DIR/gh-issues.json"
+  [ "$(review)" = "file" ]
+  printf '[]' > "$TEST_DIR/gh-issues.json"
+  [ "$(review)" = "file" ]
+
+  # gh missing or failing: inspect by hand, never file a duplicate.
+  touch "$TEST_DIR/gh-fail"
+  [ "$(review)" = "inspect" ]
+}
+
 @test "time review keeps background subagents out of the ranking and the tasks" {
   command -v node >/dev/null || skip "node not installed"
   make_tooling_root

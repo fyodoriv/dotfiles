@@ -17,8 +17,13 @@ setup() {
 
   stub() { printf '#!/bin/bash\n%s\n' "$2" > "$STUBS/$1"; chmod +x "$STUBS/$1"; }
   stub chezmoi 'echo "chezmoi $*" >> "$LOG"
+if [ -n "${REAL_CHEZMOI:-}" ]; then
+  case "$1" in init|execute-template) exec "$REAL_CHEZMOI" "$@" ;; esac
+fi
 case "$1" in
+  execute-template) echo core ;;
   init)
+    echo "answers: $DOTFILES_INSTALL_PROFILE $DOTFILES_INSTALL_NAME $DOTFILES_INSTALL_EMAIL" >> "$LOG"
     # Models .chezmoi.yaml.tmpl: the installer env wins, then the saved choice, then off.
     prefs="${DOTFILES_MACOS_PREFERENCES:-}"
     [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
@@ -207,8 +212,7 @@ teardown() { rm -rf "$TEST_DIR"; }
 @test "run backs up, applies with the answers, heals, verifies, and suggests a fork PR" {
   run bash "$REPO/bin/dotfiles-install" run --yes --profile full --name "Alex Example" --email alex@example.com --no-agentbrew
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  grep -q 'promptChoice Installation profile.*=full' "$LOG"
-  grep -q 'Git commit email for work/default identity=alex@example.com' "$LOG"
+  grep -Fxq 'answers: full Alex Example alex@example.com' "$LOG"
   grep -q 'chezmoi apply' "$LOG"
   grep -q 'doctor --fix' "$LOG"
   grep -q 'chezmoi verify' "$LOG"
@@ -217,6 +221,36 @@ teardown() { rm -rf "$TEST_DIR"; }
   local backup; backup="$(ls "$XDG_STATE_HOME/dotfiles/install-backups")"
   [ -f "$XDG_STATE_HOME/dotfiles/install-backups/$backup/defaults/com.apple.dock.plist" ]
   [ "$(cat "$XDG_STATE_HOME/dotfiles/install-backups/$backup/chezmoi.yaml")" = "old-config" ]
+}
+
+@test "empty installer answers fail before changing saved settings" {
+  for flag in --name --email --profile; do
+    run bash "$REPO/bin/dotfiles-install" run --yes "$flag" ""
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"$flag"* ]]
+  done
+  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = "old-config" ]
+}
+
+@test "reruns update explicit answers and keep omitted answers and the receipt in sync" {
+  export XDG_CONFIG_HOME="$HOME/.config"
+  # Use real config rendering, but keep apply and all machine changes stubbed.
+  REAL_CHEZMOI="$(PATH="${PATH#*:}" command -v chezmoi)"
+  export REAL_CHEZMOI
+  rm "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  local receipt="$XDG_STATE_HOME/dotfiles/install-receipt.json"
+  local installer=(bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --no-telemetry)
+
+  "${installer[@]}" --profile core --name Alice --email alice@example.com
+  "$REAL_CHEZMOI" data --source "$REPO" | jq -e '.profile == "core" and .git_work_name == "Alice" and .git_work_email == "alice@example.com"'
+
+  "${installer[@]}" --profile full --name "Bob Example" --email bob@example.com
+  "$REAL_CHEZMOI" data --source "$REPO" | jq -e '.profile == "full" and .git_work_name == "Bob Example" and .git_work_email == "bob@example.com"'
+  jq -e '.profile == "full"' "$receipt"
+
+  "${installer[@]}"
+  "$REAL_CHEZMOI" data --source "$REPO" | jq -e '.profile == "full" and .git_work_name == "Bob Example" and .git_work_email == "bob@example.com"'
+  jq -e '.profile == "full"' "$receipt"
 }
 
 @test "a failed verify restores files, LaunchAgents, chezmoi config, and macOS settings by itself" {

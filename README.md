@@ -120,9 +120,13 @@ dotfiles sets up both kinds of Mac from the same repo. One answer at `chezmoi in
 
 ```bash
 ~/apps/dotfiles/bin/dotfiles-install plan        # explain what will change; change nothing
-~/apps/dotfiles/bin/dotfiles-install run --yes   # back up, apply, heal, verify (prompts: core or full)
+~/apps/dotfiles/bin/dotfiles-install run --yes   # back up, apply, heal, verify
 dotfiles doctor --fix                            # verify and auto-repair
 ```
+
+The installer uses `core` on a new Mac without asking. Add `--profile full` for more apps.
+On a rerun, `--profile`, `--name`, and `--email` update the saved profile and Git identity.
+Omit a flag to keep its saved value.
 
 Plain chezmoi works too (`chezmoi init --source ~/apps/dotfiles --apply`), without the backup. Chezmoi deploys all config files, installs Homebrew packages, applies macOS defaults, loads LaunchAgents, and syncs agent config via agentbrew — all from a single command. The doctor step verifies everything installed correctly and auto-fixes any issues.
 

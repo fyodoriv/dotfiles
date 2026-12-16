@@ -50,6 +50,39 @@ EOF
   printf '%s\n' "$output" | grep -qx '//registry.npmjs.org/:_authToken=placeholder'
 }
 
+@test "apply preserves local npm settings and replaces managed keys exactly once" {
+  export DOTFILES_NPM_ALLOW_SCRIPTS_DATA="$SHIPPED_LIST"
+  cat > "$FIXTURE/local" <<'EOF'
+# Private packages
+@acme:registry=https://npm.example.com/
+//npm.example.com/:_authToken=placeholder
+registry=https://registry.example.com/
+
+cafile=/tmp/example.pem
+ca[]=first
+ca[]=second
+strict-ssl=true
+ignore-scripts=true
+audit-level=high
+EOF
+  cat > "$FIXTURE/stale" <<'EOF'
+  save-exact = false
+package-lock=false
+prefer-offline=false
+fund=true
+audit=true
+loglevel=verbose
+allow-scripts=stale
+EOF
+
+  sh "$MODIFY" </dev/null > "$FIXTURE/managed"
+  cat "$FIXTURE/managed" "$FIXTURE/local" > "$FIXTURE/expected"
+  cat "$FIXTURE/stale" "$FIXTURE/local" | sh "$MODIFY" > "$FIXTURE/once"
+  diff -u "$FIXTURE/expected" "$FIXTURE/once"
+  sh "$MODIFY" < "$FIXTURE/once" > "$FIXTURE/twice"
+  diff -u "$FIXTURE/once" "$FIXTURE/twice"
+}
+
 # Build version $1 of a CLI whose bin only works after its postinstall ran.
 _pack_script_cli() {
   local src="$FIXTURE/src"

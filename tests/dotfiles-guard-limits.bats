@@ -16,8 +16,19 @@ setup() {
   LIMITS="$HOME/.config/dotfiles/guard-limits.env"
   LOG="$HOME/.local/state/dotfiles/guard-limits.log"
   SETTINGS="$HOME/.claude/settings.json"
-  # No dialog in tests: switching it off can only refuse. Clear agent markers
-  # so the terminal path is reachable (CI runs outside an agent).
+  # Give the terminal tests a known parent, independent of the test runner.
+  cat > "$TEST_DIR/ps" <<'SH'
+#!/bin/sh
+case "$2:$4" in
+  ppid=:99999999) echo 1 ;;
+  comm=:99999999) echo "$TEST_PARENT" ;;
+  ppid=:*) echo 99999999 ;;
+  comm=:*) echo bash ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$TEST_DIR/ps"
+  export PATH="$TEST_DIR:$PATH" TEST_PARENT=zsh
   export DOTFILES_GUARD_LIMITS_NO_DIALOG=1
   unset AGENT_PUBLIC_WRITE_GUARD DEVIN_SESSION_ID CLAUDE_CODE_SSE_PORT CLAUDECODE \
     CLAUDE_CODE_ENTRYPOINT CODEX_AGENT CODEX_SANDBOX OPENCODE
@@ -146,6 +157,77 @@ run_dialog() {
   [ ! -e "$SETTINGS" ]
 }
 
+@test "an agent ancestor blocks approval even when the terminal answers approve" {
+  export TEST_PARENT=/opt/bin/codex
+  run in_tty approve bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"it runs under an agent (codex)"* ]]
+  [[ "$output" != *'Type "approve"'* ]]
+  [ ! -e "$LIMITS" ]
+  [ ! -e "$SETTINGS" ]
+  grep -q 'decision=refused-no-approver ' "$LOG"
+}
+
+@test "an unreadable process tree blocks terminal approval" {
+  export TEST_PARENT=""
+  run in_tty approve bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"the process tree cannot be read"* ]]
+  [[ "$output" != *'Type "approve"'* ]]
+  [ ! -e "$LIMITS" ]
+  [ ! -e "$SETTINGS" ]
+  grep -q 'decision=refused-no-approver ' "$LOG"
+}
+
+# The real command pins an absolute path. Replace it only in a scratch copy
+# and verify the substitution before enabling dialogs, even on macOS.
+stub_dialog() {
+  mkdir -p "$TEST_DIR/bin" "$TEST_DIR/.chezmoiscripts"
+  cp "$ENV_SCRIPT" "$TEST_DIR/.chezmoiscripts/"
+  sed 's|^OSASCRIPT=/usr/bin/osascript$|OSASCRIPT="$DOTFILES_DIR/bin/osascript"|' "$CMD" > "$TEST_DIR/bin/dotfiles-guard-limits"
+  CMD="$TEST_DIR/bin/dotfiles-guard-limits"
+  grep -Fxq 'OSASCRIPT="$DOTFILES_DIR/bin/osascript"' "$CMD"
+  cat > "$TEST_DIR/bin/osascript" <<'SH'
+#!/bin/sh
+echo "$DIALOG_REPLY"
+exit "$DIALOG_STATUS"
+SH
+  chmod +x "$TEST_DIR/bin/osascript"
+  unset CI DOTFILES_GUARD_LIMITS_NO_DIALOG
+  export CLAUDECODE=1
+}
+
+@test "Approve in the dialog saves an agent proposal" {
+  stub_dialog
+  run env DIALOG_REPLY=Approve DIALOG_STATUS=0 bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
+  [ "$status" -eq 0 ]
+  grep -q 'decision=approved-dialog ' "$LOG"
+  grep -qx 'AGENT_GUARD_AGENT_MAX=20' "$LIMITS"
+  [ "$(jq -r '.env.AGENT_GUARD_AGENT_MAX' "$SETTINGS")" = 20 ]
+}
+
+@test "dialog denial, timeout and cancellation all leave settings unchanged" {
+  stub_dialog
+  for reply in Deny timeout 'User canceled. (-128)'; do
+    rc=0
+    if [[ "$reply" == *-128* ]]; then rc=1; fi
+    run env DIALOG_REPLY="$reply" DIALOG_STATUS="$rc" bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
+    [ "$status" -eq 1 ]
+    tail -1 "$LOG" | grep -q 'decision=denied-dialog '
+    [ ! -e "$LIMITS" ]
+    [ ! -e "$SETTINGS" ]
+  done
+}
+
+@test "a failed dialog cannot approve even if it prints Approve" {
+  stub_dialog
+  run env DIALOG_REPLY=Approve DIALOG_STATUS=1 bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
+  [ "$status" -eq 3 ]
+  grep -q 'decision=refused-no-approver ' "$LOG"
+  [ ! -e "$LIMITS" ]
+  [ ! -e "$SETTINGS" ]
+}
+
 @test "a value above the ceiling is refused before anyone is asked" {
   run in_tty approve bash "$CMD" set AGENT_GUARD_AGENT_MAX 41
   [ "$status" -eq 2 ]
@@ -178,14 +260,24 @@ run_dialog() {
   [[ "$output" == *"AGENT_GUARD_ROLLING_MAX"*"approved"* ]]
 }
 
-@test "the doctor check follows the approved values" {
+env_pins_verdict() {
+  local DOTFILES_DIR="$REPO_ROOT"
+  check() {
+    [ "$1" = claude.env_pins ] || return 0
+    if eval "$3"; then echo pass; else echo fail; fi
+  }
+  source "$REPO_ROOT/modules/claude/doctor.sh"
+}
+
+@test "the doctor accepts the approved limit and rejects drift back to the default" {
   mkdir -p "$(dirname "$LIMITS")"
   printf 'AGENT_GUARD_AGENT_MAX=20\n' > "$LIMITS"
   bash "$ENV_SCRIPT"
   [ "$(jq -r '.env.AGENT_GUARD_AGENT_MAX' "$SETTINGS")" = "20" ]
-  want="$(bash "$ENV_SCRIPT" --print-desired)"
-  jq -e --argjson want "$want" '(.env // {}) as $e | all($want | to_entries[]; $e[.key] == .value)' "$SETTINGS"
-  grep -q 'guard-limits' "$REPO_ROOT/modules/claude/doctor.sh"
+  [ "$(env_pins_verdict)" = pass ]
+  jq '.env.AGENT_GUARD_AGENT_MAX = "10"' "$SETTINGS" > "$TEST_DIR/drift"
+  mv "$TEST_DIR/drift" "$SETTINGS"
+  [ "$(env_pins_verdict)" = fail ]
 }
 
 @test "dotfiles dispatches guard-limits" {

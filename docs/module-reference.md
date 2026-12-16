@@ -418,6 +418,12 @@ Guards the one-time setup of a personal Mac.
 
 Keeps agents alive through lid close, network drops, and terminal close: tmux, sleepwatcher, network-watchdog, Amphetamine, and the agent keepawake manager. Setup wizard: `dotfiles-resilience-setup` (`--lid-close` only reports whether closing the lid sleeps the Mac). Without a terminal, the wizard skips the App Store and package installation steps and reports what you can do by hand.
 
+The keepawake manager uses a nonblocking file lock in the state directory
+(`agent-keepawake.flock`). A second pass skips reconciliation while the first
+holds the lock. The kernel releases the lock on exit or restart. Leave the
+file in place. A leftover `agent-keepawake.lock/pid` from an older version
+cannot block the next pass, even if another process has that PID.
+
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `resilience.tmux_installed` | tmux installed | You: run `brew install tmux` |

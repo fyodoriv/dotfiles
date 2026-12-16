@@ -242,6 +242,30 @@ _write_chezmoi_data() {
   [ "$(_settings_value .effortLevel)" = "xhigh" ]
 }
 
+@test "claude pin: preserve existing MCP grants and append missing wildcards once" {
+  local settings="$TEST_HOME/.claude/settings.json"
+  cat > "$settings" <<'JSON'
+{"permissions":{"allow":[
+  "Bash(git:*)",
+  "mcp__plugin_foo_bar__*",
+  "mcp__claude_ai_Google_Sheets__get_values",
+  "mcp__projsrv__*",
+  "mcp__github__*",
+  "mcp__github__list_issues"
+]}}
+JSON
+  echo '{"mcpServers":{"github":{},"new":{}},"projects":{"/example":{"mcpServers":{"projsrv":{}}}}}' > "$TEST_HOME/.claude.json"
+  local expected
+  expected="$(jq -c '.permissions.allow + ["mcp__new__*"]' "$settings")"
+  _pin
+  [ "$(jq -c '.permissions.allow' "$settings")" = "$expected" ]
+
+  run _pin
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$(jq -c '.permissions.allow' "$settings")" = "$expected" ]
+}
+
 @test "claude pin: model and MCP writes preserve the settings symlink and mode" {
   local target="$TEST_HOME/real/settings.json" link="$TEST_HOME/.claude/settings.json"
   mkdir -p "$TEST_HOME/real"

@@ -28,6 +28,13 @@ file mode. A new settings file starts with mode `600`.
 **Debugging:** wrong model? Check, in order:
 1. For Claude Code: `cat ~/.claude/settings.json | jq '.model, .effortLevel'` → `"claude-opus-5-5"` and `"xhigh"` (or this machine's override). The fix path is `dotfiles-doctor --module claude --fix` (which sources `.chezmoiscripts/run_after_claude-settings-model.sh`) — never hand-edit settings.json, Claude Code rewrites it on shutdown.
 
+## Claude Code MCP grants
+
+With `claude_permissions: manage`, the model pin appends a missing `mcp__<server>__*` grant for each top-level server in `~/.claude.json`.
+It keeps existing entries in order, including plugin, connector, project and single-tool grants.
+If you remove a server, remove its grant separately if you no longer want it.
+With `claude_permissions: keep`, the pin leaves permissions alone.
+
 ## Invalid Claude Code settings
 
 If a nonempty `~/.claude/settings.json` does not contain exactly one JSON object,

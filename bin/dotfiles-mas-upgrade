@@ -50,10 +50,15 @@ if ! command -v "$MAS_BIN" >/dev/null 2>&1; then
   exit 0
 fi
 
+if ! outdated="$("$MAS_BIN" outdated 2>/dev/null)"; then
+  echo "✗ App Store: mas outdated failed" >&2
+  exit 1
+fi
+
 # `mas outdated` lines look like: "497799835 Xcode (26.4 -> 26.5)". Take the
 # first field of lines whose first field is a numeric app id — this skips the
 # "Warning: ... not indexed in Spotlight" noise mas prints to stdout.
-ids="$("$MAS_BIN" outdated 2>/dev/null | awk '$1 ~ /^[0-9]+$/ {print $1}')"
+ids="$(awk '$1 ~ /^[0-9]+$/ {print $1}' <<< "$outdated")"
 
 if [ -z "$ids" ]; then
   echo "✓ App Store: nothing outdated"

@@ -28,7 +28,7 @@ _make_mas() {
   cat > "$STUB_BIN/mas" <<'STUB'
 #!/bin/bash
 case "$1" in
-  outdated) printf '%s\n' "$MOCK_OUTDATED" ;;
+  outdated) printf '%s\n' "$MOCK_OUTDATED"; exit "${MOCK_OUTDATED_STATUS:-0}" ;;
   upgrade)  echo "$2" >> "$UPGRADE_LOG"; [ "$2" = "999" ] && exit 1; exit 0 ;;
   *) exit 0 ;;
 esac
@@ -74,6 +74,22 @@ STUB
   MAS_BIN="$STUB_BIN/mas" run "$SCRIPT"
   [ "$status" -eq 0 ]
   grep -q '123456789' "$UPGRADE_LOG"
+}
+
+@test "mas outdated failure never reports that apps are current" {
+  _make_mas
+  MOCK_OUTDATED="" MOCK_OUTDATED_STATUS=1 MAS_BIN="$STUB_BIN/mas" run "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"✗ App Store: mas outdated failed"* ]]
+  [[ "$output" != *"nothing outdated"* ]]
+}
+
+@test "mas outdated failure discards partial results" {
+  _make_mas
+  export MOCK_OUTDATED="123456789 SomeApp (1.0 -> 1.1)"
+  MOCK_OUTDATED_STATUS=1 MAS_BIN="$STUB_BIN/mas" run "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [ ! -s "$UPGRADE_LOG" ]
 }
 
 @test "nothing outdated → exit 0 with a clean message" {

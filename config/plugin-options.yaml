@@ -16,6 +16,18 @@ options:
     type: boolean
     default: false
     description: Start the purpose Chrome LaunchAgents with --restore-last-session.
+  chrome.quiet_launch:
+    type: boolean
+    default: false
+    description: Start the purpose Chrome through bin/agent-browser-chrome-quiet, which empties <profile>/Default/Sessions (cookies stay, old windows do not reopen) and then opens one background window.
+  chrome.no_freeze:
+    type: boolean
+    default: false
+    description: Add --disable-background-timer-throttling, --disable-renderer-backgrounding and --disable-backgrounding-occluded-windows, so background agent tabs keep running.
+  chrome.restart_on_crash:
+    type: boolean
+    default: false
+    description: Set KeepAlive SuccessfulExit=false, so launchd restarts the purpose Chrome after a crash but not after a quit.
   chrome.dock_guard:
     type: boolean
     default: true

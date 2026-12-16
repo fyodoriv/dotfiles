@@ -415,6 +415,73 @@ render_chrome_plist() {
 @test "7b: the launchagents script applies the options to the purpose Chrome" {
   grep -q 'chrome_purpose_apply_options "\$dst.tmp" "\$(_core_option chrome.purpose_headed)"' \
     "$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  for opt in quiet_launch no_freeze restart_on_crash; do
+    grep -q "\"\$(_core_option chrome.$opt)\"" "$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  done
+}
+
+# apply_chrome_options <quiet> <no_freeze> <restart>: renders the purpose
+# Chrome plist into $TEST_DIR/c.plist and applies the #913 options.
+apply_chrome_options() {
+  bash -c 'source "$1/lib/chrome-purpose-options.sh"; chrome_purpose_apply_options "$2" false false "$3" "$4" "$5"' \
+    _ "$REPO_ROOT" "$TEST_DIR/c.plist" "$@"
+}
+
+@test "7c: chrome.quiet_launch, no_freeze and restart_on_crash default to false" {
+  for opt in quiet_launch no_freeze restart_on_crash; do
+    run yq -r ".options[\"chrome.$opt\"] | .type + \" \" + (.default | tostring)" "$REPO_ROOT/config/plugin-options.yaml"
+    [ "$output" = "boolean false" ]
+  done
+}
+
+@test "7c: with the #913 options off the plist keeps no launcher, no flags, KeepAlive false" {
+  render_chrome_plist "$TEST_DIR/c.plist"
+  cp "$TEST_DIR/c.plist" "$TEST_DIR/before.plist"
+  run apply_chrome_options false false false
+  [ "$status" -eq 0 ]
+  cmp "$TEST_DIR/before.plist" "$TEST_DIR/c.plist"
+  ! grep -q 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist"
+  ! grep -q -- '--disable-renderer-backgrounding' "$TEST_DIR/c.plist"
+  [ "$(plutil -extract KeepAlive raw -o - "$TEST_DIR/c.plist")" = false ]
+}
+
+@test "7c: chrome.quiet_launch puts the launcher right before the Chrome binary, once" {
+  render_chrome_plist "$TEST_DIR/c.plist"
+  apply_chrome_options true false false
+  apply_chrome_options true false false
+  plutil -lint "$TEST_DIR/c.plist"
+  [ "$(grep -c 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist")" -eq 1 ]
+  # 0-1: /bin/bash dotfiles-quit-relay; 2-3: /bin/bash launcher; 4: Chrome.
+  [[ "$(plutil -extract ProgramArguments.1 raw -o - "$TEST_DIR/c.plist")" == */bin/dotfiles-quit-relay ]]
+  [ "$(plutil -extract ProgramArguments.2 raw -o - "$TEST_DIR/c.plist")" = /bin/bash ]
+  [[ "$(plutil -extract ProgramArguments.3 raw -o - "$TEST_DIR/c.plist")" == */bin/agent-browser-chrome-quiet ]]
+  [[ "$(plutil -extract ProgramArguments.4 raw -o - "$TEST_DIR/c.plist")" == */Contents/MacOS/Google\ Chrome ]]
+  [ "$(plutil -extract ProgramArguments.5 raw -o - "$TEST_DIR/c.plist")" = --remote-debugging-port=9223 ]
+  ! grep -q -- '--disable-renderer-backgrounding' "$TEST_DIR/c.plist"
+  [ "$(plutil -extract KeepAlive raw -o - "$TEST_DIR/c.plist")" = false ]
+}
+
+@test "7c: chrome.no_freeze adds the three background flags, once each" {
+  render_chrome_plist "$TEST_DIR/c.plist"
+  apply_chrome_options false true false
+  apply_chrome_options false true false
+  plutil -lint "$TEST_DIR/c.plist"
+  for flag in --disable-background-timer-throttling --disable-renderer-backgrounding \
+    --disable-backgrounding-occluded-windows; do
+    [ "$(grep -c -- "<string>$flag</string>" "$TEST_DIR/c.plist")" -eq 1 ]
+  done
+  ! grep -q 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist"
+  [ "$(plutil -extract KeepAlive raw -o - "$TEST_DIR/c.plist")" = false ]
+}
+
+@test "7c: chrome.restart_on_crash sets KeepAlive SuccessfulExit false" {
+  render_chrome_plist "$TEST_DIR/c.plist"
+  apply_chrome_options false false true
+  apply_chrome_options false false true
+  plutil -lint "$TEST_DIR/c.plist"
+  [ "$(plutil -extract KeepAlive.SuccessfulExit raw -o - "$TEST_DIR/c.plist")" = false ]
+  ! grep -q 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist"
+  ! grep -q -- '--disable-renderer-backgrounding' "$TEST_DIR/c.plist"
 }
 
 # Sources only modules/workflow/doctor.sh with stub check/skipped functions.

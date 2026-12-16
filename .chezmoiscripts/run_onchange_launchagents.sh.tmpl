@@ -14,6 +14,7 @@
 # duplicate rules: {{ include "lib/launchagent-duplicates.sh" | sha256sum }}
 # self-reload rules: {{ include "lib/self-reload.sh" | sha256sum }}
 # chrome options: {{ include "lib/chrome-purpose-options.sh" | sha256sum }}
+# launchagent args: {{ include "lib/launchagent-args.sh" | sha256sum }}
 # App Priority installer: {{ include "bin/app-priority-native" | sha256sum }}
 # Git maintenance helper: {{ include "bin/dotfiles-git-maintenance" | sha256sum }}
 # App Priority data root: {{ env "XDG_DATA_HOME" | sha256sum }}
@@ -272,7 +273,8 @@ install_plist() {
     # shellcheck source=/dev/null
     source "$SOURCE_DIR/lib/chrome-purpose-options.sh"
     chrome_purpose_apply_options "$dst.tmp" "$(_core_option chrome.purpose_headed)" \
-      "$(_core_option chrome.restore_session)"
+      "$(_core_option chrome.restore_session)" "$(_core_option chrome.quiet_launch)" \
+      "$(_core_option chrome.no_freeze)" "$(_core_option chrome.restart_on_crash)"
   fi
 
   if ! plutil -lint "$dst.tmp" >/dev/null; then
@@ -281,6 +283,18 @@ install_plist() {
     failed=$((failed + 1))
     failed_names+=("$name")
     return 0
+  fi
+  # A reload closes the tabs agents have open in the purpose Chrome (#913):
+  # keep it running when the render did not change.
+  if [ "$name" = com.dotfiles.agent-browser-chrome ] && [ -f "$SOURCE_DIR/lib/launchagent-args.sh" ]; then
+    # shellcheck source=/dev/null
+    source "$SOURCE_DIR/lib/launchagent-args.sh"
+    if declare -F chrome_purpose_running_unchanged >/dev/null &&
+      chrome_purpose_running_unchanged "$dst.tmp" "$dst" "gui/$UID" "$name"; then
+      rm -f "$dst.tmp"
+      echo "✓ $name (running and unchanged; not restarted)"
+      return 0
+    fi
   fi
   mv "$dst.tmp" "$dst"
 

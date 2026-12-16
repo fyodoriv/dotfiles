@@ -703,11 +703,9 @@ exec perl -e "$common_code"'
   sub tick {
     my @set = settings();
     my $guard = $set[4];
-    my $s = snapshot();
     opendir(my $qd, $queue) or return;
     my @all = readdir $qd;
     closedir $qd;
-    monitor($s, \@all, $set[2]);
     # A temp ticket nobody holds (and older than 5 s) is a leftover.
     for my $t (grep { /^\.new-\d+$/ } @all) {
       next unless open(my $xf, "<", "$queue/$t");
@@ -724,6 +722,7 @@ exec perl -e "$common_code"'
       my $id = project_identity(\%f);
       $invalid_ticket_project = 1 unless defined $id;
       push @tickets, { name => $t, kind => $kind, project => $f{project}, project_id => $id,
+        grant => read1("$queue/$t.grant"),
         exclusive => $kind eq "v2" ? ($f{exclusive} // 0) : ($f{line} =~ /\[exclusive\]$/ ? 1 : 0) };
     }
     for my $f (@all) { unlink "$queue/$f" if $f =~ /^(\d+-\d+)\.(grant|why)$/ && !$live{$1}; }
@@ -731,18 +730,21 @@ exec perl -e "$common_code"'
     if ($gate ne "" && !$live{$gate}) {
       unlink $gate_open;
       $gate = "";
-      # An older waiter takes its slot before removing its ticket.
-      $s = snapshot();
     }
+    # A waiter locks its slot before removing its grant and ticket. Read
+    # grants first so a handoff cannot disappear between the two reads.
+    my $s = snapshot();
+    monitor($s, \@all, $set[2]);
     $s->{invalid_project} = 1 if $invalid_ticket_project;
     # A grant not yet taken holds its slot.
     for my $t (@tickets) {
-      my $g = read1("$queue/$t->{name}.grant");
+      my $g = $t->{grant};
+      next if $g =~ /^s(\d+)$/ && $s->{used}{$1};
       took($s, $t, $g) if $g ne "";
     }
     my ($blocked, %why) = (0);
     for my $t (@tickets) {
-      next if -e "$queue/$t->{name}.grant";
+      next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
       if ($t->{kind} eq "unknown") { $blocked = 1; next; }
       if ($blocked) { $why{$t->{name}} = "behind"; next; }
@@ -947,8 +949,8 @@ exec perl -e "$common_code"'
   }
   enforce_exclusive_deadline();
   for my $sig (qw(TERM INT HUP)) { $SIG{$sig} = "DEFAULT"; }
-  if ($ticket) { unlink "$ticket.grant", "$ticket.why", $ticket; close $tfh; }
   if (open(my $ls, ">", $last_start)) { close $ls; }
+  if ($ticket) { unlink "$ticket.grant", "$ticket.why", $ticket; close $tfh; }
   $nopause_run = 1 if $exclusive && $slot ne "exclusive";
   my $slotfile = $slot eq "exclusive" ? $lock : "$slotdir/s$slot";
   my $ownerfile = $slot eq "exclusive" ? $owner : "$slotdir/s$slot.owner";

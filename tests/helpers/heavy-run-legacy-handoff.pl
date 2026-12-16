@@ -31,24 +31,29 @@ sub await {
 
 my ($source, $state, $fixture, $scenario) = @ARGV;
 $scenario //= "handoff";
-die "Unknown legacy fixture scenario\n" unless $scenario =~ /^(?:handoff|exclusive-select|exclusive-open)$/;
-my $exclusive = $scenario ne "handoff";
+die "Unknown handoff fixture scenario\n" unless $scenario =~ /^(?:handoff|v2|v2-overlap|exclusive-select|exclusive-open)$/;
+my $v2 = $scenario =~ /^v2/;
+my $exclusive = $scenario =~ /^exclusive-/;
 die "Expected a disposable queue\n" unless $state eq $ENV{HEAVY_RUN_DIR}
     && $state eq "$ENV{BATS_TEST_TMPDIR}/hr" && $fixture eq "$ENV{BATS_TEST_TMPDIR}/handoff";
 umask 077;
 make_path($fixture, "$state/queue", "$state/slots");
 my $code = read_file($source);
 my $begin = index($code, "  sub tick {\n");
-my $scan = index($code, '    opendir(my $qd, $queue) or return;', $begin);
+# In the overlap case the scheduler has already seen the grant. The
+# locked slot must count once or the ramp reason becomes "no free slot".
+my $boundary = $scenario eq "v2-overlap" ? '    my $gate = read1($gate_open);'
+                                         : '    opendir(my $qd, $queue) or return;';
+my $scan = index($code, $boundary, $begin);
 die "Scheduler scan changed\n" unless $begin >= 0 && $scan > $begin;
 substr($code, $scan, 0) = <<'PERL';
     my $handoff_fixture = $ENV{HEAVY_RUN_HANDOFF_FIXTURE};
     my $handoff_tick = !-e "$handoff_fixture/decision";
-    if ($handoff_tick && $ENV{HEAVY_RUN_HANDOFF_SCENARIO} eq "handoff") {
+    if ($handoff_tick && $ENV{HEAVY_RUN_HANDOFF_SCENARIO} !~ /^exclusive-/) {
       put("$handoff_fixture/before-scan", "ready\n") or die "Could not mark scheduler scan\n";
       my $deadline = Time::HiRes::time() + 15;
-      until (-e "$handoff_fixture/legacy-held") {
-        die "Timed out waiting for legacy handoff\n" if Time::HiRes::time() >= $deadline;
+      until (-e "$handoff_fixture/slot-held") {
+        die "Timed out waiting for slot handoff\n" if Time::HiRes::time() >= $deadline;
         select(undef, undef, undef, 0.05);
       }
     }
@@ -72,8 +77,10 @@ open(my $waiting, ">", $ticket) or die $!;
 flock($waiting, LOCK_EX | LOCK_NB) or die $!;
 my $command = $exclusive ? "legacy [exclusive]" : "legacy";
 print $waiting "pid=$$ cwd=fixture cmd=$command\nwait=waiting\nproject=fixture-old\n";
+print $waiting "kind=v2\nexclusive=0\n" if $v2;
 $waiting->flush or die $!;
-write_file("$state/gate-open", "$name\n") if $scenario ne "exclusive-select";
+write_file("$state/gate-open", "$name\n") if !$v2 && $scenario ne "exclusive-select";
+write_file("$ticket.grant", "s2\n") if $v2;
 
 my $child = fork();
 die "Could not start scratch scheduler: $!\n" unless defined $child;
@@ -91,12 +98,17 @@ eval {
         await(sub { -e "$fixture/before-scan" }, "scheduler scan");
         open($domain, ">>", "$state/lock") or die $!;
         flock($domain, LOCK_SH | LOCK_NB) or die $!;
-        open($slot, ">>", "$state/slots/1") or die $!;
+        my $path = $v2 ? "$state/slots/s2" : "$state/slots/1";
+        open($slot, ">>", $path) or die $!;
         flock($slot, LOCK_EX | LOCK_NB) or die $!;
-        write_file("$state/slots/1.owner", "00:00:00 pid=$$ cwd=fixture cmd=legacy\nproject=fixture-old\nstart=1\n");
+        write_file("$path.owner", "00:00:00 pid=$$ cwd=fixture cmd=legacy\nproject=fixture-old\nstart=1\n");
+        if ($v2) {
+            write_file("$state/last-start", "");
+            unlink("$ticket.grant") or die $!;
+        }
         unlink($ticket) or die $!;
         close($waiting) or die $!;
-        write_file("$fixture/legacy-held", "held\n");
+        write_file("$fixture/slot-held", "held\n");
     }
     await(sub { -e "$fixture/decision" }, "scheduler decision");
     $decision = read_file("$fixture/decision");
@@ -133,6 +145,11 @@ if ($@) {
 die "Younger command failed after slot release\n" unless $status == 0;
 die "Expected one younger command\n" unless read_file("$fixture/ran") eq "young\n";
 my ($reason, $grant) = split(/\n/, $decision, -1);
+if ($v2) {
+    die "Expected ramp and no grant before release, received reason '$reason', grant '$grant'\n"
+        unless $reason =~ /^ramp: last run started [0-4]s ago, next after 5s$/ && $grant eq "" && !$early;
+    exit 0;
+}
 my $expected = $exclusive ? "an exclusive run is active" : "no free slot (1/1 busy)";
 die "Expected '$expected' and no grant before release; received reason '$reason', grant '$grant'\n"
     unless $reason eq $expected && $grant eq "" && !$early;

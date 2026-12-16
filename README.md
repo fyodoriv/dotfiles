@@ -952,7 +952,7 @@ Profile selection happens at `chezmoi init` time. Each module provides health ch
 | **terminal** | Ghostty (GPU-accelerated, Catppuccin auto light/dark, Nerd Font) + tmux (C-a, vim nav, mouse) | |
 | **prompt** | Starship: git branch/status, node/python version, command duration | |
 | **extras** | Lazygit, tig, yazi, hyperfine, duf/dust/procs, and other niche CLI tools | |
-| **upgrade** | Software upgrade LaunchAgent loaded, last upgrade within 14 days | |
+| **upgrade** | Software upgrade LaunchAgent loaded, last successful upgrade within 14 days | |
 | **claude** | Verifies Google Drive MCP setup (agent config managed by agentbrew) | `enterprise` `ai-tools` |
 | **agentbrew** | Verifies agentbrew CLI/state sync and warns when registered MCP CLIs need local setup | `ai-tools` |
 | **agent-browser** | agent-browser CLI installed, Chrome CDP responsive for browser automation | `ai-tools` |
@@ -1521,6 +1521,7 @@ dotfiles cd                                       Print dotfiles directory (use:
 ```
 
 The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
+If Topgrade or a plugin update fails, the stats log records `"ok":false` and the last successful upgrade date stays unchanged. Dry runs update neither record.
 
 
 ### Glove80 keyboard

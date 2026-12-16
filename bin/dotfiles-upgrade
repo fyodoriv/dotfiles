@@ -11,7 +11,7 @@
 #   - Lock acquisition (prevents concurrent runs with auto-sync launchagents)
 #   - Logging to ~/.local/share/dotfiles/logs/dotfiles-upgrade.log
 #   - macOS notification on completion
-#   - last-upgrade timestamp file for `dotfiles stats`
+#   - Last successful upgrade timestamp for `dotfiles doctor`
 #   - Company plugins: each pinned plugin moves to its newest stable signed
 #     tag (`dotfiles plugin update --unattended`, docs/plugins.md)
 #
@@ -294,11 +294,14 @@ if [ "$plugin_failed" = 1 ] && [ "$rc" -eq 0 ]; then
   rc=1
 fi
 
-# ── Record last-upgrade timestamp (used by `dotfiles stats` + the morning
-# script's "X days since last upgrade" hint).
+# Only a successful run resets the doctor's upgrade.recent clock.
 if ! $DRY_RUN; then
-  date '+%s' > "$LAST_UPGRADE_FILE"
-  log_run "upgrade" 1
+  if [ "$rc" -eq 0 ]; then
+    date '+%s' > "$LAST_UPGRADE_FILE"
+    log_run "upgrade" 1
+  else
+    log_run "upgrade" 1 error
+  fi
 fi
 
 # ── Trim log to last 1000 lines — topgrade is verbose enough that the

@@ -6,6 +6,9 @@
 Include config.enterprise*
 {{ end -}}
 
+# ── Local overrides ─────────────────────────────────────────────────
+Include ~/.ssh/config.local
+
 # ── Defaults ─────────────────────────────────────────────────────────
 Host *
     AddKeysToAgent yes
@@ -33,6 +36,3 @@ Host {{ dig "ghe_ssh_host" "" . }}
     ServerAliveCountMax 3
     ControlPersist 300
 {{ end -}}
-
-# ── Local overrides ─────────────────────────────────────────────────
-Include ~/.ssh/config.local

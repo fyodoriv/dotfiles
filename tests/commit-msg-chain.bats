@@ -80,6 +80,33 @@ SH
   [ "$(printf '%s\n' "$output" | grep -c 'Overlay-note: fixture')" -eq 1 ]
 }
 
+install_ticket_overlay() {
+  export HOME="$TEST_DIR" PATH="$TEST_DIR:$PATH"
+  printf '#!/bin/bash\necho true\n' > "$TEST_DIR/chezmoi"
+  cat > "$TEST_OVERLAY/hooks/commit-msg" <<'SH'
+#!/bin/bash
+sed '1s/^feat: /feat: PROJ-12345 /' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+SH
+  chmod +x "$TEST_DIR/chezmoi" "$TEST_OVERLAY/hooks/commit-msg"
+}
+
+@test "overlay ticket that grows a header from 67 to 78 characters blocks the commit" {
+  install_ticket_overlay
+  header="feat: $(printf 'x%.0s' {1..61})"
+  run git -C "$TEST_DIR/repo" commit --quiet -m "$header"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"72 characters"* ]]
+  [[ "$output" != *"should include a JIRA ticket"* ]]
+}
+
+@test "overlay ticket in a valid header prevents the enterprise warning" {
+  install_ticket_overlay
+  run git -C "$TEST_DIR/repo" commit --quiet -m 'feat: clear cache'
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"should include a JIRA ticket"* ]]
+  [ "$(git -C "$TEST_DIR/repo" log -1 --format=%s)" = 'feat: PROJ-12345 clear cache' ]
+}
+
 @test "overlay failure stops the commit before the repo hook" {
   cat > "$TEST_OVERLAY/hooks/commit-msg" <<'SH'
 #!/bin/bash

@@ -4,8 +4,11 @@
 
 set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
+lib_dir="$(cd "$(dirname "$0")/../lib" && pwd)"
 # shellcheck source=../lib/stats.sh
-source "$(cd "$(dirname "$0")/.." && pwd)/lib/stats.sh"
+source "$lib_dir/stats.sh"
+# shellcheck source=../lib/default-branch.sh
+source "$lib_dir/default-branch.sh"
 
 if [ -z "${1:-}" ]; then
   echo "Usage: hotfix \"fix: description\""
@@ -20,18 +23,9 @@ message="${1:?Usage: hotfix \"fix: description\"}"
 #   2. Lowercase, then truncate to 50 chars to keep branch names short.
 branch_name="hotfix/$(echo "$message" | sed -E 's/[^a-zA-Z0-9]+/-/g' | tr '[:upper:]' '[:lower:]' | head -c 50)"
 
-# Ask the remote when this clone has no record of its default.
-if default_ref=$(git symbolic-ref --quiet refs/remotes/origin/HEAD); then
-  default_branch=${default_ref#refs/remotes/origin/}
-else
-  default_branch=$(
-    git ls-remote --symref origin HEAD |
-      awk '$1 == "ref:" && $2 ~ /^refs\/heads\// && $3 == "HEAD" { sub(/^refs\/heads\//, "", $2); print $2 }'
-  ) || default_branch=""
-  if [[ -z "$default_branch" || "$default_branch" == *$'\n'* ]]; then
-    echo "Cannot determine the default branch from origin. Check that it is reachable and has a default branch." >&2
-    exit 1
-  fi
+if ! default_branch=$(remote_default_branch origin) || [ -z "$default_branch" ]; then
+  echo "Cannot determine the default branch from origin. Check that it is reachable and has a default branch." >&2
+  exit 1
 fi
 base_ref="refs/dotfiles/hotfix/$$"
 git fetch --no-tags --no-write-fetch-head origin "refs/heads/$default_branch:$base_ref"

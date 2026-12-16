@@ -73,6 +73,18 @@ teardown() {
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ]
 }
 
+@test "hotfix uses the remote default even when origin/HEAD points to a feature" {
+  git -C "$TEST_REPO" checkout --quiet -b feature
+  git -C "$TEST_REPO" commit --quiet --allow-empty -m "chore: diverge feature"
+  git -C "$TEST_REPO" push --quiet origin feature
+  git -C "$TEST_REPO" remote set-head origin feature
+
+  cd "$TEST_REPO"
+  run "$HOTFIX_CMD" "fix: resolve crash"
+  [ "$status" -eq 0 ]
+  [ "$(git rev-parse HEAD)" = "$(git -C "$REMOTE_REPO" rev-parse HEAD)" ]
+}
+
 @test "hotfix ignores the only local origin ref in a narrowed clone" {
   cd "$TEST_REPO"
   git checkout --quiet -b release

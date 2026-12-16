@@ -96,7 +96,7 @@ review	ROADMAP.md	1a949e72b458331b95a5f46c73339923de9e710c	rule-classification	d
 review	SECURITY.md	77cab637fb3fd690ea65e75c74651462dbb7d22b	rule-classification	docs/plans/rust-source-classification.md
 review	VISION.md	c155706bb9b1fd71bdc3f4cc103c4f30394a747f	rule-classification	docs/plans/rust-source-classification.md
 review	agent-hooks/bin/agentbrew	688d26ad328e97b2e2a8df49da583b714a98458f	rule-classification	docs/plans/rust-source-classification.md
-review	agent-hooks/block-dangerous-git.sh	3d1ad8e4484d8e37925929fafeaf3d7984fb9f5b	rule-classification	docs/plans/rust-source-classification.md
+review	agent-hooks/block-dangerous-git.sh	70bd81e09e5ebc91f20bd9050c0c540c54551eb7	rule-classification	docs/plans/rust-source-classification.md
 review	agent-hooks/block-guard-limits-edit.sh	9cca55787bbccff7183879f1bfc576c7a9fdde4c	rule-classification	docs/plans/rust-source-classification.md
 review	agent-hooks/block-local-tests.sh	92894ee24141d7ce495175d878ecde625d369101	rule-classification	docs/plans/rust-source-classification.md
 review	agent-hooks/block-tasks-md-edit.sh	6d0c30a5e4d8e853e97104a105ce3badae9a2d44	rule-classification	docs/plans/rust-source-classification.md
@@ -292,7 +292,7 @@ review	data/plugin-template/validate/example.sh	05290d7bcef926b663d76343cedc5e3c
 review	docs/README.md	ddbf211dd5aae3207a84fa094f0fe4050e0ce8c8	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/adoption-checklist.md	1f33fc22a37169351bb48e0f2720fd26f9112738	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/agent-browser-policy.md	c6dc1cbc1cdcabdc64f64fe7bb2f1dafd5332ea5	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
-review	docs/agent-hooks.md	964e7b0526ca9c13368336bf8d31b3f0c61a134b	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
+review	docs/agent-hooks.md	0aa223e1c5233f981a2a2dbb1ba9ebc5d933d67c	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/agentbrew-setup.md	9451563324ac114fc02f82905fb02ba8de7c208f	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/architecture.md	1589bc7a026bb7854d3666ddf2bbe0a6db61a7cc	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/archive/rfc-chezmoi-migration.md	3673f781871a0229744c3220f6bbeb57d3a49213	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
@@ -1634,7 +1634,7 @@ review	tests/agent-browser-stray-guidance.bats	8ca159f3021b306dd0c244bdb6f1d1b22
 review	tests/agent-browser-temp-route.bats	dca6eabd8a64c62863d1fa497498051870beaf7c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-guard-doctor.bats	65ae304e5951c3100f0fba4e04bfdc9df8a0bf4e	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-hooks-block-dangerous-git-merged.bats	cbe4ab84506930f948bc7fa1ff86be72eacfd593	rule-classification	docs/plans/rust-source-classification.md
-review	tests/agent-hooks-block-dangerous-git.bats	1bbdda829e6f674440a6944a37672aa68a2a5e0c	rule-classification	docs/plans/rust-source-classification.md
+review	tests/agent-hooks-block-dangerous-git.bats	cb9aaf671226642caa914293863302a2b76dafc1	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-hooks-block-guard-limits-edit.bats	26072ecdf5e5912086e893bd7331977a52aed13a	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-hooks-block-local-tests.bats	196345cc2d14bb8d92391e19146047f197e9c76c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-hooks-block-tasks-md-edit.bats	182cfd45013e671530fa7191b5ce979f033caaef	rule-classification	docs/plans/rust-source-classification.md
@@ -1828,7 +1828,7 @@ review	tests/fixtures/migration-receipts/non-test-source-classification.json	838
 review	tests/fixtures/migration-receipts/non-test-source-classification.py	0b7c6a4c6d7e1267f7072ca09ba71da4958bef54	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-bin-source-inventory-evidence.json	1aeaf83b309b3c2ea06f26197d4bfb435eb20cd4	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-current-bin-source-receipt.json	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	rule-classification	docs/plans/rust-source-classification.md
-review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	3323c843eeaa9421f71fa41af0a3ad98121d7abd	rule-classification	docs/plans/rust-source-classification.md
+review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	da7ab43337700d1c4d75bf7f68eb7083e0fef1ca	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-git-hook-source-receipt.json	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-caller-receipt.json	22cdcc342d9264c89a20327b5625512793f8b41d	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-source-receipt.json	f115b19545822da6d8a9888d77d9d59054e80bc6	rule-classification	docs/plans/rust-source-classification.md
@@ -2231,8 +2231,8 @@ observation	embedded	.github/scripts/hook-fixture-verdict.sh	bytes:576-594:jq	66
 observation	embedded	.github/scripts/hook-fixture-verdict.sh	bytes:704-799:jq	668cf7045845b40fb8de732cb18ff466145dcdc5
 observation	embedded	.github/scripts/hook-fixture-verdict.sh	bytes:830-875:jq	668cf7045845b40fb8de732cb18ff466145dcdc5
 observation	embedded	.github/scripts/hook-status-fixture.sh	bytes:823-1255:python	4699b203a7e4fa9d8544383763438d1a6ee7e2b2
-observation	embedded	agent-hooks/block-dangerous-git.sh	bytes:1386-1400:jq	3d1ad8e4484d8e37925929fafeaf3d7984fb9f5b
-observation	embedded	agent-hooks/block-dangerous-git.sh	bytes:2022-2029:jq	3d1ad8e4484d8e37925929fafeaf3d7984fb9f5b
+observation	embedded	agent-hooks/block-dangerous-git.sh	bytes:1386-1400:jq	70bd81e09e5ebc91f20bd9050c0c540c54551eb7
+observation	embedded	agent-hooks/block-dangerous-git.sh	bytes:2022-2029:jq	70bd81e09e5ebc91f20bd9050c0c540c54551eb7
 observation	embedded	agent-hooks/block-guard-limits-edit.sh	bytes:3135-3262:perl	9cca55787bbccff7183879f1bfc576c7a9fdde4c
 observation	embedded	agent-hooks/block-local-tests.sh	bytes:2594-2696:perl	92894ee24141d7ce495175d878ecde625d369101
 observation	embedded	agent-hooks/require-heavy-run.sh	bytes:12041-12087:perl	547844dfed9e0d7a4e4b0f84a8a5e519d5993712

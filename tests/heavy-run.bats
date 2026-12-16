@@ -21,11 +21,14 @@ setup() {
   # No real-time app holds the tests, even while one runs on this Mac.
   export HEAVY_RUN_PAUSE_APPS=""
   unset XDG_CONFIG_HOME HEAVY_RUN_MAX_LOAD HEAVY_RUN_EXCLUSIVE_WAIT HEAVY_RUN_LOAD_FLOOR HEAVY_RUN_LOAD_PROBE
-  unset HEAVY_RUN_HELD FIFO_RELEASE
+  unset HEAVY_RUN_HELD FIFO_RELEASE orphan_pids
   unset BATS_RT_PROBE_ROOT BATS_RT_PROBE_CHILDREN
 }
 
 teardown() {
+  if [ -n "${orphan_pids:-}" ]; then
+    kill -KILL $orphan_pids 2>/dev/null || true
+  fi
   rt_probe_cleanup
   if [ -n "${INCOMPLETE_HOLDER:-}" ]; then
     [ -z "${FIFO_RELEASE:-}" ] || release_fifo_holder
@@ -710,16 +713,64 @@ release_all() {
   [ ! -e "$BATS_TEST_TMPDIR/exclusive-started" ]
 }
 
+wait_for_orphan_cleanup() {
+  timeout 3 bash -c '
+    while ps -o stat= -p "$1" | grep -q "^[[:space:]]*[^Z[:space:]]"; do
+      sleep 0.05
+    done
+  ' _ "$1"
+}
+
+# No other scheduler or status call should be needed to recover a slot.
+@test "heavy-run: a SIGKILLed controller leaves no paused command or descendant" {
+  rt_probe_setup
+  local trial controller root leaf pids="$BATS_RT_PROBE_ROOT/pids"
+  for trial in {1..10}; do
+    rt_probe_mode clear
+    rm -f "$pids"
+    "$SCRIPT" perl -MPOSIX -e '
+      my $child = fork() // die $!;
+      if (!$child) {
+        POSIX::setpgid(0, 0) or die $!;
+        open(my $f, ">", "$ARGV[0].tmp") or die $!;
+        print $f getppid(), " $$\n";
+        close $f;
+        rename("$ARGV[0].tmp", $ARGV[0]) or die $!;
+        sleep 60;
+        exit;
+      }
+      wait;
+    ' "$pids" &
+    controller=$!
+    BATS_RT_PROBE_CHILDREN=$controller
+    rt_probe_wait_path "$pids"
+    read -r root leaf < "$pids"
+    orphan_pids="$root $leaf"
+    rt_probe_mode present
+    timeout 8 bash -c '
+      until [[ $(ps -o stat= -p "$1") == *T* && $(ps -o stat= -p "$2") == *T* ]]; do
+        sleep 0.05
+      done
+    ' _ "$root" "$leaf"
+    kill -KILL "$controller"
+    wait "$controller" 2>/dev/null || true
+    wait_for_orphan_cleanup "$root,$leaf"
+    orphan_pids=""
+  done
+}
+
 @test "heavy-run: slots: a SIGKILLed run frees its slot at once" {
   export HEAVY_RUN_SLOTS=1
-  "$SCRIPT" sleep 30 &
+  local pidfile="$BATS_TEST_TMPDIR/child"
+  "$SCRIPT" sh -c 'echo $$ > "$1"; exec sleep 30' _ "$pidfile" &
   victim=$!
-  wait_held 1
-  child=$(sed -n 's/.* pid=\([0-9]*\) .*/\1/p' "$HEAVY_RUN_DIR/slots/s1.owner")
+  rt_probe_wait_path "$pidfile"
+  read -r orphan_pids < "$pidfile"
   kill -KILL "$victim"
   wait "$victim" 2>/dev/null || true
+  wait_for_orphan_cleanup "$orphan_pids"
+  orphan_pids=""
   run timeout 10 "$SCRIPT" echo after
-  kill "$child" 2>/dev/null || true
   [ "$status" -eq 0 ]
   [ "$output" = "after" ]
 }

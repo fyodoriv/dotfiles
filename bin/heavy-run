@@ -53,8 +53,8 @@
 # cannot be made). Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
 # holds the queue until it resumes; a scheduler keeps its code until it exits.
 #
-# A perl parent holds the flocks (fds closed on exec, so no child or leftover
-# daemon inherits them), runs the command, forwards TERM/INT/HUP to it, and
+# A perl parent and its watcher hold the flocks (closed on exec, so the command
+# cannot pass them to a daemon). The parent forwards TERM/INT/HUP to it and
 # exits with its status. A slot lasts exactly as long as the command. The
 # command sees HEAVY_RUN_SLOT (its slot number, or "exclusive"), so a gate can
 # pick ports or folders per slot. heavy-run itself shares no writable temp path
@@ -963,11 +963,44 @@ exec perl -e "$common_code"'
   # Block signals across fork so none can kill the parent before it forwards.
   my $set_sig = POSIX::SigSet->new(POSIX::SIGTERM(), POSIX::SIGINT(), POSIX::SIGHUP());
   POSIX::sigprocmask(POSIX::SIG_BLOCK(), $set_sig);
+  # Keep the command behind a pipe until its watcher exists. If the controller
+  # dies or the second fork fails first, EOF cancels the launch.
+  pipe(my $start, my $go) or die "heavy-run: cannot gate command: $!\n";
   my $pid = fork() // die "heavy-run: cannot fork: $!\n";
   if ($pid == 0) {
+    close $go;
+    POSIX::_exit(1) unless sysread($start, my $ready, 1);
+    close $start;
     POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), $set_sig);
     exec("perl", "-e", $priority_code, $level, $command_umask, @cmd) or die "heavy-run: cannot run $cmd[0]: $!\n";
   }
+  close $start;
+
+  # Only the controller owns the write end. Its watcher sleeps until a normal
+  # completion byte or EOF, even when this run is the last scheduler. Keep the
+  # slot locked through cleanup and never signal a pid from an old owner file.
+  pipe(my $watch, my $done) or die "heavy-run: cannot watch command: $!\n";
+  my $watcher = fork() // die "heavy-run: cannot fork watcher: $!\n";
+  if ($watcher == 0) {
+    close $go;
+    close $done;
+    # Only the controller participates in scheduler and legacy gate changes.
+    close $lead if $lead;
+    close $gfh if $gfh;
+    my $n = sysread($watch, my $byte, 1);
+    if (defined $n && $n == 0) {
+      # Snapshot before sending signals: the root may exit before its children.
+      my @run = tree($pid);
+      kill "TERM", @run;
+      kill "CONT", @run;
+      truncate($ownerfile, 0);
+      unlink $mark;
+    }
+    POSIX::_exit(0);
+  }
+  close $watch;
+  syswrite($go, "1");
+  close $go;
   my ($load0, $peak, $peak_at, $busy0) = (load1(), 0, 0, snapshot()->{busy});
   $peak = $load0;
   my $stopped = 0;
@@ -993,6 +1026,9 @@ exec perl -e "$common_code"'
     select(undef, undef, undef, 0.2);
   }
   my $st = $?;
+  { local $SIG{PIPE} = "IGNORE"; syswrite($done, "1"); }
+  close $done;
+  waitpid($watcher, 0);
   my $code = POSIX::WIFSIGNALED($st) ? 128 + POSIX::WTERMSIG($st) : POSIX::WEXITSTATUS($st);
   truncate($ownerfile, 0);
   unlink $mark;

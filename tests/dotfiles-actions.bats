@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # Every dotfiles action runs through the CLI and agents, from one source
-# (task action-parity; rule "Every action through CLI, agent, and UI").
+# (task action-parity).
+# Rule: "Every action through the web UI and an agent, with tests".
 #
 # `dotfiles actions --json` is generated from bin/dotfiles itself: the
 # dispatch `case` arms give the names, the show_help text gives the usage and

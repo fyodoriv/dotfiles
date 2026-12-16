@@ -243,10 +243,52 @@ _check_command_text() {
   [ "$status" -eq 2 ]
   _check_command_text 'gh issue create --title "$(git branch -D synthetic-topic)" --body "A note"'
   [ "$status" -eq 2 ]
-  _check_command_text 'gh issue create -- --body "A note about git branch -D synthetic-topic"'
-  [ "$status" -eq 2 ]
   _check_command_text 'gh issue create --body $"A note about git branch -D synthetic-topic"'
   [ "$status" -eq 2 ]
+}
+
+# Issue #761: prose that names the branch delete is data. Only a parsed Git
+# call that deletes a branch counts.
+@test "#761 allows prose that names the branch delete" {
+  local text
+  for text in \
+    'gh issue comment 5 --body "The hook blocks git branch -D in text"' \
+    'gh pr comment 5 --body "Run git branch -d topic, then rm -rf build"' \
+    'gh issue create -- --body "A note about git branch -D synthetic-topic"' \
+    "printf '%s\n' \"git branch -D topic\" > notes.md" \
+    'git commit -m "fix: stop git branch -D false matches"' \
+    'git log --grep "git branch -D"' \
+    'git branch -d topic && ls -f' \
+    "$(printf "gh issue create --title x --body-file - <<'EOF'\nUse git branch -D topic after merge.\nEOF")" \
+    "$(printf "git commit -F - <<'EOF'\nfix: stop matching git branch -D in text\nEOF")" \
+    "$(printf "cat >> notes.md <<'EOF'\ngit branch -D topic\nEOF")"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass, got $status: $text"; return 1; }
+  done
+}
+
+@test "#761 still blocks a real or hidden branch delete" {
+  local text
+  for text in \
+    'git branch -D topic' \
+    'git branch -d topic -f' \
+    'git commit -m x && git branch -D topic' \
+    'bash -c "git branch -D topic"' \
+    'eval "git branch -D topic"' \
+    'echo "git branch -D topic" | bash' \
+    'command git branch -D topic' \
+    'f() { git branch -D topic; }; f' \
+    "git config alias.zap '!git branch -D topic'" \
+    "gh alias set zap --shell 'git branch -D topic'" \
+    "git branch \$'-D' topic" \
+    'git branch -d topic $(echo -f)' \
+    'echo "git branch -D topic" > /dev/fd/3' \
+    'git branch -d topic; rm -rf build' \
+    "$(printf "gh issue create --title x --body-file - <<EOF\n\$(git branch -D topic)\nEOF")" \
+    "$(printf "cat <<'EOF' | sh\ngit branch -D topic\nEOF")"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
 }
 
 @test "ignores inert quoted heredoc prose" {

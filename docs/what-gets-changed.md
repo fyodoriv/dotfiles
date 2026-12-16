@@ -428,7 +428,8 @@ installation.
 When the Orca app bundle in `/Applications` contains an executable CLI,
 apply links it to `~/.local/bin/orca`. The link makes `orca` available in
 new dotfiles shells outside the IDE. Apply keeps any existing
-`~/.local/bin/orca` entry.
+`~/.local/bin/orca` entry. Set `DOTFILES_ORCA_CLI` to use a different CLI
+path; `tests/orca-cli.bats` uses it.
 
 ## OpenCode Desktop
 

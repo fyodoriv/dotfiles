@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-orca_cli=/Applications/Orca.app/Contents/Resources/bin/orca
+# DOTFILES_ORCA_CLI overrides the bundled CLI path (tests).
+orca_cli="${DOTFILES_ORCA_CLI:-/Applications/Orca.app/Contents/Resources/bin/orca}"
 local_bin="$HOME/.local/bin"
 
 if [ ! -f "$orca_cli" ] || [ ! -x "$orca_cli" ]; then

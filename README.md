@@ -1107,7 +1107,8 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 
 ## LaunchAgents
 
-Run `dotfiles apply` after changing a job setting, such as `morning_hour`.
+Run `dotfiles apply` after changing a job setting. For a 07:00 briefing,
+set `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.
 The installer also tracks changes to the shared LaunchAgent PATH.
 
 Apply validates each core plist before replacing it in `~/Library/LaunchAgents/`.
@@ -1124,7 +1125,7 @@ fails, apply shows the error and counts the job in the follow-up summary. See th
 | `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh eligible tooling checkouts when automatic sync is enabled |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
 | `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
-| `com.dotfiles.morning` | `morning` | Daily 8:30 AM | Fast-forward repos, check health, and show a system summary. The LaunchAgent drift check verifies its startup tools before repair. |
+| `com.dotfiles.morning` | `morning` | Daily at 8:30 AM by default | Fast-forward repos, check health, and show a system summary. The LaunchAgent drift check verifies its startup tools before repair. |
 | `com.dotfiles.dotfiles-doctor` | `dotfiles-doctor --fix` | Monday 9:00 AM | Auto-repair config drift and warn about stale Amphetamine Single-Use sleep blockers |
 | `com.dotfiles.telemetry` | `dotfiles-telemetry daily` | Every 15 minutes, and at load | Send the anonymous performance numbers at most once a day (a failed try is repeated after 10 minutes, then an hour, then 6 hours; an HTTP 4xx waits for the next day). Installed only while your telemetry answer is yes (or an org policy manages consent): `dotfiles telemetry on` loads it, `off` removes it ([telemetry](#telemetry)) |
 | `com.dotfiles.agent-scratch-prune` | `agent-scratch-prune` | Every 6 hours, and at load | Remove what AI agents leave behind: idle build output (2 days), clean pushed agent worktrees (7 days, including every worktree a repo under `~/apps` or `~/apps/tooling` registered; ignored files keep the worktree unless they are in ignored `node_modules/`, `target/`, or `.venv/` directories), build output in Claude session scratchpads (`/private/tmp/claude-<uid>`), old scratch folders (`agent_scratch_idle_days`, 30), temp-folder entries (3 days), Ollama models no app reserves (`local_models_prune_days`, 14) (`logs/agent-scratch-prune.log`) |

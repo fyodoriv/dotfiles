@@ -216,7 +216,7 @@ settings:
     type: enum:manage,keep
     default: manage
     optional: true
-    description: manage turns off account-synced and Claude Desktop copies of skills agentbrew installs (skillOverrides "off"); keep leaves them alone.
+    description: manage turns off account-synced and Claude Desktop copies of skills agentbrew installs (skillOverrides "off") and removes those keys once agentbrew drops the skill; keep removes them, then leaves them alone.
   claude_mods:
     type: list
     default: ""

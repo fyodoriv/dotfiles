@@ -132,17 +132,19 @@ check "claude.disabled_plugins" "Claude Code plugins in claude_disabled_plugins 
 # The claude.ai account can sync a skill with the same name as one agentbrew
 # installs (CLI: anthropic-skills:<name>, Desktop: <plugin>:<name>). On every
 # apply, .chezmoiscripts/run_after_claude-shadowed-skills.sh sets
-# skillOverrides[<key>] = "off" for each copy. This check finds one still on.
+# skillOverrides[<key>] = "off" for each copy. This check finds one still on,
+# or a key the script set that stays "off" after its agentbrew twin is gone.
 _claude_shadowed_skills_off() {
-  local settings="$HOME/.claude/settings.json" k
+  local settings="$HOME/.claude/settings.json" script k
+  script="$DOTFILES_DIR/.chezmoiscripts/run_after_claude-shadowed-skills.sh"
   command -v jq >/dev/null 2>&1 || return 0
   while IFS= read -r k; do
     [ -n "$k" ] || continue
     [ "$(jq -r --arg k "$k" '.skillOverrides[$k] // "on"' "$settings" 2>/dev/null)" = "off" ] || return 1
-  done < <(bash "$DOTFILES_DIR/.chezmoiscripts/run_after_claude-shadowed-skills.sh" --print-keys 2>/dev/null)
-  return 0
+  done < <(bash "$script" --print-keys 2>/dev/null)
+  [ -z "$(bash "$script" --print-stale 2>/dev/null)" ]
 }
-check "claude.shadowed_skills" "Account-synced and Claude Desktop copies of agentbrew skills are off (skillOverrides)" \
+check "claude.shadowed_skills" "Account-synced and Claude Desktop copies of agentbrew skills are off (skillOverrides), and only those" \
   "_claude_shadowed_skills_off" \
   "bash '$DOTFILES_DIR/.chezmoiscripts/run_after_claude-shadowed-skills.sh'"
 

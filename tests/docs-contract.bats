@@ -81,3 +81,10 @@ AGENT_GUIDE_MAX_BYTES=10000
   # Safe to run again: an existing clone is reused, not cloned over.
   grep -qF '[ -d ~/apps/dotfiles ] || git clone' <<<"$first" || { echo "first block is not safe to re-run: $first"; return 1; }
 }
+
+@test "docs contract: deletion instructions keep commit hooks enabled (#1093)" {
+  cd "$DOTFILES_DIR"
+  run rg -n -- '(git commit|[Bb]ypass|[Cc]ommit with).*--no-verify' \
+    CONTRIBUTING.md docs/faq.md docs/security-model.md docs/user-stories/ docs/forking-guide.md
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+}

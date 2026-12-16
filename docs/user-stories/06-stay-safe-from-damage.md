@@ -26,7 +26,7 @@ The `pre-commit` hook blocks any commit that deletes files in critical directori
 - `modules/` — doctor health checks
 - `skills/` — agent skill plugins
 
-Intentional deletions bypass with `git commit --no-verify`.
+For intentional deletions, list the path prefixes separated by spaces. For example, `DOTFILES_INTENDED_DELETIONS="modules/foo/ tests/foo.bats" git commit` keeps all other checks active.
 
 ### Excessive deletion guard
 

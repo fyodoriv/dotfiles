@@ -66,25 +66,14 @@ teardown() {
 }
 
 @test "detects github-issues backend from .tasksmd.json" {
-  # Mock jq to return the backend
-  export PATH="$WORKDIR/mocks:$PATH"
-  mkdir -p "$WORKDIR/mocks"
-  cat > "$WORKDIR/mocks/jq" <<'JQMOCK'
-#!/bin/bash
-# Mock jq that returns the backend field
-if [[ "$*" == *"backend"* ]]; then
-  echo '"github-issues"'
-else
-  echo '{}'
-fi
-JQMOCK
-  chmod +x "$WORKDIR/mocks/jq"
-  
   run "$TARGET_REPO_GITHUB/bin/add-task" --title "Test GitHub issue" --priority P1 --dry-run \
     --hypothesis h --success s --pivot p --measurement m --anchor a
   [ "$status" -eq 0 ]
-  # Should mention github-issues or issue creation, not TASKS.md
-  [[ "$output" == *"github"* ]] || [[ "$output" == *"issue"* ]] || [[ "$output" == *"Would"* ]]
+  # The github-issues dry run names the repo. The tasks-md fallback
+  # prints "Would insert under ## P1", so a bare "Would" match passes
+  # even when detection is broken (#1057).
+  [[ "$output" == *"Would create GitHub Issue in owner/test-repo"* ]]
+  [[ "$output" != *"Would insert under"* ]]
 }
 
 @test "tasks-md backend writes to TASKS.md" {

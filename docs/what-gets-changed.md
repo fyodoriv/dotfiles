@@ -341,13 +341,18 @@ These chezmoi scripts run automatically during `chezmoi apply`:
 | `run_onchange_brew.sh.tmpl` | When the rendered script changes | Run `brew bundle`. With `endpoint_hardening` on, use the applied checkout’s `bin/` to sign jq, curl and ggrep before the full bottle scan. |
 | `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
 | `run_after_macos-upgrade.sh.tmpl` | Every apply with preferences enabled | Check for a major upgrade and restore the selected tiers once |
-| `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load LaunchAgents. On first setup, compute the App Priority source hash at runtime and record it after a successful install. |
-| `run_after_app-priority-native.sh.tmpl` | Every apply when a native build is selected | Rebuild App Priority when its Rust source hash changes without reloading LaunchAgents. Wait up to 10 minutes for a heavy-run slot and retry failed builds on the next apply. |
+| `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load LaunchAgents. On the full profile with Ghostty or WebStorm, first setup tries to install native App Priority automatically. It records the source hash on success. |
+| `run_after_app-priority-native.sh.tmpl` | Every apply with an active build and automatic refresh enabled | Rebuild App Priority when its Rust source hash changes without reloading LaunchAgents. Wait up to 10 minutes for a heavy-run slot and retry failed builds on the next apply. |
 | `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship, fnm init scripts to `~/.cache/zsh/` |
 | `run_after_endpoint-security.sh` | Every apply where `endpoint_hardening` is true (default: `owner_machine`) or `DOTFILES_MANAGED_ENDPOINT=1` | Re-sign Homebrew bottles, uv pythons, and dotfiles endpoint shims (managed-endpoint drift) |
 | `run_after_aws-gcloud.sh.tmpl` | Every apply (enterprise only) | Install AWS CLI v2 and the Google Cloud SDK into user dirs with `bin/dotfiles-install-aws-gcloud`; skips tools already installed |
 | `run_after_agentbrew-sync.sh` | Every apply | Sync agent config from `Agentfile.yaml` (non-fatal) |
 | `run_after_jetbrains-plugins.sh` | Every apply where a JetBrains IDE is in `/Applications` | Install the plugins in `jetbrains/recommended_plugins.txt` with `bin/jetbrains-install-plugins --if-changed` (non-fatal). Each install starts a headless IDE JVM, so a stamp per IDE in `~/.local/state/dotfiles/jetbrains-plugins/` records the IDE build and plugin list. A no-change apply starts no JVM. A list change, an IDE upgrade, or a new IDE re-runs it. Open IDEs are skipped and get no stamp. |
+
+If setup fails, App Priority leaves priorities unchanged. Run
+`dotfiles priority-native install` to retry. To switch to the previous
+verified native build and pause automatic refresh, run
+`dotfiles priority-native rollback`. A successful manual install resumes refresh.
 
 ### Python downloads with uv
 

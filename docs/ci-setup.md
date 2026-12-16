@@ -220,8 +220,9 @@ no claim about floating-point preferences or managed Macs.
 ### Step cache (like nx)
 
 When `rust/` changes, Linux CI also tests and builds the locked
-app-priority crate through `heavy-run`. The Rust candidate is not installed
-or active until its behavior, resource and delivery gates pass.
+`app-priority` crate through `heavy-run`. On the full macOS profile with
+Ghostty or WebStorm, the first LaunchAgent setup automatically tries to
+install App Priority. Only the verified native binary changes priorities.
 
 PRs use `bin/cached-run` with file dependencies and the current commit as
 the cache key on a fresh runner. Linux pushes bypass the cache. Only the

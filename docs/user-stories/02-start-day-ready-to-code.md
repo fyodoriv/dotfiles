@@ -97,7 +97,9 @@ Git repository maintenance runs through Git's own `org.git-scm.git.{hourly,daily
 Claude Code and Codex follow the same interactive-ancestor policy. ChatGPT and
 Codex desktop sessions and terminal sessions stay off background QoS. Agents
 without an interactive ancestor still yield as background workers. Custom app
-lists keep their existing override behavior.
+lists keep their existing override behavior. The unit tests in
+[`rust/app-priority/src/main.rs`](../../rust/app-priority/src/main.rs)
+cover these scheduling rules.
 
 `tests/app-priority-isolation.bats` runs the config test with a different
 inherited app list. The native fixture must read the list from the test's
@@ -105,8 +107,8 @@ private config directory and leave the inherited file unchanged.
 
 Heavy commands share the `heavy-run` slots at absolute nice 15. Nested commands
 use the same priority contract. An inherited level above the configured target
-returns status 2 and runs no command. Regression: `tests/app-priority.bats` and
-`tests/heavy-run.bats`. [Priority limits](../../README.md#interactive-terminal-responsiveness).
+returns status 2 and runs no command. `tests/heavy-run.bats` checks these limits.
+See [Priority limits](../../README.md#interactive-terminal-responsiveness).
 
 ## Files Involved
 

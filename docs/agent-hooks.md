@@ -591,8 +591,9 @@ Run `orca-hook-check` to check both files (#926):
   run writes a temporary `endpoint.env` that selects `raw-json-v1` on the
   closed port. The adjacent `endpoint.curl` uses the same dummy token.
   A command that reads
-  `$ORCA_AGENT_HOOK_ROOT` (the Codex form) runs once more: Orca quit with that
-  root set to `~/.orca` (`ORCA_HOOK_CHECK_ROOT` changes it). Each payload carries the
+  `$ORCA_AGENT_HOOK_ROOT` (the Codex form) runs twice more, with that root set
+  to `~/.orca` (`ORCA_HOOK_CHECK_ROOT` changes it): once with Orca quit
+  (`orca-quit-root`) and once after a crash (`orca-crashed-root`, #1043). Each payload carries the
   fields its event sends (`prompt`, `tool_response`, `message`), and
   `SessionStart` is sent as a resumed session (`source: resume`). Each run must
   exit 0, print nothing or `{}`, and finish within `--budget` seconds

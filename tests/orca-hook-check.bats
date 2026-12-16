@@ -346,7 +346,21 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   run "$CLI" --codex "$TEST_DIR/hooks.json" --budget 3
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca, with Orca quit and after a crash, also with its root set)"* ]]
+  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca, with Orca quit and after a crash; the quit and crash runs again with its root set)"* ]]
+}
+
+@test "a command that reads ORCA_AGENT_HOOK_ROOT is probed after a crash with the root set (#1043)" {
+  # The rooted branch blocks only on a stale endpoint file. Neither the
+  # crash run (no root) nor the quit-root run (no file) reaches it.
+  mkdir -p "$HOME/.orca/agent-hooks"
+  cp "$FIX/stale-endpoint.sh" "$HOME/.orca/agent-hooks/codex-hook.sh"
+  jq -n --arg c "$(codex_root_cmd)" '{hooks: {Stop: [{hooks: [{type: "command", command: $c}]}]}}' > "$TEST_DIR/hooks.json"
+  run "$CLI" --codex "$TEST_DIR/hooks.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL codex hook 1 orca-crashed-root/Stop: exit 2 (must fail open with exit 0)"* ]]
+  [[ "$output" != *"orca-crashed/Stop"* ]]
+  [[ "$output" != *"orca-quit-root/Stop"* ]]
 }
 
 @test "each event's payload carries the field that event sends" {

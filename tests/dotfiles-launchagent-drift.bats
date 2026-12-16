@@ -635,3 +635,98 @@ tooling_sync_env() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"ok com.dotfiles.p"* ]]
 }
+
+@test "managed Bash startup commands require dirname before report or repair" {
+  tool_checkout
+  local probe="$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
+  local label name arg script file mode
+  while read -r label name arg; do
+    label="com.dotfiles.$label"
+    file="$AGENTS/$label.plist"
+    script="$TOOL_CHECKOUT/bin/$name"
+    printf '#!/bin/bash\n: > "%s"\n' "$TEST_DIR/executed" > "$script"
+    chmod +x "$script"
+    plist "$label" true /bin/bash "$script" ${arg:+"$arg"}
+    /usr/bin/plutil -insert EnvironmentVariables -xml '<dict/>' "$file"
+    /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$TEST_DIR/job-bin" "$file"
+    loaded "$label" running /bin/bash "$script" ${arg:+"$arg"}
+  done <<'JOBS'
+agent-keepawake dotfiles-agent-keepawake
+app-priority app-priority
+chrome-dock-guard dotfiles-chrome-dock-guard
+chrome-profile chrome-heal
+dotfiles-doctor dotfiles-doctor --fix
+dotfiles-upgrade dotfiles-upgrade --yes
+network-resilience network-watchdog --quiet
+JOBS
+
+  for mode in '' --fix; do
+    if [ -n "$mode" ]; then mv "$TEST_DIR/print" "$TEST_DIR/saved"; fi
+    run "$probe" ${mode:+"$mode"}
+    [ "$status" -eq 1 ]
+    [ "${#lines[@]}" -eq 7 ]
+    for file in "$AGENTS"/*.plist; do
+      label="${file##*/}"
+      [[ "$output" == *"tool-path ${label%.plist}: dirname is missing"* ]]
+    done
+    [[ "$output" != *"$TEST_DIR"* ]]
+  done
+  mv "$TEST_DIR/saved" "$TEST_DIR/print"
+  cp "$script" "$TEST_DIR/job-bin/dirname"
+  run "$probe"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"tool-path com.dotfiles.chrome-profile: date is missing"* ]]
+  cp "$script" "$TEST_DIR/job-bin/date"
+  cp "$script" "$TEST_DIR/job-bin/chezmoi"
+  run "$probe"
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 7 ]
+  [[ "$output" != *"tool-path"* ]]
+  [ ! -e "$TEST_DIR/executed" ]
+  [ -z "$(grep -E '^(bootout|bootstrap|kickstart) ' "$TEST_DIR/calls")" ]
+}
+
+@test "the doctor startup probe requires its exact argument before bootstrap" {
+  tool_checkout
+  local label=com.dotfiles.dotfiles-doctor script="$TOOL_CHECKOUT/bin/dotfiles-doctor"
+  touch "$script"
+  local arg
+  for arg in '' --other; do
+    plist "$label" false /bin/bash "$script" ${arg:+"$arg"}
+    run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift" --fix
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"tool-path-unverified $label:"* ]]
+  done
+  [ -z "$(grep '^bootstrap ' "$TEST_DIR/calls")" ]
+}
+
+@test "all shipped LaunchAgents pass a read-only scan with their rendered PATH" {
+  local root src label file expected="" arg
+  local -a args
+  root="$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)"
+  source "$root/lib/launchagent-args.sh"
+  ln -s "$root" "$HOME/checkout"
+  mkdir -p "$HOME/.local/bin" "$HOME/apps/tooling/agentbrew/.git"
+  printf '#!/bin/bash\n: > "%s"\n' "$TEST_DIR/executed" > "$HOME/.local/bin/chezmoi"
+  chmod +x "$HOME/.local/bin/chezmoi"
+  for src in "$root"/launchagents/com.dotfiles.*.plist*; do
+    label="${src##*/}"
+    label="${label%.tmpl}"
+    file="$AGENTS/$label"
+    label="${label%.plist}"
+    if [[ "$src" == *.tmpl ]]; then
+      chezmoi execute-template --source "$root" --override-data '{"dotfiles_dir":"checkout"}' < "$src" > "$file"
+    else
+      cp "$src" "$file"
+    fi
+    args=()
+    while IFS= read -r arg; do args+=("$arg"); done < <(launchagent_plist_args "$file")
+    [ "${#args[@]}" -gt 0 ]
+    loaded "$label" running "${args[@]}"
+    expected="${expected:+$expected$'\n'}ok $label"
+  done
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
+  [ ! -e "$TEST_DIR/executed" ]
+}

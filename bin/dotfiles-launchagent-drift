@@ -58,11 +58,18 @@ launchd_env_is_unset() {
 # Empty output means all tools were found. Return 1 and name the first
 # missing tool, or return 2 if this plist does not match the contract.
 registered_job_tools() {
-  local file="$1" script_name="$2" args launcher script script_dir env_type job_home job_path directory tool
+  local file="$1" script_name="$2" expected_arg="$3" args arg launcher script script_dir
+  local env_type job_home job_path directory result
   local -a search_dirs
-  shift 2
+  shift 3
   args="$(/usr/bin/plutil -extract ProgramArguments raw -expect array -o - "$file" 2>/dev/null)" || return 2
-  [ "$args" = 2 ] || return 2
+  if [ -n "$expected_arg" ]; then
+    [ "$args" = 3 ] || return 2
+    arg="$(/usr/bin/plutil -extract ProgramArguments.2 raw -expect string -o - "$file" 2>/dev/null)" || return 2
+    [ "$arg" = "$expected_arg" ] || return 2
+  else
+    [ "$args" = 2 ] || return 2
+  fi
   launcher="$(/usr/bin/plutil -extract ProgramArguments.0 raw -expect string -o - "$file" 2>/dev/null)" || return 2
   script="$(/usr/bin/plutil -extract ProgramArguments.1 raw -expect string -o - "$file" 2>/dev/null)" || return 2
   [ "$launcher" = /bin/bash ] && [[ "$script" == /*/"$script_name" ]] || return 2
@@ -94,16 +101,20 @@ registered_job_tools() {
   for directory in "${search_dirs[@]}"; do
     [[ "$directory" == /* ]] || return 2
   done
-  for tool in "$@"; do
-    for directory in "${search_dirs[@]}"; do
-      if [ -f "$directory/$tool" ] && [ -x "$directory/$tool" ]; then
-        continue 2
+  # Ask the job's shell to resolve only the registered names. Never source
+  # a script, import the caller's functions or run a candidate executable.
+  /usr/bin/env -i HOME="$HOME" PATH="$job_path" /bin/bash --noprofile --norc -c '
+    for tool do
+      candidate="$(type -P "$tool")"
+      if [ ! -f "$candidate" ] || [ ! -x "$candidate" ]; then
+        printf "%s\n" "$tool"
+        exit 1
       fi
     done
-    printf '%s\n' "$tool"
-    return 1
-  done
-  return 0
+  ' launchagent-probe "$@" 2>/dev/null
+  result=$?
+  [ "$result" -le 1 ] || return 2
+  return "$result"
 }
 
 # reload <label> <plist>: bootout, wait until launchd lets the job go (a
@@ -153,7 +164,29 @@ for plist in "$agents"/com.dotfiles.*.plist; do
     problems=$((problems + 1))
     continue
   fi
+  registered_arg=""
   case "$label" in
+    com.dotfiles.agent-keepawake|com.dotfiles.chrome-dock-guard)
+      registered_script="dotfiles-${label#com.dotfiles.}"
+      required_tools=(dirname) ;;
+    com.dotfiles.app-priority)
+      registered_script=app-priority
+      required_tools=(dirname) ;;
+    com.dotfiles.chrome-profile)
+      registered_script=chrome-heal
+      required_tools=(dirname date chezmoi) ;;
+    com.dotfiles.dotfiles-doctor)
+      registered_script=dotfiles-doctor
+      registered_arg=--fix
+      required_tools=(dirname) ;;
+    com.dotfiles.dotfiles-upgrade)
+      registered_script=dotfiles-upgrade
+      registered_arg=--yes
+      required_tools=(dirname) ;;
+    com.dotfiles.network-resilience)
+      registered_script=network-watchdog
+      registered_arg=--quiet
+      required_tools=(dirname) ;;
     com.dotfiles.dotfiles-sync)
       registered_script=dotfiles-sync
       required_tools=(chezmoi) ;;
@@ -175,7 +208,7 @@ for plist in "$agents"/com.dotfiles.*.plist; do
     *) required_tools=() ;;
   esac
   if [ "${#required_tools[@]}" -gt 0 ] && ! is_disabled "$label"; then
-    missing_tool="$(registered_job_tools "$plist" "$registered_script" "${required_tools[@]}")"
+    missing_tool="$(registered_job_tools "$plist" "$registered_script" "$registered_arg" "${required_tools[@]}")"
     case "$?" in
       1)
         printf 'tool-path %s: %s is missing from the planned job PATH. Fix it before loading or restarting the job.\n' "$label" "$missing_tool"

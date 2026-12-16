@@ -11,7 +11,8 @@
 # Usage: dotfiles-chrome-dock-guard                 run the watcher
 #        dotfiles-chrome-dock-guard --classify ARGV  print automation|user
 #
-# Exit codes: 0 = ran, or skipped because swiftc is missing; 1 = build failed.
+# Run the cached guard if a rebuild fails. Without a cached guard, exit 0
+# if swiftc is missing or 1 if compilation fails.
 
 set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
@@ -19,17 +20,45 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="${DOTFILES_CHROME_DOCK_GUARD_SOURCE:-$SCRIPT_DIR/../lib/chrome-dock-guard.swift}"
 BIN="${DOTFILES_CHROME_DOCK_GUARD_BIN:-$HOME/.local/share/dotfiles/bin/chrome-dock-guard}"
-SWIFTC="${DOTFILES_SWIFTC:-$(command -v swiftc || true)}"
 
-if [ -z "$SWIFTC" ] || [ ! -x "$SWIFTC" ]; then
-  echo "chrome-dock-guard: skip — swiftc not found (install Xcode Command Line Tools)"
-  exit 0
-fi
+# /usr/bin/swiftc is a stub that can prompt to install developer tools.
+select_swiftc() {
+  local developer
+  if [ -n "${DOTFILES_SWIFTC:-}" ]; then
+    [ -x "$DOTFILES_SWIFTC" ] || return 1
+    swiftc=("$DOTFILES_SWIFTC")
+  else
+    developer="$(xcode-select -p 2>/dev/null)" || return 1
+    [ -d "$developer" ] || return 1
+    xcrun --find swiftc >/dev/null 2>&1 || return 1
+    # Let xcrun supply the SDK path when invoking the system compiler.
+    swiftc=(xcrun --sdk macosx swiftc)
+  fi
+}
+
+# Only a successful build can update the cached source hash.
+fallback() {
+  local reason="$1" code="$2"
+  shift 2
+  if [ -x "$BIN" ]; then
+    echo "chrome-dock-guard: $reason, running cached guard" >&2
+    exec "$BIN" "$@"
+  fi
+  echo "chrome-dock-guard: $reason" >&2
+  exit "$code"
+}
 
 want_sha="$(shasum -a 256 "$SOURCE" | cut -d' ' -f1)"
 if [ ! -x "$BIN" ] || [ "$(cat "$BIN.sha" 2>/dev/null || true)" != "$want_sha" ]; then
+  if ! select_swiftc; then
+    fallback "skip build — swiftc not found (install Xcode Command Line Tools)" 0 "$@"
+  fi
+
   mkdir -p "$(dirname "$BIN")"
-  "$SWIFTC" -O -o "$BIN.tmp" "$SOURCE" || { echo "chrome-dock-guard: build failed" >&2; exit 1; }
+  if ! "${swiftc[@]}" -O -o "$BIN.tmp" "$SOURCE"; then
+    rm -f "$BIN.tmp"
+    fallback "build failed" 1 "$@"
+  fi
   mv -f "$BIN.tmp" "$BIN"
   printf '%s\n' "$want_sha" > "$BIN.sha"
 fi

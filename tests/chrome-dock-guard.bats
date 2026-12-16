@@ -23,7 +23,13 @@ teardown() {
 
 need_swiftc() {
   [[ "$OSTYPE" == darwin* ]] || skip "requires the macOS Swift SDK and AppKit"
-  command -v swiftc >/dev/null 2>&1 || skip "swiftc not installed"
+  xcrun --find swiftc >/dev/null 2>&1 || skip "swiftc not installed"
+}
+
+cache_guard() {
+  printf '%s\n' '#!/bin/bash' 'echo "cached $*"' > "$DOTFILES_CHROME_DOCK_GUARD_BIN"
+  chmod +x "$DOTFILES_CHROME_DOCK_GUARD_BIN"
+  echo stale > "$DOTFILES_CHROME_DOCK_GUARD_BIN.sha"
 }
 
 @test "LaunchAgent template runs the guard wrapper and restarts it on crash only" {
@@ -38,6 +44,44 @@ need_swiftc() {
   DOTFILES_SWIFTC="$TEST_DIR/no-swiftc" run bash "$GUARD_CMD" --classify "$CHROME"
   [ "$status" -eq 0 ]
   [[ "$output" == *"skip"*"swiftc"* ]]
+}
+
+@test "wrapper ignores the swiftc stub when xcrun cannot find the compiler" {
+  export PATH="$TEST_DIR:$PATH"
+  unset DOTFILES_SWIFTC
+  printf '%s\n' '#!/bin/bash' 'echo "$HOME"' > "$TEST_DIR/xcode-select"
+  printf '%s\n' '#!/bin/bash' 'echo "$*" > "$HOME/probe"' 'exit 1' > "$TEST_DIR/xcrun"
+  printf '%s\n' '#!/bin/bash' 'touch "$HOME/dialog"' 'exit 1' > "$TEST_DIR/swiftc"
+  chmod +x "$TEST_DIR"/{xcode-select,xcrun,swiftc}
+
+  run bash "$GUARD_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skip"*"swiftc"* ]]
+  [ "$(cat "$HOME/probe")" = "--find swiftc" ]
+  [ ! -e "$HOME/dialog" ]
+
+  cache_guard
+  run bash "$GUARD_CMD" --classify "$CHROME"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"cached --classify $CHROME" ]]
+  [ "$(cat "$DOTFILES_CHROME_DOCK_GUARD_BIN.sha")" = stale ]
+  [ ! -e "$HOME/dialog" ]
+}
+
+@test "wrapper runs the cached guard after a failed rebuild and retries next start" {
+  cache_guard
+  export DOTFILES_SWIFTC="$TEST_DIR/fail-swiftc"
+  printf '%s\n' '#!/bin/bash' 'echo partial > "$3"' 'echo attempt >> "$HOME/builds"' 'exit 1' > "$DOTFILES_SWIFTC"
+  chmod +x "$DOTFILES_SWIFTC"
+
+  for attempt in 1 2; do
+    run bash "$GUARD_CMD" --classify "$CHROME"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"build failed"*"cached --classify $CHROME" ]]
+    [ "$(cat "$DOTFILES_CHROME_DOCK_GUARD_BIN.sha")" = stale ]
+    [ ! -e "$DOTFILES_CHROME_DOCK_GUARD_BIN.tmp" ]
+    [ "$(grep -c attempt "$HOME/builds")" -eq "$attempt" ]
+  done
 }
 
 @test "classify: launchd agent Chromes are automation" {

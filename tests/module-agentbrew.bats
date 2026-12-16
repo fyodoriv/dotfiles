@@ -71,12 +71,10 @@ setup() {
   # npm-leftover checks added later are orthogonal — override them out of
   # these tests so the pass/fail counts stay meaningful.
   cat >> "$OVERRIDES_FILE" << EOF
-agentbrew.env_github_token
 agentbrew.env_slack_bot_token
 agentbrew.env_slack_user_token
 agentbrew.env_jira_url
 agentbrew.env_jira_username
-agentbrew.env_jira_api_token
 agentbrew.env_jenkins_url
 agentbrew.env_jenkins_user
 agentbrew.env_jenkins_api_token
@@ -168,6 +166,23 @@ EOF
   [ "$fail_count" -eq 0 ]
 }
 
+@test "agentbrew: registered GitHub and Atlassian servers need no shell tokens" {
+  unset GITHUB_TOKEN JIRA_API_TOKEN JIRA_PERSONAL_TOKEN
+  export JIRA_URL=https://jira.example.com JIRA_USERNAME=fixture
+  echo "mcp: []" > "$TEST_DOTFILES/Agentfile.yaml"
+  echo "mcp: []" > "$TEST_HOME/.config/agentbrew/Agentfile.yaml"
+  cat > "$TEST_HOME/.config/agentbrew/state.yaml" << EOF
+mcpServers:
+  - name: github
+    command: dotfiles-mcp-launch
+  - name: atlassian
+    command: dotfiles-mcp-launch
+EOF
+  sed -i.bak '/agentbrew.env_jira_/d' "$OVERRIDES_FILE"
+  source "$BATS_TEST_DIRNAME/../modules/agentbrew/doctor.sh"
+  [ "$fail_count" -eq 0 ]
+}
+
 @test "agentbrew: Jira env checks fail when atlassian MCP is registered without env" {
   unset JIRA_URL JIRA_USERNAME JIRA_API_TOKEN
   echo "mcp: []" > "$TEST_DOTFILES/Agentfile.yaml"
@@ -184,7 +199,7 @@ EOF
   echo "mcp: []" > "$TEST_HOME/.config/agentbrew/Agentfile.yaml"
   sed -i.bak '/agentbrew.env_jira_/d' "$OVERRIDES_FILE"
   source "$BATS_TEST_DIRNAME/../modules/agentbrew/doctor.sh"
-  [ "$fail_count" -eq 3 ]
+  [ "$fail_count" -eq 2 ]
 }
 
 @test "agentbrew: Jenkins env checks fail when Jenkins MCP is registered without env" {

@@ -51,7 +51,7 @@ This guard does not prove that every possible Git producer error fails closed.
 
 - Sourced by `~/.zshenv` on every shell startup
 - Template provided: `home/zshenv.secrets.example`
-- Expected variables: `GITHUB_TOKEN`, `JENKINS_TOKEN`, `SPLUNK_*` credentials
+- Every child process inherits exports. Keep GitHub and Jira tokens in Keychain and [scope them to the server](../README.md#mcp-credentials).
 - Preserved through uninstall (never deleted by `dotfiles uninstall`)
 - **Trust boundary**: any process running as the current user can read this file
 

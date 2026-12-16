@@ -265,7 +265,7 @@ if command -v gh &>/dev/null; then
     ( unset GH_TOKEN; export GITHUB_TOKEN="$1"; gh auth status -h github.com ) >/dev/null 2>&1 && return 1
     ( unset GITHUB_TOKEN GH_TOKEN; gh auth status -h github.com ) >/dev/null 2>&1
   }
-  check "git.gh_env_token" "GITHUB_TOKEN is unset or valid (replace a static export in ~/.zshenv.secrets with gh auth token)" \
+  check "git.gh_env_token" "GITHUB_TOKEN is unset or valid (remove the export from ~/.zshenv.secrets and use gh auth login)" \
     "! _git_gh_env_token_stale \"\${GITHUB_TOKEN:-}\""
   if command -v launchctl &>/dev/null; then
     check "git.gh_launchctl_token" "launchctl GITHUB_TOKEN is unset or valid (GUI apps inherit it)" \

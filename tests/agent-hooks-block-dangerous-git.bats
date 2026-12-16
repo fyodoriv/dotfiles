@@ -214,6 +214,13 @@ _check_command_text() {
   done
 }
 
+@test "#1095 distinguishes literal dollar signs from parameters" {
+  _check_command_text "git branch '\$name' HEAD"
+  [ "$status" -eq 0 ]
+  _check_command_text "echo 'git branch \$flag demo'"
+  [ "$status" -eq 0 ]
+}
+
 @test "Git guard allows a literal GitHub issue body with its long flag" {
   _check_command_text "gh issue create --title 'Synthetic' --body 'A note about git branch -D topic'"
   [ "$status" -eq 0 ]

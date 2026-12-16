@@ -277,6 +277,9 @@ if [ "${1:-}" = "print" ]; then
   [ "${LAUNCHCTL_PRINT_LOADED:-0}" = "1" ]
   exit
 fi
+if [ "${1:-}" = "kickstart" ]; then
+  exit "${LAUNCHCTL_KICKSTART_STATUS:-0}"
+fi
 exit 0
 EOF
   chmod +x "$TEST_DIR/stub-bin/launchctl"
@@ -1078,6 +1081,25 @@ EOF
   [[ "$output" == *"unloading orphan LaunchAgent"* ]]
   [[ "$output" != *"Kickstarted com.github.facebook.watchman"* ]]
   /usr/bin/grep -q '^bootout gui/' "$TEST_DIR/launchctl.log"
+}
+
+@test "security: fix-launchagent reports the watchman path on kickstart timeout" {
+  local program="$TEST_HOME/watchman stub"
+  ln -s /bin/echo "$program"
+  mkdir -p "$TEST_HOME/Library/LaunchAgents"
+  cat > "$TEST_HOME/Library/LaunchAgents/com.github.facebook.watchman.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.github.facebook.watchman</string>
+  <key>ProgramArguments</key><array><string>$program</string></array>
+</dict></plist>
+EOF
+  install_launchagent_path_repair
+  write_launchctl_reload_stub
+  LAUNCHCTL_KICKSTART_STATUS=124 run_path_repair_with_launchctl_stub 1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"watchman kickstart did not complete — apply continues (check $program)"* ]]
+  [[ "$output" != *"command not found"* ]]
 }
 
 @test "security: fix-launchagent does not start an unloaded watchman job" {

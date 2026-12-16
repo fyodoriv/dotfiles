@@ -28,16 +28,37 @@ teardown() { rm -rf "$TEST_DIR"; }
 
 open_tab() { "$SCRIPT" open --owner "$1" --reason "$2" https://example.com; }
 
+# curl drops the fragment. Chrome decodes the first query component once.
+requested_url() {
+  local request
+  request="$(grep -F '/json/new?' "$CDP_LOG" | tail -1)"
+  python3 -c '
+import sys
+from urllib.parse import unquote, urlsplit
+print(unquote(urlsplit(sys.argv[1]).query.split("&", 1)[0]))
+' "${request##* }"
+}
+
 @test "open records owner, reason, lease, and prints the tab id" {
   run open_tab agent-a "sign-in check"
   [ "$status" -eq 0 ]
   id="$output"
   [ -n "$id" ]
-  grep -q '/json/new?https://example.com' "$CDP_LOG"
+  [ "$(requested_url)" = https://example.com ]
   grep -q -- '-X PUT' "$CDP_LOG"
   run "$SCRIPT" list
   [[ "$output" == *"$id"*"agent-a"*"sign-in check"* ]]
   jq -e --arg id "$id" '.[$id].owner == "agent-a" and .[$id].expires > now' "$AGENT_TAB_STATE_DIR/tabs.json"
+}
+
+@test "open sends the exact URL with escapes and a fragment (#1357)" {
+  for url in 'https://example.com/a%3Fb?c=d%26e#/route' 'https://example.com/a%2Fb?x=1&y=2'; do
+    run "$SCRIPT" open --owner agent-a --reason route "$url"
+    [ "$status" -eq 0 ]
+    received="$(requested_url)"
+    echo "expected $url, received $received"
+    [ "$received" = "$url" ]
+  done
 }
 
 @test "open requires owner and reason" {

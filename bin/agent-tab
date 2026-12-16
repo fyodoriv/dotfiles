@@ -172,7 +172,7 @@ cmd_open() {
   parse_opts "$@"
   [ -n "$OWNER" ] && [ -n "$REASON" ] && [ -n "$ARG" ] ||
     die "open needs --owner, --reason, and a url" 2
-  local out id before url
+  local out id before url encoded_url
   lock
   # The ids open before the call: the returned id must not be one of them.
   before="$(curl -sf --max-time 5 "$CDP/json/list")" ||
@@ -180,7 +180,9 @@ cmd_open() {
   printf '%s' "$before" | jq -e 'type == "array"' >/dev/null 2>&1 ||
     die "agents Chrome returned a bad tab list"
   # /json/new makes a background target; it never brings the tab forward.
-  out="$(curl -sf --max-time 5 -X PUT "$CDP/json/new?$ARG")" ||
+  # Encode the whole URL so curl keeps the fragment and Chrome decodes it once.
+  encoded_url="$(jq -nr --arg url "$ARG" '$url | @uri')"
+  out="$(curl -sf --max-time 5 -X PUT "$CDP/json/new?$encoded_url")" ||
     die "agents Chrome not reachable on port $PORT"
   id="$(printf '%s' "$out" | jq -r '.id // empty')"
   [[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || die "CDP did not return a valid tab id"

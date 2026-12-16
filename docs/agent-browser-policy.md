@@ -81,6 +81,7 @@ agent-tab clear-cookies example.com              # one site's cookies
 agent-tab window                                 # one background window if Chrome has none
 ```
 
+- Pass the URL to `open` as one quoted argument, for example `'https://example.com/a%3Fb?c=d%26e#/route'`. It preserves existing escapes and the fragment. You do not need to encode the URL again.
 - Records live in `~/.local/state/agent-tab/tabs.json`. Writes take a `mkdir` lock and replace the file with `mv` (atomic).
 - If Chrome refuses a close, `agent-tab` keeps the lease unless Chrome's tab list confirms the target is gone. Retry the same tab ID when Chrome responds.
 - Use `close-verified` when a close acknowledgement is insufficient. Only the

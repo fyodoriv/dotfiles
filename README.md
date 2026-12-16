@@ -1559,6 +1559,12 @@ to pause priority changes. A successful manual install enables updates and
 priority changes again. Each run checks the binary's digest and keeps its
 timing record.
 
+If an App Priority build stops without releasing its lock, the next build
+can reclaim it when the process group exits. After six hours
+(`DOTFILES_LOCK_MAX_AGE` in seconds), it can also reclaim the lock if the
+group ID now belongs to an unrelated command. If the group is still alive
+and its leader's command is unreadable, the lock stays in place.
+
 **Git workflow**
 
 | Script | Description |

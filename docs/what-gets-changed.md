@@ -315,7 +315,7 @@ These chezmoi scripts run automatically during `chezmoi apply`:
 | `run_onchange_brew.sh.tmpl` | When Brewfile changes | Install/update Homebrew packages |
 | `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
 | `run_after_macos-upgrade.sh.tmpl` | Every apply with preferences enabled | Check for a major upgrade and restore the selected tiers once |
-| `run_onchange_launchagents.sh.tmpl` | When plist files change | Deploy and load LaunchAgents |
+| `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load LaunchAgents |
 | `run_after_app-priority-native.sh.tmpl` | Every apply; builds only when the `rust/app-priority` source hash differs from the last good build | Rebuild the native app-priority (at most 10 min wait for a heavy-run slot; retried next apply), only if `dotfiles priority-native install` was run |
 | `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship, fnm init scripts to `~/.cache/zsh/` |
 | `run_after_endpoint-security.sh` | Every apply where `endpoint_hardening` is true (default: `owner_machine`) or `DOTFILES_MANAGED_ENDPOINT=1` | Re-sign Homebrew bottles, uv pythons, and dotfiles endpoint shims (managed-endpoint drift) |

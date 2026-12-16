@@ -1103,7 +1103,9 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 
 ## LaunchAgents
 
-Apply deploys eligible per-user jobs to `~/Library/LaunchAgents/`. See the
+Apply deploys eligible per-user jobs to `~/Library/LaunchAgents/`.
+Run `dotfiles apply` after changing a job setting, such as `morning_hour`.
+The installer also tracks changes to the shared LaunchAgent PATH. See the
 [full job inventory and activation rules](docs/what-gets-changed.md#4-launchagents).
 
 **Periodic tasks**

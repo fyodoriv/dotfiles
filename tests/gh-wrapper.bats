@@ -856,6 +856,19 @@ JSON
   grep -q '^## Summary$' "$GH_BODY"
 }
 
+@test "agent PR create accepts the filled repository PR template" {
+  cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
+  local body="$TEST_DIR/pr.md"
+  sed 's/<[^>]*>/The preview was stale. Refresh it on save./g' \
+    "$BATS_TEST_DIRNAME/../.github/PULL_REQUEST_TEMPLATE.md" > "$body"
+
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create \
+    --title "fix: refresh the preview" --base feat/chezmoi --body-file "$body"
+
+  [ "$status" -eq 0 ]
+  grep -qx '## Summary' "$GH_BODY"
+}
+
 @test "agent PR create reports an out-of-order opener and shows the template" {
   cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
 

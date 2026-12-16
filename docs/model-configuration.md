@@ -68,7 +68,7 @@ The four guard limits `AGENT_GUARD_AGENT_MAX` (default 10), `AGENT_GUARD_AGENT_T
 - **Refusal**: in an agent shell (an agent env marker such as `CLAUDECODE`, an agent process above it, or a process tree it cannot read) the terminal prompt is off. With no dialog answer either, `set` exits 3, changes nothing, and prints the command for the owner.
 - **Ceiling**: each limit stops at 4x its default (40, 100000000, 8, 160). A value above it is refused before anyone is asked. A hand-edited value above it is ignored and the default applies.
 - **Where it goes**: an approval saves `~/.config/dotfiles/guard-limits.env` (mode 600), then runs `run_after_claude-settings-env.sh`, which writes the values into `~/.claude/settings.json`. Later applies keep them. `claude.env_pins` checks against the approved values.
-- **Log**: each proposal and its decision is one line in `~/.local/state/dotfiles/guard-limits.log` (time, id, decision, key names and numbers only). `dotfiles guard-limits log` prints it.
+- **Log**: each proposal and its decision is one line in `~/.local/state/dotfiles/guard-limits.log` (time, id, decision, key names and numbers only). `dotfiles guard-limits log` prints it. If the dialog closes after 10 minutes without an answer, the log shows `decision=refused-timeout`. Choosing **Deny** logs `decision=denied-dialog`. Both leave the limits unchanged and exit 1.
 - **Limits of the gate**: it stops an agent that follows the rules. A process that runs as the owner can still write any file, so the ceiling is also enforced when the values are read. In CI, or with `DOTFILES_GUARD_LIMITS_NO_DIALOG=1`, the dialog is off; this can only refuse.
 
 Test: `tests/dotfiles-guard-limits.bats`.

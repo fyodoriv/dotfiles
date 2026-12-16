@@ -1,5 +1,5 @@
 {{- $choices := list "full" "core" -}}
-{{- $profile := promptChoiceOnce . "profile" "Installation profile (full = all modules, core = essential only)" $choices "core" -}}
+{{- $profile := or (env "DOTFILES_INSTALL_PROFILE") (promptChoiceOnce . "profile" "Installation profile (full = all modules, core = essential only)" $choices "core") -}}
 {{- $enterprise := promptBoolOnce . "is_enterprise" "Enable enterprise configs (AWS, K8s, Gradle)" false -}}
 {{- $workEmailDomain := "example.com" -}}
 {{- $gheHost := "github.example.com" -}}
@@ -154,12 +154,12 @@
 {{- end -}}
 
 {{/* ── Git identity ────────────────────────────────────────────────── */ -}}
-{{- $gitWorkName := promptStringOnce . "git_work_name" "Git commit name for work/default identity" "" -}}
+{{- $gitWorkName := or (env "DOTFILES_INSTALL_NAME") (promptStringOnce . "git_work_name" "Git commit name for work/default identity" "") -}}
 {{- $gitWorkEmailDefault := "" -}}
 {{- if $enterprise -}}
 {{-   $gitWorkEmailDefault = printf "your.username@%s" $workEmailDomain -}}
 {{- end -}}
-{{- $gitWorkEmail := promptStringOnce . "git_work_email" "Git commit email for work/default identity" $gitWorkEmailDefault -}}
+{{- $gitWorkEmail := or (env "DOTFILES_INSTALL_EMAIL") (promptStringOnce . "git_work_email" "Git commit email for work/default identity" $gitWorkEmailDefault) -}}
 {{- $gitPersonalEnabled := promptBoolOnce . "git_personal_enabled" "Enable split identity: personal identity for github.com remotes (work identity stays default elsewhere)" false -}}
 {{- $gitPersonalName := "" -}}
 {{- $gitPersonalEmail := "" -}}

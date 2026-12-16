@@ -41,3 +41,29 @@ teardown() {
   [ "$(readlink "$DST")" = "$TEST_DIR/new/rc" ]
   [ "$(cat "$DST.backup")" = "mine" ]
 }
+
+@test "symlink relink: repeated repairs preserve and report both regular files" {
+  echo original > "$DST"
+  run "$REPO_ROOT/bin/dotfiles-doctor" --module relink-module --fix
+  [ "$(readlink "$DST")" = "$TEST_DIR/new/rc" ]
+  first_output="$output"
+
+  echo replacement > "$TEST_DIR/replacement"
+  mv "$TEST_DIR/replacement" "$DST"
+  run "$REPO_ROOT/bin/dotfiles-doctor" --module relink-module --fix
+  [ "$(cat "$DST.backup")" = original ]
+  [ "$(cat "$DST.backup.1")" = replacement ]
+  [ "$(readlink "$DST")" = "$TEST_DIR/new/rc" ]
+  [[ "$first_output" == *"$DST.backup"* ]]
+  [[ "$output" == *"$DST.backup.1"* ]]
+}
+
+@test "symlink relink: skip a dangling backup link and a numbered directory" {
+  ln -s "$TEST_DIR/missing" "$DST.backup"
+  mkdir "$DST.backup.1"
+  echo mine > "$DST"
+  run "$REPO_ROOT/bin/dotfiles-doctor" --module relink-module --fix
+  [ "$(readlink "$DST.backup")" = "$TEST_DIR/missing" ]
+  [ "$(cat "$DST.backup.2")" = mine ]
+  [ "$(readlink "$DST")" = "$TEST_DIR/new/rc" ]
+}

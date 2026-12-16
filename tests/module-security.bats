@@ -1173,18 +1173,17 @@ _locale_warning() {
 @test "security: agent_config_backup_bearer repair runs in a child bash process" {
   chmod 700 "$TEST_HOME/.ssh"
   printf '{"token":"Bearer %s"}' "$(printf 'x%.0s' $(seq 1 32))" > "$TEST_HOME/.claude.json.bak"
-  local saved_check
-  saved_check="$(declare -f check)"
+  load doctor-fix
+  load_doctor_fix
   check() {
     local id="$1" desc="$2" test_cmd="$3" fix_cmd="${4:-}"
     [ "$id" = "security.agent_config_backup_bearer" ] || return 0
     if eval "$test_cmd" >/dev/null 2>&1; then return 0; fi
     [ -n "$fix_cmd" ] || return 1
-    bash -c "$fix_cmd" || return 1
-    eval "$test_cmd" >/dev/null 2>&1
+    _fix "$id" "$fix_cmd" "$test_cmd"
   }
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
-  eval "$saved_check"
+  [ "$(cat "$TEST_DIR/fixed")" = security.agent_config_backup_bearer ]
   grep -q 'Bearer REDACTED' "$TEST_HOME/.claude.json.bak"
   ! grep -q "$(printf 'x%.0s' $(seq 1 32))" "$TEST_HOME/.claude.json.bak"
 }

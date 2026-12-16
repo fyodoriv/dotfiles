@@ -249,12 +249,6 @@ install_plist() {
   fi
 
   local dst="$HOME/Library/LaunchAgents/$dst_name"
-  local self_job=false
-  self_reload_should_defer "${dst_name%.plist}" && self_job=true
-  # Never unload a running job (this one, or a sync launchd is running now):
-  # launchd would kill the rest of the run.
-  $self_job || launchctl unload "$dst" 2>/dev/null || true
-
   if [[ "$src" == *.tmpl ]]; then
     if ! chezmoi execute-template < "$src" > "$dst.tmp"; then
       echo "⚠ Could not render template for: $name"
@@ -275,15 +269,24 @@ install_plist() {
       "$(_core_option chrome.restore_session)"
   fi
 
+  if ! plutil -lint "$dst.tmp" >/dev/null; then
+    echo "⚠ Invalid plist: $name" >&2
+    rm -f "$dst.tmp"
+    failed=$((failed + 1))
+    return 0
+  fi
   mv "$dst.tmp" "$dst"
 
-  if $self_job; then
+  # Stopping a running sync would kill the rest of this apply.
+  if self_reload_should_defer "${dst_name%.plist}"; then
     self_reload_defer "${dst_name%.plist}"
     echo "⏳ $name (job is running; reload deferred until this run ends)"
     return 0
   fi
 
-  if launchctl load "$dst" 2>/dev/null; then
+  # First installs have no job to boot out. Legacy load can exit 0 on failure.
+  launchctl bootout "gui/$UID/${dst_name%.plist}" 2>/dev/null || true
+  if launchctl bootstrap "gui/$UID" "$dst"; then
     echo "✓ $name"
   else
     echo "⚠ Could not load: $name"

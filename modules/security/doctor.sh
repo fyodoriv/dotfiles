@@ -229,10 +229,11 @@ fi
 # /Library/Frameworks/Python.framework/ that endpoint agent flags on
 # execution. Venvs created with that python will invoke the framework
 # binary every time they run. This check finds venvs under ~/apps
-# that resolve to the framework and offers to recreate them.
+# that resolve to the framework. Only the project knows how to restore
+# its dependencies, so even --fix must leave these environments intact.
 
 _framework="/Library/Frameworks/Python.framework"
-if [ -d "$_framework" ]; then
+if [[ ${ENDPOINT_HARDENING:-true} =~ ^(true|1)$ ]] && [ -d "$_framework" ]; then
   check_advisory "security.no_framework_python" "No python.org framework install (endpoint agent flags it)" \
     "[ ! -d '$_framework' ]" \
     "In your own terminal run \"$DOTFILES_DIR/bin/dotfiles-remove-framework-python\" --user-only. Ask an administrator to remove the system framework."
@@ -244,9 +245,9 @@ if [ -d "$_framework" ]; then
       if grep -q "Library/Frameworks/Python" "$cfg" 2>/dev/null; then
         venv_dir="$(dirname "$cfg")"
         venv_name="${venv_dir#"$HOME"/}"
-        check "security.framework_venv.${venv_name//\//_}" "$venv_name not using framework python" \
+        check_advisory "security.framework_venv.${venv_name//\//_}" "$venv_name not using framework python" \
           "false" \
-          "rm -rf '$venv_dir' && \"\$(uv python find 3.13 2>/dev/null || command -v python3)\" -m venv '$venv_dir' && '$venv_dir/bin/pip' install -r '$(dirname "$venv_dir")/requirements.txt' 2>/dev/null"
+          "Use the project's package manager to create a separate environment with a non-framework Python. Verify it before retiring the old one."
       fi
     done < <(fd -t f "pyvenv.cfg" "$HOME/apps" --max-depth 5 2>/dev/null)
   fi

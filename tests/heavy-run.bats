@@ -470,6 +470,43 @@ fake_live_ticket() {
   [[ "${lines[0]}" == busy:* ]]
 }
 
+@test "heavy-run: a locked slot with an empty owner leaves the other slot free" {
+  export HEAVY_RUN_SLOTS=2
+  local owner="$HEAVY_RUN_DIR/slots/s1.owner" i snapshot
+  start_fifo_holder
+  INCOMPLETE_HOLDER=$!
+  # Hold the lock through both windows so even a fast scheduler sees them.
+  for i in {1..50}; do
+    grep -q '^project=' "$owner" 2>/dev/null && break
+    sleep 0.1
+  done
+  grep -q '^project=' "$owner"
+  rm "$owner"
+  for i in {1..50}; do
+    if [ "$i" -eq 26 ]; then : > "$owner"; fi
+    timeout 5 "$SCRIPT" sh -c 'test "$HEAVY_RUN_SLOT" = 2' &
+    INCOMPLETE_WAITER=$!
+    while kill -0 "$INCOMPLETE_WAITER" 2>/dev/null; do
+      snapshot=$("$SCRIPT" --status)
+      [[ "$snapshot" != *"queue project metadata unavailable"* ]]
+      sleep 0.1
+    done
+    wait "$INCOMPLETE_WAITER"
+    INCOMPLETE_WAITER=""
+  done
+
+  # A nonempty record without an identity must still hold admission.
+  printf 'incomplete\n' > "$owner"
+  "$SCRIPT" touch "$BATS_TEST_TMPDIR/started" &
+  INCOMPLETE_WAITER=$!
+  wait_queued 1 "queue project metadata unavailable"
+  [ ! -e "$BATS_TEST_TMPDIR/started" ]
+  release_fifo_holder
+  wait "$INCOMPLETE_HOLDER"
+  wait "$INCOMPLETE_WAITER"
+  [ -e "$BATS_TEST_TMPDIR/started" ]
+}
+
 @test "heavy-run: an incomplete live identity holds new admissions" {
   start_fifo_holder
   holder=$!
@@ -657,6 +694,24 @@ release_all() {
   release_all
   run "$SCRIPT" --status
   [ "$output" = "free: 0/4 slots busy" ]
+}
+
+@test "heavy-run: exclusive deadline does not cancel a successful lock" {
+  # Advance the clock during the final scheduler pass, when the grant appears.
+  cat > "$BATS_TEST_TMPDIR/GrantClock.pm" <<'PERL'
+package GrantClock;
+use Time::HiRes ();
+no warnings 'redefine';
+*Time::HiRes::clock_gettime = sub {
+  my @grants = glob "$ENV{HEAVY_RUN_DIR}/queue/*.grant";
+  return @grants ? 2 : 0;
+};
+1;
+PERL
+  run timeout 10 env PERL5LIB="$BATS_TEST_TMPDIR" PERL5OPT=-MGrantClock \
+    HEAVY_RUN_EXCLUSIVE_WAIT=2 "$SCRIPT" --exclusive sh -c 'echo "$HEAVY_RUN_SLOT"'
+  [ "$status" -eq 0 ]
+  [ "$output" = exclusive ]
 }
 
 @test "heavy-run: exclusive deadline retires only the waiting run" {

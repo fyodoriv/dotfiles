@@ -18,7 +18,61 @@ _codex_cli_available() {
   executable="$(command -v codex)" && [ -f "$executable" ] && [ -x "$executable" ]
 }
 _codex_cli_works() {
-  command -v codex >/dev/null 2>&1 && codex --version >/dev/null 2>&1
+  _codex_version="$(codex --version 2>/dev/null)" || { _codex_version=""; return 1; }
+}
+_codex_no_update() {
+  [ -n "$_codex_version" ] || return 0
+  case "${npm_config_offline:-${NPM_CONFIG_OFFLINE:-}}" in true|1) return 0 ;; esac
+  # Only a confirmed newer stable release warrants an upgrade hint.
+  local update
+  update="$(python3 - "$_codex_version" <<'PY'
+from pathlib import Path
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+def version(text):
+    if re.fullmatch(r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}", text):
+        return tuple(map(int, text.split(".")))
+
+installed = version(sys.argv[1].removeprefix("codex-cli ").strip())
+if not installed:
+    sys.exit(0)
+
+cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "dotfiles/codex-latest"
+latest = None
+try:
+    if 0 <= time.time() - cache.stat().st_mtime < 6 * 3600:
+        latest = version(cache.read_text().strip())
+except (OSError, UnicodeError):
+    pass
+
+if not latest:
+    try:
+        result = subprocess.run(["npm", "view", "@openai/codex", "version"],
+                                capture_output=True, text=True, timeout=0.7, check=True)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        sys.exit(0)
+    text = result.stdout.strip()
+    latest = version(text)
+    if not latest:
+        sys.exit(0)
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=cache.parent, mode="w", delete=False) as tmp:
+            tmp.write(text)
+        os.replace(tmp.name, cache)
+    except OSError:
+        pass
+
+if installed < latest:
+    print("outdated")
+PY
+  )" || return 0
+  [ "$update" != outdated ]
 }
 _codex_login_ok() {
   python3 - <<'PYCODE'
@@ -81,8 +135,12 @@ check "codex.installed" "Codex CLI executable found" \
 check "codex.local_bin" "Codex CLI available in ~/.local/bin for GUI apps" \
   "[ -x \"\$HOME/.local/bin/codex\" ]" "bash '$DOTFILES_DIR/bin/dotfiles-install-codex'"
 if [ "${DOTFILES_DOCTOR_FULL:-false}" = true ] || [ "${LIST_MODE:-false}" = true ]; then
+  _codex_version=""
   check "codex.version" "Codex CLI runs (codex --version)" \
     "_codex_cli_works" "bash '$DOTFILES_DIR/bin/dotfiles-install-codex'"
+  check_advisory "codex.update" "Codex CLI version check against npm latest" \
+    "_codex_no_update" "dotfiles-install-codex --upgrade"
+  unset _codex_version
   check_advisory "codex.login" "Codex CLI signed in (codex login status)" \
     "_codex_login_ok" "codex login"
 fi

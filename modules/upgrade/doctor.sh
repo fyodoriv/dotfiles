@@ -32,6 +32,36 @@ fi
 # ── Homebrew installed ──────────────────────────────────────────────
 check "upgrade.brew" "brew installed (fix: https://brew.sh)" "command -v brew" ""
 
+# Homebrew copies the bundle contents into a random directory before
+# emptying the app. Its link to the installed app survives until after removal.
+_upgrade_empty_cask_apps() {
+  local apps="${DOTFILES_APPLICATIONS_DIR:-/Applications}" prefix="" app backup newest restore
+  local -a links
+  [ -d "$apps" ] || return 0
+  while IFS= read -r -d '' app; do
+    if [ -z "$prefix" ]; then
+      prefix=$(brew --prefix 2>/dev/null) || return 0
+      [[ "$prefix" = /* ]] || return 0
+    fi
+    newest=""
+    for backup in "$prefix"/Caskroom/*/*/.homebrew-backup-*; do
+      [[ ! -L "$backup" && -f "$backup/Contents/Info.plist" ]] || continue
+      # The backup name does not identify which app in a multi-app cask it belongs to.
+      links=("${backup%/*}"/*.app)
+      [[ ${#links[@]} -eq 1 && -L "${links[0]}" && "${links[0]}" -ef "$app" ]] || continue
+      if [[ -z "$newest" || "$backup" -nt "$newest" ]]; then
+        newest="$backup"
+      fi
+    done
+    [ -n "$newest" ] || continue
+    # Doctor renders backslash escapes. Never print a distorted shell command.
+    [[ "$newest$app" != *[[:cntrl:]\\]* ]] || continue
+    printf -v restore 'cp -npR %q %q' "$newest/." "$app"
+    check "upgrade.empty_cask_app" "empty cask app — restore: $restore" "false" ""
+  done < <(find "$apps" -mindepth 1 -maxdepth 1 -name '*.app' -type d -empty -print0 2>/dev/null)
+}
+_upgrade_empty_cask_apps
+
 # ── Casks blocked by privilege management absent (managed Macs) ────
 # Raycast install/upgrade needs a privilege elevation (admin). It is
 # never in the dotfiles Brewfile; if present it was installed manually and

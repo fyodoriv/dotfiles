@@ -33,7 +33,7 @@ Run just these: `dotfiles doctor --module git --module macos --module ssh --modu
 |----------|-------------|----------|
 | `check id desc test_cmd fix_cmd` | Runs `test_cmd`; if it fails, runs `fix_cmd` in fix mode | Only if `fix_cmd` is non-empty |
 | `check_advisory id desc test_cmd` | Runs `test_cmd`; if it fails, reports a warning | None |
-| `check_symlink id src dst` | Verifies symlink `dst → src` | Creates symlink, backs up conflicting file |
+| `check_symlink id src dst` | Verifies symlink `dst → src` | Replaces stale links in place. Moves a regular file to the first free path (`dst.backup`, `dst.backup.1`, …) and reports the backup path. |
 | `check_managed id src dst` | Verifies chezmoi manages the file | `chezmoi apply` on the target |
 | `check_defaults id desc domain key expected type` | Verifies macOS `defaults` value | `defaults write` with the expected value |
 
@@ -46,7 +46,9 @@ config template, Doctor shows one `chezmoi.config_template_stale` warning.
 Run `chezmoi init` when you are ready to regenerate the config. Doctor
 leaves regeneration to you, including in repair mode.
 
-`fix_cmd` runs in a new process (`bash -c`), so a fix that calls a function defined in its module needs `export -f <function>` (and `export` for the variables it reads; the doctor exports `DOTFILES_DIR`). `tests/doctor-fix-functions-exported.bats` fails when one is missing.
+`fix_cmd` runs in a new process (`bash -c`). Use `export -f` for functions the repair calls, including helpers inside `$(...)` and their dependencies. Export the variables they read too. The doctor already exports `DOTFILES_DIR`.
+
+For example, the local AI repairs export both `_opencode_bin` and `opencode_resolve_binary` so they use the same managed executable as the check. `tests/doctor-fix-functions-exported.bats` checks direct calls and deferred command substitutions in repair strings.
 
 After a repair command succeeds, doctor runs the check again. It reports
 `fixed` only when that check passes. A no-op command or a printed hint leaves
@@ -103,8 +105,14 @@ It uses an installed uv-managed Python for pipx repair when available
 and lists active config references that still need your review.
 The command exits 1 when a pipx repair or the LaunchAgent environment
 update fails.
-An administrator can remove the system framework. Doctor keeps the
-framework's presence advisory and still flags active dependent environments.
+An administrator can remove the system framework.
+
+With `endpoint_hardening` off, Doctor skips the python.org framework
+check and its project and pipx scans. With it on, Doctor warns about
+project environments under `~/apps` that reference the framework.
+`doctor --fix` leaves those environments intact. Use the project's
+package manager to build a separate environment with a non-framework
+Python. Verify its dependencies before retiring the old environment.
 
 Runs as `dotfiles audit`. Uses direct pass/fail/warn calls (no `check()` wrapper).
 
@@ -286,7 +294,15 @@ disabled, and this check prints the difference. Dev links print a warning.
 | `upgrade.launchagent` | Upgrade LaunchAgent loaded | None |
 | `upgrade.recent` | Last upgrade within 14 days | None |
 | `upgrade.brew` | Homebrew installed | None |
+| `upgrade.empty_cask_app` | An empty app in `/Applications` has a matching Homebrew backup after an interrupted upgrade | None. Run the printed command in Terminal. |
 | `upgrade.poetry_runs` | A non-uv `poetry` (official installer) still runs `--version`; only checked when one is on PATH | Moves the binary and `~/Library/Application Support/pypoetry/venv` aside to `*.bak` (no delete), then runs `uv tool install poetry` (`lib/poetry-repair.sh`). Only for a binary under `$HOME`; no fix when `uv` is missing. A second run is a no-op. |
+
+Run `dotfiles doctor --full --module upgrade` after an interrupted cask upgrade.
+The check uses the app link in the Caskroom version directory to identify the
+target. It skips ambiguous versions with multiple apps. For each match, the
+printed `cp -npR` command copies the newest matching `.homebrew-backup-*`
+into the empty folder without overwriting files or removing the backup.
+Confirm the folder is still empty before you run it. Then rerun the check.
 
 ### mise
 
@@ -379,10 +395,17 @@ Sweeps every chezmoi-managed symlink. Catches links left behind when the repo mo
 |----|---------------|----------|
 | `chezmoi.telemetry_state_readable` | The telemetry state file is yours, readable and writable, or absent ([why](observability.md#telemetry)) | `chmod 600` on your own file; a file of another user needs `sudo chown` (the check prints the command) |
 | `chezmoi.installed` | advisory — `chezmoi` on PATH | — (hint: `brew bundle`) |
-| `chezmoi.managed_symlinks_valid` | No chezmoi-managed symlink points at a missing target | `chezmoi apply --exclude=scripts` |
-| `chezmoi.managed_symlinks_inventory` | advisory — lists the broken managed symlinks, when any | — |
-| `chezmoi.managed_symlinks_current` | Managed symlinks point into chezmoi's current source checkout | `chezmoi apply --exclude=scripts` |
+| `chezmoi.managed_symlinks_valid` | The source and symlink inventory are available and all links resolve | `chezmoi apply --exclude=scripts` for broken links |
+| `chezmoi.managed_symlinks_inventory` | advisory — warns if the inventory is unavailable or links are broken | — |
+| `chezmoi.managed_symlinks_current` | `chezmoi status` succeeds and reports no symlink drift | `chezmoi apply --exclude=scripts` for drift |
 | `chezmoi.managed_files_current` | Every managed file, symlink, and directory matches its target state (`chezmoi verify --exclude=scripts`) | — (report-only; see below) |
+
+If the repo moved, check `chezmoi source-path`. If that folder is gone,
+update `sourceDir` in your chezmoi config or run `chezmoi init`.
+Both `core` and `full` install symlinks, so an empty list fails validation
+for either profile. If `chezmoi managed` or `chezmoi status` fails, run
+the command shown by doctor to see the error. Doctor only repairs links
+when it finds a broken link or confirms drift.
 
 `chezmoi.managed_files_current` excludes scripts because `run_before_` and
 `run_after_` scripts run on every apply, so an unfiltered `chezmoi verify`
@@ -594,6 +617,14 @@ sign-in probes (sign-in is bounded to two seconds). Routine audits use local
 file checks to stay within the module's 500 ms budget. `--list` includes the
 full-only check IDs, and overrides work for those IDs without `--full`.
 
+The full audit reuses the installed version for `codex.update`. If npm
+lists a newer stable release, the doctor suggests
+`dotfiles-install-codex --upgrade`. Even with `--fix`, you choose when to
+upgrade. The doctor caches a valid npm version for six hours and gives
+`npm view @openai/codex version` 700 ms to respond on a cache miss.
+It skips the comparison in npm offline mode (`npm_config_offline=true`)
+or when either version is unavailable or unrecognized.
+
 For native runtime diagnosis, use `codex doctor --json`. The
 [upstream boundary decision](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/replace-relocate-codex-readiness.md)
 records its current coverage and the machine checks that remain here.
@@ -607,6 +638,10 @@ enabled or the user already has a Codex link. Use
 ChatGPT.app's bundled CLI. Install the GUI with `brew install --cask chatgpt`.
 
 ### claude — full-only · `ai-tools`
+
+Doctor skips this module when `use_ai_tools` is `false`, `claude` is absent
+from `PATH`, and `~/.local/bin/claude` is missing. A broken link at that
+path still triggers checks.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|

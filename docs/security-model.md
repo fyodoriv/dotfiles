@@ -205,8 +205,14 @@ Git repository maintenance uses Git's own `~/Library/LaunchAgents/org.git-scm.gi
   - `AddKeysToAgent yes` + `UseKeychain yes` (macOS Keychain integration)
   - `ControlMaster auto` with 10-minute socket persistence
   - No global `ForwardAgent yes` (the security module warns if present)
-- `~/.ssh/config.local`: user overrides (untracked, always included)
+- `~/.ssh/config.local`: untracked user overrides for any host
 - `~/.ssh/config.enterprise`: supplied by the org overlay (age-encrypted there), not by the base repo
+
+OpenSSH reads the enterprise overlay first on enterprise machines. It then
+reads `~/.ssh/config.local` before the managed `Host *` defaults on every machine.
+For most settings, the first matching value wins. Put host-specific settings
+above `Host *` in your local file. To check the result without connecting, run
+`ssh -G other.example.com` with your host name.
 
 ## Git Hooks
 

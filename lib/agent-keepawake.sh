@@ -1045,7 +1045,9 @@ dotfiles_agent_release_manager_lock() {
 dotfiles_agent_kickstart_keepawake_agent() {
   local domain
   domain="gui/$(id -u)"
-  launchctl kickstart -k "$domain/com.dotfiles.agent-keepawake" 2>/dev/null \
+  # shellcheck source=launchctl-timeout.sh
+  source "${BASH_SOURCE[0]%/*}/launchctl-timeout.sh"
+  launchctl_kickstart_with_timeout "$domain/com.dotfiles.agent-keepawake" 7 2>/dev/null \
     || launchctl start com.dotfiles.agent-keepawake 2>/dev/null \
     || true
 }

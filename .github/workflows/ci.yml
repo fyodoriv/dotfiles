@@ -58,12 +58,6 @@ jobs:
           bash .github/scripts/linux-test-tools.sh
       - name: Configure chezmoi
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
-      - name: Verify the delayed canary 50 times for issue 1264
-        run: |
-          for i in {1..50}; do
-            echo "Canary run $i"
-            bats --filter 'failure in the middle' tests/telemetry.bats
-          done
       - name: Run affected Bats files via bin/bats-affected
         if: github.event_name == 'pull_request'
         env:

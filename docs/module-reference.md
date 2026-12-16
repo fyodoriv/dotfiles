@@ -33,7 +33,7 @@ Run just these: `dotfiles doctor --module git --module macos --module ssh --modu
 |----------|-------------|----------|
 | `check id desc test_cmd fix_cmd` | Runs `test_cmd`; if it fails, runs `fix_cmd` in fix mode | Only if `fix_cmd` is non-empty |
 | `check_advisory id desc test_cmd` | Runs `test_cmd`; if it fails, reports a warning | None |
-| `check_symlink id src dst` | Verifies symlink `dst → src` | Creates symlink, backs up conflicting file |
+| `check_symlink id src dst` | Verifies symlink `dst → src` | Replaces stale links in place. Moves a regular file to the first free path (`dst.backup`, `dst.backup.1`, …) and reports the backup path. |
 | `check_managed id src dst` | Verifies chezmoi manages the file | `chezmoi apply` on the target |
 | `check_defaults id desc domain key expected type` | Verifies macOS `defaults` value | `defaults write` with the expected value |
 

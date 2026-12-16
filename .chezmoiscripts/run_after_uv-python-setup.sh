@@ -26,11 +26,10 @@ _helper_bin() {
   fi
   local dir
   dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" 2>/dev/null && pwd || true)"
-  if [ -n "$dir" ] && [ -x "$dir/$1" ]; then
-    printf '%s\n' "$dir"
-  else
-    printf '%s/apps/tooling/dotfiles/bin\n' "$HOME"
+  if [ -n "$dir" ] && [ ! -x "$dir/$1" ]; then
+    dir=""
   fi
+  printf '%s\n' "${dir:-$HOME/apps/tooling/dotfiles/bin}"
 }
 
 # ── uv python ────────────────────────────────────────────────────

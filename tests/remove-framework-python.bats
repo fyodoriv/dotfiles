@@ -159,7 +159,7 @@ PROFILE
   [ "$(cat "$FRAMEWORK_REPAIR_CALLS")" = "reinstall --python $FRAMEWORK_REPAIR_PYTHON tool-example" ]
 }
 
-@test "remove-framework-python: Doctor gives a non-admin repair with the advisory" {
+_run_framework_doctor() {
   local fixture_root="$BATS_TEST_TMPDIR/root"
   mkdir -p "$fixture_root/Library/Frameworks/Python.framework"
   local block="$BATS_TEST_TMPDIR/doctor-framework"
@@ -170,12 +170,47 @@ PROFILE
     copy { print }
   ' "$BATS_TEST_DIRNAME/../modules/security/doctor.sh" >> "$block"
 
-  run env HOME="$fixture_root" DOTFILES_DIR="$BATS_TEST_DIRNAME/.." bash -c '
-    check_advisory() { printf "%s\n" "$1" "$4"; }
-    check() { printf "unexpected required check %s\n" "$1"; return 1; }
+  run env HOME="$fixture_root" DOTFILES_DIR="$BATS_TEST_DIRNAME/.." ENDPOINT_HARDENING="$1" FIX_MODE=true bash -c '
+    fd() { printf "%s\n" "$HOME/apps/project/venv/pyvenv.cfg"; }
+    # Simulate a failed interpreter lookup without using a real Python.
+    uv() { echo false; }
+    check_advisory() { eval "$3" || printf "%s\n" "$1" "$4"; }
+    check() {
+      printf "unexpected required check %s\n" "$1"
+      if $FIX_MODE && ! eval "$3"; then eval "$4"; fi
+    }
     source "$1"
   ' doctor "$block"
+}
+
+@test "remove-framework-python: Doctor gives a non-admin repair with the advisory" {
+  _run_framework_doctor true
   [ "$status" -eq 0 ]
   [[ "$output" == *security.no_framework_python* && "$output" == *"--user-only"* && "$output" == *"administrator"* ]]
   [[ "$output" != *"unexpected required check"* ]]
+}
+
+@test "Doctor --fix warns about framework venvs and preserves installed packages" {
+  local project="$BATS_TEST_TMPDIR/root/apps/project"
+  local packages="$project/venv/lib/python3.13/site-packages"
+  mkdir -p "$packages"
+  touch "$project/pyproject.toml"
+  printf 'home = /Library/Frameworks/Python.framework/Versions/3.13/bin\n' > "$project/venv/pyvenv.cfg"
+  echo installed > "$packages/mypkg"
+
+  for setting in true 1; do
+    _run_framework_doctor "$setting"
+    [ "$(cat "$packages/mypkg")" = installed ]
+    [ "$status" -eq 0 ]
+    [[ "$output" == *security.framework_venv.apps_project_venv* ]]
+    [[ "$output" != *"unexpected required check"* ]]
+  done
+}
+
+@test "Doctor skips the framework scan with endpoint hardening off" {
+  for setting in false 0; do
+    _run_framework_doctor "$setting"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+  done
 }

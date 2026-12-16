@@ -138,16 +138,21 @@ dotfiles_heal_ssh_mux_socket() {
   printf '%s/.ssh/sockets/git@%s-22\n' "${HOME:?}" "$host"
 }
 
+# Return 0 for a reset, 2 for no change and 1 for a failed reset.
 dotfiles_heal_reset_ssh_mux_if_idle() {
   local sock host
   sock="$(dotfiles_heal_ssh_mux_socket 2>/dev/null || true)"
-  [ -n "$sock" ] && [ -S "$sock" ] || return 0
-  host="$(dotfiles_heal_ghe_ssh_host)"
-  # ssh -O check exits 0 when the master has active sessions.
+  [ -n "$sock" ] && [ -S "$sock" ] || return 2
+  host="$(dotfiles_heal_ghe_ssh_host)" || return 1
+  # Leave a responsive master alone, even if it has no active sessions.
   if ssh -O check -S "$sock" "git@$host" 2>/dev/null; then
-    return 0
+    return 2
   fi
-  ssh -O exit -S "$sock" "git@$host" 2>/dev/null || rm -f "$sock"
+  if ! ssh -O exit -S "$sock" "git@$host" 2>/dev/null; then
+    [ -S "$sock" ] || return 2
+    rm "$sock" || return 1
+  fi
+  [ ! -S "$sock" ]
 }
 
 dotfiles_heal_kickstart_network_resilience() {

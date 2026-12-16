@@ -1106,6 +1106,10 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 Apply deploys eligible per-user jobs to `~/Library/LaunchAgents/`. See the
 [full job inventory and activation rules](docs/what-gets-changed.md#4-launchagents).
 
+If a template fails to render, the installer leaves the existing plist and
+running job in place. It finishes the other jobs and cleanup, lists the failed
+jobs by name, then exits with status 1.
+
 **Periodic tasks**
 
 | Agent | Script | Schedule | What it does |

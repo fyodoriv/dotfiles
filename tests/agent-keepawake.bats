@@ -330,6 +330,20 @@ EOF
   grep -Fq "$REPLY_TARGET_PID" "$(manager_state_dir)/agent-keepawake-caffeinate.tsv"
 }
 
+@test "manager lock is free after its holder exits without cleanup" {
+  run bash -c 'source "$1" && dotfiles_agent_acquire_manager_lock' _ "$KEEPAWAKE_LIB"
+  [ "$status" -eq 0 ]
+  dotfiles_agent_acquire_manager_lock
+  dotfiles_agent_release_manager_lock
+}
+
+@test "manager lock reports a file open error" {
+  mkdir -p "$(manager_state_dir)/agent-keepawake.flock"
+  run bash "$KEEPAWAKE_BIN"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"agent-keepawake.flock"* ]]
+}
+
 @test "manager owns one caffeinate child per Claude Code process" {
   start_tracked_process "$CLAUDE2_PATH"
   second_pid="$REPLY_TARGET_PID"

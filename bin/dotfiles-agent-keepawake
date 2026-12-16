@@ -64,7 +64,11 @@ fi
 
 # Launchd normally serializes this job. The lock also keeps manual runs from
 # racing its state files or ending the same owned Amphetamine session twice.
-dotfiles_agent_acquire_manager_lock || exit 0
+dotfiles_agent_acquire_manager_lock || {
+  lock_status=$?
+  [ "$lock_status" -eq 1 ] && exit 0
+  exit "$lock_status"
+}
 trap dotfiles_agent_release_manager_lock EXIT
 
 manager_failed=0

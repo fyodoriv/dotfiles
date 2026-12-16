@@ -188,6 +188,7 @@ run_hook() {
 @test "the hook is wired in the Agentfile and installed by the agent-hooks script" {
   grep -q 'require-heavy-run.sh' Agentfile.yaml
   grep -q 'require-heavy-run.sh' .chezmoiscripts/run_after_agent-hooks.sh
+  grep -q 'test-command.sh' .chezmoiscripts/run_after_agent-hooks.sh
 }
 
 @test "Bats exemptions require explicit test scope" {
@@ -347,7 +348,9 @@ CASES
            'taskpolicy -b make e2e' 'eval "make test-all"' '/usr/bin/env "time" \make e2e' \
            'xargs -I{} -n 1 make e2e' $'/bin/sh <<-END\n\tmake e2e\n\tEND'; do
     run_hook "$c"
-    [ "$status" -eq 2 ] || { echo "expected 2, got $status for $c"; return 1; }
+    [ "$status" -eq 2 ] && [[ "$output" == *"must queue"* ]] || {
+      echo "expected a refusal, got $status for $c ($output)"; return 1
+    }
   done
 }
 

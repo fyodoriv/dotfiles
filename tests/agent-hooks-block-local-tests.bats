@@ -138,7 +138,9 @@ run_hook() {
            'heavy-run taskpolicy -b make check' $'bash <<\'EOF\'\nmake test-all\nEOF' \
            $'heavy-run sh <<EOF\nbats tests/x.bats\nEOF'; do
     run_hook "$c"
-    [ "$status" -eq 2 ] || { echo "expected 2, got $status for $c"; return 1; }
+    [ "$status" -eq 2 ] && [[ "$output" == *"tests run on CI only"* ]] || {
+      echo "expected a refusal, got $status for $c ($output)"; return 1
+    }
     run_hook "$c" "$OTHER"
     [ "$status" -eq 0 ] || { echo "blocked outside dotfiles: $c"; return 1; }
   done

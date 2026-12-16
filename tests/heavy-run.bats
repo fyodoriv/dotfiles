@@ -1128,6 +1128,44 @@ wait_for_realtime_status() {
   grep -q "heavy-run: resumed" "$BATS_TEST_TMPDIR/err"
 }
 
+@test "heavy-run: a paused run that catches TERM stops again until the app clears" {
+  rt_probe_setup
+  local root="$BATS_RT_PROBE_ROOT" i lines
+  "$SCRIPT" perl -e '
+    $| = 1;
+    $SIG{TERM} = sub { print "caught\n" };
+    until (-e $ARGV[0]) {
+      print "tick\n";
+      select undef, undef, undef, 0.05;
+    }
+    print "done\n";
+  ' "$root/release-workload" > "$root/out" 2> "$root/controller.log" &
+  BATS_RT_PROBE_CHILDREN=$!
+  for i in $(seq 100); do
+    [ -s "$root/out" ] && break
+    sleep 0.1
+  done
+  [ -s "$root/out" ]
+  rt_probe_mode present
+  for i in $(seq 100); do
+    grep -q '^heavy-run: paused:' "$root/controller.log" && break
+    sleep 0.1
+  done
+  grep -q '^heavy-run: paused:' "$root/controller.log"
+
+  kill -TERM "$BATS_RT_PROBE_CHILDREN"
+  sleep 1
+  grep -qx caught "$root/out"
+  lines=$(wc -l < "$root/out")
+  sleep 1
+  [ "$(wc -l < "$root/out")" -eq "$lines" ]
+
+  : > "$root/release-workload"
+  rt_probe_mode clear
+  wait "$BATS_RT_PROBE_CHILDREN"
+  grep -qx done "$root/out"
+}
+
 @test "heavy-run: realtime: GeForce NOW is listed by default" {
   grep -q 'HEAVY_RUN_PAUSE_APPS="${HEAVY_RUN_PAUSE_APPS-GeForceNOW}"' "$SCRIPT"
 }

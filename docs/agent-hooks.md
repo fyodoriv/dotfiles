@@ -561,6 +561,10 @@ Each pause applies to the current job in a slot. If a paused job exits and
 another job takes its slot, the same app or memory pressure can pause the
 new job. Run `heavy-run --status` to see the reason beside each paused job.
 
+When `heavy-run` forwards TERM, INT or HUP to a paused command, it briefly
+resumes the process tree so the command can handle the signal. If the command
+keeps running and the pause still applies, `heavy-run` stops the tree again.
+
 An idle foreground client holds runs. A background client can still stream, but it releases
 the queue when another app is known to be in front. This includes a locked screen when
 macOS reports `loginwindow`. Set `HEAVY_RUN_PAUSE_FOCUS=0` to protect background streams

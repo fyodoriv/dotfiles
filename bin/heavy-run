@@ -1006,7 +1006,15 @@ exec perl -e "$common_code"'
   my ($load0, $peak, $peak_at, $busy0) = (load1(), 0, 0, snapshot()->{busy});
   $peak = $load0;
   my $stopped = 0;
-  for my $sig (qw(TERM INT HUP)) { $SIG{$sig} = sub { kill $sig, $pid; kill "CONT", tree($pid) if $stopped; }; }
+  for my $sig (qw(TERM INT HUP)) {
+    $SIG{$sig} = sub {
+      kill $sig, $pid;
+      return unless $stopped;
+      kill "CONT", tree($pid);
+      # If the command catches the signal, the loop must enforce the pause again.
+      $stopped = 0;
+    };
+  }
   POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), $set_sig);
   my $t_run = time;
   my @t = localtime;

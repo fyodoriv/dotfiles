@@ -46,3 +46,27 @@ WAKE_BIN="$BATS_TEST_DIRNAME/../bin/dotfiles-agent-wake-recover"
   [ "$status" -eq 0 ]
   [[ "$output" == *"dry-run"* ]]
 }
+
+@test "wake recovery reaches CDP within 20 seconds when both kickstarts hang" {
+  export HOME="$BATS_TEST_TMPDIR/home" HEAL_SKIP_PS=1
+  mkdir -p "$HOME/bin"
+  cat > "$HOME/bin/launchctl" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$HOME/launchctl.log"
+if [ "$1" = kickstart ]; then
+  exec sleep 60
+fi
+STUB
+  chmod +x "$HOME/bin/launchctl"
+  export PATH="$HOME/bin:$PATH"
+
+  run timeout 20 bash "$WAKE_BIN" --quiet
+  [ "$status" -eq 0 ]
+  for job in network-resilience agent-keepawake; do
+    grep -Fxq "kickstart -k gui/$(id -u)/com.dotfiles.$job" "$HOME/launchctl.log"
+    grep -Fxq "start com.dotfiles.$job" "$HOME/launchctl.log"
+  done
+  log="$HOME/.local/share/dotfiles/logs/agent-wake-recover.log"
+  grep -Fq 'ok: com.dotfiles.agent-browser-chrome loaded' "$log"
+  grep -Fq 'wake-recover complete' "$log"
+}

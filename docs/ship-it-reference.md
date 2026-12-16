@@ -620,7 +620,9 @@ If overlap is non-zero and phases are sequential, child PR stays **draft** until
 
 ### Default PR body skeleton
 
-Add repo-required sections after this opening.
+For dotfiles, fill in the [GitHub PR template](../.github/PULL_REQUEST_TEMPLATE.md).
+It includes the validation sections below. Remove the closing line if there
+is no linked issue. For other repos, add required sections after this opening.
 
 ```markdown
 ## Summary

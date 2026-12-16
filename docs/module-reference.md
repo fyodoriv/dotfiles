@@ -288,7 +288,7 @@ disabled, and this check prints the difference. Dev links print a warning.
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `sync.launchagent` | Sync LaunchAgent loaded and running | None |
-| `sync.recent` | Last sync within 2 hours | None |
+| `sync.recent` | Latest sync ran within 2 hours and did not record a failure | None |
 | `sync.clean` | No uncommitted dotfiles changes | None |
 
 ### upgrade — full-only
@@ -296,7 +296,7 @@ disabled, and this check prints the difference. Dev links print a warning.
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `upgrade.launchagent` | Upgrade LaunchAgent loaded | None |
-| `upgrade.recent` | Last upgrade within 14 days | None |
+| `upgrade.recent` | Last successful upgrade less than 14 days ago | None |
 | `upgrade.brew` | Homebrew installed | None |
 | `upgrade.empty_cask_app` | An empty app in `/Applications` has a matching Homebrew backup after an interrupted upgrade | None. Run the printed command in Terminal. |
 | `upgrade.poetry_runs` | A non-uv `poetry` (official installer) still runs `--version`; only checked when one is on PATH | Moves the binary and `~/Library/Application Support/pypoetry/venv` aside to `*.bak` (no delete), then runs `uv tool install poetry` (`lib/poetry-repair.sh`). Only for a binary under `$HOME`; no fix when `uv` is missing. A second run is a no-op. |

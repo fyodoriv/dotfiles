@@ -20,7 +20,7 @@
 #   - gh pr     create | edit | comment | review | close | reopen
 #   - gh issue  create | edit | comment | close | reopen
 #   - gh release create | edit
-#   Flags handled: --body / -b / --body-file, --notes / --notes-file,
+#   Flags handled: --body / -b / --body-file / -F, --notes / --notes-file,
 #   --comment / -c (close|reopen subcommands — `gh` accepts string only,
 #   no `--comment-file` form, so the wrapper substitutes the filtered
 #   value back inline), including their `--flag=value` forms.
@@ -168,10 +168,16 @@ if [ -n "${MINSKY_PIPELINE:-}" ]; then
   exec "$REAL_GH" "$@"
 fi
 
+# Resolve the alias once so every PR creation check sees the same command.
+if [ "${1:-} ${2:-}" = "pr new" ]; then
+  set -- pr create "${@:3}"
+fi
+
 # Decide whether this invocation needs body filtering. We only
 # intercept body-bearing subcommands; everything else is a no-op
 # pass-through.
 needs_filter=0
+short_body_file=0
 # is_comment_subcommand=1 marks subcommands whose user-attributable text
 # rides on `--comment` / `-c` (no `--*-file` form). The argv walker
 # filters those values inline rather than substituting `--body-file <tmp>`.
@@ -186,12 +192,11 @@ is_comment_subcommand=0
 is_api_body=0
 if [ $# -ge 2 ]; then
   case "$1 $2" in
-    "pr create"|"pr edit"|"pr comment"|"pr review")
-      needs_filter=1 ;;
+    "pr create"|"pr edit"|"pr comment"|"pr review"|\
+    "issue create"|"issue edit"|"issue comment")
+      needs_filter=1 ; short_body_file=1 ;;
     "pr close"|"pr reopen")
       needs_filter=1 ; is_comment_subcommand=1 ;;
-    "issue create"|"issue edit"|"issue comment")
-      needs_filter=1 ;;
     "issue close"|"issue reopen")
       needs_filter=1 ; is_comment_subcommand=1 ;;
     "release create"|"release edit")
@@ -731,6 +736,19 @@ fi
 
 while [ "$i" -lt "$nargs" ]; do
   arg="${argv[$i]}"
+  # Normalize only body-file options. In gh api, -F names a field.
+  if [ "$short_body_file" = 1 ]; then
+    case "$arg" in
+      -F) arg=--body-file ;;
+      -F?*)
+        # Split -Ffile and -F=file so attached stdin uses the same reader.
+        path="${arg#-F}"
+        arg=--body-file
+        argv=("${argv[@]:0:i}" "$arg" "${path#=}" "${argv[@]:i+1}")
+        nargs=${#argv[@]}
+        ;;
+    esac
+  fi
   case "$arg" in
     --body|-b|--notes)
       i=$((i+1))
@@ -809,42 +827,45 @@ while [ "$i" -lt "$nargs" ]; do
         new_args+=("$arg")
       fi
       ;;
-    --body-file|--notes-file)
-      i=$((i+1))
-      if [ "$i" -lt "$nargs" ]; then
-        path="${argv[$i]}"
-        if [ "$path" = "-" ]; then
-          # Read from stdin, filter, write to temp.
-          tmp=$(mktemp -t gh-wrapper-body.XXXXXX)
-          _strip_agent_attribution_in_stream < /dev/stdin > "$tmp"
-          _prepare_body_tmp "$tmp"
-          WRAPPER_TMPS+=("$tmp")
-          new_args+=("$body_flag_target" "$tmp")
-        elif [ -f "$path" ]; then
-          tmp=$(mktemp -t gh-wrapper-body.XXXXXX)
-          _strip_agent_attribution_in_stream < "$path" > "$tmp"
-          _prepare_body_tmp "$tmp"
-          WRAPPER_TMPS+=("$tmp")
-          new_args+=("$body_flag_target" "$tmp")
+    --body-file|--notes-file|--body-file=*|--notes-file=*)
+      file_start=$i
+      case "$arg" in
+        *=*) path="${arg#*=}" ;;
+        *)
+          i=$((i+1))
+          path="${argv[$i]:-}"
+          ;;
+      esac
+      if [ "$path" = "-" ]; then
+        path=/dev/stdin
+      elif [ ! -f "$path" ]; then
+        if [ "${argv[0]} ${argv[1]}" = "pr create" ] && _gh_wrapper_is_agent_context; then
+          # Only read an already open pipe. Opening a named FIFO can
+          # block forever if there is no writer.
+          if ! [[ "$path" =~ ^/dev/(stdin|fd/[0-9]+)$ ]] || [ ! -p "$path" ]; then
+            echo "gh wrapper: use --body-file - or a regular file for an agent PR." >&2
+            exit 1
+          fi
+          # The initial leak scan skips non-regular paths. Scan the raw
+          # bytes before stripping, with the same target and a separate
+          # EXIT trap so the wrapper still cleans up both files.
+          raw=$(mktemp -t gh-wrapper-stream.XXXXXX)
+          WRAPPER_TMPS+=("$raw")
+          cat < "$path" > "$raw"
+          (gh_public_leak_guard "${new_args[@]}" --body-file "$raw" "${argv[@]:i+1}")
+          path="$raw"
         else
-          # Let gh handle the error itself.
-          new_args+=("$arg" "$path")
+          # Preserve the original arguments for gh to handle.
+          new_args+=("${argv[@]:file_start:i-file_start+1}")
+          i=$((i+1))
+          continue
         fi
-      else
-        new_args+=("$arg")
       fi
-      ;;
-    --body-file=*|--notes-file=*)
-      val="${arg#*=}"
-      if [ -f "$val" ]; then
-        tmp=$(mktemp -t gh-wrapper-body.XXXXXX)
-        _strip_agent_attribution_in_stream < "$val" > "$tmp"
-        _prepare_body_tmp "$tmp"
-        WRAPPER_TMPS+=("$tmp")
-        new_args+=("$body_flag_target" "$tmp")
-      else
-        new_args+=("$arg")
-      fi
+      tmp=$(mktemp -t gh-wrapper-body.XXXXXX)
+      WRAPPER_TMPS+=("$tmp")
+      _strip_agent_attribution_in_stream < "$path" > "$tmp"
+      _prepare_body_tmp "$tmp"
+      new_args+=("$body_flag_target" "$tmp")
       ;;
     --input)
       # `gh api --input <file>` / `--input -` — JSON-aware filter for

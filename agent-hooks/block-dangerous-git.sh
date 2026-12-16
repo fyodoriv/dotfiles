@@ -660,7 +660,7 @@ def home_exp:
   ((keys - ["Type", "Pos", "End", "Dollar", "Short", "Rbrace", "Param"]) == []);
 def dq_part:
   if .Type == "Lit" then (.Value | dq) elif home_exp then $home else null end;
-def word:
+def literal_word:
   [(.Parts // []) | to_entries[] | .key as $k | .value |
     if .Type == "Lit" then
       (.Value | unq | if $k == 0 and (. == "~" or startswith("~/"))
@@ -673,6 +673,14 @@ def word:
     elif home_exp then $home
     else null end]
   | if any(. == null) then "\u0001" else join("") end;
+# Keep the unknown-word prefix, but distinguish a plain parameter from
+# literal text and from "$@", which can supply both a flag and its target.
+def word:
+  (.Parts | if length == 1 and .[0].Type == "DblQuoted" then .[0].Parts else . end) as $p
+  | if ($p | length) == 1 and $p[0].Type == "ParamExp" and $p[0].Short
+       and ($p[0] | home_exp | not)
+    then "\u0001$" + $p[0].Param.Value
+    else literal_word end;
 .. | objects
 | if .Type? == "CallExpr" then [(.Args // [])[] | word] | select(length > 0) | @tsv
   elif (.Op? | type) == "string" and (.Op | IN(">", ">>", ">|", "&>", "&>>", "<>", ">&")) and
@@ -854,6 +862,23 @@ check_git_invocation() {
   sub="${a[j]}"
   a=(${a[@]+"${a[@]:j+1}"})
   case "$sub" in
+    branch|update-ref)
+      # A lone branch name is common. A second word can be the target of
+      # a hidden flag, and "$@" can supply both words by itself.
+      local variable=0
+      for w in ${a[@]+"${a[@]}"}; do
+        case "$w" in
+          --) break ;;
+          --list|-l|--show-current|--contains|--merged|--no-merged|--points-at)
+            if [ "$sub" = branch ]; then return 0; fi ;;
+          "$_param_prefix@"*) variable=1 ;;
+          "$_param_prefix"[a-zA-Z_0-9]*)
+            if [ "${#a[@]}" -gt 1 ]; then variable=1; fi ;;
+        esac
+      done
+      if [ "$variable" -eq 1 ]; then
+        git_block "git $sub" "A variable could supply a delete flag. Spell out the options and use -- before branch names."
+      fi ;;
     reset)
       for w in ${a[@]+"${a[@]}"}; do
         [ "$w" = --hard ] && git_block "git reset --hard"
@@ -951,6 +976,7 @@ check_call_words() {
 # here-string needs a temp file, and a failed one would skip the checks (fail
 # open). Globbing is off.
 text_scan() {
+  local _param_prefix='$'
   local text="$command" sep line i old_ifs="$IFS"
   local -a lines cw
   text="${text//\$\{HOME\}/$HOME}"
@@ -984,6 +1010,7 @@ text_scan() {
 # Scan the words of each parsed simple command. Fails (status 1) when the
 # command runs text the parser cannot read, or the parse fails.
 parsed_scan() {
+  local _param_prefix=$'\001$'
   local calls line runner=0 i old_ifs="$IFS"
   local -a lines cw
   command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
@@ -1030,7 +1057,7 @@ check_git_commands() {
 case "$command" in
   *[gG][iI][tT]*)
     case "$command" in
-      *reset*|*clean*|*checkout*|*restore*|*stash*|*push*|*pull*|*merge*|*commit*|*worktree*)
+      *reset*|*clean*|*checkout*|*restore*|*stash*|*push*|*pull*|*merge*|*commit*|*worktree*|*branch*'$'*|*update-ref*'$'*)
         check_git_commands ;;
     esac ;;
 esac

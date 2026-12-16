@@ -91,6 +91,31 @@ _init_config() {
   [ -f "$TEST_HOME/.local/state/dotfiles/endpoint-ready" ]
 }
 
+@test "brew bundle signs only from the applied source with endpoint hardening on" {
+  local config="$TEST_DIR/cfg.yaml" script="$TEST_DIR/temp/brew.sh" setting
+  mkdir -p "$TEST_DIR/temp" "$TEST_DIR/mock"
+  : > "$SRC/Brewfile.core"
+  printf '#!/bin/bash\necho "$1" >> "%s"\n' "$CALLS" > "$TEST_DIR/mock/brew"
+  chmod +x "$TEST_DIR/mock/brew"
+
+  for setting in true false; do
+    : > "$CALLS"
+    printf 'data:\n  profile: core\n  is_enterprise: false\n  brew_skip: []\n  endpoint_hardening: %s\n' "$setting" > "$config"
+    HOME="$TEST_HOME" chezmoi execute-template --config "$config" --source "$SRC" \
+      < "$REPO_ROOT/.chezmoiscripts/run_onchange_brew.sh.tmpl" > "$script"
+    run grep -F 'apps/tooling/dotfiles' "$script"
+    [ "$status" -eq 1 ]
+    run env HOME="$TEST_HOME" PATH="$TEST_DIR/mock:$PATH" bash "$script"
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    if [ "$setting" = true ]; then
+      grep -Fq "$SRC/bin" "$script"
+      diff -u <(printf '%s\n' bundle adhoc-sign-jq adhoc-sign-curl adhoc-sign-ggrep adhoc-sign-bottles) "$CALLS"
+    else
+      [ "$(cat "$CALLS")" = bundle ]
+    fi
+  done
+}
+
 @test "endpoint LaunchAgents follow the rendered hardening setting" {
   local installer="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
   local plist="$REPO_ROOT/launchagents/com.dotfiles.adhoc-sign-bottles.plist.tmpl"

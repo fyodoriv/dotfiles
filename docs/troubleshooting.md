@@ -201,8 +201,11 @@ Agent hooks that prepend `dotfiles/bin` (`prepend-endpoint-path.sh`) cover agent
 **LaunchAgent PATH repair:** `dotfiles-fix-launchagent-endpoint-path` (run by
 `dotfiles apply` and upgrade) puts `dotfiles/bin` first in each deployed
 LaunchAgent's `PATH`. It skips plists with no `Label` quietly: vendor updaters
-(Google Keystone, Dropbox) leave valid stubs with an empty `<dict/>`. It warns
-only when `plutil -lint` fails, which means the plist is really broken.
+(Google Keystone, Dropbox) leave valid stubs with an empty `<dict/>`. For plists
+without a label, it warns only when `plutil -lint` fails.
+
+If Watchman fails to restart within 15 seconds, apply continues. Check that
+the binary at the path in the warning exists and is executable.
 
 **Blocked runtimes:** if policy blocks a runtime such as Node or Ollama by
 publisher, run `dotfiles-disable-blocked-node-automation` to stop recurring jobs,

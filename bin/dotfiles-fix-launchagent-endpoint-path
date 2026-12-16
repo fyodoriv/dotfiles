@@ -195,7 +195,7 @@ if [ -f "$_watchman_plist" ] && [ "$_watchman_was_loaded" = "1" ]; then
     if launchctl_kickstart_with_timeout "$_watchman_domain" 15; then
       echo "✓ Kickstarted com.github.facebook.watchman (refreshed process PATH)"
     else
-      warn "watchman kickstart did not complete — apply continues (check $(_watchman_program))"
+      warn "watchman kickstart did not complete — apply continues (check ${_watchman_program})"
     fi
   fi
 fi

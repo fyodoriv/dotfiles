@@ -87,6 +87,7 @@ agent-tab clear-cookies example.com              # one site's cookies
   a valid tab list confirms the exact target is absent. If verification fails,
   the lease stays in place and the command exits nonzero. Retry the same ID.
 - A successful Chrome close reply acknowledges the request. A caller that needs proof of removal must also check that the target is absent from Chrome's tab list before reporting completion.
+- `open` prints only the new tab's ID (#917). It reads Chrome's tab list first. If Chrome hands back the ID of a tab that was already open, `open` exits 1, saves no lease, and leaves that tab alone. If the new tab shows another site, `open` closes it, saves no lease, and exits 1. A blank loading page, a subdomain, and a sign-in page whose URL names the requested host (an SSO redirect) all pass.
 - If opening a tab fails to save its lease, `agent-tab` tries to close that exact tab. If it cannot confirm closure, the error includes the tab ID and whether it could retain the lease. Treat this as an incomplete open.
 - Each successful `shot` prints its own PNG path. Later captures leave earlier files in place.
 - `open` uses CDP `PUT /json/new`; `close` uses `/json/close/<id>`. Neither raises a window.

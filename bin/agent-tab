@@ -12,6 +12,7 @@
 #
 # Usage:
 #   agent-tab open --owner <id> --reason <text> [--lease <s>] <url>  # prints tab id
+#     (exits 1, no lease, if the id was already open or the tab shows another site)
 #   agent-tab list
 #   agent-tab close --owner <id> <tab>
 #   agent-tab close-verified --owner <id> <tab>  # require census proof
@@ -136,17 +137,61 @@ write_open_lease() {
     '.[$id] = {owner: $o, reason: $r, url: $u, expires: $e}'
 }
 
+# Lowercase host of a URL, without user info or port. Empty when the URL has
+# no "://" (about:blank, data:).
+url_host() {
+  local h="$1"
+  case "$h" in *://*) ;; *) return 0 ;; esac
+  h="${h#*://}"; h="${h%%[/?#]*}"; h="${h##*@}"
+  case "$h" in \[*) h="${h%%]*}]" ;; *) h="${h%%:*}" ;; esac
+  printf '%s' "$h" | tr '[:upper:]' '[:lower:]'
+}
+
+# Exits 0 when a new tab's URL fits the requested URL (#917): the same host or
+# a subdomain of it, a blank page that is still loading, or a sign-in page whose
+# URL names the requested host (an SSO redirect carries the return URL).
+open_url_matches() {
+  local want got
+  want="$(url_host "$1")"
+  [ -n "$want" ] || return 0
+  case "$2" in ''|about:blank) return 0 ;; esac
+  got="$(url_host "$2")"
+  case "$got" in "$want"|*".$want") return 0 ;; esac
+  # The return URL may be plain (://host), escaped once or twice (%2Fhost,
+  # %252Fhost), or a subdomain (.host).
+  case "$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')" in
+    *"://$want"*|*"2f$want"*|*".$want"*) return 0 ;;
+  esac
+  return 1
+}
+
 cmd_open() {
   parse_opts "$@"
   [ -n "$OWNER" ] && [ -n "$REASON" ] && [ -n "$ARG" ] ||
     die "open needs --owner, --reason, and a url" 2
-  local out id
+  local out id before url
   lock
+  # The ids open before the call: the returned id must not be one of them.
+  before="$(curl -sf --max-time 5 "$CDP/json/list")" ||
+    die "agents Chrome not reachable on port $PORT"
+  printf '%s' "$before" | jq -e 'type == "array"' >/dev/null 2>&1 ||
+    die "agents Chrome returned a bad tab list"
   # /json/new makes a background target; it never brings the tab forward.
   out="$(curl -sf --max-time 5 -X PUT "$CDP/json/new?$ARG")" ||
     die "agents Chrome not reachable on port $PORT"
   id="$(printf '%s' "$out" | jq -r '.id // empty')"
   [[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || die "CDP did not return a valid tab id"
+  if printf '%s' "$before" | jq -e --arg id "$id" 'any(.[]; type == "object" and .id == $id)' >/dev/null; then
+    die "Chrome returned tab $id, which was already open; no lease saved, that tab left alone"
+  fi
+  url="$(printf '%s' "$out" | jq -r '.url // empty')"
+  if ! open_url_matches "$ARG" "$url"; then
+    curl -sf --max-time 5 "$CDP/json/close/$id" >/dev/null || true
+    if target_absent "$id"; then
+      die "new tab $id shows $url, not $(url_host "$ARG"); closed it, no lease saved"
+    fi
+    die "new tab $id shows $url, not $(url_host "$ARG"); could not confirm close, no lease saved"
+  fi
   if ! (write_open_lease "$id"); then
     curl -sf --max-time 5 "$CDP/json/close/$id" >/dev/null || true
     if target_absent "$id"; then

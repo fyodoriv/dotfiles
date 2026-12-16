@@ -94,6 +94,42 @@ start_relay() {
   [[ "$output" == *"swiftc"* ]]
 }
 
+# A fake bin/agent-tab-window: records its port, then exits with $WINDOW_RC.
+fake_window_helper() {
+  printf '#!/bin/bash\necho "$1" > "%s/window.port"\nexit "${WINDOW_RC:-0}"\n' "$TEST_DIR" > "$TEST_DIR/bin/fake-window"
+  chmod +x "$TEST_DIR/bin/fake-window"
+  export DOTFILES_AGENT_TAB_WINDOW="$TEST_DIR/bin/fake-window"
+}
+
+@test "a windowless Chrome gets agent-tab-window on its CDP port at start (#911)" {
+  fake_window_helper
+  "$RELAY" "$TEST_DIR/bin/fake-chrome" --remote-debugging-port=9333 --silent-launch &
+  echo $! > "$TEST_DIR/relay.pid"
+  wait_for "$TEST_DIR/window.port"
+  [ "$(cat "$TEST_DIR/window.port")" = 9333 ]
+}
+
+@test "when agent-tab-window fails, Chrome and the relay keep running (#911)" {
+  fake_window_helper
+  export WINDOW_RC=1
+  "$RELAY" "$TEST_DIR/bin/fake-chrome" --remote-debugging-port=9333 --silent-launch &
+  echo $! > "$TEST_DIR/relay.pid"
+  wait_for "$TEST_DIR/window.port"
+  sleep 0.3
+  kill -0 "$(cat "$TEST_DIR/relay.pid")"
+  kill -0 "$(cat "$TEST_DIR/chrome.pid")"
+}
+
+@test "no agent-tab-window without --silent-launch or with port 0 (#911)" {
+  fake_window_helper
+  printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/bin/fake-chrome"
+  run "$RELAY" "$TEST_DIR/bin/fake-chrome" --remote-debugging-port=9333
+  [ "$status" -eq 0 ]
+  run "$RELAY" "$TEST_DIR/bin/fake-chrome" --silent-launch --remote-debugging-port=0
+  [ "$status" -eq 0 ]
+  [ ! -e "$TEST_DIR/window.port" ]
+}
+
 @test "the agent-browser Chrome LaunchAgent runs Chrome through the relay" {
   plist="$BATS_TEST_DIRNAME/../launchagents/com.dotfiles.agent-browser-chrome.plist.tmpl"
   args="$(awk '/<key>ProgramArguments<\/key>/,/<\/array>/' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')"

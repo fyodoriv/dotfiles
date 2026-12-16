@@ -8,7 +8,8 @@
 #              Orca quit (no endpoint file, a closed port), and after an Orca
 #              crash (stale raw-json-v1 files on the closed port); a command
 #              that reads $ORCA_AGENT_HOOK_ROOT also runs with Orca quit and
-#              that root set; SessionStart is sent as a resumed session; a
+#              after a crash, each with that root set; SessionStart is sent
+#              as a resumed session; a
 #              background child that keeps stdout open counts as a hang
 # The probe never reads orca-runtime.json and sends no real token.
 #
@@ -16,7 +17,7 @@
 #   Defaults: settings.json in CLAUDE_CONFIG_DIR (default ~/.claude),
 #   hooks.json in CODEX_HOME (default ~/.codex), a 2 second budget.
 #   ORCA_HOOK_CHECK_PORT sets the closed port for "Orca quit" (default 9).
-#   ORCA_HOOK_CHECK_ROOT sets the Orca root for that run (default ~/.orca).
+#   ORCA_HOOK_CHECK_ROOT sets the Orca root for the root runs (default ~/.orca).
 #   A missing default file is skipped; a missing --claude or --codex file fails.
 #   Exit 0 when every check passes or no file holds Orca hooks, 1 when a check
 #   fails, 2 on a usage error (unknown argument, missing or bad value).
@@ -114,19 +115,19 @@ PYTHON
 # orca-crashed: a crashed Orca leaves endpoint.env behind, so the file is
 # readable but names the closed port. A command that reads
 # $ORCA_AGENT_HOOK_ROOT has a branch that runs only when the root is set, so
-# it gets one more run: Orca quit, root set.
+# it gets two more runs with the root set: Orca quit, and after a crash.
 probe_command() { # label command event
   local label="$1" cmd="$2" event="$3" scenario scenarios="outside-orca orca-quit orca-crashed" payload out root endpoint
   local port="${ORCA_HOOK_CHECK_PORT:-9}"
-  case "$cmd" in *ORCA_AGENT_HOOK_ROOT*) scenarios="$scenarios orca-quit-root" ;; esac
+  case "$cmd" in *ORCA_AGENT_HOOK_ROOT*) scenarios="$scenarios orca-quit-root orca-crashed-root" ;; esac
   payload="$(payload_for "$event")"
   for scenario in $scenarios; do
     if [ "$scenario" = outside-orca ]; then
       run_hook "$cmd" "$payload"
     else
       root="" endpoint="$tmp/orca-gone/endpoint.env"
-      [ "$scenario" = orca-quit-root ] && root="ORCA_AGENT_HOOK_ROOT=${ORCA_HOOK_CHECK_ROOT:-$HOME/.orca}"
-      if [ "$scenario" = orca-crashed ]; then
+      case "$scenario" in *-root) root="ORCA_AGENT_HOOK_ROOT=${ORCA_HOOK_CHECK_ROOT:-$HOME/.orca}" ;; esac
+      if [ "${scenario%-root}" = orca-crashed ]; then
         endpoint="$tmp/orca-crashed/endpoint.env"
         # Orca reads the transport here and checks the matching curl header.
         if ! mkdir -p "$tmp/orca-crashed" ||
@@ -235,7 +236,7 @@ check_file() { # label file required
     [ "$event" = SessionStart ] && resumed=1
     probe_command "$label hook $n" "$cmd" "$event"
   done < "$pairs"
-  [ "$rooted" -eq 1 ] && how="$how, also with its root set"
+  [ "$rooted" -eq 1 ] && how="$how; the quit and crash runs again with its root set"
   [ "$resumed" -eq 1 ] && how="$how; SessionStart as a resume"
   if [ "$probed" -eq 0 ]; then
     fail "$label: could not probe its Orca hooks"

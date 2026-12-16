@@ -19,7 +19,7 @@ options:
   chrome.quiet_launch:
     type: boolean
     default: false
-    description: Start the purpose Chrome through bin/agent-browser-chrome-quiet, which empties <profile>/Default/Sessions (cookies stay, old windows do not reopen) and then opens one background window.
+    description: Start the purpose Chrome through bin/agent-browser-chrome-quiet, which empties <profile>/Default/Sessions (cookies stay, old windows do not reopen) and then runs Chrome.
   chrome.no_freeze:
     type: boolean
     default: false

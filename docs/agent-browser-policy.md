@@ -78,6 +78,7 @@ agent-tab upload "$tab" ./file.pdf                # file into input[type=file]; 
                                                  # refuses key, keychain, and credential files unless --force
 agent-tab health [--fix]                         # tabs that do not answer
 agent-tab clear-cookies example.com              # one site's cookies
+agent-tab window                                 # one background window if Chrome has none
 ```
 
 - Records live in `~/.local/state/agent-tab/tabs.json`. Writes take a `mkdir` lock and replace the file with `mv` (atomic).
@@ -97,6 +98,7 @@ agent-tab clear-cookies example.com              # one site's cookies
 - `eval` has no size limit of its own: the script reaches node on stdin, never in argv (#270). A script of `-` is read from stdin, so a file of megabytes goes in one call. A failed CDP call prints one `agent-tab: cdp <method>: <cause>` line (for example `websocket closed before the answer (code 1006)`) before `eval failed in tab`.
 - `shot` writes PNGs to `~/apps/agent-scratch/screenshots/` (`AGENT_TAB_SHOT_DIR`).
 - `health` evaluates `1` in every page tab and lists the ones that do not answer (exit 1). `--fix` reloads them. If a reload does not help, it closes the tab only when no live lease owns it; a leased tab is kept and its holder printed.
+- `window` makes sure Chrome has a window (#911). A `--silent-launch` Chrome starts with none, and then a tab opened over CDP fails or opens a foreground window that takes focus. If Chrome has no page, `window` opens one with CDP `Target.createTarget` (`newWindow`, `background`), so the window opens behind the others. Its page URL is `about:blank#agent-tab-window`, so the stray-target check and `agent-browser-reap-strays` leave it alone. If Chrome already has a page, it does nothing. `bin/dotfiles-quit-relay` runs `agent-tab-window <port>` at every start of a `--silent-launch` Chrome with a CDP port: it waits up to 30 s (`AGENT_TAB_WINDOW_WAIT`) for `/json/version`, then runs `agent-tab window`. If CDP never answers, the helper exits 1 and logs to the Chrome log; Chrome keeps running.
 - `clear-cookies <domain>` deletes the cookies of that domain and its subdomains. If any live-lease tab is on that site, it exits 3 and lists the blocking tabs. Tabs with an expired lease do not block.
 
 The `home/zshrc.ai-tools` wrapper routes normal operator calls and dotfiles-assigned agent sessions to `agent-browser --cdp 9223` when the dashboard Chrome is reachable. Launchd Chromes run `--headless=new` so CDP tab create never opens a GUI window. After agent-browser, the wrapper logs suspected focus steals to `~/.local/share/dotfiles/logs/focus-steal.log` only — it never hides Chrome or `osascript activate`s another app (both can switch Spaces). Use `--headed` or `AGENT_BROWSER_ALLOW_FOCUS=1` when you want Chrome to stay frontmost for SSO. Preserve tab safety with per-agent daemons plus own-tab discipline: open your own tab, act only on tabs you opened, and close extra tabs at task end.

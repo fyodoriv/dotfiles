@@ -17,34 +17,12 @@ setup() {
   echo old > "$PROFILE/Default/Sessions/Session_1"
   echo old > "$PROFILE/Default/Sessions/Tabs_1"
   echo keep > "$PROFILE/Default/Cookies"
-  # The fake Chrome records its args and waits up to 5 s for the window helper.
-  cat > "$TEST_DIR/chrome" << STUB
-#!/bin/bash
-printf '%s\n' "\$@" > "$TEST_DIR/chrome.args"
-[ -n "\${WAIT_FOR:-}" ] || exit 0
-for _ in \$(seq 50); do
-  grep -q "\$WAIT_FOR" "$TEST_DIR/curl.log" 2>/dev/null && break
-  sleep 0.1
-done
-exit 0
-STUB
+  printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "%s/chrome.args"\n' "$TEST_DIR" > "$TEST_DIR/chrome"
   chmod +x "$TEST_DIR/chrome"
 }
 
 teardown() {
   rm -rf "$TEST_DIR"
-}
-
-# stub_curl <json/list body>: a curl that logs its args and answers /json/list.
-stub_curl() {
-  printf '%s\n' "$1" > "$TEST_DIR/list.json"
-  cat > "$TEST_DIR/stub/curl" << STUB
-#!/bin/bash
-echo "curl \$*" >> "$TEST_DIR/curl.log"
-case "\$*" in *json/list*) cat "$TEST_DIR/list.json" ;; esac
-exit 0
-STUB
-  chmod +x "$TEST_DIR/stub/curl"
 }
 
 @test "--help prints the usage and exits 0" {
@@ -73,20 +51,17 @@ STUB
   [ -f "$PROFILE/Default/Sessions/Session_1" ]
 }
 
-@test "opens one background window when Chrome has no page" {
-  stub_curl '[]'
-  WAIT_FOR='json/new' run bash "$QUIET" "$TEST_DIR/chrome" --remote-debugging-port=9223 "--user-data-dir=$PROFILE"
+@test "through the launcher, the quit relay still opens the one background window (#911)" {
+  printf '#!/bin/bash\necho "$1" > "%s/window.port"\n' "$TEST_DIR" > "$TEST_DIR/window"
+  # This Chrome waits up to 5 s for the helper: the relay stops it when Chrome exits.
+  printf '#!/bin/bash\nfor _ in $(seq 50); do [ -s "%s/window.port" ] && exit 0; sleep 0.1; done\n' "$TEST_DIR" > "$TEST_DIR/chrome"
+  chmod +x "$TEST_DIR/window"
+  DOTFILES_QUIT_WATCHER=/usr/bin/true DOTFILES_AGENT_TAB_WINDOW="$TEST_DIR/window" \
+    run bash "$REPO_ROOT/bin/dotfiles-quit-relay" /bin/bash "$QUIET" "$TEST_DIR/chrome" \
+    --remote-debugging-port=9223 "--user-data-dir=$PROFILE" --silent-launch
   [ "$status" -eq 0 ]
-  grep -q 'http://127.0.0.1:9223/json/list' "$TEST_DIR/curl.log"
-  [ "$(grep -c -- '-X PUT http://127.0.0.1:9223/json/new?about:blank' "$TEST_DIR/curl.log")" -eq 1 ]
-}
-
-@test "opens no window when Chrome already has a page" {
-  stub_curl '[{"id": "A", "type": "page", "url": "https://example.com/"}]'
-  WAIT_FOR='json/list' run bash "$QUIET" "$TEST_DIR/chrome" --remote-debugging-port=9223
-  [ "$status" -eq 0 ]
-  sleep 0.5
-  ! grep -q 'json/new' "$TEST_DIR/curl.log"
+  [ -z "$(ls -A "$PROFILE/Default/Sessions")" ]
+  [ "$(cat "$TEST_DIR/window.port")" = 9223 ]
 }
 
 # --- apply keeps an unchanged purpose Chrome running ---

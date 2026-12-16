@@ -213,6 +213,16 @@ test_job_adds_repo_bin() {
   ! test_job_has_ripgrep "$fixture"
 }
 
+@test "migration inventory uses the same path filter for PRs and pushes" {
+  ruby -ryaml -e '
+    workflow = YAML.safe_load(File.read(ARGV.first), aliases: true)
+    events = workflow["on"] || workflow.fetch(true)
+    paths = events.dig("pull_request", "paths")
+    abort "missing inventory PR paths" unless paths.is_a?(Array) && !paths.empty?
+    abort "inventory push paths differ from PR paths" unless events.dig("push", "paths") == paths
+  ' "$REPO_ROOT/.github/workflows/migration-inventory.yml"
+}
+
 # The ledger refresh is the one workflow that pushes to feat/chezmoi
 # (docs/ci-setup.md). Fork code must never reach its write token: it runs
 # only on a schedule or by hand, and keeps no token in .git/config.

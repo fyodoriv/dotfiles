@@ -65,7 +65,7 @@ contributes:
 | `dotfiles plugin add <url>@<tag> [--signer <key>] [--yes]` | Clones the tag, checks the signature, validates the manifest and options, shows the capabilities, and asks once. It runs no plugin code. |
 | `dotfiles plugin add --dev <path>` | Links a local checkout for authors. Not pinned; doctor warns on every run. |
 | `dotfiles plugin update <name> [<tag>] [--yes] [--dry-run] [--unattended]` | Moves an installed plugin to another signed tag in place. Without a tag, it takes the newest tag that is newer than the installed one and signed by a trusted signer. `--dry-run` says what would change; `--unattended` never asks and exits 3 when a person must decide. `dotfiles upgrade` runs it for every pinned plugin. See [Update](#update). |
-| `dotfiles plugin remove <name> [--yes]` | Unloads its LaunchAgents and deletes the checkout and the lock entry. It asks first; without a terminal it needs `--yes`. |
+| `dotfiles plugin remove <name> [--yes]` | Unloads LaunchAgents no other plugin lists and deletes the checkout and the lock entry. It asks first; without a terminal it needs `--yes`. |
 | `dotfiles plugin list` / `verify [<name>]` | Shows each plugin and re-checks it against the lock. |
 | `dotfiles plugin trust <name> --signer <key> [--revoke]` | Adds or removes a trusted signer (needs a terminal or `--yes`). |
 | `dotfiles plugin options` | Each core option, its value, who set it, and conflicts. |
@@ -215,7 +215,7 @@ Only verified plugins contribute (`lib/plugin-extensions.sh`).
 |---|---|
 | Doctor modules, validate scripts | Run in a child process: cleaned environment (no `DOTFILES_*`, no tokens), the plugin root as the working folder, and a timeout (`DOTFILES_PLUGIN_TIMEOUT`, default 60 s). Ids show as `<plugin>/<id>`. Fix commands never run. |
 | Brewfile | A separate `brew bundle` pass after the core. Taps must be declared; casks need `brew.casks`. A failure prints `unreachable (plugin <name>)`. |
-| LaunchAgents | The core renders templates (`@HOME@`, `@PLUGIN_DIR@`), checks each `Label`, installs, and reloads only on change. Plugins never edit core plists. |
+| LaunchAgents | The core renders templates (`@HOME@`, `@PLUGIN_DIR@`), checks each `Label`, installs, and reloads only on change. On the next apply, the core unloads dropped labels and deletes their plists unless another plugin still lists them. If a template fails validation, cleanup waits for a successful render. Plugins never edit core plists. |
 | Settings (VS Code) | Deep merge, later wins: core default < plugin < user (`~/.config/dotfiles/settings/vscode.user.json`) < a plugin's `_force`. Conflicts show as doctor warnings. |
 | Shell | One generated loader (`~/.local/state/dotfiles/plugin-shell.zsh`), sourced by `home/zshrc` before `~/.zshrc.local`. Needs `shell_fragment: true`. |
 | Telemetry sink | `contributes.telemetry_sink` is the org log sink policy ([observability.md](observability.md#org-log-sink)). Apply installs it at `~/.config/dotfiles/telemetry-sink.json` (mode 600) when: the plugin declares `telemetry_sink: true`; it is the only plugin with a sink; `dotfiles telemetry status` accepts it; a `splunk-hec` URL host is in `network_hosts`; and the file there is missing, was written by this step, or has the same bytes (then it is adopted). Any other policy a person wrote is never replaced. When the plugin leaves `plugins.lock`, the next apply removes its unchanged policy; a plugin that is locked but fails verification keeps it. The hourly sender follows on the next apply. |

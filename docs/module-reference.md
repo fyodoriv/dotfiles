@@ -46,7 +46,9 @@ config template, Doctor shows one `chezmoi.config_template_stale` warning.
 Run `chezmoi init` when you are ready to regenerate the config. Doctor
 leaves regeneration to you, including in repair mode.
 
-`fix_cmd` runs in a new process (`bash -c`), so a fix that calls a function defined in its module needs `export -f <function>` (and `export` for the variables it reads; the doctor exports `DOTFILES_DIR`). `tests/doctor-fix-functions-exported.bats` fails when one is missing.
+`fix_cmd` runs in a new process (`bash -c`). Use `export -f` for functions the repair calls, including helpers inside `$(...)` and their dependencies. Export the variables they read too. The doctor already exports `DOTFILES_DIR`.
+
+For example, the local AI repairs export both `_opencode_bin` and `opencode_resolve_binary` so they use the same managed executable as the check. `tests/doctor-fix-functions-exported.bats` checks direct calls and deferred command substitutions in repair strings.
 
 After a repair command succeeds, doctor runs the check again. It reports
 `fixed` only when that check passes. A no-op command or a printed hint leaves

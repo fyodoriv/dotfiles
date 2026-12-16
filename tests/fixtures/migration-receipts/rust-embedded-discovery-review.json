@@ -1,7 +1,7 @@
 {
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
-  "unparsed_shell_files": 405,
+  "unparsed_shell_files": 406,
   "unresolved_findings": 16669,
   "entries": [
     {

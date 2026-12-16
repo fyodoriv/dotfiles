@@ -21,7 +21,7 @@ review	.chezmoiscripts/run_after_install_agent_clis.sh.tmpl	a182511b0994bd63098f
 review	.chezmoiscripts/run_after_install_local_llm.sh.tmpl	456be45d0f050538f329fd7a6b4018db1865d866	rule-classification	docs/plans/rust-source-classification.md
 review	.chezmoiscripts/run_after_jetbrains-plugins.sh	114b9e75ea6e601640aebc746b42b5ad4f1138c3	rule-classification	docs/plans/rust-source-classification.md
 review	.chezmoiscripts/run_after_macos-upgrade.sh.tmpl	d6bcace6176dbdf96d79d557fd84ee625bf897d7	rule-classification	docs/plans/rust-source-classification.md
-review	.chezmoiscripts/run_after_orca-cli.sh	0a15e11ebdc0c05edd0a3adac178b3d884aa7e95	rule-classification	docs/plans/rust-source-classification.md
+review	.chezmoiscripts/run_after_orca-cli.sh	9df5e951d0cfa2331a899b213d8610f24fc4faa1	rule-classification	docs/plans/rust-source-classification.md
 review	.chezmoiscripts/run_after_plugin-extensions.sh	01bb712c77164d897d74f81439e53923ef15d7d0	rule-classification	docs/plans/rust-source-classification.md
 review	.chezmoiscripts/run_after_uv-python-setup.sh	e2c9d323cf9f3c9986e3d63aa4bdb98d47ce4032	rule-classification	docs/plans/rust-source-classification.md
 review	.chezmoiscripts/run_after_uv-tools.sh	f761c27d57e0c227fdce25b61669aab38b58e64e	rule-classification	docs/plans/rust-source-classification.md
@@ -362,7 +362,7 @@ review	docs/user-stories/09-run-local-models-fast.md	9e0b661f1f28627f903a6f5e3d3
 review	docs/user-stories/10-fork-for-your-company.md	bce51ab671f478befe961561beb506d4c529955a	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/user-stories/README.md	8108c90232a6d1c5d1e294e642f8bf7713a77b73	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/verify-setup.md	935cb5e91dfad46aacd7541b6f8ae9f2df41de92	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
-review	docs/what-gets-changed.md	39ddc2c3901c566a7746c2bbe654f96e69c7fedf	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
+review	docs/what-gets-changed.md	2d86b01662004e26bc70834f4589910887617566	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/workspace.md	ff4e85576630ad69ce8dafd6b92fa4fab3de8961	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	dot_biome.json	64390c544417af5dd404f1418f9e41a32d5867ff	rule-classification	docs/plans/rust-source-classification.md
 review	dot_config/agentbrew/hooks-overlay/modify_manifest.yaml.tmpl	caaa38e3c7f37e6d920dcafacdb3ecd87b645a12	rule-classification	docs/plans/rust-source-classification.md
@@ -1731,7 +1731,7 @@ review	tests/doctor-severity-filter.bats	0deaecbcd9902aa08041a0104621807638922f4
 review	tests/doctor-symlink-relink.bats	a1b1e81d1786be3cb7a06b073ba13c73c03105a6	rule-classification	docs/plans/rust-source-classification.md
 review	tests/doctor-validate-overrides.bats	a84b6783b6088d29a425810558406dddd366515a	rule-classification	docs/plans/rust-source-classification.md
 review	tests/doctor.bats	668c2fb7ef8513ba2571d3a3ea625c396ef4defc	rule-classification	docs/plans/rust-source-classification.md
-review	tests/dotfiles-actions.bats	c240513aebb2300c55c5ce7d14cb53292c3e9947	rule-classification	docs/plans/rust-source-classification.md
+review	tests/dotfiles-actions.bats	bc8e6478ff0148562337cdbaed3eb6b548957970	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-agent-session-env.bats	b9fb6245ba4910d428f1cce94c22a9b2cb3a6d91	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-apply-if-changed.bats	ff4c7fae0c50dd0b819be77fd7df25601eb20295	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-brew-add.bats	29831d95d46d14f9fef513af47abeaba16b0606d	rule-classification	docs/plans/rust-source-classification.md
@@ -1828,7 +1828,7 @@ review	tests/fixtures/migration-receipts/non-test-source-classification.json	838
 review	tests/fixtures/migration-receipts/non-test-source-classification.py	0b7c6a4c6d7e1267f7072ca09ba71da4958bef54	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-bin-source-inventory-evidence.json	1aeaf83b309b3c2ea06f26197d4bfb435eb20cd4	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-current-bin-source-receipt.json	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	rule-classification	docs/plans/rust-source-classification.md
-review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	da7ab43337700d1c4d75bf7f68eb7083e0fef1ca	rule-classification	docs/plans/rust-source-classification.md
+review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	52c98cc2db5654ced4bc1edddaef8b973269cf29	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-git-hook-source-receipt.json	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-caller-receipt.json	22cdcc342d9264c89a20327b5625512793f8b41d	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-source-receipt.json	f115b19545822da6d8a9888d77d9d59054e80bc6	rule-classification	docs/plans/rust-source-classification.md
@@ -2058,6 +2058,7 @@ review	tests/npmrc-allow-scripts.bats	255d2f4ba698b0e173416a7e1ac48320454122f4	r
 review	tests/ollama-launchagent.bats	e63c1912b2c487debb3245c89f269bb5db16cb52	rule-classification	docs/plans/rust-source-classification.md
 review	tests/opencode-desktop-cask.bats	b7e40cc15bcfa902c48feaecca456b43bc28cdf6	rule-classification	docs/plans/rust-source-classification.md
 review	tests/opencode-service.bats	88c75b6e0293748c83186da62a28ebb6f1e289a4	rule-classification	docs/plans/rust-source-classification.md
+review	tests/orca-cli.bats	09f5495c936a4bf03c6759b969008c2af26de950	rule-classification	docs/plans/rust-source-classification.md
 review	tests/orca-hook-check.bats	c8052a154bdbc867ea1c42c9336d589942199d70	rule-classification	docs/plans/rust-source-classification.md
 review	tests/oss-readiness-lib.bats	51f86e2112d6ff72511007188ba1a6baab7fab54	rule-classification	docs/plans/rust-source-classification.md
 review	tests/output.bats	c894505c41b190a82b2a4da42b48277a0f97a00c	rule-classification	docs/plans/rust-source-classification.md

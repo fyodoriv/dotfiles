@@ -54,7 +54,12 @@ Show the person, in your own short words:
 - what will change: shell and git config, Homebrew packages, macOS settings,
   background jobs, then agentbrew,
 - that a backup is made first: config files, LaunchAgents, the chezmoi
-  config, and every macOS settings domain the install may touch,
+  config, the listed macOS settings domains, Spotlight, and per-host
+  preferences such as AirPlay Receiver,
+- that restore replaces whole saved domains. It removes keys added since
+  backup, including later edits by the user or an app. It does not undo
+  power settings, login items, or App Nap changes in apps outside the saved
+  domains (Slack, Outlook, Ghostty, and WebStorm),
 - that a critical error restores the backup by itself and removes the files
   and folders the install created, but Homebrew packages stay installed, and
   caches and tools the install scripts made stay too (restore lists them),
@@ -76,8 +81,8 @@ Ask these together, in one round:
    the values from `git config --global user.name` / `user.email` if set).
 3. "May I also change your macOS preferences? This covers keyboard repeat,
    Finder, Dock, animations, power settings (asks for your Mac password),
-   login items, and trackpad gestures. They are backed up first and can be
-   restored. Without them, your Mac keeps its own settings." No, keep my
+   login items, and trackpad gestures. Review the restore limits above.
+   Without them, your Mac keeps its own settings." No, keep my
    settings (default) / Yes. Before the person answers, you can show each
    change as current → new: `bash <DIR>/bin/dotfiles-defaults-preview --changed`.
 4. "Also install agentbrew? It gives your AI agents a shared set of skills,
@@ -131,8 +136,8 @@ The script backs up, runs `chezmoi apply`, heals with `dotfiles doctor
 --fix`, verifies with `chezmoi verify` and that zsh runs (errors zsh prints
 while starting are a warning), and then runs
 agentbrew's installer. On a critical error it restores the backup by itself
-and exits 1. Then tell the person what failed and that their setup is back,
-show them any paths the restore listed as kept, and offer to open an issue
+and exits 1. Tell the person what failed and whether restore succeeded.
+Show any domains that failed and paths kept. Offer to open an issue
 with the output. If the backup itself fails (for example on a file they
 cannot read, such as a root-owned `~/.npmrc`), the script stops before any
 change, restores nothing, and says "Nothing was changed"; help them fix the

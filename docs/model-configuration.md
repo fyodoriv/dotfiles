@@ -28,13 +28,12 @@ file mode. A new settings file starts with mode `600`.
 **Debugging:** wrong model? Check, in order:
 1. For Claude Code: `cat ~/.claude/settings.json | jq '.model, .effortLevel'` → `"claude-opus-5-5"` and `"xhigh"` (or this machine's override). The fix path is `dotfiles-doctor --module claude --fix` (which sources `.chezmoiscripts/run_after_claude-settings-model.sh`) — never hand-edit settings.json, Claude Code rewrites it on shutdown.
 
-### Claude wrapper links
+## Claude Code MCP grants
 
-If `~/bin/claude` links to `~/.local/bin/claude`, `dotfiles apply` replaces
-only the outer link with the wrapper. It leaves the CLI and its versioned
-binary intact. If the CLI points back to the wrapper, installation stops
-to prevent a loop. Restore the real CLI at `~/.local/bin/claude` and run
-`dotfiles apply` again.
+With `claude_permissions: manage`, the model pin appends a missing `mcp__<server>__*` grant for each top-level server in `~/.claude.json`.
+It keeps existing entries in order, including plugin, connector, project and single-tool grants.
+If you remove a server, remove its grant separately if you no longer want it.
+With `claude_permissions: keep`, the pin leaves permissions alone.
 
 ## Invalid Claude Code settings
 
@@ -46,6 +45,14 @@ get defaults.
 Run `dotfiles doctor --module claude` to check the file. If
 `claude.settings_json` fails, restore a valid copy from backup, then run
 `dotfiles apply`. Doctor cannot recover settings from broken JSON.
+
+## Claude wrapper links
+
+If `~/bin/claude` links to `~/.local/bin/claude`, `dotfiles apply` replaces
+only the outer link with the wrapper. It leaves the CLI and its versioned
+binary intact. If the CLI points back to the wrapper, installation stops
+to prevent a loop. Restore the real CLI at `~/.local/bin/claude` and run
+`dotfiles apply` again.
 
 ## Claude Code env pins
 

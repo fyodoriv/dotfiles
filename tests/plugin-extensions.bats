@@ -129,6 +129,69 @@ PLIST
   [ ! -f "$MARKER" ]
 }
 
+@test "6b: apply unloads only the dropped LaunchAgent and forgets it once" {
+  mkdir -p "$PLUGIN/launchagents"
+  plist com.acme.a > "$PLUGIN/launchagents/a.plist"
+  plist com.acme.b > "$PLUGIN/launchagents/b.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  ext plugin_launchagents_pass
+  state="$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents"
+  [ -f "$DOTFILES_LAUNCHAGENTS_DIR/com.acme.b.plist" ]
+  grep -Fxq com.acme.b "$state"
+
+  rm "$PLUGIN/launchagents/b.plist" "$MARKER"
+  ext plugin_launchagents_pass
+  [ ! -e "$DOTFILES_LAUNCHAGENTS_DIR/com.acme.b.plist" ]
+  [ -f "$DOTFILES_LAUNCHAGENTS_DIR/com.acme.a.plist" ]
+  [ "$(cat "$state")" = com.acme.a ]
+  [ "$(cat "$MARKER")" = "launchctl bootout gui/$(id -u)/com.acme.b" ]
+
+  rm "$MARKER"
+  ext plugin_launchagents_pass
+  [ ! -e "$MARKER" ]
+}
+
+@test "6b: the last plugin to drop a shared LaunchAgent unloads it" {
+  mkdir -p "$PLUGIN/launchagents"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  ext plugin_launchagents_pass
+  state="$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents"
+  cp "$state" "$XDG_STATE_HOME/dotfiles/plugins/other.launchagents"
+  rm "$PLUGIN/launchagents/sync.plist" "$MARKER"
+  ext plugin_launchagents_pass
+  [ ! -s "$state" ]
+  [ ! -e "$MARKER" ]
+  [ -f "$DOTFILES_LAUNCHAGENTS_DIR/com.acme.sync.plist" ]
+
+  cp "$XDG_STATE_HOME/dotfiles/plugins/other.launchagents" "$state"
+  ext plugin_launchagents_remove other
+  [ ! -e "$MARKER" ]
+  [ -f "$DOTFILES_LAUNCHAGENTS_DIR/com.acme.sync.plist" ]
+
+  ext plugin_launchagents_pass
+  [ ! -e "$DOTFILES_LAUNCHAGENTS_DIR/com.acme.sync.plist" ]
+  [ "$(cat "$MARKER")" = "launchctl bootout gui/$(id -u)/com.acme.sync" ]
+}
+
+@test "6b: a failed render keeps prior labels until the contribution is removed" {
+  mkdir -p "$PLUGIN/launchagents"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  ext plugin_launchagents_pass
+  rm "$MARKER"
+  plist com.other.refused > "$PLUGIN/launchagents/sync.plist"
+  run ext plugin_launchagents_pass
+  [ "$status" -ne 0 ]
+  [ ! -e "$MARKER" ]
+  [ -f "$DOTFILES_LAUNCHAGENTS_DIR/com.acme.sync.plist" ]
+
+  yq -i 'del(.contributes.launchagents)' "$PLUGIN/dotfiles-plugin.yaml"
+  ext plugin_launchagents_pass
+  [ ! -e "$DOTFILES_LAUNCHAGENTS_DIR/com.acme.sync.plist" ]
+  [ "$(cat "$MARKER")" = "launchctl bootout gui/$(id -u)/com.acme.sync" ]
+}
+
 @test "6b: plugin remove unloads and deletes its LaunchAgents" {
   mkdir -p "$PLUGIN/launchagents"
   plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"

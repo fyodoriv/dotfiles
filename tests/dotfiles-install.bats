@@ -63,7 +63,7 @@ teardown() { rm -rf "$TEST_DIR"; }
 @test "plan explains needs, steps, backup, rollback limits, and choices, and changes nothing" {
   run bash "$REPO/bin/dotfiles-install" plan
   [ "$status" -eq 0 ]
-  for text in "What you need" "Your Mac password" "Back up to" "macOS settings domains" \
+  for text in "~/.ssh/config" "~/.gradle/gradle.properties" "~/.gitconfig" "What you need" "Your Mac password" "Back up to" "macOS settings domains" \
     "restores the backup automatically" "Homebrew packages stay installed" "Also install agentbrew" \
     "Permissions it may ask for" "--with-preferences" "dotfiles-defaults-preview --changed"; do
     [[ "$output" == *"$text"* ]] || { echo "missing: $text"; return 1; }
@@ -642,4 +642,89 @@ install_run() { bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew "$@";
   [[ "$output" == *"telemetry: your answer is no"* ]]
   [[ "$output" != *"[Y/n]"* ]]
   [ "$(telemetry_consent)" = "no" ]
+}
+
+@test "first install and reinstall keep SSH hosts, Gradle secrets and Git signing" {
+  # Use the real templates and apply, with no OS-changing scripts.
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+  REAL_CHEZMOI="$(PATH="${PATH#*:}" command -v chezmoi)"
+  export REAL_CHEZMOI
+  export SRC="$TEST_DIR/source"
+  mkdir -p "$SRC" "$HOME/.ssh" "$HOME/.gradle"
+  cp -R "$REPO/dot_gradle" "$SRC/"
+  mkdir "$SRC/private_dot_ssh"
+  cp "$REPO/private_dot_ssh/private_config.tmpl" "$SRC/private_dot_ssh/"
+  cp "$REPO/dot_gitconfig.tmpl" "$SRC/"
+  mkdir "$SRC/.chezmoiscripts" "$SRC/lib"
+  cp "$REPO/.chezmoiscripts/run_before_10-gitconfig-user-migrate.sh" "$SRC/.chezmoiscripts/"
+  cp "$REPO/lib/gitconfig-user-migrate.sh" "$SRC/lib/"
+  printf 'lib\n' > "$SRC/.chezmoiignore"
+  cat > "$STUBS/chezmoi" <<'SH'
+#!/bin/bash
+cmd=$1
+shift
+shift 2 # --source repo
+if [ "$cmd" = init ]; then
+  printf 'data:\n  is_enterprise: false\n' > "$HOME/.config/chezmoi/chezmoi.yaml"
+  exit 0
+fi
+exec "$REAL_CHEZMOI" "$cmd" --source "$SRC" "$@"
+SH
+  printf 'Host build.example.com\n  Port 2201\n' > "$HOME/.ssh/config"
+  printf 'Host other.example.com\n  Port 2202\n' > "$HOME/.ssh/config.local"
+  printf 'signing.password=fixture-only\norg.gradle.parallel = false\n' > "$HOME/.gradle/gradle.properties"
+  printf '[include]\n path = ~/.gitconfig.local\n[commit]\n gpgsign = true\n[credential]\n helper = one\n helper = two\n' > "$HOME/.gitconfig"
+  printf '[alias]\n demo = status\n' > "$HOME/.gitconfig.local"
+  local backup pass file
+  for pass in 1 2; do
+    run bash "$REPO/bin/dotfiles-install" run --yes --profile core --no-agentbrew --name "Example User"
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" != *fixture-only* ]]
+    # OpenSSH resolves ~ against the account home even with -F.
+    sed "s|~/.ssh/config.local|$HOME/.ssh/config.local|" "$HOME/.ssh/config" > "$TEST_DIR/config"
+    ssh -G -o IgnoreUnknown=UseKeychain -F "$TEST_DIR/config" build.example.com | grep -qx 'port 2201'
+    ssh -G -o IgnoreUnknown=UseKeychain -F "$TEST_DIR/config" other.example.com | grep -qx 'port 2202'
+    git config -f "$HOME/.gitconfig" --includes --bool commit.gpgsign | grep -qx true
+    [ "$(git config -f "$HOME/.gitconfig" --includes --get-all credential.helper)" = $'one\ntwo' ]
+    git config -f "$HOME/.gitconfig" --includes user.name | grep -qx 'Example User'
+    git config -f "$HOME/.gitconfig" --includes alias.demo | grep -qx status
+    [[ "$output" == *"~/.ssh/config"* && "$output" == *"~/.gitconfig"* && "$output" == *"~/.gradle/gradle.properties"* ]]
+    for file in .ssh/config.local .gitconfig.local .gradle/gradle.properties; do
+      [ "$(perl -e 'printf "%o", (stat $ARGV[0])[2] & 07777' "$HOME/$file")" = 600 ]
+    done
+    [ "$(grep -c '^Host build.example.com$' "$HOME/.ssh/config.local")" = 1 ]
+    grep -qx 'signing.password=fixture-only' "$HOME/.gradle/gradle.properties"
+    [ "$(grep -cx 'org.gradle.caching=true' "$HOME/.gradle/gradle.properties")" = 1 ]
+    [ "$(grep '^org.gradle.parallel' "$HOME/.gradle/gradle.properties")" = 'org.gradle.parallel = false' ]
+    if [ "$pass" = 1 ]; then
+      backup="$(bash "$REPO/bin/dotfiles-install" backups)"
+      sleep 1 # Backup ids have second resolution.
+    fi
+  done
+  run bash "$REPO/bin/dotfiles-install" restore "$backup" --yes
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.ssh/config.local")" = $'Host other.example.com\n  Port 2202' ]
+  [ "$(cat "$HOME/.gitconfig.local")" = $'[alias]\n demo = status' ]
+  [ "$(cat "$HOME/.gradle/gradle.properties")" = $'signing.password=fixture-only\norg.gradle.parallel = false' ]
+}
+
+@test "a failed apply restores Git settings and removes the new local copy" {
+  printf '[commit]\n gpgsign = true\n' > "$HOME/.gitconfig"
+  FAIL_APPLY=1 run bash "$REPO/bin/dotfiles-install" run --yes --profile core --no-agentbrew
+  [ "$status" -eq 1 ]
+  grep -q '^chezmoi apply' "$LOG"
+  [ ! -e "$HOME/.gitconfig.local" ]
+  git config -f "$HOME/.gitconfig" --bool commit.gpgsign | grep -qx true
+}
+
+@test "first install leaves a linked local Git config alone and refuses to overwrite" {
+  printf '[commit]\n gpgsign = true\n' > "$HOME/.gitconfig"
+  printf '[alias]\n demo = status\n' > "$HOME/aliases"
+  ln -s aliases "$HOME/.gitconfig.local"
+  run bash "$REPO/bin/dotfiles-install" run --yes --profile core --no-agentbrew
+  [ "$status" -eq 1 ]
+  ! grep -q '^chezmoi apply' "$LOG"
+  [ "$(readlink "$HOME/.gitconfig.local")" = aliases ]
+  [ "$(cat "$HOME/aliases")" = $'[alias]\n demo = status' ]
+  git config -f "$HOME/.gitconfig" --bool commit.gpgsign | grep -qx true
 }

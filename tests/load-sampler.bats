@@ -134,7 +134,7 @@ MOCK
   [[ "$(printf '%s' "$row" | cut -f10)" == "zdpclassifier:156.3 Google_Chrome:43.8 zsh:3.0" ]]
 }
 
-@test "load-sampler records pid, parent, and a redacted command for each top process (#358)" {
+@test "load-sampler records pid, parent, and only the executable name for each top process (#358)" {
   cat > "$TEST_BIN/ps" <<'MOCK'
 #!/bin/bash
 case "$*" in
@@ -151,8 +151,53 @@ MOCK
   run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
   [ "$status" -eq 0 ]
   owners="$(cut -f12 "$DOTFILES_LOAD_SAMPLES")"
-  [[ "$owners" == *"501/400/claude/node /repo/node_modules/.bin/vitest run --token=***"* ]]
-  [[ "$owners" == *"502/1/launchd//System/WindowServer -daemon"* ]]
-  [[ "$owners" != *"abc123secret"* ]]
+  [ "$owners" = "501/400/claude/node | 502/1/launchd/WindowServer | 503/400/claude/zsh" ]
   [ "$(cut -f10 "$DOTFILES_LOAD_SAMPLES")" = "node:98.0 WindowServer:40.5 zsh:3.0" ]
+}
+
+@test "load-sampler drops attached, colon and separate passwords (#1140)" {
+  cat > "$TEST_BIN/ps" <<'MOCK'
+#!/bin/bash
+case "$*" in
+  *"command= -p 11"*) echo "mysql -u root -pFAKE_SECRET_123" ;;
+  *"command= -p 12"*) echo "curl -u user:FAKE_SECRET_123 https://example.com" ;;
+  *"command= -p 13"*) echo "tool --password FAKE_SECRET_123" ;;
+  *"comm= -p 1"*) echo "/sbin/launchd" ;;
+  *"-o pid=,"*) printf '11 1 98.0 /bin/mysql\n12 1 40.5 /bin/curl\n13 1 3.0 /bin/tool\n' ;;
+  *"-o pid="*) printf '11\n12\n13\n' ;;
+esac
+MOCK
+  env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
+  [[ "$(cat "$DOTFILES_LOAD_SAMPLES")" != *FAKE_SECRET* ]]
+  [ "$(cut -f12 "$DOTFILES_LOAD_SAMPLES")" = "11/1/launchd/mysql | 12/1/launchd/curl | 13/1/launchd/tool" ]
+}
+
+@test "load-sampler keeps only a known first subcommand for its executable (#1140)" {
+  cat > "$TEST_BIN/ps" <<'MOCK'
+#!/bin/bash
+case "$*" in
+  *"command= -p 11"*) echo "/usr/bin/git fetch private-remote" ;;
+  *"command= -p 12"*) echo "git private-alias fetch" ;;
+  *"command= -p 13"*) echo "curl fetch" ;;
+  *"comm= -p 1"*) echo "/sbin/launchd" ;;
+  *"-o pid=,"*) printf '11 1 98.0 /usr/bin/git\n12 1 40.5 /usr/bin/git\n13 1 3.0 /bin/curl\n' ;;
+  *"-o pid="*) printf '11\n12\n13\n' ;;
+esac
+MOCK
+  env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
+  [ "$(cut -f12 "$DOTFILES_LOAD_SAMPLES")" = "11/1/launchd/git fetch | 12/1/launchd/git | 13/1/launchd/curl" ]
+}
+
+@test "load-sampler keeps new, existing and rotated samples private (#1140)" {
+  umask 022
+  export PATH="$TEST_BIN:$PATH" DOTFILES_LOAD_SAMPLER_MAX_ROWS=2
+  "$SAMPLER_CMD"
+  [ "$(stat -f %Lp "$DOTFILES_LOAD_SAMPLES")" = 600 ]
+  chmod 644 "$DOTFILES_LOAD_SAMPLES"
+  "$SAMPLER_CMD"
+  [ "$(stat -f %Lp "$DOTFILES_LOAD_SAMPLES")" = 600 ]
+  touch "$DOTFILES_LOAD_SAMPLES.tmp"
+  chmod 644 "$DOTFILES_LOAD_SAMPLES.tmp"
+  "$SAMPLER_CMD"
+  [ "$(stat -f %Lp "$DOTFILES_LOAD_SAMPLES")" = 600 ]
 }

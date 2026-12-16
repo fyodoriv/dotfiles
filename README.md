@@ -1748,7 +1748,7 @@ CI is Linux only; macOS coverage is the local gate and the nightly job.
 - **PRs and pushes** run lint, repository audits and affected Rust checks on Ubuntu. PRs run the Bats files selected by `bin/bats-affected`. Pushes run the full Bats suite. Native tests report a skip reason on Linux. New commits cancel superseded PR runs only.
 - **Nightly macOS** runs doctor and the full suite including macOS-only tests, install e2e, performance checks and native integrations. Sunday coverage uses a separate schedule. These jobs do not block merges or releases. Run `gh workflow run macos.yml --ref <branch>` for native results before merge. See [CI setup](docs/ci-setup.md).
 
-So push, watch the hosted `CI` run by its ID (`gh run watch <id> --exit-status`, see [docs/ci-setup.md](docs/ci-setup.md)), and merge only when the hosted checks are green.
+So push, watch the hosted `CI` run by its ID (`ci-watch-fail-fast.sh`, see [docs/ci-setup.md](docs/ci-setup.md)), and merge only when the hosted checks are green.
 
 `make install-deps` installs the Homebrew tools used by local validation:
 required for `make check`/tests (`shellcheck`, `bats-core`, `parallel`,

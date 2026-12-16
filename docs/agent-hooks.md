@@ -652,7 +652,11 @@ Project identity readers accept existing raw project fields and typed
 `project_id=sha256:...` fields. Each controller keeps its selected raw project
 and normalized identity for that invocation. Running owners, queued tickets
 and pending grants use the same normalized key when applying the project cap.
-Missing, invalid or duplicate identity in a live record holds new grants with
+A locked `s<n>` slot stays busy while its owner file is absent at startup
+or empty during cleanup. Other slots remain available. The grant counts
+toward the project cap until the controller publishes the owner record.
+A missing, invalid or duplicate identity in a live ticket, a nonempty owner
+record or a legacy slot still holds new grants with
 `queue project metadata unavailable` until valid metadata can be read.
 
 Tickets and owners keep the command and working directory on the first

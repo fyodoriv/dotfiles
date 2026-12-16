@@ -165,10 +165,10 @@ See [security-model.md](security-model.md) for details.
 
 ### Are git hooks blocking or advisory?
 
-- **Blocking**: secret scanning, forbidden file types, shellcheck, excessive deletions
+- **Blocking**: secret scanning, forbidden file types, shellcheck, protected path deletions, excessive deletions
 - **Advisory**: JIRA ticket reference, branch naming convention
 
-Bypass once with `git commit --no-verify`. See [security-model.md](security-model.md#git-hooks) for details.
+To confirm a staged module deletion, run `DOTFILES_INTENDED_DELETIONS="modules/mymodule/" git commit` with your module name. All other checks still run. See [security-model.md](security-model.md#git-hooks) for details.
 
 ---
 

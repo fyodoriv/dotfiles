@@ -474,11 +474,11 @@ teardown() {
 
 ## Removing modules
 
-The pre-commit hook blocks deletion of files in `modules/`. To delete a module:
+The pre-commit hook protects files in `modules/`. To remove a module, list its directory with a trailing slash. This keeps secret scanning and all other checks active.
 
 ```bash
 git rm -r modules/mymodule
-git commit --no-verify   # bypass the pre-commit protection
+DOTFILES_INTENDED_DELETIONS="modules/mymodule/" git commit -m "chore: remove mymodule"
 ```
 
 ### Cross-module dependencies
@@ -497,7 +497,7 @@ Some modules depend on others. Verify before removing:
 1. Check the table above for anything that depends on the module
 2. `git rm -r modules/<name>`
 3. Run `dotfiles doctor` to verify no checks fail
-4. Commit with `--no-verify` to bypass the pre-commit hook
+4. Commit with `DOTFILES_INTENDED_DELETIONS="modules/<name>/" git commit`
 
 ## Conventions
 

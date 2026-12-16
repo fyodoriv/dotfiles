@@ -10,11 +10,12 @@
 # without remembering the format, and you want the result lint-clean.
 #
 # What it does (and does NOT do):
-#   - Generates a unique slug-style ID from the title.
-#   - Inserts a properly-formatted entry under `## P<N>`.
-#   - Runs `make lint-tasks` afterwards to confirm valid format.
-#   - PRINTS the next-steps (git add / commit / push) for you.
-#   - Does NOT auto-commit or push — you stay in control of the git ops.
+#   - Builds the task fields (ID from the title, Hypothesis, Measurement, …).
+#   - github-issues: opens one issue in the declared repo with the fields as
+#     its body and the labels `tasks.md` + `priority/P<N>`.
+#   - tasks-md: inserts the entry under `## P<N>` in TASKS.md, runs
+#     `make lint-tasks`, and prints the next git steps.
+#   - Does NOT commit or push — you stay in control of the git ops.
 #
 # Usage
 #   bin/add-task                              # interactive prompts
@@ -34,12 +35,12 @@
 #   --pivot <text>      required at every priority
 #   --measurement <text> required at every priority
 #   --anchor <text>     required at every priority
-#   --dry-run           preview the entry without modifying TASKS.md
+#   --dry-run           preview the issue or entry; change nothing
 #   --help              this message
 #
 # Exit codes
 #   0  task appended, issue created, or dry-run printed
-#   1  validation error (TASKS.md lint failed after write)
+#   1  TASKS.md lint failed after write, or no issue repo declared
 #   2  bad args
 #   GitHub issue creation failures return the gh exit code.
 #
@@ -81,7 +82,8 @@ while [ $# -gt 0 ]; do
     --anchor)     ANCHOR="$2"; shift 2 ;;
     --dry-run)    DRY_RUN=1; shift ;;
     --help|-h)
-      sed -n '/^# Usage/,/^# See/p' "$0" | sed 's/^# //; s/^#//'
+      # Print the header from `# What it does` to the first non-comment line.
+      awk '/^# What it does/ { on = 1 } on && !/^#/ { exit } on' "$0" | sed 's/^# //; s/^#//'
       exit 0
       ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;

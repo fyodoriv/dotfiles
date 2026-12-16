@@ -37,6 +37,16 @@ EOF
   [[ "$output" == *"Usage"* ]]
 }
 
+@test "--help stops at the comment header and names both backends" {
+  cd "$WORKDIR"
+  run bin/add-task --help
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -lt 60 ]
+  [[ "$output" == *"Exit codes"* ]]
+  [[ "$output" == *"github-issues"* ]]
+  ! printf '%s\n' "$output" | grep -qE '^(set -|if |case |while )'
+}
+
 @test "missing --title is rejected when stdin is not a tty" {
   cd "$WORKDIR"
   run bash -c "echo '' | bin/add-task"

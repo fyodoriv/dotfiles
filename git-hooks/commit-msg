@@ -20,9 +20,47 @@ if ! command -v commitlint >/dev/null; then
 fi
 
 # Resolve config and modules from dotfiles, even inside an untrusted clone.
-if ! commitlint --cwd "$hook_dir" --config "$hook_dir/../config/commitlint.cjs" <<<"$header"; then
-  echo "Use conventional commits (feat: description or fix(scope): description), up to 72 characters." >&2
-  exit 1
+validate_header() {
+  if ! commitlint --cwd "$hook_dir" --config "$hook_dir/../config/commitlint.cjs" <<<"$1"; then
+    echo "Use conventional commits (feat: description or fix(scope): description), up to 72 characters." >&2
+    exit 1
+  fi
+}
+validate_header "$header"
+
+# ── Strip tool-specific agent attribution trailers ───────────────────
+# Enforces the agent-attribution-footer rule deterministically. Agents
+# (Devin, Claude Code, Cursor, Windsurf, Copilot, …) occasionally
+# auto-insert attribution lines that bind the user's public identity
+# to whichever specific vendor happened to run the command. The shared
+# library below removes both vendor `Co-Authored-By:` trailers and
+# `Generated with [<Agent>](...)` footers, then appends the
+# tool-neutral "not <first name>" footer so the commit is still marked as
+# agent-authored.
+#
+# Repos that override core.hooksPath via Husky also enforce the same
+# rule — see ~/.config/husky/init.sh which sources the same library.
+#
+# Orchestrator pipelines bypass this rewrite entirely
+# so the orchestrator stays in control of attribution; set
+# MINSKY_PIPELINE=1 to bypass (the library handles this internally).
+strip_lib="$hook_dir/../lib/strip-agent-attribution.sh"
+if [ -f "$strip_lib" ]; then
+  # shellcheck source=../lib/strip-agent-attribution.sh
+  . "$strip_lib"
+  _strip_agent_attribution_in_file "$1"
+fi
+
+# The installed overlay uses the same verification and capability check as pre-push.
+# shellcheck source=../lib/oss-readiness.sh
+. "$hook_dir/../lib/oss-readiness.sh"
+oss_readiness_run_overlay_hook commit-msg "$1"
+
+# Only a changed header needs another commitlint run.
+original_header="$header"
+IFS= read -r header < "$1" || [[ -n "$header" ]]
+if [[ "$header" != "$original_header" ]]; then
+  validate_header "$header"
 fi
 
 # ── Enterprise: JIRA ticket validation ──────────────────────────────
@@ -52,34 +90,6 @@ if _is_enterprise; then
     fi
   fi
 fi
-
-# ── Strip tool-specific agent attribution trailers ───────────────────
-# Enforces the agent-attribution-footer rule deterministically. Agents
-# (Devin, Claude Code, Cursor, Windsurf, Copilot, …) occasionally
-# auto-insert attribution lines that bind the user's public identity
-# to whichever specific vendor happened to run the command. The shared
-# library below removes both vendor `Co-Authored-By:` trailers and
-# `Generated with [<Agent>](...)` footers, then appends the
-# tool-neutral "not <first name>" footer so the commit is still marked as
-# agent-authored.
-#
-# Repos that override core.hooksPath via Husky also enforce the same
-# rule — see ~/.config/husky/init.sh which sources the same library.
-#
-# Orchestrator pipelines bypass this rewrite entirely
-# so the orchestrator stays in control of attribution; set
-# MINSKY_PIPELINE=1 to bypass (the library handles this internally).
-strip_lib="$hook_dir/../lib/strip-agent-attribution.sh"
-if [ -f "$strip_lib" ]; then
-  # shellcheck source=../lib/strip-agent-attribution.sh
-  . "$strip_lib"
-  _strip_agent_attribution_in_file "$1"
-fi
-
-# The installed overlay uses the same verification and capability check as pre-push.
-# shellcheck source=../lib/oss-readiness.sh
-. "$hook_dir/../lib/oss-readiness.sh"
-oss_readiness_run_overlay_hook commit-msg "$1"
 
 # Then the repo's own hooks: .git/hooks/commit-msg, and a tracked
 # hooks/commit-msg only after a local opt-in (#1136, lib/git-hook-chain.sh).

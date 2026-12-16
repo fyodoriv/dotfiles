@@ -79,6 +79,58 @@ STUB
   done
 }
 
+@test "TERM during packages reports elapsed times and stops the update" {
+  local stub_bin="$TEST_DIR/bin" invocations="$TEST_DIR/invocations" name
+  mkdir -p "$stub_bin"
+  for name in git dotfiles agentbrew dotfiles-doctor; do
+    make_recording_stub "$stub_bin/$name" "$name" "$invocations"
+  done
+  copy_script_to_test_repo
+  cat > "$stub_bin/dotfiles-upgrade" <<'STUB'
+#!/bin/bash
+echo "$$" > "$PACKAGE_PID"
+exec sleep 30
+STUB
+  chmod +x "$stub_bin/dotfiles-upgrade"
+
+  # Signal only the updater. Bound the wait and clean up even on regression.
+  run env PATH="$stub_bin:/usr/bin:/bin" PACKAGE_PID="$TEST_DIR/package.pid" \
+    python3 - "$TEST_DOTFILES/bin/dotfiles-update" <<'PYTHON'
+import os, pathlib, signal, subprocess, sys, time
+
+pid = pathlib.Path(os.environ["PACKAGE_PID"])
+with subprocess.Popen([sys.argv[1], "--yes"], stdout=subprocess.DEVNULL,
+                      start_new_session=True) as update:
+    try:
+        for _ in range(100):
+            if pid.exists() and pid.stat().st_size:
+                break
+            time.sleep(0.05)
+        package = int(pid.read_text())
+        time.sleep(2)
+        update.terminate()
+        assert update.wait(timeout=5) in (-signal.SIGTERM, 143)
+        try:
+            os.kill(package, 0)
+        except ProcessLookupError:
+            pass
+        else:
+            sys.exit("package process survived TERM")
+    finally:
+        try:
+            os.killpg(update.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+PYTHON
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(grep -c '^Phase durations:$' <<< "$output")" -eq 1 ]
+  for name in pull apply agents; do
+    grep -Eq "^  $name: [0-9]+s$" <<< "$output"
+  done
+  grep -Eq '^  packages: [1-9][0-9]*s$' <<< "$output"
+  ! grep -q dotfiles-doctor "$invocations"
+}
+
 @test "missing agentbrew skips refresh and continues" {
   local stub_bin invocations command_name expected
   stub_bin="$TEST_DIR/bin"

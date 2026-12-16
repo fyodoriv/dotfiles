@@ -87,8 +87,10 @@ short version every contributor needs:
    The global `commit-msg` hook also calls the installed overlay's
    `hooks/commit-msg`, then the repo-local hook. Both receive the message-file
    path. Overlay execution uses the same verified plugin and declared
-   `capabilities.hooks` boundary. It runs after message validation and
-   attribution cleanup. An overlay error stops the commit before the repo hook.
+   `capabilities.hooks` boundary. It runs after the first header check and
+   attribution cleanup. If the overlay changes the header, commitlint checks
+   it again. The enterprise ticket warning uses the post-overlay header.
+   An overlay error or an invalid header stops the commit before the repo hook.
    The gates ignore `OSS_READINESS_ENV_FILE`. The committed public list
    always applies. Only Bats fixtures can add entries through
    `DOTFILES_PUBLIC_PUSH_ALLOWLIST` when `BATS_TEST_FILENAME` is set.

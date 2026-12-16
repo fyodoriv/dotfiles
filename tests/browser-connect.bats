@@ -80,6 +80,18 @@ write_browser_settings() {
   [ ! -s "$ATTACHES" ]
 }
 
+@test "browser-connect rejects dotted session names before probing" {
+  browser_stubs
+  write_browser_settings 9223 3
+
+  run browser-connect my.build
+
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"Usage: browser-connect <session>"* ]]
+  [ ! -s "$PROBES" ]
+  [ ! -s "$ATTACHES" ]
+}
+
 @test "browser-connect and the Dotfiles action show the same usage" {
   browser_stubs
   run browser-connect --help

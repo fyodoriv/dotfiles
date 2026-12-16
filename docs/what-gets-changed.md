@@ -341,8 +341,8 @@ These chezmoi scripts run automatically during `chezmoi apply`:
 | `run_onchange_brew.sh.tmpl` | When the rendered script changes | Run `brew bundle`. With `endpoint_hardening` on, use the applied checkout’s `bin/` to sign jq, curl and ggrep before the full bottle scan. |
 | `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
 | `run_after_macos-upgrade.sh.tmpl` | Every apply with preferences enabled | Check for a major upgrade and restore the selected tiers once |
-| `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load LaunchAgents |
-| `run_after_app-priority-native.sh.tmpl` | Every apply; builds only when the `rust/app-priority` source hash differs from the last good build | Rebuild the native app-priority (at most 10 min wait for a heavy-run slot; retried next apply), only if `dotfiles priority-native install` was run |
+| `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load LaunchAgents. On first setup, compute the App Priority source hash at runtime and record it after a successful install. |
+| `run_after_app-priority-native.sh.tmpl` | Every apply when a native build is selected | Rebuild App Priority when its Rust source hash changes without reloading LaunchAgents. Wait up to 10 minutes for a heavy-run slot and retry failed builds on the next apply. |
 | `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship, fnm init scripts to `~/.cache/zsh/` |
 | `run_after_endpoint-security.sh` | Every apply where `endpoint_hardening` is true (default: `owner_machine`) or `DOTFILES_MANAGED_ENDPOINT=1` | Re-sign Homebrew bottles, uv pythons, and dotfiles endpoint shims (managed-endpoint drift) |
 | `run_after_aws-gcloud.sh.tmpl` | Every apply (enterprise only) | Install AWS CLI v2 and the Google Cloud SDK into user dirs with `bin/dotfiles-install-aws-gcloud`; skips tools already installed |

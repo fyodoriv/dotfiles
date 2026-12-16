@@ -49,9 +49,31 @@ load test_helper
   [ -z "$bad" ]
 }
 
-@test "the doctor check skips sourced libraries the same way as this test" {
-  run grep -c "grep -q '^# dotfiles: sourced-library'" modules/security/doctor.sh
-  [ "$output" = 1 ]
+# Run only the hook scan. Record each check ID and its pass/fail expression.
+_doctor_bootstrap_checks() {
+  local _DOTFILES_FIND
+  _DOTFILES_FIND="$(command -v find)"
+  check() { printf '%s %s\n' "$1" "$3"; }
+  source <(sed -n '/^_hooks_bootstrap_bad=0$/,/^unset _hooks_bootstrap_bad /p' \
+    "$BATS_TEST_DIRNAME/../modules/security/doctor.sh")
+}
+
+@test "doctor skips a sourced library but flags the same hook without its marker" {
+  local hook="$TEST_DOTFILES/agent-hooks/example.sh"
+  mkdir -p "$TEST_DOTFILES/agent-hooks"
+  printf '%s\n' '#!/bin/bash' '# dotfiles: sourced-library' 'jq .' > "$hook"
+
+  run _doctor_bootstrap_checks
+  [ "$status" -eq 0 ]
+  [ "$output" = "security.hooks_use_bootstrap true" ]
+
+  printf '%s\n' '#!/bin/bash' 'jq .' > "$hook"
+  run _doctor_bootstrap_checks
+  [ "$status" -eq 0 ]
+  [ "$output" = "security.hooks_use_bootstrap.agent-hooks_example.sh false" ]
+}
+
+@test "task-backend.sh declares itself a sourced library" {
   run grep -c '^# dotfiles: sourced-library' agent-hooks/task-backend.sh
   [ "$output" = 1 ]
 }

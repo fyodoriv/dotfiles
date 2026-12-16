@@ -929,12 +929,15 @@ app_priority_first_apply() {
   local fixture_data="$TEST_DIR/priority-data"
   local template="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
   mkdir -p "$fixture_source/bin" "$fixture_data/dotfiles/native/app-priority" "$HOME/Library/LaunchAgents"
+  ln -s "$TEST_DOTFILES/rust" "$fixture_source/rust"
+  cp -R "$TEST_DOTFILES/.chezmoitemplates" "$fixture_source/"
   if [ "$app" = installed ]; then mkdir -p "$TEST_DIR/apps/Ghostty.app"; fi
   if [ "$install_result" = disabled ]; then touch "$fixture_data/dotfiles/native/app-priority/disabled"; fi
   cat > "$fixture_source/bin/app-priority-native" <<'MOCK'
 #!/bin/bash
 printf 'install %s\n' "$1" >> "$PRIORITY_TEST_EVENTS"
 [ "$PRIORITY_TEST_INSTALL_RESULT" = ok ] || exit 1
+printf '%s\n' "$2" > "$XDG_DATA_HOME/dotfiles/native/app-priority/source-hash"
 ln -s app-priority-fixture "$XDG_DATA_HOME/dotfiles/native/app-priority/current"
 MOCK
   chmod +x "$fixture_source/bin/app-priority-native"
@@ -970,6 +973,10 @@ MOCK
   app_priority_first_apply full installed ok
   [ "$status" -eq 0 ]
   [ "$(cat "$TEST_DIR/priority-events")" = $'install ensure\nbootout\nbootstrap native' ]
+  local expected
+  expected="$(chezmoi execute-template --source "$TEST_DOTFILES" '{{ template "app-priority-source-hash" . }}')"
+  [ -n "$expected" ]
+  [ "$(cat "$TEST_DIR/priority-data/dotfiles/native/app-priority/source-hash")" = "$expected" ]
 }
 
 @test "app-priority first apply skips a core profile" {
@@ -1065,6 +1072,17 @@ YAML
   [ "$before" != "$after" ]
   after="$(render_launchagent_hash "$TEST_DOTFILES" 7 30 'unrelated: true')"
   [ "$before" = "$after" ]
+}
+
+@test "launchagents template: App Priority Rust edits leave the entire installer unchanged" {
+  command -v chezmoi &>/dev/null || skip "chezmoi not installed"
+  local fixture="$TEST_DIR/dotfiles-fixture"
+  copy_launchagent_fixture "$fixture"
+  render_launchagent_hash "$fixture" 7 >/dev/null
+  cp "$TEST_DIR/installer.sh" "$TEST_DIR/before.sh"
+  printf '\n// Rust-only edit\n' >> "$fixture/rust/app-priority/src/main.rs"
+  render_launchagent_hash "$fixture" 7 >/dev/null
+  cmp "$TEST_DIR/before.sh" "$TEST_DIR/installer.sh"
 }
 
 @test "launchagents template: rendered hash tracks the shared PATH" {

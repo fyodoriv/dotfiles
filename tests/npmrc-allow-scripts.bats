@@ -54,6 +54,7 @@ EOF
   export DOTFILES_NPM_ALLOW_SCRIPTS_DATA="$SHIPPED_LIST"
   cat > "$FIXTURE/local" <<'EOF'
 # Private packages
+# Faster installs = keep the local cache
 @acme:registry=https://npm.example.com/
 //npm.example.com/:_authToken=placeholder
 registry=https://registry.example.com/
@@ -73,6 +74,7 @@ fund=true
 audit=true
 loglevel=verbose
 allow-scripts=stale
+allow-scripts[]=also-stale
 EOF
 
   sh "$MODIFY" </dev/null > "$FIXTURE/managed"

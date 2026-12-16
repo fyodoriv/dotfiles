@@ -115,6 +115,49 @@ agent_pr_approval() {
   grep -q "Written by an agent, not Fyodor" "$GH_BODY"
 }
 
+@test "agent PR create accepts -F from a file or stdin and checks the template" {
+  cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
+  printf '%s\n' '## Summary' 'Fix a stale preview. Refresh the preview.' '' \
+    '## Details' '- Refresh the preview.' '' '## Docs' 'Update the guide.' '' \
+    'Exempt: existing preview fixture' > "pr body.md"
+
+  for source in "pr body.md" -; do
+    : > "$GH_BODY"
+    run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create \
+      --title "fix: preview" --base main -F "$source" < "pr body.md"
+    [ "$status" -eq 0 ]
+    grep -q '^## Summary$' "$GH_BODY"
+    grep -q 'Written by an agent, not Fyodor' "$GH_BODY"
+  done
+
+  printf '%s\n' 'Missing summary' > invalid.md
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create -F invalid.md
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'open with ## Summary'* ]]
+}
+
+@test "agent PR comment and other body commands filter -F before calling gh" {
+  cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
+  printf '%s\n' 'Review notes' '' 'Co-Authored-By: Claude <claude@example.com>' > body.md
+  check_body_file pr comment 1 -F body.md
+  check_body_file pr edit 1 -Fbody.md
+  check_body_file pr review 1 -F=body.md --approve
+  grep -q ' --approve$' "$GH_ARGS"
+  check_body_file pr comment 1 -F- < body.md
+  check_body_file issue create --title "Preview" -F body.md
+  check_body_file issue edit 1 -F body.md
+  check_body_file issue comment 1 -F body.md
+}
+
+check_body_file() {
+  : > "$GH_BODY"
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" "$@"
+  [ "$status" -eq 0 ]
+  grep -q '^Review notes$' "$GH_BODY"
+  [[ "$(cat "$GH_BODY")" != *'Co-Authored-By:'* ]]
+  [ "$(grep -c 'Written by an agent, not Fyodor' "$GH_BODY")" -eq 1 ]
+}
+
 @test "agent PR create blocks bodies without the Summary opener" {
   run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" pr create \
     --title "fix: guard" \

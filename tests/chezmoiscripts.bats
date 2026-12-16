@@ -341,6 +341,68 @@ MOCK
   grep -Fq 'exec "$REAL_CLAUDE" "$@"' "$HOME/bin/claude"
 }
 
+@test "claude wrapper: replaces only the outer link to a versioned CLI" {
+  write_fake_claude
+  local version="$HOME/.local/share/claude/versions/2.0"
+  mkdir -p "$HOME/bin" "${version%/*}"
+  mv "$HOME/.local/bin/claude" "$version"
+  cp "$version" "$TEST_DIR/original"
+  ln -s "$version" "$HOME/.local/bin/claude"
+  ln -s "$HOME/.local/bin/claude" "$HOME/bin/claude"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  cmp "$TEST_DIR/original" "$version"
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.local/bin/claude" ]
+  [ -f "$HOME/bin/claude" ]
+  [ ! -L "$HOME/bin/claude" ]
+  [ -x "$HOME/bin/claude" ]
+  grep -Fq 'Managed by dotfiles' "$HOME/bin/claude"
+}
+
+@test "claude wrapper: refuses a real CLI that links back to the wrapper" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  mv "$HOME/.local/bin/claude" "$HOME/bin/claude"
+  cp "$HOME/bin/claude" "$TEST_DIR/original"
+  ln -s ../../bin/claude "$HOME/.local/bin/claude"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"refusing"* ]]
+  cmp "$TEST_DIR/original" "$HOME/bin/claude"
+}
+
+@test "claude wrapper: refuses a CLI routed through a symlink at the wrapper path" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  mv "$HOME/.local/bin/claude" "$HOME/version"
+  ln -s ../version "$HOME/bin/claude"
+  ln -s ../../bin/claude "$HOME/.local/bin/claude"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"refusing"* ]]
+  [ "$(readlink "$HOME/bin/claude")" = ../version ]
+}
+
+@test "claude wrapper: failed rendering leaves the previous wrapper intact" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  echo "previous wrapper" > "$HOME/bin/claude"
+  printf '#!/bin/bash\nexit 1\n' > "$MOCK_BIN/sed"
+  chmod +x "$MOCK_BIN/sed"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"wrapper installed"* ]]
+  [ "$(cat "$HOME/bin/claude")" = "previous wrapper" ]
+}
+
 @test "claude wrapper: replaces stale enterprise-error wrapper content" {
   write_fake_claude
   mkdir -p "$HOME/bin"

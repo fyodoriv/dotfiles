@@ -22,6 +22,23 @@ fi
 # Ensure ~/bin exists
 mkdir -p "$HOME/bin"
 
+# A forward link from ~/bin/claude to the CLI is safe to replace. Walk
+# the other direction to catch a CLI that would exec the new wrapper.
+cli="$REAL_CLAUDE"
+while [ -L "$cli" ]; do
+  if [[ ${cli##*/} == claude && ${cli%/*} -ef "$HOME/bin" ]]; then
+    echo "refusing to install Claude wrapper: the CLI links back to ~/bin/claude" >&2
+    exit 1
+  fi
+  target="$(readlink "$cli")"
+  [[ "$target" == /* ]] || target="${cli%/*}/$target"
+  cli="$target"
+done
+if [[ ! -L "$WRAPPER" && "$cli" -ef "$WRAPPER" ]]; then
+  echo "refusing to install Claude wrapper: ~/bin/claude is the real CLI" >&2
+  exit 1
+fi
+
 # claude_permissions: keep → the wrapper adds no --permission-mode.
 # chezmoi runs scripts from a temp copy, so find the pin script in the source dir.
 _pin_script="${CHEZMOI_SOURCE_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/.chezmoiscripts/run_after_claude-settings-model.sh"
@@ -29,7 +46,7 @@ PERMISSIONS_MODE="$(bash "$_pin_script" --print-permissions 2>/dev/null || true)
 [ "$PERMISSIONS_MODE" = "keep" ] || PERMISSIONS_MODE="manage"
 
 # Skip if wrapper is already correct
-if [ -f "$WRAPPER" ] \
+if [ ! -L "$WRAPPER" ] && [ -f "$WRAPPER" ] \
   && grep -q "unset ANTHROPIC_MODEL" "$WRAPPER" 2>/dev/null \
   && grep -q "default-name-from-cwd" "$WRAPPER" 2>/dev/null \
   && grep -q "default-permission-mode-bypass" "$WRAPPER" 2>/dev/null \
@@ -39,7 +56,11 @@ if [ -f "$WRAPPER" ] \
   exit 0
 fi
 
-cat > "$WRAPPER" << 'WRAPPER_EOF'
+# Render beside the destination so the final rename replaces a symlink
+# without opening its target or exposing a partially written wrapper.
+tmp="$(mktemp "$HOME/bin/.claude.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+sed "s/@@PERMISSIONS_MODE@@/$PERMISSIONS_MODE/g" > "$tmp" << 'WRAPPER_EOF'
 #!/bin/bash
 # claude wrapper — strips ANTHROPIC_MODEL so Claude Code uses its own model
 # selection, defaults --permission-mode to bypassPermissions, and defaults
@@ -110,7 +131,11 @@ fi
 
 exec "$REAL_CLAUDE" "$@"
 WRAPPER_EOF
-sed -i.bak "s/@@PERMISSIONS_MODE@@/$PERMISSIONS_MODE/g" "$WRAPPER" && rm -f "$WRAPPER.bak"
 
-chmod +x "$WRAPPER"
+chmod 755 "$tmp"
+if [ -d "$WRAPPER" ]; then
+  echo "refusing to install Claude wrapper: ~/bin/claude is a directory" >&2
+  exit 1
+fi
+mv -f "$tmp" "$WRAPPER"
 echo "✓ Claude wrapper installed at ~/bin/claude (strips ANTHROPIC_MODEL)"

@@ -1491,6 +1491,13 @@ default app list; include `ghostty` and `WebStorm` to keep this policy.
 
 ## CLI reference
 
+Run `dotfiles <command> --help` or `-h` to see usage without running the
+command, checking for updates, or recording a run. For example,
+`dotfiles apply --pull --help` shows the options without pulling or applying.
+An unknown option stops the command. Pass file targets after `dotfiles apply`.
+Use `dotfiles apply --dry-run` to preview them without running doctor.
+Leave out `--pull` for a preview.
+
 ```
 dotfiles [--yes] [--health]                       Start screen: set up, applied, jobs, health, updates, Next
 dotfiles glove80 [<command>] [--yes]              Check or pair a Glove80 keyboard
@@ -1503,7 +1510,7 @@ dotfiles config get <key>                         Print one value
 dotfiles config set <key> <value>                 Check a value against config/settings.yaml and save it
 dotfiles actions [<name>] [--json]                Every command: usage, arguments, terminal-only and confirm notes
 dotfiles actions --check                          Fail when a command has no --help line (the parity test)
-dotfiles apply                                    Apply dotfiles (chezmoi apply)
+dotfiles apply [--pull] [--no-fix] [--if-changed] Apply dotfiles and run doctor unless you pass --no-fix
 dotfiles init [--yes]                             Initialize on new machine (chezmoi init --apply); asks first
 dotfiles diff                                     Show pending changes (chezmoi diff)
 dotfiles update [--dry-run] [--verbose] [--yes]   Whole-machine update (pull/apply/agentbrew/packages/doctor); asks first

@@ -236,3 +236,82 @@ STUB
   [ "$status" -eq 0 ]
   [ "$(cat "$invocations")" = "dotfiles-update --dry-run --verbose" ]
 }
+
+# Only the dispatcher and inert stubs are available. Any update check, lock,
+# telemetry question or delegated work leaves evidence in the scratch home.
+safety_fixture() {
+  root="$BATS_TEST_TMPDIR/cli"
+  mkdir -p "$root"/{bin,lib,home,.git}
+  cp "$CLI" "$root/bin/dotfiles"
+  cp "$DOTFILES_DIR/lib/colors.sh" "$root/lib/"
+  printf 'dotfiles_telemetry_ask() { touch "$HOME/asked"; }\ndotfiles_stats_log_on() { return 1; }\n' > "$root/lib/stats.sh"
+  printf 'wait_for_lock() { touch "$HOME/lock"; }\nrelease_lock() { :; }\n' > "$root/lib/lock.sh"
+  touch "$root/lib/apply-state.sh"
+  for tool in git chezmoi dotfiles-doctor editor; do
+    printf '#!/bin/bash\ntouch "$HOME/${0##*/}"\n' > "$root/bin/$tool"
+    chmod +x "$root/bin/$tool"
+  done
+}
+
+safe_cli() {
+  run env -i HOME="$root/home" PATH="$root/bin:/usr/bin:/bin" EDITOR=editor \
+    /bin/bash "$root/bin/dotfiles" "$@"
+  echo "$* -> $status"
+  [ -z "$(ls -A "$root/home")" ]
+}
+
+@test "CLI safety: apply --help prints usage without writing files" {
+  safety_fixture
+  safe_cli apply --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage: dotfiles apply"* && "$output" == *"--no-fix"* ]]
+  safe_cli apply --pull -h
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage: dotfiles apply"* ]]
+}
+
+@test "CLI safety: both help flags stop every command before dispatch" {
+  safety_fixture
+  local name flag names
+  names=$(bash "$DOTFILES_DIR/bin/dotfiles-actions" --json | jq -er '.[].name')
+  [[ "$names" == *apply* ]]
+  for name in $names; do
+    for flag in -h --help; do
+      safe_cli "$name" "$flag"
+      [ "$status" -eq 0 ]
+      [[ "$output" == *"Usage:"* ]]
+    done
+  done
+  safe_cli install run --yes --help
+  [ "$status" -eq 0 ]
+}
+
+@test "CLI safety: a misspelled option cannot start work" {
+  safety_fixture
+  local name
+  for name in apply init sync edit cd status version upgrade uninstall doctor quickstart brew-add new-module contribute; do
+    safe_cli "$name" --typo
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"--typo"* ]]
+  done
+  safe_cli apply --pull --no-fxi
+  [ "$status" -eq 2 ]
+  safe_cli uninstall --yes -x
+  [ "$status" -eq 2 ]
+  safe_cli telemetry send --dry-rnu
+  [ "$status" -eq 2 ]
+  safe_cli plugin remove example --yes --typo
+  [ "$status" -eq 2 ]
+}
+
+@test "apply still forwards preview flags and targets without repairs" {
+  safety_fixture
+  printf '#!/bin/bash\nprintf "%%s\\n" "$@"\n' > "$root/bin/chezmoi"
+  run env -i HOME="$root/home" PATH="$root/bin:/usr/bin:/bin" \
+    /bin/bash "$root/bin/dotfiles" apply --dry-run "$root/home/a file"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = apply ]
+  [ "${lines[3]}" = --dry-run ]
+  [ "${lines[4]}" = "$root/home/a file" ]
+  [ ! -e "$root/home/dotfiles-doctor" ]
+}

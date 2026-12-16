@@ -230,6 +230,26 @@ _write_chezmoi_data() {
   [ "$(_settings_value .effortLevel)" = "xhigh" ]
 }
 
+@test "claude pin: model and MCP writes preserve the settings symlink and mode" {
+  local target="$TEST_HOME/real/settings.json" link="$TEST_HOME/.claude/settings.json"
+  mkdir -p "$TEST_HOME/real"
+  echo '{}' > "$target"
+  chmod 644 "$target"
+  ln -s ../real/settings.json "$link"
+
+  _pin
+  [ -L "$link" ]
+  [ "$(jq -r .model "$target")" = "claude-opus-5-5" ]
+  [ "$(stat -c '%a' "$target" 2>/dev/null || stat -f '%Lp' "$target")" = 644 ]
+
+  # With the model current, only the MCP grant sync writes settings.
+  echo '{"mcpServers":{"context7":{}}}' > "$TEST_HOME/.claude.json"
+  _pin
+  [ -L "$link" ]
+  jq -e '.permissions.allow == ["mcp__context7__*"]' "$target"
+  [ "$(stat -c '%a' "$target" 2>/dev/null || stat -f '%Lp' "$target")" = 644 ]
+}
+
 @test "claude pin: MCP grants still sync when an override is set" {
   echo '{"permissions":{"allow":["Bash(ls:*)"]}}' > "$TEST_HOME/.claude/settings.json"
   echo '{"mcpServers":{"context7":{}}}' > "$TEST_HOME/.claude.json"

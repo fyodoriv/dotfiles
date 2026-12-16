@@ -66,6 +66,14 @@ matrix axes with only Ubuntu labels, including explicit include rows.
 Unresolved runner expressions fail lint. PRs group by workflow and PR number.
 Pushes use a unique run ID so even a pending run cannot be replaced.
 
+The lint, test, standalone guard and hook fixture jobs use
+`.github/scripts/ubuntu-apt.sh`. It limits APT to the runner's signed
+`/etc/apt/sources.list.d/ubuntu.sources` for updates, installs and the GNU
+Parallel download. A third-party feed can return 403 without blocking Bats.
+If Ubuntu changes the source file or a package goes missing, check the
+runner image and package origin before adding a source. Keep signature
+checks enabled.
+
 The Linux setup installs pinned Bats, chezmoi, git-cliff and shfmt. It maps
 BSD file metadata and date flags to GNU tools. Linux fixtures read the
 runner's actual CPU count and memory size for the macOS sysctl keys.

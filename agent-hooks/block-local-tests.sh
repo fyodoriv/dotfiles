@@ -20,9 +20,9 @@ command="$(printf '%s' "$input" \
   | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)"
 [ -n "$command" ] || exit 0
 
-# Fast exit: most commands hold no word that can start a test run.
+# Allow for escapes or quotes between the letters of a command name.
 case "$command" in
-  *bats*|*make*) ;;
+  *b*a*t*s*|*m*a*k*e*) ;;
   *) exit 0 ;;
 esac
 
@@ -36,29 +36,8 @@ cwd="$(printf '%s' "$input" \
   | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)"
 [ -n "$cwd" ] || cwd="$PWD"
 
-# Quoted text is data, not a command: drop heredoc bodies and replace each
-# quoted string with Q. The string after `bash -c`, `sh -c`, `eval` or
-# `npx -c`/`npm exec -c` runs as a command,
-# so it moves to its own line at the end. Quoted words that look like a path
-# stay, so `cd "~/apps/dotfiles"` still names its folder.
-_strip_text() {
-  /usr/bin/perl -0777 -pe '
-    my @extra;
-    s/<<-?\s*(["\x27]?)(\w+)\1([^\n]*\n)(?:.*?\n)??[ \t]*\2[ \t]*$/ $3/gms;
-    s/\b(?:ba|z|da)?sh[ \t]+(?:-\w+[ \t]+)*-\w*c\w*[ \t]+("(?:[^"\\]|\\.)*"|\x27[^\x27]*\x27)/
-      my $q = $1; push @extra, substr($q, 1, -1); "sh -c Q"/gse;
-    s/\b((?:npx|bunx|(?:npm|pnpm)(?:[ \t]+(?:--prefix|-w|--workspace|-C|--dir|--filter|-F|--loglevel)[ \t]+[^\s;&|]+|[ \t]+-[^\s;&|]+)*[ \t]+(?:exec|x|dlx))(?:[ \t]+-[^\s;&|]+)*?[ \t])(?:-c|--call)[ \t=]+("(?:[^"\\]|\\.)*"|\x27[^\x27]*\x27)/
-      my ($p, $q) = ($1, $2); push @extra, substr($q, 1, -1); "${p}-c Q"/gse;
-    s/\beval[ \t]+("(?:[^"\\]|\\.)*"|\x27[^\x27]*\x27)/
-      my $q = $1; push @extra, substr($q, 1, -1); "eval Q"/gse;
-    s/("(?:[^"\\]|\\.)*"|\x27[^\x27]*\x27)/
-      my $in = substr($1, 1, -1);
-      $in =~ m{^[\w.~\x2f\$-]*\x2f[\w.~\x2f\$-]*$} ? $in : length($in) ? "Q" : ""/gse;
-    s/\$\(([^()]*)\)/push @extra, $1; "S"/ge;
-    s/`([^`]*)`/push @extra, $1; "S"/ge;
-    $_ .= join("", map { "\n$_\n" } @extra);
-  '
-}
+# shellcheck source=test-command.sh
+source "$_hook_dir/test-command.sh"
 
 # True when dir (or a parent of it) is a dotfiles checkout.
 _is_dotfiles_checkout() {
@@ -81,7 +60,7 @@ _is_dotfiles_checkout() {
   return 1
 }
 
-stripped="$(printf '%s\n' "$command" | _strip_text)"
+stripped="$(printf '%s\n' "$command" | _strip_text local)"
 
 # Folders the command may run in: the session folder plus every `cd X`,
 # `make -C X`, `git -C X`, and `--directory X` target it names.
@@ -95,17 +74,7 @@ done < <(printf '%s\n' "$stripped" \
 _is_test_run() {
   local -a w
   read -r -a w <<< "$1" || true
-  while [ "${#w[@]}" -gt 0 ]; do
-    case "${w[0]}" in
-      *=*|if|while|until|then|do|else|elif|'!'|time|nohup|exec|command|sudo|caffeinate|env|eval|heavy-run|--exclusive)
-        w=("${w[@]:1}") ;;
-      nice|timeout) w=("${w[@]:1}")
-        while [ "${#w[@]}" -gt 0 ] && [[ "${w[0]}" == -* || "${w[0]}" =~ ^[0-9.]+[smhd]?$ ]]; do w=("${w[@]:1}"); done ;;
-      -*) w=("${w[@]:1}") ;;
-      *) break ;;
-    esac
-  done
-  [ "${#w[@]}" -gt 0 ] || return 1
+  _normalize_command local || return 1
   local tool="${w[0]##*/}" a
   case "$tool" in
     npm|pnpm)
@@ -120,17 +89,11 @@ _is_test_run() {
       done
       case "${w[0]:-}" in exec|x|dlx) _is_test_run "npx ${w[*]:1}"; return ;; esac
       return 1 ;;
-    xargs|npx|bunx)
+    npx|bunx)
       # A launcher: skip its own flags (and their values), then judge the
       # command it starts.
       w=("${w[@]:1}")
-      while [ "${#w[@]}" -gt 0 ] && [[ "${w[0]}" == -* ]]; do
-        case "$tool:${w[0]}" in
-          xargs:-[adEIJLnPRSs]|xargs:--arg-file|xargs:--delimiter|xargs:--max-args|xargs:--max-chars|xargs:--max-procs) w=("${w[@]:2}") ;;
-          # GNU `--replace` takes no separate value (`--replace=R` is one word).
-          *) w=("${w[@]:1}") ;;
-        esac
-      done
+      _skip_flags -p --package -c --call
       [ "${#w[@]}" -gt 0 ] || return 1
       _is_test_run "${w[*]}"
       return ;;

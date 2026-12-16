@@ -3,6 +3,8 @@
 # In chezmoi's applied checkout it only fast-forwards and re-applies chezmoi.
 # Either way it re-applies only when the pull brought commits, the last apply
 # did not succeed, or `chezmoi status` shows drift.
+# It commits only on the remote's default branch. On any other branch, or
+# when it cannot tell the default branch, it fetches and reports only.
 # Skips Orca worktrees under ~/orca/workspaces on every branch.
 # Set DOTFILES_ORCA_WORKSPACES_DIR to use a different workspace root.
 # Designed to run periodically via LaunchAgent.
@@ -48,9 +50,9 @@ cd "$DOTFILES_DIR" || { warn "[sync] Cannot cd to dotfiles dir"; exit 1; }
 
 # Orca (the agent IDE) puts its worktrees under ~/orca/workspaces/<repo>/<name>.
 # They hold an agent's work in progress, so never commit, push or pull there,
-# even when the branch gate below would let the run through (origin/HEAD
-# unset, or the worktree holds the canonical branch). Only the live checkout
-# is auto-synced. DOTFILES_ORCA_WORKSPACES_DIR overrides the root (tests).
+# even when the branch gate below would let the run through (the worktree
+# holds the canonical branch). Only the live checkout is auto-synced.
+# DOTFILES_ORCA_WORKSPACES_DIR overrides the root (tests).
 # On a case-insensitive file system (macOS APFS) the bash builtin `pwd -P`
 # keeps the letter case that was typed, so ~/Orca/Workspaces would not match
 # ~/orca/workspaces. /bin/pwd -P asks the kernel and returns the real case.
@@ -145,9 +147,22 @@ fi
 # changes into a commit on THAT branch and pushes it — the 2026-06-02 PR #142
 # pollution incident (a58046f landed a parallel session's work in an unrelated
 # PR). Gate the entire sync to the canonical branch (the remote's default,
-# from origin/HEAD); on any other branch, skip and leave it for its owner.
+# from origin/HEAD); on any other branch, fetch only and leave it for its owner.
 CANONICAL_BRANCH="$(git symbolic-ref --short "refs/remotes/$PULL_REMOTE/HEAD" 2>/dev/null | sed "s@^$PULL_REMOTE/@@" || true)"
 CURRENT_BRANCH="$(git branch --show-current 2>/dev/null || true)"
+
+# A checkout made with `git init` + `git remote add` has no origin/HEAD. The
+# gate then could not tell a feature branch from the default one and let every
+# branch through (issue #908). Ask the remote, as bin/hotfix does, and record
+# the answer so the next run does not ask again.
+if [ -z "$CANONICAL_BRANCH" ]; then
+  CANONICAL_BRANCH="$(git ls-remote --symref "$PULL_REMOTE" HEAD 2>/dev/null |
+    awk '$1 == "ref:" && $2 ~ /^refs\/heads\// && $3 == "HEAD" { sub(/^refs\/heads\//, "", $2); print $2 }' || true)"
+  case "$CANONICAL_BRANCH" in *$'\n'*) CANONICAL_BRANCH="" ;; esac
+  if [ -n "$CANONICAL_BRANCH" ] && ! $DRY_RUN; then
+    git remote set-head "$PULL_REMOTE" "$CANONICAL_BRANCH" >/dev/null 2>&1 || true
+  fi
+fi
 
 # ~/.zshrc is a symlink to home/zshrc, so an installer that appends a PATH
 # line changes a tracked file. Move a pure append to ~/.zshrc.local (which
@@ -296,13 +311,54 @@ if _is_applied_checkout; then
   exit 0
 fi
 
+# Fetch and report only: nothing is pulled, applied, committed or pushed, so
+# the branch and its uncommitted work stay for the owner. $1 says why. Prints
+# the report line; returns 1 when the fetch failed.
+_sync_fetch_only() {
+  local fetch_err dirty fetched="Fetched $PULL_REMOTE only"
+  if ! fetch_err=$(git fetch --quiet "$PULL_REMOTE" 2>&1); then
+    warn "[sync] Fetch failed: $(_classify_push_error "$fetch_err")"
+    log_error US05 sync fetch_failed
+    fetched="Nothing was fetched"
+  fi
+  dirty="$(git status --porcelain --untracked-files=no | wc -l | tr -d ' ')"
+  warn "[sync] Skipping auto-sync — $1. $fetched; $dirty uncommitted tracked change(s) stay for the branch owner to commit/push manually (multi-agent safety; see AGENTS.md rule #9)."
+  [ "$fetched" != "Nothing was fetched" ]
+}
+
+# Fail closed when the default branch is still unknown: origin/HEAD is unset
+# and the remote did not name one (offline, or its HEAD names no branch).
 if [ -z "$CANONICAL_BRANCH" ]; then
-  warn "[sync] origin/HEAD unset — cannot branch-gate; proceeding on '${CURRENT_BRANCH:-detached HEAD}'. Run 'git remote set-head $PULL_REMOTE --auto' to enable multi-agent branch-gating."
-elif [ "$CURRENT_BRANCH" != "$CANONICAL_BRANCH" ]; then
+  _skip_reason="cannot tell the default branch of '$PULL_REMOTE', so '${CURRENT_BRANCH:-detached HEAD}' may be a feature branch"
   if $DRY_RUN; then
-    info "[sync] [dry-run] Would skip auto-sync: HEAD is on '${CURRENT_BRANCH:-detached HEAD}', not the canonical '$CANONICAL_BRANCH' (multi-agent safety)."
-  else
-    warn "[sync] Skipping auto-sync — HEAD is on '${CURRENT_BRANCH:-detached HEAD}', not the canonical '$CANONICAL_BRANCH'. The branch is left for its owner to commit/push manually (multi-agent safety; see AGENTS.md rule #9)."
+    info "[sync] [dry-run] Would skip auto-sync: $_skip_reason. Would fetch only (multi-agent safety)."
+    exit 0
+  fi
+  _sync_fetch_only "$_skip_reason" || true
+  warn "[sync] Set the default branch, then run 'dotfiles sync': git remote set-head $PULL_REMOTE --auto (or: git remote set-head $PULL_REMOTE <branch>)"
+  log_error US05 sync default_unknown
+  log_run sync 1 error
+  exit 1
+fi
+
+# A branch named like the canonical one that tracks another upstream branch
+# is a feature branch too.
+_skip_reason=""
+if [ "$CURRENT_BRANCH" != "$CANONICAL_BRANCH" ]; then
+  _skip_reason="HEAD is on '${CURRENT_BRANCH:-detached HEAD}', not the canonical '$CANONICAL_BRANCH'"
+else
+  _upstream_branch="$(git config --get "branch.$CURRENT_BRANCH.merge" 2>/dev/null || true)"
+  _upstream_branch="${_upstream_branch#refs/heads/}"
+  if [ -n "$_upstream_branch" ] && [ "$_upstream_branch" != "$CANONICAL_BRANCH" ]; then
+    _skip_reason="'$CURRENT_BRANCH' tracks '$_upstream_branch', not the canonical '$CANONICAL_BRANCH'"
+  fi
+fi
+if [ -n "$_skip_reason" ]; then
+  if $DRY_RUN; then
+    info "[sync] [dry-run] Would skip auto-sync: $_skip_reason. Would fetch only (multi-agent safety)."
+    exit 0
+  fi
+  if _sync_fetch_only "$_skip_reason"; then
     log_run sync
   fi
   exit 0

@@ -152,12 +152,16 @@ jobs:
               echo 'Pinned compiler reported a strip warning' >&2
               exit 1
             fi
-            load_commands="$(xcrun otool -l "$binary")"
-            if grep -Fq 'segname __DWARF' <<< "$load_commands"; then
-              echo 'The installed artifact still has a Mach-O DWARF segment' >&2
+            # Linked Mach-O binaries can point to external debug info via STABS.
+            debug_entries="$(xcrun nm -a "$binary" | awk '
+              $2 == "-" && ($5 == "SO" || $5 == "OSO") { count++ }
+              END { print count + 0 }
+            ')"
+            if [[ "$debug_entries" != 0 ]]; then
+              echo "The installed artifact retains $debug_entries SO/OSO debug entries" >&2
               exit 1
             fi
-            echo 'Pinned compiler reported no strip warning and the artifact has no DWARF segment'
+            echo 'Pinned compiler reported no strip warning and the artifact has 0 SO/OSO debug entries'
           fi
       - name: Roll back between two verified native binaries
         if: ${{ inputs.isolated_toolchain }}

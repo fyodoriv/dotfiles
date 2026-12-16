@@ -242,7 +242,12 @@ workflow copies it into a disposable candidate tree, not the installed path.
 To check the App Priority installer on arm64 and x86_64, run
 `gh workflow run app-priority-fixture.yml -f delivery_check=true -f isolated_toolchain=true`.
 The fixture clears `MACOSX_DEPLOYMENT_TARGET` before `ensure` and checks that
-the installed binary reports macOS 13.0 as its minimum OS. With
+the installed binary reports macOS 13.0 as its minimum OS. The pinned build
+must report no strip warning and show zero `SO` or `OSO` entries in `xcrun nm -a`.
+These entries can point to external debug info even when the executable has
+no `__DWARF` segment. To test the guard on a scratch branch, set
+`CARGO_PROFILE_RELEASE_DEBUG=1` and `CARGO_PROFILE_RELEASE_STRIP=none`
+for the build step. Both architectures should fail the symbol check. With
 `isolated_toolchain=false`, the fixture supplies 13.0 to the manual install
 because it uses the runner's compiler.
 

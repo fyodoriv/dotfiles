@@ -25,7 +25,7 @@
 #      left 37 GB there in one week on the owner's Mac.
 #   2b. Repo worktrees: every worktree that a git repo directly under
 #      AGENT_SCRATCH_REPO_ROOTS registered (default ~/apps ~/apps/tooling),
-#      wherever it lives (.claude/worktrees, wt.noindex, ~/apps/tooling/wt).
+#      except Orca workspaces (DOTFILES_ORCA_WORKSPACES_DIR, default ~/orca/workspaces).
 #      Same rules as step 2, removed with `git worktree remove`, then
 #      `git worktree prune` drops entries whose folder is already gone.
 #      On 2026-12-01 these held 567 worktrees and the disk had 1.6 GB free.
@@ -254,13 +254,16 @@ prune_worktrees() {
 # Worktrees that repos under REPO_ROOTS registered. The main checkout is
 # never a candidate; neither is anything step 2's safety check refuses.
 prune_repo_worktrees() {
-  local root repo checkout kb
+  local root repo checkout kb orca_root
+  # shellcheck source=../lib/repo-worktrees.sh
+  source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/repo-worktrees.sh"
+  orca_root="$(orca_workspaces_root)"
   for root in $REPO_ROOTS; do
     [ -d "$root" ] || continue
     for repo in "$root"/*; do
       [ -d "$repo/.git" ] && [ ! -L "$repo" ] || continue
       $DRY_RUN || git -C "$repo" worktree prune 2>/dev/null || true
-      while IFS= read -r checkout; do
+      while IFS= read -r -d '' checkout; do
         [ -n "$checkout" ] && [ -d "$checkout" ] || continue
         [ "$(cd "$checkout" && pwd -P)" = "$(cd "$repo" && pwd -P)" ] && continue
         _worktree_safe_to_remove "$checkout" || continue
@@ -276,7 +279,7 @@ prune_repo_worktrees() {
         fi
         freed_kb=$((freed_kb + kb))
         removed_count=$((removed_count + 1))
-      done < <(git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+      done < <(agent_repo_worktrees "$repo" "$orca_root")
     done
   done
 }

@@ -351,6 +351,37 @@ make_repo_worktree() {
   [ "$(git -C "$TEST_DIR/apps/app" worktree list | wc -l | tr -d ' ')" = "1" ]
 }
 
+@test "keeps idle Orca worktrees but prunes a similarly named sibling (#941)" {
+  unset DOTFILES_ORCA_WORKSPACES_DIR
+  local kept="$HOME/orca/workspaces/app/idle" old="$HOME/orca/workspaces-old/app/idle"
+  make_repo_worktree "$kept"
+  make_repo_worktree "$old"
+  age "$HOME/orca" 10
+  age "$TEST_DIR/apps/app/.git/worktrees" 10
+
+  run "$SCRIPT" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"/orca/workspaces/"* ]]
+  [[ "$output" == *"/orca/workspaces-old/app/idle"* ]]
+
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$kept/f" ]
+  [ ! -d "$old" ]
+}
+
+@test "keeps worktrees under a custom Orca root with a symlink and spaces (#941)" {
+  export DOTFILES_ORCA_WORKSPACES_DIR="$HOME/custom root/"
+  mkdir "$HOME/real root"
+  ln -s "$HOME/real root" "$HOME/custom root"
+  make_repo_worktree "$HOME/real root/app/idle"
+  age "$HOME/real root" 10
+  age "$TEST_DIR/apps/app/.git/worktrees" 10
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$HOME/real root/app/idle/f" ]
+}
+
 @test "keeps ignored personal files and removes an ignored build-only checkout" {
   local personal="$TEST_DIR/wt/personal" build="$TEST_DIR/wt/build"
   local notes="$TEST_DIR/wt/notes"
@@ -428,6 +459,7 @@ stub_chezmoi() {
   make_repo_worktree "$TEST_DIR/apps/app/.claude/worktrees/seed"
   mkdir -p "$TEST_DIR/apps/app/bin" "$TEST_DIR/apps/app/lib"
   cp "$SCRIPT" "$TEST_DIR/apps/app/bin/"
+  cp "$BATS_TEST_DIRNAME/../lib/repo-worktrees.sh" "$TEST_DIR/apps/app/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/realtime-hold.sh" "$BATS_TEST_DIRNAME/../lib/dotfiles-source-dir.sh" "$TEST_DIR/apps/app/lib/"
   git -C "$TEST_DIR/apps/app" add bin lib
   git -C "$TEST_DIR/apps/app" commit -qm tools

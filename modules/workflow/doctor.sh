@@ -125,11 +125,16 @@ check_advisory "disk.free_space" "the home volume has at least 10% free space" \
 # had 1.6 GB free. agent-scratch-prune removes the clean, pushed, idle
 # ones; this check warns when more than 40 are still registered.
 _wf_repo_worktree_count() {
-  local root repo n=0
+  local root repo orca_root n=0
+  # shellcheck source=../../lib/repo-worktrees.sh
+  source "$DOTFILES_DIR/lib/repo-worktrees.sh"
+  orca_root="$(orca_workspaces_root)"
   for root in ${AGENT_SCRATCH_REPO_ROOTS-$HOME/apps $HOME/apps/tooling}; do
     for repo in "$root"/*; do
       [ -d "$repo/.git" ] && [ ! -L "$repo" ] || continue
-      n=$((n + $(git -C "$repo" worktree list 2>/dev/null | wc -l) - 1))
+      while IFS= read -r -d '' _; do
+        n=$((n + 1))
+      done < <(agent_repo_worktrees "$repo" "$orca_root")
     done
   done
   echo "$n"

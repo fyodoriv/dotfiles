@@ -16,6 +16,7 @@ setup() {
   export HOME="$TEST_HOME"
   export DOTFILES_DIR="$TEST_DOTFILES"
   mkdir -p "$TEST_DOTFILES/lib"
+  cp "$BATS_TEST_DIRNAME/../lib/repo-worktrees.sh" "$TEST_DOTFILES/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/spotlight-probe.sh" "$TEST_DOTFILES/lib/"
   # Stub mdls: report an item as indexed when its path is listed in
   # $MDLS_INDEXED_FILE, else "(null)" (not in the Spotlight index).
@@ -276,8 +277,12 @@ fake_df() {
   git init -q -b main "$TEST_DIR/apps/app"
   git -C "$TEST_DIR/apps/app" commit -q --allow-empty -m init
   for i in $(seq 1 40); do git -C "$TEST_DIR/apps/app" worktree add -q --detach "$TEST_DIR/wt/$i"; done
+  unset DOTFILES_ORCA_WORKSPACES_DIR
+  git -C "$TEST_DIR/apps/app" worktree add -q --detach "$HOME/orca/workspaces/app/idle"
+  [ "$(_wf_repo_worktree_count)" = 40 ]
   eval "$test_cmd"
-  git -C "$TEST_DIR/apps/app" worktree add -q --detach "$TEST_DIR/wt/41"
+  git -C "$TEST_DIR/apps/app" worktree add -q --detach "$HOME/orca/workspaces-old/app/idle"
+  [ "$(_wf_repo_worktree_count)" = 41 ]
   ! eval "$test_cmd"
 }
 

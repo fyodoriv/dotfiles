@@ -93,6 +93,7 @@ Common:
                               Apply dotfiles and self-heal (chezmoi + doctor --fix)
                               --pull also git-pulls latest first
                               --no-fix opts out of the auto-doctor pass
+                              --dry-run previews changes without doctor or a pull
                               --if-changed skips both when nothing changed since
                               the last full apply and chezmoi status shows no drift
   update [--dry-run] [--verbose] [--yes]
@@ -173,6 +174,94 @@ case "${1:-}" in --yes | -y | --health) set -- start "$@" ;; esac
 cmd="${1:-}"
 cmd="${cmd#--}"
 cmd="${cmd#-}"
+
+# Only use dispatch labels to look up help or log a failed command.
+_known_command() {
+  [[ "$1" =~ ^[a-z][a-z0-9-]{0,39}$ ]] || return 1
+  grep -qE "^  ([a-z0-9\"-]+\|)*$1(\|[a-z0-9\"-]+)*\)\$" "$DOTFILES_DIR/bin/dotfiles"
+}
+
+# Read the same usage text as "dotfiles actions". Do not run a command to
+# discover its flags: even starting it can take a lock or change the machine.
+show_command_help() {
+  local name="$cmd" script="$DOTFILES_DIR/bin/dotfiles-$cmd"
+  case "$name" in
+    help|h) show_help; return ;;
+    version|v) echo "Usage: dotfiles --version"; return ;;
+    start) echo "Usage: dotfiles start [--yes] [--health]" ;;
+    browser-connect)
+      # This standalone helper has a shared, argument-only usage path.
+      if [ -f "$DOTFILES_DIR/bin/browser-connect" ]; then
+        exec bash "$DOTFILES_DIR/bin/browser-connect" --help
+      fi ;;
+    priority-native) script="$DOTFILES_DIR/bin/app-priority-native" ;;
+    hook-native) script="$DOTFILES_DIR/bin/hook-status-native" ;;
+    cheat) script="$DOTFILES_DIR/bin/cheat" ;;
+  esac
+  show_help | awk -v name="$name" '
+    /^  [^ ]/ { selected = ($1 == name) }
+    !/^  / { selected = 0 }
+    selected { sub(/^  /, ""); print ($1 == name ? "Usage: dotfiles " : "") $0 }
+  '
+  # The detailed flags for delegated commands live in their usage headers.
+  if [ -f "$script" ]; then
+    sed -n '/^#/!q; /^# Usage:/,$ { /^# shellcheck/d; s/^# \{0,1\}//p; }' "$script"
+  fi
+}
+
+# Some helpers only look at the first argument or treat an unknown flag as
+# a package or target. Check the whole request before any of them can run.
+check_options() {
+  local arg sub="${1:-}"
+  for arg in "$@"; do
+    case "$arg" in
+      -h|--help)
+        if _known_command "$cmd"; then show_command_help; exit 0; fi ;;
+    esac
+  done
+  for arg in "$@"; do
+    [[ "$arg" == -* ]] || continue
+    case "$cmd:$arg" in
+      apply:--pull|apply:--no-fix|apply:--if-changed) continue ;;
+      apply:--force|apply:-f|apply:--verbose|apply:-v|apply:--dry-run|apply:-n|apply:--no-tty) continue ;;
+      apply:--exclude|apply:--exclude=*|apply:-x|apply:--include|apply:--include=*|apply:-i) continue ;;
+      init:--yes|init:--dry-run|init:--force|init:--verbose) continue ;;
+      start:--yes|start:-y|start:--health) continue ;;
+      actions:--json|actions:--check) continue ;;
+      update:--yes|update:--dry-run|update:--verbose) continue ;;
+      upgrade:--yes|upgrade:--dry-run|upgrade:--node) continue ;;
+      uninstall:--yes|uninstall:--force|uninstall:--dry-run) continue ;;
+      doctor:--fix|doctor:--fix-all|doctor:--list|doctor:--report|doctor:--quiet|doctor:--full) continue ;;
+      doctor:--json|doctor:--watch|doctor:--trends|doctor:--validate-overrides) continue ;;
+      doctor:--severity|doctor:--module|doctor:--skip) continue ;;
+      sync:--dry-run|audit:--report|validate:--quick|quickstart:--check|defaults-preview:--changed) continue ;;
+      stats:--oneliner|stats:--recalc|leak:--once) continue ;;
+      metrics:--days|metrics:--share|metrics:--table|metrics:--baseline|metrics:--gains) continue ;;
+      brew-add:--cask|brew-add:--full-only|brew-add:--enterprise|new-module:--severity) continue ;;
+      defaults-add:--module|defaults-add:--script|defaults-add:--section) continue ;;
+      defaults-add:-[0-9]*|config:-[0-9]*) [[ "$arg" =~ ^-[0-9]+([.][0-9]+)?$ ]] && continue ;;
+      contribute:--repo|contribute:--repo=*|contribute:--yes|contribute:--dry-run|contribute:--draft) continue ;;
+      contribute:--title|contribute:--body-file|contribute:--base) continue ;;
+      # chezmoi and agentbrew own the options for these pass-through commands.
+      diff:*|managed:*|memory:*) continue ;;
+    esac
+    case "$cmd:$sub:$arg" in
+      priority-native:rollback:--native|priority-native:rollback:--disable) continue ;;
+      glove80:pair:--yes|glove80:pair:-y|glove80:pair:--profile|glove80:pair:--verbose) continue ;;
+      glove80:status:--verbose|glove80:*:--keymap) continue ;;
+      plugin:add:--dev|plugin:add:--signer|plugin:add:--yes|plugin:remove:--yes) continue ;;
+      plugin:update:--yes|plugin:update:--dry-run|plugin:update:--unattended) continue ;;
+      plugin:trust:--signer|plugin:trust:--revoke|plugin:trust:--yes) continue ;;
+      telemetry:send:--dry-run|telemetry:ask:--install|telemetry:ask:--first-run|telemetry:ask:--no) continue ;;
+      # install run validates its own options, including quoted tool flags.
+      install:run:*|install:plan:--profile|install:restore:--yes) continue ;;
+    esac
+    echo "Unknown option for dotfiles $cmd: $arg. Run 'dotfiles $cmd --help'." >&2
+    exit 2
+  done
+}
+
+check_options "${@:2}"
 
 # Check for updates (skip for commands that already update or need clean stdout;
 # the start screen prints its own Update line)
@@ -259,6 +348,7 @@ case "$cmd" in
     shift
     _do_pull=0
     _do_fix=1
+    _dry_run=0
     _if_changed=0
     _chezmoi_args=()
     # Per-step timing (#338): each step appends "name Ns"; printed at the end.
@@ -273,11 +363,16 @@ case "$cmd" in
       case "$1" in
         --pull) _do_pull=1; shift ;;
         --no-fix) _do_fix=0; shift ;;
+        --dry-run|-n) _dry_run=1; _do_fix=0; _chezmoi_args+=("$1"); shift ;;
         --if-changed) _if_changed=1; shift ;;
         *) _chezmoi_args+=("$1"); shift ;;
       esac
     done
     if [ "$_do_pull" -eq 1 ]; then
+      if [ "$_dry_run" -eq 1 ]; then
+        echo "Cannot combine --pull and --dry-run. Preview the current checkout without --pull." >&2
+        exit 2
+      fi
       echo "→ Pulling latest…"
       _t=$SECONDS
       git -C "$DOTFILES_DIR" pull --rebase || {
@@ -535,14 +630,6 @@ case "$cmd" in
     exit 1
     ;;
 esac
-}
-
-# Is $1 the label of a dispatch arm above? Only such a name is ever recorded,
-# so nothing a person typed by mistake can reach the commands log. An unknown
-# name always exits 1, so only a failed run pays for this check.
-_known_command() {
-  [[ "$1" =~ ^[a-z][a-z0-9-]{0,39}$ ]] || return 1
-  grep -qE "^  ([a-z0-9\"-]+\|)*$1(\|[a-z0-9\"-]+)*\)\$" "$DOTFILES_DIR/bin/dotfiles"
 }
 
 # The telemetry question, once, when it has no answer yet and a person is at

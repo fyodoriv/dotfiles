@@ -1601,6 +1601,11 @@ priority changes again. If you resume with the same build, plain rollback
 can still restore the previous verified binary. Each run checks the binary's
 digest and keeps its timing record.
 
+An old rollback or an interrupted first install can leave a binary without
+a `current` link or a `disabled` marker. On the next `dotfiles apply`, setup
+writes `disabled` so the LaunchAgent stays quiet and leaves priorities alone.
+Run `dotfiles priority-native install` to resume.
+
 If an App Priority build stops without releasing its lock, the next build
 can reclaim it when the process group exits. After six hours
 (`DOTFILES_LOCK_MAX_AGE` in seconds), it can also reclaim the lock if the

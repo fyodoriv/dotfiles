@@ -66,6 +66,13 @@ matrix axes with only Ubuntu labels, including explicit include rows.
 Unresolved runner expressions fail lint. PRs group by workflow and PR number.
 Pushes use a unique run ID so even a pending run cannot be replaced.
 
+Migration inventory uses the same path filter for PRs and pushes to
+`feat/chezmoi`. A change to Bats tests alone skips both runs. The daily
+[ledger refresh](../.github/workflows/inventory-ledger-refresh.yml) updates
+the recorded Git blob IDs. If the same PR also changes a path in the
+[inventory filter](../.github/workflows/migration-inventory.yml), refresh
+the ledgers after committing the source changes and before pushing.
+
 The lint, test, standalone guard and hook fixture jobs use
 `.github/scripts/ubuntu-apt.sh`. It limits APT to the runner's signed
 `/etc/apt/sources.list.d/ubuntu.sources` for updates, installs and the GNU

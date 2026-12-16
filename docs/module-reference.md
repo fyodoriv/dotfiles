@@ -171,20 +171,28 @@ literal path. Confirm the rendered plist before you reload the job.
 Repair mode leaves jobs with either kind of log path error alone.
 
 The tool check looks for `chezmoi` in the managed Dotfiles sync job,
-`sysctl` and `ps` in the load sampler, and `git` in the Git maintenance and
-hourly tooling sync jobs. It also checks the power-settings watcher's
-file and process utilities, including `ps` and `pgrep`.
+`sysctl` and `ps` in the load sampler, and `git` in the hourly tooling sync job.
+It also checks the power-settings watcher's file and process utilities, including `ps` and `pgrep`.
 For the morning job it checks `dirname`, `mktemp`, `rm`, `tail`,
 `date`, `df` and `awk` before repair.
-For the scratch cleanup job it checks `dirname`, which is needed at startup.
+The scratch cleanup, agent keep-awake, App Priority, Chrome Dock guard and
+Chrome profile jobs use `dirname` at startup. The Chrome profile job also
+needs `date` and `chezmoi`. The doctor, upgrade and network watchdog jobs
+require `dirname` with their scheduled arguments (`--fix`, `--yes` and
+`--quiet`, respectively).
 The hourly check applies when the rendered HOME
 matches this user and the default Agentbrew checkout has a `.git` directory.
 An explicit or inherited checkout override needs a separate check. Repair also
 needs proof that the launchd user domain has no inherited Bash startup file.
-The check reads the rendered plist and checks file permissions in its PATH without
-running the job or any tool. Without a PATH in the plist, it uses `/usr/bin:/bin`. A `tool-path` finding names the first
-missing tool. `tool-path-unverified` means the plist uses an unsupported
-script, environment, or argument form. Both findings stop repair for that job.
+
+For each registered command, the check starts a clean Bash shell with only
+HOME and the rendered PATH. If the plist omits PATH, it uses `/usr/bin:/bin`.
+Bash looks up the registered names with `type -P` and checks for executable
+files. It never runs the job or the tools it finds. This checks startup
+dependencies only. It cannot verify tool versions or conditional work.
+A `tool-path` finding names the first missing tool.
+`tool-path-unverified` means the plist uses an unsupported script, environment,
+or argument form. Both findings stop repair for that job.
 
 ---
 

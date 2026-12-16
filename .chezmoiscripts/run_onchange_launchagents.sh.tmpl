@@ -27,7 +27,6 @@ set -euo pipefail
 
 SOURCE_DIR="{{ .chezmoi.sourceDir }}"
 PROFILE="{{ .profile }}"
-APP_PRIORITY_SOURCE_HASH="{{ template "app-priority-source-hash" . }}"
 AUTO_UPGRADE="{{ dig "auto_upgrade" "false" . }}"
 AUTO_SYNC="{{ dig "auto_sync" true . }}"
 PODMAN_IDLE_ENABLED="{{ regexMatch "^[A-Za-z0-9][A-Za-z0-9_.-]*$" (dig "podman_idle_machine" $settings.podman_idle_machine.default . | toString) }}"
@@ -244,7 +243,10 @@ install_plist() {
     local native_dir="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/native/app-priority"
     if [ ! -e "$native_dir/current" ] && [ ! -L "$native_dir/current" ] &&
       [ ! -e "$native_dir/disabled" ] && [ ! -L "$native_dir/disabled" ]; then
-      if ! bash "$SOURCE_DIR/bin/app-priority-native" ensure "${APP_PRIORITY_SOURCE_HASH:-}"; then
+      # Rendering this hash in the onchange script would restart every agent on Rust edits.
+      local source_hash
+      if ! source_hash="$(chezmoi execute-template --source "$SOURCE_DIR" < "$SOURCE_DIR/.chezmoitemplates/app-priority-source-hash")" ||
+        ! bash "$SOURCE_DIR/bin/app-priority-native" ensure "$source_hash"; then
         echo "⚠ Native App Priority setup failed. Priorities will stay as they are until install succeeds." >&2
         echo "  Retry: dotfiles priority-native install" >&2
       fi

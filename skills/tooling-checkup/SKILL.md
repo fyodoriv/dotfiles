@@ -200,8 +200,8 @@ Follow [reference/machine-updates.md](reference/machine-updates.md). In short:
    uv, pipx, mise, gh extensions) unless the fast path applies. Start it only
    after Phase 3 is done. Run it in the background and go on with Phases 5
    to 8. When it ends, run `dotfiles-lock-checked --log <upgrade log>`. Exit
-   75 means "did not run" (a `[lock] Skipping` line and no Summary section),
-   even though the upgrade exited 0: re-run it once the lock is free.
+   75 means "did not run". A lock skip overrides any earlier Summary.
+   Re-run the upgrade once the lock is free.
 2. Run `claude update`. Compare `claude --version` before and after.
 3. Codex: use the reference.
 4. Run `claude doctor` again. Report every line that is not OK.

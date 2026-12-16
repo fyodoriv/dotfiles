@@ -485,14 +485,22 @@ That list is a reservation. `local-models ensure` installs Ollama and pulls a re
 
 ### 4. Enterprise secrets
 
-Copy the example and fill in your Splunk, Jenkins, and GitHub Enterprise tokens:
+From the repo root, create a private file before adding tokens. If the file
+already exists, keep its contents and restrict its permissions.
 
 ```bash
-cp ~/apps/dotfiles/home/zshenv.secrets.example ~/.zshenv.secrets
-# Edit with your credentials — this file is never tracked in git
+if [ -e ~/.zshenv.secrets ]; then
+  chmod 600 ~/.zshenv.secrets
+else
+  install -m 600 home/zshenv.secrets.example ~/.zshenv.secrets
+fi
 ```
 
-Or auto-populate MCP server credentials with `agentbrew setup` (or target one server, such as `agentbrew setup atlassian`).
+Edit `~/.zshenv.secrets` to add the tokens you need. Keep passwords in macOS
+Keychain. Run `dotfiles doctor --module security` to check the permissions
+of both `~/.zshenv.secrets` and `~/.zshrc.local`.
+
+You can also populate MCP server credentials with `agentbrew setup` (or target one server, such as `agentbrew setup atlassian`).
 
 ### Full walkthrough
 
@@ -1229,7 +1237,7 @@ This repo is designed for team adoption. Fork it, then run through the setup:
 
 4. **Add personal shell config** (optional):
    ```bash
-   touch ~/.zshrc.local
+   (umask 077 && touch ~/.zshrc.local)
    # Add personal aliases, tokens, organization-specific PATH entries
    ```
 
@@ -1811,7 +1819,7 @@ No. Symlinked files point directly to `home/*` in this repo — chezmoi only man
 
 ### Where do I put personal secrets?
 
-In `~/.zshenv.secrets` — this file is gitignored and sourced automatically by `~/.zshenv`. See `home/zshenv.secrets.example` for the template. For encrypted secrets, use chezmoi's age encryption (`encrypted_*.age`).
+In `~/.zshenv.secrets` — this file is gitignored and sourced automatically by `~/.zshenv`. See [how to install the template privately](#4-enterprise-secrets). For encrypted secrets, use chezmoi's age encryption (`encrypted_*.age`).
 
 ### Where do I put personal aliases?
 

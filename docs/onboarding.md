@@ -93,7 +93,7 @@ Running `dotfiles doctor` will warn you if this file is missing.
 Create `~/.zshrc.local` for personal aliases, tokens, or PATH additions:
 
 ```bash
-touch ~/.zshrc.local
+(umask 077 && touch ~/.zshrc.local)
 ```
 
 This file is sourced at the end of `.zshrc` and is gitignored.
@@ -101,7 +101,7 @@ This file is sourced at the end of `.zshrc` and is gitignored.
 For secrets and API keys, create `~/.zshenv.secrets`:
 
 ```bash
-touch ~/.zshenv.secrets
+(umask 077 && touch ~/.zshenv.secrets)
 ```
 
 This file is sourced by `.zshenv` and should never be committed.

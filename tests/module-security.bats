@@ -462,6 +462,23 @@ KEY
   [[ "${warn_messages[*]}" == *"chmod 600 ~/.netrc"* ]]
 }
 
+@test "security: shell secrets warn with a repair for group or other access" {
+  touch "$HOME/.zshenv.secrets" "$HOME/.zshrc.local"
+  chmod 644 "$HOME/.zshenv.secrets"
+  chmod 640 "$HOME/.zshrc.local"
+  source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  [[ "${warn_messages[*]}" == *"chmod 600 ~/.zshenv.secrets"* ]]
+  [[ "${warn_messages[*]}" == *"chmod 600 ~/.zshrc.local"* ]]
+}
+
+@test "security: shell secrets at mode 600 need no repair" {
+  touch "$HOME/.zshenv.secrets" "$HOME/.zshrc.local"
+  chmod 600 "$HOME/.zshenv.secrets" "$HOME/.zshrc.local"
+  source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  [[ "${warn_messages[*]}" != *".zshenv.secrets"* ]]
+  [[ "${warn_messages[*]}" != *".zshrc.local"* ]]
+}
+
 @test "security: git credential store warns" {
   chmod 700 "$TEST_HOME/.ssh"
   echo "Host *" > "$TEST_HOME/.ssh/config"

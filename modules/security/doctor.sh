@@ -115,6 +115,8 @@ fi
 # ── Sensitive File Permissions ───────────────────────────────────
 
 sensitive_files=(
+  "$HOME/.zshenv.secrets"
+  "$HOME/.zshrc.local"
   "$HOME/.netrc"
   "$HOME/.npmrc"
   "$HOME/.pypirc"
@@ -130,6 +132,14 @@ for sf in "${sensitive_files[@]}"; do
     case "$sf" in
       "$HOME"/*) sf_display='~'"/${sf#"$HOME"/}" ;;
       *) sf_display="$sf" ;;
+    esac
+    case "$sf_name" in
+      .zshenv.secrets|.zshrc.local)
+        check_advisory "security.sensitive_perms.$sf_name" "$sf_name private to the owner" \
+          'perms=$(stat -L -c %a "$sf" 2>/dev/null || stat -L -f %Lp "$sf"); [[ "$perms" == *00 ]]' \
+          "chmod 600 $sf_display"
+        continue
+        ;;
     esac
     sf_chmod="600"
     [ -d "$sf" ] && sf_chmod="700"

@@ -130,6 +130,7 @@ Runs as `dotfiles audit`. Uses direct pass/fail/warn calls (no `check()` wrapper
 | No global `ForwardAgent yes` in SSH config | Warn if present |
 | Gitleaks checks tracked files with its defaults plus `.gitleaks.toml`. Scan errors appear as `security.no_secrets` failures in JSON output. Fixtures require explicit paths or `# dotfiles-secret-allowlist: reason` | Fail if found |
 | No `.env` files tracked in git | Fail if found |
+| Only the owner can access `~/.zshenv.secrets` and `~/.zshrc.local` when present | Warn on group or other access. Run `chmod 600` on the reported file. |
 | Sensitive files not world-readable (`.netrc`, `.npmrc`, `.aws/credentials`, etc.) | Warn if readable |
 | Git credential helper is not `store` (plaintext) | Warn if set |
 | Git commit GPG signing enabled | Warn if not |

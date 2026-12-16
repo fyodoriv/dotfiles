@@ -221,8 +221,7 @@ Rules for what goes where:
    ```
 
    The wizard explains where to create each token and writes exports to
-   `~/.zshenv.secrets`. You can also copy
-   [`home/zshenv.secrets.example`](../home/zshenv.secrets.example) and fill in
+   `~/.zshenv.secrets`. You can also [install the template with mode 600](../README.md#4-enterprise-secrets) and fill in
    only the servers you use.
 
 4. **Sync the canonical Agentfile.**

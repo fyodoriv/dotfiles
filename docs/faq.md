@@ -40,11 +40,11 @@ Only if cloning from a GitHub Enterprise host (e.g. `<your-ghe-host>`). Disconne
 
 ### Where do I put personal aliases and shell config?
 
-`~/.zshrc.local` — sourced at the end of `.zshrc`, gitignored. Create it with `touch ~/.zshrc.local`.
+`~/.zshrc.local` — sourced at the end of `.zshrc`, gitignored. Create it with `(umask 077 && touch ~/.zshrc.local)`.
 
 ### Where do I put API keys and secrets?
 
-`~/.zshenv.secrets` — sourced by `.zshenv` on every shell startup, gitignored. Copy the template: `cp ~/apps/dotfiles/home/zshenv.secrets.example ~/.zshenv.secrets`.
+`~/.zshenv.secrets` — sourced by `.zshenv` on every shell startup, gitignored. Follow the [private setup instructions](../README.md#4-enterprise-secrets).
 
 ### How do I add a Homebrew package?
 

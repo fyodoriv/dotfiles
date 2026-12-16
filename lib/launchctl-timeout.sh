@@ -24,14 +24,20 @@ launchagent_program_path() {
 launchctl_kickstart_with_timeout() {
   local domain_service="$1"
   local timeout_sec="${2:-15}"
-  local pid elapsed=0
+  local pid elapsed=0 grace
 
   launchctl kickstart -k "$domain_service" &
   pid=$!
 
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$elapsed" -ge "$timeout_sec" ]; then
-      kill "$pid" 2>/dev/null || true
+      # Give the child one second to handle TERM before waiting for it.
+      kill -TERM "$pid" 2>/dev/null || true
+      for ((grace = 0; grace < 10; grace++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+      done
+      kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
       warn "[launchctl] kickstart timed out after ${timeout_sec}s for $domain_service"
       return 124

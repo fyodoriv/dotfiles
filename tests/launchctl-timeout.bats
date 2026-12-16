@@ -15,7 +15,9 @@ echo "launchctl $*" >> "$LAUNCHCTL_LOG"
 case "$1" in
   kickstart)
     if [ "${LAUNCHCTL_HANG:-0}" = "1" ]; then
-      sleep 60
+      trap '' TERM
+      echo "$$" > "$HOME/kickstart.pid"
+      exec sleep 6
     fi
     exit 0
     ;;
@@ -47,10 +49,15 @@ EOF
   [ "$output" = "/opt/bin/foo" ]
 }
 
-@test "launchctl_kickstart_with_timeout returns before hang" {
+@test "launchctl_kickstart_with_timeout stops a client that ignores TERM" {
   source "$LIB"
   export LAUNCHCTL_HANG=1
   export LAUNCHCTL_LOG
-  run launchctl_kickstart_with_timeout "gui/501/com.example.job" 2
+  SECONDS=0
+  run launchctl_kickstart_with_timeout "gui/501/com.example.job" 1
+  [ "$SECONDS" -le 3 ]
+  [[ "$output" == *"kickstart timed out after 1s"* ]]
+  [ -s "$HOME/kickstart.pid" ]
   [ "$status" -eq 124 ]
+  ! kill -0 "$(cat "$HOME/kickstart.pid")" 2>/dev/null
 }

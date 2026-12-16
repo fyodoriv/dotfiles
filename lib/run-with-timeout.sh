@@ -2,8 +2,8 @@
 # run_with_timeout <seconds> <command> [args...]
 #
 # Runs a command with a time limit. macOS has no GNU `timeout` by default.
-# Prints the command's stdout. Returns the command's exit code, or 124 when
-# the time limit is hit (the command is killed).
+# Prints the command's stdout. Returns the command's exit code, or 124 on
+# timeout or if the temporary output file cannot be created.
 #
 # Why: some reads block forever without an error. Example: `defaults read`
 # on a sandboxed app's domain waits on the macOS "access data from other
@@ -11,14 +11,20 @@
 run_with_timeout() {
   local limit="$1"
   shift
-  local out pid rc ticks=0 max_ticks
+  local out pid rc ticks=0 max_ticks grace
   max_ticks=$((limit * 10))
-  out="$(mktemp -t run-with-timeout.XXXXXX)"
+  out="$(mktemp -t run-with-timeout.XXXXXX)" || return 124
   "$@" >"$out" 2>/dev/null &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$ticks" -ge "$max_ticks" ]; then
-      kill "$pid" 2>/dev/null || true
+      # Give the child one second to handle TERM before waiting for it.
+      kill -TERM "$pid" 2>/dev/null || true
+      for ((grace = 0; grace < 10; grace++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+      done
+      kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
       rm -f "$out"
       return 124

@@ -98,8 +98,6 @@ jobs:
       - name: Build, install and roll back in a scratch home
         env:
           ISOLATED_TOOLCHAIN: ${{ inputs.isolated_toolchain }}
-          CARGO_PROFILE_RELEASE_STRIP: none
-          CARGO_PROFILE_RELEASE_DEBUG: '1'
         run: |
           export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
           export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"

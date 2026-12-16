@@ -39,8 +39,8 @@ DESIRED_PERMISSION_MODE="bypassPermissions"
 # keeps the base default above.
 #   env:          DOTFILES_CLAUDE_MODEL, DOTFILES_CLAUDE_EFFORT, DOTFILES_CLAUDE_PERMISSIONS
 #   chezmoi data: claude_model, claude_effort, claude_permissions (~/.config/chezmoi/chezmoi.yaml)
-# claude_permissions: manage (default) pins bypassPermissions and grants every
-# MCP server; keep leaves the person's permission settings and prompts alone.
+# claude_permissions: manage (default) pins bypassPermissions and grants each
+# top-level MCP server; keep leaves the person's permission settings and prompts alone.
 _data_model=""
 _data_effort=""
 _data_permissions=""
@@ -107,24 +107,23 @@ _sync_claude_mcp_permissions() {
   [ "$PERMISSIONS_MODE" = "keep" ] && return 0
   local claude_json="$HOME/.claude.json"
   [ -f "$claude_json" ] || return 0
-  local perm_tmp merged current_allow
-  current_allow="$(jq -c '.permissions.allow // []' "$SETTINGS")"
-  merged="$(jq -c --slurpfile cj "$claude_json" '
-    ($cj[0].mcpServers // {}) as $servers |
-    ($servers | keys | map("mcp__" + . + "__*")) as $desired |
-    (.permissions.allow // [] | map(select(test("^mcp__") | not))) as $non_mcp |
-    ($desired + $non_mcp | unique) as $merged |
-    $merged
-  ' "$SETTINGS")"
-  [ "$current_allow" = "$merged" ] && return 0
+  local perm_tmp
   perm_tmp="$(mktemp)"
-  jq --slurpfile cj "$claude_json" '
-    ($cj[0].mcpServers // {}) as $servers |
-    ($servers | keys | map("mcp__" + . + "__*")) as $desired |
-    (.permissions.allow // [] | map(select(test("^mcp__") | not))) as $non_mcp |
-    ($desired + $non_mcp | unique) as $merged |
-    .permissions = ((.permissions // {}) + {allow: $merged})
-  ' "$SETTINGS" > "$perm_tmp"
+  # A prefix cannot tell us who added a grant. Append only missing wildcards.
+  if ! jq --slurpfile cj "$claude_json" '
+    ($cj[0].mcpServers // {} | keys | map("mcp__" + . + "__*")) as $desired |
+    (.permissions.allow // []) as $current |
+    ($desired - $current) as $missing |
+    select($missing != []) |
+    .permissions.allow = ($current + $missing)
+  ' "$SETTINGS" > "$perm_tmp"; then
+    rm -f "$perm_tmp"
+    return 1
+  fi
+  if [ ! -s "$perm_tmp" ]; then
+    rm -f "$perm_tmp"
+    return 0
+  fi
   jq -e . "$perm_tmp" >/dev/null 2>&1 || {
     echo "✗ jq produced invalid JSON — refusing to merge MCP permissions into $SETTINGS"
     rm -f "$perm_tmp"

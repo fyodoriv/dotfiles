@@ -465,6 +465,11 @@ runs-on: [self-hosted, macOS]
 3. Load: does it fail only on slow runners? Raise in-test deadlines to 30 s or more, and replace real tools with fakes that answer at once (a fake backend must answer `--version`).
 Count calls with a counter file in the fixture, not with timing; startup probes and preflight calls can bump the counter too, so assert on the calls you mean.
 
+The timed canary in `tests/telemetry.bats` holds the background log write
+until both commands return. Release the writer and use `wait_for_command_lines`
+before teardown. Otherwise the writer can create `commands.jsonl` while
+`rm` removes the fixture. Keep cleanup errors visible.
+
 **`doctor` job fails**: The doctor job runs `chezmoi apply` first, then `dotfiles doctor --report`. Failures usually mean a module check assumes something about the environment that CI runners don't have. The `DOTFILES_CI=1` env var is set so modules can skip CI-incompatible checks.
 
 **Shell startup exceeds 200ms**: The doctor job measures shell startup time. CI runners are slower than local machines. If this fails, check for slow tool inits in `home/zshrc`.

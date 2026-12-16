@@ -268,7 +268,70 @@ env_pins_verdict() {
     [ "$1" = claude.env_pins ] || return 0
     if eval "$3"; then echo pass; else echo fail; fi
   }
+  check_advisory() { :; }
   source "$REPO_ROOT/modules/claude/doctor.sh"
+}
+
+# The real claude.guard_limits_approved check: pass, or warn (advisory).
+approved_verdict() {
+  local DOTFILES_DIR="$REPO_ROOT"
+  check() { :; }
+  check_advisory() {
+    [ "$1" = claude.guard_limits_approved ] || return 0
+    if eval "$3" >/dev/null 2>&1; then echo pass; else echo warn; fi
+  }
+  source "$REPO_ROOT/modules/claude/doctor.sh"
+}
+
+@test "check: a hand edit warns in the doctor, naming the key and both values" {
+  mkdir -p "$(dirname "$LIMITS")"
+  printf 'AGENT_GUARD_AGENT_MAX=40\n' > "$LIMITS"
+  run bash "$CMD" check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"changed without owner approval"* ]]
+  [[ "$output" == *"AGENT_GUARD_AGENT_MAX: file 40, approved 10"* ]]
+  [ "$(approved_verdict)" = warn ]
+}
+
+@test "check: a proposal, refusal or denial does not count as approval" {
+  mkdir -p "$(dirname "$LIMITS")" "$(dirname "$LOG")"
+  run bash "$CMD" set AGENT_GUARD_AGENT_MAX 20 < /dev/null
+  [ "$status" -eq 3 ]
+  printf '2026-12-16T00:00:00Z id=1 decision=denied-dialog changes=AGENT_GUARD_AGENT_MAX:10>20\n' >> "$LOG"
+  printf 'AGENT_GUARD_AGENT_MAX=20\n' > "$LIMITS"
+  run bash "$CMD" check
+  [ "$status" -eq 1 ]
+  [ "$(approved_verdict)" = warn ]
+}
+
+@test "check: an approved change passes, and drift after it warns" {
+  echo '{"env":{}}' > "$SETTINGS"
+  run in_tty approve bash "$CMD" set AGENT_GUARD_AGENT_MAX 20 AGENT_GUARD_ROLLING_MAX 80
+  [ "$status" -eq 0 ]
+  run bash "$CMD" check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"matches the approved log"* ]]
+  [ "$(approved_verdict)" = pass ]
+  run in_tty approve bash "$CMD" set AGENT_GUARD_ROLLING_MAX 40
+  [ "$status" -eq 0 ]
+  ! grep -q ROLLING "$LIMITS"
+  [ "$(approved_verdict)" = pass ]
+  printf 'AGENT_GUARD_AGENT_MAX=20\nAGENT_GUARD_ROLLING_MAX=160\n' > "$LIMITS"
+  run bash "$CMD" check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"AGENT_GUARD_ROLLING_MAX: file 160, approved 40"* ]]
+  [[ "$output" != *"AGENT_GUARD_AGENT_MAX:"* ]]
+  [ "$(approved_verdict)" = warn ]
+}
+
+@test "check: no file, or a file at the defaults, passes" {
+  run bash "$CMD" check
+  [ "$status" -eq 0 ]
+  [ "$(approved_verdict)" = pass ]
+  mkdir -p "$(dirname "$LIMITS")"
+  printf '# comment\nAGENT_GUARD_DEPTH_MAX=2\n' > "$LIMITS"
+  run bash "$CMD" check
+  [ "$status" -eq 0 ]
 }
 
 @test "the doctor accepts the approved limit and rejects drift back to the default" {

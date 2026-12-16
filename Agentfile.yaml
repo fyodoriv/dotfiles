@@ -43,6 +43,13 @@ hooks:
     matcher: "Edit|Write|MultiEdit"
     command: "~/.config/dotfiles/hooks/block-tasks-md-edit.sh"
     agents: [claude-code]
+  - event: PreToolUse
+    matcher: "Edit|Write|MultiEdit"
+    command: "~/.config/dotfiles/hooks/block-guard-limits-edit.sh"
+    agents: [claude-code]
+  - event: PreToolUse
+    matcher: Bash
+    command: "~/.config/dotfiles/hooks/block-guard-limits-edit.sh"
 
 # Default model for agents with a file-managed model setting (AGENTS.md §
 # Model Configuration). Keep equal to the pin in

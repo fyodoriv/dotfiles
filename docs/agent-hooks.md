@@ -673,6 +673,14 @@ scheduler checks the held slots again before granting another ticket. A selected
 exclusive waiter holds later grants while it takes the domain lock. Never kill waiters to
 make them pick up new code or settings: their callers get exit 143.
 
+Nested calls check the lock at `HEAVY_RUN_HELD` and match the inherited
+`HEAVY_RUN_TOKEN` against the current owner record. The controller sets
+a new token for each run before starting the command. If the lock is free
+or the token is missing or different, the caller joins the queue. Let
+active runs from older versions finish before nesting the new version
+inside them. They do not pass a token, so the inner call could wait for
+the outer run to release its slot.
+
 Each active run has a watcher that sleeps on a private pipe. If the
 controller dies, even from SIGKILL, the watcher holds the slot while it
 sends TERM and then CONT to the command and its descendants. This lets

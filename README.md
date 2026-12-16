@@ -1450,6 +1450,9 @@ their disk I/O even on an idle Mac.
 
 `heavy-run` runs heavy commands in a few shared slots (see the `heavy-run` row in
 [Standalone scripts](#standalone-scripts)) and sets an absolute nice level of 15.
+A nested call reuses a numbered slot or exclusive lock only while the
+original run holds it. A helper that outlives the run joins the queue
+even if another run has taken the same slot.
 `HEAVY_RUN_NICE` selects another absolute level from 0 to 20, including for
 nested calls that reuse the lock. An inherited level above the target fails
 with status 2 before running the command; it never attempts a priority increase.

@@ -1475,12 +1475,14 @@ caller_mask_file() {
 
 @test "heavy-run: a v2 handoff keeps the next run behind the ramp" {
   export HEAVY_RUN_SLOTS=2 HEAVY_RUN_RAMP=5
-  local i scratch
+  local i scratch scenario
   for i in {1..30}; do
+    scenario=v2
+    if ((i % 2 == 0)); then scenario=v2-overlap; fi
     scratch="$BATS_TEST_TMPDIR/pass-$i"
     BATS_TEST_TMPDIR="$scratch" HEAVY_RUN_DIR="$scratch/hr" \
       perl "$BATS_TEST_DIRNAME/helpers/heavy-run-legacy-handoff.pl" \
-      "$SCRIPT" "$scratch/hr" "$scratch/handoff" v2
+      "$SCRIPT" "$scratch/hr" "$scratch/handoff" "$scenario"
   done
 }
 

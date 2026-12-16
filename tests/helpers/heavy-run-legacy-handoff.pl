@@ -31,8 +31,8 @@ sub await {
 
 my ($source, $state, $fixture, $scenario) = @ARGV;
 $scenario //= "handoff";
-die "Unknown handoff fixture scenario\n" unless $scenario =~ /^(?:handoff|v2|exclusive-select|exclusive-open)$/;
-my $v2 = $scenario eq "v2";
+die "Unknown handoff fixture scenario\n" unless $scenario =~ /^(?:handoff|v2|v2-overlap|exclusive-select|exclusive-open)$/;
+my $v2 = $scenario =~ /^v2/;
 my $exclusive = $scenario =~ /^exclusive-/;
 die "Expected a disposable queue\n" unless $state eq $ENV{HEAVY_RUN_DIR}
     && $state eq "$ENV{BATS_TEST_TMPDIR}/hr" && $fixture eq "$ENV{BATS_TEST_TMPDIR}/handoff";
@@ -40,7 +40,11 @@ umask 077;
 make_path($fixture, "$state/queue", "$state/slots");
 my $code = read_file($source);
 my $begin = index($code, "  sub tick {\n");
-my $scan = index($code, '    opendir(my $qd, $queue) or return;', $begin);
+# In the overlap case the scheduler has already seen the grant. The
+# locked slot must count once or the ramp reason becomes "no free slot".
+my $boundary = $scenario eq "v2-overlap" ? '    my $gate = read1($gate_open);'
+                                         : '    opendir(my $qd, $queue) or return;';
+my $scan = index($code, $boundary, $begin);
 die "Scheduler scan changed\n" unless $begin >= 0 && $scan > $begin;
 substr($code, $scan, 0) = <<'PERL';
     my $handoff_fixture = $ENV{HEAVY_RUN_HANDOFF_FIXTURE};
@@ -99,8 +103,8 @@ eval {
         flock($slot, LOCK_EX | LOCK_NB) or die $!;
         write_file("$path.owner", "00:00:00 pid=$$ cwd=fixture cmd=legacy\nproject=fixture-old\nstart=1\n");
         if ($v2) {
-            unlink("$ticket.grant") or die $!;
             write_file("$state/last-start", "");
+            unlink("$ticket.grant") or die $!;
         }
         unlink($ticket) or die $!;
         close($waiting) or die $!;

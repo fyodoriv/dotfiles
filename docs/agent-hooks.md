@@ -707,6 +707,8 @@ future rollout guard identify compatibility; it does not itself authorize
 that rollout. Existing live records belong to the controller holding their
 kernel locks. Never rewrite another controller's live records.
 
-To trace a freeze, read `~/.local/state/dotfiles/load-samples.tsv` first: it survives a forced
-power-off. `dotfiles-load-sampler report` counts kernel-stall rows (high load with a low CPU-busy
-column).
+To trace a freeze, start with `dotfiles-load-sampler --report 24`. It counts
+kernel stalls (high load with low CPU use) and shows gaps after a forced
+power-off. The report omits the process owner column. Older rows in
+`~/.local/state/dotfiles/load-samples.tsv` can contain passwords in that
+column. Keep raw rows out of transcripts and issues.

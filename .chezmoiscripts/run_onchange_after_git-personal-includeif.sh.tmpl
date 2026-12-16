@@ -26,26 +26,41 @@ MARK_END="# END git-personal-includeif"
 # bootstraps it from gitconfig.local.example on fresh installs.
 [ -f "$LOCAL_CONFIG" ] || exit 0
 
-# Strip any existing block first — always, regardless of enabled state.
+# Stage the entire update beside the target, including when the config is a link.
+target="$LOCAL_CONFIG"
+if [ -L "$target" ]; then
+  target="$(realpath "$target")"
+fi
+tmp="$(mktemp "$target.XXXXXX")"
+backup=""
+trap 'rm -f "$tmp" "$backup"' EXIT
+
+# A second BEGIN must not let a later block hide a missing END.
 if grep -qF "$MARK_START" "$LOCAL_CONFIG"; then
-  # Use awk to delete lines between markers (inclusive). Works on BSD sed too.
   awk -v start="$MARK_START" -v end="$MARK_END" '
-    $0 == start { skip = 1 }
+    index($0, start) == 1 {
+      if (skip || $0 != start) exit 42
+      skip = 1
+    }
     !skip { print }
-    $0 == end { skip = 0; next }
-  ' "$LOCAL_CONFIG" > "$LOCAL_CONFIG.tmp"
-  # Also trim trailing blank lines left behind by the stripped block.
-  awk 'NR==FNR{a[NR]=$0; n=NR; next} END{
-    while (n > 0 && a[n] == "") n--
-    for (i = 1; i <= n; i++) print a[i]
-  }' "$LOCAL_CONFIG.tmp" "$LOCAL_CONFIG.tmp" > "$LOCAL_CONFIG"
-  rm -f "$LOCAL_CONFIG.tmp"
+    $0 == end { skip = 0 }
+    END { if (skip) exit 42 }
+  ' "$LOCAL_CONFIG" > "$tmp" || {
+    rc=$?
+    [ "$rc" -eq 42 ] || exit "$rc"
+    echo "warning: invalid BEGIN or missing exact $MARK_END in $LOCAL_CONFIG. File unchanged." >&2
+    exit 0
+  }
+else
+  cat "$LOCAL_CONFIG" > "$tmp"
 fi
 
 {{ if dig "git_personal_enabled" false . -}}
 # Append the managed block.
-cat >> "$LOCAL_CONFIG" <<'EOF'
-
+if [ -n "$(tail -n 1 "$tmp")" ]; then
+  printf '\n' >> "$tmp"
+fi
+cat >> "$tmp" <<'EOF'
 # BEGIN git-personal-includeif (managed by dotfiles — do not edit)
 # Load personal identity from ~/.gitconfig.personal when the current repo
 # has any github.com remote. Enterprise remotes keep the default identity.
@@ -61,3 +76,21 @@ cat >> "$LOCAL_CONFIG" <<'EOF'
 # END git-personal-includeif
 EOF
 {{- end }}
+
+# Keep the last useful backup across no-op runs. Never follow a backup symlink.
+if cmp -s "$LOCAL_CONFIG" "$tmp"; then
+  exit 0
+else
+  rc=$?
+  [ "$rc" -eq 1 ] || exit "$rc"
+fi
+if [ -d "$LOCAL_CONFIG.bak" ]; then
+  echo "Cannot back up $LOCAL_CONFIG: $LOCAL_CONFIG.bak is a directory" >&2
+  exit 1
+fi
+mode="$(stat -c '%a' "$target" 2>/dev/null || stat -f '%Lp' "$target")"
+chmod "$mode" "$tmp"
+backup="$(mktemp "$LOCAL_CONFIG.bak.XXXXXX")"
+cat "$LOCAL_CONFIG" > "$backup"
+mv -f "$backup" "$LOCAL_CONFIG.bak"
+mv -f "$tmp" "$target"

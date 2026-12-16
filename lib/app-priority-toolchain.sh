@@ -40,6 +40,5 @@ app_priority_toolchain_prepare() {
   export RUSTUP_AUTO_INSTALL=0
   "$proxy_bin/rustc" --version | grep -F "rustc $release " || return 1
   export PATH="$proxy_bin:$PATH" RUSTC="$proxy_bin/rustc"
-  export MACOSX_DEPLOYMENT_TARGET=13.0
   unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER
 }

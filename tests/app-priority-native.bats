@@ -187,13 +187,24 @@ MOCK
   [ -z "$(tr -d '\n' < "$NATIVE_LOG")" ]
 }
 
-@test "first setup respects a rollback from before the disabled marker" {
+@test "first setup keeps a legacy rollback quiet until manual install" {
   "$INSTALLER" install
   rm "$DIRECTORY/current"
-  run "$INSTALLER" ensure fixture-source
-  [ "$status" -eq 0 ]
-  [ ! -L "$DIRECTORY/current" ]
-  [ ! -e "$DIRECTORY/toolchain" ]
+  for attempt in 1 2; do
+    "$INSTALLER" ensure fixture-source
+    run "$COMMAND"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    [ -f "$DIRECTORY/disabled" ]
+    [ ! -L "$DIRECTORY/current" ]
+    [ ! -e "$DIRECTORY/toolchain" ]
+    [ ! -e "$NATIVE_LOG" ]
+  done
+
+  "$INSTALLER" install
+  [ ! -e "$DIRECTORY/disabled" ]
+  "$COMMAND"
+  [ "$(cat "$NATIVE_LOG")" = --apply ]
 }
 
 stub_in_progress_first_build() {

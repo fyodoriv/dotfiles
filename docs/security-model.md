@@ -249,12 +249,12 @@ Runs before the commit is created, after staging.
 | Forbidden file types | **Blocks** if `.pem`, `.key`, `.env.local`, `id_rsa`, etc. are staged | No |
 | Shellcheck (dotfiles repo only) | **Blocks** if `make lint` fails | No |
 | Excessive deletions (>50 files) | **Blocks** as multi-agent safety guard | No |
-| Protected path deletions | **Blocks** if `bin/`, `tests/`, `lib/`, `modules/`, or `skills/` files are deleted, except the verified retirement of `lib/dotfiles-memory.sh` while the AgentBrew shim remains staged | No |
+| Protected path deletions | **Blocks** if `bin/`, `tests/`, `lib/`, `modules/`, or `skills/` files are deleted, except for paths covered by `DOTFILES_INTENDED_DELETIONS` or the verified retirement of `lib/dotfiles-memory.sh` while the AgentBrew shim remains staged | No |
 | Branch naming convention | **Warns** if branch doesn't match `type/description` | Yes |
 
 ### Advisory vs blocking
 
-- **Blocks** (`exit 1`): commit is rejected. Fix the issue or bypass with `--no-verify`.
+- **Blocks** (`exit 1`): commit is rejected. Fix the issue and retry.
 - **Warns** (prints warning, exits 0): commit proceeds but the developer sees the warning. Enterprise JIRA ticket and branch naming checks are advisory by default.
 
 To make enterprise checks blocking, edit `git-hooks/commit-msg` and change the ticket check's implicit `exit 0` to `exit 1`.
@@ -263,7 +263,7 @@ To make enterprise checks blocking, edit `git-hooks/commit-msg` and change the t
 
 | Scope | How | Effect |
 |-------|-----|--------|
-| Once | `git commit --no-verify` | Skips all hooks for this commit |
+| One commit | `DOTFILES_INTENDED_DELETIONS="modules/foo/" git commit` | Allows deletions under `modules/foo/`. All other checks still run. |
 | Per-repo: ticket check | `git config hooks.skipTicketCheck true` | Skips JIRA ticket enforcement |
 | Per-repo: branch naming | `git config hooks.skipBranchCheck true` | Skips branch naming enforcement |
 | Global | `git config --global core.hooksPath ""` | Disables all dotfiles hooks |

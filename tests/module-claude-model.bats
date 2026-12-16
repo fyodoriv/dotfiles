@@ -77,6 +77,18 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
+@test "invalid settings warn and leave the file unchanged without stopping apply" {
+  local S="$HOME/.claude/settings.json"
+  for bad in '{"model":"x",}' '[1]' '{} {}'; do
+    printf '%s' "$bad" > "$S"
+    cp "$S" "$TEST_DIR/before"
+    run bash "$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-model.sh"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"⚠"*"settings.json"*"refusing to overwrite"* ]]
+    cmp "$TEST_DIR/before" "$S"
+  done
+}
+
 @test "claude.model_default passes when settings.json has the correct pin" {
   echo '{"model":"claude-opus-5-5","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$TEST_HOME/.claude/settings.json"
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
@@ -252,6 +264,26 @@ JSON
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [ "$(jq -c '.permissions.allow' "$settings")" = "$expected" ]
+}
+
+@test "claude pin: model and MCP writes preserve the settings symlink and mode" {
+  local target="$TEST_HOME/real/settings.json" link="$TEST_HOME/.claude/settings.json"
+  mkdir -p "$TEST_HOME/real"
+  echo '{}' > "$target"
+  chmod 644 "$target"
+  ln -s ../real/settings.json "$link"
+
+  _pin
+  [ -L "$link" ]
+  [ "$(jq -r .model "$target")" = "claude-opus-5-5" ]
+  [ "$(stat -c '%a' "$target" 2>/dev/null || stat -f '%Lp' "$target")" = 644 ]
+
+  # With the model current, only the MCP grant sync writes settings.
+  echo '{"mcpServers":{"context7":{}}}' > "$TEST_HOME/.claude.json"
+  _pin
+  [ -L "$link" ]
+  jq -e '.permissions.allow == ["mcp__context7__*"]' "$target"
+  [ "$(stat -c '%a' "$target" 2>/dev/null || stat -f '%Lp' "$target")" = 644 ]
 }
 
 @test "claude pin: MCP grants still sync when an override is set" {

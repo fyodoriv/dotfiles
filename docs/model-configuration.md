@@ -13,6 +13,10 @@ Each agent keeps its own default model. Do not infer a cross-agent model change 
 | **Gemini CLI** | _carve-out_ | n/a — Gemini CLI uses Gemini-family models only, not Anthropic | `~/.gemini/settings.json` | **operator** (carve-out — different model family entirely; "Opus 5.5 XHigh" doesn't translate) |
 | **OpenCode** (CLI + Desktop) | per run | ordinary default stays `ollama/qwen3:14b`; goal runs pick `kimi-code-plan-global/k3.1-pro-highspeed` with `-m` or the Desktop model picker | `~/.config/opencode/opencode.json` | **agentbrew** owns the file; dotfiles never writes it. `bin/kimi-goal` passes the model per run |
 
+If `~/.claude/settings.json` is a symlink, the model pin and MCP grant sync
+update its target and leave the link in place. Both preserve the existing
+file mode. A new settings file starts with mode `600`.
+
 **Identifier-string gotchas (these have bitten us before — verify before changing):**
 
 - **Claude Code** rejects effort suffixes such as `-max` outright — `claude-opus-5-5-max` errors at startup. Claude Code's CLI separates the base model id from the thinking level: model = `claude-opus-5-5` (with optional `[1m]` suffix for 1M context), thinking level = `effortLevel` in `~/.claude/settings.json` (persistable values are `low`, `medium`, `high`, `xhigh`; `max` is only available in-session via `/effort max`). The `~/bin/claude` wrapper installed by `.chezmoiscripts/run_after_claude-wrapper.sh` strips any leaked `ANTHROPIC_MODEL` env var so Claude Code uses its own configured selection — don't try to pin Claude Code's model via env var, it won't take. The settings.json pin is installed by `.chezmoiscripts/run_after_claude-settings-model.sh` (idempotent `jq` merge that preserves every other key Claude Code writes — hooks, MCPs, plugins, etc.). agentbrew writes the same two keys from `Agentfile.yaml` `defaultModel`/`defaultEffort`; `tests/claude-model-agentfile-consistency.bats` keeps both sources equal.
@@ -30,6 +34,17 @@ With `claude_permissions: manage`, the model pin appends a missing `mcp__<server
 It keeps existing entries in order, including plugin, connector, project and single-tool grants.
 If you remove a server, remove its grant separately if you no longer want it.
 With `claude_permissions: keep`, the pin leaves permissions alone.
+
+## Invalid Claude Code settings
+
+If a nonempty `~/.claude/settings.json` does not contain exactly one JSON object,
+the plugin, env, model and shadowed skill scripts warn and leave the file
+unchanged. Apply continues with later scripts. Missing and empty files still
+get defaults.
+
+Run `dotfiles doctor --module claude` to check the file. If
+`claude.settings_json` fails, restore a valid copy from backup, then run
+`dotfiles apply`. Doctor cannot recover settings from broken JSON.
 
 ## Claude Code env pins
 

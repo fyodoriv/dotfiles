@@ -58,6 +58,11 @@ verification call has a scoped `DOCTOR_VERIFY_REPAIR=true` flag; the
 Amphetamine policy helper uses it to bypass its module-run preference
 snapshot after a child process writes the preferences.
 
+Read values that a repair can change inside `test_cmd`. For example,
+use `'[ "$(git -C "$repo_dir" config --local core.fsmonitor)" = false ]'`.
+The single quotes defer the Git query until each check runs. Saving the
+value before calling `check` would make verification reuse the old setting.
+
 `--module <name>` also finds modules from verified plugins and runs only the
 selected module through the existing sandbox. Use `--module <plugin>/<name>`
 when plugins share a module name. Core module names take priority. The
@@ -228,6 +233,9 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 
 ### shell — full-only
 
+Doctor checks the `~/.zshrc` link. It does not start an interactive shell
+to verify `PATH`, `NODE_OPTIONS`, the open-file limit or `HOMEBREW_NO_AUTO_UPDATE`.
+
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `symlink.zshenv` | `~/.zshenv` symlinked to dotfiles | Create symlink |
@@ -235,10 +243,6 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 | `managed.hushlogin` | `.hushlogin` managed by chezmoi | `chezmoi apply` |
 | `shell.fzf_cached` | fzf init cached at `~/.cache/zsh/fzf.zsh` | Regenerate cache |
 | `shell.zoxide_cached` | zoxide init cached at `~/.cache/zsh/zoxide.zsh` | Regenerate cache |
-| `shell.dotfiles_on_path` | dotfiles `bin/` on PATH | None |
-| `shell.node_options` | `NODE_OPTIONS` max-old-space-size configured (auto-detects RAM) | None |
-| `shell.ulimit` | `ulimit -n 65535` in `.zshrc` | None |
-| `shell.homebrew_no_autoupdate` | `HOMEBREW_NO_AUTO_UPDATE=1` set | None |
 | `shell.zshrc_no_appends` | No installer lines appended to the tracked `home/zshrc` (`~/.zshrc` links to it) | Move the appended lines to `~/.zshrc.local` |
 
 ### editor
@@ -646,6 +650,7 @@ path still triggers checks.
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `claude.settings_mcp_allowed` | MCP server allowed in settings | `agentbrew sync` |
+| `claude.settings_json` | A nonempty `~/.claude/settings.json` contains exactly one JSON object | [Restore a valid copy and run `dotfiles apply`](model-configuration.md#invalid-claude-code-settings) |
 | `claude.env_pins` | `~/.claude/settings.json` env has the owner's approved guard limits (`dotfiles guard-limits`; [details](model-configuration.md#raising-the-guard-limits-owner-approval)) or these defaults: `AGENT_GUARD_AGENT_MAX=10` (agent-usage-guard limit on agents running at once), `AGENT_GUARD_AGENT_TOKENS_MAX=25000000` (its subagent token budget per window), `AGENT_GUARD_DEPTH_MAX=2` (agent-usage-guard allows depth 2), `AGENT_GUARD_LIMIT_ASK_PERCENT=95` and `AGENT_GUARD_LIMIT_DENY_PERCENT=98` (agents run until a plan window is 95% used), `AGENT_GUARD_ROLLING_MAX=40` (agent starts per 10 minutes) and `CLAUDE_CODE_AUTO_COMPACT_WINDOW=350000` (compact before the guard's 400k tool-budget line) and `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` (agent teams on) | `.chezmoiscripts/run_after_claude-settings-env.sh` (also runs on every apply) |
 | `claude.disabled_plugins` | Plugins in `claude_disabled_plugins` (default `prisma@synced`) are `false` in `enabledPlugins` | `.chezmoiscripts/run_after_claude-disabled-plugins.sh` (also runs on every apply) |
 | `claude.shadowed_skills` | Each account-synced (`anthropic-skills:<name>`) or Claude Desktop (`<plugin>:<name>`) copy of an agentbrew skill is `"off"` in `skillOverrides` | `.chezmoiscripts/run_after_claude-shadowed-skills.sh` (also runs on every apply) |

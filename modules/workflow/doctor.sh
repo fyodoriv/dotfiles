@@ -112,8 +112,6 @@ fi
 
 # Secrets-in-zshrc check removed — covered by security module (dotfiles audit)
 
-# PATH check moved to shell/doctor.sh (shell.dotfiles_on_path)
-
 # ── Free disk space ───────────────────────────────────────────────────
 # AI agents filled a 926 GB disk with scratch copies and build output in
 # about a week (2026-11-07). com.dotfiles.agent-scratch-prune removes the

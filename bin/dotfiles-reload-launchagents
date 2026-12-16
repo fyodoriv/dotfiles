@@ -56,11 +56,14 @@ _chezmoi_value() {
   chezmoi execute-template "{{ dig \"$key\" \"$default\" . }}" 2>/dev/null || printf '%s' "$default"
 }
 PROFILE="${DOTFILES_PROFILE:-$(_chezmoi_value profile full)}"
+keep_awake_default=false
+[ "$PROFILE" = full ] && keep_awake_default=true
+KEEP_AWAKE_TOOLS="${DOTFILES_KEEP_AWAKE_TOOLS:-$(_chezmoi_value keep_awake_tools "$keep_awake_default")}"
 IS_ENTERPRISE="${DOTFILES_IS_ENTERPRISE:-$(_chezmoi_value is_enterprise false)}"
 AUTO_SYNC="${DOTFILES_AUTO_SYNC:-$(_chezmoi_value auto_sync true)}"
 AUTO_UPGRADE="${DOTFILES_AUTO_UPGRADE:-$(_chezmoi_value auto_upgrade false)}"
 CLAUDE_REMOTE_CONTROL="${DOTFILES_CLAUDE_REMOTE_CONTROL:-$(_chezmoi_value claude_remote_control false)}"
-export PROFILE IS_ENTERPRISE AUTO_SYNC AUTO_UPGRADE CLAUDE_REMOTE_CONTROL
+export PROFILE KEEP_AWAKE_TOOLS IS_ENTERPRISE AUTO_SYNC AUTO_UPGRADE CLAUDE_REMOTE_CONTROL
 _skip_rules_src="$DOTFILES_DIR/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 if [ -f "$_skip_rules_src" ]; then
   eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$_skip_rules_src")"

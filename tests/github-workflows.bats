@@ -316,7 +316,14 @@ YAML
 
 @test "Linux job runs affected PR tests and full push suite without file exclusions" {
   ruby -ryaml -e '
-    job = YAML.safe_load(File.read(ARGV.first), aliases: true).fetch("jobs").fetch("test")
+    workflow = YAML.safe_load(File.read(ARGV.first), aliases: true)
+    events = workflow["on"] || workflow.fetch(true)
+    trigger = events.fetch("pull_request")
+    abort "PR tests must cover the default branch" unless trigger.fetch("branches").include?("feat/chezmoi")
+    abort "PR tests must run on open and update" unless (%w[opened synchronize] - trigger.fetch("types")).empty?
+    job = workflow.fetch("jobs").fetch("test")
+    abort "PR tests must run on Ubuntu" unless job.fetch("runs-on") == "ubuntu-latest"
+    abort "Run test on every CI event" if job.key?("if")
     steps = job.fetch("steps")
     pr = steps.find { |s| s["run"].to_s.lines.any? { |line| line.strip == "make test" } }
     full = steps.find { |s| s["run"].to_s.include?("make test-force") }

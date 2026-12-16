@@ -375,6 +375,34 @@ MOCK
   cmp "$TEST_DIR/original" "$HOME/bin/claude"
 }
 
+@test "claude wrapper: refuses a CLI routed through a symlink at the wrapper path" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  mv "$HOME/.local/bin/claude" "$HOME/version"
+  ln -s ../version "$HOME/bin/claude"
+  ln -s ../../bin/claude "$HOME/.local/bin/claude"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"refusing"* ]]
+  [ "$(readlink "$HOME/bin/claude")" = ../version ]
+}
+
+@test "claude wrapper: failed rendering leaves the previous wrapper intact" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  echo "previous wrapper" > "$HOME/bin/claude"
+  printf '#!/bin/bash\nexit 1\n' > "$MOCK_BIN/sed"
+  chmod +x "$MOCK_BIN/sed"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"wrapper installed"* ]]
+  [ "$(cat "$HOME/bin/claude")" = "previous wrapper" ]
+}
+
 @test "claude wrapper: replaces stale enterprise-error wrapper content" {
   write_fake_claude
   mkdir -p "$HOME/bin"

@@ -104,8 +104,9 @@ CODE_SUFFIX = re.compile(r"\.(sh|bash|zsh|py|rb|swift|rs|mjs|cjs|js|pl|awk|jq|sh
 SHELL_CONFIG = re.compile(r"^(home/|symlink_dot_|private_dot_ssh|dot_gitconfig|dot_config/|jetbrains/|vscode/)")
 
 
-def git(*args, binary=False):
-    out = subprocess.run(["/usr/bin/git", "-C", str(ROOT), *args], check=True, capture_output=True).stdout
+def git(*args, binary=False, input_bytes=None):
+    out = subprocess.run(["/usr/bin/git", "-C", str(ROOT), *args], input=input_bytes,
+                         check=True, capture_output=True).stdout
     return out if binary else out.decode()
 
 
@@ -216,6 +217,18 @@ def build():
     for name in PINNED_REVIEWS:
         embedded += json.loads((ROOT / "tests/fixtures/migration-receipts" / name).read_text())["entries"]
 
+    review = json.dumps({
+        "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five "
+                 "earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
+        "generator": "scripts/inventory-ledger.py",
+        "unparsed_shell_files": unparsed,
+        "unresolved_findings": unresolved,
+        "entries": sorted(entries, key=lambda e: (e["path"], e["start"], e["end"])),
+    }, indent=2) + "\n"
+    # Both ledgers pin the review produced by this scan, not the previous HEAD blob.
+    review_oid = git("hash-object", "--stdin", input_bytes=review.encode()).strip()
+    paths[EMBEDDED_REVIEW] = (paths[EMBEDDED_REVIEW][0], review_oid)
+
     review_lines = [f"review\t{p}\t{paths[p][1]}\t{r[0]}\t{r[1]}" for p, r in sorted(records.items())]
     obs_lines = sorted(f"observation\tembedded\t{e['path']}\tbytes:{e['start']}-{e['end']}:{e['language']}\t{e['source_object']}"
                        for e in embedded)
@@ -226,14 +239,6 @@ def build():
         "\n".join(review_lines + obs_lines) + "\n"
     inventory = "# Every tracked path classified; embedded entries cover static scanner findings only.\n" + \
         "\n".join(emb_lines + file_lines) + "\n"
-    review = json.dumps({
-        "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five "
-                 "earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
-        "generator": "scripts/inventory-ledger.py",
-        "unparsed_shell_files": unparsed,
-        "unresolved_findings": unresolved,
-        "entries": sorted(entries, key=lambda e: (e["path"], e["start"], e["end"])),
-    }, indent=2) + "\n"
     states = {}
     for r in records.values():
         states[r[4]] = states.get(r[4], 0) + 1

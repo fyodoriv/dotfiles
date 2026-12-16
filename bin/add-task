@@ -106,7 +106,6 @@ detect_backend() {
 }
 
 detect_backend
-BACKEND="tasks-md" # red proof for #1057, reverted in the next commit
 
 case "$BACKEND" in
   tasks-md|github-issues) ;;

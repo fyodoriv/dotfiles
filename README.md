@@ -518,8 +518,10 @@ dotfiles apply --if-changed # skip the apply when nothing changed and chezmoi st
 dotfiles diff               # preview pending changes without writing
 ```
 
-The update prints the duration of each phase it ran. Its final doctor check
-warns if the checkout has uncommitted changes. Other failures keep their exit code.
+The update prints the duration of each phase it ran. If it receives TERM,
+INT, HUP or ALRM, it writes the completed times and the elapsed time of the
+current phase to stderr, then exits. The final doctor check warns if the
+checkout has uncommitted changes. Other failures keep their exit code.
 
 An update without a terminal (an agent, or the weekly LaunchAgent) never
 waits for a sudo password. When `sudo -n true` fails, the package upgrade

@@ -11,6 +11,7 @@ DRY_RUN=0
 VERBOSE=0
 YES=0
 PHASE_DURATIONS=()
+phase_pid=
 
 usage() {
   cat <<USAGE
@@ -42,8 +43,34 @@ print_phase_durations() {
   printf '  %s\n' "${PHASE_DURATIONS[@]}"
 }
 
+# A signal sent to the updater alone does not reach a phase's subprocesses.
+stop_phase() {
+  local child children
+  children="$(pgrep -P "$1" 2>/dev/null || true)"
+  kill -TERM "$1" 2>/dev/null || true
+  for child in $children; do
+    stop_phase "$child"
+  done
+}
+
+interrupted() {
+  trap '' TERM INT HUP ALRM
+  # phase keeps these locals in scope while it waits.
+  if [ -n "$phase_pid" ]; then
+    PHASE_DURATIONS+=("$name: $((SECONDS - start))s")
+  fi
+  if [ "${#PHASE_DURATIONS[@]}" -gt 0 ]; then
+    print_phase_durations >&2
+  fi
+  if [ -n "$phase_pid" ]; then
+    stop_phase "$phase_pid"
+    wait "$phase_pid" 2>/dev/null || true
+  fi
+  exit "$1"
+}
+
 phase() {
-  local name="$1" start rc
+  local name="$1" start rc=0
   shift
   if [ "$DRY_RUN" -eq 1 ]; then
     printf 'DRY-RUN: %s\n' "$*"
@@ -55,10 +82,11 @@ phase() {
     printf '→ Phase: %s\n' "$name"
   fi
   start=$SECONDS
-  set +e
-  "$@"
-  rc=$?
-  set -e
+  # Bash defers traps for foreground commands. Keep stdin for interactive phases.
+  "$@" <&0 &
+  phase_pid=$!
+  wait "$phase_pid" || rc=$?
+  phase_pid=
   PHASE_DURATIONS+=("$name: $((SECONDS - start))s")
   if [ "$rc" -eq 0 ]; then
     printf '✓ Phase complete: %s\n' "$name"
@@ -93,6 +121,10 @@ if [ "$DRY_RUN" -eq 0 ]; then
   # shellcheck source=../lib/confirm.sh
   source "$DOTFILES_DIR/lib/confirm.sh"
   confirm_yes "$YES" "pulls, applies, and updates agents and every package on this Mac"
+  trap 'interrupted 143' TERM
+  trap 'interrupted 130' INT
+  trap 'interrupted 129' HUP
+  trap 'interrupted 142' ALRM
 fi
 
 phase pull git -C "$DOTFILES_DIR" pull --rebase

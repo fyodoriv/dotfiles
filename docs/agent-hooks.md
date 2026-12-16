@@ -22,6 +22,10 @@ each configured pattern compiles before scanning the text. See the
 the committed public repository list. The hook and `bin/gh` share the
 same pattern lookup and one-use grant path.
 
+Use `-F file` or `-F -` (stdin) in place of `--body-file` for PR and
+issue creation, edits, comments, and PR reviews. Both forms apply the
+same attribution rules. In `gh api`, `-F` still supplies a field.
+
 For agent-authored `gh pr create` bodies, `bin/gh` checks the
 [common opening](ship-it-reference.md#default-pr-body-skeleton) and prints
 the template on refusal. Replace each placeholder with a value on the

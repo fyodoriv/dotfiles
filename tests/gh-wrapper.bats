@@ -139,20 +139,22 @@ agent_pr_approval() {
 @test "agent PR comment and other body commands filter -F before calling gh" {
   cd "$(make_origin_checkout https://github.example.com/your-org/example-repo.git)"
   printf '%s\n' 'Review notes' '' 'Co-Authored-By: Claude <claude@example.com>' > body.md
-  check_body_file pr comment 1
-  check_body_file pr edit 1
-  check_body_file pr review 1 --comment
-  check_body_file issue create --title "Preview"
-  check_body_file issue edit 1
-  check_body_file issue comment 1
+  check_body_file pr comment 1 -F body.md
+  check_body_file pr edit 1 -Fbody.md
+  check_body_file pr review 1 -F=body.md --approve
+  grep -q ' --approve$' "$GH_ARGS"
+  check_body_file pr comment 1 -F- < body.md
+  check_body_file issue create --title "Preview" -F body.md
+  check_body_file issue edit 1 -F body.md
+  check_body_file issue comment 1 -F body.md
 }
 
 check_body_file() {
   : > "$GH_BODY"
-  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" "$@" -F body.md
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" "$@"
   [ "$status" -eq 0 ]
   grep -q '^Review notes$' "$GH_BODY"
-  ! grep -qi 'Co-Authored-By:' "$GH_BODY"
+  [[ "$(cat "$GH_BODY")" != *'Co-Authored-By:'* ]]
   [ "$(grep -c 'Written by an agent, not Fyodor' "$GH_BODY")" -eq 1 ]
 }
 

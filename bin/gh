@@ -20,7 +20,7 @@
 #   - gh pr     create | edit | comment | review | close | reopen
 #   - gh issue  create | edit | comment | close | reopen
 #   - gh release create | edit
-#   Flags handled: --body / -b / --body-file, --notes / --notes-file,
+#   Flags handled: --body / -b / --body-file / -F, --notes / --notes-file,
 #   --comment / -c (close|reopen subcommands — `gh` accepts string only,
 #   no `--comment-file` form, so the wrapper substitutes the filtered
 #   value back inline), including their `--flag=value` forms.
@@ -172,6 +172,7 @@ fi
 # intercept body-bearing subcommands; everything else is a no-op
 # pass-through.
 needs_filter=0
+short_body_file=0
 # is_comment_subcommand=1 marks subcommands whose user-attributable text
 # rides on `--comment` / `-c` (no `--*-file` form). The argv walker
 # filters those values inline rather than substituting `--body-file <tmp>`.
@@ -186,12 +187,11 @@ is_comment_subcommand=0
 is_api_body=0
 if [ $# -ge 2 ]; then
   case "$1 $2" in
-    "pr create"|"pr edit"|"pr comment"|"pr review")
-      needs_filter=1 ;;
+    "pr create"|"pr edit"|"pr comment"|"pr review"|\
+    "issue create"|"issue edit"|"issue comment")
+      needs_filter=1 ; short_body_file=1 ;;
     "pr close"|"pr reopen")
       needs_filter=1 ; is_comment_subcommand=1 ;;
-    "issue create"|"issue edit"|"issue comment")
-      needs_filter=1 ;;
     "issue close"|"issue reopen")
       needs_filter=1 ; is_comment_subcommand=1 ;;
     "release create"|"release edit")
@@ -731,6 +731,19 @@ fi
 
 while [ "$i" -lt "$nargs" ]; do
   arg="${argv[$i]}"
+  # Normalize only body-file options. In gh api, -F names a field.
+  if [ "$short_body_file" = 1 ]; then
+    case "$arg" in
+      -F) arg=--body-file ;;
+      -F?*)
+        # Split -Ffile and -F=file so attached stdin uses the same reader.
+        path="${arg#-F}"
+        arg=--body-file
+        argv=("${argv[@]:0:i}" "$arg" "${path#=}" "${argv[@]:i+1}")
+        nargs=${#argv[@]}
+        ;;
+    esac
+  fi
   case "$arg" in
     --body|-b|--notes)
       i=$((i+1))

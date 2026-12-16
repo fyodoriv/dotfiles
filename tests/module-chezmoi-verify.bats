@@ -70,6 +70,7 @@ json_status() {
   cp "$REPO_ROOT/modules/chezmoi/doctor.sh" "$applied/modules/chezmoi/doctor.sh"
   : > "$TEST_DIR/cfg/chezmoi.toml"
   printf 'expected\n' > "$applied/dot_verify-fixture"
+  printf '.verify-fixture\n' > "$applied/symlink_dot_verify-link"
   printf '#!/bin/sh\ntouch "%s/sentinel"\n' "$TEST_DIR" > "$applied/run_onchange_verify-sentinel.sh"
   cat > "$TEST_DIR/bin/chezmoi" <<EOF
 #!/bin/bash

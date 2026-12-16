@@ -379,10 +379,17 @@ Sweeps every chezmoi-managed symlink. Catches links left behind when the repo mo
 |----|---------------|----------|
 | `chezmoi.telemetry_state_readable` | The telemetry state file is yours, readable and writable, or absent ([why](observability.md#telemetry)) | `chmod 600` on your own file; a file of another user needs `sudo chown` (the check prints the command) |
 | `chezmoi.installed` | advisory — `chezmoi` on PATH | — (hint: `brew bundle`) |
-| `chezmoi.managed_symlinks_valid` | No chezmoi-managed symlink points at a missing target | `chezmoi apply --exclude=scripts` |
-| `chezmoi.managed_symlinks_inventory` | advisory — lists the broken managed symlinks, when any | — |
-| `chezmoi.managed_symlinks_current` | Managed symlinks point into chezmoi's current source checkout | `chezmoi apply --exclude=scripts` |
+| `chezmoi.managed_symlinks_valid` | The source and symlink inventory are available and all links resolve | `chezmoi apply --exclude=scripts` for broken links |
+| `chezmoi.managed_symlinks_inventory` | advisory — warns if the inventory is unavailable or links are broken | — |
+| `chezmoi.managed_symlinks_current` | `chezmoi status` succeeds and reports no symlink drift | `chezmoi apply --exclude=scripts` for drift |
 | `chezmoi.managed_files_current` | Every managed file, symlink, and directory matches its target state (`chezmoi verify --exclude=scripts`) | — (report-only; see below) |
+
+If the repo moved, check `chezmoi source-path`. If that folder is gone,
+update `sourceDir` in your chezmoi config or run `chezmoi init`.
+Both `core` and `full` install symlinks, so an empty list fails validation
+for either profile. If `chezmoi managed` or `chezmoi status` fails, run
+the command shown by doctor to see the error. Doctor only repairs links
+when it finds a broken link or confirms drift.
 
 `chezmoi.managed_files_current` excludes scripts because `run_before_` and
 `run_after_` scripts run on every apply, so an unfiltered `chezmoi verify`

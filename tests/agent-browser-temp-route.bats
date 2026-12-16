@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # agent-browser-temp-route: isolated agent-browser calls go to temp-browser.
-# Stubs replace temp-browser and agent-browser, so no real browser starts.
+# Stub agent-browser and either temp-browser or its launch hook.
 
 SCRIPT="$BATS_TEST_DIRNAME/../bin/agent-browser-temp-route"
 
@@ -30,7 +30,12 @@ STUB
   export PATH="$TEST_DIR/bin:$PATH"
 }
 
-teardown() { rm -rf "$TEST_DIR"; }
+teardown() {
+  if [ -f "$TEST_DIR/state/lock/pid" ]; then
+    kill "$(cat "$TEST_DIR/state/lock/pid")" 2>/dev/null || true
+  fi
+  rm -rf "$TEST_DIR"
+}
 
 @test "needs-isolation detects --session-name, --profile, --extension" {
   run "$SCRIPT" --needs-isolation open https://example.com
@@ -48,6 +53,26 @@ teardown() { rm -rf "$TEST_DIR"; }
   [ "$status" -eq 0 ]
   grep -qx 'acquire --owner sso-bot --reason isolated agent-browser session' "$TEST_DIR/temp-browser.log"
   [[ "$output" == *"agent-browser <--cdp> <9399> <--session-name> <sso-bot> <open> <https://example.com>"* ]]
+}
+
+@test "isolated --headed selects a visible launch without the headless hint" {
+  unset TEMP_BROWSER_BIN
+  export TEMP_BROWSER_STATE_DIR="$TEST_DIR/state" TEMP_BROWSER_READY_TIMEOUT=0
+  export TEMP_BROWSER_HEADED=0 TEMP_BROWSER_LAUNCH="$TEST_DIR/launch"
+  cat > "$TEMP_BROWSER_LAUNCH" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$TEMP_BROWSER_HEADED" > "$TEST_DIR/mode"
+sleep 60 </dev/null >/dev/null 2>&1 &
+echo "$!"
+STUB
+  chmod +x "$TEMP_BROWSER_LAUNCH"
+
+  run "$SCRIPT" -- --session-name s1 --headed open about:blank
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/mode")" = 1 ]
+  [ "$(cat "$TEMP_BROWSER_STATE_DIR/lock/headed")" = 1 ]
+  [[ "$output" != *"use --headed"* ]]
+  [[ "$output" == *"<--session-name> <s1> <--headed> <open> <about:blank>"* ]]
 }
 
 @test "AGENT_ID owns the lock when no session name; reason from env" {
@@ -80,5 +105,5 @@ teardown() { rm -rf "$TEST_DIR"; }
 }
 
 @test "router never raises or focuses windows" {
-  ! grep -nE 'osascript|open -a|activate|--headed' "$SCRIPT"
+  ! grep -nE 'osascript|open -a|activate' "$SCRIPT"
 }

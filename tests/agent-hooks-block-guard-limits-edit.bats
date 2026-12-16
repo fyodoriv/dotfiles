@@ -114,9 +114,11 @@ run_cmd() {
 
 @test "the hook is registered for both tools, installed, and timed" {
   local root="$BATS_TEST_DIRNAME/.."
-  [ "$(grep -c 'hooks/block-guard-limits-edit.sh' "$root/Agentfile.yaml")" -eq 2 ]
+  [ "$(grep -c 'hooks/block-guard-limits-edit.sh' "$root/Agentfile.yaml")" -eq 1 ]
   grep -B2 'hooks/block-guard-limits-edit.sh' "$root/Agentfile.yaml" | grep -q 'matcher: "Edit|Write|MultiEdit"'
-  grep -B2 'hooks/block-guard-limits-edit.sh' "$root/Agentfile.yaml" | grep -q 'matcher: Bash'
+  # For Bash, bash-hooks.sh runs it in-process (#921).
+  grep -B1 'hooks/bash-hooks.sh' "$root/Agentfile.yaml" | grep -q 'matcher: Bash'
+  grep -q '^_dotfiles_guards=(.*block-guard-limits-edit.sh' "$root/agent-hooks/bash-hooks.sh"
   grep -q 'block-guard-limits-edit.sh' "$root/.chezmoiscripts/run_after_agent-hooks.sh"
   grep -q '^hook-block-guard-limits-edit' "$root/config/perf-budget.tsv"
 }

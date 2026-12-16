@@ -9,7 +9,7 @@ set -euo pipefail
 
 unset BASH_ENV ENV
 
-_hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_hook_dir="${_dotfiles_hook_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 # shellcheck source=bootstrap-endpoint-path.sh
 source "$_hook_dir/bootstrap-endpoint-path.sh"
 
@@ -31,20 +31,34 @@ _resolve_dotfiles_dir() {
   return 1
 }
 
-input=$(cat)
+# bash-hooks.sh has read the input already.
+input="${_dotfiles_hook_input-$(cat)}"
+# One plutil call reads every top-level field below (#921). XML escapes <, >
+# and &, so no value can fake a key line. Input with a JSON null does not
+# convert; then each field costs its own plutil call.
+_input_xml="$(printf '%s' "$input" \
+  | /usr/bin/plutil -convert xml1 -o - -- - 2>/dev/null || true)"
+_field() {
+  local re value
+  if [ -z "$_input_xml" ]; then
+    printf '%s' "$input" | /usr/bin/plutil -extract "$1" raw -o - -- - 2>/dev/null || true
+    return 0
+  fi
+  re=$'\n\t<key>'"$1"$'</key>\n\t<string>([^<]*)</string>\n'
+  [[ "$_input_xml" =~ $re ]] || return 0
+  value="${BASH_REMATCH[1]//&lt;/<}"
+  value="${value//&gt;/>}"
+  printf '%s' "${value//&amp;/&}"
+}
 _is_codex=false
-_turn_id="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract turn_id raw -o - -- - 2>/dev/null || true)"
+_turn_id="$(_field turn_id)"
 [ -z "$_turn_id" ] || _is_codex=true
 _is_claude=false
 if ! $_is_codex; then
-  _permission_mode="$(printf '%s' "$input" \
-    | /usr/bin/plutil -extract permission_mode raw -o - -- - 2>/dev/null || true)"
+  _permission_mode="$(_field permission_mode)"
   if [ -n "$_permission_mode" ]; then
-    _event="$(printf '%s' "$input" \
-      | /usr/bin/plutil -extract hook_event_name raw -o - -- - 2>/dev/null || true)"
-    _transcript="$(printf '%s' "$input" \
-      | /usr/bin/plutil -extract transcript_path raw -o - -- - 2>/dev/null || true)"
+    _event="$(_field hook_event_name)"
+    _transcript="$(_field transcript_path)"
     [ "$_event" != "PreToolUse" ] || [ -z "$_transcript" ] || _is_claude=true
   fi
 fi
@@ -76,38 +90,31 @@ fi
 
 _path_prefix="$(dotfiles_agent_path_prefix "$_dotfiles_dir" "$_home")"
 
+# plutil encodes the new command (one or two calls, no temp file: #921).
 _emit_updated_input() {
-  local command="$1" response_file response_json original_input slash="/"
+  local command="$1" updated slash="/"
   if $_is_claude; then
-    original_input="$(printf '%s' "$input" | /usr/bin/plutil -extract tool_input json -o - -- -)"
-  fi
-  response_file="$(/usr/bin/mktemp)"
-  /usr/bin/plutil -create binary1 "$response_file"
-  if $_is_codex || $_is_claude; then
-    /usr/bin/plutil -insert hookSpecificOutput -dictionary "$response_file"
-    /usr/bin/plutil -insert hookSpecificOutput.hookEventName -string PreToolUse "$response_file"
-    if $_is_claude; then
-      /usr/bin/plutil -insert hookSpecificOutput.updatedInput -json "$original_input" "$response_file"
-      /usr/bin/plutil -replace hookSpecificOutput.updatedInput.command -string "$command" "$response_file"
-    else
-      /usr/bin/plutil -insert hookSpecificOutput.permissionDecision -string allow "$response_file"
-      /usr/bin/plutil -insert hookSpecificOutput.updatedInput -dictionary "$response_file"
-      /usr/bin/plutil -insert hookSpecificOutput.updatedInput.command -string "$command" "$response_file"
-    fi
+    # Claude replaces the whole tool input: keep its other fields.
+    updated="$(printf '%s' "$input" \
+      | /usr/bin/plutil -replace tool_input.command -string "$command" -o - -- - \
+      | /usr/bin/plutil -extract tool_input json -o - -- -)"
   else
-    /usr/bin/plutil -insert permission -string allow "$response_file"
-    /usr/bin/plutil -insert updated_input -dictionary "$response_file"
-    /usr/bin/plutil -insert updated_input.command -string "$command" "$response_file"
+    updated="$(printf '%s' '{"command":""}' \
+      | /usr/bin/plutil -replace command -string "$command" -o - -- -)"
   fi
-  response_json="$(/usr/bin/plutil -convert json -o - "$response_file")"
-  /bin/rm -f "$response_file"
   # Foundation escapes "/" as "\/"; normalize it for stable hook output and
   # readable policy-guard classification without changing JSON semantics.
-  printf '%s\n' "${response_json//\\\//$slash}"
+  updated="${updated//\\\//$slash}"
+  if $_is_claude; then
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":%s}}\n' "$updated"
+  elif $_is_codex; then
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":%s}}\n' "$updated"
+  else
+    printf '{"permission":"allow","updated_input":%s}\n' "$updated"
+  fi
 }
 
-tool="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract tool_name raw -o - -- - 2>/dev/null || true)"
+tool="$(_field tool_name)"
 case "$tool" in
   Shell|Bash|Task) ;;
   *)
@@ -116,8 +123,8 @@ case "$tool" in
     ;;
 esac
 
-cmd="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)"
+cmd="${_dotfiles_hook_command-$(printf '%s' "$input" \
+  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)}"
 if [ -z "${cmd//[[:space:]]/}" ]; then
   _emit_no_update
   exit 0

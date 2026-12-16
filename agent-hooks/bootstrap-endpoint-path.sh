@@ -82,9 +82,13 @@ _dotfiles_bootstrap_endpoint_hook_env() {
 
 # When sourced, bootstrap immediately.
 if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+  # Once per process: a guard that bash-hooks.sh runs in a subshell inherits
+  # the PATH and tool variables. The marker is not exported on purpose.
+  [ "${_dotfiles_endpoint_bootstrapped:-}" != 1 ] || return 0
   _df_dir="$(_dotfiles_resolve_dir || true)"
   _dotfiles_bootstrap_endpoint_hook_env "$_df_dir" "${HOME:-}"
   unset _df_dir
+  _dotfiles_endpoint_bootstrapped=1
   return 0 2>/dev/null || exit 0
 fi
 

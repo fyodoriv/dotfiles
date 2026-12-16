@@ -15,22 +15,17 @@ repo: fyodoriv/dotfiles
 # with required env vars and make unattended dotfiles sync fail noisy.
 
 hooks:
+  # One process runs every dotfiles Bash guard and the PATH update (#921).
+  # Keep it the only dotfiles Bash hook: each extra hook is one more program
+  # start on every Bash call. tests/agent-hooks-bash-hooks.bats checks it.
   - event: PreToolUse
     matcher: Bash
-    command: "~/.config/dotfiles/hooks/block-dangerous-git.sh"
-  - event: PreToolUse
-    matcher: Bash
-    command: "~/.config/dotfiles/hooks/require-heavy-run.sh"
-  - event: PreToolUse
-    matcher: Bash
-    command: "~/.config/dotfiles/hooks/block-local-tests.sh"
+    command: "~/.config/dotfiles/hooks/bash-hooks.sh"
+    timeout: 60
   - event: PreToolUse
     matcher: Shell
     command: "~/.config/dotfiles/hooks/prepend-endpoint-path.sh"
     agents: [claude-code]
-  - event: PreToolUse
-    matcher: Bash
-    command: "~/.config/dotfiles/hooks/prepend-endpoint-path.sh"
   - event: PreToolUse
     matcher: Task
     command: "~/.config/dotfiles/hooks/prepend-endpoint-path.sh"
@@ -47,9 +42,6 @@ hooks:
     matcher: "Edit|Write|MultiEdit"
     command: "~/.config/dotfiles/hooks/block-guard-limits-edit.sh"
     agents: [claude-code]
-  - event: PreToolUse
-    matcher: Bash
-    command: "~/.config/dotfiles/hooks/block-guard-limits-edit.sh"
 
 # Default model for agents with a file-managed model setting (AGENTS.md §
 # Model Configuration). Keep equal to the pin in

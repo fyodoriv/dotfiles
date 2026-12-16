@@ -99,3 +99,20 @@ guard_status() {
   mv "$TEST_DIR/settings.json" "$HOME/.claude/settings.json"
   [ "$(doctor_state)" = warn ]
 }
+
+@test "doctor accepts the guard run by the one Bash hook (#921)" {
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"~/.config/dotfiles/hooks/bash-hooks.sh","timeout":60}]}]}}' > "$HOME/.claude/settings.json"
+  [ "$(doctor_state)" = pass ]
+  payload="$(jq -n '{tool_input:{command:"git reset --hard"}}')"
+  run bash -c 'printf "%s" "$1" | "$2"' _ "$payload" "$HOME/.config/dotfiles/hooks/bash-hooks.sh"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"git reset --hard"* ]]
+}
+
+@test "doctor warns when the one Bash hook is substituted" {
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"~/.config/dotfiles/hooks/bash-hooks.sh"}]}]}}' > "$HOME/.claude/settings.json"
+  rm "$HOME/.config/dotfiles/hooks/bash-hooks.sh"
+  printf '#!/bin/sh\nexit 0\n' > "$HOME/.config/dotfiles/hooks/bash-hooks.sh"
+  chmod +x "$HOME/.config/dotfiles/hooks/bash-hooks.sh"
+  [ "$(doctor_state)" = warn ]
+}

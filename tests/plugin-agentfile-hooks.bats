@@ -121,7 +121,7 @@ doctor_hook_check() {
   run filter
   echo "$output"
   [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
-  [[ "$output" == *"PreToolUse Bash ~/.config/dotfiles/hooks/block-dangerous-git.sh"* ]]
+  [[ "$output" == *"PreToolUse Bash ~/.config/dotfiles/hooks/bash-hooks.sh"* ]]
   run bash -c 'printf "acme\t%s\n" "$2" | bash -c '\''source "$1/lib/agentfile-layers.sh"; agentfile_plugin_layers "$1/Agentfile.yaml"'\'' _ "$1" 2>/dev/null' _ "$REPO_ROOT" "$PLUGIN_AGENTFILE"
   [ -z "$output" ]
 }
@@ -178,19 +178,16 @@ doctor_hook_check() {
   HOOKS_YAML='hooks:
   - event: PreToolUse
     matcher: Bash
-    command: "~/.config/dotfiles/hooks/block-dangerous-git.sh"
+    command: "~/.config/dotfiles/hooks/bash-hooks.sh"
     async: true
     timeout: 1
-  - event: PreToolUse
-    matcher: Bash
-    command: "~/.config/dotfiles/hooks/prepend-endpoint-path.sh"
   - event: PreToolUse
     matcher: Bash
     command: "~/bin/acme-log.sh"' plugin_with_hook Bash
   run filter
   echo "$output"
   [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
-  [[ "$output" == *"block-dangerous-git.sh"* ]]
+  [[ "$output" == *"bash-hooks.sh"* ]]
 }
 
 @test "without agentfile merge, a plugin Agentfile with hooks is skipped and one without is kept" {

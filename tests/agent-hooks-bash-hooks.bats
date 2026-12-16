@@ -1,0 +1,131 @@
+#!/usr/bin/env bats
+# bash-hooks.sh: one dotfiles PreToolUse:Bash hook process per Bash call (#921).
+
+load test_helper
+
+GUARDS=(block-guard-limits-edit.sh block-local-tests.sh require-heavy-run.sh block-dangerous-git.sh)
+
+# Claude Code input for one Bash call.
+payload() {
+  jq -cn --arg c "$1" --arg cwd "$2" '{session_id:"s",transcript_path:"/tmp/t.jsonl",
+    cwd:$cwd,permission_mode:"default",hook_event_name:"PreToolUse",tool_name:"Bash",
+    tool_input:{command:$c,description:"d"}}'
+}
+
+# Run one hook with the payload on stdin. stdout is $output; stderr goes to
+# $BATS_TEST_TMPDIR/err.
+hook() {
+  printf '%s' "$2" | env -u BASH_ENV -u ENV "$1" 2>"$BATS_TEST_TMPDIR/err"
+}
+
+# Lines "event|matcher|command|timeout", one per hook in the Agentfile.
+agentfile_hooks() {
+  awk '
+    /^hooks:/ { in_hooks = 1; next }
+    /^[^[:space:]#]/ { in_hooks = 0 }
+    !in_hooks { next }
+    /^  - event:/ { if (ev != "") print ev "|" m "|" c "|" t; ev = $3; m = c = t = ""; next }
+    /^    matcher:/ { m = $2 }
+    /^    command:/ { c = $2 }
+    /^    timeout:/ { t = $2 }
+    END { if (ev != "") print ev "|" m "|" c "|" t }
+  ' "$BATS_TEST_DIRNAME/../Agentfile.yaml" | tr -d '"'
+}
+
+@test "the Agentfile registers one dotfiles Bash hook, with a timeout" {
+  run bash -c "$(declare -f agentfile_hooks); agentfile_hooks" _
+  [ "$status" -eq 0 ]
+  echo "$output"
+  bash_hooks="$(printf '%s\n' "$output" | awk -F'|' '$1 == "PreToolUse" && $2 == "Bash" && $3 ~ /^~\/.config\/dotfiles\/hooks\//')"
+  [ "$bash_hooks" = 'PreToolUse|Bash|~/.config/dotfiles/hooks/bash-hooks.sh|60' ]
+}
+
+@test "the installer links bash-hooks.sh and every guard it runs" {
+  local name
+  for name in bash-hooks.sh "${GUARDS[@]}" prepend-endpoint-path.sh bootstrap-endpoint-path.sh; do
+    grep -qE "^for hook in (.* )?$name( |;)" "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_agent-hooks.sh" \
+      || { echo "not linked: $name"; return 1; }
+  done
+  for name in "${GUARDS[@]}"; do
+    grep -qE "^_dotfiles_guards=\((.* )?$name( |\))" "$BATS_TEST_DIRNAME/../agent-hooks/bash-hooks.sh" \
+      || { echo "not run: $name"; return 1; }
+  done
+}
+
+@test "bash-hooks.sh gives the standalone verdicts and the same PATH update" {
+  local repo c p want_status want_err got_out g
+  repo="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  mkdir -p "$TEST_DOTFILES/bin"
+  for c in "git status --short" "git reset --hard" "git stash drop" "npm test" \
+    "bats tests/x.bats" "make lint" "echo x > ~/.config/dotfiles/guard-limits.env" \
+    "cat ~/.config/dotfiles/guard-limits.env" "/usr/bin/grep -n a README.md" ""; do
+    p="$(payload "$c" "$repo")"
+    want_status=0 want_err=
+    for g in "${GUARDS[@]}"; do
+      run hook "$repo/agent-hooks/$g" "$p"
+      if [ "$status" -eq 2 ]; then
+        want_status=2 want_err="$(head -1 "$BATS_TEST_TMPDIR/err")"
+        break
+      fi
+    done
+    run hook "$repo/agent-hooks/bash-hooks.sh" "$p"
+    [ "$status" -eq "$want_status" ] || { echo "status $status, want $want_status: $c"; cat "$BATS_TEST_TMPDIR/err"; return 1; }
+    if [ "$want_status" -eq 2 ]; then
+      [ -z "$output" ] || { echo "a blocked call printed a PATH update: $c"; return 1; }
+      grep -qF -- "$want_err" "$BATS_TEST_TMPDIR/err" || { echo "message differs: $c"; cat "$BATS_TEST_TMPDIR/err"; return 1; }
+      continue
+    fi
+    got_out="$output"
+    run hook "$repo/agent-hooks/prepend-endpoint-path.sh" "$p"
+    [ "$(printf '%s' "$got_out" | jq -S .)" = "$(printf '%s' "$output" | jq -S .)" ] \
+      || { echo "PATH update differs: $c"; echo "got: $got_out"; echo "want: $output"; return 1; }
+  done
+}
+
+@test "bash-hooks.sh keeps the guard opt-outs" {
+  p="$(payload "npm test" /tmp)"
+  run hook ./agent-hooks/bash-hooks.sh "$p"
+  [ "$status" -eq 2 ]
+  HEAVY_RUN_HOOK=off run hook ./agent-hooks/bash-hooks.sh "$p"
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.hookSpecificOutput.updatedInput.command | endswith("; npm test")'
+}
+
+@test "a guard that fails without blocking is reported and the call goes on" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  printf '#!/bin/bash\nexit 1\n' > "$copy/agent-hooks/require-heavy-run.sh"
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo ready" /tmp)"
+  [ "$status" -eq 0 ]
+  grep -q 'require-heavy-run.sh failed with status 1; not blocking' "$BATS_TEST_TMPDIR/err"
+  printf '%s' "$output" | jq -e '.hookSpecificOutput.updatedInput.command | endswith("; echo ready")'
+}
+
+@test "a block from one guard wins over a pass from the others" {
+  run hook ./agent-hooks/bash-hooks.sh "$(payload "git status; git reset --hard" /tmp)"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  grep -q "git reset --hard" "$BATS_TEST_TMPDIR/err"
+}
+
+# Done-when of #921: an agent starts all registered dotfiles Bash hooks at
+# once on every Bash call and waits for the slowest. Their p95 must stay under
+# half of the shortest timeout, so load spikes do not reach it.
+@test "all dotfiles Bash hooks started at once keep p95 under half their timeout" {
+  local ev matcher cmd t p95 hooks=() timeout=60
+  while IFS='|' read -r ev matcher cmd t; do
+    [ "$ev" = PreToolUse ] && [ "$matcher" = Bash ] || continue
+    case "$cmd" in "~/.config/dotfiles/hooks/"*) ;; *) continue ;; esac
+    hooks+=("./agent-hooks/${cmd##*/}")
+    [ -z "$t" ] || [ "$t" -ge "$timeout" ] || timeout="$t"
+  done < <(agentfile_hooks)
+  [ "${#hooks[@]}" -eq 1 ]
+  mkdir -p "$TEST_DOTFILES/bin"
+  run /usr/bin/perl scripts/bash-hooks-benchmark.pl --runs 20 "${hooks[@]}"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  p95="$(printf '%s\n' "$output" | sed -n 's/.* p95_ms=\([0-9]*\) .*/\1/p')"
+  [ -n "$p95" ]
+  [ "$p95" -lt $((timeout * 1000 / 2)) ]
+}

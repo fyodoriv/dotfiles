@@ -126,7 +126,9 @@ run_hook() {
 }
 
 @test "the hook is wired in the Agentfile and linked by apply" {
-  grep -q 'hooks/block-local-tests.sh' "$BATS_TEST_DIRNAME/../Agentfile.yaml"
+  # Its Bash hook is bash-hooks.sh, which runs it in-process (#921).
+  grep -q 'hooks/bash-hooks.sh' "$BATS_TEST_DIRNAME/../Agentfile.yaml"
+  grep -q '^_dotfiles_guards=(.*block-local-tests.sh' "$BATS_TEST_DIRNAME/../agent-hooks/bash-hooks.sh"
   grep -q 'block-local-tests.sh' "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_agent-hooks.sh"
   grep -q '^hook-block-local-tests' "$BATS_TEST_DIRNAME/../config/perf-budget.tsv"
 }

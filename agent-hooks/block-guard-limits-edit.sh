@@ -16,7 +16,8 @@
 
 set -euo pipefail
 
-input=$(cat)
+# bash-hooks.sh has read the input already.
+input="${_dotfiles_hook_input-$(cat)}"
 
 # Fast exit: most shell commands do not name either file. A file edit always
 # goes on: its path may be a symlink with another name.

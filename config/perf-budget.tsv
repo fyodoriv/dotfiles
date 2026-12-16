@@ -24,6 +24,10 @@ hook-block-dangerous-git-repo-query	150	tests/fixtures/guard-repo-query-timing.s
 hook-block-local-tests	120	agent-hooks/block-local-tests.sh	{"tool_input":{"command":"git status"},"cwd":"/tmp"}
 hook-block-tasks-md-edit	120	agent-hooks/block-tasks-md-edit.sh	{"tool_input":{"file_path":"/tmp/notes.md"},"cwd":"/tmp"}
 hook-block-guard-limits-edit	120	agent-hooks/block-guard-limits-edit.sh	{"tool_input":{"command":"git status"},"cwd":"/tmp"}
+# bash-hooks: the one Bash hook (#921) runs all four guards above plus the PATH
+# update in one process. Their sum on the owner's Mac (2026-12-16) is about
+# 2x a single hook; the ceiling keeps the same 2x margin.
+hook-bash-hooks	300	agent-hooks/bash-hooks.sh	{"tool_input":{"command":"git status"},"cwd":"/tmp"}
 
 # Runtime paths: the gate times the commands only when the diff touches one.
 # The gate uses this list and the list at the merge-base together. config/ is

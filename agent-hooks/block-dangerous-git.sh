@@ -6,20 +6,21 @@ set -euo pipefail
 set -f # Keep branch words literal when split below.
 # SECONDS counts the hook's whole run; it caps the total time spent in gh.
 SECONDS=0
-_hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; unset BASH_ENV ENV
+_hook_dir="${_dotfiles_hook_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"; unset BASH_ENV ENV
 # shellcheck source=native-dispatch.sh
 if [ -r "$_hook_dir/native-dispatch.sh" ]; then source "$_hook_dir/native-dispatch.sh"; fi
 # shellcheck source=bootstrap-endpoint-path.sh
 source "$_hook_dir/bootstrap-endpoint-path.sh"
-input=$(cat)
-command="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)"
+# bash-hooks.sh has read the input already.
+input="${_dotfiles_hook_input-$(cat)}"
+command="${_dotfiles_hook_command-$(printf '%s' "$input" \
+  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)}"
 if [ -z "$command" ]; then
   printf '%s\n' 'BLOCKED: missing or invalid command input.' >&2
   exit 2
 fi
-hook_cwd="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)"
+hook_cwd="${_dotfiles_hook_cwd-$(printf '%s' "$input" \
+  | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)}"
 
 # Invocation-scoped syntax proof: only a standalone cat text write is inert.
 # Parser failures, special files, shells and pipelines retain the original check.

@@ -64,7 +64,7 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | LaunchAgent | What | Frequency |
 |-------------|------|-----------|
 | `dotfiles-sync` | Git commit + push + pull (never commits deletions) | Every 30 min |
-| `tooling-sync` | Pull agentbrew; push agentbrew TASKS.md edits | Every hour |
+| `tooling-sync` | Fetch agentbrew and fast-forward only a clean checkout. Leave local edits and the remote unchanged. | Every hour |
 | `dotfiles-doctor` | Health check + auto-fix | Weekly |
 | `app-priority` | Keep terminal/desktop Claude Code and Codex interactive; background agents without an interactive ancestor | Every 60s |
 | `morning` | Morning startup routine | 8:30 AM daily |

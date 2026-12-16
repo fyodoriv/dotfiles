@@ -187,7 +187,7 @@ User runs: chezmoi apply
     │   ├── run_once_bootstrap.sh (first time only)
     │   ├── run_onchange_brew.sh.tmpl → brew bundle
     │   ├── run_onchange_macos.sh.tmpl → defaults write
-    │   ├── run_onchange_launchagents.sh.tmpl → launchctl load
+    │   ├── run_onchange_launchagents.sh.tmpl → plutil -lint → launchctl bootout + bootstrap
     │   ├── run_after_agentbrew-sync.sh → agentbrew sync
     │   ├── run_after_cache-inits.sh → cache shell inits
     │   └── run_after_install_local_llm.sh.tmpl → local-LLM bootstrap when opted in
@@ -268,13 +268,13 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
 
    Core-profile agents (sync, doctor, cleanup, capslock-control, gui-path, network-resilience) do not need gating.
 
-4. **Deploy**: `chezmoi apply` — the `run_onchange_launchagents.sh.tmpl` script auto-detects new plist files, renders templates, and loads them via `launchctl`.
+4. **Deploy**: `chezmoi apply` — the `run_onchange_launchagents.sh.tmpl` script auto-detects new plist files, validates the rendered files with `plutil -lint`, and reloads jobs in `gui/$UID`. A running sync defers its own reload.
 
 5. **Test manually**:
 
    ```bash
    # Verify it loaded
-   launchctl list | grep com.dotfiles.my-task
+   launchctl print "gui/$UID/com.dotfiles.my-task"
 
    # Force an immediate run
    launchctl start com.dotfiles.my-task

@@ -60,8 +60,25 @@ JSON
   [[ "$output" == *"5-hour forecast: reset is due now"* ]]
 }
 
+@test "a missing 5-hour limit never puts a reset time in the total" {
+  write_full_window_fixture
+  jq 'del(.limits[0].detail.limit)' "$KIMI_USAGE_FIXTURE" > "$TEST_DIR/no-limit.json"
+  KIMI_USAGE_FIXTURE="$TEST_DIR/no-limit.json" FAKE_KEY=k run bash "$KU" --forecast
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"5-hour: no 5-hour limit reported"* ]]
+  [[ "$output" == *"5-hour forecast: not enough data for the current window"* ]]
+}
+
+@test "a missing reset keeps the quota and skips the forecast" {
+  write_full_window_fixture
+  jq 'del(.limits[0].detail.resetTime)' "$KIMI_USAGE_FIXTURE" > "$TEST_DIR/no-reset.json"
+  KIMI_USAGE_FIXTURE="$TEST_DIR/no-reset.json" FAKE_KEY=k run bash "$KU" --forecast
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"5-hour: 100/100 quota units left (100%); resets unknown"* ]]
+  [[ "$output" == *"5-hour forecast: not enough data for the current window"* ]]
+}
+
 @test "shows actual 5-hour and monthly quotas when no weekly limit is reported" {
-  [[ "$OSTYPE" != linux* ]] || skip "requires BSD /bin/date for quota reset times"
   write_no_weekly_fixture
   FAKE_KEY=test-key run bash "$KU"
   [ "$status" -eq 0 ]
@@ -72,7 +89,6 @@ JSON
 }
 
 @test "shows the weekly ratio when the plan reports one" {
-  [[ "$OSTYPE" != linux* ]] || skip "requires BSD /bin/date for quota reset times"
   write_no_weekly_fixture
   jq '.usages.limit_7d = {"used_ratio":0.5,"reset_time":"2026-11-15T02:48:00Z"}' "$KIMI_USAGE_FIXTURE" > "$TEST_DIR/weekly.json"
   mv "$TEST_DIR/weekly.json" "$KIMI_USAGE_FIXTURE"
@@ -82,7 +98,6 @@ JSON
 }
 
 @test "prefers detailed weekly remaining and limit when present" {
-  [[ "$OSTYPE" != linux* ]] || skip "requires BSD /bin/date for quota reset times"
   write_no_weekly_fixture
   jq '.limits += [{"window":{"duration":10080,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"100","used":"40","remaining":"60","resetTime":"2026-11-15T02:48:00Z"}}]' "$KIMI_USAGE_FIXTURE" > "$TEST_DIR/weekly.json"
   mv "$TEST_DIR/weekly.json" "$KIMI_USAGE_FIXTURE"
@@ -100,9 +115,8 @@ JSON
 }
 
 @test "forecast says when the current 5-hour average cannot exhaust before reset" {
-  [[ "$OSTYPE" != linux* ]] || skip "requires BSD /bin/date for quota reset times"
   write_no_weekly_fixture
-  reset=$(/bin/date -u -v+1H '+%Y-%m-%dT%H:%M:%SZ')
+  reset=$(jq -nr 'now + 3600 | todateiso8601')
   jq --arg reset "$reset" '.limits[0].detail.used = "50" | .limits[0].detail.remaining = "50" | .limits[0].detail.resetTime = $reset | .usages.limit_5h.reset_time = $reset' "$KIMI_USAGE_FIXTURE" > "$TEST_DIR/forecast.json"
   mv "$TEST_DIR/forecast.json" "$KIMI_USAGE_FIXTURE"
   FAKE_KEY=k run bash "$KU" --forecast
@@ -110,11 +124,10 @@ JSON
   [[ "$output" == *"5-hour forecast: no exhaustion before reset; about 38 units left at reset (current average)"* ]]
 }
 
-@test "forecast names estimated exhaustion before reset when the burn rate is high" {
-  [[ "$OSTYPE" != linux* ]] || skip "requires BSD /bin/date for quota reset times"
+@test "forecast derives missing usage and estimates exhaustion before reset" {
   write_no_weekly_fixture
-  reset=$(/bin/date -u -v+1H '+%Y-%m-%dT%H:%M:%SZ')
-  jq --arg reset "$reset" '.limits[0].detail.used = "90" | .limits[0].detail.remaining = "10" | .limits[0].detail.resetTime = $reset | .usages.limit_5h.reset_time = $reset' "$KIMI_USAGE_FIXTURE" > "$TEST_DIR/forecast.json"
+  reset=$(jq -nr 'now + 3600 | todateiso8601')
+  jq --arg reset "$reset" 'del(.limits[0].detail.used) | .limits[0].detail.remaining = "10" | .limits[0].detail.resetTime = $reset | .usages.limit_5h.reset_time = $reset' "$KIMI_USAGE_FIXTURE" > "$TEST_DIR/forecast.json"
   mv "$TEST_DIR/forecast.json" "$KIMI_USAGE_FIXTURE"
   FAKE_KEY=k run bash "$KU" --forecast
   [ "$status" -eq 0 ]

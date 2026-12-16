@@ -83,6 +83,17 @@ dotfiles doctor
 
 The typical edit cycle: change a file in the repo, run `make test` to verify, run `dotfiles apply` to deploy. If you changed a doctor module, run `dotfiles doctor` to see it in action.
 
+### Orca worktrees
+
+New worktrees need no package install. [orca.yaml](orca.yaml) sets setup to
+the shell no-op (`:`) because the repo has no root `package.json`.
+Run `make lint` when you are ready to check your changes.
+
+If setup still runs `pnpm install`, open **Settings → Repository** for
+dotfiles. Under **Command source & orca.yaml**, select **orca.yaml only**
+for setup. **Local only** ignores the shared script and **Run both** also
+runs the local command. The change applies to new worktrees.
+
 ## Development
 
 ```bash

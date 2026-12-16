@@ -42,17 +42,19 @@ detail_percent() {
   jq -nr --argjson remaining "$1" --argjson limit "$2" '(($remaining * 10000 / $limit) | round) / 100'
 }
 
+reset_epoch() {
+  jq -ner --arg reset "$1" '$reset | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601?'
+}
+
 friendly_time() {
-  local value="$1" day
-  [ -n "$value" ] || { printf 'unknown'; return; }
-  day="${value%%.*Z}Z"
-  /bin/date -u -j -f "%Y-%m-%dT%H:%M:%SZ" "$day" "+%a %b %-d %H:%M UTC" 2>/dev/null || printf '%s' "$value"
+  local epoch
+  epoch=$(reset_epoch "$1") || { printf 'unknown'; return; }
+  jq -nr --argjson epoch "$epoch" '$epoch | strftime("%a %b %e %H:%M UTC") | sub("  "; " ")'
 }
 
 forecast_5h() {
-  local used="$1" remaining="$2" reset="$3"
-  local reset_epoch now start elapsed until_reset rate remaining_seconds minutes left
-  reset_epoch=$(/bin/date -u -j -f "%Y-%m-%dT%H:%M:%SZ" "${reset%%.*Z}Z" +%s)
+  local used="$1" remaining="$2" reset_epoch="$3"
+  local now start elapsed until_reset rate remaining_seconds minutes left
   now=$(/bin/date -u +%s)
   start=$((reset_epoch - 18000))
   elapsed=$((now - start))
@@ -98,7 +100,15 @@ else
   echo "Weekly: no weekly limit reported for this plan"
 fi
 
-hour_detail=$(jq -r '[.limits[]? | select(.window.duration == 300 and .window.timeUnit == "TIME_UNIT_MINUTE") | .detail] | first | select(. != null) | [.used, .remaining, .limit, .resetTime] | @tsv' <<<"$response")
+# Bash read collapses adjacent tabs. Resolve omitted counts before emitting TSV.
+hour_detail=$(jq -r '
+  first(.limits[]? | select(.window.duration == 300 and .window.timeUnit == "TIME_UNIT_MINUTE") | .detail)
+  | (.limit | tonumber?) as $limit
+  | select($limit > 0)
+  | (.remaining | tonumber?) as $remaining
+  | ((.used // ($limit - $remaining)) | tonumber?) as $used
+  | [$used, $remaining, $limit, .resetTime] | @tsv
+' <<<"$response")
 hour_ratio=$(jq -r '.usages.limit_5h.used_ratio // empty' <<<"$response")
 if [ -n "$hour_detail" ]; then
   IFS=$'\t' read -r used remaining limit reset <<<"$hour_detail"
@@ -109,6 +119,8 @@ if [ -n "$hour_detail" ]; then
   fi
   printf '5-hour: %s/%s quota units left (%s%%); resets %s\n' \
     "$remaining" "$limit" "$percentage" "$(friendly_time "$reset")"
+else
+  echo "5-hour: no 5-hour limit reported"
 fi
 
 monthly_ratio=$(jq -r '.usages.limit_month_total.used_ratio // .usages.limit_month_code.used_ratio // empty' <<<"$response")
@@ -118,9 +130,8 @@ if [ -n "$monthly_ratio" ]; then
 fi
 
 if $forecast; then
-  if [ -n "$hour_detail" ]; then
-    IFS=$'\t' read -r used remaining limit reset <<<"$hour_detail"
-    forecast_5h "$used" "$remaining" "$reset"
+  if [ -n "$hour_detail" ] && epoch=$(reset_epoch "$reset"); then
+    forecast_5h "$used" "$remaining" "$epoch"
   else
     echo "5-hour forecast: not enough data for the current window"
   fi

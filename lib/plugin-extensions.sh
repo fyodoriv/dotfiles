@@ -22,10 +22,10 @@ plugin_verified_list() {
 }
 
 # plugin_contribution <plugin path> <key>: prints the absolute path of a
-# contributes.<key> entry, or fails when the plugin does not contribute it.
+# contributes.<key> entry. Return 1 if absent, 2 if the manifest read fails.
 plugin_contribution() {
   local rel
-  rel="$(K="$2" yq -r '.contributes[strenv(K)] // ""' "$1/dotfiles-plugin.yaml" 2>/dev/null)"
+  rel="$(K="$2" yq -r '.contributes[strenv(K)] // ""' "$1/dotfiles-plugin.yaml" 2>/dev/null)" || return 2
   [ -n "$rel" ] || return 1
   printf '%s/%s' "$1" "$rel"
 }
@@ -93,35 +93,48 @@ _plugin_plist_label() {
 # for that template).
 plugin_launchagents_render() {
   local name="$1" path="$2" src tmpl rendered label dest state status=0
-  src="$(plugin_contribution "$path" launchagents)" || return 0
-  [ -d "$src" ] || { echo "plugin $name: launchagents folder missing: $src" >&2; return 1; }
+  src="$(plugin_contribution "$path" launchagents)" || {
+    [ "$?" -eq 1 ] || return 1
+    plugin_launchagents_remove "$name"
+    return
+  }
+  [ -d "$src" ] && [ -r "$src" ] && [ -x "$src" ] || {
+    echo "plugin $name: launchagents folder missing or inaccessible: $src" >&2
+    return 1
+  }
   state="$(_plugin_state_file "$name" launchagents)"
-  : > "$state.new"
+  : > "$state.new" || return 1
   for tmpl in "$src"/*.plist; do
     [ -f "$tmpl" ] || continue
     rendered="$(mktemp)"
     sed -e "s|@HOME@|$HOME|g" -e "s|@PLUGIN_DIR@|$path|g" "$tmpl" > "$rendered"
     label="$(_plugin_plist_label "$rendered")"
-    if [ -z "$label" ]; then
-      echo "plugin $name: $(basename "$tmpl") has no Label" >&2
+    if [ -z "$label" ] || [[ "$label" == */* || "$label" == *$'\n'* ]]; then
+      echo "plugin $name: $(basename "$tmpl") has no valid Label" >&2
       rm -f "$rendered"; status=1; continue
     fi
     if ! plugin_launchagent_check "$name" "$label"; then
       rm -f "$rendered"; status=3; continue
     fi
     dest="$(plugin_launchagents_dir)/$label.plist"
-    echo "$label" >> "$state.new"
+    printf '%s\n' "$label" >> "$state.new" || { rm -f "$rendered"; return 1; }
     if [ -f "$dest" ] && cmp -s "$rendered" "$dest"; then
       rm -f "$rendered"; continue
     fi
-    mkdir -p "$(plugin_launchagents_dir)"
+    mkdir -p "$(plugin_launchagents_dir)" || { rm -f "$rendered"; return 1; }
     launchctl bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
-    mv "$rendered" "$dest"
+    mv "$rendered" "$dest" || { rm -f "$rendered"; return 1; }
     launchctl bootstrap "gui/$(id -u)" "$dest" >/dev/null 2>&1 ||
       echo "plugin $name: could not load $label" >&2
     echo "→ loaded $label (plugin $name)"
   done
-  mv "$state.new" "$state"
+  if [ "$status" -eq 0 ]; then
+    _plugin_launchagents_prune "$state" "$state.new" || return 1
+  elif [ -f "$state" ]; then
+    # A failed template is not evidence of removal. Keep both sets for retry.
+    LC_ALL=C sort -u -o "$state.new" "$state" "$state.new" || return 1
+  fi
+  mv "$state.new" "$state" || return 1
   return "$status"
 }
 
@@ -134,16 +147,32 @@ plugin_launchagents_pass() {
   return "$failed"
 }
 
-# plugin_launchagents_remove <name>: unloads and deletes recorded agents.
-plugin_launchagents_remove() {
-  local state label
-  state="$(_plugin_state_file "$1" launchagents)"
+# Unload old labels absent from both the replacement and every other plugin.
+_plugin_launchagents_prune() {
+  local state="$1" replacement="${2:-}" label file
   [ -f "$state" ] || return 0
   while IFS= read -r label; do
     [ -n "$label" ] || continue
+    [[ "$label" != */* ]] || return 1
+    for file in "$replacement" "${state%/*}"/*.launchagents; do
+      [ "$file" != "$state" ] && [ -f "$file" ] || continue
+      if grep -Fxq -- "$label" "$file"; then
+        continue 2
+      elif [ "$?" -ne 1 ]; then
+        return 1
+      fi
+    done
     launchctl bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
-    rm -f "$(plugin_launchagents_dir)/$label.plist"
+    rm -f "$(plugin_launchagents_dir)/$label.plist" || return 1
   done < "$state"
+}
+
+# plugin_launchagents_remove <name>: unloads and deletes recorded agents.
+plugin_launchagents_remove() {
+  local state
+  state="$(_plugin_state_file "$1" launchagents)"
+  [ -f "$state" ] || return 0
+  _plugin_launchagents_prune "$state" || return 1
   rm -f "$state"
 }
 

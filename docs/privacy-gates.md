@@ -2,6 +2,13 @@
 
 This text moved here from `AGENTS.md` so the always-loaded file stays short. `AGENTS.md` keeps a summary and links here.
 
+## Local Git settings during install
+
+The [installer](what-gets-changed.md#first-install-on-a-mac-you-already-use)
+imports signing and credential settings into `~/.gitconfig.local` with mode 0600.
+Keep that file and the install backup private. The managed Git template still
+sets the hooks path when global hooks are enabled.
+
 ## Privacy & security gates
 
 This repo enforces a strict no-leak contract on its public history at

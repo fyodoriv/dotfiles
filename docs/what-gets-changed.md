@@ -47,6 +47,24 @@ These files in the repo's `home/` directory are symlinked into `~/`:
 
 Chezmoi renders [the Git template](../dot_gitconfig.tmpl) as `~/.gitconfig`. It includes your local identity file and can set `core.hooksPath` to the managed hooks.
 
+### First install on a Mac you already use
+
+Before replacing an unmanaged config, `dotfiles install run` saves the original
+and its local file in the install backup. Restore puts both back.
+
+- **Git** reads your old settings from `~/.gitconfig.local`, including signing,
+  credential helpers and URL rewrites. Existing local entries follow the imported
+  entries. The managed template still sets its own defaults, including hooks.
+- **SSH** reads your old hosts from `~/.ssh/config.local` before the managed
+  defaults. A new `Host *` separates the imported hosts from existing local settings.
+- **Gradle** keeps your properties and adds only missing JVM, cache and parallel
+  defaults. Chezmoi keeps `~/.gradle/gradle.properties` private (0600).
+
+If a local destination is a symlink or the old SSH config already includes
+`config.local`, the installer stops and restores the backup. Merge the old settings
+into the local file by hand, remove any self-include and move the old main file
+aside before retrying. After installation, edit the local files for Git and SSH.
+
 ---
 
 ## 2. macOS Defaults
@@ -284,7 +302,7 @@ Deployed directly to `~/` via chezmoi:
 | `modify_private_dot_npmrc` | `~/.npmrc` | Each apply sets `save-exact`, `package-lock`, `prefer-offline`, `fund`, `audit`, and `loglevel`. It builds `allow-scripts` from `data/npm-global-allow-scripts.json` for global CLI updates. All other local settings survive, including scoped and default registries, credentials, CA certificates, `strict-ssl`, and `ignore-scripts`. File mode stays 0600. |
 | `dot_biome.json` | `~/.biome.json` | Biome linter/formatter config |
 | `dot_hushlogin` | `~/.hushlogin` | Suppress "Last login" message in terminal |
-| `dot_gradle/gradle.properties` | `~/.gradle/gradle.properties` | Gradle build config |
+| `dot_gradle/modify_private_gradle.properties` | `~/.gradle/gradle.properties` | Gradle build config |
 
 ---
 
@@ -360,10 +378,8 @@ The following files and data are explicitly preserved and never created, modifie
 | Path | Purpose |
 |---|---|
 | `~/.zshrc.local` | Personal shell overrides (sourced at end of `.zshrc`) |
-| `~/.gitconfig.local` | Personal git identity: name, email, signing key (included by `.gitconfig`) |
 | `~/.zshenv.secrets` | API keys, tokens, enterprise credentials |
 | `~/.ssh/id_ed25519`, `~/.ssh/id_rsa` | SSH private/public keys |
-| `~/.ssh/config.local` | Personal SSH host overrides (included by managed SSH config) |
 | `~/.config/chezmoi/key.txt` | age encryption key |
 | Existing browser profiles | Chrome/Safari profiles, bookmarks, extensions |
 | macOS iCloud settings | iCloud Drive, Photos, Keychain sync |

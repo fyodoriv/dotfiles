@@ -566,7 +566,7 @@ On `profile: core`, the tmux and Ghostty checks are skipped (core installs neith
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `tool.dockutil` | dockutil installed | `brew install dockutil` |
-| `managed.gradle` | `gradle.properties` managed by chezmoi | `chezmoi apply` |
+| `managed.gradle` | Private `gradle.properties` with missing defaults added and local values preserved | `chezmoi apply` |
 | `managed.lazygit` | lazygit config managed by chezmoi | `chezmoi apply` |
 | `managed.tigrc` | `.tigrc` managed by chezmoi | `chezmoi apply` |
 

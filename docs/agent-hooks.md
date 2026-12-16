@@ -311,11 +311,8 @@ exits 2 and tells the agent to run `make lint`, push, and read CI
   with no `plutil` or `perl`, malformed input, or a stripped `PATH` it allows
   the command. Known gaps: a command name built at run time (`$(which bats)`)
   and a script piped to a shell (`echo make check | sh`). Known false
-  blocks: a launcher flag value read as the command
-  (`npx --package bats -- eslint .`) and `bash -c` or `npx -c` text quoted
-  inside a commit message. A command that is
-  in a dotfiles checkout by session folder and also `cd`s elsewhere still
-  blocks.
+  blocks include commands that start
+  in a dotfiles checkout and then `cd` elsewhere.
 - It applies to Claude Code and Codex, because both run the PreToolUse hooks
   from this Agentfile.
 - `DOTFILES_ALLOW_LOCAL_TESTS=1` turns the hook off. It works only when you
@@ -324,6 +321,14 @@ exits 2 and tells the agent to run `make lint`, push, and read CI
   blocked. A human's own terminal has no hook, so tests run there as usual.
 - CI is not affected: hooks run only inside an agent session, and hosted
   runners start no agent.
+
+Both test hooks use `agent-hooks/test-command.sh`. They recognize quoted and
+escaped command names such as `"make"` and `\make`. They check each wrapper
+by basename, so `/usr/bin/time`, `arch`, `gtimeout`, `stdbuf`, `taskpolicy`,
+`mise exec --` and `direnv exec DIR` can precede the command. They also check
+literal commands passed to `eval` or `xargs` and scripts fed directly to a
+shell by a here-document. A here-document for `cat` or `bash -n` stays data.
+Only the queue hook treats `heavy-run` as an exemption.
 
 Tests: `tests/agent-hooks-block-local-tests.bats`.
 
@@ -461,9 +466,11 @@ After `exec`, `dlx`, or `x`, the program is read like a plain command (`pnpm exe
 `bun x vitest`, `pnpm exec turbo run test`). `timeout 600`, `nice -n 5`, `caffeinate -i`, and
 shell flags with values (`bash -euo pipefail -c`) may come before `bash -c`.
 
-Still not seen by the hook: `yarn workspace <pkg> <script>`, a single spec run through `turbo`
-with `--filter` (it reads as a full run), a program started by a script (`node run.js`), and `eval`.
-The doctor check is the net for these.
+The hook checks `yarn workspace web test` like `yarn test`. See the
+[shared wrapper rules](#block-local-tests-dotfiles-hook) for shell input and launchers.
+A single spec through `turbo --filter` may still count as a full run. The
+hook cannot see a program started inside another script such as `node run.js` or
+resolve a command built at runtime.
 
 ## Orca hooks in the shared hook files
 

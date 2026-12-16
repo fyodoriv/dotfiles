@@ -83,11 +83,27 @@ if ! command -v chezmoi >/dev/null 2>&1; then
   return 0
 fi
 
-# Build the broken-symlink list once via a helper so the check command
-# itself can be a quick "is the list empty" test. The helper resolves
-# each managed symlink via `[ -e "$path" ]` (which follows the link) —
-# an entry there means the target exists; absence means broken.
+# A missing source can make managed return success with no paths. Check the
+# source first and share one inventory across validation and the advisory.
+_chezmoi_symlink_error=""
+_chezmoi_managed=""
+_chezmoi_fix="chezmoi apply --exclude=scripts"
+if [ "${LIST_MODE:-false}" != true ]; then
+  if ! dotfiles_applied_root >/dev/null 2>&1; then
+    _chezmoi_symlink_error="chezmoi source folder unavailable. You: update sourceDir or run chezmoi init"
+  elif ! _chezmoi_managed="$(chezmoi managed --path-style=absolute --include=symlinks 2>/dev/null)"; then
+    _chezmoi_symlink_error="cannot list managed symlinks. You: run chezmoi managed --include=symlinks"
+  elif [ -z "$_chezmoi_managed" ]; then
+    # Both profiles install at least .zshrc and .zshenv.
+    case "${DOTFILES_PROFILE:-}" in
+      core|full) _chezmoi_symlink_error="no managed symlinks for the $DOTFILES_PROFILE profile. You: check sourceDir and .chezmoiignore" ;;
+    esac
+  fi
+fi
+[ -z "$_chezmoi_symlink_error" ] || _chezmoi_fix=""
+
 _chezmoi_broken_managed_symlinks() {
+  [ -z "$_chezmoi_symlink_error" ] || return 1
   local -a broken=()
   local managed
   while IFS= read -r managed; do
@@ -95,7 +111,7 @@ _chezmoi_broken_managed_symlinks() {
     if [ -L "$managed" ] && [ ! -e "$managed" ]; then
       broken+=("$managed")
     fi
-  done < <(chezmoi managed --path-style=absolute --include=symlinks 2>/dev/null)
+  done <<< "$_chezmoi_managed"
   if [ "${#broken[@]}" -gt 0 ]; then
     printf '%s\n' "${broken[@]}"
     return 1
@@ -109,15 +125,12 @@ _chezmoi_broken_managed_symlinks() {
 check "chezmoi.managed_symlinks_valid" \
   "no broken chezmoi-managed symlinks (e.g. stale repo-relocation targets)" \
   "_chezmoi_broken_managed_symlinks >/dev/null 2>&1" \
-  "chezmoi apply --exclude=scripts"
+  "$_chezmoi_fix" \
+  "$_chezmoi_symlink_error"
 
-# Inventory check (informational): when the sweep finds broken symlinks,
-# expose the list in audit-warn output so the operator can see WHICH
-# files are broken without re-running the helper. This is advisory and
-# never fails on its own — the actual fail/fix happens via the check
-# above. The advisory only fires when ≥1 broken symlinks exist, so
-# clean states stay silent.
+# Warn when the inventory is unavailable or contains broken links.
 _chezmoi_broken_managed_symlinks_summary() {
+  [ -z "$_chezmoi_symlink_error" ] || return 1
   local list
   list="$(_chezmoi_broken_managed_symlinks 2>&1 | head -5 | tr '\n' ' ')"
   [ -z "$list" ] && return 0
@@ -127,23 +140,37 @@ _chezmoi_broken_managed_symlinks_summary() {
 check_advisory "chezmoi.managed_symlinks_inventory" \
   "list of broken managed symlinks (when any)" \
   "_chezmoi_broken_managed_symlinks_summary" \
-  "Run \`chezmoi apply --exclude=scripts\` to re-link; full list above."
+  "${_chezmoi_symlink_error:-Run chezmoi apply --exclude=scripts to re-link.}"
 
 # Managed symlinks whose live target differs from chezmoi's target state, e.g.
 # links that a tool running from another checkout of this repo repointed there.
 _chezmoi_drifted_managed_symlinks() {
   local drifted
-  drifted="$(chezmoi status --include=symlinks --path-style=absolute 2>/dev/null | cut -c4-)"
+  drifted="$(chezmoi status --include=symlinks --path-style=absolute 2>/dev/null)" || return 2
   if [ -n "$drifted" ]; then
-    printf '%s\n' "$drifted"
+    cut -c4- <<< "$drifted"
     return 1
   fi
   return 0
 }
+
+# Only confirmed drift is safe to repair. Recheck after apply.
+_chezmoi_current_test=false
+if [ -z "$_chezmoi_symlink_error" ] && [ "${LIST_MODE:-false}" != true ]; then
+  if _chezmoi_drifted_managed_symlinks >/dev/null; then
+    _chezmoi_current_test=true
+  elif [ "$?" -eq 1 ]; then
+    _chezmoi_current_test='[ "${DOCTOR_VERIFY_REPAIR:-}" = true ] && _chezmoi_drifted_managed_symlinks'
+  else
+    _chezmoi_symlink_error="cannot check symlink drift. You: run chezmoi status --include=symlinks"
+    _chezmoi_fix=""
+  fi
+fi
 check "chezmoi.managed_symlinks_current" \
   "chezmoi-managed symlinks point into chezmoi's source checkout" \
-  "_chezmoi_drifted_managed_symlinks >/dev/null 2>&1" \
-  "chezmoi apply --exclude=scripts"
+  "$_chezmoi_current_test" \
+  "$_chezmoi_fix" \
+  "$_chezmoi_symlink_error"
 
 # Managed files, symlinks, and directories verified by chezmoi itself (X17).
 # Scripts are excluded because run_before/run_after scripts run on every apply,

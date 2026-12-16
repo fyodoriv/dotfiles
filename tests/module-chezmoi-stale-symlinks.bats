@@ -5,70 +5,36 @@
 # symlink (~/.zshrc, ~/.gitconfig, ~/.zshenv, …) still pointed at the
 # old gone path; doctor had no check that caught it.
 #
-# Test strategy: replicate the helper logic (`_chezmoi_broken_managed_symlinks`)
-# from modules/chezmoi/doctor.sh and exercise it against synthetic
-# `chezmoi managed` output produced by a stub `chezmoi` binary on PATH.
-# The bats test does NOT override $HOME — that triggered a Python+macOS
-# pipx hang in tests/module-local-ai-opencode-mcp-format.bats (now
-# documented in that file's header). Instead the helper takes the
-# chezmoi-output path explicitly, and the test wires the stub via PATH.
+# Exercise the production helper with a synthetic managed list.
 
 load test_helper
 
 setup() {
   TEST_DIR="$(mktemp -d)"
-  STUB_DIR="$TEST_DIR/stubs"
-  mkdir -p "$STUB_DIR"
-
-  # Synthetic targets — some valid, some broken
   mkdir -p "$TEST_DIR/files"
   touch "$TEST_DIR/files/realfile"
-
-  # Build the managed-symlinks list. The stub `chezmoi` binary reads
-  # this file when invoked with `managed --include=symlinks ...`.
   MANAGED_LIST="$TEST_DIR/managed.txt"
 
-  # Stub chezmoi binary: implements just enough of `chezmoi managed
-  # --path-style=absolute --include=symlinks` for the test. Other
-  # invocations (apply, version) are no-ops so the helper's "is chezmoi
-  # available" precheck passes.
-  cat > "$STUB_DIR/chezmoi" <<EOF
-#!/usr/bin/env bash
-case "\$*" in
-  *"managed --path-style=absolute --include=symlinks"*) cat "$MANAGED_LIST" ;;
-  *"--version"*) echo "stub chezmoi 0.0.0" ;;
-  *"apply"*) echo "stub: would apply" ;;
-  *) exit 0 ;;
-esac
-EOF
-  chmod +x "$STUB_DIR/chezmoi"
+  # Load the helpers without querying the host's chezmoi configuration.
+  chezmoi() { return 1; }
+  check() { :; }
+  check_advisory() { :; }
+  LIST_MODE=true
+  source "$BATS_TEST_DIRNAME/../modules/chezmoi/doctor.sh"
+}
 
-  # Helper under test — copy of the production logic from
-  # modules/chezmoi/doctor.sh::_chezmoi_broken_managed_symlinks.
-  _chezmoi_broken_managed_symlinks() {
-    local -a broken=()
-    local managed
-    while IFS= read -r managed; do
-      [ -z "$managed" ] && continue
-      if [ -L "$managed" ] && [ ! -e "$managed" ]; then
-        broken+=("$managed")
-      fi
-    done < <(PATH="$STUB_DIR:$PATH" chezmoi managed --path-style=absolute --include=symlinks 2>/dev/null)
-    if [ "${#broken[@]}" -gt 0 ]; then
-      printf '%s\n' "${broken[@]}"
-      return 1
-    fi
-    return 0
-  }
+check_inventory() {
+  _chezmoi_managed="$(< "$MANAGED_LIST")"
+  _chezmoi_broken_managed_symlinks
 }
 
 teardown() {
   rm -rf "$TEST_DIR"
 }
 
-@test "passes when chezmoi reports no managed symlinks" {
+@test "an empty inventory contains no broken links after profile validation" {
   : > "$MANAGED_LIST"
-  _chezmoi_broken_managed_symlinks
+  check_inventory
 }
 
 @test "passes when all managed symlinks resolve to existing targets" {
@@ -78,7 +44,7 @@ teardown() {
 $TEST_DIR/files/symlink-good-1
 $TEST_DIR/files/symlink-good-2
 EOF
-  _chezmoi_broken_managed_symlinks
+  check_inventory
 }
 
 @test "fails when a managed symlink points to a non-existent target (relocation scenario)" {
@@ -89,7 +55,7 @@ EOF
 $TEST_DIR/files/symlink-broken
 EOF
 
-  run _chezmoi_broken_managed_symlinks
+  run check_inventory
   [ "$status" -ne 0 ]
   [[ "$output" == *"symlink-broken"* ]]
 }
@@ -104,7 +70,7 @@ $TEST_DIR/files/sl-b
 $TEST_DIR/files/sl-ok
 EOF
 
-  run _chezmoi_broken_managed_symlinks
+  run check_inventory
   [ "$status" -ne 0 ]
   # Both broken entries are listed
   [[ "$output" == *"sl-a"* ]]
@@ -121,7 +87,7 @@ EOF
   cat > "$MANAGED_LIST" <<EOF
 $TEST_DIR/files/realfile
 EOF
-  _chezmoi_broken_managed_symlinks
+  check_inventory
 }
 
 @test "passes when chezmoi managed lists a path that doesn't exist on disk at all" {
@@ -131,5 +97,5 @@ EOF
   cat > "$MANAGED_LIST" <<EOF
 $TEST_DIR/files/never-created-on-disk
 EOF
-  _chezmoi_broken_managed_symlinks
+  check_inventory
 }

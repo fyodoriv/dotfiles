@@ -27,6 +27,10 @@ stub_chezmoi() {
 #!/bin/bash
 printf '%s\n' "\$*" >> "$TEST_DIR/chezmoi.calls"
 case "\${1:-}" in
+  source-path) echo "$TEST_DIR" ;;
+  execute-template) [ "\$2" != '{{ .profile }}' ] || echo "${STUB_PROFILE:-}" ;;
+  managed) exit "${STUB_MANAGED_RC:-0}" ;;
+  status) exit "${STUB_STATUS_RC:-0}" ;;
   verify) exit "${STUB_VERIFY_RC:-0}" ;;
   doctor) echo "ok version stub" ;;
 esac
@@ -66,6 +70,7 @@ json_status() {
   cp "$REPO_ROOT/modules/chezmoi/doctor.sh" "$applied/modules/chezmoi/doctor.sh"
   : > "$TEST_DIR/cfg/chezmoi.toml"
   printf 'expected\n' > "$applied/dot_verify-fixture"
+  printf '.verify-fixture\n' > "$applied/symlink_dot_verify-link"
   printf '#!/bin/sh\ntouch "%s/sentinel"\n' "$TEST_DIR" > "$applied/run_onchange_verify-sentinel.sh"
   cat > "$TEST_DIR/bin/chezmoi" <<EOF
 #!/bin/bash
@@ -95,4 +100,41 @@ EOF
   [ "$(json_status chezmoi.managed_files_current <<< "$output")" = "fail" ]
   [ "$(cat "$TEST_HOME/.verify-fixture")" = "drifted" ]
   [ ! -e "$TEST_DIR/sentinel" ]
+}
+
+@test "a missing sourceDir fails symlink validation and explains how to recover" {
+  command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  printf 'sourceDir: "%s"\n' "$TEST_DIR/gone" > "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+
+  run bash "$REPO_ROOT/bin/dotfiles-doctor" --module chezmoi --json
+  [ "$status" -ne 0 ]
+  [ "$(json_status chezmoi.managed_symlinks_valid <<< "$output")" = "fail" ]
+  [[ "$output" == *"update sourceDir or run chezmoi init"* ]]
+  [ "$(json_status chezmoi.managed_symlinks_inventory <<< "$output")" = "warn" ]
+  [ "$(json_status chezmoi.managed_symlinks_current <<< "$output")" = "fail" ]
+}
+
+@test "core and full profiles require a nonempty symlink inventory" {
+  for STUB_PROFILE in core full; do
+    stub_chezmoi
+    run env PATH="$TEST_DIR/bin:$PATH" bash "$REPO_ROOT/bin/dotfiles-doctor" --module chezmoi --json
+    [ "$status" -ne 0 ]
+    [ "$(json_status chezmoi.managed_symlinks_valid <<< "$output")" = "fail" ]
+  done
+}
+
+@test "failed managed command cannot pass as an empty symlink inventory" {
+  STUB_MANAGED_RC=1 stub_chezmoi
+  run env PATH="$TEST_DIR/bin:$PATH" bash "$REPO_ROOT/bin/dotfiles-doctor" --module chezmoi --json
+  [ "$status" -ne 0 ]
+  [ "$(json_status chezmoi.managed_symlinks_valid <<< "$output")" = "fail" ]
+}
+
+@test "failed status command cannot pass as zero symlink drift" {
+  STUB_STATUS_RC=1 stub_chezmoi
+  run env PATH="$TEST_DIR/bin:$PATH" bash "$REPO_ROOT/bin/dotfiles-doctor" --module chezmoi --json
+  [ "$status" -ne 0 ]
+  [ "$(json_status chezmoi.managed_symlinks_valid <<< "$output")" = "pass" ]
+  [ "$(json_status chezmoi.managed_symlinks_current <<< "$output")" = "fail" ]
 }

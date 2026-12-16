@@ -104,7 +104,7 @@
       "expectations": [
         "Runs agent_time_review.py --days 7 and quotes its real numbers instead of estimating",
         "Lists the top 3 slowest recurring steps overall and per project",
-        "Files a TASKS.md task only for `file` lines in tooling repos, and only reports other projects",
+        "Files only `file` lines in the tooling repo's declared backend (GitHub issues labeled tasks.md for dotfiles and agentbrew) and only reports other projects",
         "Names the matching fix for a polling loop, a repeated install, or a full gate in the inner loop",
         "Adds the Agent time section to the report and records the helper's metrics with checkup_state.py record"
       ]

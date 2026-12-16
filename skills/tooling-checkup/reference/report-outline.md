@@ -50,8 +50,9 @@ The Phase 10 page of the tooling checkup follows this outline, verdict first.
 
 Rules: show paths as `~/…`. Each "Needs you" item and blocker says what it is,
 why, the options, and what each option changes. "Shipped" lists only work that reached `origin`. Keep stability and
-feature work in separate lists, up to three each. Recommend from the refreshed
-`TASKS.md` queues of the tooling repositories. A gap with no task gets
+feature work in separate lists, up to three each. Read each tooling repo's declared task backend.
+For dotfiles and agentbrew, run `gh issue list --label tasks.md --state open --limit 1000`
+in each checkout. A gap with no task gets
 `new: <kebab-case-id>` and one line on why.
 
 ## Run rules

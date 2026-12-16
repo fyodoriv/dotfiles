@@ -113,5 +113,5 @@ These come back often. They are machine state, not code bugs.
 | `dotfiles update` or apply fails on a missing `ggrep` | `brew install grep` |
 | A bottle is blocked by an endpoint agent | `dotfiles-adhoc-sign-bottles` (Topgrade runs it after upgrades) |
 
-A new failure that recurs belongs in a `TASKS.md` task in dotfiles, with the
-log lines as evidence.
+If a new failure recurs, run `gh issue create --repo fyodoriv/dotfiles --label tasks.md`.
+Include the priority label, required task fields, and redacted log lines as evidence.

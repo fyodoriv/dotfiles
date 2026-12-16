@@ -16,7 +16,8 @@ In the same monthly pass, for `dotfiles` (run from its checkout):
    A metric past its pivot becomes a P0 or P1 task with the numbers.
 5. Learnings: add a row to `docs/learnings.md` for each prediction closed
    since the last checkup (predicted vs observed).
-6. Open P0s: list `## P0` in `TASKS.md`; each one goes to "Next: stability".
+6. Open P0s: run `gh issue list --repo fyodoriv/dotfiles --state open --label tasks.md --label priority/P0 --limit 1000`.
+   Add each result to "Next: stability". If the query fails, report the error.
 7. Changelog: `make changelog` regenerates `CHANGELOG.md` from conventional
    commits (dotfiles has no release tags, so the monthly pass is its
    release). Ship the diff as a `docs(changelog):` PR; never edit it by hand.

@@ -124,6 +124,6 @@ chezmoi's (2142 vs 2262 ms), but the symlink tools stay far ahead (54 ms).
 - **First-iterations bootstrap.** The first one or two agent iterations in
   this repo run `scripts/benchmark-run.sh` and refresh the results table
   above before other work. A stale baseline is not a valid baseline.
-- **Every task names its metric.** Each new `TASKS.md` task states which
-  scorecard metric it advances (see the policy comment in `TASKS.md`).
+- **Every task names its metric.** In each new [task issue](../constitution.md#task-queue),
+  name the scorecard metric the work advances.
 - **No made-up numbers.** A tool that cannot run is blocked with a reason.

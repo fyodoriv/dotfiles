@@ -127,6 +127,57 @@ make_worktree() {
   [ -d "$STATE/careerbrew-new.Qw7erTy1" ]
 }
 
+@test "old scratch and temp clones keep local commits and edits but clean pushed clones go" {
+  make_worktree seed
+  for root in "$STATE" "$TMPD"; do
+    for kind in ahead dirty clean; do
+      git clone -q -b main "$TEST_DIR/remote.git" "$root/$kind.Ab3xYz"
+    done
+    git -C "$root/ahead.Ab3xYz" commit -qm local --allow-empty
+    echo edit >> "$root/dirty.Ab3xYz/f"
+    age "$root" 40
+  done
+
+  run "$SCRIPT" --dry-run
+  [ "$status" -eq 0 ]
+  for root in "$STATE" "$TMPD"; do
+    [[ "$output" == *"kept (unpushed work): $root/ahead.Ab3xYz"* ]]
+    [[ "$output" != *": $root/ahead.Ab3xYz ("* ]]
+    [[ "$output" != *": $root/dirty.Ab3xYz ("* ]]
+    [[ "$output" == *": $root/clean.Ab3xYz ("* ]]
+  done
+
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  for root in "$STATE" "$TMPD"; do
+    [ "$(git -C "$root/ahead.Ab3xYz" log -1 --format=%s)" = local ]
+    grep -q edit "$root/dirty.Ab3xYz/f"
+    [ ! -e "$root/clean.Ab3xYz" ]
+  done
+}
+
+@test "old goal scratch keeps the whole entry if any nested checkout is unsafe" {
+  local goal="$STATE/tooling-goal-2026-09-01"
+  make_worktree seed
+  git clone -q -b main "$TEST_DIR/remote.git" "$goal/run/clean"
+  git clone -q -b main "$TEST_DIR/remote.git" "$goal/run/nested repo"
+  git -C "$goal/run/nested repo" switch -qc topic
+  git -C "$goal/run/nested repo" commit -qm local --allow-empty
+  git -C "$goal/run/nested repo" switch -q main
+  git -C "$TEST_DIR/main" worktree add -q --detach "$goal/linked" origin/main
+  echo edit >> "$goal/linked/f"
+  mkdir -p "$goal/broken/.git"
+  age "$goal" 40
+  age "$TEST_DIR/main/.git/worktrees" 40
+
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$goal/run/clean/f" ]
+  [ "$(git -C "$goal/run/nested repo" log -1 --format=%s topic)" = local ]
+  grep -q edit "$goal/linked/f"
+  [ -d "$goal/broken/.git" ]
+}
+
 @test "never deletes non-scratch state folders, however old" {
   mkdir -p "$STATE/agentbrew" "$STATE/tooling-cutover" "$STATE/notes.backup"
   echo x > "$STATE/agentbrew/keep"

@@ -141,8 +141,15 @@ sync_repo() {
 # TOOLING_ROOT overrides the folder that holds the agentbrew clone.
 TOOLING="${TOOLING_ROOT:-$HOME/apps/tooling}"
 
-# Wait before exit so the caller sees a clean exit
-sync_repo "$TOOLING/agentbrew" true  &
-wait
+# Trim on failure too, without changing the sync exit status.
+trim_log() {
+    local tmp
+    tmp=$(mktemp "$LOG_FILE.XXXXXX") || return 0
+    tail -n 1000 "$LOG_FILE" > "$tmp" && mv -f "$tmp" "$LOG_FILE" || rm -f "$tmp"
+}
+if [[ "$DRY_RUN" -eq 0 ]]; then
+    trap trim_log EXIT
+fi
 
+sync_repo "$TOOLING/agentbrew" true
 log "=== tooling-sync done ==="

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Dotfiles auto-sync — commits and pushes any local changes, then pulls remote.
+# Dotfiles auto-sync — pulls remote changes, then commits and pushes local changes.
 # In chezmoi's applied checkout it only fast-forwards and re-applies chezmoi.
 # Either way it re-applies only when the pull brought commits, the last apply
 # did not succeed, or `chezmoi status` shows drift.
@@ -299,12 +299,12 @@ _sync_stop_if_unresolved
 _move_zshrc_appends
 
 # Pull remote changes first (rebase to keep history clean)
+_pull_rc=0
 if $DRY_RUN; then
   info "[sync] [dry-run] Would pull from $PULL_REMOTE/$(git branch --show-current)"
 else
   info "[sync] Pulling remote changes from $PULL_REMOTE..."
   _pull_err=""
-  _pull_rc=0
   _head_before="$(git rev-parse HEAD)"
   _pull_err=$(git pull "$PULL_REMOTE" "$(git branch --show-current)" --rebase --autostash --quiet 2>&1) || _pull_rc=$?
   if [ "$_pull_rc" -eq 0 ]; then
@@ -335,6 +335,10 @@ fi
 
 # The abort re-applies the autostash, which can conflict too.
 _sync_stop_if_unresolved
+if [ "$_pull_rc" -ne 0 ]; then
+  log_run sync 1 error
+  exit 1
+fi
 
 # Sync WebStorm keymap back to dotfiles (live → repo).
 # Skip when the destination is a symlink back to the repo source (the
@@ -427,6 +431,7 @@ if [ -n "$(git status --porcelain)" ]; then
   # (issue #145, step 9): a run without a terminal commits locally and
   # leaves a "needs review" note; a person runs `dotfiles sync` to push.
   _direct_push_count=0
+  _push_failed=false
   _review_file="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/sync-needs-review"
   for remote in "${REMOTES[@]}"; do
     if ! [ -t 0 ] && _sync_remote_is_public "$remote"; then
@@ -435,12 +440,25 @@ if [ -n "$(git status --porcelain)" ]; then
       warn "[sync] Not pushing to public remote $remote without a person. Review the commit, then run: dotfiles sync"
       continue
     fi
-    _push_err=$(git push "$remote" --quiet 2>&1) \
-      || { warn "[sync] Push to $remote failed: $(_classify_push_error "$_push_err")"; log_error US05 sync push_failed; }
-    _direct_push_count=$((_direct_push_count + 1))
+    if _push_err=$(git push "$remote" --quiet 2>&1); then
+      _direct_push_count=$((_direct_push_count + 1))
+    else
+      warn "[sync] Push to $remote failed: $(_classify_push_error "$_push_err")"
+      log_error US05 sync push_failed
+      _push_failed=true
+    fi
   done
+  if $_push_failed; then
+    warn "[sync] Sync incomplete. Successfully pushed to ${_direct_push_count} remote(s)."
+    log_run sync 1 error
+    exit 1
+  fi
   [ ! -t 0 ] || rm -f "$_review_file"
-  ok "[sync] Synced and pushed (${_direct_push_count} remote(s))."
+  if [ "$_direct_push_count" -gt 0 ]; then
+    ok "[sync] Synced and pushed (${_direct_push_count} remote(s))."
+  else
+    ok "[sync] Committed locally. Public push needs review."
+  fi
   log_run sync
 else
   if $DRY_RUN; then

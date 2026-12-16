@@ -1,33 +1,39 @@
-## Why needed
+## Summary
 
-<one-paragraph explanation of motivation>
+<Explain in two or three sentences why this change is needed and what it does.>
 
-## What changed
+## Details
 
-<bullet list of substantive deltas; group by module (modules/X/doctor.sh, bin/Y, home/Z) or by lifecycle script>
+- <List one change per bullet.>
+- <Describe any impact on privacy, secrets, or security checks.>
+- <Explain how to roll back and whether to rerun chezmoi apply.>
 
-## How to test manually
+## Docs
 
-```bash
-make lint                      # shellcheck (the only local gate for agents)
-make lint-tasks                # one task source (no TASKS.md)
-# Tests run on hosted CI: push, then gh run watch <run-id> --exit-status (docs/ci-setup.md)
-~/apps/tooling/dotfiles/bin/dotfiles-doctor   # doctor checks
-```
+- <List updated docs or explain why none changed.>
 
-## Privacy & security
+## Pre-registration
 
-<one or more lines describing what touches `lib/oss-readiness.sh`, the git hooks' privacy gates, secret patterns, or configured private identifiers; or
- `no new identifiers / secrets / privacy-gate changes; SECURITY.md guardrails reviewed`>
+Hypothesis: <expected outcome>
+Measurement: <runnable check>
+Success: <keep threshold>
+Pivot: <change threshold>
+Anchor: <primary source with link or year>
 
-## Rollback
+## Requirements checklist
 
-```bash
-git revert <merge-commit>
-```
+- [x] <Describe a requirement met by this PR.>
 
-<one line on revert safety; mention if `chezmoi apply` needs to re-run>
+## Previous state
 
-## Linked
+<Give reproduction steps or describe the previous behavior.>
 
-- Ticket: PROJ-XXX (if applicable)
+## Validation steps
+
+<List the exact commands and expected results.>
+
+## Visual proof
+
+<Paste a terminal transcript or attach a UI screenshot showing the result.>
+
+Closes #<issue number>

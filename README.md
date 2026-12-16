@@ -952,7 +952,7 @@ Profile selection happens at `chezmoi init` time. Each module provides health ch
 | **terminal** | Ghostty (GPU-accelerated, Catppuccin auto light/dark, Nerd Font) + tmux (C-a, vim nav, mouse) | |
 | **prompt** | Starship: git branch/status, node/python version, command duration | |
 | **extras** | Lazygit, tig, yazi, hyperfine, duf/dust/procs, and other niche CLI tools | |
-| **upgrade** | Software upgrade LaunchAgent loaded, last upgrade within 14 days | |
+| **upgrade** | Software upgrade LaunchAgent loaded, last successful upgrade within 14 days | |
 | **claude** | Verifies Google Drive MCP setup (agent config managed by agentbrew) | `enterprise` `ai-tools` |
 | **agentbrew** | Verifies agentbrew CLI/state sync and warns when registered MCP CLIs need local setup | `ai-tools` |
 | **agent-browser** | agent-browser CLI installed, Chrome CDP responsive for browser automation | `ai-tools` |
@@ -1122,13 +1122,17 @@ the file in place so launchd can append the current run’s output.
 `cleanup` uses the same rule for `cleanup.log`. `dotfiles-sync --dry-run`
 leaves its log untouched.
 
+If a template fails to render, the installer leaves the existing plist and
+running job in place. It finishes the other jobs and cleanup, lists the failed
+jobs by name, then exits with status 1.
+
 **Periodic tasks**
 
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
 | `com.dotfiles.app-priority` | `app-priority` | Every 60s | Prioritize interactive apps; background agent/model and verification workers so they yield under contention |
 | `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`). When the remote default branch is known, only that branch gets auto-commits. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
-| `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh eligible tooling checkouts when automatic sync is enabled |
+| `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh agentbrew when automatic sync is enabled. A failed fetch exits 1. The sync log at `~/.local/share/tooling-sync/sync.log` has a 1,000-line cap. |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
 | `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
 | `com.dotfiles.morning` | `morning` | Daily at 8:30 AM by default | Fast-forward repos, check health, and show a system summary. The LaunchAgent drift check verifies its startup tools before repair. |
@@ -1525,6 +1529,7 @@ Wait for the lock owner to finish, then retry. The upgrade logs the skip so
 `dotfiles-lock-checked --log` ignores earlier Summary sections.
 
 The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
+If Topgrade or a plugin update fails, the stats log records `"ok":false` and the last successful upgrade date stays unchanged. Dry runs update neither record.
 
 
 ### Glove80 keyboard

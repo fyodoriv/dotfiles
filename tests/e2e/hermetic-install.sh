@@ -61,6 +61,9 @@ for tool in "${OS_TOOLS[@]}"; do
 #!/bin/bash
 echo "$tool \$*" >> "$SCRATCH/os-calls.log"
 case "$tool \${1:-}" in
+  "defaults export") echo '<plist version="1.0"><dict/></plist>' ;;
+  "defaults -currentHost")
+    if [ "\$2" = read ]; then echo "does not exist" >&2; exit 1; fi ;;
   "brew --prefix") echo "$SCRATCH/fakebrew" ;;
   "osacompile -o")
     # Callers edit the bundle next, so leave a minimal app behind.

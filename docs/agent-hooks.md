@@ -22,6 +22,10 @@ each configured pattern compiles before scanning the text. See the
 the committed public repository list. The hook and `bin/gh` share the
 same pattern lookup and one-use grant path.
 
+Use `-F file` or `-F -` (stdin) in place of `--body-file` for PR and
+issue creation, edits, comments, and PR reviews. Both forms apply the
+same attribution rules. In `gh api`, `-F` still supplies a field.
+
 For agent-authored `gh pr create` bodies, `bin/gh` checks the
 [common opening](ship-it-reference.md#default-pr-body-skeleton) and prints
 the template on refusal. Replace each placeholder with a value on the
@@ -29,6 +33,13 @@ same line. For an exempt change, replace the whole prediction block with
 one line naming the existing gate, for example `Exempt: make lint`.
 The wrapper rejects unfilled values such as `...` and `<gate>`.
 The hosted prediction check still grades the values where enabled.
+
+`gh pr new` runs the same checks as `gh pr create`. For either command,
+use a regular file or pipe the body to `--body-file -`.
+The wrapper also reads piped `/dev/stdin` and process substitutions through
+`/dev/fd/N`. It scans the body for private references, filters attribution
+and checks cross-repo approval before calling `gh`. It refuses named FIFO
+paths because opening one can wait indefinitely for a writer.
 
 The Claude Code hooks fire ahead of the dotfiles wrappers — they catch
 violations at the `PreToolUse` protocol layer, before the wrapper ever
@@ -127,6 +138,7 @@ each with a fix hint:
 
 | Command | Blocks when | Fix hint |
 |---|---|---|
+| `git branch`, `git update-ref` | `"$@"` or a plain variable alongside another argument could hide a delete flag | spell out options and put `--` before names |
 | `git reset` | `--hard` | ask the user |
 | `git clean` | `-f` in any short-flag group, or `--force` | ask the user |
 | `git checkout` | a `.` or `./` path (whole tree) | ask the user |
@@ -137,6 +149,11 @@ each with a fix hint:
 | `git pull`, `git merge`, `git push` | `git merge-base HEAD origin/<default>` is empty (replaced history) | new branch from the default, cherry-pick |
 | `git commit` | `--allow-empty`, except a repo's first commit | read the log, `gh run rerun <run-id> --failed` |
 | `git worktree add` | in a repo under `~/apps/tooling`, a path outside `~/apps/tooling/wt/` or `~/orca/workspaces/` | literal path under `wt/` |
+
+The variable check applies to each Git call, even after a branch comparison.
+It allows a single branch name (`git branch "$name"`) and read-only queries
+such as `git branch --list "$pattern"`. To create a branch from a start point,
+use `git branch -- "$name" HEAD`.
 
 How it decides:
 

@@ -332,7 +332,7 @@ These chezmoi scripts run automatically during `chezmoi apply`:
 | Script | Trigger | Purpose |
 |---|---|---|
 | `run_once_bootstrap.sh` | First run only | Install Xcode CLT, Homebrew, chezmoi; prompt for git identity |
-| `run_onchange_brew.sh.tmpl` | When Brewfile changes | Install/update Homebrew packages |
+| `run_onchange_brew.sh.tmpl` | When the rendered script changes | Run `brew bundle`. With `endpoint_hardening` on, use the applied checkout’s `bin/` to sign jq, curl and ggrep before the full bottle scan. |
 | `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
 | `run_after_macos-upgrade.sh.tmpl` | Every apply with preferences enabled | Check for a major upgrade and restore the selected tiers once |
 | `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load LaunchAgents |

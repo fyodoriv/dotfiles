@@ -259,6 +259,59 @@ teardown() {
   [[ "$remote2_log" == *"sync: auto-update"* ]]
 }
 
+assert_remote_failure() {
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"Synced and pushed"* ]]
+  [ "$(wc -l < "$DOTFILES_STATS_FILE")" -eq 1 ]
+  grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
+}
+
+@test "sync stops before committing when the pull fails" {
+  git -C "$TEST_DOTFILES" remote set-url origin "$TEST_DIR/missing.git"
+  local before
+  before="$(git -C "$TEST_DOTFILES" rev-parse HEAD)"
+  echo "pending" > "$TEST_DOTFILES/pending.conf"
+  git -C "$TEST_DOTFILES" add pending.conf
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [[ "$output" == *"Pull failed"* ]]
+  assert_remote_failure
+  [ "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" = "$before" ]
+  [ "$(git -C "$TEST_DOTFILES" diff --cached --name-only)" = pending.conf ]
+}
+
+@test "sync keeps the review note when the terminal push fails" {
+  write_fake_chezmoi "$TEST_DOTFILES"
+  git -C "$TEST_DOTFILES" remote set-url --push origin "$TEST_DIR/missing.git"
+  local note="$XDG_STATE_HOME/dotfiles/sync-needs-review"
+  mkdir -p "$(dirname "$note")"
+  echo "review origin" > "$note"
+  printf '%s\n' "${REMOTE_REPO%.git}" > "$TEST_DOTFILES/config/public-push-remotes.txt"
+
+  # Give stdin a terminal so sync tries the public push.
+  run python3 -c '
+import os, subprocess, sys
+master, slave = os.openpty()
+sys.exit(subprocess.call(sys.argv[1:], stdin=slave))
+' "$TEST_DOTFILES/bin/dotfiles-sync"
+  [[ "$output" == *"Push to origin failed"* ]]
+  assert_remote_failure
+  grep -qx 'review origin' "$note"
+}
+
+@test "sync counts only successful pushes when one remote fails" {
+  write_fake_chezmoi "$TEST_DOTFILES"
+  git -C "$TEST_DOTFILES" remote add backup "$TEST_DIR/missing.git"
+  echo "pending" > "$TEST_DOTFILES/pending.conf"
+  git -C "$TEST_DOTFILES" add pending.conf
+
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [[ "$output" == *"Push to backup failed"* ]]
+  assert_remote_failure
+  [[ "$output" == *"pushed to 1 remote(s)"* ]]
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" ]
+}
+
 # ── Stats logging ────────────────────────────────────────────────
 
 @test "sync logs run to stats file on commit" {
@@ -1013,6 +1066,7 @@ push_conflicting_remote_edit() {
     run "$TEST_DOTFILES/bin/dotfiles-sync" < /dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"Not pushing to public remote origin"* ]]
+  [[ "$output" != *"Synced and pushed"* ]]
   [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$before" ]
   grep -q " origin " "$TEST_DIR/state/dotfiles/sync-needs-review"
 }

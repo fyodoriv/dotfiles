@@ -341,6 +341,68 @@ MOCK
   grep -Fq 'exec "$REAL_CLAUDE" "$@"' "$HOME/bin/claude"
 }
 
+@test "claude wrapper: replaces only the outer link to a versioned CLI" {
+  write_fake_claude
+  local version="$HOME/.local/share/claude/versions/2.0"
+  mkdir -p "$HOME/bin" "${version%/*}"
+  mv "$HOME/.local/bin/claude" "$version"
+  cp "$version" "$TEST_DIR/original"
+  ln -s "$version" "$HOME/.local/bin/claude"
+  ln -s "$HOME/.local/bin/claude" "$HOME/bin/claude"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  cmp "$TEST_DIR/original" "$version"
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.local/bin/claude" ]
+  [ -f "$HOME/bin/claude" ]
+  [ ! -L "$HOME/bin/claude" ]
+  [ -x "$HOME/bin/claude" ]
+  grep -Fq 'Managed by dotfiles' "$HOME/bin/claude"
+}
+
+@test "claude wrapper: refuses a real CLI that links back to the wrapper" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  mv "$HOME/.local/bin/claude" "$HOME/bin/claude"
+  cp "$HOME/bin/claude" "$TEST_DIR/original"
+  ln -s ../../bin/claude "$HOME/.local/bin/claude"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"refusing"* ]]
+  cmp "$TEST_DIR/original" "$HOME/bin/claude"
+}
+
+@test "claude wrapper: refuses a CLI routed through a symlink at the wrapper path" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  mv "$HOME/.local/bin/claude" "$HOME/version"
+  ln -s ../version "$HOME/bin/claude"
+  ln -s ../../bin/claude "$HOME/.local/bin/claude"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"refusing"* ]]
+  [ "$(readlink "$HOME/bin/claude")" = ../version ]
+}
+
+@test "claude wrapper: failed rendering leaves the previous wrapper intact" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  echo "previous wrapper" > "$HOME/bin/claude"
+  printf '#!/bin/bash\nexit 1\n' > "$MOCK_BIN/sed"
+  chmod +x "$MOCK_BIN/sed"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"wrapper installed"* ]]
+  [ "$(cat "$HOME/bin/claude")" = "previous wrapper" ]
+}
+
 @test "claude wrapper: replaces stale enterprise-error wrapper content" {
   write_fake_claude
   mkdir -p "$HOME/bin"
@@ -1013,6 +1075,44 @@ YAML
   printf '%s\n' '{{ define "launchagent-path" }}/new/bin:/usr/bin{{ end }}' > "$fixture/.chezmoitemplates/launchagent-path"
   after="$(render_launchagent_hash "$fixture" 7)"
   [ "$before" != "$after" ]
+}
+
+@test "launchagents: a render failure keeps the job loaded and reports it after cleanup" {
+  local src="$TEST_DIR/source" dst="$HOME/Library/LaunchAgents" label
+  mkdir -p "$src/launchagents" "$src/lib" "$dst"
+  for label in a-first b-broken c-last; do
+    echo "<plist version=\"1.0\"><dict><key>Label</key><string>com.dotfiles.$label</string></dict></plist>" \
+      > "$src/launchagents/com.dotfiles.$label.plist.tmpl"
+  done
+  echo old > "$dst/com.dotfiles.b-broken.plist"
+  touch "$dst/com.dotfiles.orphan.plist"
+  cp "$TEST_DOTFILES/lib/"{self-reload,opencode-version}.sh "$src/lib/"
+  cat > "$src/lib/launchagent-duplicates.sh" <<'MOCK'
+launchagent_remove_duplicates() { :; }
+launchagent_remove_renamed_debug_chrome() { echo "duplicate pass complete"; }
+MOCK
+  # Run the installer body with fixture settings and no access to launchd.
+  sed -n '/^should_skip_agent()/,$p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/install.sh"
+  run env SOURCE_DIR="$src" GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true bash -euo pipefail -c '
+    launchctl() { echo "$*" >> "$HOME/launchctl.log"; }
+    chezmoi() {
+      read -r plist
+      echo "$plist"
+      [[ "$plist" != *b-broken* ]]
+    }
+    source "$1"
+  ' _ "$TEST_DIR/install.sh"
+
+  [ "$status" -eq 1 ]
+  [[ "$(cat "$HOME/launchctl.log")" != *b-broken* ]]
+  [ "$(cat "$dst/com.dotfiles.b-broken.plist")" = old ]
+  [ ! -e "$dst/com.dotfiles.b-broken.plist.tmp" ]
+  for label in a-first c-last; do
+    cmp "$src/launchagents/com.dotfiles.$label.plist.tmpl" "$dst/com.dotfiles.$label.plist"
+    [[ "$output" == *"✓ com.dotfiles.$label"* ]]
+  done
+  [ ! -e "$dst/com.dotfiles.orphan.plist" ]
+  [[ "$output" == *"duplicate pass complete"*"1 LaunchAgent(s) need manual follow-up: com.dotfiles.b-broken" ]]
 }
 
 @test "launchagents template: rendered hash changes when existing plist content changes" {

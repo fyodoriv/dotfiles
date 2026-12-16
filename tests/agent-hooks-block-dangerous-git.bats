@@ -180,6 +180,47 @@ _check_command_text() {
   [ "$status" -eq 2 ]
 }
 
+@test "#1095 blocks variable delete flags with and without a branch comparison" {
+  local comparison='[ "$(git -C "$repo" branch --show-current)" = main ]' text
+  local failures=0
+  for text in \
+    "$comparison;"' f=-D; git branch $f demo' \
+    "$comparison;"' set -- -D demo; git branch "$@"' \
+    "$comparison;"' git branch "$f" demo' \
+    'f=-D; git branch $f demo' \
+    'git -C "$repo" update-ref "$flag" "$ref"' \
+    'git update-ref "$@"' \
+    'git branch demo "$flag"'; do
+    _check_command_text "$text"
+    if [ "$status" -ne 2 ]; then
+      echo "expected 2, got $status for $text"
+      failures=$((failures + 1))
+    fi
+  done
+  [ "$failures" -eq 0 ]
+}
+
+@test "#1095 keeps branch queries and a single branch name safe" {
+  local text
+  for text in \
+    '[ "$(git -C "$repo" branch --show-current)" = main ]; git branch --show-current' \
+    'git branch $name' \
+    'git branch "$name"; echo done' \
+    'git branch --list "$pattern"' \
+    'git branch --contains "$commit"' \
+    'git branch -- "$name" HEAD'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "unexpected block for $text: $output"; return 1; }
+  done
+}
+
+@test "#1095 distinguishes literal dollar signs from parameters" {
+  _check_command_text "git branch '\$name' HEAD"
+  [ "$status" -eq 0 ]
+  _check_command_text "echo 'git branch \$flag demo'"
+  [ "$status" -eq 0 ]
+}
+
 @test "Git guard allows a literal GitHub issue body with its long flag" {
   _check_command_text "gh issue create --title 'Synthetic' --body 'A note about git branch -D topic'"
   [ "$status" -eq 0 ]

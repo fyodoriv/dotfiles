@@ -119,7 +119,7 @@ check "macos.pmset_ac_disk_sleep_10" "AC disk sleep = 10 min when no agent is ru
 
 # ── Dynamic checks (require conditional logic) ───────────────────────
 check "macos.dock_no_static_only" "Dock static-only disabled (shows folders)" \
-  "[ \"$(defaults read com.apple.dock static-only 2>/dev/null)\" != '1' ]" \
+  '[ "$(defaults read com.apple.dock static-only 2>/dev/null)" != 1 ]' \
   "defaults delete com.apple.dock static-only 2>/dev/null; killall Dock 2>/dev/null"
 
 # ── Dock folders ─────────────────────────────────────────────────────

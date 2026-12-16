@@ -125,3 +125,56 @@ SH
   [ "$(printf '%s' "$output" | jq -r '.[] | select(.id == "probe.policy") | .status')" = fixed ]
   [ "$(cat "$CACHED_PREFS_STATE")" = 0 ]
 }
+
+@test "live repair checks report fixed for hooks, worktree fsmonitor and lefthook" {
+  export DOTFILES_CI=0 DOTFILES_REPOS_DIR="$TEST_DIR/apps"
+  local repo="$DOTFILES_REPOS_DIR/sample"
+  mkdir -p "$VERIFY_REPO/git-hooks"
+  git init -q "$VERIFY_REPO"
+  echo original > "$VERIFY_REPO/git-hooks/pre-commit"
+  git -C "$VERIFY_REPO" add git-hooks/pre-commit
+  git -C "$VERIFY_REPO" -c user.name=Test -c user.email=test@example.com commit -qm hook
+  echo changed > "$VERIFY_REPO/git-hooks/pre-commit"
+
+  git clone -q "$VERIFY_REPO" "$repo"
+  git -C "$repo" worktree add -q --detach "$TEST_DIR/linked"
+  git -C "$repo" config --local core.fsmonitor true
+  mkdir -p "$repo/node_modules/.bin"
+  touch "$repo/lefthook.yml"
+  printf '#!/bin/sh\nexit 0\n' > "$repo/node_modules/.bin/lefthook"
+  chmod +x "$repo/node_modules/.bin/lefthook"
+
+  # Run only the repository checks with the real doctor repair loop.
+  sed -n '/^while IFS= read -r _hook_path/,/^unset _lh_repo/p' \
+    "$BATS_TEST_DIRNAME/../modules/git/doctor.sh" > "$VERIFY_REPO/modules/probe/doctor.sh"
+  run bash "$VERIFY_REPO/bin/dotfiles-doctor" --module probe --fix --json
+  [ "$(cat "$VERIFY_REPO/git-hooks/pre-commit")" = original ]
+  [ "$(git -C "$repo" config --local core.fsmonitor)" = false ]
+  [ "$(git -C "$repo" config --local core.hooksPath)" = .git/hooks ]
+  echo "$output"
+  [ "$status" -eq 0 ]
+  for id in git.hook_integrity.pre-commit git.worktree_fsmon.sample git.lefthook_local_hookspath.sample; do
+    [ "$(printf '%s' "$output" | jq -r --arg id "$id" '.[] | select(.id == $id) | .status')" = fixed ]
+  done
+}
+
+@test "live repair checks report fixed after deleting Dock static-only" {
+  echo 1 > "$VERIFY_MARKER"
+  cat > "$TEST_DIR/bin/defaults" <<'SH'
+#!/bin/sh
+case "$*" in
+  'read com.apple.dock static-only') cat "$VERIFY_MARKER" ;;
+  'delete com.apple.dock static-only') rm "$VERIFY_MARKER" ;;
+  *) exit 1 ;;
+esac
+SH
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_DIR/bin/killall"
+  chmod +x "$TEST_DIR/bin/defaults" "$TEST_DIR/bin/killall"
+  sed -n '/^check "macos.dock_no_static_only"/,/^$/p' \
+    "$BATS_TEST_DIRNAME/../modules/macos/doctor.sh" > "$VERIFY_REPO/modules/probe/doctor.sh"
+  run bash "$VERIFY_REPO/bin/dotfiles-doctor" --module probe --fix --json
+  [ ! -e "$VERIFY_MARKER" ]
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -r '.[] | select(.id == "macos.dock_no_static_only") | .status')" = fixed ]
+}

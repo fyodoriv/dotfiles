@@ -5,15 +5,16 @@
 # HEAVY_RUN_HOOK=off turns the hook off.
 
 set -euo pipefail
-_hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+_hook_dir="${_dotfiles_hook_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
 # shellcheck source=bootstrap-endpoint-path.sh
 source "$_hook_dir/bootstrap-endpoint-path.sh"
 
 [ "${HEAVY_RUN_HOOK:-on}" = off ] && exit 0
 
-input=$(cat)
-command="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)"
+# bash-hooks.sh has read the input already.
+input="${_dotfiles_hook_input-$(cat)}"
+command="${_dotfiles_hook_command-$(printf '%s' "$input" \
+  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)}"
 [ -n "$command" ] || exit 0
 
 # This exact search disables rg configuration and ends option parsing before

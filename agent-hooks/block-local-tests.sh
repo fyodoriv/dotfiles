@@ -15,9 +15,10 @@ set -euo pipefail
 
 [ "${DOTFILES_ALLOW_LOCAL_TESTS:-}" = 1 ] && exit 0
 
-input=$(cat)
-command="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)"
+# bash-hooks.sh has read the input already.
+input="${_dotfiles_hook_input-$(cat)}"
+command="${_dotfiles_hook_command-$(printf '%s' "$input" \
+  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)}"
 [ -n "$command" ] || exit 0
 
 # Allow for escapes or quotes between the letters of a command name.
@@ -28,12 +29,12 @@ esac
 
 # Load the shared PATH setup only past the fast exit: the steps above use
 # absolute paths, and the bootstrap doubles the hook's time.
-_hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+_hook_dir="${_dotfiles_hook_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
 # shellcheck source=bootstrap-endpoint-path.sh
 source "$_hook_dir/bootstrap-endpoint-path.sh"
 
-cwd="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)"
+cwd="${_dotfiles_hook_cwd-$(printf '%s' "$input" \
+  | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)}"
 [ -n "$cwd" ] || cwd="$PWD"
 
 # shellcheck source=test-command.sh

@@ -13,10 +13,14 @@
 # A path this hook cannot read (built from parts) is the doctor's job:
 # `claude.guard_limits_approved` warns on a change without an approved line.
 # There is no opt-out variable: the owner edits the file in their own shell.
+# It needs no bootstrap-endpoint-path.sh: it runs only macOS system tools
+# (plutil, perl, readlink by absolute path; cat). Tool names below are
+# patterns it matches, not programs it runs.
 
 set -euo pipefail
 
-input=$(cat)
+# bash-hooks.sh has read the input already.
+input="${_dotfiles_hook_input-$(cat)}"
 
 # Fast exit: most shell commands do not name either file. A file edit always
 # goes on: its path may be a symlink with another name.

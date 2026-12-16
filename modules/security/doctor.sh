@@ -569,7 +569,7 @@ check "security.recurring_automation_no_publisher_na_python" "Recurring apply an
   "upgrade dotfiles; recurring JSON edits must use /usr/bin/plutil and Python-dependent doctors must stay gated"
 
 _security_agent_git_guard_ready() {
-  local dir="$HOME/.config/dotfiles/hooks" config
+  local dir="$HOME/.config/dotfiles/hooks" config hook
   [ -f "$dir/block-dangerous-git.sh" ] && [ -x "$dir/block-dangerous-git.sh" ] || return 1
   [ -f "$dir/plain-document-write.jq" ] && [ -r "$dir/plain-document-write.jq" ] || return 1
   cmp -s "$dir/block-dangerous-git.sh" "$DOTFILES_LINK_DIR/agent-hooks/block-dangerous-git.sh" || return 1
@@ -577,12 +577,20 @@ _security_agent_git_guard_ready() {
   command -v jq >/dev/null 2>&1 || return 1
   for config in "$HOME/.claude/settings.json" "$HOME/.codex/hooks.json"; do
     [ -f "$config" ] && [ -r "$config" ] || continue
-    if jq -e --arg relative \~/.config/dotfiles/hooks/block-dangerous-git.sh \
-      --arg absolute "$dir/block-dangerous-git.sh" \
-      '(.disableAllHooks == null or .disableAllHooks == false) and any(.hooks.PreToolUse[]?; .matcher == "Bash" and .if == null and (.disabled == null or .disabled == false) and any(.hooks[]?; .type == "command" and .if == null and (.disabled == null or .disabled == false) and (.command == $relative or .command == $absolute)))' \
-      "$config" >/dev/null 2>&1; then
-      return 0
-    fi
+    # bash-hooks.sh runs the guard in its own process (#921); a registration
+    # of the guard alone also counts.
+    for hook in bash-hooks.sh block-dangerous-git.sh; do
+      if [ "$hook" = bash-hooks.sh ]; then
+        [ -f "$dir/$hook" ] && [ -x "$dir/$hook" ] || continue
+        cmp -s "$dir/$hook" "$DOTFILES_LINK_DIR/agent-hooks/$hook" || continue
+      fi
+      if jq -e --arg relative \~/.config/dotfiles/hooks/"$hook" \
+        --arg absolute "$dir/$hook" \
+        '(.disableAllHooks == null or .disableAllHooks == false) and any(.hooks.PreToolUse[]?; .matcher == "Bash" and .if == null and (.disabled == null or .disabled == false) and any(.hooks[]?; .type == "command" and .if == null and (.disabled == null or .disabled == false) and (.command == $relative or .command == $absolute)))' \
+        "$config" >/dev/null 2>&1; then
+        return 0
+      fi
+    done
   done
   return 1
 }

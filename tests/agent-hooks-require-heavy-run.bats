@@ -186,7 +186,9 @@ run_hook() {
 }
 
 @test "the hook is wired in the Agentfile and installed by the agent-hooks script" {
-  grep -q 'require-heavy-run.sh' Agentfile.yaml
+  # Its Bash hook is bash-hooks.sh, which runs it in-process (#921).
+  grep -q 'hooks/bash-hooks.sh' Agentfile.yaml
+  grep -q '^_dotfiles_guards=(.*require-heavy-run.sh' agent-hooks/bash-hooks.sh
   grep -q 'require-heavy-run.sh' .chezmoiscripts/run_after_agent-hooks.sh
   grep -q 'test-command.sh' .chezmoiscripts/run_after_agent-hooks.sh
 }

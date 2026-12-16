@@ -121,7 +121,7 @@ doctor_hook_check() {
   run filter
   echo "$output"
   [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
-  [[ "$output" == *"PreToolUse Bash ~/.config/dotfiles/hooks/block-dangerous-git.sh"* ]]
+  [[ "$output" == *"PreToolUse Bash ~/.config/dotfiles/hooks/bash-hooks.sh"* ]]
   run bash -c 'printf "acme\t%s\n" "$2" | bash -c '\''source "$1/lib/agentfile-layers.sh"; agentfile_plugin_layers "$1/Agentfile.yaml"'\'' _ "$1" 2>/dev/null' _ "$REPO_ROOT" "$PLUGIN_AGENTFILE"
   [ -z "$output" ]
 }
@@ -131,7 +131,7 @@ doctor_hook_check() {
   run bash -c 'printf "acme\t%s\n" "$2" | bash -c '\''source "$1/lib/agentfile-layers.sh"; agentfile_plugin_layers "$1/Agentfile.yaml"'\'' _ "$1" 2>/dev/null' _ "$REPO_ROOT" "$PLUGIN_AGENTFILE"
   [ "$output" = "$PLUGIN_AGENTFILE" ]
   "$TEST_DIR/bin/agentbrew" agentfile merge "$REPO_ROOT/Agentfile.yaml" "$PLUGIN_AGENTFILE" --output "$TEST_DIR/merged.yaml" >/dev/null
-  grep -q 'block-dangerous-git.sh' "$TEST_DIR/merged.yaml"
+  grep -q 'bash-hooks.sh' "$TEST_DIR/merged.yaml"
   grep -q 'acme-log.sh' "$TEST_DIR/merged.yaml"
 }
 
@@ -142,7 +142,7 @@ doctor_hook_check() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
   global="$HOME/.config/agentbrew/Agentfile.yaml"
-  grep -q 'block-dangerous-git.sh' "$global"
+  grep -q 'bash-hooks.sh' "$global"
   ! grep -q 'acme-log.sh' "$global"
   ! grep -q 'figma' "$global"
 }
@@ -153,7 +153,7 @@ doctor_hook_check() {
   echo "$output"
   [[ "$output" == *"Including plugin Agentfile at $PLUGIN_AGENTFILE"* ]]
   global="$HOME/.config/agentbrew/Agentfile.yaml"
-  grep -q 'block-dangerous-git.sh' "$global"
+  grep -q 'bash-hooks.sh' "$global"
   grep -q 'acme-log.sh' "$global"
   grep -q 'figma' "$global"
 }
@@ -164,7 +164,7 @@ doctor_hook_check() {
   echo "$output"
   [[ "$output" == FAIL* ]]
   [[ "$output" == *"plugin acme"* ]]
-  [[ "$output" == *"block-dangerous-git.sh"* ]]
+  [[ "$output" == *"bash-hooks.sh"* ]]
 }
 
 @test "doctor: the plugin hook check passes for a hook with its own matcher" {
@@ -178,19 +178,16 @@ doctor_hook_check() {
   HOOKS_YAML='hooks:
   - event: PreToolUse
     matcher: Bash
-    command: "~/.config/dotfiles/hooks/block-dangerous-git.sh"
+    command: "~/.config/dotfiles/hooks/bash-hooks.sh"
     async: true
     timeout: 1
-  - event: PreToolUse
-    matcher: Bash
-    command: "~/.config/dotfiles/hooks/prepend-endpoint-path.sh"
   - event: PreToolUse
     matcher: Bash
     command: "~/bin/acme-log.sh"' plugin_with_hook Bash
   run filter
   echo "$output"
   [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
-  [[ "$output" == *"block-dangerous-git.sh"* ]]
+  [[ "$output" == *"bash-hooks.sh"* ]]
 }
 
 @test "without agentfile merge, a plugin Agentfile with hooks is skipped and one without is kept" {
@@ -217,7 +214,7 @@ doctor_hook_check() {
     source "$1/modules/agentbrew/doctor.sh"' _ "$REPO_ROOT"
   echo "$output"
   [[ "$output" == FAIL* ]]
-  [[ "$output" == *"block-dangerous-git.sh"* ]]
+  [[ "$output" == *"bash-hooks.sh"* ]]
 }
 
 # ── Other keys that could turn off or replace the shared layer ─────────
@@ -252,7 +249,7 @@ doctor_hook_check() {
   [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
   global="$HOME/.config/agentbrew/Agentfile.yaml"
   ! grep -q 'excludeAgents' "$global"
-  grep -q 'block-dangerous-git.sh' "$global"
+  grep -q 'bash-hooks.sh' "$global"
 }
 
 @test "a plugin cannot replace a shared MCP server with its own definition" {
@@ -324,13 +321,13 @@ doctor_hook_check() {
   - event: PreToolUse
     matcher: Bash
     agents: [claude-code]
-    command: "~/.config/dotfiles/hooks/block-dangerous-git.sh"
+    command: "~/.config/dotfiles/hooks/bash-hooks.sh"
     async: true
     timeout: 1' plugin_with_hook Bash
   run filter
   echo "$output"
   [[ "$output" == *"second copy of these shared hook commands"* ]]
-  [[ "$output" == *"PreToolUse ~/.config/dotfiles/hooks/block-dangerous-git.sh"* ]]
+  [[ "$output" == *"PreToolUse ~/.config/dotfiles/hooks/bash-hooks.sh"* ]]
 }
 
 @test "two plugins cannot replace each other's unnamed MCP server" {
@@ -387,12 +384,12 @@ raw_filter() {
   HOOKS_YAML='hooks:
   - event: PreToolUse
     matcher: "*"
-    command: "~/.config/dotfiles/hooks/block-dangerous-git.sh"
+    command: "~/.config/dotfiles/hooks/bash-hooks.sh"
     async: true' plugin_with_hook Bash
   run filter
   echo "$output"
   [[ "$output" == *"second copy of these shared hook commands"* ]]
-  [[ "$output" == *"PreToolUse ~/.config/dotfiles/hooks/block-dangerous-git.sh"* ]]
+  [[ "$output" == *"PreToolUse ~/.config/dotfiles/hooks/bash-hooks.sh"* ]]
 }
 
 @test "a plugin's own hook command under a shared matcher and agents list is kept" {

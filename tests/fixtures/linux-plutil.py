@@ -21,7 +21,8 @@ def main(args):
         return
 
     data = sys.stdin.buffer.read() if args[-1] == "-" else path.read_bytes()
-    if data.lstrip().startswith((b"{", b"[")):
+    is_json = data.lstrip().startswith((b"{", b"["))
+    if is_json:
         value = json.loads(data)
     else:
         # Apple accepts flag names with double hyphens in XML comments.
@@ -73,7 +74,15 @@ def main(args):
             if op == "-insert" and key in node:
                 raise ValueError("duplicate key")
             node[key] = item
-        path.write_bytes(plistlib.dumps(value))
+        # Like Apple plutil: -o names the output ("-" is stdout), and a JSON
+        # input is written back as compact JSON.
+        target = args[args.index("-o") + 1] if "-o" in args else str(path)
+        out = (json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+               if is_json else plistlib.dumps(value))
+        if target == "-":
+            sys.stdout.buffer.write(out)
+        else:
+            Path(target).write_bytes(out)
         return
 
     item = lookup(node, key)

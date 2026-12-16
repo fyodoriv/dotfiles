@@ -95,6 +95,41 @@ If the Claude command hook rewrites PATH, the session marker lets the
 Dotfiles wrapper ask the managed guard for a decision. Dotfiles still
 runs each allowed Git operation once.
 
+## One Bash hook: bash-hooks.sh (#921)
+
+The dotfiles Agentfile registers one `PreToolUse` Bash hook,
+`agent-hooks/bash-hooks.sh`, with `timeout: 60`. An agent starts every
+registered hook as its own program on every Bash call and waits for the
+slowest. Five separate dotfiles hooks took 4 to 24 s each on a loaded,
+managed Mac, mostly in program start-up.
+
+- It reads the hook input once, with bash builtins, and reads the command
+  and `cwd` once with `plutil`. It loads the PATH setup once.
+- It runs the four guards side by side, each in a forked subshell of the
+  same process: `block-guard-limits-edit.sh`, `block-local-tests.sh`,
+  `require-heavy-run.sh` and `block-dangerous-git.sh`. Each guard keeps its
+  own fast exit and its own opt-out variable.
+- At the same time it runs `prepend-endpoint-path.sh` for the PATH update.
+  Its JSON is the hook output, unless a guard blocks.
+- Exit 2 from any guard blocks the call with that guard's message. Another
+  failure is reported on stderr and does not block, as before.
+- Each guard still works as a standalone hook with the same verdicts.
+  Inside `bash-hooks.sh`, the Git guard skips the native `git status`
+  shortcut: it would start a second program.
+- The `Shell` and `Task` PATH hooks and the `Edit`/`Write` guards stay
+  separate entries.
+
+Add a new Bash guard to `_dotfiles_guards` in `bash-hooks.sh`, not as a new
+Agentfile entry. To time the hooks of one Bash call, started at once:
+
+```bash
+scripts/bash-hooks-benchmark.pl --runs 30 agent-hooks/bash-hooks.sh
+```
+
+It prints the p50, p95 and longest run time and the CPU time per run.
+`tests/agent-hooks-bash-hooks.bats` checks that the Agentfile has one
+dotfiles Bash hook and that its p95 stays under half its timeout.
+
 ## block-dangerous-git (dotfiles hook)
 
 The guard blocks missing, empty, or malformed command input. It reports a clear
@@ -304,8 +339,8 @@ Tests: `tests/agent-hooks-block-dangerous-git.bats`,
 
 ## block-local-tests (dotfiles hook)
 
-`agent-hooks/block-local-tests.sh` is a `PreToolUse` Bash hook from the
-dotfiles Agentfile. Owner decision 2026-11-16: "Lint local, tests on CI". Inside
+`agent-hooks/block-local-tests.sh` is a `PreToolUse` Bash guard. The dotfiles
+Agentfile runs it through `bash-hooks.sh`. Owner decision 2026-11-16: "Lint local, tests on CI". Inside
 a dotfiles checkout or worktree it refuses `bats`, `bin/bats-affected`,
 `make check`, `make test`, `make test-*` and `make e2e` (also behind `heavy-run`,
 `time`, `nice`, `env`, `bash -c`, `cd <checkout> &&` and `make -C <checkout>`). It
@@ -378,7 +413,8 @@ Tests: `tests/agent-hooks-block-tasks-md-edit.bats`.
 ## block-guard-limits-edit (dotfiles hook)
 
 `agent-hooks/block-guard-limits-edit.sh` is a `PreToolUse` hook for Claude
-Code `Edit`, `Write` and `MultiEdit`, and for `Bash` in every agent that
+Code `Edit`, `Write` and `MultiEdit`, and for `Bash` (through
+[`bash-hooks.sh`](#one-bash-hook-bash-hookssh-921)) in every agent that
 runs the dotfiles Agentfile hooks. Only the owner approves an
 agent-usage-guard limit, with `dotfiles guard-limits set` (dotfiles#905).
 
@@ -406,8 +442,8 @@ receives its caller's file-creation mask, including inside exclusive and
 already-held runs. Set the mask explicitly before calling heavy-run when
 the program's output must stay private.
 
-`agent-hooks/require-heavy-run.sh` is a `PreToolUse` Bash hook from the
-dotfiles Agentfile. It blocks full test suites and builds that do not start
+`agent-hooks/require-heavy-run.sh` is a `PreToolUse` Bash guard. The dotfiles
+Agentfile runs it through `bash-hooks.sh`. It blocks full test suites and builds that do not start
 with `heavy-run`: `npm test`, `npm run test*`, `yarn`/`pnpm` test or build
 scripts, `vitest`/`jest` with no file argument, `playwright test`, and `bats`
 on a folder or wildcard. Bats can run one named file or use `-f` or
@@ -595,8 +631,10 @@ exists, the session hook leaves the prior environment in place. The
 `DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=1` exception restores local shim selection.
 
 The response is based on the [Codex hooks protocol](https://learn.chatgpt.com/docs/hooks).
-Input detection and temporary output files are scoped to one hook process.
-The temporary plist is removed before the response is printed.
+Input detection is scoped to one hook process. One `plutil -convert xml1`
+call reads the top-level fields (input with a JSON `null` falls back to one
+call per field), and one or two `plutil` calls encode the response. The hook
+writes no temporary file (#921).
 
 ## heavy-run and Mac freezes
 

@@ -837,6 +837,8 @@ gate.
 - `bin/dotfiles-install run --yes --no-telemetry` at install.
 - `DOTFILES_TELEMETRY=0` or `DO_NOT_TRACK=1` in your shell profile.
 - `CI` set: nothing is sent.
+- Enterprise mode on (`dotfiles enterprise on`): a corporate machine never
+  sends to PostHog. Only an org log sink (below) can send from it.
 
 A no is never asked again, and a later install never changes it. An opt-out
 flag or variable at a later install records no, also over an earlier yes.

@@ -24,7 +24,7 @@ setup() {
   export DOTFILES_POSTHOG_KEY="phc_publicCanaryKey1"
   export DOTFILES_TELEMETRY_SINK_FILE="$TEST_DIR/telemetry-sink.json"
   export ORG_TEST_TOKEN="tokCanary123ABC" # dotfiles-secret-allowlist: synthetic sink canary
-  unset DO_NOT_TRACK CI DOTFILES_TELEMETRY DOTFILES_TELEMETRY_TTY
+  unset DO_NOT_TRACK CI DOTFILES_TELEMETRY DOTFILES_TELEMETRY_TTY XDG_CONFIG_HOME
   : >"$DOTFILES_TELEMETRY_KEY_FILE"
   FAKE="$TEST_DIR/fake-curl"
   # Logs the arguments, the config file given with -K, the URL, and the body.
@@ -177,6 +177,90 @@ EOF
   DOTFILES_TELEMETRY_TTY=1 run bash "$TEL" ask --install </dev/null
   [[ "$output" != *"Share anonymous"* ]]
   [ "$(request_count)" -eq 0 ]
+}
+
+# ── Rule 15: a corporate machine never sends to PostHog ────────────────
+# Owner rule 2026-11-29: with enterprise mode on, PostHog is off; only an org
+# sink can send. enterprise_mode VALUE writes the chezmoi data the way
+# `dotfiles enterprise on` leaves it.
+CORP_WHY="corporate machine: enterprise mode is on, so PostHog is never used"
+enterprise_mode() {
+  mkdir -p "$HOME/.config/chezmoi"
+  printf 'data:\n  profile: full\n  is_enterprise: %s\n' "$1" >"$HOME/.config/chezmoi/chezmoi.yaml"
+}
+
+@test "rule 15: enterprise mode with no policy makes 0 PostHog requests, and status says why" {
+  say_yes
+  enterprise_mode true
+  run bash "$TEL" send
+  [[ "$output" == *"not sent ($CORP_WHY)"* ]]
+  bash "$TEL" daily
+  run bash "$TEL" send --dry-run
+  [[ "$output" == *"dry run: nothing sent ($CORP_WHY)"* ]]
+  run bash "$TEL" status
+  [[ "$output" == *"telemetry: off ($CORP_WHY)"* ]]
+  [[ "$output" == *"key: not used"* ]]
+  [[ "$output" == *"endpoint: none"* ]]
+  [[ "$output" == *"sink: off ($CORP_WHY;"* ]]
+  [[ "$output" != *"public-default"* ]]
+  run bash "$TEL" agent-wanted
+  [ "$output" = "no" ]
+  run bash "$TEL" on
+  [[ "$output" == *"nothing is sent from this Mac ($CORP_WHY)"* ]]
+  [ "$(public_requests)" -eq 0 ]
+  [ "$(request_count)" -eq 0 ]
+}
+
+@test "rule 15: enterprise mode turns a posthog policy off too, in every written form of true" {
+  say_yes
+  write_policy '{"version":1,"kind":"posthog"}'
+  for value in true '"true"' "'true'" 'true # set by dotfiles enterprise'; do
+    enterprise_mode "$value"
+    run bash "$TEL" send
+    [[ "$output" == *"not sent ($CORP_WHY)"* ]] || { echo "value $value: $output"; false; }
+  done
+  [ "$(request_count)" -eq 0 ]
+}
+
+@test "rule 15: enterprise mode asks no question, even on a terminal with a key" {
+  enterprise_mode true
+  DOTFILES_TELEMETRY_TTY=1 run bash "$TEL" ask --install </dev/null
+  [[ "$output" != *"Share anonymous"* ]]
+  run bash "$TEL" status
+  [[ "$output" == *"consent: not asked ($CORP_WHY)"* ]]
+  [ ! -e "$DOTFILES_TELEMETRY_STATE" ]
+}
+
+@test "rule 15: with enterprise mode and an org sink, events go only to the sink" {
+  enterprise_mode true
+  hec_policy
+  say_yes
+  bash "$TEL" send >/dev/null
+  rm -f "$FAKE_LOG" "$FAKE_LOG.args" "$FAKE_LOG.urls" "$FAKE_LOG.config"
+  printf '{"task":"sync","timestamp":"%s","units":1}\n' "$NOW" >>"$DOTFILES_STATS_FILE"
+  run bash "$TEL" send
+  [[ "$output" == *"sent 1 event(s)"* ]]
+  [ "$(request_count)" -eq 1 ]
+  [ "$(head -n 1 "$FAKE_LOG.urls")" = "$ORG_URL" ]
+  [ "$(public_requests)" -eq 0 ]
+  run bash "$TEL" status
+  [[ "$output" == *"telemetry: on"* ]]
+  [[ "$output" == *"endpoint: your organization's log system at splunk.example.com"* ]]
+}
+
+@test "rule 15: enterprise mode off still sends to PostHog, but not the events recorded while on" {
+  say_yes
+  enterprise_mode false
+  run bash "$TEL" send
+  [[ "$output" == *"sent 2 event(s)"* ]]
+  [ "$(public_requests)" -eq 1 ]
+  enterprise_mode true
+  bash "$TEL" daily
+  printf '{"task":"sync","timestamp":"%s","units":1}\n' "$NOW" >>"$DOTFILES_STATS_FILE"
+  enterprise_mode false
+  run bash "$TEL" send
+  [[ "$output" == *"nothing new"* ]]
+  [ "$(public_requests)" -eq 1 ]
 }
 
 # ── Rule 5: splunk-hec ─────────────────────────────────────────────────

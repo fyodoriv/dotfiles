@@ -319,6 +319,21 @@ usage data to PostHog. Usage data goes only to the company's own dashboards,
 through the `<org-overlay>` sink below (or `kind: off`). The base repos never
 name the company.
 
+dotfiles enforces this in code. A machine is corporate when enterprise mode is
+on (`is_enterprise: true` in `~/.config/chezmoi/chezmoi.yaml`; see
+`dotfiles enterprise`). There, `bin/dotfiles-telemetry` turns the PostHog
+destination off:
+
+- With no sink file, or a sink file with `kind: posthog`, nothing is sent and
+  nobody is asked. `dotfiles telemetry status` says
+  `telemetry: off (corporate machine: enterprise mode is on, so PostHog is never used)`
+  and `endpoint: none`.
+- With an org sink (`splunk-hec` or `file`), events go only to that sink.
+- Events recorded while enterprise mode is on never go to PostHog later, even
+  after you turn enterprise mode off.
+
+agentbrew and careerbrew need the same rule in their own repos.
+
 An org overlay can send the same events to a company log system instead of
 PostHog. The overlay drops one settings file. The base repo holds only this
 generic setting. With no file, nothing changes: the request is the same as

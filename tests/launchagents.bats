@@ -141,6 +141,34 @@ _program_resolves() {
   esac
 }
 
+_check_morning_time() {
+  local config="$BATS_TEST_TMPDIR/chezmoi.yaml" plist="$BATS_TEST_TMPDIR/morning.plist"
+  printf 'data:\n  dotfiles_dir: dotfiles\n' > "$config"
+  if [ "$#" -eq 2 ]; then
+    printf '  morning_hour: %s\n  morning_minute: %s\n' "$1" "$2" >> "$config"
+  fi
+  HOME="$BATS_TEST_TMPDIR" chezmoi execute-template --config "$config" --source "$REPO_ROOT" \
+    < "$LAUNCHAGENTS/com.dotfiles.morning.plist.tmpl" > "$plist"
+  [ "$(plutil -extract StartCalendarInterval.Hour raw -o - "$plist")" = "${1:-8}" ]
+  [ "$(plutil -extract StartCalendarInterval.Minute raw -o - "$plist")" = "${2:-30}" ]
+}
+
+@test "morning schedule preserves zero minutes" {
+  _check_morning_time 7 0
+}
+
+@test "morning schedule preserves hour zero" {
+  _check_morning_time 0 15
+}
+
+@test "morning schedule preserves midnight" {
+  _check_morning_time 0 0
+}
+
+@test "morning schedule defaults to 08:30 when unset" {
+  _check_morning_time
+}
+
 @test "every launchagent plist exists and parses (plutil -lint)" {
   shopt -s nullglob
   local plists=("$LAUNCHAGENTS"/*.plist*)

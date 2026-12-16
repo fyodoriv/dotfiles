@@ -12,9 +12,9 @@
     <key>StartCalendarInterval</key>
     <dict>
         <key>Hour</key>
-        <integer>{{ .morning_hour | default 8 }}</integer>
+        <integer>{{ dig "morning_hour" 8 . }}</integer>
         <key>Minute</key>
-        <integer>{{ .morning_minute | default 30 }}</integer>
+        <integer>{{ dig "morning_minute" 30 . }}</integer>
     </dict>
     <key>StandardOutPath</key>
     <string>{{ .chezmoi.homeDir }}/.local/share/dotfiles/logs/morning.log</string>

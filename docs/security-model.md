@@ -49,8 +49,9 @@ This guard does not prove that every possible Git producer error fails closed.
 
 ### Runtime secrets (`~/.zshenv.secrets`)
 
-- Sourced by `~/.zshenv` on every shell startup
 - [Install the template with mode 600](../README.md#4-enterprise-secrets). Keep passwords in macOS Keychain and look them up only when needed.
+- Sourced by `~/.zshenv` on every shell startup
+- Template provided: `home/zshenv.secrets.example`
 - Expected variables: `GITHUB_TOKEN`, `JENKINS_TOKEN`, `SPLUNK_*` credentials
 - Preserved through uninstall (never deleted by `dotfiles uninstall`)
 - **Trust boundary**: any process running as the current user can read this file

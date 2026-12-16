@@ -222,7 +222,7 @@ If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-la
 | Agent | Schedule | Profile | Purpose |
 |---|---|---|---|
 | `dotfiles-sync` | Every 30 min + at load | `auto_sync` | Refresh and reapply the applied checkout. See [sync behavior](multi-machine.md#how-sync-works) for canonical checkout commits and public push rules. |
-| `tooling-sync` | Every 60 min + at load | `auto_sync` | Refresh eligible tooling checkouts. |
+| `tooling-sync` | Every 60 min + at load | `auto_sync` | Fetch agentbrew and fast-forward only a clean checkout. The job never commits or pushes local work. |
 | `dotfiles-doctor` | Monday 9:00 AM | all | Weekly health check with `--fix` |
 | `telemetry` | Every 15 minutes, at load | all | Sends the anonymous performance numbers at most once a day. Installed only while your telemetry answer is yes (or an org policy manages consent); `dotfiles telemetry off` removes it ([telemetry](observability.md#telemetry)) |
 | `agent-scratch-prune` | Every 6 hours, at load | all | Removes idle AI-agent build output, clean pushed agent worktrees, old agent scratch folders, and temp entries idle 3+ days |

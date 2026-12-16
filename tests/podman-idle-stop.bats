@@ -24,6 +24,8 @@ if [[ "${PODMAN_GUEST:-0}" == 1 ]]; then
       if [[ "$PODMAN_SCENARIO" == logger-off && "$store" == root ]]; then echo none; else echo journald; fi ;;
     ps)
       case "$PODMAN_SCENARIO:$store" in
+        build-managed:managed|build-root:root)
+          if [[ " $* " == *" --external "* ]]; then echo storage; fi ;;
         running:root) echo running ;;
         paused:managed) echo paused ;;
         rootful-with-rootless-work:managed) echo running ;;
@@ -136,6 +138,16 @@ teardown() {
     run env PODMAN_SCENARIO="$scenario" bash "$SCRIPT" local-fixture 30
     [ "$status" -eq 0 ]
     ! grep -q '^stop ' "$PODMAN_FIXTURE/calls"
+  done
+}
+
+@test "Podman idle stop keeps the VM up during a Buildah step in either store" {
+  for store in managed root; do
+    : > "$PODMAN_FIXTURE/calls"
+    run env PODMAN_SCENARIO="build-$store" bash "$SCRIPT" local-fixture 30
+    [ "$status" -eq 0 ]
+    grep -Fxq "$store ps" "$PODMAN_FIXTURE/calls"
+    [ "$(grep -c '^stop ' "$PODMAN_FIXTURE/calls")" -eq 0 ]
   done
 }
 

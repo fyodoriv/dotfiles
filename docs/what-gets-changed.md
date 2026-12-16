@@ -275,8 +275,11 @@ The job looks for `podman` on the LaunchAgent's PATH first. It then checks
 
 The job requires both the current boot system journal and the managed
 user's journal to cover the window. It checks both Podman stores for recent
-events and active containers, and leaves the VM running if a check fails. Podman checks
-activity and stops the VM in separate commands, so use this on a machine
+events and active containers. It leaves the VM running if a check fails or
+if either store lists an external container. This protects long `podman build`
+steps. A leftover Buildah container can also prevent idle shutdown.
+
+Podman checks activity and stops the VM in separate commands, so use this on a machine
 you control. Successful stops appear in `~/.local/share/dotfiles/logs/podman-idle-stop.launchagent.log`.
 
 ---

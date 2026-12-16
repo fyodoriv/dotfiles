@@ -14,6 +14,11 @@ if [ "${DOTFILES_ENDPOINT_HARDENING:-1}" = "0" ] && [ "${DOTFILES_MANAGED_ENDPOI
 fi
 
 _resolve_dotfiles_bin() {
+  if [ -n "${CHEZMOI_SOURCE_DIR:-}" ]; then
+    [ -x "$CHEZMOI_SOURCE_DIR/bin/dotfiles-adhoc-sign-uv-pythons" ] || return 1
+    printf '%s/bin\n' "$CHEZMOI_SOURCE_DIR"
+    return 0
+  fi
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd 2>/dev/null || true)"
   if [ -x "$script_dir/bin/dotfiles-adhoc-sign-uv-pythons" ]; then

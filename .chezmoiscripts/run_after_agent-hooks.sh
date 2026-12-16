@@ -5,7 +5,8 @@ set -euo pipefail
 
 _resolve_dotfiles_dir() {
   local candidate
-  if [ -n "${CHEZMOI_SOURCE_DIR:-}" ] && [ -d "$CHEZMOI_SOURCE_DIR/agent-hooks" ]; then
+  if [ -n "${CHEZMOI_SOURCE_DIR:-}" ]; then
+    [ -d "$CHEZMOI_SOURCE_DIR/agent-hooks" ] || return 1
     printf '%s' "$CHEZMOI_SOURCE_DIR"
     return 0
   fi

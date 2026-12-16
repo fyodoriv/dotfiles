@@ -11,6 +11,11 @@ if [ "${DOTFILES_ENDPOINT_HARDENING:-1}" = "0" ] && [ "${DOTFILES_MANAGED_ENDPOI
 fi
 
 _resolve_bootstrap() {
+  if [ -n "${CHEZMOI_SOURCE_DIR:-}" ]; then
+    [ -x "$CHEZMOI_SOURCE_DIR/.chezmoiscripts/run_at_login_endpoint-bootstrap.sh" ] || return 1
+    printf '%s/.chezmoiscripts/run_at_login_endpoint-bootstrap.sh\n' "$CHEZMOI_SOURCE_DIR"
+    return 0
+  fi
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd 2>/dev/null || true)"
   if [ -x "$script_dir/run_at_login_endpoint-bootstrap.sh" ]; then

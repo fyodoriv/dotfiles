@@ -512,8 +512,10 @@ Run `orca-hook-check` to check both files (#926):
   so a before-and-after run around `agentbrew sync` shows that none were lost.
 - **Fail open**: it runs each Orca command in a clean environment on every
   event the command is wired to, three times: outside Orca, with Orca quit (no
-  endpoint file, a closed port), and after an Orca crash (`orca-crashed`: a
-  stale `endpoint.env` that names the closed port). A command that reads
+  endpoint file, a closed port), and after an Orca crash. The `orca-crashed`
+  run writes a temporary `endpoint.env` that selects `raw-json-v1` on the
+  closed port. The adjacent `endpoint.curl` uses the same dummy token.
+  A command that reads
   `$ORCA_AGENT_HOOK_ROOT` (the Codex form) runs once more: Orca quit with that
   root set to `~/.orca` (`ORCA_HOOK_CHECK_ROOT` changes it). Each payload carries the
   fields its event sends (`prompt`, `tool_response`, `message`), and

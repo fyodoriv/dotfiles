@@ -488,8 +488,14 @@ That list is a reservation. `local-models ensure` installs Ollama and pulls a re
 For settings that every shell needs, copy the example if you have no local file yet:
 
 ```bash
-cp ~/apps/dotfiles/home/zshenv.secrets.example ~/.zshenv.secrets
-# Edit with your credentials — this file is never tracked in git
+# Run from the repo root. Preserve existing values.
+if [ -e ~/.zshenv.secrets ]; then
+  chmod 600 ~/.zshenv.secrets
+else
+  install -m 600 home/zshenv.secrets.example ~/.zshenv.secrets
+fi
+# Check both ~/.zshenv.secrets and ~/.zshrc.local before adding settings.
+dotfiles doctor --module security
 ```
 
 Keep GitHub and Jira tokens in Keychain. See [MCP credentials](#mcp-credentials).
@@ -1215,7 +1221,7 @@ This repo is designed for team adoption. Fork it, then run through the setup:
 
 4. **Add personal shell config** (optional):
    ```bash
-   touch ~/.zshrc.local
+   (umask 077 && touch ~/.zshrc.local)
    # Add personal aliases, tokens, organization-specific PATH entries
    ```
 

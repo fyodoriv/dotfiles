@@ -44,11 +44,12 @@ This guard does not prove that every possible Git producer error fails closed.
 
 | Layer | File | Tracked? | Encryption | Purpose |
 |-------|------|----------|------------|---------|
-| Runtime env | `~/.zshenv.secrets` | Never (gitignored) | None (plaintext) | API tokens, passwords, enterprise URLs |
+| Runtime env | `~/.zshenv.secrets` | Never (gitignored) | None (plaintext) | API tokens, enterprise URLs |
 | File encryption | `encrypted_*.age` | Yes (encrypted) | age (asymmetric) | Org-overlay secrets (for example enterprise SSH host config) |
 
 ### Runtime secrets (`~/.zshenv.secrets`)
 
+- [Install the template with mode 600](../README.md#4-enterprise-secrets). Keep passwords in macOS Keychain and look them up only when needed.
 - Sourced by `~/.zshenv` on every shell startup
 - Template provided: `home/zshenv.secrets.example`
 - Every child process inherits exports. Keep GitHub and Jira tokens in Keychain and [scope them to the server](../README.md#mcp-credentials).

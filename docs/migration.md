@@ -52,7 +52,7 @@ Move your personal settings into the override files *before* installing:
 
 ```bash
 # Create personal shell config
-touch ~/.zshrc.local
+(umask 077 && touch ~/.zshrc.local)
 # Move any personal aliases, PATH additions, tokens here
 
 # Create personal git config

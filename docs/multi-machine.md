@@ -58,10 +58,10 @@ cp ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
 # Edit with your name and email
 
 # Personal shell config (optional)
-touch ~/.zshrc.local
+(umask 077 && touch ~/.zshrc.local)
 
 # Secrets (optional — different credentials per machine)
-cp ~/apps/dotfiles/home/zshenv.secrets.example ~/.zshenv.secrets
+[ -e ~/.zshenv.secrets ] || install -m 600 ~/apps/dotfiles/home/zshenv.secrets.example ~/.zshenv.secrets
 ```
 
 ### 4. Verify

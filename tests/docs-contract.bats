@@ -56,6 +56,21 @@ AGENT_GUIDE_MAX_BYTES=10000
   }
 }
 
+@test "docs contract: shell secrets start private under umask 022" {
+  cd "$DOTFILES_DIR"
+  export HOME="$BATS_TEST_TMPDIR"
+  umask 022
+  grep -Fq 'install -m 600 home/zshenv.secrets.example ~/.zshenv.secrets' README.md
+  install -m 600 home/zshenv.secrets.example ~/.zshenv.secrets
+  [ "$(stat -c %a ~/.zshenv.secrets 2>/dev/null || stat -f %Lp ~/.zshenv.secrets)" = 600 ]
+}
+
+@test "docs contract: shell secrets use Keychain for passwords" {
+  local example="$DOTFILES_DIR/home/zshenv.secrets.example"
+  grep -Fq 'security find-generic-password' "$example"
+  ! grep -Eq 'export [A-Z_]+_PASSWORD=' "$example"
+}
+
 @test "docs contract: README opens with a quickstart and the docs map link" {
   local head
   head="$(head -n 60 "$DOTFILES_DIR/README.md")"

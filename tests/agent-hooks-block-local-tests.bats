@@ -130,3 +130,21 @@ run_hook() {
   grep -q 'block-local-tests.sh' "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_agent-hooks.sh"
   grep -q '^hook-block-local-tests' "$BATS_TEST_DIRNAME/../config/perf-budget.tsv"
 }
+
+@test "#1171 checks wrapped commands and shell input only inside dotfiles" {
+  local c
+  for c in '/usr/bin/time make check' 'arch -arm64 make e2e' 'mise exec -- make test' \
+           'direnv exec . make test-all' '"bats" tests/x.bats' '\make check' "'make' check" \
+           'heavy-run taskpolicy -b make check' $'bash <<\'EOF\'\nmake test-all\nEOF' \
+           $'heavy-run sh <<EOF\nbats tests/x.bats\nEOF'; do
+    run_hook "$c"
+    [ "$status" -eq 2 ] || { echo "expected 2, got $status for $c"; return 1; }
+    run_hook "$c" "$OTHER"
+    [ "$status" -eq 0 ] || { echo "blocked outside dotfiles: $c"; return 1; }
+  done
+  for c in 'arch -arm64 make lint' $'cat <<EOF\nmake test-all\nEOF' \
+           $'bash -n <<EOF\nmake check\nEOF' 'echo "eval make check"'; do
+    run_hook "$c"
+    [ "$status" -eq 0 ] || { echo "expected 0, got $status for $c"; return 1; }
+  done
+}

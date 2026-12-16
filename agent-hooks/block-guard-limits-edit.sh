@@ -13,6 +13,9 @@
 # A path this hook cannot read (built from parts) is the doctor's job:
 # `claude.guard_limits_approved` warns on a change without an approved line.
 # There is no opt-out variable: the owner edits the file in their own shell.
+# It needs no bootstrap-endpoint-path.sh: it runs only macOS system tools
+# (plutil, perl, readlink by absolute path; cat). Tool names below are
+# patterns it matches, not programs it runs.
 
 set -euo pipefail
 
@@ -42,7 +45,7 @@ MSG
 }
 
 # Case-insensitive, like the default macOS file system. Bash matching, not a
-# pipe to a search tool: no early-exit race, and no extra process.
+# grep pipe: no race on grep -q, and no extra process.
 shopt -s nocasematch
 names_re='guard-limits\.(env|log)'
 

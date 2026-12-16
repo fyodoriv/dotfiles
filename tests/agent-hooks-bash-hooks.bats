@@ -83,6 +83,7 @@ agentfile_hooks() {
 }
 
 @test "bash-hooks.sh keeps the guard opt-outs" {
+  mkdir -p "$TEST_DOTFILES/bin"
   p="$(payload "npm test" /tmp)"
   run hook ./agent-hooks/bash-hooks.sh "$p"
   [ "$status" -eq 2 ]
@@ -93,7 +94,7 @@ agentfile_hooks() {
 
 @test "a guard that fails without blocking is reported and the call goes on" {
   local copy="$BATS_TEST_TMPDIR/copy"
-  mkdir -p "$copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
   cp -R agent-hooks lib "$copy/"
   printf '#!/bin/bash\nexit 1\n' > "$copy/agent-hooks/require-heavy-run.sh"
   run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo ready" /tmp)"

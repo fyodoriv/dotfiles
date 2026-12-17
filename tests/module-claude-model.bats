@@ -47,6 +47,8 @@ setup() {
       fail "$desc"
     fi
   }
+  # Advisory checks only warn; they never change the pass or fail counts.
+  check_advisory() { :; }
 
   # Pretend claude is installed (the doctor short-circuits if ~/.local/bin/claude
   # is absent — we want the model_default check to actually evaluate).

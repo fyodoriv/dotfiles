@@ -1,12 +1,12 @@
 # Local-AI Upstream Roadmap
 
-This is a watch-list of upstream Ollama PRs/issues that may impact our local-AI stack. Check this list monthly. When a relevant upstream change lands, file a follow-up task in dotfiles TASKS.md to enable the feature.
+This is a watch-list of upstream Ollama PRs/issues that may impact our local-AI stack. Check this list monthly. When a relevant change lands, file a [follow-up task](constitution.md#task-queue) to enable the feature with `gh issue create --repo fyodoriv/dotfiles --label tasks.md`.
 
 ## Overnight grind run modes (in progress)
 
 `local-ai-loop --queue tasks-queue/` reads one-task-per-file specs (TASKS.md
 block format; one task per file is the v1 contract, a `## P*` header is
-optional) in lexical filename order instead of the repo TASKS.md, and deletes
+optional) in lexical filename order instead of a file-backed queue, and deletes
 a spec only after the full close gates (make check + the pre-merge reviewer)
 pass — failures leave the spec for the next run. Each queue task runs on its
 own `dogfood/<task-id>` branch cut from the starting branch. A fully gated
@@ -31,7 +31,7 @@ Current MLX paths in Ollama 0.21 only cover Gemma 4. Track when qwen3-coder MLX 
 
 - [Ollama Issue #14834](https://github.com/ollama/ollama/issues/14834) (open as of 2026-06-12): "qwen tool call parsing failed … unexpected EOF" — the crash `lib/local-ai-agent.py`'s retry ladder works around.
 - [Ollama PR #14906](https://github.com/ollama/ollama/pull/14906) (closed UNMERGED 2026-06-12): first attempt to treat unparseable qwen tool calls as content.
-- [Ollama PR #14915](https://github.com/ollama/ollama/pull/14915) (open): successor with the same approach. When this (or equivalent) merges into a tagged release, simplify the retry ladder per TASKS.md `track-ollama-qwen3coder-parser-fix`.
+- [Ollama PR #14915](https://github.com/ollama/ollama/pull/14915) (open): successor with the same approach. When this (or equivalent) merges into a tagged release, simplify the retry ladder as tracked in [#899](https://github.com/fyodoriv/dotfiles/issues/899).
 
 ## Constrained / structured tool-call decoding
 

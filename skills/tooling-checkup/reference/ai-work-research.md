@@ -55,7 +55,7 @@ An `adopt` or `try` needs an outside judge before it becomes work: name the
 metric, its baseline, and the command that measures it.
 
 - Small and inside a tooling repo: ship it with `/ship-it`.
-- Bigger, or it needs a choice: a task in that repo's `TASKS.md` with the
+- Bigger, or it needs a choice: a task in that repo's declared backend with the
   five rule-9 fields (Hypothesis, Success, Pivot, Measurement, Anchor; the post is
   the Anchor), or a Phase 11 question.
 - An idea seen in two runs that still has no home: a Phase 11 question.

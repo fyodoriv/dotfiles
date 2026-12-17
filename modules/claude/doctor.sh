@@ -88,6 +88,15 @@ check "claude.env_pins" "Claude Code env pins set (${_claude_env_want:-see run_a
   "_claude_env_pinned" \
   "bash '$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-env.sh'"
 
+# Agents may not edit ~/.config/dotfiles/guard-limits.env (the
+# block-guard-limits-edit hook), but a path the hook cannot read still could.
+# Warn when the file holds a value that no decision=approved-* line in
+# ~/.local/state/dotfiles/guard-limits.log gave. No auto-fix: only the owner
+# knows which value is right.
+check_advisory "claude.guard_limits_approved" "Guard limits file matches the owner-approved log (dotfiles guard-limits check)" \
+  "bash '$DOTFILES_DIR/bin/dotfiles-guard-limits' check" \
+  "run dotfiles guard-limits check; restore the approved values or delete ~/.config/dotfiles/guard-limits.env, then the owner runs dotfiles guard-limits set <KEY> <value>"
+
 # ── agents-observe plugin server ──────────────────────────────────────
 # The agents-observe plugin hooks every Claude Code event but sends all
 # errors to /dev/null. Its hook starts the Docker server on demand, and the

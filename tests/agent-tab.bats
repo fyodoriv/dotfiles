@@ -14,7 +14,7 @@ setup() {
 url="${*: -1}"
 echo "$*" >> "$CDP_LOG"
 case "$url" in
-  */json/new*) n=$(( $(wc -l < "$CDP_LOG") )); printf '{"id":"T%s","url":"x","type":"page"}\n' "$n" ;;
+  */json/new*) n=$(( $(wc -l < "$CDP_LOG") )); printf '{"id":"T%s","url":"https://example.com/","type":"page"}\n' "$n" ;;
   */json/close/*) echo "Target is closing" ;;
   */json/list*) echo '[]' ;;
   *) exit 7 ;;
@@ -28,16 +28,37 @@ teardown() { rm -rf "$TEST_DIR"; }
 
 open_tab() { "$SCRIPT" open --owner "$1" --reason "$2" https://example.com; }
 
+# curl drops the fragment. Chrome decodes the first query component once.
+requested_url() {
+  local request
+  request="$(grep -F '/json/new?' "$CDP_LOG" | tail -1)"
+  python3 -c '
+import sys
+from urllib.parse import unquote, urlsplit
+print(unquote(urlsplit(sys.argv[1]).query.split("&", 1)[0]))
+' "${request##* }"
+}
+
 @test "open records owner, reason, lease, and prints the tab id" {
   run open_tab agent-a "sign-in check"
   [ "$status" -eq 0 ]
   id="$output"
   [ -n "$id" ]
-  grep -q '/json/new?https://example.com' "$CDP_LOG"
+  [ "$(requested_url)" = https://example.com ]
   grep -q -- '-X PUT' "$CDP_LOG"
   run "$SCRIPT" list
   [[ "$output" == *"$id"*"agent-a"*"sign-in check"* ]]
   jq -e --arg id "$id" '.[$id].owner == "agent-a" and .[$id].expires > now' "$AGENT_TAB_STATE_DIR/tabs.json"
+}
+
+@test "open sends the exact URL with escapes and a fragment (#1357)" {
+  for url in 'https://example.com/a%3Fb?c=d%26e#/route' 'https://example.com/a%2Fb?x=1&y=2'; do
+    run "$SCRIPT" open --owner agent-a --reason route "$url"
+    [ "$status" -eq 0 ]
+    received="$(requested_url)"
+    echo "expected $url, received $received"
+    [ "$received" = "$url" ]
+  done
 }
 
 @test "open requires owner and reason" {
@@ -125,7 +146,7 @@ cdp_setup() {
 url="${*: -1}"
 echo "$*" >> "$CDP_LOG"
 case "$url" in
-  */json/new*) n=$(( $(wc -l < "$CDP_LOG") )); printf '{"id":"T%s","url":"x","type":"page"}\n' "$n" ;;
+  */json/new*) n=$(( $(wc -l < "$CDP_LOG") )); printf '{"id":"T%s","url":"https://example.com/","type":"page"}\n' "$n" ;;
   */json/close/*) echo "Target is closing" ;;
   */json/list*) cat "$TABS_JSON" ;;
   */json/version*) echo '{"webSocketDebuggerUrl":"ws://b/browser"}' ;;
@@ -807,4 +828,108 @@ gdoc_verified_receipt() {
     fi
   done
   [ "$failures" -eq 0 ]
+}
+
+# --- #917: open returns only the new tab's id, on the requested site ---
+
+# /json/new answers with $NEW_ID and $NEW_URL; /json/list with $TABS_JSON.
+new_tab_setup() {
+  cdp_setup
+  cat > "$TEST_DIR/bin/curl" <<'STUB'
+#!/bin/bash
+url="${*: -1}"
+echo "$*" >> "$CDP_LOG"
+case "$url" in
+  */json/new*) jq -nc --arg id "$NEW_ID" --arg u "$NEW_URL" '{id: $id, url: $u, type: "page"}' ;;
+  */json/close/*) echo "Target is closing" ;;
+  */json/list*) cat "$TABS_JSON" ;;
+  *) exit 7 ;;
+esac
+STUB
+  chmod +x "$TEST_DIR/bin/curl"
+}
+
+@test "open with two tabs open returns the new tab's id (#917)" {
+  gdoc_owner_setup
+  jq -n '[{id: "CHAT", type: "page", url: "https://chat.example.org/"},
+          {id: "MAIL", type: "page", url: "https://mail.example.org/"}]' > "$TABS_JSON"
+  id="$(gdoc_open agent-a r)"
+  [ "$id" != CHAT ] && [ "$id" != MAIL ]
+  [ "$(jq length "$TABS_JSON")" -eq 3 ]
+  jq -e --arg id "$id" '(.[$id].owner == "agent-a") and (has("CHAT") | not) and (has("MAIL") | not)' \
+    "$AGENT_TAB_STATE_DIR/tabs.json"
+}
+
+@test "open refuses an id of a tab that was already open (#917)" {
+  new_tab_setup
+  chrome_has CHAT https://chat.example.org/
+  chrome_has MAIL https://mail.example.org/
+  export NEW_ID=CHAT NEW_URL=https://chat.example.org/
+  run open_tab agent-a r
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"tab CHAT, which was already open"* ]]
+  if grep -q '/json/close/' "$CDP_LOG"; then return 1; fi
+  jq -e 'has("CHAT") | not' "$AGENT_TAB_STATE_DIR/tabs.json"
+}
+
+@test "open closes a new tab that shows another site and saves no lease (#917)" {
+  new_tab_setup
+  export NEW_ID=NEW1 NEW_URL=https://chat.example.org/
+  run open_tab agent-a r
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"shows https://chat.example.org/, not example.com; closed it"* ]]
+  grep -q '/json/close/NEW1' "$CDP_LOG"
+  jq -e 'has("NEW1") | not' "$AGENT_TAB_STATE_DIR/tabs.json"
+}
+
+@test "open accepts a loading page, a subdomain, and an SSO redirect (#917)" {
+  new_tab_setup
+  local u n=0
+  for u in about:blank https://www.example.com/ \
+    'https://sso.example.net/login?return=https%3A%2F%2Fexample.com%2F'; do
+    n=$((n + 1))
+    export NEW_ID="NEW$n" NEW_URL="$u"
+    run open_tab agent-a r
+    [ "$status" -eq 0 ]
+    [ "$output" = "NEW$n" ]
+  done
+  export NEW_ID=NEW9 NEW_URL=https://notexample.com/
+  run open_tab agent-a r
+  [ "$status" -eq 1 ]
+}
+
+# --- window (#911) ---
+
+@test "window opens one background window when Chrome has none" {
+  cdp_setup
+  printf '#!/bin/bash\necho "$1 $2 $3" >> "$CDP_CALLS"\necho %s\n' "'{\"targetId\":\"W1\"}'" > "$TEST_DIR/cdp"
+  run "$SCRIPT" window
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"opened background window W1"* ]]
+  [ "$(wc -l < "$CDP_CALLS" | tr -d ' ')" -eq 1 ]
+  grep -q '^ws://b/browser Target.createTarget ' "$CDP_CALLS"
+  jq -e '.url == "about:blank#agent-tab-window" and .newWindow == true and .background == true' \
+    <<< "$(cut -d' ' -f3- "$CDP_CALLS")"
+}
+
+@test "window does nothing when Chrome already has a page" {
+  cdp_setup
+  chrome_has P1 https://example.com/
+  run "$SCRIPT" window
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already has a window"* ]]
+  [ ! -e "$CDP_CALLS" ]
+}
+
+@test "window fails when Chrome does not answer" {
+  run "$SCRIPT" window
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not reachable"* ]]
+}
+
+@test "window fails when CDP returns no target id" {
+  cdp_setup
+  run "$SCRIPT" window
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"did not return a window target id"* ]]
 }

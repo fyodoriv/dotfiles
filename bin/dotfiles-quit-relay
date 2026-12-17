@@ -8,6 +8,11 @@
 # then SIGKILL after DOTFILES_QUIT_GRACE seconds (default 10) if it is still
 # running, and exits 0.
 #
+# A Chrome with --silent-launch and --remote-debugging-port=<N> (N > 0) has no
+# window. The relay also runs bin/agent-tab-window <N> beside it, which opens
+# one background window once CDP answers (#911). If that helper fails, it only
+# logs; Chrome and the relay keep running.
+#
 # Usage: dotfiles-quit-relay <chrome binary> [chrome args...]
 #
 # Exit: 0 after a quit request; otherwise Chrome's own exit status. Without
@@ -44,11 +49,36 @@ watcher_bin() {
   printf '%s\n' "$bin"
 }
 
-chrome_pid="" watcher_pid=""
+# The CDP port of a windowless (--silent-launch) Chrome, from its arguments.
+# Fails when Chrome is not windowless or the port is missing or 0.
+window_port() {
+  local a port="" silent=""
+  for a in "$@"; do
+    case "$a" in
+      --silent-launch) silent=1 ;;
+      --remote-debugging-port=*) port="${a#*=}" ;;
+    esac
+  done
+  [ -n "$silent" ] || return 1
+  case "$port" in '' | 0 | *[!0-9]*) return 1 ;; esac
+  printf '%s\n' "$port"
+}
+
+chrome_pid="" watcher_pid="" window_pid=""
 
 stop_watcher() {
-  [ -n "$watcher_pid" ] && kill "$watcher_pid" 2>/dev/null
-  [ -n "$watcher_pid" ] && wait "$watcher_pid" 2>/dev/null
+  local i
+  if [ -n "$watcher_pid" ]; then
+    # /bin/bash 3.2 can lose a SIGTERM that lands before the new watcher has
+    # started, and then `wait` hangs forever (#910). Repeat it until the
+    # watcher is gone; SIGKILL after 5 seconds.
+    for ((i = 0; i < 50; i++)); do
+      kill "$watcher_pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill -KILL "$watcher_pid" 2>/dev/null
+    wait "$watcher_pid" 2>/dev/null
+  fi
   watcher_pid=""
 }
 
@@ -67,6 +97,7 @@ quit() {
     kill -0 "$chrome_pid" 2>/dev/null && kill -KILL "$chrome_pid" 2>/dev/null
     wait "$chrome_pid" 2>/dev/null
   fi
+  [ -z "$window_pid" ] || kill "$window_pid" 2>/dev/null
   stop_watcher
   exit 0
 }
@@ -84,9 +115,15 @@ if watcher="$(watcher_bin)"; then
   watcher_pid=$!
 fi
 
+if port="$(window_port "${@:2}")"; then
+  "${DOTFILES_AGENT_TAB_WINDOW:-$SCRIPT_DIR/agent-tab-window}" "$port" &
+  window_pid=$!
+fi
+
 # `wait` returns early when a trapped signal arrives; the trap then exits.
 rc=0
 wait "$chrome_pid" || rc=$?
 chrome_pid=""
+[ -z "$window_pid" ] || kill "$window_pid" 2>/dev/null
 stop_watcher
 exit "$rc"

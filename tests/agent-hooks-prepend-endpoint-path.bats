@@ -297,3 +297,12 @@ COMMAND
     '.hookSpecificOutput | (.updatedInput.command == $command) and
      (.updatedInput.description == "Read fixture version") and (has("permissionDecision") | not)'
 }
+
+@test "prepend-endpoint-path: slash normalization preserves UTF-8 command text" {
+  mkdir -p "$TEST_DOTFILES/bin"
+  local command='echo /tmp/café/файл' payload
+  payload="$(jq -cn --arg c "$command" '{tool_name:"Bash",tool_input:{command:$c}}')"
+  run ./agent-hooks/prepend-endpoint-path.sh <<<"$payload"
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e --arg c "$command" '.updated_input.command | endswith("; " + $c)'
+}

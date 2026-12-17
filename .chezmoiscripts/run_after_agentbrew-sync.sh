@@ -5,21 +5,16 @@
 # -e intentionally omitted: sync failure is non-fatal, handled by if/else below
 set -uo pipefail
 
-# Resolve DOTFILES_DIR. Probe order:
-#   1) `$(dirname "$0")/..` — works when the operator runs the script directly
-#      (e.g. tests, `bash .chezmoiscripts/...`). Returns the actual repo dir.
-#   2) `chezmoi source-path` — needed when chezmoi copies the script to
-#      /var/folders/.../ before executing it, so #1 resolves to a tmpdir.
-#   3) Common layouts (`~/apps/dotfiles`, `~/apps/tooling/dotfiles`) — final
-#      fallback if neither of the above works.
-#
+# During apply, only use the supplied source. Standalone runs can also
+# probe the working tree, script location, chezmoi config and common layouts.
 # Each candidate must contain a sibling `lib/agentbrew-locate.sh` to count as
 # a valid dotfiles repo. We deliberately do NOT require Agentfile.yaml here —
 # the missing-Agentfile branch below is a valid no-op path and must keep working.
 _resolve_dotfiles_dir() {
   local candidate
 
-  if [ -n "${CHEZMOI_SOURCE_DIR:-}" ] && [ -f "$CHEZMOI_SOURCE_DIR/lib/agentbrew-locate.sh" ]; then
+  if [ -n "${CHEZMOI_SOURCE_DIR:-}" ]; then
+    [ -f "$CHEZMOI_SOURCE_DIR/lib/agentbrew-locate.sh" ] || return 1
     printf '%s' "$CHEZMOI_SOURCE_DIR"
     return 0
   fi

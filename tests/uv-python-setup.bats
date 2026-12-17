@@ -55,7 +55,7 @@ SH
   done
   chmod +x "$stubs"/*
   export PATH="$stubs:/usr/bin:/bin"
-  unset DOTFILES_UV_PYTHON
+  unset DOTFILES_UV_PYTHON CHEZMOI_SOURCE_DIR
 }
 
 @test "uv-python-setup: links and cache survive removal of the active venv" {
@@ -95,4 +95,44 @@ SH
   [ "$status" -eq 0 ]
   [ ! -L "$HOME/.local/bin/python3" ]
   [ ! -e "$HOME/.cache/dotfiles/uv-python3-path" ]
+}
+
+stage_detached_uv_setup() {
+  stage_uv_setup
+  setup_distinct_dotfiles_checkouts "$HOME/apps/tooling/dotfiles" "$TEST_DIR/custom source"
+  export CHEZMOI_SOURCE_DIR="$TEST_APPLIED_DOTFILES" CALLS="$TEST_DIR/calls"
+  local root helper
+  for root in "$TEST_DEV_DOTFILES" "$TEST_APPLIED_DOTFILES"; do
+    mkdir -p "$root/bin"
+    for helper in dotfiles-adhoc-sign-uv-pythons dotfiles-link-python-shim dotfiles-remove-framework-python; do
+      printf '%s\n' '#!/bin/sh' 'echo "$0" >> "$CALLS"' > "$root/bin/$helper"
+      chmod +x "$root/bin/$helper"
+    done
+  done
+  mkdir "$TEST_DIR/tmp"
+  cp "$TEST_DOTFILES/.chezmoiscripts/setup.sh" "$TEST_DIR/tmp/setup.sh"
+}
+
+@test "uv-python-setup: detached apply uses only the selected checkout for all three helpers" {
+  stage_detached_uv_setup
+  run /bin/bash "$TEST_DIR/tmp/setup.sh"
+  [ "$status" -eq 0 ]
+  cat "$CALLS"
+  [ "$(cat "$CALLS")" = "$CHEZMOI_SOURCE_DIR/bin/dotfiles-adhoc-sign-uv-pythons
+$CHEZMOI_SOURCE_DIR/bin/dotfiles-link-python-shim
+$CHEZMOI_SOURCE_DIR/bin/dotfiles-remove-framework-python" ]
+}
+
+@test "uv-python-setup: only standalone runs search another checkout for missing helpers" {
+  stage_detached_uv_setup
+  CHEZMOI_SOURCE_DIR="$TEST_DIR/empty"
+  mkdir "$CHEZMOI_SOURCE_DIR"
+  run /bin/bash "$TEST_DIR/tmp/setup.sh"
+  [ "$status" -eq 0 ]
+  [ ! -s "$CALLS" ]
+
+  unset CHEZMOI_SOURCE_DIR
+  run /bin/bash "$TEST_DIR/tmp/setup.sh"
+  [ "$status" -eq 0 ]
+  grep -Fx "$TEST_DEV_DOTFILES/bin/dotfiles-remove-framework-python" "$CALLS"
 }

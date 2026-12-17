@@ -325,9 +325,17 @@ last plugin in lock order wins. Lists: union.
 | `chrome.dock_guard` | Default `true`. `false` with `chrome.purpose_headed: true` removes `com.dotfiles.chrome-dock-guard` on apply and skips its doctor checks (the agent-browser one and the workflow `agent.chrome-dock-guard` one, so `--fix` never loads it again). A headless purpose Chrome always keeps the guard. |
 | `chrome.keep_blank_window` | Default `false`. `true` keeps one blank page open in the agent Chrome on purpose (a headed Chrome to watch and sign in): `agent-browser-reap-strays --keep-one` and the stray-target doctor check leave that one alone. |
 | `chrome.restore_session` | It starts with `--restore-last-session`. |
+| `chrome.quiet_launch` | Default `false`. `true` starts Chrome through `bin/agent-browser-chrome-quiet`. It empties `<profile>/Default/Sessions` (cookies stay, old windows do not reopen), then runs Chrome in its place. `dotfiles-quit-relay` still opens the one background window (#911). |
+| `chrome.no_freeze` | Default `false`. `true` adds `--disable-background-timer-throttling`, `--disable-renderer-backgrounding`, and `--disable-backgrounding-occluded-windows`, so background agent tabs keep running. |
+| `chrome.restart_on_crash` | Default `false`. `true` sets `KeepAlive` to `{SuccessfulExit: false}`: launchd restarts Chrome after a crash, not after a quit or log out (both exit 0). |
 | `spotlight.exclude_worktrees` | Default true. False skips the agent-worktree Spotlight check. |
 | `mas.skip_ids` | `dotfiles-mas-upgrade` never upgrades these App Store ids. |
 | `brew.skip` | Removed from the core Brewfile; the doctor skips their `tool.<name>` checks. |
+
+Apply renders these options into the purpose Chrome plist, so a plugin
+needs no post-apply patch. When the new render equals the installed plist and
+launchd runs it as written, apply keeps Chrome running instead of reloading
+it, so the tabs agents have open stay open (#913).
 
 On the core profile, the workflow doctor also skips the Dock guard when
 launchd explicitly marks that job disabled for the current user. An enabled

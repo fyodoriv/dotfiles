@@ -61,6 +61,12 @@ A push or manual run uses `make test-force e2e`, with no file exclusions or
 restored passes. Tests that require Apple frameworks, code signing, launchd
 or Seatbelt report the reason in Bats. Doctor and macOS-only suites run nightly.
 
+The native macOS suite installs Topgrade for `tests/topgrade-config.bats`.
+The test writes `16.0.0` to `$XDG_DATA_HOME/topgrade_keep` before each dry run.
+With stdin closed, the first run must prompt and fail. The second must succeed
+without prompting when `TOPGRADE_SKIP_BRKC_NOTIFY=true`. An empty data directory
+would simulate a first install and hide a missing skip flag.
+
 The release script requires lint, test, audit and OSS Readiness on the same
 push SHA. It also checks every job of each triggered path-filtered workflow.
 A missing job, skipped job, incomplete response or non-green run blocks release.
@@ -84,6 +90,11 @@ Migration inventory uses the same path filter for PRs and pushes to
 the recorded Git blob IDs. If the same PR also changes a path in the
 [inventory filter](../.github/workflows/migration-inventory.yml), refresh
 the ledgers after committing the source changes and before pushing.
+Run `heavy-run --exclusive bash scripts/inventory-ledger-refresh.sh` with
+`shfmt` and the release build of `migration-check` installed. The generator
+hashes the new embedded review JSON with `git hash-object --stdin` before
+it writes either TSV. Both ledgers pin the new blob in one scan. To verify
+the result separately, run `heavy-run python3 scripts/inventory-ledger.py --check`.
 
 The lint, test, standalone guard and hook fixture jobs use
 `.github/scripts/ubuntu-apt.sh`. It limits APT to the runner's signed
@@ -149,6 +160,14 @@ through, review the affected paths and native coverage under the
 
 `macos.yml` is separate and never required. Run
 `gh workflow run macos.yml --ref <branch>` for an early native check.
+
+[PR #1184](https://github.com/fyodoriv/dotfiles/pull/1184) retired the
+path-filtered PR smoke script. The nightly `integrations` job runs the
+native probe, app priority fixture, Git guard, hook fixture and OpenCode
+trial together. Keep these steps unconditional. `tests/github-workflows.bats`
+checks their commands and verifies that the runner lint rejects native PR
+jobs even behind draft guards. It also checks that PRs trigger on
+`ready_for_review`.
 
 Dotfiles shares [five GitHub Free Mac slots](https://docs.github.com/en/actions/reference/limits#job-concurrency-limits-for-github-hosted-runners)
 with other repositories. Two repository-wide job groups, `dotfiles-macos-1`
@@ -220,8 +239,9 @@ no claim about floating-point preferences or managed Macs.
 ### Step cache (like nx)
 
 When `rust/` changes, Linux CI also tests and builds the locked
-app-priority crate through `heavy-run`. The Rust candidate is not installed
-or active until its behavior, resource and delivery gates pass.
+`app-priority` crate through `heavy-run`. On the full macOS profile with
+Ghostty or WebStorm, the first LaunchAgent setup automatically tries to
+install App Priority. Only the verified native binary changes priorities.
 
 PRs use `bin/cached-run` with file dependencies and the current commit as
 the cache key on a fresh runner. Linux pushes bypass the cache. Only the
@@ -262,7 +282,7 @@ previous commit. It uses the fastest run and the paired median to filter noise.
 - **Leak gates stay local.** The private-pattern file lives only on the owner's machine and is never uploaded. A hosted runner cannot run that gate, so the pre-commit hook, the pre-push hook, and `bin/gh` stay the authority ([privacy-gates.md](privacy-gates.md)). No step prints the environment.
 - **Actions and cloned code are pinned.** Every `uses:` names a full commit SHA, and only GitHub-owned actions are used. A workflow that runs `git clone` must also check out a full commit SHA. The coverage job uses the Homebrew Bats, not a clone. `tests/github-workflows.bats` enforces all of this. Dependabot proposes the SHA updates.
 - **Also armed when Actions is on**: `brew-audit.yml` runs on the 1st of each month and may open a public issue. [Release on need](../README.md#releases) publishes eligible changes after green push CI. `release.yml` handles manual `v*` tags.
-- **Bot commits to `feat/chezmoi`**: `inventory-ledger-refresh.yml` runs daily (and by hand: `gh workflow run inventory-ledger-refresh.yml`). It runs `scripts/inventory-ledger-refresh.sh`, which regenerates the Rust inventory ledgers and commits them until `--check` passes; the job pushes only when they changed. It refuses to commit any file other than the three generated ledgers, and it has no pull request trigger, so fork code never gets its write token. Branch protection is off and Actions cannot open pull requests here, so this is the one exception to the PR-only rule.
+- **Bot commits to `feat/chezmoi`**: `inventory-ledger-refresh.yml` runs daily (and by hand: `gh workflow run inventory-ledger-refresh.yml`). It runs `scripts/inventory-ledger-refresh.sh`, which regenerates the Rust inventory ledgers once. The job commits and pushes only when they change. It refuses to commit any file other than the three generated ledgers, and it has no pull request trigger, so fork code never gets its write token. Branch protection is off and Actions cannot open pull requests here, so this is the one exception to the PR-only rule.
 - **Local only**: the leak gates above, and anything that needs `sudo` or a login session.
 - **Turn it off**: `gh api -X PUT repos/fyodoriv/dotfiles/actions/permissions -F enabled=false`. Tests then run nowhere unless a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1` and runs `make check` by hand.
 
@@ -510,6 +530,12 @@ runs-on: [self-hosted, macOS]
 2. Serial: does it fail only under `bats --jobs`? Look for shared temp paths, ports, or fixtures; give each test its own `BATS_TEST_TMPDIR` path.
 3. Load: does it fail only on slow runners? Raise in-test deadlines to 30 s or more, and replace real tools with fakes that answer at once (a fake backend must answer `--version`).
 Count calls with a counter file in the fixture, not with timing; startup probes and preflight calls can bump the counter too, so assert on the calls you mean.
+When a stub writes its call log only on invocation (such as `launchctl`),
+an absent log means zero calls: check for the missing file before grepping
+for unexpected writes, and still fail on read errors or any matching write.
+`grep` returns 1 for no match and 2 for a missing or unreadable file, so
+`[ "$status" -eq 1 ]` on a missing log fails a zero-call run. See
+`assert_no_scheduler_writes` in `tests/git-maintenance.bats` (#1306).
 
 The timed canary in `tests/telemetry.bats` holds the background log write
 until both commands return. Release the writer and use `wait_for_command_lines`

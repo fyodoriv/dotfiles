@@ -65,7 +65,7 @@ delivery.
 
 - all user-owned/current-session changes in the current repo and explicitly named current-task repos; plus sibling inventory in approved tooling, own-repo, and overlay-declared families
 - normal feature-branch push, PR create/update, CI watch/fix, and safe rebase publication for verified user-owned/current-session work in those current-task repos
-- TASKS.md P0/P1 actionable items tied to the current session
+- actionable P0/P1 tasks tied to this session from each repo's declared backend. For dotfiles and agentbrew, run `gh issue list --label tasks.md --state open --limit 1000` in each checkout and check the `priority/P0` and `priority/P1` labels
 - cross-repo delivery, salvage-first worktree handling, then ship
 - verify → commit → push/PR → CI watch/fix → bypass merge cascade when green + `REVIEW_REQUIRED` only **and** repo is on the bypass allowlist (see § Repo bypass allowlist)
 - Steps 12–13 machine refresh — **agent executes via Shell** (`git pull`, `dotfiles apply`, `bin/dotfiles-reload-launchagents`, CDP verify, enable optional token runtime tools, `agentbrew sync --pull`, `npm run build` when agentbrew shipped, `agentbrew measure context`, doctor); never user-delegated
@@ -602,7 +602,7 @@ Respect the guard. Never retry around it with other permissions, shells, encodin
 - Dry-run first when verifying: `git push --dry-run -u origin <branch>`.
 - **Node-version pre-push rejection:** when a repo's pre-push hook rejects the push because the Node version is not the pinned one, run `eval "$(fnm env)" && fnm use` in the checkout (it reads `.nvmrc`), then retry the push.
 
-**Parallel workers on one shared file:** when several workers ship small PRs that all edit one file (for example `TASKS.md`), each worker fetches and rebases onto `origin/<base>` right before every push, then re-runs the task linter and the affected tests after the rebase, not only before it. Check mergeability right after the push. After the merge, delete the branch and remove the worktree.
+**Parallel workers on one shared file:** when several workers ship small PRs that all edit one file (for example `TASKS.md` in a repo with a file backend), each worker fetches and rebases onto `origin/<base>` right before every push, then re-runs the task linter and the affected tests after the rebase, not only before it. Check mergeability right after the push. After the merge, delete the branch and remove the worktree.
 
 **Stack PR overlap gate (before push/open):** When delivering a multi-PR skill stack against the same base, each child branch must be a **phase delta**, not a cumulative branch that still contains parent commits. Before `git push` / `gh pr create`:
 
@@ -1187,8 +1187,8 @@ ownership, for example:
 - GPG commit signing not configured when the team does not require it
 - Endpoint-security exceptions still pending for third-party tools that hardcode
   `/usr/bin/curl`
-- Framework-python probe failures in sibling repos — file a `TASKS.md` entry or an
-  org-specific overlay note when out of scope for the current PR
+- Framework-python probe failures in sibling repos — file a task in the repo's declared
+  backend or add an org-specific overlay note when out of scope for the current PR
 
 Report these separately from owned pass/fail counts so the operator knows what
 remains environmental vs what `/ship-it` fixed.
@@ -1287,7 +1287,9 @@ Add a `### Time review` block to the delivery report, 5 lines or fewer:
 3. A task when the speedup saves 1 minute or more per run and the step
    recurs (2 or more calls this session, or a top key in
    `agent-perf.mjs report --days 7`). In an approved tooling repo, file it in
-   that repo's `TASKS.md`. Elsewhere, report it only.
+   that repo's declared backend. For dotfiles and agentbrew, run
+   `gh issue create --label tasks.md` in the target checkout. Outside approved
+   tooling repos, report it only.
 
 **One review per turn.** The agentbrew `perf-task-review` Stop hook asks for
 the same Time review when a turn spends `AGENTBREW_PERF_REVIEW_MIN_SECS`

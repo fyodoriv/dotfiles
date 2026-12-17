@@ -837,6 +837,8 @@ gate.
 - `bin/dotfiles-install run --yes --no-telemetry` at install.
 - `DOTFILES_TELEMETRY=0` or `DO_NOT_TRACK=1` in your shell profile.
 - `CI` set: nothing is sent.
+- Enterprise mode on (`dotfiles enterprise on`): a corporate machine never
+  sends to PostHog. Only an org log sink (below) can send from it.
 
 A no is never asked again, and a later install never changes it. An opt-out
 flag or variable at a later install records no, also over an earlier yes.
@@ -1125,7 +1127,7 @@ jobs by name, then exits with status 1.
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
 | `com.dotfiles.app-priority` | `app-priority` | Every 60s | Prioritize interactive apps; background agent/model and verification workers so they yield under contention |
-| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. When the remote default branch is known, only that branch gets auto-commits. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
+| `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. Sync checks the remote default branch before auto-committing and repairs a stale or missing `origin/HEAD`. Offline, it keeps the recorded value and commits nothing. On any other branch, or when the default branch stays unknown, sync fetches and reports only. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
 | `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh agentbrew when automatic sync is enabled. A failed fetch exits 1. The sync log at `~/.local/share/tooling-sync/sync.log` has a 1,000-line cap. |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
 | `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
@@ -1489,6 +1491,13 @@ default app list; include `ghostty` and `WebStorm` to keep this policy.
 
 ## CLI reference
 
+Run `dotfiles <command> --help` or `-h` to see usage without running the
+command, checking for updates, or recording a run. For example,
+`dotfiles apply --pull --help` shows the options without pulling or applying.
+An unknown option stops the command. Pass file targets after `dotfiles apply`.
+Use `dotfiles apply --dry-run` to preview them without running doctor.
+Leave out `--pull` for a preview.
+
 ```
 dotfiles [--yes] [--health]                       Start screen: set up, applied, jobs, health, updates, Next
 dotfiles glove80 [<command>] [--yes]              Check or pair a Glove80 keyboard
@@ -1501,7 +1510,7 @@ dotfiles config get <key>                         Print one value
 dotfiles config set <key> <value>                 Check a value against config/settings.yaml and save it
 dotfiles actions [<name>] [--json]                Every command: usage, arguments, terminal-only and confirm notes
 dotfiles actions --check                          Fail when a command has no --help line (the parity test)
-dotfiles apply                                    Apply dotfiles (chezmoi apply)
+dotfiles apply [--pull] [--no-fix] [--if-changed] Apply dotfiles and run doctor unless you pass --no-fix
 dotfiles init [--yes]                             Initialize on new machine (chezmoi init --apply); asks first
 dotfiles diff                                     Show pending changes (chezmoi diff)
 dotfiles update [--dry-run] [--verbose] [--yes]   Whole-machine update (pull/apply/agentbrew/packages/doctor); asks first
@@ -1589,7 +1598,8 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Daily (8:30 AM) |
 | `network-watchdog` | Verify and restore connectivity with signed native TCP probes | Every 5 min + after wake |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |
-| `dotfiles-quit-relay` | Run a LaunchAgent Chrome so a restart, shut down, or log out can quit it: a small accessory app (`lib/quit-watcher.swift`) gets the quit request that Chrome ignores, and the relay sends Chrome SIGTERM (issue #298) | Inside the agent Chrome LaunchAgent |
+| `dotfiles-quit-relay` | Run a LaunchAgent Chrome so a restart, shut down, or log out can quit it: a small accessory app (`lib/quit-watcher.swift`) gets the quit request that Chrome ignores, and the relay sends Chrome SIGTERM (issue #298). It also runs `agent-tab-window` for a `--silent-launch` Chrome | Inside the agent Chrome LaunchAgent |
+| `agent-browser-chrome-quiet` | Start the agent Chrome without reopening old windows: empty `<profile>/Default/Sessions`, then run Chrome in its place (core option `chrome.quiet_launch`, #913) | Inside the agent Chrome LaunchAgent, when the option is on |
 | `dotfiles-chrome-dock-guard` | Hand a Chrome Dock click from a hidden agent Chrome to your own Chrome (`--classify ARGV`, `--decide WINDOWS ARGV`, and `--stale PO CO PF CF EVENTS`, `--stale-run s|h ...` for tests; restarts itself when its event stream goes dead; a headed agent Chrome keeps focus) | Always running (LaunchAgent) |
 | `dotfiles-pmset-drift-watch` | Log who changed power settings (read-only) | On power-plist write + every 5 min |
 | `dotfiles-updates-landed` | Say once a day that background updates landed (tooling-sync, dotfiles-upgrade record them) and the checkup should run; `--ack` marks them seen (#301) | An agent session-start hook; the checkup runs `--ack` |
@@ -1642,7 +1652,8 @@ scratch work.
 | `new-project` | Scaffold a react/node/lib/python project with best-practice defaults |
 | `setup-chrome` | Apply dev-friendly Chrome settings and performance flags |
 | `temp-browser` | One locked, disposable agent browser: `acquire --owner <id> --reason <text>` prints the CDP port (fresh headless profile); add `--wait [--timeout <seconds>]` to queue (default 30); `status`; `release --owner <id>` stops it and deletes the profile. `acquire --headed` (or `TEMP_BROWSER_HEADED=1`) opens a visible window in the background for sign-in; headless mode warns on stderr. `TEMP_BROWSER_LAUNCH=<cmd>` receives the selected mode. [Lease and launcher contract](docs/agent-browser-policy.md#the-temporary-browser). Exit 3 = busy or wait timeout |
-| `agent-tab` | Owner, reason, and lease per tab of the agents Chrome (9223): `open --owner --reason [--lease] <url>`, `list`, `close --owner <id> <tab>`, `renew`; owner-only page commands `text`, `eval` (`-` reads the script from stdin), `nav`, `shot`, `upload` (file into a file input; refuses key, keychain, credential files and hard links unless `--force`); `health [--fix]`; `clear-cookies <domain>`. `AGENT_TAB_OWNER` sets the default owner. Acting on another owner's live tab exits 3 |
+| `agent-tab` | Owner, reason, and lease per tab of the agents Chrome (9223): `open --owner --reason [--lease] <url>`, `list`, `close --owner <id> <tab>`, `renew`; owner-only page commands `text`, `eval` (`-` reads the script from stdin), `nav`, `shot`, `upload` (file into a file input; refuses key, keychain, credential files and hard links unless `--force`); `health [--fix]`; `clear-cookies <domain>`; `window` (one background window when Chrome has none). `AGENT_TAB_OWNER` sets the default owner. Acting on another owner's live tab exits 3 |
+| `agent-tab-window <port>` | Wait up to 30 s for a purpose Chrome's CDP port, then run `agent-tab window`, so a `--silent-launch` Chrome has one background window and opening a tab takes no focus (#911). `dotfiles-quit-relay` runs it at every windowless Chrome start. Exits 1 if CDP never answers |
 | `slack-draft` | Attach a file to, count, and delete Slack drafts in a tab you own (through `agent-tab`, never takes focus): `open`, `attach <tab> <file>`, `count <tab> <text> --to <name>`, `delete <tab> <text> --to <name> [--all] [--yes]`. `delete` asks first unless `--yes`. `SLACK_DRAFT_URL` holds your workspace URL for `open`; no URL is stored in the repo. [Drafts readiness and retry](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/slack-draft-readiness-retry.md). |
 | `agent-browser-temp-route` | Routes agent-browser calls with `--session-name`, `--profile`, or `--extension` to `temp-browser` through its lock; fails with the holder and reason when held |
 | `dotfiles-defaults-reapply` | Restore managed preferences once per major macOS upgrade. Use `--profile core` for core only or `--undo` to restore the previous values. [Details](docs/what-gets-changed.md#major-macos-upgrades) |

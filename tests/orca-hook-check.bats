@@ -349,7 +349,9 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca, with Orca quit and after a crash; quit and crash repeated with the root set)"* ]]
 }
 
-@test "a Codex hook that blocks only with its root set and a stale endpoint fails" {
+@test "a command that reads ORCA_AGENT_HOOK_ROOT is probed after a crash with the root set (#1043)" {
+  # The rooted branch blocks only on a stale endpoint file. Neither the
+  # crash run (no root) nor the quit-root run (no file) reaches it.
   mkdir -p "$HOME/.orca/agent-hooks"
   cp "$FIX/stale-endpoint.sh" "$HOME/.orca/agent-hooks/codex-hook.sh"
   jq -n --arg c "$(codex_root_cmd)" '{hooks: {Stop: [{hooks: [{type: "command", command: $c}]}]}}' > "$TEST_DIR/hooks.json"
@@ -357,8 +359,8 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   echo "$output"
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL codex hook 1 orca-crashed-root/Stop: exit 2 (must fail open with exit 0)"* ]]
-  [[ "$output" != *"orca-quit-root/Stop"* ]]
   [[ "$output" != *"orca-crashed/Stop"* ]]
+  [[ "$output" != *"orca-quit-root/Stop"* ]]
 }
 
 @test "each event's payload carries the field that event sends" {
@@ -399,6 +401,16 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   [[ "$output" == *"FAIL claude hook 1 orca-crashed/Stop: exit 2 (must fail open with exit 0)"* ]]
   [[ "$output" != *"outside-orca/Stop"* ]]
   [[ "$output" != *"orca-quit/Stop"* ]]
+}
+
+@test "raw-json-v1: only the crash probe triggers a transport-specific failure" {
+  write_one PreToolUse blocks-on-raw-json.sh
+  run "$CLI" --claude "$TEST_DIR/settings.json" --budget 3
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL claude hook 1 orca-crashed/PreToolUse: exit 2"* ]]
+  [[ "$output" != *"outside-orca/PreToolUse"* ]]
+  [[ "$output" != *"orca-quit/PreToolUse"* ]]
 }
 
 @test "background child: a hook that exits but keeps stdout open fails at the budget" {

@@ -1,0 +1,39 @@
+#!/bin/bash
+# agent-tab-window: give a purpose Chrome one background window once its CDP
+# port answers (#911). A Chrome started with --silent-launch has no window;
+# tools that open tabs over CDP then fail or open a foreground window that
+# takes focus. bin/dotfiles-quit-relay runs this helper at every Chrome start.
+#
+# Usage: agent-tab-window <port>
+#
+# Waits up to AGENT_TAB_WINDOW_WAIT seconds (default 30) for
+# http://127.0.0.1:<port>/json/version, then runs `agent-tab window`.
+#
+# Exit: 0 when Chrome has a window; 1 when CDP never answered or agent-tab
+# failed; 2 usage.
+
+set -uo pipefail
+{ [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; s/^# \{0,1\}//p' "$0"; exit 0; }
+port="${1:-}"
+case "$port" in
+  '' | *[!0-9]*) echo "usage: agent-tab-window <port>" >&2; exit 2 ;;
+esac
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# launchd gives a bare PATH; agent-tab needs curl, jq, and node. Appended, so
+# anything already on PATH wins.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/share/fnm/aliases/default/bin"
+export PATH
+
+wait_s="${AGENT_TAB_WINDOW_WAIT:-30}"
+case "$wait_s" in '' | *[!0-9]*) wait_s=30 ;; esac
+deadline=$((SECONDS + wait_s))
+until curl -sf --max-time 2 "http://127.0.0.1:$port/json/version" >/dev/null; do
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "agent-tab-window: Chrome CDP on port $port did not answer in ${wait_s} s; no window opened" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+AGENT_TAB_PORT="$port" exec "${AGENT_TAB_BIN:-$SCRIPT_DIR/agent-tab}" window

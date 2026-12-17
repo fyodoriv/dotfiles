@@ -124,6 +124,26 @@ chezmoi's (2142 vs 2262 ms), but the symlink tools stay far ahead (54 ms).
 - **First-iterations bootstrap.** The first one or two agent iterations in
   this repo run `scripts/benchmark-run.sh` and refresh the results table
   above before other work. A stale baseline is not a valid baseline.
-- **Every task names its metric.** Each new `TASKS.md` task states which
-  scorecard metric it advances (see the policy comment in `TASKS.md`).
+- **Every task names its metric.** In each new [task issue](../constitution.md#task-queue),
+  name the scorecard metric the work advances.
 - **No made-up numbers.** A tool that cannot run is blocked with a reason.
+
+## Review by capability
+
+For each [quarterly review](../../VISION.md#kill-criteria), run the same
+task with the current tool and its strongest alternative. Record the versions,
+results and code each tool would let us delete. Reject a tool that fails a
+required check. Among those that pass, prefer the one that leaves less code
+to maintain. These comparisons do not change the five benchmark metrics.
+
+| Capability | Tools to review | Required check |
+|---|---|---|
+| Files | chezmoi | Apply the same files twice, then detect a hand edit with the [shared workload](#workload). |
+| Packages | Homebrew | Install the packages in the selected Brewfile and verify that a second run finds none missing. |
+| Local models | Ollama and LM Studio | Load the same model on each engine and verify that it answers the same prompt offline. |
+| Build queue | `heavy-run` vs pueue | Keep running jobs within the slot limit even after a crash. |
+| Updates | topgrade | Simulate a failed update and verify that the last working version still runs. |
+
+Use the [replacement contract](../upstream-consolidation.md#replacement-contract)
+for other capabilities and the [fixtures](../upstream-consolidation.md#fixtures)
+to reproduce earlier comparisons.

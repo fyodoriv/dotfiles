@@ -6,20 +6,21 @@ set -euo pipefail
 set -f # Keep branch words literal when split below.
 # SECONDS counts the hook's whole run; it caps the total time spent in gh.
 SECONDS=0
-_hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; unset BASH_ENV ENV
+_hook_dir="${_dotfiles_hook_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"; unset BASH_ENV ENV
 # shellcheck source=native-dispatch.sh
 if [ -r "$_hook_dir/native-dispatch.sh" ]; then source "$_hook_dir/native-dispatch.sh"; fi
 # shellcheck source=bootstrap-endpoint-path.sh
 source "$_hook_dir/bootstrap-endpoint-path.sh"
-input=$(cat)
-command="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)"
+# bash-hooks.sh has read the input already.
+input="${_dotfiles_hook_input-$(cat)}"
+command="${_dotfiles_hook_command-$(printf '%s' "$input" \
+  | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)}"
 if [ -z "$command" ]; then
   printf '%s\n' 'BLOCKED: missing or invalid command input.' >&2
   exit 2
 fi
-hook_cwd="$(printf '%s' "$input" \
-  | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)"
+hook_cwd="${_dotfiles_hook_cwd-$(printf '%s' "$input" \
+  | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)}"
 
 # Invocation-scoped syntax proof: only a standalone cat text write is inert.
 # Parser failures, special files, shells and pipelines retain the original check.
@@ -161,7 +162,7 @@ is_long_prefix() {
 # block.
 looks_like_branch_delete() {
   local -a w rw
-  local i n j k opt norm word base hasD hasd hasf hasM unk dyn=0 sub=0 flagish=0 rwflag=0 ro=0
+  local n opt norm word base dyn=0 sub=0 flagish=0 rwflag=0 ro=0
   case "$command" in
     *[gG][iI][tT]" "[bB][rR][aA][nN][cC][hH]" -D"*) return 0 ;;
   esac
@@ -236,6 +237,14 @@ looks_like_branch_delete() {
       fi
     done
   fi
+  git_words_delete_branch
+}
+
+# True when a git word in the array w (n words, set by the caller) starts a
+# call that could destroy or overwrite a local branch. Every later word counts,
+# so a caller that passes one parsed command checks only that command.
+git_words_delete_branch() {
+  local i j k opt hasD hasd hasf hasM unk
   for ((i = 0; i < n; i++)); do
     is_git_word "${w[i]##*/}" || continue
     hasD=0 hasd=0 hasf=0 hasM=0 unk=0
@@ -1042,6 +1051,52 @@ parsed_scan() {
   [ "$runner" -eq 0 ]
 }
 
+# Parsed branch proof (#761): true when no parsed simple command can delete or
+# overwrite a branch. Each quoted argument and each heredoc body stays data, so
+# prose that names the delete in a commit message, an issue body or a note does
+# not count. Fails (keeps the text check) when the parse fails, a command runs
+# text as code (the parsed_scan rules), a redirect is not a plain file, a word
+# is one the parser cannot read ($x, $(..), $"..", a backtick), or the command
+# stores text that a later command runs (git config, gh alias).
+parsed_branch_calls_inert() {
+  local calls line i old_ifs="$IFS" n
+  local -a lines w
+  [ -n "$_boundary_shfmt" ] && [ -n "$_boundary_jq" ] || return 1
+  calls="$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
+    "$_boundary_jq" -r --arg home "$HOME" "$GIT_CALLS_JQ" 2>/dev/null)" || return 1
+  join_dir "" "${hook_cwd:-$PWD}"; _git_dir="$_jd"
+  IFS=$'\n'
+  # shellcheck disable=SC2206
+  lines=($calls)
+  IFS="$old_ifs"
+  for line in ${lines[@]+"${lines[@]}"}; do
+    case "$line" in
+      $'\002'*) redirect_is_plain "${line#?}" || return 1; continue ;;
+    esac
+    IFS=$'\t'
+    # shellcheck disable=SC2206
+    w=($line)
+    IFS="$old_ifs"
+    n=${#w[@]}
+    [ "$n" -gt 0 ] || continue
+    case "${w[0]}" in source|.|$'\001'*) return 1 ;; esac
+    is_inert_call "${w[@]}" || return 1
+    for ((i = 0; i < n; i++)); do
+      is_runner_word "${w[i]}" && return 1
+      case "${w[i]}" in $'\001'*) return 1 ;; esac
+    done
+    case "${w[0]##*/}" in
+      gh) [ "${w[1]-}" != alias ] || return 1 ;;
+      git)
+        for ((i = 1; i < n; i++)); do
+          [ "${w[i]}" != config ] || return 1
+        done ;;
+    esac
+    git_words_delete_branch && return 1
+  done
+  return 0
+}
+
 # The process-free text scan runs first. Only a possible hit pays for the
 # parse (shfmt and jq, about 20 ms), which then decides.
 check_git_commands() {
@@ -1069,6 +1124,7 @@ if looks_like_branch_delete; then
   # Keep every segment, including the Python body, in the branch detector.
   _segments=""
   find_boundary_parser || true
+  if parsed_branch_calls_inert; then exit 0; fi
   if [ -n "$_boundary_shfmt" ] && [ -n "$_boundary_jq" ] &&
     _without_inert=$(without_inert_branch_text); then
     _original_command="$command"

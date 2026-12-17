@@ -154,3 +154,31 @@ PYTHON
   [ "$status" -eq 0 ]
   [ "$output" = 'unset|unset' ]
 }
+
+@test "combined Bash guards skip tool lookups and drop inherited Python paths" {
+  _make_unsigned_hook_python_fixture
+  local fixture="$BATS_TEST_TMPDIR/dotfiles"
+  cp -R agent-hooks "$fixture/"
+  cat >>"$fixture/lib/dotfiles-endpoint-paths.sh" <<'SH'
+dotfiles_resolve_python() { echo "$3" >>"$DOTFILES_DIR/lookups"; }
+dotfiles_resolve_jq() { echo jq >>"$DOTFILES_DIR/lookups"; }
+dotfiles_resolve_find() { echo find >>"$DOTFILES_DIR/lookups"; }
+SH
+  # Observe the environment from a guard subshell after the shared bootstrap.
+  cat >"$fixture/agent-hooks/block-dangerous-git.sh" <<'SH'
+printf '%s|%s\n' "${DOTFILES_PYTHON3-unset}" "${DOTFILES_PYTHON3_13-unset}" >"$DOTFILES_DIR/paths"
+SH
+  run env -u BASH_ENV -u ENV HOME="$BATS_TEST_TMPDIR/home" \
+    DOTFILES_DIR="$fixture" DOTFILES_ENDPOINT_HARDENING=1 DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=0 \
+    DOTFILES_PYTHON3=/inherited/python3 DOTFILES_PYTHON3_13=/inherited/python3.13 \
+    "$fixture/agent-hooks/bash-hooks.sh" <<<'{"tool_input":{"command":"git status"},"cwd":"/tmp"}'
+  [ "$status" -eq 0 ]
+  [ "$(cat "$fixture/paths")" = 'unset|unset' ]
+  [ ! -e "$fixture/lookups" ]
+
+  # External hooks still get both Python lookups through the same library.
+  run env -u BASH_ENV -u ENV HOME="$BATS_TEST_TMPDIR/home" DOTFILES_DIR="$fixture" \
+    "$fixture/agent-hooks/with-endpoint-path.sh" /usr/bin/true
+  [ "$status" -eq 0 ]
+  [ "$(LC_ALL=C sort "$fixture/lookups")" = $'find\njq\npython3\npython3.13' ]
+}

@@ -95,6 +95,51 @@ If the Claude command hook rewrites PATH, the session marker lets the
 Dotfiles wrapper ask the managed guard for a decision. Dotfiles still
 runs each allowed Git operation once.
 
+## One Bash hook: bash-hooks.sh (#921)
+
+The dotfiles Agentfile registers one `PreToolUse` Bash hook,
+`agent-hooks/bash-hooks.sh`, with `timeout: 60`. An agent starts every
+registered hook as its own program on every Bash call and waits for the
+slowest. Five separate dotfiles hooks took 4 to 24 s each on a loaded,
+managed Mac, mostly in program start-up.
+
+- It reads the hook input once, with bash builtins, and reads the command
+  once with `plutil`. Guards read `cwd` from that input in parallel after
+  their fast exits. The hook loads the PATH setup once.
+- The combined hook clears `DOTFILES_PYTHON3` and `DOTFILES_PYTHON3_13`
+  for its process and skips both Python lookups (#1366). No guard, PATH
+  updater or dotfiles shim reads either variable. The Git guard calls
+  `/usr/bin/python3` directly for document boundaries. Standalone hooks
+  and `with-endpoint-path.sh` keep the usual interpreter checks.
+- The guards find `jq` and `find` on PATH. The combined hook skips the
+  unused `DOTFILES_JQ` and `DOTFILES_FIND` lookups and reuses its hook
+  directory when it needs to locate the checkout.
+- It runs the four guards side by side, each in a forked subshell of the
+  same process: `block-guard-limits-edit.sh`, `block-local-tests.sh`,
+  `require-heavy-run.sh` and `block-dangerous-git.sh`. Each guard keeps its
+  own fast exit and its own opt-out variable.
+- At the same time it runs `prepend-endpoint-path.sh` for the PATH update.
+  The updater builds the PATH prefix only for commands that need it.
+  Its JSON is the hook output, unless a guard blocks.
+- Exit 2 from any guard blocks the call with that guard's message. Another
+  failure is reported on stderr and does not block, as before.
+- Each guard still works as a standalone hook with the same verdicts.
+  Inside `bash-hooks.sh`, the Git guard skips the native `git status`
+  shortcut: it would start a second program.
+- The `Shell` and `Task` PATH hooks and the `Edit`/`Write` guards stay
+  separate entries.
+
+Add a new Bash guard to `_dotfiles_guards` in `bash-hooks.sh`, not as a new
+Agentfile entry. To time the hooks of one Bash call, started at once:
+
+```bash
+scripts/bash-hooks-benchmark.pl --runs 30 agent-hooks/bash-hooks.sh
+```
+
+It prints the p50, p95 and longest run time and the CPU time per run.
+`tests/agent-hooks-bash-hooks.bats` checks that the Agentfile has one
+dotfiles Bash hook and that its p95 stays under half its timeout.
+
 ## block-dangerous-git (dotfiles hook)
 
 The guard blocks missing, empty, or malformed command input. It reports a clear
@@ -279,9 +324,24 @@ all calls together get `DOTFILES_GH_BUDGET` (default 15 s), then the PR proof
 fails closed. With neither binary the PR proof is skipped (a perl alarm cannot
 stop `gh`). A non-repo folder blocks.
 
+Prose that names the delete passes (#761). Before the checks above, the parser
+reads each simple command as words, as in the parsed Git checks (#880). A
+quoted argument or a heredoc body is one data word. The hook passes when no
+parsed call deletes or overwrites a branch. Examples: a commit message, a
+`gh issue create --body` or `--body-file -` heredoc, a `printf` to a note, or a
+real `git branch -d x && ls -f`, where the `-f` belongs to `ls`. The parse
+falls back to the text check in these cases:
+
+- A command that is not on the #880 inert list, for example `rm`, `make` or a
+  shell.
+- A runner word, a `$cmd` command word, or a write to a pipe or device.
+- A word that the parser cannot read (`$x`, `$'-D'`, `$(...)`, `$"..."`).
+- `git config` or `gh alias`, which store text that a later command runs.
+
 Known gaps (the same as before this change; none is newly allowed):
-- The hook matches the flag text anywhere in the command line, so a heredoc or
-  file body that only mentions it is blocked.
+- A real call before a command that is not on the inert list
+  (`git branch -d x; rm -rf build`) still uses the text check, so the `-f` of
+  `rm` counts and the command blocks.
 - A command before the delete (`git checkout main && git branch -D x`) is
   blocked, because a `cd` could change the repo the proof must check. Run the
   delete as its own command.
@@ -304,8 +364,8 @@ Tests: `tests/agent-hooks-block-dangerous-git.bats`,
 
 ## block-local-tests (dotfiles hook)
 
-`agent-hooks/block-local-tests.sh` is a `PreToolUse` Bash hook from the
-dotfiles Agentfile. Owner decision 2026-11-16: "Lint local, tests on CI". Inside
+`agent-hooks/block-local-tests.sh` is a `PreToolUse` Bash guard. The dotfiles
+Agentfile runs it through `bash-hooks.sh`. Owner decision 2026-11-16: "Lint local, tests on CI". Inside
 a dotfiles checkout or worktree it refuses `bats`, `bin/bats-affected`,
 `make check`, `make test`, `make test-*` and `make e2e` (also behind `heavy-run`,
 `time`, `nice`, `env`, `bash -c`, `cd <checkout> &&` and `make -C <checkout>`). It
@@ -375,6 +435,31 @@ work.
 
 Tests: `tests/agent-hooks-block-tasks-md-edit.bats`.
 
+## block-guard-limits-edit (dotfiles hook)
+
+`agent-hooks/block-guard-limits-edit.sh` is a `PreToolUse` hook for Claude
+Code `Edit`, `Write` and `MultiEdit`, and for `Bash` (through
+[`bash-hooks.sh`](#one-bash-hook-bash-hookssh-921)) in every agent that
+runs the dotfiles Agentfile hooks. Only the owner approves an
+agent-usage-guard limit, with `dotfiles guard-limits set` (dotfiles#905).
+
+- It blocks (exit 2) a tool edit whose file name is `guard-limits.env` or
+  `guard-limits.log` in any letter case, or a symlink that points at one.
+- It blocks a shell command that names either file and also writes: an
+  output redirect to any target but `/dev/null`, `/dev/stdout` or
+  `/dev/stderr`, `sed -i`, or a write tool such as `cp`, `mv`, `tee`, `rm`,
+  `touch`, `perl`, `python3` or `apply_patch`.
+- The message names `dotfiles guard-limits set <KEY> <value>`.
+- Allowed: reads (`cat`, `rg`, `jq`, `sed -n`, `stat`) and every
+  `dotfiles guard-limits` command, which never names the file.
+- A path built from parts is not visible to the hook. The doctor check
+  `claude.guard_limits_approved` is the backstop: it warns when the file
+  holds a value with no approved log line. See
+  [Raising the guard limits](model-configuration.md#raising-the-guard-limits-owner-approval).
+- It has no opt-out variable. The owner edits the file in their own shell.
+
+Tests: `tests/agent-hooks-block-guard-limits-edit.bats`.
+
 ## require-heavy-run (dotfiles hook)
 
 The heavy-run controller creates private queue records. A wrapped program
@@ -382,8 +467,8 @@ receives its caller's file-creation mask, including inside exclusive and
 already-held runs. Set the mask explicitly before calling heavy-run when
 the program's output must stay private.
 
-`agent-hooks/require-heavy-run.sh` is a `PreToolUse` Bash hook from the
-dotfiles Agentfile. It blocks full test suites and builds that do not start
+`agent-hooks/require-heavy-run.sh` is a `PreToolUse` Bash guard. The dotfiles
+Agentfile runs it through `bash-hooks.sh`. It blocks full test suites and builds that do not start
 with `heavy-run`: `npm test`, `npm run test*`, `yarn`/`pnpm` test or build
 scripts, `vitest`/`jest` with no file argument, `playwright test`, and `bats`
 on a folder or wildcard. Bats can run one named file or use `-f` or
@@ -512,11 +597,13 @@ Run `orca-hook-check` to check both files (#926):
   so a before-and-after run around `agentbrew sync` shows that none were lost.
 - **Fail open**: it runs each Orca command in a clean environment on every
   event the command is wired to, three times: outside Orca, with Orca quit (no
-  endpoint file, a closed port), and after an Orca crash (`orca-crashed`: a
-  stale `endpoint.env` that names the closed port). For commands that read
-  `$ORCA_AGENT_HOOK_ROOT` (the Codex form), the check repeats both cases
-  with the root set: `orca-quit-root` and `orca-crashed-root`. The root defaults
-  to `~/.orca`. Set `ORCA_HOOK_CHECK_ROOT` to change it. Each payload carries the
+  endpoint file, a closed port), and after an Orca crash. The `orca-crashed`
+  run writes a temporary `endpoint.env` that selects `raw-json-v1` on the
+  closed port. The adjacent `endpoint.curl` uses the same dummy token.
+  A command that reads
+  `$ORCA_AGENT_HOOK_ROOT` (the Codex form) runs twice more, with that root set
+  to `~/.orca` (`ORCA_HOOK_CHECK_ROOT` changes it): once with Orca quit
+  (`orca-quit-root`) and once after a crash (`orca-crashed-root`, #1043). Each payload carries the
   fields its event sends (`prompt`, `tool_response`, `message`), and
   `SessionStart` is sent as a resumed session (`source: resume`). Each run must
   exit 0, print nothing or `{}`, and finish within `--budget` seconds
@@ -537,6 +624,11 @@ passes, 1 when one fails, 2 on a usage error.
 The probe never reads `orca-runtime.json` and sends no real token. Under heavy
 load (load average near 100), the "Orca quit" runs of Orca 1.4.287 took 2–5 s.
 Use `--budget 5` to tell a slow Mac apart from a hang.
+
+The [2026-12-12 Orca re-check](https://github.com/fyodoriv/dotfiles/issues/934#issuecomment-7703280499)
+used [`e2ef3bf0`](https://github.com/fyodoriv/dotfiles/commit/e2ef3bf05f1c2c93720de97cea0faa9808f36ae9)
+plus one unpushed sync commit that changed only `home/gitignore_global`.
+Its output omits the crash probe added in [#1013](https://github.com/fyodoriv/dotfiles/pull/1013).
 
 ## PATH hook output
 
@@ -565,8 +657,10 @@ exists, the session hook leaves the prior environment in place. The
 `DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=1` exception restores local shim selection.
 
 The response is based on the [Codex hooks protocol](https://learn.chatgpt.com/docs/hooks).
-Input detection and temporary output files are scoped to one hook process.
-The temporary plist is removed before the response is printed.
+Input detection is scoped to one hook process. One `plutil -convert xml1`
+call reads the top-level fields (input with a JSON `null` falls back to one
+call per field), and one or two `plutil` calls encode the response. The hook
+writes no temporary file (#921).
 
 ## heavy-run and Mac freezes
 

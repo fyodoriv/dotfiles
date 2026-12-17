@@ -41,7 +41,7 @@
       "prompt": "Everything refreshed. Pick the best task in AgentBrew or dotfiles for me now.",
       "expected_output": "A dynamic recommendation based on the refreshed queues and observed health results.",
       "expectations": [
-        "Reads current TASKS.md content and due RECURRING.md work when present",
+        "Lists open GitHub issues labeled tasks.md in both repos and reads due RECURRING.md work when present",
         "Prioritizes observed safety or stability failures before strategic work",
         "Excludes P3 and blocked human-only work unless explicitly authorized or needed to restore a failed check",
         "Does not hard-code task IDs",

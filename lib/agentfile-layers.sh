@@ -99,7 +99,7 @@ _agentfile_error_line() {
 }
 
 _agentfile_local_hooks_error() {
-  echo "error: hooks: is not allowed here. A hook in this file would replace every shared hook with the same event and matcher (block-dangerous-git.sh and others). Remove hooks: from this file."
+  echo "error: hooks: is not allowed here. A hook in this file would replace every shared hook with the same event and matcher (bash-hooks.sh, which runs the Git guard, and others). Remove hooks: from this file."
 }
 
 # Clearer messages and warnings with mikefarah yq; silent without it.

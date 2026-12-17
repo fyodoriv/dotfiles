@@ -15,15 +15,18 @@ if [ "${DOTFILES_ENDPOINT_HARDENING:-1}" = "0" ] && [ "${DOTFILES_MANAGED_ENDPOI
 fi
 
 _resolve_dotfiles_bin_dir() {
+  if [ -n "${CHEZMOI_SOURCE_DIR:-}" ]; then
+    [ -x "$CHEZMOI_SOURCE_DIR/bin/dotfiles-adhoc-sign-bottles" ] || return 1
+    printf '%s/bin\n' "$CHEZMOI_SOURCE_DIR"
+    return 0
+  fi
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd 2>/dev/null || true)"
   if [ -x "$script_dir/bin/dotfiles-adhoc-sign-bottles" ]; then
     printf '%s/bin\n' "$script_dir"
     return 0
   fi
-  # chezmoi runs this from a temp copy; its source dir is the applied checkout.
   for candidate in \
-    "${CHEZMOI_SOURCE_DIR:-}" \
     "${DOTFILES_DIR:-}" \
     "$HOME/apps/tooling/dotfiles" \
     "$HOME/apps/dotfiles" \

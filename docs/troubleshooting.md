@@ -226,7 +226,11 @@ Node, also when safe mode is off.
 
 **Python:** `uv` Pythons have no publisher identity, so a strict policy can still
 flag them after ad-hoc signing. Python-dependent doctor modules stay off unless
-`DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=1` is set.
+`DOTFILES_ALLOW_PUBLISHER_NA_PYTHON=1` is set. Under endpoint hardening,
+`security.python3_publisher_authority` warns when the `bin/python3` shim points
+at such a Python. The warning stops once that exception is set. Agent hooks
+keep explicit `/usr/bin/python3` paths, so use that path where the interpreter
+matters.
 
 ---
 
@@ -545,6 +549,7 @@ The sync agent runs `dotfiles sync` on a schedule. It fails if the repo has unco
 cd ~/apps/dotfiles
 git status              # check for uncommitted changes
 git rebase --abort      # if a rebase is stuck
+git remote set-head origin --auto  # if sync cannot tell the default branch
 dotfiles sync --dry-run # test manually
 ```
 
@@ -934,7 +939,9 @@ LaunchAgents in `~/Library/LaunchAgents` that a closed lid would delay.
 **One-time lid-close setup:** Install Amphetamine. Apply the managed baseline
 with `dotfiles-amphetamine-sync apply`. If it reports `cannot read Amphetamine
 preferences`, macOS blocks your terminal from the Amphetamine app container.
-Grant the terminal Full Disk Access, then run `apply` again. If `dotfiles doctor`
+Grant the terminal Full Disk Access, then run `apply` again. The container
+check also stops after 5 seconds (`AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`) and
+reports the same block, so a privacy prompt cannot hold the dotfiles lock. If `dotfiles doctor`
 or `dotfiles-amphetamine-sync` warns `cannot read Amphetamine prefs (privacy
 prompt?)`, the read may be waiting for macOS permission. The helper sends
 TERM to `defaults` after 5 seconds (set `AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`

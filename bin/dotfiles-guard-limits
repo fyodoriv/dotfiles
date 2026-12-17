@@ -5,6 +5,7 @@
 #   dotfiles guard-limits                          Each limit: value, default, ceiling, source
 #   dotfiles guard-limits set <KEY> <value> [...]  Propose new values; applies only after the owner approves
 #   dotfiles guard-limits log                      The proposal log (one content-free line each)
+#   dotfiles guard-limits check                    Exit 1 when the file differs from the approved log
 #
 # Keys: AGENT_GUARD_AGENT_MAX, AGENT_GUARD_AGENT_TOKENS_MAX,
 # AGENT_GUARD_DEPTH_MAX, AGENT_GUARD_ROLLING_MAX. Each has a hard ceiling
@@ -17,6 +18,9 @@
 # terminal and no dialog answer, `set` refuses and changes nothing.
 # After approval it saves ~/.config/dotfiles/guard-limits.env and writes the
 # values into ~/.claude/settings.json (run_after_claude-settings-env.sh).
+# Agents may not edit that file or the log (agent-hooks/block-guard-limits-edit.sh).
+# `check` replays the decision=approved-* log lines from the defaults and
+# compares the result with the file, so a hand edit shows up in the doctor.
 
 set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
@@ -146,7 +150,7 @@ _set() {
     local answer=""
     printf 'Type "approve" to apply, anything else to cancel: ' >/dev/tty
     read -r answer </dev/tty || answer=""
-    if [ "$answer" = approve ]; then decision=approved-tty; else decision=denied-tty; fi
+    if [ "$answer" = approve ]; then decision="approved-tty"; else decision="denied-tty"; fi
   fi
   if [ -z "$decision" ]; then
     decision="$(_dialog "$summary")"
@@ -223,9 +227,49 @@ _save() {
   mv "$tmp" "$LIMITS_FILE"
 }
 
+# _check: exit 0 when each limit in the file equals the value the approved
+# log lines give, or its default, 1 otherwise. A default never needs approval,
+# so a missing file passes. The last KEY= line in the file wins, as in the
+# env script; a key with no line means its default.
+_check() {
+  [ -f "$LIMITS_FILE" ] || { echo "✓ No $LIMITS_FILE: the defaults apply."; return 0; }
+  local i line key want have bad=0 change
+  local re='decision=approved-[a-z]+ changes=([^ ]+)$' one='^([A-Z_]+):[0-9]+>([0-9]+)$'
+  local -a approved=("${DEFS[@]}") actual=("${DEFS[@]}")
+  if [ -f "$LOG_FILE" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      [[ "$line" =~ $re ]] || continue
+      while IFS= read -r change; do
+        [[ "$change" =~ $one ]] || continue
+        i="$(_index "${BASH_REMATCH[1]}")" || continue
+        approved[i]="${BASH_REMATCH[2]}"
+      done < <(printf '%s\n' "${BASH_REMATCH[1]}" | tr ',' '\n')
+    done < "$LOG_FILE"
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    key="${line%%=*}"
+    [ "$key" != "$line" ] || continue
+    i="$(_index "$key")" || continue
+    actual[i]="${line#*=}"
+  done < "$LIMITS_FILE"
+  for i in "${!KEYS[@]}"; do
+    want="${approved[$i]}" have="${actual[$i]}"
+    { [ "$have" = "$want" ] || [ "$have" = "${DEFS[$i]}" ]; } && continue
+    [ "$bad" -eq 1 ] || echo "✗ $LIMITS_FILE changed without owner approval:" >&2
+    bad=1
+    printf '  %s: file %s, approved %s\n' "${KEYS[$i]}" "$have" "$want" >&2
+  done
+  if [ "$bad" -eq 1 ]; then
+    echo "  Restore the approved values or delete the file; the owner changes it with: dotfiles guard-limits set <KEY> <value>" >&2
+    return 1
+  fi
+  echo "✓ $LIMITS_FILE matches the approved log."
+}
+
 case "${1:-show}" in
   show) _show ;;
   set) shift; _set "$@" ;;
+  check) _check ;;
   log) [ -f "$LOG_FILE" ] && cat "$LOG_FILE" || echo "No proposals yet." ;;
   *) die "unknown subcommand: $1. Run: dotfiles guard-limits --help" 2 ;;
 esac

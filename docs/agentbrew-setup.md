@@ -132,7 +132,8 @@ Mac may still want it.
    - The local file may not hold `hooks:`, also not through a YAML anchor
      or merge key (`<<: *base`). In agentbrew's merge, a hook replaces
      every earlier hook with the same event and matcher, so one local
-     `Bash` hook would drop the shared `block-dangerous-git.sh`. A company
+     `Bash` hook would drop the shared `bash-hooks.sh`, which runs
+     `block-dangerous-git.sh` and the other Bash guards. A company
      plugin's Agentfile may add to the shared layer but never take from
      it (hooks, `excludeAgents:`, shared MCP servers, `recommended:`); apply skips one that
      would ([plugins.md](plugins.md#extension-points)). This local file may

@@ -29,7 +29,7 @@ For any git repo under `~/apps/tooling`, an agent-owned change is complete only 
 hotfix "fix: resolve crash on startup"
 ```
 
-Reads the default branch from `origin/HEAD` or asks the remote when that reference is missing. It fetches that branch and creates `hotfix/fix-resolve-crash-on-startup` from the fetched commit. Any stashed work follows you to the new branch. If origin has no default, the command stops before moving your work. Make your fix, then run `pr` to ship it.
+Asks origin for its current default branch, even when the local `origin/HEAD` points elsewhere. It fetches that branch and creates `hotfix/fix-resolve-crash-on-startup` from the fetched commit. Any stashed work follows you to the new branch. If origin has no default, the command stops before moving your work. Make your fix, then run `pr` to ship it.
 
 ## Review a PR
 

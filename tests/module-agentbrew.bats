@@ -964,7 +964,8 @@ YAML
 
 @test "doctor identifies an Agentbrew PATH copy missing checkout hooks and gives a repair" {
   cp "$BATS_TEST_DIRNAME/../lib/agentbrew-locate.sh" "$TEST_DOTFILES/lib/"
-  local checkout="$HOME/apps/agentbrew" installed="$TEST_DIR/runtime"
+  export DOTFILES_REPOS_DIR="$HOME/apps"
+  local checkout="$DOTFILES_REPOS_DIR/agentbrew" installed="$TEST_DIR/runtime"
   mkdir -p "$checkout/dist" "$checkout/hooks" "$installed/dist" "$installed/hooks"
   mkdir -p "$TEST_DOTFILES/bin"
   touch "$checkout/dist/cli.js" "$installed/dist/cli.js" "$TEST_DOTFILES/bin/agentbrew"

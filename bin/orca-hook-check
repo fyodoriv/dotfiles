@@ -16,8 +16,8 @@
 # Usage: orca-hook-check [--claude FILE] [--codex FILE] [--budget SECONDS] [--no-probe]
 #   Defaults: settings.json in CLAUDE_CONFIG_DIR (default ~/.claude),
 #   hooks.json in CODEX_HOME (default ~/.codex), a 2 second budget.
-#   ORCA_HOOK_CHECK_PORT sets the closed port for "Orca quit" (default 9).
-#   ORCA_HOOK_CHECK_ROOT sets the Orca root for the root runs (default ~/.orca).
+#   ORCA_HOOK_CHECK_PORT sets the closed port for quit and crash probes (default 9).
+#   ORCA_HOOK_CHECK_ROOT sets the Orca root for both repeats (default ~/.orca).
 #   A missing default file is skipped; a missing --claude or --codex file fails.
 #   Exit 0 when every check passes or no file holds Orca hooks, 1 when a check
 #   fails, 2 on a usage error (unknown argument, missing or bad value).
@@ -236,7 +236,7 @@ check_file() { # label file required
     [ "$event" = SessionStart ] && resumed=1
     probe_command "$label hook $n" "$cmd" "$event"
   done < "$pairs"
-  [ "$rooted" -eq 1 ] && how="$how; the quit and crash runs again with its root set"
+  [ "$rooted" -eq 1 ] && how="$how; quit and crash repeated with the root set"
   [ "$resumed" -eq 1 ] && how="$how; SessionStart as a resume"
   if [ "$probed" -eq 0 ]; then
     fail "$label: could not probe its Orca hooks"

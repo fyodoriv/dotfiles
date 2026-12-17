@@ -346,7 +346,7 @@ codex_root_cmd() { printf '%s' ': ~/.orca/agent-hooks/codex-hook.sh; if [ -n "${
   run "$CLI" --codex "$TEST_DIR/hooks.json" --budget 3
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca, with Orca quit and after a crash; the quit and crash runs again with its root set)"* ]]
+  [[ "$output" == *"fail open on 1 event(s) within 3s (outside Orca, with Orca quit and after a crash; quit and crash repeated with the root set)"* ]]
 }
 
 @test "a command that reads ORCA_AGENT_HOOK_ROOT is probed after a crash with the root set (#1043)" {

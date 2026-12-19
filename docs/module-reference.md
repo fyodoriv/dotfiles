@@ -691,6 +691,7 @@ Local inference stack: Ollama (`:11434`) is the one engine, plus `opencode serve
 | `local-ai.oc_legacy_alias` | Shell files contain no possible legacy attach alias (advisory; a later definition or condition may override it) | None (hint: check the effective alias) |
 | `local-ai.opencode_tools_enabled` | `opencode.json` has an Ollama model with `tools: true` | None (hint: edit `~/.config/opencode/opencode.json`) |
 | `local-ai.opencode_mcp_format` | `opencode.json` MCP entries use the type + command-array schema | None (agentbrew owns `~/.config/opencode/`) |
+| `local-ai.kimi_orca_goal_guard` | Kimi `PreToolUse` goal-mode guard wired in `~/.kimi-code/config.toml` for Orca chats | `run_after_agent-hooks.sh` + `run_after_kimi-orca-goal-guard.sh` |
 
 ### local-llm
 

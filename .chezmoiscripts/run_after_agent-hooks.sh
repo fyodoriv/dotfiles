@@ -32,7 +32,7 @@ fi
 HOOKS_DIR="${HOME}/.config/dotfiles/hooks"
 mkdir -p "$HOOKS_DIR"
 
-for hook in bash-hooks.sh block-dangerous-git.sh block-local-tests.sh block-tasks-md-edit.sh block-guard-limits-edit.sh task-backend.sh native-dispatch.sh plain-document-write.jq python-document-boundaries.py require-heavy-run.sh test-command.sh bootstrap-endpoint-path.sh prepend-endpoint-path.sh session-endpoint-path.sh with-endpoint-path.sh; do
+for hook in bash-hooks.sh block-dangerous-git.sh block-local-tests.sh block-tasks-md-edit.sh block-guard-limits-edit.sh kimi-orca-goal-guard.sh task-backend.sh native-dispatch.sh plain-document-write.jq python-document-boundaries.py require-heavy-run.sh test-command.sh bootstrap-endpoint-path.sh prepend-endpoint-path.sh session-endpoint-path.sh with-endpoint-path.sh; do
   src="$DOTFILES_DIR/agent-hooks/$hook"
   dest="$HOOKS_DIR/$hook"
   if [ ! -f "$src" ]; then

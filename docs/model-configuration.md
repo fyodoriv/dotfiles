@@ -107,3 +107,7 @@ its existing configuration and reports the failure.
    Add `--forecast` to compare the current 5-hour average burn rate with the reset time. The estimate requires a valid reset time. It accepts UTC timestamps with or without fractional seconds. The tool does not forecast monthly usage.
 
 Gaps against Claude Code: Claude Code hooks (agentbrew PreToolUse gates) do not run in OpenCode, so the git and gh wrappers in `bin/` are the only backstop.
+
+## Kimi Code in Orca
+
+Orca runs Kimi chats over ACP (`kimi acp`). Do not start Kimi's native goal mode (`CreateGoal`, or "Set the goal: …" / `/goal` prompts that trigger it) inside an Orca chat: goal-continuation turns cannot be cancelled or steered over ACP (`turn.agent_busy`), and Orca silently retries them forever instead of delivering follow-ups. `agent-hooks/kimi-orca-goal-guard.sh` blocks `CreateGoal` and `UpdateGoal` (`active`) only when `ORCA_STRUCTURED_SESSION=1` or `ORCA_AGENT_SESSION_ID` is set, so Orca chats stay steerable. Run unattended goals in a terminal `kimi` session or through `kimi-goal` (OpenCode). See [agent-hooks.md](agent-hooks.md#kimi-orca-goal-guard-dotfiles-hook).

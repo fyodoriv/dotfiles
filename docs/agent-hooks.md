@@ -575,6 +575,41 @@ A single spec through `turbo --filter` may still count as a full run. The
 hook cannot see a program started inside another script such as `node run.js` or
 resolve a command built at runtime.
 
+## kimi-orca-goal-guard (dotfiles hook)
+
+`agent-hooks/kimi-orca-goal-guard.sh` is a `PreToolUse` hook for Kimi Code
+(`CreateGoal` and `UpdateGoal`), wired into `~/.kimi-code/config.toml` by
+`.chezmoiscripts/run_after_kimi-orca-goal-guard.sh` inside its own
+`dotfiles-kimi-orca-goal-guard` block (Orca's `orca-managed-kimi-hooks` block
+is left untouched).
+
+Inside an Orca chat (`ORCA_STRUCTURED_SESSION=1` or `ORCA_AGENT_SESSION_ID`
+is set), Kimi runs as `kimi acp`. When the model calls `CreateGoal` (or
+resumes a goal with `UpdateGoal` `active`), Kimi's goal runtime starts
+back-to-back `goal_continuation` turns with `origin.kind: "system_trigger"`.
+In `kimi acp` (`packages/acp-server/src/session.ts`), `AcpSession.cancel()`
+returns without cancelling when no ACP prompt driver owns the turn, and
+`AcpSession.driveTurn()` rejects `session/prompt` with `turn.agent_busy`.
+Orca's ACP prompt runner retries `turn.agent_busy` every 1–5 s indefinitely
+while showing the message as accepted, so every user follow-up is silently
+dropped until the goal ends.
+
+- In Orca, the hook exits 2 on `CreateGoal` and on `UpdateGoal` with
+  `status: "active"`, telling the model to work in normal turns (which Orca
+  can steer) or to point the user to terminal `kimi` / `kimi-goal`
+  (OpenCode) for unattended goals.
+- `UpdateGoal` with `complete` or `blocked` stays allowed so an active goal
+  can still be closed.
+- Outside Orca (terminal `kimi`, `kimi -p`, OpenCode), the hook exits 0
+  before reading stdin, so goal mode is unchanged.
+- Missing `plutil` or malformed JSON fails open (exit 0).
+- `local-ai.kimi_orca_goal_guard` in `dotfiles doctor --module local-ai`
+  verifies the wiring; `--fix` re-runs the installer. Already-running
+  `kimi acp` processes load hooks at startup, so restart the chat's agent
+  (or Orca) after installing.
+
+Tests: `tests/kimi-orca-goal-guard.bats`.
+
 ## Orca hooks in the shared hook files
 
 The [Orca](https://github.com/stablyai/orca) app adds its own status hooks to

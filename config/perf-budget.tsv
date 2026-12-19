@@ -24,6 +24,7 @@ hook-block-dangerous-git-repo-query	150	tests/fixtures/guard-repo-query-timing.s
 hook-block-local-tests	120	agent-hooks/block-local-tests.sh	{"tool_input":{"command":"git status"},"cwd":"/tmp"}
 hook-block-tasks-md-edit	120	agent-hooks/block-tasks-md-edit.sh	{"tool_input":{"file_path":"/tmp/notes.md"},"cwd":"/tmp"}
 hook-block-guard-limits-edit	120	agent-hooks/block-guard-limits-edit.sh	{"tool_input":{"command":"git status"},"cwd":"/tmp"}
+hook-kimi-orca-goal-guard	120	agent-hooks/kimi-orca-goal-guard.sh	{"tool_name":"CreateGoal","tool_input":{"objective":"x"},"cwd":"/tmp"}
 # bash-hooks: the one Bash hook (#921) runs all four guards above plus the PATH
 # update in one process: 55 ms on the owner's Mac (2026-12-16), so about 2x.
 hook-bash-hooks	120	agent-hooks/bash-hooks.sh	{"tool_input":{"command":"git status"},"cwd":"/tmp"}

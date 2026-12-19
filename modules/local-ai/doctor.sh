@@ -218,3 +218,15 @@ check "local-ai.opencode_mcp_format" "opencode.json: MCP entries use new schema 
 check_advisory "local-ai.kimi_key" "Kimi Code key for OpenCode (kimi-goal --check)" \
   "\"\$HOME/bin/kimi-goal\" --check >/dev/null 2>&1 || kimi-goal --check >/dev/null 2>&1" \
   "opencode auth login (pick Kimi Code Plan), or: security add-generic-password -a \"\$USER\" -s kimi-code-api-key -w"
+
+# ── Kimi Code in Orca (kimi-orca-goal-guard) ────────────────────────
+# In Orca's ACP transport, kimi acp cannot cancel or steer goal-continuation
+# turns, so Orca retries session/prompt forever and drops user follow-ups.
+# .chezmoiscripts/run_after_kimi-orca-goal-guard.sh wires the PreToolUse guard.
+_kimi_orca_goal_guard_ok() {
+  [ -f "${KIMI_CODE_HOME:-$HOME/.kimi-code}/config.toml" ] || return 0
+  bash "$DOTFILES_DIR/.chezmoiscripts/run_after_kimi-orca-goal-guard.sh" --check
+}
+check "local-ai.kimi_orca_goal_guard" "Kimi goal-mode guard wired for Orca chats" \
+  "_kimi_orca_goal_guard_ok" \
+  "bash '$DOTFILES_DIR/.chezmoiscripts/run_after_agent-hooks.sh' && bash '$DOTFILES_DIR/.chezmoiscripts/run_after_kimi-orca-goal-guard.sh'"

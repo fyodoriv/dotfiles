@@ -87,7 +87,7 @@ TOML
   [ "$(grep -c '^# >>> orca-managed-kimi-hooks ' "$TEST_HOME/.kimi-code/config.toml")" -eq 1 ]
   grep -q 'default_model = "kimi-code/k3.1-pro"' "$TEST_HOME/.kimi-code/config.toml"
   grep -q 'matcher = "^(CreateGoal|UpdateGoal)$"' "$TEST_HOME/.kimi-code/config.toml"
-  grep -q "command = \"/bin/bash \\\"$TEST_HOME/.config/dotfiles/hooks/kimi-orca-goal-guard.sh\\\"\"" "$TEST_HOME/.kimi-code/config.toml"
+  grep -qF "command = \"/bin/bash \\\"$TEST_HOME/.config/dotfiles/hooks/kimi-orca-goal-guard.sh\\\"\"" "$TEST_HOME/.kimi-code/config.toml"
 
   python3 -c 'import sys, tomllib; d = tomllib.load(open(sys.argv[1], "rb")); assert len(d["hooks"]) == 2' \
     "$TEST_HOME/.kimi-code/config.toml"
@@ -133,6 +133,7 @@ TOML
 }
 
 @test "doctor check runs the installer in check mode" {
+  printf 'default_model = "kimi-code/k3.1-pro"\n' > "$TEST_HOME/.kimi-code/config.toml"
   run env -u KIMI_CODE_HOME HOME="$TEST_HOME" bash "$INSTALLER" --check
   [ "$status" -eq 1 ]
   run env -u KIMI_CODE_HOME HOME="$TEST_HOME" bash "$INSTALLER"

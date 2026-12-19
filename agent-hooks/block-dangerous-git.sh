@@ -1062,6 +1062,9 @@ parsed_branch_calls_inert() {
   local calls line i old_ifs="$IFS" n
   local -a lines w
   [ -n "$_boundary_shfmt" ] && [ -n "$_boundary_jq" ] || return 1
+  # Heredoc bodies stay data only when the deployed document parser is present;
+  # without it, keep the conservative text scan.
+  [ -r "$_hook_dir/plain-document-write.jq" ] || return 1
   calls="$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
     "$_boundary_jq" -r --arg home "$HOME" "$GIT_CALLS_JQ" 2>/dev/null)" || return 1
   join_dir "" "${hook_cwd:-$PWD}"; _git_dir="$_jd"

@@ -372,6 +372,20 @@ _check_command_text() {
   [ "$status" -eq 0 ]
 }
 
+@test "missing inert-text parser keeps quoted heredocs blocked until restored" {
+  local scratch="$BATS_TEST_TMPDIR/missing-parser" payload text
+  mkdir -p "$scratch"
+  cp -R agent-hooks "$scratch/agent-hooks"
+  rm "$scratch/agent-hooks/plain-document-write.jq"
+  text=$(printf "cat <<'NOTE'\ngit branch -D prose\nNOTE\n")
+  payload=$(jq -n --arg command "$text" '{tool_input: {command: $command}}')
+  run bash -c 'printf "%s" "$1" | "$2"' _ "$payload" "$scratch/agent-hooks/block-dangerous-git.sh"
+  [ "$status" -eq 2 ]
+  cp agent-hooks/plain-document-write.jq "$scratch/agent-hooks/plain-document-write.jq"
+  run bash -c 'printf "%s" "$1" | "$2"' _ "$payload" "$scratch/agent-hooks/block-dangerous-git.sh"
+  [ "$status" -eq 0 ]
+}
+
 @test "quoted heredoc input to a shell remains executable" {
   local text
   text=$(printf "bash <<'NOTE'\ngit reset --hard\nNOTE\n")

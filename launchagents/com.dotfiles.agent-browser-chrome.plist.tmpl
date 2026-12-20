@@ -21,7 +21,9 @@
     <string>--silent-launch</string>
     <string>--headless=new</string>
     <string>--disable-sync</string>
-    <string>--disable-background-networking</string>
+    <!-- No "disable background networking" flag: it stops Chrome from
+         installing and updating the 1Password extension that
+         bin/agent-browser-1password seeds. -->
     <string>--enable-gpu-rasterization</string>
     <string>--enable-zero-copy</string>
     <string>--renderer-process-limit=8</string>

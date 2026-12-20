@@ -19,7 +19,9 @@
 #      TEMP_BROWSER_LEASE_SECONDS (3600), TEMP_BROWSER_CHROME (Chrome binary),
 #      TEMP_BROWSER_READY_TIMEOUT (seconds to wait for CDP, 15; 0 skips),
 #      TEMP_BROWSER_HEADED=1 (headed window, opened in the background),
-#      TEMP_BROWSER_LAUNCH (hook: gets <profile> <port>, prints the browser pid).
+#      TEMP_BROWSER_LAUNCH (hook: gets <profile> <port>, prints the browser pid),
+#      TEMP_BROWSER_1PASSWORD (the 1Password helper, bin/agent-browser-1password),
+#      AGENT_BROWSER_1PASSWORD=0 (no 1Password extension).
 #
 # Exit codes: 0 ok, 1 error, 2 usage, 3 busy (held by another owner).
 set -euo pipefail
@@ -33,6 +35,7 @@ READY_TIMEOUT="${TEMP_BROWSER_READY_TIMEOUT:-15}"
 HEADED="${TEMP_BROWSER_HEADED:-0}"
 LAUNCH_HOOK="${TEMP_BROWSER_LAUNCH:-}"
 OPEN_BIN="${TEMP_BROWSER_OPEN:-open}"
+ONEPASSWORD_BIN="${TEMP_BROWSER_1PASSWORD:-$(cd "$(dirname "$0")" && pwd)/agent-browser-1password}"
 
 usage() {
   cat <<'EOF'
@@ -276,6 +279,8 @@ cmd_acquire() {
   profile="$(mktemp -d "$STATE_DIR/profile.XXXXXX")"
   # The theme only helps tell browsers apart; a failed write never blocks.
   seed_theme "$profile" || true
+  # Chrome installs 1Password from this seed at start; a failed seed never blocks.
+  "$ONEPASSWORD_BIN" seed "$profile" >/dev/null 2>&1 || true
   printf '%s\n' "$OWNER" > "$LOCK/owner"
   printf '%s\n' "$REASON" > "$LOCK/reason"
   printf '%s\n' "$PORT" > "$LOCK/port"
@@ -294,6 +299,9 @@ cmd_acquire() {
     discard_lock
     exit 1
   fi
+  # Chrome installs the extension turned off. Turn it on in the background, so
+  # acquire does not wait for the download; the result goes to 1password.log.
+  nohup "$ONEPASSWORD_BIN" enable "$PORT" >"$STATE_DIR/1password.log" 2>&1 </dev/null &
   print_port
 }
 

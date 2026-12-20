@@ -43,6 +43,20 @@ temp-browser release --owner "$AGENT_BROWSER_SESSION"  # stops the browser, dele
   - `--profile <dir>` is dropped, because the temporary browser always starts with a fresh profile.
   - `agent-browser ... close` releases the lock. Otherwise the lease expires.
 
+### 1Password in the agent browsers
+
+The agents Chrome and the temporary browser get the 1Password extension with no click. `bin/agent-browser-1password` does it in two steps.
+
+1. `seed <user-data-dir>` runs before Chrome starts. It writes `<user-data-dir>/External Extensions/aeblfdkhhhdcdjpifhhbdiojplfjncoa.json` with the Chrome Web Store update URL. Chrome then installs 1Password at its next start and keeps it up to date. It also copies `com.1password.1password.json` from the NativeMessagingHosts folder of your own Chrome into `<user-data-dir>/NativeMessagingHosts`, so the extension can reach the 1Password desktop app.
+2. `enable <cdp-port>` runs beside the started Chrome. Chrome installs an external extension turned off. `enable` waits for the CDP port (30 s) and for the install (120 s). It then turns the extension on from a background `chrome://extensions/` tab and closes that tab. It never raises or focuses a window.
+
+- The agents Chrome: `bin/dotfiles-quit-relay` runs both steps at every start of a Chrome that has `--user-data-dir` and a CDP port. A failure only logs to the Chrome log.
+- The temporary browser: `temp-browser acquire` seeds the fresh profile, and runs `enable` in the background after CDP answers. The result goes to `~/.local/state/temp-browser/1password.log`. Each lease downloads the extension again (about 4 s, measured 2026-12-20), so `acquire` does not wait for it. A `TEMP_BROWSER_LAUNCH` hook gets the same seeded profile.
+- Both steps do nothing when your own Chrome has no 1Password manifest (1Password is not set up on this Mac), or with `AGENT_BROWSER_1PASSWORD=0`.
+- Chrome installs nothing from External Extensions with `--disable-background-networking`, `--disable-component-update`, `--disable-default-apps` or `--disable-extensions` (checked with Chrome 159). The agents Chrome LaunchAgent no longer passes `--disable-background-networking`. `tests/agent-browser-1password.bats` keeps these flags out of the launches.
+- Headless Chrome (`--headless=new`) installs and loads the extension too.
+- The extension starts locked. A person unlocks 1Password in the desktop app; agents never type the account password.
+
 ### Exit code contract
 
 Wrappers can rely on these codes for `temp-browser`, `agent-browser-temp-route`, and `agent-tab`:

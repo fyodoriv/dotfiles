@@ -130,6 +130,53 @@ fake_window_helper() {
   [ ! -e "$TEST_DIR/window.port" ]
 }
 
+# A fake bin/agent-browser-1password: records each call, and whether Chrome
+# had started by then; exits with $ONEPASSWORD_RC.
+fake_1password_helper() {
+  cat > "$TEST_DIR/bin/fake-1password" <<EOF2
+#!/bin/bash
+started=no
+[ -e "$TEST_DIR/chrome.pid" ] && started=yes
+echo "\$* started=\$started" >> "$TEST_DIR/1password.calls"
+exit "\${ONEPASSWORD_RC:-0}"
+EOF2
+  chmod +x "$TEST_DIR/bin/fake-1password"
+  export DOTFILES_AGENT_BROWSER_1PASSWORD="$TEST_DIR/bin/fake-1password"
+}
+
+wait_for_line() { local i; for i in $(seq 50); do grep -q -- "$1" "$2" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+
+@test "a Chrome with a profile and a CDP port gets 1Password seeded before it starts and turned on after" {
+  fake_1password_helper
+  "$RELAY" "$TEST_DIR/bin/fake-chrome" --remote-debugging-port=9333 "--user-data-dir=$TEST_DIR/profile" &
+  echo $! > "$TEST_DIR/relay.pid"
+  wait_for "$TEST_DIR/chrome.pid"
+  grep -qx -- "seed $TEST_DIR/profile started=no" "$TEST_DIR/1password.calls"
+  wait_for_line "^enable 9333 " "$TEST_DIR/1password.calls"
+}
+
+@test "when the 1Password helper fails, Chrome and the relay keep running" {
+  fake_1password_helper
+  export ONEPASSWORD_RC=1
+  "$RELAY" "$TEST_DIR/bin/fake-chrome" --remote-debugging-port=9333 "--user-data-dir=$TEST_DIR/profile" &
+  echo $! > "$TEST_DIR/relay.pid"
+  wait_for "$TEST_DIR/chrome.pid"
+  wait_for_line "^enable 9333" "$TEST_DIR/1password.calls"
+  sleep 0.3
+  kill -0 "$(cat "$TEST_DIR/relay.pid")"
+  kill -0 "$(cat "$TEST_DIR/chrome.pid")"
+}
+
+@test "no 1Password helper without a profile or with port 0" {
+  fake_1password_helper
+  printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/bin/fake-chrome"
+  run "$RELAY" "$TEST_DIR/bin/fake-chrome" --remote-debugging-port=9333
+  [ "$status" -eq 0 ]
+  run "$RELAY" "$TEST_DIR/bin/fake-chrome" --remote-debugging-port=0 "--user-data-dir=$TEST_DIR/profile"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TEST_DIR/1password.calls" ]
+}
+
 @test "the agent-browser Chrome LaunchAgent runs Chrome through the relay" {
   plist="$BATS_TEST_DIRNAME/../launchagents/com.dotfiles.agent-browser-chrome.plist.tmpl"
   args="$(awk '/<key>ProgramArguments<\/key>/,/<\/array>/' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')"

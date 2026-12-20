@@ -27,6 +27,34 @@ exec sleep 300
 STUB
   chmod +x "$TEST_DIR/fake-chrome"
   export TEMP_BROWSER_CHROME="$TEST_DIR/fake-chrome"
+  # A fake bin/agent-browser-1password: records each call, and whether the
+  # browser had started by then.
+  export ONEPASSWORD_CALLS="$TEST_DIR/1password.calls"
+  cat > "$TEST_DIR/fake-1password" <<'STUB'
+#!/bin/bash
+launched=no
+[ -e "${TEMP_BROWSER_STATE_DIR}/launch-args" ] && launched=yes
+echo "$* launched=$launched" >> "$ONEPASSWORD_CALLS"
+exit "${ONEPASSWORD_RC:-0}"
+STUB
+  chmod +x "$TEST_DIR/fake-1password"
+  export TEMP_BROWSER_1PASSWORD="$TEST_DIR/fake-1password"
+}
+
+wait_for_line() { local i; for i in $(seq 50); do grep -q -- "$1" "$2" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+
+@test "acquire seeds 1Password before the browser starts and turns it on after" {
+  "$SCRIPT" acquire --owner a --reason r >/dev/null
+  profile="$(cat "$TEMP_BROWSER_STATE_DIR/lock/profile")"
+  grep -qx -- "seed $profile launched=no" "$ONEPASSWORD_CALLS"
+  wait_for_line "^enable 9399 " "$ONEPASSWORD_CALLS"
+}
+
+@test "a failing 1Password helper never blocks acquire" {
+  export ONEPASSWORD_RC=1
+  run "$SCRIPT" acquire --owner a --reason r
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = "9399" ]
 }
 
 teardown() {

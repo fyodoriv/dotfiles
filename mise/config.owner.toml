@@ -94,7 +94,6 @@ args = [
   "--silent-launch",
   "--headless=new",
   "--disable-sync",
-  "--disable-background-networking",
   "--enable-gpu-rasterization",
   "--enable-zero-copy",
   "--renderer-process-limit=8",

@@ -13,6 +13,11 @@
 # one background window once CDP answers (#911). If that helper fails, it only
 # logs; Chrome and the relay keep running.
 #
+# A Chrome with --user-data-dir=<dir> and --remote-debugging-port=<N> (N > 0)
+# also gets the 1Password extension: bin/agent-browser-1password seeds <dir>
+# before Chrome starts, and turns the extension on beside it. It does nothing
+# on a Mac without 1Password, and a failure only logs.
+#
 # Usage: dotfiles-quit-relay <chrome binary> [chrome args...]
 #
 # Exit: 0 after a quit request; otherwise Chrome's own exit status. Without
@@ -64,7 +69,29 @@ window_port() {
   printf '%s\n' "$port"
 }
 
-chrome_pid="" watcher_pid="" window_pid=""
+# The profile folder and the CDP port of a Chrome that has both, one per line.
+onepassword_target() {
+  local a dir="" port=""
+  for a in "$@"; do
+    case "$a" in
+      --user-data-dir=*) dir="${a#*=}" ;;
+      --remote-debugging-port=*) port="${a#*=}" ;;
+    esac
+  done
+  [ -n "$dir" ] || return 1
+  case "$port" in '' | 0 | *[!0-9]*) return 1 ;; esac
+  printf '%s\n%s\n' "$dir" "$port"
+}
+
+chrome_pid="" watcher_pid="" window_pid="" onepassword_pid=""
+onepassword_bin="${DOTFILES_AGENT_BROWSER_1PASSWORD:-$SCRIPT_DIR/agent-browser-1password}"
+onepassword_port=""
+if target="$(onepassword_target "${@:2}")"; then
+  onepassword_port="${target##*$'\n'}"
+  # Chrome reads External Extensions only when it starts, so seed first.
+  "$onepassword_bin" seed "${target%$'\n'*}" ||
+    echo "dotfiles-quit-relay: could not seed 1Password in ${target%$'\n'*}" >&2
+fi
 
 stop_watcher() {
   local i
@@ -98,6 +125,7 @@ quit() {
     wait "$chrome_pid" 2>/dev/null
   fi
   [ -z "$window_pid" ] || kill "$window_pid" 2>/dev/null
+  [ -z "$onepassword_pid" ] || kill "$onepassword_pid" 2>/dev/null
   stop_watcher
   exit 0
 }
@@ -120,10 +148,16 @@ if port="$(window_port "${@:2}")"; then
   window_pid=$!
 fi
 
+if [ -n "$onepassword_port" ]; then
+  "$onepassword_bin" enable "$onepassword_port" &
+  onepassword_pid=$!
+fi
+
 # `wait` returns early when a trapped signal arrives; the trap then exits.
 rc=0
 wait "$chrome_pid" || rc=$?
 chrome_pid=""
 [ -z "$window_pid" ] || kill "$window_pid" 2>/dev/null
+[ -z "$onepassword_pid" ] || kill "$onepassword_pid" 2>/dev/null
 stop_watcher
 exit "$rc"

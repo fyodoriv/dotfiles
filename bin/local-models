@@ -135,7 +135,10 @@ cmd_status() {
     [ -n "$tag" ] || continue
     grep -qxF "$tag" < <(cut -f1 <<<"$installed") && continue
     printf '%-22s %-9s MISSING (reserved by %s)\n' "$tag" - \
-      "$(_reserved | awk -F'\t' -v t="$tag" '$1 == t { print $2; exit }')"
+      "$(_reserved | awk -F'\t' -v t="$tag" '
+        $1 == t && (source == "" || length($2) < length(source)) { source = $2 }
+        END { print source }
+      ')"
     missing=$((missing + 1))
   done <<<"$reserved"
   printf 'unreserved: %d.%d GB, missing: %d\n' $((unres / 10)) $((unres % 10)) "$missing"

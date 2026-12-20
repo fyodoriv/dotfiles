@@ -168,7 +168,7 @@ copy_cli() {
   printf '%s' "$output" | jq -e '.[] | select(.name == "plugin") | all(.subforms[] | select(.usage == "dotfiles plugin list" or (.usage | startswith("dotfiles plugin update "))); .needs_yes == false)'
   printf '%s' "$output" | jq -e '.[] | select(.name == "plugin") | .confirm | test("update. asks only when")'
   # Only these run without a yes, and each says why.
-  printf '%s' "$output" | jq -e '[.[] | select(.unattended) | .name] == ["apply", "sync"]'
+  printf '%s' "$output" | jq -e '([.[] | select(.unattended) | .name] | sort) == ["apply", "maintenance", "sync"]'
   printf '%s' "$output" | jq -e '.[] | select(.name == "sync") | .unattended | test("same script")'
   printf '%s' "$output" | jq -e '.[] | select(.name == "plugin") | .confirm | test("--yes")'
 }

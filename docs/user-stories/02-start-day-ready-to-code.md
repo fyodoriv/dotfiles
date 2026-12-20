@@ -66,7 +66,7 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `dotfiles-sync` | Git commit + push + pull (never commits deletions) | Every 30 min |
 | `tooling-sync` | Fetch agentbrew and fast-forward only a clean checkout. Leave local edits and the remote unchanged. | Every hour |
 | `dotfiles-doctor` | Health check + auto-fix | Weekly |
-| `app-priority` | Keep terminal/desktop Claude Code and Codex interactive; background agents without an interactive ancestor | Every 60s |
+| `app-priority` | Lift listed apps and agents out of the macOS background band | Every 60s |
 | `morning` | Morning startup routine | 8:30 AM daily |
 | `capslock-control` | Caps Lock → Control remapping | At login |
 | `gui-path` | Sync shell PATH to GUI apps | At login |
@@ -94,10 +94,9 @@ Git repository maintenance runs through Git's own `org.git-scm.git.{hourly,daily
 
 ### Scheduling acceptance
 
-Claude Code and Codex follow the same interactive-ancestor policy. ChatGPT and
-Codex desktop sessions and terminal sessions stay off background QoS. Agents
-without an interactive ancestor still yield as background workers. Custom app
-lists keep their existing override behavior. The unit tests in
+App Priority lifts listed apps and agents out of the macOS background band.
+Agents launched by Orca, a terminal, or launchd get the same lift. A custom
+list replaces the default list. The unit tests in
 [`rust/app-priority/src/main.rs`](../../rust/app-priority/src/main.rs)
 cover these scheduling rules.
 

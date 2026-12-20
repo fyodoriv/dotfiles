@@ -1126,7 +1126,7 @@ jobs by name, then exits with status 1.
 
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
-| `com.dotfiles.app-priority` | `app-priority` | Every 60s | Prioritize interactive apps; background agent/model and verification workers so they yield under contention |
+| `com.dotfiles.app-priority` | `app-priority` | Every 60s | Lift listed apps and tools out of macOS background priority |
 | `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. Sync checks the remote default branch before auto-committing and repairs a stale or missing `origin/HEAD`. Offline, it keeps the recorded value and commits nothing. On any other branch, or when the default branch stays unknown, sync fetches and reports only. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
 | `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh agentbrew when automatic sync is enabled. A failed fetch exits 1. The sync log at `~/.local/share/tooling-sync/sync.log` has a 1,000-line cap. |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
@@ -1446,17 +1446,11 @@ Measured on M3 Max, 64GB RAM, 300+ package JS/TS monorepo:
 
 Ghostty keeps scrollback in memory for every terminal surface. The managed
 config uses Ghostty's upstream 10 MB cap to prevent verbose commands from
-retaining 100 MB per tab. The `app-priority` LaunchAgent runs every minute:
-it keeps Ghostty, WebStorm, and Claude Code or Codex launched from a terminal app
-(Ghostty, WebStorm, Terminal, iTerm2, WezTerm, kitty, Alacritty, Warp) or from
-the Claude, ChatGPT, or Codex desktop app interactive.
-
-Claude Code and Codex with no such
-ancestor (launchd jobs, Remote Control) and other agent and model workers
-yield under CPU contention. Test runners that agents start (vitest, tsc,
-biome, bats) run at nice 10, so they yield CPU to the desktop. They stay off
-background QoS, which would confine them to efficiency cores and throttle
-their disk I/O even on an idle Mac.
+retaining 100 MB per tab. The `app-priority` LaunchAgent runs every minute.
+It lifts listed work apps, terminals, editors, AI apps, model servers, and
+developer tools out of the macOS background band. Claude Code, Codex, and
+OpenCode get the same lift when launched by Orca, a terminal, or launchd.
+App Priority never lowers another process's priority.
 
 `heavy-run` runs heavy commands in a few shared slots (see the `heavy-run` row in
 [Standalone scripts](#standalone-scripts)) and sets an absolute nice level of 15.
@@ -1466,9 +1460,8 @@ even if another run has taken the same slot.
 `HEAVY_RUN_NICE` selects another absolute level from 0 to 20, including for
 nested calls that reuse the lock. An inherited level above the target fails
 with status 2 before running the command; it never attempts a priority increase.
-Existing processes may retain an earlier nice value until restarted. The
-interactive policy clears background QoS and requests nice 0; macOS may deny
-raising an existing process's priority without extra privileges.
+Restart a process that still has a higher nice value from an older App
+Priority build. The current build clears background CPU and I/O tiers.
 
 The `load-sampler` LaunchAgent writes load, free memory, swap, the top CPU
 processes, and CPU busy % to `~/.local/state/dotfiles/load-samples.tsv` every
@@ -1485,9 +1478,8 @@ helpers, completion, and local-MLX startup so Claude Code can open without
 competing work. Run `dotfiles-full-shell` in that terminal if you need aliases,
 interactive completion, or Node switching after changing directories.
 
-This improves scheduling fairness. macOS does not reserve CPU cores or RAM for
-an app. If you create `~/.config/dotfiles/priority-apps.txt`, it replaces the
-default app list; include `ghostty` and `WebStorm` to keep this policy.
+If you create `~/.config/dotfiles/priority-apps.txt`, it replaces the
+default lift list. Include each app or tool you want to lift.
 
 ## CLI reference
 
@@ -1591,7 +1583,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `cleanup` | Reclaim disk from caches, logs, and build artifacts | On demand or after Topgrade |
 | `local-models` | Track the Ollama models your apps reserve in `.agents/local-models`: `status`, `check`, `ensure` (installs Ollama and pulls missing reserved models only when needed), `prune --yes` (removes unreserved ones; dry run without `--yes`). See [local AI models](#local-ai-models) | On demand; prune every 6 hours |
 | `agent-scratch-prune` | Reclaim disk that AI agents leave behind: idle `node_modules`/`.venv`/Cargo `target`, clean pushed worktrees in `~/.codex/worktrees`, old scratch folders in `~/.local/state`, and agent temp entries in the macOS per-user temp folder idle 3 days. Scratch, goal and temp entries stay if any checkout inside is dirty, locked, recently used, protected, or has commits missing from remote-tracking refs. The check includes local branches and stashes and needs no network. `--dry-run` lists what would go | Every 6 hours (LaunchAgent) |
-| `app-priority` | Prioritize interactive apps and background agent/model workers | Every 60 seconds |
+| `app-priority` | Lift listed apps and tools out of macOS background priority | Every 60 seconds |
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 
 | `dotfiles-git-maintenance` | Register primary checkouts in `~/apps` and `~/apps/tooling` for `git maintenance` and start Git's own scheduler (`org.git-scm.git.*`). `--check` verifies registration and that the loaded scheduler matches its plist. | On `dotfiles apply` and via `git.maintenance_scheduler` doctor fix |

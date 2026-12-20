@@ -411,7 +411,7 @@
     },
     {
       "path": "modules/local-ai/doctor.sh",
-      "source_object": "00571fc9ebb3aee3d4387235d0c84be2582ac7b4",
+      "source_object": "3e2f57c95a5a2de294387bb2c2677ba634d995b2",
       "language": "python",
       "start": 7823,
       "end": 8109,
@@ -433,10 +433,10 @@
     },
     {
       "path": "modules/security/doctor.sh",
-      "source_object": "d079154142b3ed734cedfea7ff573b3a409d8e28",
+      "source_object": "aaaee16f5d1bd89168089f81d06a833bf720594e",
       "language": "jq",
-      "start": 30381,
-      "end": 30704,
+      "start": 30726,
+      "end": 31049,
       "owner": "dotfiles",
       "caller": "dotfiles doctor module discovery",
       "state": "exception",

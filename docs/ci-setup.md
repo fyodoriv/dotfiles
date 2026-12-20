@@ -39,8 +39,8 @@ red run is the proof), then push the fix. This also retires the task
 local-gate speed has no consumer.
 
 Both lint targets include shell scripts in `skills/*/scripts/*.sh`,
-`agent-hooks/*.sh`, `scripts/*.sh`, and `tests/fixtures/*.sh`. CI runs
-some of these, such as `scripts/app-priority-fixture.sh`. The local gate reuses per-file ShellCheck passes.
+`agent-hooks/*.sh`, `scripts/*.sh`, and `tests/fixtures/*.sh`. The local
+gate reuses per-file ShellCheck passes.
 Both targets then run `scripts/lint-pipefail-grep.sh`. It finds a pipe that
 ends in `grep -q`, `-m` or `-L` in `lib/*.sh` and `.chezmoiscripts/*.tmpl`,
 where pipefail comes from the caller or the template hides the code from
@@ -79,7 +79,10 @@ Keep both job maps in `.github/scripts/release.py` aligned with the workflows.
 | audit | Tracked secrets and environment files |
 
 Path filters select additional Linux jobs for the selector, guard, hook,
-app priority and migration inventory. Runner lint accepts literal `ubuntu-*` labels and
+app priority and migration inventory. The App Priority Linux workflow tests
+and builds the lift-only Rust command. Main CI runs the process-throttling
+[guard](../tests/no-process-throttling.bats) on every PR. The nightly macOS suite tests the priority transition
+on owned child processes. Runner lint accepts literal `ubuntu-*` labels and
 matrix axes with only Ubuntu labels, including explicit include rows.
 Unresolved runner expressions fail lint. PRs group by workflow and PR number.
 Pushes use a unique run ID so even a pending run cannot be replaced.
@@ -189,10 +192,8 @@ A default manual run of `macos.yml` includes the first four jobs.
 | macos / mise-heal | Manual only | 31s | Disposable LaunchAgent repair |
 | brew-audit / audit-manifest | First of month 09:37 | 2m 09s | Homebrew casks and livecheck for the Mac manifest |
 | app-priority-fixture / delivery-check | Manual only | 57s arm64, 76s Intel | Mach-O targets and rollback |
-| app-priority-fixture / owned-comparison | Manual only | 46s | Owned Mac processes and memory |
 | app-priority-fixture / rust-command | Manual only | 16s | Mac-only Rust code and tests |
 | app-priority-fixture / native-probe | Manual only | ~16s | Native process selection and timing |
-| app-priority-fixture / fixture | Manual only | 24s | Hosted Mac timing decision |
 | app-priority-native-probe / native-probe | Manual only | 16s | Native process selection and optional timing |
 
 Durations are sample medians of successful jobs through 2026-12-16 unless

@@ -9,14 +9,10 @@ on:
       - bin/heavy-run
       - lib/stats.sh
       - lib/colors.sh
-      - scripts/app-priority-synthetic-benchmark.py
-      - scripts/app-priority-owned-benchmark.py
-      - scripts/app-priority-candidate.sh
-      - scripts/app-priority-rust-fixture.rs
-      - tests/app_priority_synthetic_benchmark_test.py
-      - .github/workflows/app-priority-fixture.yml
       - .github/workflows/app-priority-linux.yml
-      - scripts/app-priority-fixture.sh
+      - rust/app-priority/**
+      - rust/.cargo/**
+      - rust/vendor/**
   push:
     branches: [feat/chezmoi]
     paths: *affected_paths
@@ -37,5 +33,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Check mock actions and compiled Rust fixture
-        run: bash scripts/app-priority-fixture.sh
+      - name: Test and build lift-only App Priority
+        run: |
+          export CARGO_HOME="$RUNNER_TEMP/empty-cargo"
+          mkdir -p "$CARGO_HOME"
+          cd rust
+          ../bin/heavy-run cargo test --locked --offline --manifest-path app-priority/Cargo.toml
+          ../bin/heavy-run cargo build --locked --offline --release --manifest-path app-priority/Cargo.toml

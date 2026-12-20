@@ -128,7 +128,7 @@ workflow_code() {
     end
     required = [
       "./bin/heavy-run scripts/app-priority-native-probe/target/release/app-priority-native-probe",
-      "bash scripts/app-priority-fixture.sh",
+      "(cd rust && ../bin/heavy-run cargo test --locked --offline --manifest-path app-priority/Cargo.toml)",
       "bash .github/scripts/hook-status-fixture.sh",
       "bash scripts/ci-opencode-managed-trial.sh"
     ]

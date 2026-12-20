@@ -39,6 +39,32 @@ _ll_check() {
   check "$@"
 }
 
+# ── pipx (the install backbone for aider + huggingface_hub[cli]) ────
+_ll_check "local-llm.pipx" \
+  "pipx installed" \
+  "command -v pipx >/dev/null 2>&1" \
+  "brew install pipx"
+
+# ── aider (the editor agent) ─────────────────────────────────────────
+# pipx-managed; check both the `aider` binary on PATH and the pipx
+# venv presence. Either is sufficient.
+_ll_check_aider() {
+  command -v aider >/dev/null 2>&1 && return 0
+  command -v pipx >/dev/null 2>&1 \
+    && pipx list --short 2>/dev/null | grep -q '^aider-chat\b'
+}
+_ll_check "local-llm.aider" \
+  "aider installed (pipx aider-chat)" \
+  "_ll_check_aider" \
+  "dotfiles apply"
+
+# Keep the legacy check IDs discoverable for saved overrides.
+_ll_shell_mlx_autostart="${DOTFILES_SHELL_MLX_AUTOSTART:-$(chezmoi execute-template '{{ if dig "shell_mlx_autostart" false . }}1{{ else }}0{{ end }}' 2>/dev/null || echo 0)}"
+if [ "$_ll_shell_mlx_autostart" != 1 ] && [ "${LIST_MODE:-false}" != true ]; then
+  unset _ll_shell_mlx_autostart
+  return 0 2>/dev/null || exit 0
+fi
+
 # ── Apple Silicon arch (advisory) ────────────────────────────────────
 # mlx-lm requires native arm64 (Metal). If the operator is on an
 # Apple Silicon machine but running under x86_64 Rosetta, mlx-lm
@@ -65,25 +91,6 @@ if _ll_is_apple_silicon_machine; then
     "_ll_is_apple_silicon_native" \
     "Open Terminal in 'Open in Rosetta' OFF mode, or invoke arch -arm64 zsh; see docs/local-llm.md."
 fi
-
-# ── pipx (the install backbone for aider + huggingface_hub[cli]) ────
-_ll_check "local-llm.pipx" \
-  "pipx installed" \
-  "command -v pipx >/dev/null 2>&1" \
-  "brew install pipx"
-
-# ── aider (the editor agent) ─────────────────────────────────────────
-# pipx-managed; check both the `aider` binary on PATH and the pipx
-# venv presence. Either is sufficient.
-_ll_check_aider() {
-  command -v aider >/dev/null 2>&1 && return 0
-  command -v pipx >/dev/null 2>&1 \
-    && pipx list --short 2>/dev/null | grep -q '^aider-chat\b'
-}
-_ll_check "local-llm.aider" \
-  "aider installed (pipx aider-chat)" \
-  "_ll_check_aider" \
-  "dotfiles apply"
 
 # ── huggingface CLI (model download) ─────────────────────────────────
 # Renamed from `huggingface-cli` to `hf` in huggingface-hub >=0.23.
@@ -112,7 +119,6 @@ if _ll_is_apple_silicon_machine; then
     # shellcheck source=../../lib/mlx-shell-autostart.sh
     source "$DOTFILES_DIR/lib/mlx-shell-autostart.sh"
   fi
-  _ll_shell_mlx_autostart="${DOTFILES_SHELL_MLX_AUTOSTART:-$(chezmoi execute-template '{{ if dig "shell_mlx_autostart" true . }}1{{ else }}0{{ end }}' 2>/dev/null || echo 1)}"
   if declare -F dotfiles_shell_mlx_autostart_allowed >/dev/null &&
     DOTFILES_SHELL_MLX_AUTOSTART="$_ll_shell_mlx_autostart" \
     DOTFILES_ENDPOINT_HARDENING="${DOTFILES_ENDPOINT_HARDENING:-${ENDPOINT_HARDENING:-1}}" \
@@ -127,7 +133,6 @@ if _ll_is_apple_silicon_machine; then
       "_ll_check_mlx_lm" \
       "brew install mlx-lm"
   fi
-  unset _ll_shell_mlx_autostart
 
   # mlx-lm.server reachability — advisory because the server isn't
   # expected to always be running; the bootstrap script starts it
@@ -138,6 +143,7 @@ if _ll_is_apple_silicon_machine; then
     "curl -fsS --max-time 2 '$_LL_ENDPOINT' >/dev/null 2>&1" \
     "Start with: arch -arm64 mlx_lm.server --model $_LL_MODEL_REPO --port 8080. See docs/local-llm.md."
 fi
+unset _ll_shell_mlx_autostart
 
 # ── Bootstrap sentinel (operator opt-in for model-weights download) ──
 # The operator creates the sentinel before `run_after_install_local_llm.sh`

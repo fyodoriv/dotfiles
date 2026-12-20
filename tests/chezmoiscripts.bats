@@ -1581,10 +1581,10 @@ LOCAL_LLM_TMPL="$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_install_local_ll
 }
 
 _render_local_llm_template() {
-  local enabled="$1"
+  local enabled="$1" legacy="${2:-true}"
   local out="$TEST_DIR/run_after_install_local_llm.rendered.sh"
   {
-    printf '{{- $_ := set . "use_local_ai" %s -}}\n' "$enabled"
+    printf '{{- $_ := set . "use_local_ai" %s -}}{{- $_ := set . "shell_mlx_autostart" %s -}}\n' "$enabled" "$legacy"
     cat "$LOCAL_LLM_TMPL"
   } | chezmoi execute-template --source "$TEST_DOTFILES" > "$out"
   chmod +x "$out"
@@ -1705,9 +1705,9 @@ MOCK
   grep -q 'brew "pipx"' "$TEST_DOTFILES/Brewfile.core"
 }
 
-@test "brew template: mlx-lm install gated on use_local_ai + Apple Silicon" {
+@test "brew template: mlx-lm requires explicit legacy opt-in and Apple Silicon" {
   # Must check use_local_ai (chezmoi-level) — uses dig for missing-key safety
-  grep -q '{{ if dig "use_local_ai"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+  grep -Fq '{{ if and (dig "use_local_ai" false .) (dig "shell_mlx_autostart" false .)' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
   # Must runtime-check arm64 (bash-level, since chezmoi has no arch func)
   grep -q 'uname -m.*arm64' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
   # Must skip cleanly under Rosetta
@@ -1796,4 +1796,10 @@ _render_aws_gcloud_template() {
     grep -q "unload $agents/com.dotfiles.$label.plist" "$TEST_DIR/launchctl.log"
   done
   [ -e "$agents/com.dotfiles.agent-browser-chrome.plist" ]
+}
+
+@test "local-llm installer renders only aider without the legacy MLX setting" {
+  rendered="$(_render_local_llm_template true false)"
+  grep -Fq '_pipx_install_if_missing "aider-chat"' "$rendered"
+  ! grep -Eq 'huggingface|hf download|_LL_SENTINEL' "$rendered"
 }

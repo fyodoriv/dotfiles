@@ -79,7 +79,7 @@ User stories under [`docs/user-stories/`](docs/user-stories/) are the contract:
 | 06 | Stay safe from damage (no-leak contract, multi-agent git safety) |
 | 07 | Git workflow helpers (`dotfiles-git-maintenance`, `gh-wrapper`, custom hooks) |
 | 08 | Time saved by automation (tracked via `bin/dotfiles-stats`) |
-| 09 | Run local models fast (Ollama + qwen3-coder) |
+| 09 | Run local models fast (Ollama) |
 | 10 | Fork for your company (overlay model, secrets architecture) |
 
 New capabilities earn a new user story; new user stories carry a numeric threshold and an SLI source per the constitution.
@@ -142,7 +142,7 @@ we always must be a wrapper on top of the best tool that fits us. Never a
 rebuild.
 
 - Each capability names the upstream tool it wraps (chezmoi for files,
-  Homebrew for packages, Ollama and LM Studio for local models). It delegates
+  Homebrew for packages, Ollama for local models). It delegates
   to that tool and adds only what the tool lacks.
 - Code that duplicates the wrapped tool is a defect.
 - Re-check each choice every quarter or when a stronger tool appears.

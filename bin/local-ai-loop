@@ -3,7 +3,7 @@
 # or a deadline passes.
 #
 # A thin loop, narrow in scope:
-#   - Local-AI backend only (qwen3-coder:30b via Ollama).
+#   - Local-AI backend runs on Ollama.
 #   - Reads TASKS.md per the tasks.md spec used in this repo.
 #   - Skips tasks tagged secrets / machine / manual / interactive / auth.
 #   - Each picked task gets a focused prompt + 14-turn budget.

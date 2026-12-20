@@ -140,7 +140,7 @@ to maintain. These comparisons do not change the five benchmark metrics.
 |---|---|---|
 | Files | chezmoi | Apply the same files twice, then detect a hand edit with the [shared workload](#workload). |
 | Packages | Homebrew | Install the packages in the selected Brewfile and verify that a second run finds none missing. |
-| Local models | Ollama and LM Studio | Load the same model on each engine and verify that it answers the same prompt offline. |
+| Local models | Ollama | Verify that the current Ollama model answers a prompt offline. |
 | Build queue | `heavy-run` vs pueue | Keep running jobs within the slot limit even after a crash. |
 | Updates | topgrade | Simulate a failed update and verify that the last working version still runs. |
 

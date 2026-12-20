@@ -112,7 +112,7 @@ const APPS: &[&str] = &[
     "ghostty", "Terminal", "iTerm2", "wezterm-gui", "kitty", "alacritty", "Warp",
     "WebStorm", "Code", "zed", "Xcode",
     "Orca", "Orca Agents", "orca-provider-exec", "Claude", "ChatGPT", "Codex",
-    "claude", "codex", "opencode", "ollama", "Ollama", "LM Studio",
+    "claude", "codex", "opencode", "ollama", "Ollama",
     "bats", "shellcheck", "parallel",
 ];
 /// Matched against the full command line.
@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn ai_apps_and_dev_tools_are_listed() {
         for name in ["Orca", "orca-provider-exec", "Claude", "ChatGPT", "Codex", "claude", "codex",
-            "opencode", "ollama", "LM Studio", "ghostty", "Code", "zed", "Xcode", "WebStorm"] {
+            "opencode", "ollama", "ghostty", "Code", "zed", "Xcode", "WebStorm"] {
             assert!(APPS.contains(&name), "{name} missing");
         }
     }

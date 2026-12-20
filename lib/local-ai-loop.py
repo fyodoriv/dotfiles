@@ -3,7 +3,7 @@ through bin/local-ai-agent. Loop until the queue is empty or the
 deadline is reached.
 
 This loop is intentionally narrow:
-  - Designed for the local-ai-agent backend only (Ollama / qwen3-coder).
+  - Designed for the local-ai-agent backend only (Ollama).
   - Reads TASKS.md per the tasks.md spec used in this repo (P0/P1/P2/P3
     sections, `- [ ] ` checkboxes with indented **ID** / **Tags** /
     **Details** / **Files** / **Acceptance** metadata).
@@ -18,7 +18,7 @@ Usage:
   python3 lib/local-ai-loop.py [--deadline 8h | --max-tasks 10]
     [--dry-run]   plan-only; print which tasks would run, no agent invoked
     [--cwd DIR]   defaults to the repo root
-    [--model M]   forwarded to local-ai-agent (default qwen3-coder:30b)
+    [--model M]   forwarded to local-ai-agent (defaults to the current Qwen model)
 
 Exit codes:
   0  loop completed (deadline reached or queue exhausted)
@@ -506,10 +506,13 @@ def estimate_max_turns(task) -> int:
     return min(base + bonus, 28)
 
 
-def run_agent(prompt: str, agent_bin: str, cwd: str, model: str,
+def run_agent(prompt: str, agent_bin: str, cwd: str, model: str | None,
               max_turns: int = 14) -> int:
     """Invoke bin/local-ai-agent with the task prompt; return exit code."""
-    cmd = [agent_bin, "--model", model, "--max-turns", str(max_turns), prompt]
+    cmd = [agent_bin, "--max-turns", str(max_turns)]
+    if model is not None:
+        cmd.extend(["--model", model])
+    cmd.append(prompt)
     try:
         r = subprocess.run(cmd, cwd=cwd, timeout=1500)
         return r.returncode
@@ -742,7 +745,7 @@ def main() -> int:
     ap.add_argument("--max-tasks", type=int, default=20)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--cwd", default=os.getcwd())
-    ap.add_argument("--model", default="qwen3-coder:30b")
+    ap.add_argument("--model", help="Ollama model (defaults to the current Qwen model)")
     ap.add_argument("--queue", default="",
                     help="directory of one-task-per-file specs — overrides "
                          "TASKS.md as the task source (overnight grind mode)")

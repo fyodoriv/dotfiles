@@ -1,8 +1,7 @@
 #!/bin/bash
 # Doctor checks for the local-AI stack module. Ollama (:11434) is the one
 # local engine. Apps reserve the models they need in .agents/local-models;
-# bin/local-models installs those on demand and removes the rest. A second
-# engine (LM Studio) only duplicates models on disk, so the doctor flags it.
+# bin/local-models installs those on demand and handles model cleanup.
 #
 # Auto-discovered by ~/bin/dotfiles-doctor when this file exists. To skip:
 # `dotfiles doctor --skip local-ai.<id>`.
@@ -14,11 +13,10 @@ if [ "${LOCAL_AI_AGENTS:-true}" = "false" ] && [ "${LIST_MODE:-false}" != true ]
   return 0 2>/dev/null || exit 0
 fi
 
-# ── Detect which engines are installed (informational; no fail) ─────
-_lmstudio_installed() { [ -d "/Applications/LM Studio.app" ] && [ -x "$HOME/.lmstudio/bin/lms" ]; }
+# ── Detect Ollama and extra installs ───────────────────────────────
+_lmstudio_installed() { [ -d "/Applications/LM Studio.app" ] || [ -d "$HOME/Applications/LM Studio.app" ] || [ -x "$HOME/.lmstudio/bin/lms" ]; }
 _ollama_installed()   { command -v ollama >/dev/null 2>&1; }
 
-_lmstudio_up() { curl -sf -m 2 http://127.0.0.1:1234/v1/models >/dev/null 2>&1; }
 _ollama_up()   { curl -sf -m 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; }
 
 # Ollama must be installed (local-models ensure installs it and the
@@ -27,10 +25,9 @@ check "local-ai.engine_installed" "Ollama installed" \
   "_ollama_installed" \
   "local-models ensure"
 
-# One engine only: LM Studio keeps its own copy of every model.
-check_advisory "local-ai.single_engine" "only one local engine (no LM Studio next to Ollama)" \
+check_advisory "local-ai.single_engine" "only the supported local text engine is installed" \
   "! _lmstudio_installed" \
-  "brew uninstall --cask lm-studio && rm -rf ~/.lmstudio"
+  "LM Studio is unsupported. The owner can choose whether to remove it."
 
 # ── opencode binary ─────────────────────────────────────────────────
 check "local-ai.opencode_installed" "opencode binary present" \
@@ -102,7 +99,10 @@ if [ "${LIST_MODE:-false}" = true ] || _ollama_up; then
   check "local-ai.reserved_models_present" "every model an app reserves is on disk (local-models check)" \
     "\"\$(_local_models)\" check >/dev/null" \
     "\"\$(_local_models)\" ensure"
-  check_advisory "local-ai.no_unreserved_models" "no Ollama model sits on disk unreserved (local-models status)" \
+  check "local-ai.model_families" "Ollama model families and reservations match policy (local-models status)" \
+    "\"\$(_local_models)\" status" \
+    "" "Run local-models status and update the configs it reports."
+  check_advisory "local-ai.no_unreserved_models" "no unreserved Ollama model qualifies for scheduled cleanup (local-models prune)" \
     "! \"\$(_local_models)\" prune 2>/dev/null | grep -q '^would remove'" \
     "\"\$(_local_models)\" prune --yes"
 fi
@@ -154,7 +154,7 @@ PY
 }
 check "local-ai.opencode_tools_enabled" "opencode.json: at least one Ollama model declares tools: true" \
   "_opencode_config_has_tools" \
-  "Add \"tools\": true to the qwen3-coder:30b entry under provider.ollama.models in ~/.config/opencode/opencode.json"
+  "Add \"tools\": true to the current model entry under provider.ollama.models in ~/.config/opencode/opencode.json"
 
 # ── opencode.json MCP format (opencode 1.14+ schema) ─────────────────
 # Detects the OLD MCP stdio format that opencode 1.14+ rejects with

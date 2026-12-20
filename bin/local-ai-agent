@@ -6,7 +6,7 @@
 # notes for qwen3-coder:30b on Apple Silicon).
 #
 # Usage:
-#   local-ai-agent "<task>" [--model qwen3-coder:30b] [--max-turns N] ...
+#   local-ai-agent "<task>" [--model MODEL] [--max-turns N] ...
 #
 # Production runs get telemetry by default — a row gets appended to
 # docs/audits/local-ai-runs.csv on exit (in the agent's --cwd, default

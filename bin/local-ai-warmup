@@ -1,7 +1,7 @@
 #!/bin/bash
 # local-ai-warmup — endpoint-safe health check for the local-AI stack.
 #
-# Probes LM Studio, Ollama, and opencode over localhost with Apple-signed nc.
+# Probes Ollama and OpenCode over localhost with Apple-signed nc.
 # It intentionally never launches an engine or generates a model response:
 # endpoint policy can block the engine publisher and every automatic model
 # load creates an `ollama runner` process.
@@ -11,7 +11,7 @@
 set -uo pipefail
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
-  printf 'Usage: local-ai-warmup\nCheck local-AI engines and opencode registries without spawning models.\n'
+  printf 'Usage: local-ai-warmup\nCheck Ollama and OpenCode without spawning models.\n'
   exit 0
 fi
 
@@ -22,7 +22,6 @@ dotfiles_prepend_endpoint_tool_paths "$_warmup_dir/bin"
 unset _warmup_dir
 
 LOG="$HOME/.local/share/dotfiles/logs/local-ai-warmup.log"
-LMSTUDIO_API="http://127.0.0.1:1234/v1"
 OLLAMA_API="http://127.0.0.1:11434"
 
 mkdir -p "$(dirname "$LOG")"
@@ -56,29 +55,14 @@ http_local() {
 
 log "health check start (pid=$$)"
 
-# ── 1. Detect LM Studio without launching it ────────────────────────
-LMSTUDIO_UP=false
-if http_local "$LMSTUDIO_API/models" 2; then
-  LMSTUDIO_UP=true
-  log "LM Studio API already reachable on :1234"
-fi
-
-# ── 2. Detect Ollama without launching models ───────────────────────
-OLLAMA_UP=false
-if http_local "$OLLAMA_API/api/tags" 2; then
-  OLLAMA_UP=true
-  log "Ollama API already reachable on :11434"
-fi
-
-if [ "$LMSTUDIO_UP" = false ] && [ "$OLLAMA_UP" = false ]; then
-  log "WARN: no inference engine reachable"
-  log "  (install: brew install ollama  OR  brew install --cask lm-studio)"
+if ! http_local "$OLLAMA_API/api/tags" 2; then
+  log "WARN: no inference engine reachable (Ollama; install with brew install ollama)"
   exit 0
 fi
-
+log "Ollama API already reachable on :11434"
 log "model generation disabled: engine publishers must only run on explicit user action"
 
-# ── 3. Probe the opencode-serve daemon if running ────────────────────
+# ── Probe the opencode-serve daemon if running ────────────────────
 if http_local http://127.0.0.1:4096/ 2; then
   log "opencode-serve detected on :4096"
   http_local http://127.0.0.1:4096/agent 5 && log "  /agent reachable"
@@ -87,7 +71,4 @@ else
   log "opencode-serve not reachable on :4096"
 fi
 
-up_engines=""
-[ "$LMSTUDIO_UP" = true ] && up_engines="${up_engines}lmstudio "
-[ "$OLLAMA_UP" = true ]   && up_engines="${up_engines}ollama"
-log "health check complete (engines: ${up_engines:-none})"
+log "health check complete (engines: ollama)"

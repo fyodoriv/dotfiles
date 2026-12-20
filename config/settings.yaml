@@ -132,15 +132,15 @@ settings:
   use_local_ai:
     type: bool
     default: false
-    description: Install the local-LLM stack (pipx, aider, mlx-lm). The model download needs a separate opt-in.
+    description: Enable the Ollama agent stack and install aider.
   local_ai_agents:
     type: bool
     default: "@use_local_ai|owner_machine"
     description: Load the OpenCode 1 server and run local AI doctor checks.
   shell_mlx_autostart:
     type: bool
-    default: true
-    description: Start the installed MLX server from an eligible interactive shell.
+    default: false
+    description: Legacy unsupported MLX text server and bootstrap opt-in.
   gh_admin_scopes:
     type: bool
     default: false
@@ -164,7 +164,7 @@ settings:
   local_models_prune_days:
     type: int:0-365
     default: 14
-    description: Days after download before com.dotfiles.agent-scratch-prune removes an Ollama model that no app reserves in .agents/local-models (see local-models). 0 turns the cleanup off.
+    description: Days after download before com.dotfiles.agent-scratch-prune removes an unreserved Ollama model outside managed families (see local-models). 0 turns the cleanup off.
   morning_hour:
     type: int:0-23
     default: 8

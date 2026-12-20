@@ -34,11 +34,7 @@ stub_ps_with_pids() {
 #!/bin/bash
 echo "ps \$*" >> "$CALL_LOG"
 if [ "\$1" = -p ]; then
-  case "\$2" in
-    501) printf '/usr/bin/caffeinate -ims -w 777\n' ;;
-    502) printf '/usr/bin/caffeinate -ims -w 888\n' ;;
-    503) printf '/usr/bin/caffeinate -i -t 300\n' ;;
-  esac
+  printf '/usr/bin/caffeinate -ims -w 777\n'
   exit 0
 fi
 exec /bin/ps "$@"
@@ -62,19 +58,20 @@ case "\$*" in
 esac
 exit 0
 EOF
-  chmod +x "$TEST_DIR/bin/launchctl" "$TEST_DIR/bin/osascript"
+  printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/bin/pgrep"
+  chmod +x "$TEST_DIR/bin/launchctl" "$TEST_DIR/bin/osascript" "$TEST_DIR/bin/pgrep"
 }
 
 @test "--check reports remaining manager state without changing anything" {
   stub_ps_with_pids
   stub_launchctl_and_osascript true
-  printf '501\t777\t/usr/bin/caffeinate\n' > "$STATE_DIR/agent-keepawake-caffeinate.tsv"
+  printf '%s\t777\t/usr/bin/caffeinate\n' "$$" > "$STATE_DIR/agent-keepawake-caffeinate.tsv"
   printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
   plist com.dotfiles.agent-keepawake
 
   run bash "$RETIRE" --check
   [ "$status" -eq 1 ]
-  [[ "$output" == *"remaining: manager caffeinate pid 501"* ]]
+  [[ "$output" == *"remaining: manager caffeinate pid $$"* ]]
   [[ "$output" == *"remaining: manager-owned Amphetamine session marker"* ]]
   [[ "$output" == *"remaining: com.dotfiles.agent-keepawake"* ]]
   [ -f "$STATE_DIR/agent-keepawake-caffeinate.tsv" ]
@@ -88,12 +85,13 @@ EOF
 @test "retirement stops only the recorded manager caffeinate child, never user caffeinate" {
   stub_ps_with_pids
   stub_launchctl_and_osascript false
-  printf '501\t777\t/usr/bin/caffeinate\n' > "$STATE_DIR/agent-keepawake-caffeinate.tsv"
+  printf '%s\t777\t/usr/bin/caffeinate\n' "$$" > "$STATE_DIR/agent-keepawake-caffeinate.tsv"
 
   run bash -c '
     kill() {
       if [ "${1:-}" = -0 ]; then
-        case "${2:-}" in 501|502|503) return 0 ;; *) return 1 ;; esac
+        builtin kill -0 "${2:-}" 2>/dev/null
+        return $?
       fi
       echo "kill $*" >> "$CALL_LOG"
       return 0
@@ -102,9 +100,8 @@ EOF
     source "'"$RETIRE"'"
   '
   [ "$status" -eq 0 ]
-  grep -qx 'kill 501' "$CALL_LOG"
-  ! grep -q 'kill 502' "$CALL_LOG"
-  ! grep -q 'kill 503' "$CALL_LOG"
+  grep -qx "kill $$" "$CALL_LOG"
+  [ "$(grep -c '^kill ' "$CALL_LOG")" -eq 1 ]
   [ ! -e "$STATE_DIR/agent-keepawake-caffeinate.tsv" ]
 }
 

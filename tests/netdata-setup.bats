@@ -11,6 +11,7 @@ setup() {
   ORIG_HOME="$HOME"
   ORIG_PATH="$PATH"
   export HOME="$TEST_DIR/home"
+  export USER="$(id -un)"
   mkdir -p "$HOME/.config/netdata" "$HOME/Library/LaunchAgents" "$TEST_DIR/bin" "$TEST_DIR/brew/etc/netdata" "$TEST_DIR/brew/sbin"
   printf '#!/bin/sh\nexit 0\n' > "$TEST_DIR/brew/sbin/netdata"
   chmod 755 "$TEST_DIR/brew/sbin/netdata"
@@ -58,6 +59,7 @@ stub_live_stack() {
   local now
   now="$(date +%s)"
   export BOOT_EPOCH="${3:-$((now - 3600))}"
+  export DOTFILES_NETDATA_BOOT_EPOCH="$BOOT_EPOCH"
   cat > "$TEST_DIR/bin/ps" <<EOF
 #!/bin/bash
 case "\$*" in

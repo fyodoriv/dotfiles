@@ -29,6 +29,10 @@ RENDERED_PLIST="${DOTFILES_NETDATA_RENDERED_PLIST:-${XDG_DATA_HOME:-$HOME/.local
 DAEMON_PLIST="${DOTFILES_NETDATA_PLIST_DEST:-/Library/LaunchDaemons/com.dotfiles.netdata.plist}"
 PORT="${DOTFILES_NETDATA_PORT:-19999}"
 LAUNCHCTL="${DOTFILES_NETDATA_LAUNCHCTL:-launchctl}"
+LSOF="${DOTFILES_NETDATA_LSOF:-}"
+if [ -z "$LSOF" ]; then
+  if [ -x /usr/sbin/lsof ]; then LSOF=/usr/sbin/lsof; else LSOF=lsof; fi
+fi
 CURL="${DOTFILES_CURL_BIN:-curl}"
 JOBS_USER="${USER:-$(id -un)}"
 BREW_PREFIX="${DOTFILES_BREW_PREFIX:-}"
@@ -201,7 +205,9 @@ root_netdata_pid() {
 }
 
 boot_epoch() {
-  if [ "$(uname -s)" = Darwin ]; then
+  if [ -n "${DOTFILES_NETDATA_BOOT_EPOCH:-}" ]; then
+    printf '%s\n' "$DOTFILES_NETDATA_BOOT_EPOCH"
+  elif [ "$(uname -s)" = Darwin ]; then
     sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*sec = \([0-9][0-9]*\).*/\1/p'
   else
     awk '/^btime / { print $2 }' /proc/stat 2>/dev/null
@@ -225,12 +231,12 @@ cmd_verify() {
   # 1. Listener check: every TCP listener in the netdata process tree must be loopback.
   local pids listener_lines non_loopback
   pids="$(netdata_pids "$pid" | tr '\n' ',' | sed 's/,$//')"
-  listener_lines="$("$DOTFILES_NETDATA_LSOF" -nP -a -p "$pids" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print $9 }' || true)"
+  listener_lines="$("$LSOF" -nP -a -p "$pids" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print $9 }' || true)"
   if [ -z "$listener_lines" ]; then
     fail_line "no TCP listener found for netdata (expected 127.0.0.1:$PORT)"
   else
-    non_loopback="$(printf '%s\n' "$listener_lines" | awk -v port=":$PORT" '
-      index($0, port) > 0 && $0 !~ /(^|\])127\.0\.0\.1:/ && $0 !~ /(\[::1\]|^::1):/ { print }
+    non_loopback="$(printf '%s\n' "$listener_lines" | awk '
+      $0 !~ /(^|\])127\.0\.0\.1:/ && $0 !~ /(\[::1\]|^::1):/ { print }
     ')"
     if [ -n "$non_loopback" ]; then
       fail_line "non-loopback Netdata listener: $non_loopback"

@@ -1,8 +1,8 @@
 {
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
-  "unparsed_shell_files": 409,
-  "unresolved_findings": 16776,
+  "unparsed_shell_files": 410,
+  "unresolved_findings": 16795,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -181,6 +181,17 @@
       "reason": "Recorded apply-install exception in rust-migration.md."
     },
     {
+      "path": ".chezmoiscripts/run_after_kimi-orca-goal-guard.sh",
+      "source_object": "8097f7e021350545afcb9ef4a51b4b8ce4c4ec1a",
+      "language": "python",
+      "start": 610,
+      "end": 2841,
+      "owner": "dotfiles",
+      "caller": "chezmoi lifecycle",
+      "state": "exception",
+      "reason": "Recorded apply-install exception in rust-migration.md."
+    },
+    {
       "path": ".github/scripts/hook-fixture-verdict.sh",
       "source_object": "668cf7045845b40fb8de732cb18ff466145dcdc5",
       "language": "jq",
@@ -226,7 +237,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "961bc845b736b3d55ddd4e8409e44c9d8b1afe03",
+      "source_object": "576979e695ecb9b3b4a14a0a47c9c000e97d59e7",
       "language": "jq",
       "start": 1527,
       "end": 1541,
@@ -237,7 +248,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "961bc845b736b3d55ddd4e8409e44c9d8b1afe03",
+      "source_object": "576979e695ecb9b3b4a14a0a47c9c000e97d59e7",
       "language": "jq",
       "start": 2163,
       "end": 2170,

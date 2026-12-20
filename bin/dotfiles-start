@@ -22,6 +22,9 @@ source "$DOTFILES_DIR/lib/colors.sh"
 source "$DOTFILES_DIR/lib/apply-state.sh"
 # shellcheck source=../lib/dotfiles-source-dir.sh
 source "$DOTFILES_DIR/lib/dotfiles-source-dir.sh"
+# shellcheck source=/dev/null
+source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
+
 
 yes=0 health=0
 for arg in "$@"; do
@@ -108,12 +111,18 @@ else
   esac
 
   # ── Background jobs (LaunchAgents) ────────────────────────────────────
+  launchagent_read_preferences
+  launchagent_read_disabled
   plists=()
   for f in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do
-    [ -e "$f" ] && plists+=("$f")
+    [ -e "$f" ] || continue
+    label="${f##*/}"
+    label="${label%.plist}"
+    if launchagent_preference_off "$label" || launchagent_disabled "$label"; then continue; fi
+    plists+=("$f")
   done
   if [ "${#plists[@]}" -eq 0 ]; then
-    echo -e "${DIM}○ Background jobs: no dotfiles LaunchAgents installed.${NC}"
+    echo -e "${DIM}○ Background jobs: no enabled dotfiles LaunchAgents installed.${NC}"
   elif loaded="$(launchctl list 2>/dev/null | awk 'NR > 1 { print $3 }')"; then
     missing=()
     for f in "${plists[@]}"; do
@@ -124,7 +133,7 @@ else
       echo -e "${GREEN}✓${NC} Background jobs: ${#plists[@]} of ${#plists[@]} dotfiles LaunchAgents loaded."
     else
       echo -e "${YELLOW}!${NC} Background jobs: $(( ${#plists[@]} - ${#missing[@]} )) of ${#plists[@]} loaded; not loaded: ${missing[*]:0:5}"
-      need "Load the background jobs (some start Chrome or a local model)" "dotfiles-reload-launchagents"
+
     fi
   else
     echo -e "${DIM}○ Background jobs: ${#plists[@]} installed; launchctl is not available here.${NC}"

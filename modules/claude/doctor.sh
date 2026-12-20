@@ -15,7 +15,7 @@ fi
 # it puts that flag after the verb, which `claude rc` requires.
 # Lives in ~/bin/ (not ~/.local/bin/) so claude update cannot overwrite it.
 check "claude.model_wrapper" "\$HOME/bin/claude strips ANTHROPIC_MODEL and defaults permission mode" \
-  "[ -f \"\$HOME/bin/claude\" ] && grep -q 'unset ANTHROPIC_MODEL' \"\$HOME/bin/claude\" && grep -q 'default-permission-mode-bypass' \"\$HOME/bin/claude\" && grep -q 'remote-control-flags-after-verb' \"\$HOME/bin/claude\"" \
+  "[ -f \"\$HOME/bin/claude\" ] && grep -q 'unset ANTHROPIC_MODEL' \"\$HOME/bin/claude\" && grep -q 'default-permission-mode-bypass' \"\$HOME/bin/claude\" && grep -q 'remote-control-default-mode' \"\$HOME/bin/claude\"" \
   "bash '$DOTFILES_DIR/.chezmoiscripts/run_after_claude-wrapper.sh'"
 
 # Apply initializes missing or empty files. Never auto-repair invalid user data.

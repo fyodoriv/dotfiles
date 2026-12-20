@@ -5,7 +5,7 @@ Guide for using these dotfiles across multiple machines — common for engineers
 ## How Sync Works
 
 The `dotfiles-sync` LaunchAgent runs every 30 minutes when `auto_sync` is on.
-That setting defaults on for owner machines. Enable it on another Mac with
+That setting defaults to off. Enable it on a Mac with
 `dotfiles config set auto_sync true`, then run `dotfiles apply`.
 
 - The separate applied checkout fast-forwards from its upstream. Local changes

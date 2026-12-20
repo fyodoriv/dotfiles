@@ -806,6 +806,7 @@ err_fixture() {
 
 @test "rule 14: the apply script installs the agent for managed, and skips it for off or invalid" {
   apply="$REPO/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  source "$REPO/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$apply")"
   SOURCE_DIR="$REPO"
   PROFILE=full

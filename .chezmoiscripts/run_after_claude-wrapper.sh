@@ -50,7 +50,7 @@ if [ ! -L "$WRAPPER" ] && [ -f "$WRAPPER" ] \
   && grep -q "unset ANTHROPIC_MODEL" "$WRAPPER" 2>/dev/null \
   && grep -q "default-name-from-cwd" "$WRAPPER" 2>/dev/null \
   && grep -q "default-permission-mode-bypass" "$WRAPPER" 2>/dev/null \
-  && grep -q "remote-control-flags-after-verb" "$WRAPPER" 2>/dev/null \
+  && grep -q "remote-control-default-mode" "$WRAPPER" 2>/dev/null \
   && grep -q "Tag: permissions-mode=$PERMISSIONS_MODE\$" "$WRAPPER" 2>/dev/null \
   && ! grep -q "inaccessible on Enterprise accounts" "$WRAPPER" 2>/dev/null; then
   exit 0
@@ -78,10 +78,9 @@ unset ANTHROPIC_MODEL
 # Tag: permissions-mode=@@PERMISSIONS_MODE@@
 _permissions_mode="@@PERMISSIONS_MODE@@"
 
-# Remote Control refuses to start when --permission-mode comes before the
-# verb, so put the default after it. Reattaching (-c, --continue,
-# --session-id) keeps the session's own mode, so add nothing then.
-# Tag: remote-control-flags-after-verb
+# Put the safe default after the verb. An explicit mode or reattachment
+# keeps the caller's choice or the existing session's mode.
+# Tag: remote-control-default-mode
 case "${1:-}" in
   rc|remote-control)
     _verb="$1"
@@ -93,8 +92,7 @@ case "${1:-}" in
           ;;
       esac
     done
-    [ "$_permissions_mode" = "keep" ] && exec "$REAL_CLAUDE" "$_verb" "$@"
-    exec "$REAL_CLAUDE" "$_verb" --permission-mode bypassPermissions "$@"
+    exec "$REAL_CLAUDE" "$_verb" --permission-mode default "$@"
     ;;
 esac
 

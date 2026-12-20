@@ -154,10 +154,10 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | AI tooling | `use_ai_tools` | `false` | Deploys `~/.zshrc.ai-tools` (tmux agent launchers, agent-browser tuning) — see [`AGENTS.md` § Model Configuration](AGENTS.md#model-configuration) for the default-model policy |
 | OpenCode Desktop | `opencode_desktop` | `false` | Installs the optional desktop cask; a failed optional install does not stop apply |
 | Local AI | `use_local_ai` | `false` | Installs the local-LLM fallback stack (`pipx`, `aider-chat`, `huggingface_hub[cli]`, and `mlx-lm` on native Apple Silicon). Local health checks never spawn models. The Ollama app owns startup. The ~30 GB model download still requires the sentinel in [docs/local-llm.md](docs/local-llm.md). |
-| *(not prompted)* | `auto_sync` | `owner_machine` | Schedules dotfiles sync every 30 minutes and tooling sync hourly. Defaults off for new non-owner users. The applied checkout fast-forwards and reapplies. Public pushes require a person. Set `true` or `false` in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
+| *(not prompted)* | `auto_sync` | `false` | Opt in to dotfiles sync every 30 minutes and tooling sync hourly. The applied checkout fast-forwards and reapplies. Public pushes require a person. Set `true` or `false` in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `podman_idle_machine` | empty (off) | Local Podman machine eligible for an idle stop. See [idle container VMs](docs/what-gets-changed.md#idle-container-vms). |
 | *(not prompted)* | `podman_idle_minutes` | 30 | Minimum idle time for an opted-in Podman machine. |
-| *(not prompted)* | `owner_machine` | `true` only for the repo owner's git email | Turns on owner-only parts: the `personal-machine` doctor module, the owner-only agent rules (`config/agentfile-owner-rules.yaml`), and the `auto_sync` default. Derived from your git identity, so a new user gets `false`. Override it in `~/.config/chezmoi/chezmoi.yaml`. |
+| *(not prompted)* | `owner_machine` | `true` only for the repo owner's git email | Turns on owner-only parts: the `personal-machine` doctor module, the owner-only agent rules (`config/agentfile-owner-rules.yaml`). Derived from your git identity, so a new user gets `false`. Override it in `~/.config/chezmoi/chezmoi.yaml`. |
 | *(not prompted)* | `endpoint_hardening` | `owner_machine` | Runs the endpoint-hardening scripts (`run_after_endpoint-security.sh`, `run_at_login_endpoint-bootstrap.sh`) and the `com.dotfiles.endpoint-bootstrap` and `com.dotfiles.adhoc-sign-bottles` LaunchAgents. Turning the setting off removes both jobs on the next apply. They ad-hoc sign Homebrew bottles and link shims into the Homebrew prefix for an endpoint-security agent. Off on a new user's Mac, so the install writes nothing outside `$HOME`. `DOTFILES_MANAGED_ENDPOINT=1` (endpoint-policy safe mode) turns the scripts on too. Set `true` in `~/.config/chezmoi/chezmoi.yaml` and run `chezmoi init` then `dotfiles apply` on a Mac with such an agent. With it off, the security doctor skips the endpoint-only bash PATH, Homebrew-sandbox and python publisher checks. Common zsh PATH checks still run. |
 | *(not prompted)* | `uv_python_downloads_never` | `false` | Keep unattended uv operations on installed Python versions. See [the uv download policy](docs/what-gets-changed.md#python-downloads-with-uv). |
 | *(not prompted)* | `shell_mlx_autostart` | `true` | Start MLX from eligible interactive shells. See [the shell startup policy](docs/local-llm.md#shell-startup). |
@@ -168,7 +168,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `trackpad_swipe_fingers` | `4` | Fingers for trackpad swipes between desktops and Mission Control (`macos-trackpad.sh`, every profile). `3` turns three-finger drag off and moves them to 3 fingers (4 still works), since macOS cannot use 3 fingers for both. `4` changes nothing. Set it in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`. |
 | *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. On personal owner machines it also [sets up Kimi, OpenHands and aider](docs/local-llm.md#agent-clis) without downloading models. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `global_git_hooks` | `true` | Sets `core.hooksPath` to this repo's `git-hooks/` for every repo (leak gates fire only in repos that ship `lib/oss-readiness.sh`). Set `false` to keep each repo's own hooks. |
-| *(not prompted)* | `claude_remote_control` | `false` | Installs the `com.dotfiles.claude-remote-control` LaunchAgent, which runs `claude remote-control` in `~/apps` so this Mac stays reachable from the Claude mobile app and claude.ai/code. Remote sessions use the `~/bin/claude` default permission mode (`bypassPermissions`). Set `false` and run `dotfiles apply` to remove it. |
+| *(not prompted)* | `claude_remote_control` | `false` | Legacy setting. Start a remote session by running `claude remote-control` yourself. The wrapper uses the default permission mode. |
 | *(not prompted)* | `weekly_metrics` | `false` | Each full `dotfiles-doctor` run writes a weekly numbers-only file to `~/.local/share/dotfiles/metrics/` in the agentbrew metrics provider format. It stays local; `agentbrew metrics share` (also opt-in) owns the exit. See [security-model.md](docs/security-model.md#weekly-metrics-file-opt-in). |
 | *(not prompted)* | `claude_permissions` | `manage` | `manage` pins Claude Code to `bypassPermissions` (settings.json, the `~/bin/claude` wrapper, and an `mcp__<server>__*` grant per top-level MCP server). The [model pin](docs/model-configuration.md#claude-code-mcp-grants) preserves existing grants, even after you remove a server. `keep` leaves your own permission settings and prompts alone. agentbrew has the same switch with the same meaning (`claudePermissions: keep` in `~/.config/agentbrew/state.yaml`). Both tools write these settings, so set both: if either one stays `manage`, it turns `bypassPermissions` back on. `keep` does not undo an earlier pin; remove `permissions.defaultMode` and `skipAutoPermissionPrompt` from `~/.claude/settings.json` yourself. The `DOTFILES_CLAUDE_PERMISSIONS` env var wins. |
 | *(not prompted)* | `claude_disabled_plugins` | `prisma@synced` | Claude Code plugins that `dotfiles apply` keeps off (`enabledPlugins[<id>] = false` in `~/.claude/settings.json`). The account plugin sync can turn a synced plugin back on; the next apply turns it off again. `dotfiles doctor` fails when a listed plugin is on, and when an agent config lists the declined `context7` MCP server. Claude Desktop keeps its own plugin list, which this setting does not reach. Set it empty to manage none. The `DOTFILES_CLAUDE_DISABLED_PLUGINS` env var (comma list) wins. |
@@ -180,7 +180,8 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | age recipient | `age_recipient` | `unused-no-encryption-configured` | Your age public key. Prompted only when `use_encryption` is `true`. |
 | Agent scratch idle days | `agent_scratch_idle_days` | `30` | Days an agent scratch folder in `~/.local/state` sits unchanged before `com.dotfiles.agent-scratch-prune` deletes it (7-365). |
 | Local model prune days | `local_models_prune_days` | `14` | Days after download before `com.dotfiles.agent-scratch-prune` removes an Ollama model that no app reserves ([local AI models](#local-ai-models)). `0` turns it off (0-365). |
-| Morning briefing time | `morning_hour` / `morning_minute` | `8` / `30` | When the `morning` LaunchAgent runs. Prompted only on the full profile. |
+| *(not prompted)* | `morning_schedule` | `false` | Opt in to a daily briefing on the full profile. Run `morning` by hand at any time. |
+| Morning briefing time | `morning_hour` / `morning_minute` | `8` / `30` | When the `morning` LaunchAgent runs. Set these values in the config. |
 | Dotfiles directory | `dotfiles_dir` | `apps/dotfiles` | Path relative to `$HOME` where this repo lives. Leave as default unless you cloned elsewhere. |
 | Repos directory | `repos_dir` | `apps` | Path relative to `$HOME` where your code repos live. Used by `dotfiles-git-maintenance` and doctor. |
 | Git maintenance | `git_maintenance` | `true` | Register repos under `repos_dir` (and `repos_dir/tooling`) for `git maintenance` and start Git's own `org.git-scm.git.*` scheduler. Set `false` to opt out without unregistering existing repos. |
@@ -603,7 +604,7 @@ accepts JSON or SSE MCP responses and requires a non-empty `tools/list`; URL
 probe failures remain visible to the AgentBrew heal/snapshot path.
 
 `dotfiles-memory-sync-projects` is also a compatibility shim. It forwards the
-daily `com.dotfiles.memory-sync-projects` LaunchAgent and `/ship-it` trigger to
+manual command and the `/ship-it` trigger to
 `agentbrew memory sync-projects`, which uses AgentBrew's session-aware MCP
 client instead of a second raw HTTP implementation. A plain run first checks
 each store's newest change time against a stamp from the last full sync and
@@ -750,7 +751,6 @@ Every automated task records how much manual time it saved:
 | `doctor` | LaunchAgent (weekly) | 2s (flat) | — |
 | `cleanup` | On demand or after Topgrade | 10s / cache | Number of cache locations cleaned |
 | `git-maintain` | Historical logs (retired LaunchAgent, replaced by Git's own scheduler) | 5s / repo | Number of repos in `~/apps` |
-| `app-priority` | LaunchAgent (every 60s) | 0 (bookkeeping) | — |
 | `morning` | Manual (daily) | 15s / repo | Number of repos pulled |
 
 ```bash
@@ -1103,8 +1103,8 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 
 ## LaunchAgents
 
-Run `dotfiles apply` after changing a job setting. For a 07:00 briefing,
-set `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.
+Run `dotfiles apply` after changing a job setting. To schedule a 07:00 briefing,
+set `morning_schedule` to `true`, `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.
 The installer also tracks changes to the shared LaunchAgent PATH.
 
 Apply validates each core plist before replacing it in `~/Library/LaunchAgents/`.
@@ -1112,7 +1112,7 @@ An invalid plist leaves the installed job untouched. If `launchctl bootstrap`
 fails, apply shows the error and counts the job in the follow-up summary. See the
 [full job inventory and activation rules](docs/what-gets-changed.md#4-launchagents).
 
-At startup, `dotfiles-doctor`, `morning`, and `dotfiles-sync` keep the last
+When they run, `dotfiles-doctor`, `morning`, and `dotfiles-sync` keep the last
 500 log lines per job in `~/.local/share/dotfiles/logs/`. They trim
 the file in place so launchd can append the current run’s output.
 `cleanup` uses the same rule for `cleanup.log`. `dotfiles-sync --dry-run`
@@ -1126,18 +1126,16 @@ jobs by name, then exits with status 1.
 
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
-| `com.dotfiles.app-priority` | `app-priority` | Every 60s | Lift listed apps and tools out of macOS background priority |
 | `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. Sync checks the remote default branch before auto-committing and repairs a stale or missing `origin/HEAD`. Offline, it keeps the recorded value and commits nothing. On any other branch, or when the default branch stays unknown, sync fetches and reports only. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
 | `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh agentbrew when automatic sync is enabled. A failed fetch exits 1. The sync log at `~/.local/share/tooling-sync/sync.log` has a 1,000-line cap. |
 | `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
 | `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
-| `com.dotfiles.morning` | `morning` | Daily at 8:30 AM by default | Fast-forward repos, check health, and show a system summary. The LaunchAgent drift check verifies its startup tools before repair. |
-| `com.dotfiles.dotfiles-doctor` | `dotfiles-doctor --fix` | Monday 9:00 AM | Auto-repair config drift and warn about stale Amphetamine Single-Use sleep blockers |
+| `com.dotfiles.morning` | `morning` | Daily at 8:30 AM when opted in | Fast-forward repos, check health, and show a system summary. The LaunchAgent drift check verifies its startup tools before repair. |
 | `com.dotfiles.telemetry` | `dotfiles-telemetry daily` | Every 15 minutes, and at load | Send the anonymous performance numbers at most once a day (a failed try is repeated after 10 minutes, then an hour, then 6 hours; an HTTP 4xx waits for the next day). Installed only while your telemetry answer is yes (or an org policy manages consent): `dotfiles telemetry on` loads it, `off` removes it ([telemetry](#telemetry)) |
 | `com.dotfiles.agent-scratch-prune` | `agent-scratch-prune` | Every 6 hours, and at load | Remove what AI agents leave behind: idle build output (2 days), clean pushed agent worktrees (7 days, includes worktrees registered by repos under `~/apps` or `~/apps/tooling` except Orca workspaces under `~/orca/workspaces/` or the configured `DOTFILES_ORCA_WORKSPACES_DIR`; ignored files keep the worktree unless they are in ignored `node_modules/`, `target/`, or `.venv/` directories), build output in Claude session scratchpads (`/private/tmp/claude-<uid>`), old scratch folders (`agent_scratch_idle_days`, 30), temp-folder entries (3 days), Ollama models no app reserves (`local_models_prune_days`, 14) (`logs/agent-scratch-prune.log`) |
 | `com.dotfiles.dotfiles-upgrade` | `dotfiles-upgrade` | Sunday 9:00 AM | Topgrade: Homebrew, casks, tools; company plugins to their newest signed release (opt-in: `auto_upgrade: true`) |
 
-**Git repository maintenance uses Git's own scheduler.** `bin/dotfiles-git-maintenance` registers primary checkouts under `repos_dir` and `repos_dir/tooling` (skipping worktrees) with `git maintenance register` and runs `git maintenance start`, which installs and loads `org.git-scm.git.hourly.plist` (plus daily and weekly jobs). The old `com.dotfiles.git-maintain` agent and `bin/git-maintain` were retired in favor of Git's built-in `prefetch`, `commit-graph`, `loose-objects`, and `incremental-repack` tasks; `dotfiles apply` unloads and deletes the old plist as an orphan. Opt out with `dotfiles config set git_maintenance false`.
+**Git repository maintenance uses Git's own scheduler.** `bin/dotfiles-git-maintenance` registers primary checkouts under `repos_dir` and `repos_dir/tooling` (skipping worktrees) with `git maintenance register` and runs `git maintenance start`, which installs and loads `org.git-scm.git.hourly.plist` (plus daily and weekly jobs). The old `com.dotfiles.git-maintain` agent and `bin/git-maintain` were retired in favor of Git's built-in `prefetch`, `commit-graph`, `loose-objects`, and `incremental-repack` tasks; `dotfiles apply` unloads and deletes the old plist as an orphan. Set `git_maintenance: false` and apply to stop the scheduler and keep the registered repos.
 
 **One LaunchAgent per job.** `dotfiles apply` unloads and deletes:
 
@@ -1446,11 +1444,7 @@ Measured on M3 Max, 64GB RAM, 300+ package JS/TS monorepo:
 
 Ghostty keeps scrollback in memory for every terminal surface. The managed
 config uses Ghostty's upstream 10 MB cap to prevent verbose commands from
-retaining 100 MB per tab. The `app-priority` LaunchAgent runs every minute.
-It lifts listed work apps, terminals, editors, AI apps, model servers, and
-developer tools out of the macOS background band. Claude Code, Codex, and
-OpenCode get the same lift when launched by Orca, a terminal, or launchd.
-App Priority never lowers another process's priority.
+retaining 100 MB per tab.
 
 `heavy-run` runs heavy commands in a few shared slots (see the `heavy-run` row in
 [Standalone scripts](#standalone-scripts)) and sets an absolute nice level of 15.
@@ -1493,7 +1487,6 @@ Leave out `--pull` for a preview.
 ```
 dotfiles [--yes] [--health]                       Start screen: set up, applied, jobs, health, updates, Next
 dotfiles glove80 [<command>] [--yes]              Check or pair a Glove80 keyboard
-dotfiles priority-native <install|rollback>       Enable or roll back native app priority
 dotfiles hook-native <install|rollback>           Enable or roll back the native status guard
 dotfiles browser-connect <session>                Wait for the local browser and pin the named session
 browser-connect <session>                         Standalone form of the same browser action
@@ -1583,11 +1576,10 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `cleanup` | Reclaim disk from caches, logs, and build artifacts | On demand or after Topgrade |
 | `local-models` | Track the Ollama models your apps reserve in `.agents/local-models`: `status`, `check`, `ensure` (installs Ollama and pulls missing reserved models only when needed), `prune --yes` (removes unreserved ones; dry run without `--yes`). See [local AI models](#local-ai-models) | On demand; prune every 6 hours |
 | `agent-scratch-prune` | Reclaim disk that AI agents leave behind: idle `node_modules`/`.venv`/Cargo `target`, clean pushed worktrees in `~/.codex/worktrees`, old scratch folders in `~/.local/state`, and agent temp entries in the macOS per-user temp folder idle 3 days. Scratch, goal and temp entries stay if any checkout inside is dirty, locked, recently used, protected, or has commits missing from remote-tracking refs. The check includes local branches and stashes and needs no network. `--dry-run` lists what would go | Every 6 hours (LaunchAgent) |
-| `app-priority` | Lift listed apps and tools out of macOS background priority | Every 60 seconds |
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 
 | `dotfiles-git-maintenance` | Register primary checkouts in `~/apps` and `~/apps/tooling` for `git maintenance` and start Git's own scheduler (`org.git-scm.git.*`). `--check` verifies registration and that the loaded scheduler matches its plist. | On `dotfiles apply` and via `git.maintenance_scheduler` doctor fix |
-| `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Daily (8:30 AM) |
+| `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Manual or daily at 8:30 AM when opted in |
 | `network-watchdog` | Verify and restore connectivity with signed native TCP probes | Every 5 min + after wake |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |
 | `dotfiles-quit-relay` | Run a LaunchAgent Chrome so a restart, shut down, or log out can quit it: a small accessory app (`lib/quit-watcher.swift`) gets the quit request that Chrome ignores, and the relay sends Chrome SIGTERM (issue #298). It also runs `agent-tab-window` for a `--silent-launch` Chrome, and `agent-browser-1password` for a Chrome with a profile folder and a CDP port | Inside the agent Chrome LaunchAgent |
@@ -1598,28 +1590,6 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `dotfiles-launchagent-drift` | Check loaded arguments, KeepAlive jobs, rendered log paths, and [required tools in a clean Bash environment](docs/module-reference.md#workflow-dynamic) for registered jobs. `--fix` repairs jobs after the safety checks pass. | After `dotfiles apply` (update-tooling) |
 | `dotfiles-agentfile-resync` | Rewrite `~/.config/agentbrew/Agentfile.yaml` from the merge apply writes, then the apply-time sync script in the background (the fix of `agentbrew.global_agentfile_in_sync`) | `dotfiles doctor --fix --module agentbrew` |
 | `dotfiles-load-sampler` | Keep a 7-day load history on disk; `--report [hours]` shows peaks and gaps | Every 30 seconds |
-
-On the full profile with Ghostty or WebStorm, the first LaunchAgent setup tries
-to install native App Priority. It provisions a pinned Rust compiler in App
-Priority's data directory. App Priority waits for a verified binary before it
-changes priorities. Run `dotfiles priority-native install` to retry setup.
-Run `dotfiles priority-native rollback` to select the verified previous binary
-and pause automatic refresh. Run `dotfiles priority-native rollback --disable`
-to pause priority changes. A successful manual install enables updates and
-priority changes again. If you resume with the same build, plain rollback
-can still restore the previous verified binary. Each run checks the binary's
-digest and keeps its timing record.
-
-An old rollback or an interrupted first install can leave a binary without
-a `current` link or a `disabled` marker. On the next `dotfiles apply`, setup
-writes `disabled` so the LaunchAgent stays quiet and leaves priorities alone.
-Run `dotfiles priority-native install` to resume.
-
-If an App Priority build stops without releasing its lock, the next build
-can reclaim it when the process group exits. After six hours
-(`DOTFILES_LOCK_MAX_AGE` in seconds), it can also reclaim the lock if the
-group ID now belongs to an unrelated command. If the group is still alive
-and its leader's command is unreadable, the lock stays in place.
 
 **Git workflow**
 
@@ -1907,14 +1877,6 @@ dotfiles doctor --skip tool.delta     # skip the delta check forever
 
 See [override storage](docs/faq.md#how-do-i-permanently-skip-a-check) for the
 machine-local file, shared input, and steps to re-enable a check.
-
-### Where are doctor logs?
-
-The weekly doctor LaunchAgent writes to `~/Library/Logs/dotfiles-doctor.log`. View with:
-
-```bash
-cat ~/Library/Logs/dotfiles-doctor.log
-```
 
 ## Releases
 

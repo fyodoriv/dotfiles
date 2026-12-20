@@ -164,27 +164,6 @@ pre-defaults = "bash '{{ xdg_config_home }}/mise/hooks/pre-defaults.sh'"
 post-defaults = "bash '{{ xdg_config_home }}/mise/hooks/post-defaults.sh'"
 
 # ── LaunchAgents (core) ──────────────────────────────────────────────
-# One scheduled heal agent: updates mise, refreshes the preset, upgrades
-# packages and tools, and heals drift. Full and opt-in agents live in
-# config.full.toml, config.owner.toml, or the machine's mise.local.toml.
-[bootstrap.macos.launchd.agents.mise-heal]
-program = "/bin/bash"
-args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-mise", "heal"]
-start_calendar_interval = [{ hour = 9, minute = 0 }]
-process_type = "Background"
-low_priority_io = true
-environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
-stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/mise-heal.log"
-stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/mise-heal.log"
-
-[bootstrap.macos.launchd.agents.dotfiles-doctor]
-program = "/bin/bash"
-args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-doctor", "--fix"]
-start_calendar_interval = [{ weekday = 1, hour = 9, minute = 0 }]
-environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
-stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-doctor.log"
-stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-doctor.log"
-
 # Git maintenance uses Git's own org.git-scm.git.* scheduler, set up by
 # bin/dotfiles-git-maintenance and checked by git.maintenance_scheduler (#1214).
 
@@ -226,14 +205,6 @@ low_priority_io = true
 environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", AGENT_SCRATCH_DIR_IDLE_DAYS = "30", LOCAL_MODELS_PRUNE_DAYS = "14" }
 stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-scratch-prune.log"
 stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-scratch-prune.log"
-
-[bootstrap.macos.launchd.agents.memory-sync-projects]
-program = "/bin/bash"
-args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-memory-sync-projects", "--quiet"]
-start_calendar_interval = [{ hour = 5, minute = 30 }]
-environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", DOTFILES_MEMORY_SYNC_LAUNCHAGENT = "1" }
-stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/memory-sync-projects.log"
-stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/memory-sync-projects.log"
 
 # ── Homebrew packages (Brewfile.core) ────────────────────────────────
 [bootstrap.brew.taps]

@@ -798,3 +798,32 @@ SH
   [ "$(cat "$HOME/aliases")" = $'[alias]\n demo = status' ]
   git config -f "$HOME/.gitconfig" --bool commit.gpgsign | grep -qx true
 }
+
+@test "restore keeps newer schedule opt-outs and drops retired job definitions" {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  local agents="$HOME/Library/LaunchAgents" label path
+  mkdir -p "$dir" "$agents"
+  printf 'data:\n  profile: full\n  auto_sync: false\n  auto_upgrade: false\n  morning_schedule: false\n  git_maintenance: false\n' > "$HOME/.config/chezmoi/chezmoi.yaml"
+  printf 'data:\n  profile: full\n  auto_sync: true\n  auto_upgrade: true\n  morning_schedule: true\n' > "$dir/chezmoi.yaml"
+  stub chezmoi '
+    if [ "${2:-}" = --config ] && yq -e ".data.auto_sync == true" "$3" >/dev/null; then
+      echo "true true true full true"
+    else
+      echo "false false false full false"
+    fi'
+  for label in app-priority claude-remote-control dotfiles-sync tooling-sync dotfiles-upgrade morning gui-path; do
+    path="Library/LaunchAgents/com.dotfiles.$label.plist"
+    printf '%s\n' "$path" >> "$dir/launchagents.txt"
+    printf 'plist\n' > "$HOME/$path"
+  done
+  cp "$dir/launchagents.txt" "$dir/present.txt"
+  (cd "$HOME" && tar -czf "$dir/files.tar.gz" -T "$dir/launchagents.txt")
+  : > "$dir/absent.txt"
+  : > "$dir/defaults-absent.txt"
+
+  run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(printf '%s\n' "$agents"/*.plist)" = "$agents/com.dotfiles.gui-path.plist" ]
+  [ "$(grep -c '^launchctl bootstrap ' "$LOG")" -eq 1 ]
+  yq -e '.data | .auto_sync == false and .auto_upgrade == false and .morning_schedule == false and .git_maintenance == false' "$HOME/.config/chezmoi/chezmoi.yaml"
+}

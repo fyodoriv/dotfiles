@@ -19,9 +19,11 @@ and cutover happens one area per PR after those pass.
 
 | File | Selects | Contents |
 |---|---|---|
-| `mise/config.toml` | default (`core`) | 83 `core` macOS defaults, shell/git symlinks (`~/.zshrc`, `~/.zshenv`, …), core LaunchAgents, the `mise-heal` agent, `Brewfile.core` formulae, universal git settings, hooks |
-| `mise/config.full.toml` | `-E full` | 58 `visual`/`apps` defaults, full-only symlinks, `Brewfile.full` formulae and casks, full-profile agents (`morning`, `app-priority`, `agent-keepawake`, `atuin-daemon`, `chrome-dock-guard`) |
-| `mise/config.owner.toml` | `-E owner` | Opt-in agents that need an explicit yes today: `auto_sync`, `auto_upgrade`, telemetry consent, `capslock_control`, `endpoint_hardening`, agent-browser Chrome (9223), `sleepwatcher`, `pmset-drift-watch` |
+| `mise/config.toml` | default (`core`) | 83 `core` macOS defaults, shell/git symlinks (`~/.zshrc`, `~/.zshenv`, …), core LaunchAgents, `Brewfile.core` formulae, universal git settings, hooks |
+| `mise/config.full.toml` | `-E full` | 58 `visual`/`apps` defaults, full-only symlinks, `Brewfile.full` formulae and casks, full-profile agents (`agent-keepawake`, `atuin-daemon`, `chrome-dock-guard`) |
+| `mise/config.owner.toml` | `-E owner` | Opt-in agents that need an explicit yes today: telemetry consent, `capslock_control`, `endpoint_hardening`, agent-browser Chrome (9223), `sleepwatcher`, `pmset-drift-watch` |
+
+Chezmoi owns the optional sync, upgrade, and morning schedules. The mise presets leave them alone. Run `dotfiles-mise heal` by hand.
 
 Layer order follows the 2026-12-04 research: base `--adopt` (or `--config-dir
 mise`), then a company `--from` repo (#978), then the machine's uncommitted
@@ -40,7 +42,7 @@ dotfiles-mise adopt        # link ~/.config/mise to this checkout's mise/ and bo
 dotfiles-mise plan         # dry run (mise bootstrap --dry-run)
 dotfiles-mise status       # mise bootstrap status --missing + settings status git --missing
 dotfiles-mise apply        # snapshot, track existing targets, then bootstrap --yes --force-dotfiles
-dotfiles-mise heal         # apply --update --upgrade --self-update (run by the mise-heal agent)
+dotfiles-mise heal         # apply --update --upgrade --self-update
 dotfiles-mise undo         # mise dot undo --yes: restore tracked files changed by the last run
 ```
 

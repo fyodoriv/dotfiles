@@ -1569,11 +1569,12 @@ wait_for_last_send() {
 
 @test "dotfiles apply installs the telemetry LaunchAgent only when the state says yes" {
   apply="$REPO/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  source "$REPO/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$apply")"
   SOURCE_DIR="$REPO"
   eval "$(sed -n '/^remove_skipped_agent() {/,/^}/p' "$apply")"
   self_reload_should_defer() { return 1; }
-  launchctl() { echo "$*" >>"$TEST_DIR/launchctl.log"; }
+  launchctl() { echo "$*" >>"$TEST_DIR/launchctl.log"; [ "$1" != print ]; }
   PROFILE=full
   should_skip_agent telemetry # no state file: nobody answered
   bash "$TEL" off >/dev/null
@@ -1588,7 +1589,7 @@ wait_for_last_send() {
   run remove_skipped_agent telemetry com.dotfiles.telemetry.plist
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/Library/LaunchAgents/com.dotfiles.telemetry.plist" ]
-  grep -q '^unload ' "$TEST_DIR/launchctl.log"
+  grep -q '^bootout .*com.dotfiles.telemetry$' "$TEST_DIR/launchctl.log"
   # Uninstall still removes every com.dotfiles.* agent, this one too.
   grep -q 'LaunchAgents/com.dotfiles.\*.plist' "$REPO/bin/dotfiles-uninstall"
 }
@@ -1801,6 +1802,7 @@ over_limit_log() {
   [ "$output" = "# telemetry consent: not yes" ]
   # The script body agrees: the agent stays off for that file.
   apply="$REPO/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  source "$REPO/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$apply")"
   SOURCE_DIR="$REPO"
   PROFILE=full

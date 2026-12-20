@@ -137,22 +137,7 @@
 {{- if hasKey . "local_models_prune_days" -}}
 {{-   $localModelsPruneDays = int .local_models_prune_days -}}
 {{- end -}}
-{{- $morningHour := 8 -}}
-{{- $morningMinute := 30 -}}
-{{- if eq $profile "full" -}}
-{{/*  YAML loads small numbers as uint64, which promptIntOnce ignores */ -}}
-{{-   if hasKey . "morning_hour" -}}
-{{-     $morningHour = int .morning_hour -}}
-{{-   else -}}
-{{-     $morningHour = promptIntOnce . "morning_hour" "Morning briefing hour (0-23)" 8 -}}
-{{-   end -}}
-{{-   if hasKey . "morning_minute" -}}
-{{-     $morningMinute = int .morning_minute -}}
-{{-   else -}}
-{{-     $morningMinute = promptIntOnce . "morning_minute" "Morning briefing minute (0-59)" 30 -}}
-{{-   end -}}
-{{- end -}}
-
+{{- $morningSchedule := dig "morning_schedule" false . -}}
 {{/* ── Git identity ────────────────────────────────────────────────── */ -}}
 {{- $gitWorkName := or (env "DOTFILES_INSTALL_NAME") (promptStringOnce . "git_work_name" "Git commit name for work/default identity" "") -}}
 {{- $gitWorkEmailDefault := "" -}}
@@ -178,10 +163,7 @@
 {{- if hasKey . "owner_machine" -}}
 {{-   $ownerMachine = .owner_machine -}}
 {{- end -}}
-{{/* auto_sync auto-commits and pushes the dotfiles checkout every 30 min.
-     Default: on for the owner, off for everyone else (a fork's main
-     should never get unreviewed pushes). */ -}}
-{{- $autoSync := $ownerMachine -}}
+{{- $autoSync := false -}}
 {{- if hasKey . "auto_sync" -}}
 {{-   $autoSync = .auto_sync -}}
 {{- end -}}
@@ -312,8 +294,9 @@ data:
   age_recipient: {{ $ageRecipient | quote }}
   agent_scratch_idle_days: {{ $agentScratchIdleDays }}
   local_models_prune_days: {{ $localModelsPruneDays }}
-  morning_hour: {{ $morningHour }}
-  morning_minute: {{ $morningMinute }}
+  morning_schedule: {{ $morningSchedule }}
+  morning_hour: {{ dig "morning_hour" 8 . | int }}
+  morning_minute: {{ dig "morning_minute" 30 . | int }}
   git_work_name: {{ $gitWorkName | quote }}
   git_work_email: {{ $gitWorkEmail | quote }}
   git_personal_enabled: {{ $gitPersonalEnabled }}

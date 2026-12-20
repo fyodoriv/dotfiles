@@ -80,7 +80,6 @@ Start:
                               (--yes, or y at the prompt). --health also runs
                               a fresh doctor check. Same as \`dotfiles start\`.
   glove80 [<command>] [--yes]  Check or pair a Glove80 keyboard
-  priority-native <command>  Install or roll back native app priority
   hook-native <command>      Install or roll back the native status guard
   browser-connect <session>  Attach a named session to the configured local browser
   config [<key>]              Show every setting (value, source, allowed) or one
@@ -194,7 +193,6 @@ show_command_help() {
       if [ -f "$DOTFILES_DIR/bin/browser-connect" ]; then
         exec bash "$DOTFILES_DIR/bin/browser-connect" --help
       fi ;;
-    priority-native) script="$DOTFILES_DIR/bin/app-priority-native" ;;
     hook-native) script="$DOTFILES_DIR/bin/hook-status-native" ;;
     cheat) script="$DOTFILES_DIR/bin/cheat" ;;
   esac
@@ -246,7 +244,6 @@ check_options() {
       diff:*|managed:*|memory:*) continue ;;
     esac
     case "$cmd:$sub:$arg" in
-      priority-native:rollback:--native|priority-native:rollback:--disable) continue ;;
       glove80:pair:--yes|glove80:pair:-y|glove80:pair:--profile|glove80:pair:--verbose) continue ;;
       glove80:status:--verbose|glove80:*:--keymap) continue ;;
       plugin:add:--dev|plugin:add:--signer|plugin:add:--yes|plugin:remove:--yes) continue ;;
@@ -294,12 +291,6 @@ case "$cmd" in
     # agent: explain the factory-layout assumption and ask before pairing; use --yes only after approval.
     shift
     exec bash "$DOTFILES_DIR/bin/dotfiles-glove80" "$@"
-    ;;
-
-  priority-native)
-    # agent: install App Priority, restore its prior verified release or pause priority changes.
-    shift
-    exec bash "$DOTFILES_DIR/bin/app-priority-native" "$@"
     ;;
 
   hook-native)

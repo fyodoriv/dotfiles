@@ -74,4 +74,3 @@ dotfiles update              # pull latest + re-apply
 | `modules/*/doctor.sh` | Per-module health checks (auto-discovered) |
 | `.sync-protect` | Files protected from auto-sync commits |
 | `launchagents/com.dotfiles.dotfiles-sync.plist.tmpl` | Sync LaunchAgent |
-| `launchagents/com.dotfiles.dotfiles-doctor.plist.tmpl` | Doctor LaunchAgent |

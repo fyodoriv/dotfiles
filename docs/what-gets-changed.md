@@ -221,9 +221,8 @@ If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-la
 
 | Agent | Schedule | Profile | Purpose |
 |---|---|---|---|
-| `dotfiles-sync` | Every 30 min + at load | `auto_sync` | Refresh and reapply the applied checkout. See [sync behavior](multi-machine.md#how-sync-works) for canonical checkout commits and public push rules. |
-| `tooling-sync` | Every 60 min + at load | `auto_sync` | Fetch agentbrew and fast-forward only a clean checkout. The job never commits or pushes local work. |
-| `dotfiles-doctor` | Monday 9:00 AM | all | Weekly health check with `--fix` |
+| `dotfiles-sync` | Every 30 min + at load | `auto_sync: true` | Refresh and reapply the applied checkout. See [sync behavior](multi-machine.md#how-sync-works) for canonical checkout commits and public push rules. |
+| `tooling-sync` | Every 60 min + at load | `auto_sync: true` | Fetch agentbrew and fast-forward only a clean checkout. The job never commits or pushes local work. |
 | `telemetry` | Every 15 minutes, at load | all | Sends the anonymous performance numbers at most once a day. Installed only while your telemetry answer is yes (or an org policy manages consent); `dotfiles telemetry off` removes it ([telemetry](observability.md#telemetry)) |
 | `agent-scratch-prune` | Every 6 hours, at load | all | Removes idle AI-agent build output, clean pushed agent worktrees, old agent scratch folders, and temp entries idle 3+ days |
 | `org.git-scm.git.*` (Git's own jobs, via `bin/dotfiles-git-maintenance`) | Hourly / daily / weekly | `git_maintenance` (default `true`) | `git maintenance` prefetch, commit-graph, loose-objects, and incremental repack across registered repos |
@@ -236,18 +235,17 @@ If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-la
 | `chrome-dock-guard` | At load, always running | all | Raises or starts your own Chrome when a hidden agent Chrome takes the front; never touches the agent Chromes; skips without `swiftc` |
 | `pmset-drift-watch` | On power-plist write + every 5 min | all | Read-only log of power-settings changes and the processes alive at that moment |
 | `load-sampler` | Every 30s | all | Read-only 7-day load, memory, and top-process history in `~/.local/state/dotfiles/load-samples.tsv` |
-| `morning` | Configurable (default 8:30 AM) | full | Morning briefing |
+| `morning` | Configurable (default 8:30 AM) | full with `morning_schedule: true` | Morning briefing |
 | `sleepwatcher` | At load | `keep_awake_tools` and sleepwatcher installed | Run sleep and wake hooks. |
-| `app-priority` | At load and every 60 seconds | full with Ghostty or WebStorm | Lift listed apps and tools out of macOS background priority |
 | `agent-browser-chrome` | At load, not kept alive | full | The one agents Chrome with remote debugging on port 9223; manual close for logout/shutdown is respected |
 | `dotfiles-upgrade` | Sunday 9:00 AM | opt-in | Topgrade upgrade of Homebrew, casks and tools, and company plugins to their newest signed release (requires `auto_upgrade: true`) |
 | `adhoc-sign-bottles` | At load and daily | Script checks `endpoint_hardening` | Sign eligible Homebrew tooling for the approved endpoint setup. |
 | `endpoint-bootstrap` | At load | `endpoint_hardening` | Prepare endpoint-safe command paths for jobs. |
 | `agent-keepawake` | At load and every 5 seconds | `keep_awake_tools` and Claude present | Manage an active Claude session’s idle sleep protection. |
-| `claude-remote-control` | Persistent while enabled | `claude_remote_control` and Claude present | Keep the local Claude runtime available to Remote Control. |
 | `chrome-profile` | At load and hourly | enterprise | Check and heal Chrome’s work-profile setup. |
 | `opencode-serve` | At load | `local_ai_agents` and OpenCode 1 | Start the legacy OpenCode 1 server for local attach. |
-| `memory-sync-projects` | Daily 5:30 AM | Agentbrew integration | Forward project-memory sync to Agentbrew. |
+
+Scheduled doctor repairs, the daily project memory fallback, periodic App Priority, and the Remote Control background service retired. Apply removes their plists, including the old App Priority label and the mise copies. Run doctor, project memory sync, and Remote Control by hand.
 
 The Ollama app owns startup. Apply [backs up and removes the retired
 Ollama and warmup jobs](../README.md#local-ai-models).
@@ -348,18 +346,12 @@ Standalone runs without that variable keep their existing search paths.
 | `run_onchange_brew.sh.tmpl` | When the rendered script changes | Run `brew bundle`. With `endpoint_hardening` on, use the applied checkout’s `bin/` to sign jq, curl and ggrep before the full bottle scan. |
 | `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
 | `run_after_macos-upgrade.sh.tmpl` | Every apply with preferences enabled | Check for a major upgrade and restore the selected tiers once |
-| `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load LaunchAgents. On the full profile with Ghostty or WebStorm, first setup tries to install native App Priority automatically. It records the source hash on success. |
-| `run_after_app-priority-native.sh.tmpl` | Every apply with an active build and automatic refresh enabled | Rebuild App Priority when its Rust source hash changes without reloading LaunchAgents. Wait up to 10 minutes for a heavy-run slot and retry failed builds on the next apply. |
+| `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load enabled LaunchAgents and remove retired ones. |
 | `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship, fnm init scripts to `~/.cache/zsh/` |
 | `run_after_endpoint-security.sh` | Every apply where `endpoint_hardening` is true (default: `owner_machine`) or `DOTFILES_MANAGED_ENDPOINT=1` | Re-sign Homebrew bottles, uv pythons, and dotfiles endpoint shims (managed-endpoint drift) |
 | `run_after_aws-gcloud.sh.tmpl` | Every apply (enterprise only) | Install AWS CLI v2 and the Google Cloud SDK into user dirs with `bin/dotfiles-install-aws-gcloud`; skips tools already installed |
 | `run_after_agentbrew-sync.sh` | Every apply | Sync agent config from `Agentfile.yaml` (non-fatal) |
 | `run_after_jetbrains-plugins.sh` | Every apply where a JetBrains IDE is in `/Applications` | Install the plugins in `jetbrains/recommended_plugins.txt` with `bin/jetbrains-install-plugins --if-changed` (non-fatal). Each install starts a headless IDE JVM, so a stamp per IDE in `~/.local/state/dotfiles/jetbrains-plugins/` records the IDE build and plugin list. A no-change apply starts no JVM. A list change, an IDE upgrade, or a new IDE re-runs it. Open IDEs are skipped and get no stamp. |
-
-If setup fails, App Priority leaves priorities unchanged. Run
-`dotfiles priority-native install` to retry. To switch to the previous
-verified native build and pause automatic refresh, run
-`dotfiles priority-native rollback`. A successful manual install resumes refresh.
 
 ### Python downloads with uv
 

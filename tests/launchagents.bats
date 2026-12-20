@@ -275,7 +275,7 @@ _check_morning_time() {
 
 @test "launchagent-path template puts ~/.local/bin before /usr/local/bin" {
   local rendered path local_idx usr_local_idx
-  rendered=$(_render_plist "$LAUNCHAGENTS/com.dotfiles.dotfiles-doctor.plist.tmpl")
+  rendered=$(_render_plist "$LAUNCHAGENTS/com.dotfiles.dotfiles-sync.plist.tmpl")
   path=$(_plist_string_for_key "$rendered" "PATH")
   rm -f "$rendered"
   [ -n "$path" ]

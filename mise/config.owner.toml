@@ -1,39 +1,11 @@
 # Owner / opt-in LaunchAgent layer (`mise -E owner bootstrap`).
 # Mirrors the gated agents in .chezmoiscripts/run_onchange_launchagents.sh.tmpl
-# (auto_sync, auto_upgrade, telemetry consent, capslock_control,
+# (telemetry consent, capslock_control,
 # endpoint_hardening, agent-browser Chrome, sleepwatcher). Selecting this
 # environment is the explicit opt-in for those jobs.
 # Machine- or enterprise-only jobs (chrome-profile, podman-idle-stop,
-# claude-remote-control, opencode-serve) belong in the machine's
+# opencode-serve) belong in the machine's
 # mise.local.toml or the company `--from` layer.
-
-[bootstrap.macos.launchd.agents.dotfiles-sync]
-program = "/bin/bash"
-args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-sync"]
-run_at_load = true
-start_interval = 1800
-throttle_interval = 30
-environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
-stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-sync.log"
-stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-sync.log"
-
-[bootstrap.macos.launchd.agents.tooling-sync]
-program = "/bin/bash"
-args = ["{{ xdg_config_home }}/mise/../bin/tooling-sync"]
-run_at_load = true
-start_interval = 3600
-throttle_interval = 30
-environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
-stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/tooling-sync.log"
-stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/tooling-sync.log"
-
-[bootstrap.macos.launchd.agents.dotfiles-upgrade]
-program = "/bin/bash"
-args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-upgrade", "--yes"]
-start_calendar_interval = [{ weekday = 0, hour = 9, minute = 0 }]
-environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
-stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-upgrade.log"
-stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/dotfiles-upgrade.log"
 
 [bootstrap.macos.launchd.agents.telemetry]
 program = "/bin/bash"

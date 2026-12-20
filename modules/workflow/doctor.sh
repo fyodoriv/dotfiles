@@ -18,30 +18,23 @@ if [ -f "$DOTFILES_DIR/lib/launchagent-duplicates.sh" ]; then
     "compare each twin that launchagent_suffix_twins lists with its com.dotfiles job; only when both run the same job, launchctl bootout and delete the twin. A different job that shares the name is fine: skip with dotfiles doctor --skip launchagents.no_same_name_twins"
 fi
 
-# LaunchAgents — check all deployed com.dotfiles.* agents
+# LaunchAgents — check the jobs enabled in chezmoi and launchd.
+# shellcheck source=/dev/null
+source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
+launchagent_read_preferences
+launchagent_read_disabled
 for plist in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do
   [ ! -f "$plist" ] && continue
   name="$(basename "$plist" .plist)"
+  if launchagent_preference_off "$name" || launchagent_disabled "$name"; then
+    $LIST_MODE || skipped "$name is off on purpose"
+    continue
+  fi
   short="${name#com.dotfiles.}"
   agent_id="agent.$short"
   agent_desc="$short agent active"
   agent_test="launchctl list 2>/dev/null | grep -q '$name'"
   agent_fix="launchctl load \"\$HOME/Library/LaunchAgents/$name.plist\" 2>/dev/null"
-
-  # The agent can load even when the first build failed. Keep retries manual
-  # because the installer can wait up to 600 seconds for a heavy-run slot.
-  if [ "$short" = app-priority ]; then
-    _wf_app_priority_ready() {
-      local dir="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/native/app-priority"
-      if [ -L "$dir/current" ] || [ -e "$dir/current" ]; then
-        [ -L "$dir/current" ] && [ -f "$dir/current" ] && [ -x "$dir/current" ]
-      else
-        [ -e "$dir/disabled" ] || [ -L "$dir/disabled" ]
-      fi
-    }
-    check_advisory "workflow.app_priority_native" "App Priority needs a native executable unless disabled" \
-      "_wf_app_priority_ready" "dotfiles priority-native install"
-  fi
 
   # Core option chrome.dock_guard false (with a headed purpose Chrome) turns
   # the Dock guard off on purpose; checking and reloading it would fight the
@@ -56,19 +49,6 @@ for plist in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do
       continue
     fi
   fi
-  if [ "$short" = "chrome-dock-guard" ] && [ "${DOTFILES_PROFILE:-full}" = core ] &&
-    [ -z "${_known_ids+x}" ] && ! $LIST_MODE &&
-    [ -f "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" ]; then
-    # shellcheck source=../../lib/dotfiles-agent-node.sh
-    source "$DOTFILES_DIR/lib/dotfiles-agent-node.sh"
-    if dotfiles_launchagent_disabled "$name"; then
-      reason="chrome-dock-guard agent disabled in launchd on the core profile"
-      ${JSON_MODE:-false} && _json_add "$agent_id" "skip" "$reason"
-      skipped "$reason"
-      continue
-    fi
-  fi
-
   # Endpoint policy intentionally unloads this Node-backed job while the
   # Node.js Foundation publisher remains blocked. Report that safe mode as a
   # skip instead of treating the expected unloaded state as drift.

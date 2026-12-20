@@ -47,5 +47,5 @@ if [ ! -e "$native_dir/current" ] && [ ! -L "$native_dir/current" ] &&
   { [ -e "$native_dir/disabled" ] || [ -L "$native_dir/disabled" ]; }; then
   exit 0
 fi
-echo "App Priority: verified native binary unavailable. Run dotfiles priority-native install." >&2
+echo "App Priority: verified native binary unavailable. Run app-priority-native install." >&2
 exit 1

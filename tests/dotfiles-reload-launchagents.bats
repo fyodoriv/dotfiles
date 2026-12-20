@@ -7,6 +7,7 @@ setup() {
   TEST_DIR="$(mktemp -d)"
   TEST_HOME="$TEST_DIR/home"
   STUB_DIR="$TEST_DIR/stubs"
+  mkdir -p "$TEST_HOME/Library/Application Support/Claude/claude-code"
   mkdir -p "$TEST_HOME/Library/LaunchAgents" "$STUB_DIR"
 
   cat > "$STUB_DIR/launchctl" << STUB
@@ -46,8 +47,7 @@ _deploy_core_plists() {
     com.dotfiles.gui-path \
     com.dotfiles.network-resilience \
     com.dotfiles.agent-keepawake \
-    com.dotfiles.dotfiles-doctor \
-    com.dotfiles.chrome-profile \
+      com.dotfiles.chrome-profile \
     com.dotfiles.agent-browser-chrome; do
     printf '%s\n' '<?xml version="1.0"?><plist/>' > "$TEST_HOME/Library/LaunchAgents/${label}.plist"
   done
@@ -78,7 +78,7 @@ STUB
   chmod +x "$STUB_DIR/chezmoi"
   _deploy_core_plists
 
-  run bash "$RELOAD_CMD"
+  DOTFILES_IS_ENTERPRISE=true run bash "$RELOAD_CMD"
   [ "$status" -eq 0 ]
   [[ "$output" == *"report-only outside the applied checkout"* ]]
   [ ! -f "$TEST_DIR/launchctl.log" ]
@@ -91,8 +91,8 @@ STUB
   [ "$status" -eq 0 ]
 
   [ -f "$TEST_DIR/launchctl.log" ]
-  grep -c 'bootout' "$TEST_DIR/launchctl.log" | grep -q '^6$'
-  grep -c 'bootstrap' "$TEST_DIR/launchctl.log" | grep -q '^6$'
+  grep -c 'bootout' "$TEST_DIR/launchctl.log" | grep -q '^5$'
+  grep -c 'bootstrap' "$TEST_DIR/launchctl.log" | grep -q '^5$'
   grep -q 'com.dotfiles.network-resilience' "$TEST_DIR/launchctl.log"
   grep -q 'com.dotfiles.gui-path' "$TEST_DIR/launchctl.log"
   grep -q 'com.dotfiles.agent-keepawake' "$TEST_DIR/launchctl.log"
@@ -141,11 +141,11 @@ exit 0
 STUB
   chmod +x "$STUB_DIR/launchctl"
 
-  run bash "$RELOAD_CMD"
+  DOTFILES_IS_ENTERPRISE=true run bash "$RELOAD_CMD"
   [ "$status" -eq 0 ]
 
   grep -q 'remote-debugging-port=9223' "$TEST_DIR/pkill.log"
-  grep -c 'bootstrap' "$TEST_DIR/launchctl.log" | grep -q '^7$'
+  grep -c 'bootstrap' "$TEST_DIR/launchctl.log" | grep -q '^6$'
 }
 
 @test "dry-run prints actions without calling launchctl" {
@@ -154,7 +154,7 @@ STUB
   run bash "$RELOAD_CMD" --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"[dry-run]"* ]]
-  [ ! -f "$TEST_DIR/launchctl.log" ]
+  ! grep -qE "launchctl (bootout|bootstrap|kickstart)" "$TEST_DIR/launchctl.log"
 }
 
 @test "missing plist is skipped with warning" {
@@ -171,7 +171,7 @@ STUB
   # A Mac without the enterprise flag: dotfiles apply skips chrome-profile
   # on purpose.
   local label
-  for label in com.dotfiles.gui-path com.dotfiles.dotfiles-doctor; do
+  for label in com.dotfiles.gui-path; do
     printf '%s\n' '<?xml version="1.0"?><plist/>' > "$TEST_HOME/Library/LaunchAgents/${label}.plist"
   done
 

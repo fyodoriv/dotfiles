@@ -74,7 +74,7 @@ cfg_hash() { shasum -a 256 "$CFG" | awk '{ print $1 }'; }
   [[ "$output" == *"dotfiles config set <key> <value>"* ]]
 }
 
-@test "config get prints only the value; a @key default follows the other setting" {
+@test "config get prints only the value; auto sync stays off on the owner machine" {
   cfg get morning_hour
   [ "$status" -eq 0 ] && [ "$output" = "8" ]
   cfg get weekly_metrics
@@ -83,9 +83,9 @@ cfg_hash() { shasum -a 256 "$CFG" | awk '{ print $1 }'; }
   [ "$output" = "false" ]
   sed -i.bak 's/^  owner_machine: false$/  owner_machine: true/' "$CFG" && rm -f "$CFG.bak"
   cfg get auto_sync
-  [ "$output" = "true" ]
+  [ "$output" = "false" ]
   cfg
-  printf '%s\n' "$output" | grep -qE '^auto_sync +true +default '
+  printf '%s\n' "$output" | grep -qE '^auto_sync +false +default '
 }
 
 @test "config <key> explains one setting" {

@@ -24,7 +24,7 @@ setup() {
   REPO="$TEST_DIR/dotfiles"
   mkdir -p "$REPO/bin" "$REPO/lib"
   cp "$REPO_ROOT/bin/dotfiles" "$REPO_ROOT/bin/dotfiles-start" "$REPO/bin/"
-  for f in colors lock apply-state dotfiles-source-dir; do cp "$REPO_ROOT/lib/$f.sh" "$REPO/lib/"; done
+  for f in colors lock apply-state dotfiles-source-dir launchagent-preferences; do cp "$REPO_ROOT/lib/$f.sh" "$REPO/lib/"; done
   for stub in dotfiles-doctor dotfiles-install; do
     printf '#!/bin/bash\necho "%s $*" >> "%s"\necho "✓ 10 passed"\nexit "${FAKE_DOCTOR_RC:-0}"\n' "${stub#dotfiles-}" "$CALLS" > "$REPO/bin/$stub"
   done
@@ -144,7 +144,7 @@ agent() {
   [[ "$output" == *"Health: 500 checks passed"* ]]
   [[ "$output" == *"Nothing needs you."* ]]
   [[ "$output" == *"Next: nothing."* ]]
-  ! grep -vE '^(chezmoi (source-path|status)|launchctl list)' "$CALLS"
+  ! grep -vE '^(chezmoi (source-path|status|execute-template)|launchctl (list|print-disabled))' "$CALLS"
 }
 
 @test "a changed source after the last full apply asks for the full apply" {
@@ -189,10 +189,12 @@ agent() {
   doctor_ran 0
   agent sync
   agent morning
+  agent gui-path
   FAKE_LOADED="com.dotfiles.sync" start --yes
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Background jobs: 1 of 2 loaded; not loaded: morning"* ]]
-  [[ "$output" == *"Next: dotfiles-reload-launchagents"* ]]
+  [[ "$output" == *"Background jobs: 1 of 2 loaded; not loaded: gui-path"* ]]
+  [[ "$output" != *"dotfiles-reload-launchagents"* ]]
+  [[ "$output" != *"not loaded: morning"* ]]
   ! grep -E '^launchctl (load|bootstrap|kickstart)' "$CALLS"
 }
 

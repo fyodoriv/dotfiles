@@ -275,7 +275,7 @@ _check_morning_time() {
 
 @test "launchagent-path template puts ~/.local/bin before /usr/local/bin" {
   local rendered path local_idx usr_local_idx
-  rendered=$(_render_plist "$LAUNCHAGENTS/com.dotfiles.dotfiles-doctor.plist.tmpl")
+  rendered=$(_render_plist "$LAUNCHAGENTS/com.dotfiles.dotfiles-sync.plist.tmpl")
   path=$(_plist_string_for_key "$rendered" "PATH")
   rm -f "$rendered"
   [ -n "$path" ]
@@ -298,10 +298,7 @@ _check_morning_time() {
   done
 }
 
-@test "only the scheduled memory job declares the Node handoff context" {
-  local marker=DOTFILES_MEMORY_SYNC_LAUNCHAGENT rendered
-  rendered="$(_render_plist "$REPO_ROOT/launchagents/com.dotfiles.memory-sync-projects.plist.tmpl")"
-  [ "$(_plist_string_for_key "$rendered" "$marker")" = "1" ]
-  rm -f "$rendered"
-  [ "$(grep -l "$marker" "$REPO_ROOT"/launchagents/*.plist.tmpl | wc -l | tr -d ' ')" -eq 1 ]
+@test "no LaunchAgent schedules the retired memory sync fallback" {
+  [ ! -e "$LAUNCHAGENTS/com.dotfiles.memory-sync-projects.plist.tmpl" ]
+  ! grep -q 'DOTFILES_MEMORY_SYNC_LAUNCHAGENT' "$LAUNCHAGENTS"/*.plist.tmpl
 }

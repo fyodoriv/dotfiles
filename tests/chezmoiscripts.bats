@@ -500,7 +500,7 @@ STALE
   run "$HOME/bin/claude" rc
 
   [ "$status" -eq 0 ]
-  [ "$(cat "$HOME/claude-args")" = "rc --permission-mode bypassPermissions" ]
+  [ "$(cat "$HOME/claude-args")" = "rc --permission-mode default" ]
 }
 
 @test "claude wrapper: puts the permission mode after the remote-control verb" {
@@ -510,7 +510,7 @@ STALE
   run "$HOME/bin/claude" remote-control --spawn worktree
 
   [ "$status" -eq 0 ]
-  [ "$(cat "$HOME/claude-args")" = "remote-control --permission-mode bypassPermissions --spawn worktree" ]
+  [ "$(cat "$HOME/claude-args")" = "remote-control --permission-mode default --spawn worktree" ]
 }
 
 @test "claude wrapper: keeps a user permission mode for remote-control" {
@@ -547,7 +547,7 @@ STALE
   run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
 
   [ "$status" -eq 0 ]
-  grep -Fq 'remote-control-flags-after-verb' "$HOME/bin/claude"
+  grep -Fq 'remote-control-default-mode' "$HOME/bin/claude"
 }
 
 # ── run_after_agentbrew-sync.sh ───────────────────────────────────
@@ -915,101 +915,6 @@ CONFIG
   awk '/agent-browser-chrome\)/,/;;/' "$script" | grep -q 'PROFILE.*!=.*full'
 }
 
-@test "launchagents template: app-priority supports Ghostty and WebStorm" {
-  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
-  local app_priority_block
-  app_priority_block=$(awk '/app-priority\)/,/;;/' "$script")
-  [[ "$app_priority_block" == *"Ghostty"* ]]
-  [[ "$app_priority_block" == *"WebStorm"* ]]
-}
-
-app_priority_first_apply() {
-  local profile="$1" app="$2" install_result="$3"
-  local fixture_source="$TEST_DIR/priority-source"
-  local fixture_data="$TEST_DIR/priority-data"
-  local template="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
-  mkdir -p "$fixture_source/bin" "$fixture_data/dotfiles/native/app-priority" "$HOME/Library/LaunchAgents"
-  ln -s "$TEST_DOTFILES/rust" "$fixture_source/rust"
-  cp -R "$TEST_DOTFILES/.chezmoitemplates" "$fixture_source/"
-  if [ "$app" = installed ]; then mkdir -p "$TEST_DIR/apps/Ghostty.app"; fi
-  if [ "$install_result" = disabled ]; then touch "$fixture_data/dotfiles/native/app-priority/disabled"; fi
-  cat > "$fixture_source/bin/app-priority-native" <<'MOCK'
-#!/bin/bash
-printf 'install %s\n' "$1" >> "$PRIORITY_TEST_EVENTS"
-[ "$PRIORITY_TEST_INSTALL_RESULT" = ok ] || exit 1
-printf '%s\n' "$2" > "$XDG_DATA_HOME/dotfiles/native/app-priority/source-hash"
-ln -s app-priority-fixture "$XDG_DATA_HOME/dotfiles/native/app-priority/current"
-MOCK
-  chmod +x "$fixture_source/bin/app-priority-native"
-  printf '<plist version="1.0"><dict/></plist>\n' > "$fixture_source/priority.plist"
-  awk '
-    /^should_skip_agent\(\)|^install_plist\(\)/ { keep=1 }
-    keep { print }
-    /^}/ { keep=0 }
-  ' "$template" | sed "s|/Applications/|$TEST_DIR/apps/|g" > "$TEST_DIR/priority-activation.sh"
-  : > "$TEST_DIR/priority-events"
-  run env PROFILE="$profile" SOURCE_DIR="$fixture_source" XDG_DATA_HOME="$fixture_data" \
-    PRIORITY_TEST_EVENTS="$TEST_DIR/priority-events" PRIORITY_TEST_INSTALL_RESULT="$install_result" \
-    bash -euc '
-      source "$1"
-      failed=0
-      pgrep() { return 1; }
-      remove_skipped_agent() { return 1; }
-      self_reload_should_defer() { return 1; }
-      launchctl() {
-        if [ "$1" != bootstrap ]; then
-          printf "%s\n" "$1" >> "$PRIORITY_TEST_EVENTS"
-        elif [ -L "$XDG_DATA_HOME/dotfiles/native/app-priority/current" ]; then
-          printf "bootstrap native\n" >> "$PRIORITY_TEST_EVENTS"
-        else
-          printf "bootstrap inactive\n" >> "$PRIORITY_TEST_EVENTS"
-        fi
-      }
-      install_plist "$SOURCE_DIR/priority.plist" com.dotfiles.app-priority.plist com.dotfiles.app-priority app-priority
-    ' _ "$TEST_DIR/priority-activation.sh"
-}
-
-@test "app-priority first apply selects native before loading an eligible agent" {
-  app_priority_first_apply full installed ok
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TEST_DIR/priority-events")" = $'install ensure\nbootout\nbootstrap native' ]
-  local expected
-  expected="$(chezmoi execute-template --source "$TEST_DOTFILES" '{{ template "app-priority-source-hash" . }}')"
-  [ -n "$expected" ]
-  [ "$(cat "$TEST_DIR/priority-data/dotfiles/native/app-priority/source-hash")" = "$expected" ]
-}
-
-@test "app-priority first apply skips a core profile" {
-  app_priority_first_apply core installed ok
-  [ "$status" -eq 0 ]
-  [ ! -s "$TEST_DIR/priority-events" ]
-}
-
-@test "app-priority first apply skips when neither app is present" {
-  app_priority_first_apply full absent ok
-  [ "$status" -eq 0 ]
-  [ ! -s "$TEST_DIR/priority-events" ]
-}
-
-@test "app-priority first apply respects a previous explicit rollback" {
-  app_priority_first_apply full installed disabled
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TEST_DIR/priority-events")" = $'bootout\nbootstrap inactive' ]
-}
-
-@test "app-priority first apply leaves priority changes inactive after a failed build" {
-  app_priority_first_apply full installed failed
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TEST_DIR/priority-events")" = $'install ensure\nbootout\nbootstrap inactive' ]
-  [[ "$output" == *"dotfiles priority-native install"* ]]
-  [ ! -L "$TEST_DIR/priority-data/dotfiles/native/app-priority/current" ]
-}
-
-@test "launchagents template: upgrade agent requires auto_upgrade=true" {
-  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
-  awk '/upgrade\)/,/;;/' "$script" | grep -q 'AUTO_UPGRADE.*!=.*true'
-}
-
 @test "launchagents template: graceful skip when launchctl missing" {
   grep -q 'command -v launchctl' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
   grep -q 'exit 0' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
@@ -1074,17 +979,6 @@ YAML
   [ "$before" = "$after" ]
 }
 
-@test "launchagents template: App Priority Rust edits leave the entire installer unchanged" {
-  command -v chezmoi &>/dev/null || skip "chezmoi not installed"
-  local fixture="$TEST_DIR/dotfiles-fixture"
-  copy_launchagent_fixture "$fixture"
-  render_launchagent_hash "$fixture" 7 >/dev/null
-  cp "$TEST_DIR/installer.sh" "$TEST_DIR/before.sh"
-  printf '\n// Rust-only edit\n' >> "$fixture/rust/app-priority/src/main.rs"
-  render_launchagent_hash "$fixture" 7 >/dev/null
-  cmp "$TEST_DIR/before.sh" "$TEST_DIR/installer.sh"
-}
-
 @test "launchagents template: rendered hash tracks the shared PATH" {
   command -v chezmoi &>/dev/null || skip "chezmoi not installed"
   local fixture="$TEST_DIR/dotfiles-fixture" before after
@@ -1104,7 +998,7 @@ YAML
   done
   echo old > "$dst/com.dotfiles.b-broken.plist"
   touch "$dst/com.dotfiles.orphan.plist"
-  cp "$TEST_DOTFILES/lib/"{self-reload,opencode-version}.sh "$src/lib/"
+  cp "$TEST_DOTFILES/lib/"{self-reload,opencode-version,launchagent-preferences}.sh "$src/lib/"
   cat > "$src/lib/launchagent-duplicates.sh" <<'MOCK'
 launchagent_remove_duplicates() { :; }
 launchagent_remove_renamed_debug_chrome() { echo "duplicate pass complete"; }
@@ -1112,7 +1006,7 @@ MOCK
   # Run the installer body with fixture settings and no access to launchd.
   sed -n '/^should_skip_agent()/,$p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/install.sh"
   run env SOURCE_DIR="$src" GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true bash -euo pipefail -c '
-    launchctl() { echo "$*" >> "$HOME/launchctl.log"; }
+    launchctl() { echo "$*" >> "$HOME/launchctl.log"; [ "$1" != print ]; }
     chezmoi() {
       read -r plist
       echo "$plist"
@@ -1143,38 +1037,10 @@ MOCK
   [ "$before" != "$after" ]
 }
 
-@test "launchagents: should_skip_agent skips claude-remote-control unless opted in" {
-  PROFILE="full"
-  AUTO_UPGRADE="false"
-  CLAUDE_REMOTE_CONTROL="false"
-  mkdir -p "$HOME/.local/bin" && touch "$HOME/.local/bin/claude" && chmod +x "$HOME/.local/bin/claude"
-  eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
-
-  should_skip_agent "claude-remote-control"
-}
-
-@test "launchagents: should_skip_agent allows claude-remote-control when opted in" {
-  PROFILE="full"
-  AUTO_UPGRADE="false"
-  CLAUDE_REMOTE_CONTROL="true"
-  mkdir -p "$HOME/.local/bin" && touch "$HOME/.local/bin/claude" && chmod +x "$HOME/.local/bin/claude"
-  eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
-
-  ! should_skip_agent "claude-remote-control"
-}
-
-@test "launchagents: should_skip_agent skips claude-remote-control without Claude Code" {
-  PROFILE="full"
-  AUTO_UPGRADE="false"
-  CLAUDE_REMOTE_CONTROL="true"
-  eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
-
-  should_skip_agent "claude-remote-control"
-}
-
 @test "launchagents: should_skip_agent skips chrome-profile on a non-enterprise Mac" {
   PROFILE="full"
   IS_ENTERPRISE="false"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
   should_skip_agent "chrome-profile"
@@ -1183,43 +1049,40 @@ MOCK
 @test "launchagents: should_skip_agent keeps chrome-profile on an enterprise Mac" {
   PROFILE="full"
   IS_ENTERPRISE="true"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
   ! should_skip_agent "chrome-profile"
-}
-
-@test "launchagents: claude-remote-control runs the wrapper's remote-control in ~/apps" {
-  local plist="$TEST_DOTFILES/launchagents/com.dotfiles.claude-remote-control.plist.tmpl"
-
-  grep -Fq '<string>{{ .chezmoi.homeDir }}/bin/claude</string>' "$plist"
-  grep -Fq '<string>remote-control</string>' "$plist"
-  grep -Fq '<string>{{ .chezmoi.homeDir }}/apps</string>' "$plist"
-  grep -A1 '<key>KeepAlive</key>' "$plist" | grep -Fq '<true/>'
-  ! grep -Fq '/usr/bin/env' "$plist"
 }
 
 @test "launchagents: should_skip_agent skips morning on core profile" {
   # Source the function in an isolated env
   PROFILE="core"
   AUTO_UPGRADE="false"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
-  # morning requires full profile
+  MORNING_SCHEDULE=true
+  LAUNCHAGENT_PROFILE=core
   should_skip_agent "morning"
 }
 
 @test "launchagents: should_skip_agent allows morning on full profile" {
   PROFILE="full"
   AUTO_UPGRADE="false"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
-  # morning should NOT be skipped on full
+  should_skip_agent "morning"
+  MORNING_SCHEDULE=true
+  LAUNCHAGENT_PROFILE=full
   ! should_skip_agent "morning"
 }
 
 @test "launchagents: should_skip_agent skips dotfiles-upgrade when auto_upgrade=false" {
   PROFILE="full"
   AUTO_UPGRADE="false"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
   should_skip_agent "dotfiles-upgrade"
@@ -1228,6 +1091,7 @@ MOCK
 @test "launchagents: should_skip_agent allows dotfiles-upgrade when auto_upgrade=true" {
   PROFILE="full"
   AUTO_UPGRADE="true"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
   ! should_skip_agent "dotfiles-upgrade"
@@ -1236,15 +1100,17 @@ MOCK
 @test "launchagents: should_skip_agent skips both sync agents when auto_sync=false" {
   PROFILE="full"
   AUTO_SYNC="false"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
   should_skip_agent "dotfiles-sync"
   should_skip_agent "tooling-sync"
 }
 
-@test "launchagents: should_skip_agent keeps both sync agents by default" {
+@test "launchagents: should_skip_agent requires explicit opt-in for both sync agents" {
   PROFILE="full"
-  unset AUTO_SYNC
+  AUTO_SYNC=true
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
   ! should_skip_agent "dotfiles-sync"
@@ -1252,12 +1118,12 @@ MOCK
 }
 
 @test "launchagents template: auto_sync re-renders the lifecycle script" {
-  grep -q '^# auto_sync: {{ dig "auto_sync" true . }}' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  grep -q '^AUTO_SYNC="{{ dig "auto_sync" false . }}"' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 }
 
 @test "sync doctor skips scheduled-sync checks when auto_sync=false" {
-  grep -q 'dig "auto_sync" true' "$TEST_DOTFILES/modules/sync/doctor.sh"
-  grep -q '_AUTO_SYNC_ENABLED" != "false"' "$TEST_DOTFILES/modules/sync/doctor.sh"
+  grep -q 'dig "auto_sync" false' "$TEST_DOTFILES/modules/sync/doctor.sh"
+  grep -q '_AUTO_SYNC_ENABLED" = "true"' "$TEST_DOTFILES/modules/sync/doctor.sh"
 }
 
 @test "launchagents: exactly one agent runs the weekly upgrade" {
@@ -1280,12 +1146,14 @@ MOCK
 @test "launchagents: should_skip_agent allows core agents regardless of profile" {
   PROFILE="core"
   AUTO_UPGRADE="false"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
-  # Core agents (capslock-control, dotfiles-sync, etc.) should not be skipped
+  # The core profile supports sync when the user opts in.
+  AUTO_SYNC=true
   ! should_skip_agent "capslock-control"
   ! should_skip_agent "dotfiles-sync"
-  ! should_skip_agent "dotfiles-doctor"
+  should_skip_agent "dotfiles-doctor"
   ! should_skip_agent "cleanup"
   ! should_skip_agent "tooling-sync"
 }
@@ -1765,17 +1633,21 @@ _render_aws_gcloud_template() {
   for label in cursor-priority cursor-at-login heal-stuck-agents app-priority; do
     : > "$agents/com.dotfiles.$label.plist"
   done
-  printf '#!/bin/bash\necho "$*" >> "%s/launchctl.log"\n' "$TEST_DIR" > "$MOCK_BIN/launchctl"
+  printf '#!/bin/bash\necho "$*" >> "%s/launchctl.log"\n[ "$1" != print ]\n' "$TEST_DIR" > "$MOCK_BIN/launchctl"
   chmod +x "$MOCK_BIN/launchctl"
 
   SOURCE_DIR="$TEST_DOTFILES"
-  eval "$(sed -n '/^# ── Orphan unload/,/^# ── Caps Lock opt-out/p' "$script")"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
+  self_reload_should_defer() { return 1; }
+  failed=0
+  eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
 
   [ ! -e "$agents/com.dotfiles.cursor-priority.plist" ]
   [ ! -e "$agents/com.dotfiles.cursor-at-login.plist" ]
   [ ! -e "$agents/com.dotfiles.heal-stuck-agents.plist" ]
-  [ -e "$agents/com.dotfiles.app-priority.plist" ]
-  grep -q "unload $agents/com.dotfiles.cursor-priority.plist" "$TEST_DIR/launchctl.log"
+  [ ! -e "$agents/com.dotfiles.app-priority.plist" ]
+  grep -q "bootout gui/$UID/com.dotfiles.cursor-priority" "$TEST_DIR/launchctl.log"
 }
 
 @test "launchagents: apply unloads the retired agent Chromes (9222/9224/9225)" {
@@ -1785,15 +1657,49 @@ _render_aws_gcloud_template() {
   for label in chrome-debug debug-chrome tooling-chrome agent-browser-chrome; do
     : > "$agents/com.dotfiles.$label.plist"
   done
-  printf '#!/bin/bash\necho "$*" >> "%s/launchctl.log"\n' "$TEST_DIR" > "$MOCK_BIN/launchctl"
+  printf '#!/bin/bash\necho "$*" >> "%s/launchctl.log"\n[ "$1" != print ]\n' "$TEST_DIR" > "$MOCK_BIN/launchctl"
   chmod +x "$MOCK_BIN/launchctl"
 
   SOURCE_DIR="$TEST_DOTFILES"
-  eval "$(sed -n '/^# ── Orphan unload/,/^# ── Caps Lock opt-out/p' "$script")"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
+  self_reload_should_defer() { return 1; }
+  failed=0
+  eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
 
   for label in chrome-debug debug-chrome tooling-chrome; do
     [ ! -e "$agents/com.dotfiles.$label.plist" ]
     grep -q "unload $agents/com.dotfiles.$label.plist" "$TEST_DIR/launchctl.log"
   done
   [ -e "$agents/com.dotfiles.agent-browser-chrome.plist" ]
+}
+
+@test "apply removes opted-out schedules and retired aliases while preserving consenting telemetry" {
+  local src="$TEST_DIR/source" dst="$HOME/Library/LaunchAgents" label
+  mkdir -p "$src"/{bin,lib,launchagents} "$dst"
+  cp "$TEST_DOTFILES/lib/"{self-reload,opencode-version,launchagent-preferences,launchagent-duplicates}.sh "$src/lib/"
+  for label in com.dotfiles.{dotfiles-sync,tooling-sync,morning,dotfiles-upgrade,app-priority,cursor-priority,memory-sync-projects,dotfiles-doctor,claude-remote-control} \
+    dev.mise.{app-priority,dotfiles-doctor,dotfiles-upgrade,dotfiles-sync,tooling-sync,mise-heal,morning,memory-sync-projects}; do
+    printf '<plist version="1.0"><dict/></plist>\n' > "$dst/$label.plist"
+  done
+  for label in dotfiles-sync tooling-sync morning dotfiles-upgrade telemetry; do
+    printf '<plist version="1.0"><dict/></plist>\n' > "$src/launchagents/com.dotfiles.$label.plist"
+  done
+  printf '#!/bin/bash\n[ "$1" = agent-wanted ] && echo yes\n' > "$src/bin/dotfiles-telemetry"
+  sed -n '/^should_skip_agent()/,$p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/install.sh"
+  for iteration in 1 2; do
+    run env SOURCE_DIR="$src" AUTO_SYNC=false AUTO_UPGRADE=false MORNING_SCHEDULE=false \
+      LAUNCHAGENT_PROFILE=full GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true bash -euo pipefail -c '
+      launchctl() {
+        echo "$*" >> "$HOME/launchctl.log"
+        [ "$1" != print ]
+      }
+      plutil() { return 0; }
+      source "$1"
+    ' _ "$TEST_DIR/install.sh"
+    [ "$status" -eq 0 ]
+    [ "$(printf '%s\n' "$dst"/*.plist)" = "$dst/com.dotfiles.telemetry.plist" ]
+  done
+  [ "$(grep -c '^bootstrap .*com.dotfiles.telemetry.plist$' "$HOME/launchctl.log")" -eq 2 ]
+  [ "$(grep -c '^bootstrap ' "$HOME/launchctl.log")" -eq 2 ]
 }

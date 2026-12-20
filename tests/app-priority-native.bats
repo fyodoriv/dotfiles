@@ -65,7 +65,7 @@ teardown() { rm -rf "$TEST_DIR"; }
 @test "a missing native selection requests install and runs no priority actions" {
   run "$COMMAND"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"dotfiles priority-native install"* ]]
+  [[ "$output" == *"app-priority-native install"* ]]
   [ ! -e "$NATIVE_LOG" ]
   [ ! -s "$PGREP_LOG" ]
 }
@@ -85,7 +85,7 @@ teardown() { rm -rf "$TEST_DIR"; }
   printf 'corrupt\n' >> "$DIRECTORY/$(readlink "$DIRECTORY/current")"
   run "$COMMAND"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"dotfiles priority-native install"* ]]
+  [[ "$output" == *"app-priority-native install"* ]]
   [ ! -e "$NATIVE_LOG" ]
   [ ! -s "$PGREP_LOG" ]
   [ ! -e "$DOTFILES_STATS_FILE" ]

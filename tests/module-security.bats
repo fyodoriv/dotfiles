@@ -20,7 +20,7 @@ setup() {
   cp "$BATS_TEST_DIRNAME/../lib/heal-stuck-agents.sh" "$TEST_DOTFILES/lib/heal-stuck-agents.sh"
   cp "$BATS_TEST_DIRNAME/../lib/dotfiles-endpoint-paths.sh" "$TEST_DOTFILES/lib/dotfiles-endpoint-paths.sh"
   cp "$BATS_TEST_DIRNAME/../lib/launchctl-timeout.sh" "$TEST_DOTFILES/lib/launchctl-timeout.sh"
-  cp "$BATS_TEST_DIRNAME/../lib/dotfiles-source-dir.sh" "$TEST_DOTFILES/lib/dotfiles-source-dir.sh"
+  cp "$BATS_TEST_DIRNAME/../lib/"{dotfiles-source-dir,launchagent-preferences}.sh "$TEST_DOTFILES/lib/"
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-link-curl-shim" "$TEST_DOTFILES/bin/dotfiles-link-curl-shim"
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-link-jq-shim" "$TEST_DOTFILES/bin/dotfiles-link-jq-shim"
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-link-python-shim" "$TEST_DOTFILES/bin/dotfiles-link-python-shim"
@@ -904,6 +904,16 @@ EOF
   /usr/bin/grep -q '^print gui/' "$TEST_DIR/launchctl.log"
   /usr/bin/grep -q '^bootout gui/' "$TEST_DIR/launchctl.log"
   /usr/bin/grep -q '^bootstrap gui/' "$TEST_DIR/launchctl.log"
+}
+
+@test "security: LaunchAgent PATH repair does not restart a retired job" {
+  write_path_repair_plist "com.dotfiles.claude-remote-control"
+  install_launchagent_path_repair
+  write_launchctl_reload_stub
+  run_path_repair_with_launchctl_stub 1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"reload skipped by current safety policy"* ]]
+  ! /usr/bin/grep -qE '^(bootout|unload|bootstrap|load)' "$TEST_DIR/launchctl.log"
 }
 
 @test "security: LaunchAgent PATH repair never loads blocked Node jobs" {

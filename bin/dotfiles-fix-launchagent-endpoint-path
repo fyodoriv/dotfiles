@@ -17,6 +17,8 @@ source "$DOTFILES_DIR/lib/dotfiles-endpoint-paths.sh"
 source "$DOTFILES_DIR/lib/launchctl-timeout.sh"
 # shellcheck source=../lib/dotfiles-source-dir.sh
 source "$DOTFILES_DIR/lib/dotfiles-source-dir.sh"
+# shellcheck source=../lib/launchagent-preferences.sh
+source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
 DOTFILES_LINK_DIR="$(dotfiles_link_root "$DOTFILES_DIR")"
 DOTFILES_BIN="$DOTFILES_LINK_DIR/bin"
 _DOTFILES_FIND="$(dotfiles_resolve_find "$RUNNING_BIN")"
@@ -32,6 +34,8 @@ fi
 if [ ! -d "$LA_AGENTS_DIR" ]; then
   exit 0
 fi
+launchagent_read_preferences
+launchagent_read_disabled
 
 _path_has_dir() {
   local path="$1"
@@ -86,6 +90,7 @@ _blocked_node_job() {
 
 _reload_permitted() {
   local label="$1"
+  if launchagent_preference_off "$label" || launchagent_disabled "$label"; then return 1; fi
   if [ -e "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ] \
     && _blocked_node_job "$label"; then
     return 1

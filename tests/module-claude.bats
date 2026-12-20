@@ -111,7 +111,7 @@ teardown() {
 #!/bin/bash
 unset ANTHROPIC_MODEL
 # default-permission-mode-bypass
-# remote-control-flags-after-verb
+# remote-control-default-mode
 exec "$HOME/.local/bin/claude" "$@"
 WRAPPER
 

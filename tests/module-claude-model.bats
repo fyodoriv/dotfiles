@@ -61,7 +61,7 @@ setup() {
 echo '#!/bin/bash
 # unset ANTHROPIC_MODEL  # marker for grep
 # default-permission-mode-bypass
-# remote-control-flags-after-verb
+# remote-control-default-mode
 exec /placeholder' > \"\$HOME/bin/claude\"
 chmod +x \"\$HOME/bin/claude\"" > "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
   chmod +x "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
@@ -389,7 +389,7 @@ JSON
   run "$TEST_HOME/bin/claude" -p hi
   [[ "$output" != *"--permission-mode"* ]]
   run "$TEST_HOME/bin/claude" rc
-  [[ "$output" != *"--permission-mode"* ]]
+  [ "$output" = "rc --permission-mode default" ]
   DOTFILES_CLAUDE_PERMISSIONS=manage bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
   run "$TEST_HOME/bin/claude" -p hi
   [[ "$output" == *"--permission-mode bypassPermissions"* ]]

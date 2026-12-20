@@ -68,8 +68,8 @@ check "git.safe_aliases"    "global git aliases avoid add-all staging" "[ -z \"\
 
 # Git's own maintenance scheduler replaces bin/git-maintain (#1214).
 _git_maintenance_setting="$(chezmoi execute-template '{{ dig "git_maintenance" true . }}' 2>/dev/null || echo "true")"
-case "${DOTFILES_GIT_MAINTENANCE:-$_git_maintenance_setting}" in
-  0|false) _git_maintenance_on=false ;;
+case "$_git_maintenance_setting:${DOTFILES_GIT_MAINTENANCE:-true}" in
+  false:*|*:0|*:false) _git_maintenance_on=false ;;
   *) _git_maintenance_on=true ;;
 esac
 if ! $_git_maintenance_on || [ ! -x "$DOTFILES_DIR/bin/dotfiles-git-maintenance" ]; then
@@ -78,8 +78,8 @@ if ! $_git_maintenance_on || [ ! -x "$DOTFILES_DIR/bin/dotfiles-git-maintenance"
   fi
 else
   check "git.maintenance_scheduler" "repos registered for git maintenance and Git's scheduler loaded" \
-    "DOTFILES_GIT_MAINTENANCE=1 \"$DOTFILES_DIR/bin/dotfiles-git-maintenance\" --check >/dev/null 2>&1" \
-    "DOTFILES_GIT_MAINTENANCE=1 \"$DOTFILES_DIR/bin/dotfiles-git-maintenance\" >/dev/null 2>&1"
+    "\"$DOTFILES_DIR/bin/dotfiles-git-maintenance\" --check >/dev/null 2>&1" \
+    "\"$DOTFILES_DIR/bin/dotfiles-git-maintenance\" >/dev/null 2>&1"
 fi
 unset _git_maintenance_setting _git_maintenance_on
 

@@ -4,8 +4,8 @@
 # Skip the scheduled-sync checks when the operator turned them off with
 # chezmoi data `auto_sync: false`; the lifecycle script then removes both
 # sync LaunchAgents.
-_AUTO_SYNC_ENABLED="$(chezmoi execute-template '{{ dig "auto_sync" true . }}' 2>/dev/null || echo "true")"
-if [ "$_AUTO_SYNC_ENABLED" != "false" ]; then
+_AUTO_SYNC_ENABLED="$(chezmoi execute-template '{{ dig "auto_sync" false . }}' 2>/dev/null || echo "false")"
+if [ "$_AUTO_SYNC_ENABLED" = "true" ]; then
   # ── LaunchAgent loaded ──────────────────────────────────────────────
   check "sync.launchagent" "sync launchagent loaded" \
     "launchctl list com.dotfiles.dotfiles-sync 2>/dev/null | grep -q Label" \

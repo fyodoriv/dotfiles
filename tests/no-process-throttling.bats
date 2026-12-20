@@ -5,7 +5,7 @@ REPO="$BATS_TEST_DIRNAME/.."
 @test "tracked production code does not throttle another process" {
   # Test fixtures can lower the priority of their own child processes.
   run git -C "$REPO" grep -nE \
-    -e 'taskpolicy.*[[:space:]"]-[bc]([[:space:]"]|$)' \
+    -e 'taskpolicy([[:space:]]|")([^#]*[[:space:]"])?-[bc]([[:space:]"]|$)' \
     -e 'renice[[:space:]]+(-n[[:space:]]*)?\+?[1-9][0-9]*' \
     -e 'PRIO_DARWIN_BG' \
     -- . ':(exclude)rust/vendor/**' ':(exclude)*.md' ':(exclude)tests/**' \

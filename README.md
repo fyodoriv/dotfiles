@@ -485,6 +485,8 @@ That list is a reservation. `local-models ensure` installs Ollama and pulls miss
 
 Run `local-models status` to list duplicate families, missing reservations, and the paths of configs that pin older tags. The command reads app reservations, OpenCode model settings, and your extra reservations in `~/.config/dotfiles/local-models.reserved`.
 
+When several files reserve a missing model, `local-models status` shows the shortest source path.
+
 ### Change a managed model
 
 1. Change the declared tag and run `local-models ensure`. Check that the replacement answers a prompt.

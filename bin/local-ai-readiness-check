@@ -74,7 +74,7 @@ fi
 sec "6. Ollama models on disk"
 if $ollama_up; then
   local_models="$(dirname "$0")/local-models"
-  if "$local_models" status; then
+  if "$local_models" status && "$local_models" check; then
     ok "Ollama model families and reservations are ready"
   else
     fail "Review the model and reservation errors above (local-models status)"

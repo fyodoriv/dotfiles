@@ -90,6 +90,11 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
 
 @test "OpenCode's plural provider key and default model protect reservations" {
   printf '%s\n' '{"provider":{"ollama":{"models":{"llama3.2:3b":{}}}},"providers":{"ollama":{"models":{"qwen3.6:27b":{}}}},"model":"ollama/qwen3:14b"}' > "$LOCAL_MODELS_OPENCODE"
+  run "$SCRIPT" status
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ERROR: qwen has 2 installed models"* ]]
+  [[ "$output" != *"NOT reserved"* ]]
+  [[ "$output" == *"unreserved: 0.0 GB, missing: 0"* ]]
   run "$SCRIPT" prune --yes
   [ "$status" -eq 0 ]
   [ ! -f "$FAKE_LOG" ]
@@ -157,6 +162,18 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
   [[ "$output" == *"qwen3.6:27b"*"NOT reserved"* ]]
   [[ "$output" == *"qwen3:8b"*"MISSING"* ]]
   [[ "$output" == *"unreserved: 19.0 GB, missing: 1"* ]]
+}
+
+@test "status reports the shortest reservation path for a missing model" {
+  : > "$FAKE_STATE"
+  reserve tooling/wt/repo qwen3:8b
+  reserve repo qwen3:8b
+  export LOCAL_MODELS_ROOTS="$HOME/apps/tooling/wt $HOME/apps"
+  run "$SCRIPT" status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"MISSING (reserved by $HOME/apps/repo/.agents/local-models)"* ]]
+  [[ "$output" != *"tooling/wt/repo/.agents/local-models"* ]]
+  [[ "$output" == *"missing: 1"* ]]
 }
 
 @test "ensure does nothing when no app reserves a model" {

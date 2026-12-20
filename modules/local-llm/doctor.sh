@@ -60,7 +60,8 @@ _ll_check "local-llm.aider" \
 
 # Keep the legacy check IDs discoverable for saved overrides.
 _ll_shell_mlx_autostart="${DOTFILES_SHELL_MLX_AUTOSTART:-$(chezmoi execute-template '{{ if dig "shell_mlx_autostart" false . }}1{{ else }}0{{ end }}' 2>/dev/null || echo 0)}"
-if [ "$_ll_shell_mlx_autostart" != 1 ] && [ "${LIST_MODE:-false}" != true ]; then
+if [ "$_ll_shell_mlx_autostart" != 1 ] && [ "${LIST_MODE:-false}" != true ] \
+  && declare -F skipped >/dev/null; then
   unset _ll_shell_mlx_autostart
   return 0 2>/dev/null || exit 0
 fi

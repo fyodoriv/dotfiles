@@ -232,15 +232,17 @@ cmd_status() {
   while IFS= read -r tag; do
     [ -n "$tag" ] || continue
     grep -qxF "$tag" < <(cut -f1 <<<"$installed") && continue
-    while IFS= read -r source; do
-      printf '%-22s %-9s MISSING (reserved by %s)\n' "$tag" - "$source"
-    done < <(awk -F'\t' -v t="$tag" '$1 == t { print $2 }' <<<"$refs" | sort -u)
+    source="$(awk -F'\t' -v t="$tag" '
+      $1 == t && (source == "" || length($2) < length(source)) { source = $2 }
+      END { print source }
+    ' <<<"$refs")"
+    printf '%-22s %-9s MISSING (reserved by %s)\n' "$tag" - "$source"
     missing=$((missing + 1))
   done <<<"$reserved"
   printf 'unreserved: %d.%d GB, missing: %d\n' $((unres / 10)) $((unres % 10)) "$missing"
   _family_errors "$installed" "$models" || bad=1
   _stale_refs "$refs" "$models" || bad=1
-  [ "$missing" -eq 0 ] && [ "$bad" -eq 0 ]
+  return "$bad"
 }
 
 # Resolve reservations to the declared tag before checking or pulling.

@@ -11,6 +11,7 @@ setup() {
   # No hf, huggingface-cli, aider, or pipx on PATH.
   export PATH="$STUB_DIR:/usr/bin:/bin"
   export CHECK_LOG="$TEST_DIR/checks.log"
+  unset DOTFILES_SHELL_MLX_AUTOSTART LIST_MODE
 }
 
 teardown() {
@@ -59,15 +60,23 @@ run_local_llm_doctor() {
   grep -q $'^check\tlocal-llm.huggingface_cli' "$CHECK_LOG"
 }
 
-@test "use_local_ai true keeps the huggingface CLI check as a hard check" {
+@test "use_local_ai true checks aider without requiring legacy tools" {
   USE_LOCAL_AI=true run run_local_llm_doctor
   [ "$status" -eq 0 ]
-  grep -q $'check\tlocal-llm.huggingface_cli' "$CHECK_LOG"
+  grep -q $'^check\tlocal-llm.aider' "$CHECK_LOG"
+  ! grep -q $'^check\tlocal-llm.huggingface_cli' "$CHECK_LOG"
 }
 
-@test "use_local_ai unset keeps the huggingface CLI check as a hard check" {
+@test "standalone doctor defaults to aider checks without legacy tools" {
   unset USE_LOCAL_AI
   run run_local_llm_doctor
   [ "$status" -eq 0 ]
-  grep -q $'check\tlocal-llm.huggingface_cli' "$CHECK_LOG"
+  grep -q $'^check\tlocal-llm.aider' "$CHECK_LOG"
+  ! grep -q $'^check\tlocal-llm.huggingface_cli' "$CHECK_LOG"
+}
+
+@test "explicit legacy opt-in retains the huggingface CLI check" {
+  USE_LOCAL_AI=true DOTFILES_SHELL_MLX_AUTOSTART=1 run run_local_llm_doctor
+  [ "$status" -eq 0 ]
+  grep -q $'^check\tlocal-llm.huggingface_cli' "$CHECK_LOG"
 }

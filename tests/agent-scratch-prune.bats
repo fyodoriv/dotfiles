@@ -31,6 +31,23 @@ setup() {
   export AGENT_SCRATCH_REPO_ROOTS="$TEST_DIR/apps" AGENT_SCRATCH_CLAUDE_TMP_DIR="$CTMP"
 }
 
+@test "automatic scratch cleanup starts only below 50 decimal GB" {
+  source "$SCRIPT"
+  df() { printf 'header\nvol 0 0 %s 0 /\n' "$blocks"; }
+  blocks=48828124
+  run _disk_needs_pruning
+  [ "$status" -eq 0 ]
+  blocks=48828125
+  run _disk_needs_pruning
+  [ "$status" -eq 1 ]
+  blocks=48828126
+  run _disk_needs_pruning
+  [ "$status" -eq 1 ]
+  blocks=malformed
+  run _disk_needs_pruning
+  [ "$status" -eq 2 ]
+}
+
 teardown() {
   rm -rf "$TEST_DIR"
 }

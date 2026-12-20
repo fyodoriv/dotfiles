@@ -21,8 +21,8 @@
 #   local-models prune [--yes] [--min-age-days N]
 #                                  remove unreserved models (dry run without --yes)
 #
-# Safety: prune does nothing when no reservation file is found, or when
-# Ollama cannot list its models. It never touches LM Studio or Hugging Face.
+# Safety: prune keeps loaded models. It skips when it cannot read reservations
+# or check installed and loaded models. It never touches other model engines.
 #
 # Overrides (tests and one-off runs):
 #   LOCAL_MODELS_ROOTS       space-separated, default ~/apps
@@ -52,7 +52,7 @@ _reservation_files() {
   for root in $ROOTS; do
     [ -d "$root" ] || continue
     find -H "$root" -maxdepth 5 \( -name node_modules -o -name .git \) -prune -o \
-      -type f -path '*/.agents/local-models' -print 2>/dev/null
+      -type f -path '*/.agents/local-models' -print 2>/dev/null || return 1
   done
   [ -f "$EXTRA" ] && printf '%s\n' "$EXTRA"
   return 0
@@ -60,22 +60,31 @@ _reservation_files() {
 
 # Prints "tag<TAB>source" lines.
 _reserved() {
-  local f line
+  local f line files="${1:-}" model_tags
+  if [ "$#" -eq 0 ]; then
+    files="$(_reservation_files)" || return 1
+  fi
   while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [ -r "$f" ] || return 1
     while IFS= read -r line || [ -n "$line" ]; do
       line="${line%%#*}"
       line="$(printf '%s' "$line" | tr -d '[:space:]')"
       [ -n "$line" ] && printf '%s\t%s\n' "$(_norm "$line")" "$f"
     done < "$f"
-  done < <(_reservation_files)
-  if [ -f "$OPENCODE" ] && command -v jq >/dev/null 2>&1; then
-    jq -r '.provider.ollama.models // {} | keys[]' "$OPENCODE" 2>/dev/null |
-      while IFS= read -r line; do printf '%s\t%s\n' "$(_norm "$line")" "$OPENCODE"; done
+  done <<< "$files"
+  if [ -f "$OPENCODE" ]; then
+    model_tags="$(jq -r '(.provider.ollama.models // {} | keys[]),
+      (.providers.ollama.models // {} | keys[]),
+      (.model | strings | select(startswith("ollama/")) | sub("^ollama/"; ""))' "$OPENCODE" 2>/dev/null)" || return 1
+    while IFS= read -r line; do
+      [ -n "$line" ] && printf '%s\t%s\n' "$(_norm "$line")" "$OPENCODE"
+    done <<< "$model_tags"
   fi
   return 0
 }
 
-_reserved_tags() { _reserved | cut -f1 | sort -u; }
+_reserved_tags() { _reserved "$@" | cut -f1 | sort -u; }
 
 # Prints "tag<TAB>size" for each installed model. Fails when Ollama cannot list.
 _installed() {
@@ -157,7 +166,7 @@ cmd_ensure() {
 }
 
 cmd_prune() {
-  local yes=false min_age=0 reserved installed tag size age n=0
+  local yes=false min_age=0 files reserved installed loaded running tag size age n=0 failed=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) yes=true ;;
@@ -166,8 +175,11 @@ cmd_prune() {
     esac
     shift
   done
-  reserved="$(_reserved_tags)"
-  if [ -z "$(_reservation_files)" ] && [ -z "$reserved" ]; then
+  if ! files="$(_reservation_files)" || ! reserved="$(_reserved_tags "$files")"; then
+    echo "local-models: could not read reservations; refusing to prune."
+    return 1
+  fi
+  if [ -z "$files" ] && [ -z "$reserved" ]; then
     echo "local-models: no reservation found; refusing to prune."
     return 0
   fi
@@ -180,14 +192,32 @@ cmd_prune() {
     grep -qxF "$tag" <<<"$reserved" && continue
     age="$(_age_days "$tag")"
     [ "$age" -ge "$min_age" ] || continue
+    if ! running="$("$OLLAMA" ps 2>/dev/null)" || [[ "$running" != NAME[[:space:]]* ]]; then
+      echo "local-models: cannot check loaded models; skipping remaining candidates."
+      return 1
+    fi
+    loaded="$(awk 'NR > 1 && NF {print $1}' <<< "$running" | while IFS= read -r running; do
+      _norm "$running"
+    done)"
+    if grep -Fxq -- "$(_norm "$tag")" <<< "$loaded"; then
+      printf 'kept loaded model: %s\n' "$tag"
+      continue
+    fi
     if $yes; then
-      "$OLLAMA" rm "$tag" >/dev/null 2>&1 && echo "removed unreserved model: $tag ($size)"
+      if "$OLLAMA" rm "$tag" >/dev/null 2>&1; then
+        echo "removed unreserved model: $tag ($size)"
+      else
+        printf 'local-models: could not remove %s\n' "$tag" >&2
+        failed=1
+        continue
+      fi
     else
       echo "would remove unreserved model: $tag ($size, $age days old)"
     fi
     n=$((n + 1))
   done <<<"$installed"
   echo "local-models: $n unreserved model(s)$($yes || echo ' (dry run; add --yes)')"
+  return "$failed"
 }
 
 main() {

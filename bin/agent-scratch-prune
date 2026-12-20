@@ -41,10 +41,11 @@
 # checkout (`chezmoi source-path`) and the checkout this script runs from,
 # anything changed recently, symlinks, and any path outside the roots below.
 #
-# Runs every 6 hours from com.dotfiles.agent-scratch-prune. The folder idle
-# days come from the agent_scratch_idle_days setting (`dotfiles config`).
+# The disk guard runs every 6 hours from com.dotfiles.agent-scratch-prune.
+# The weekly work-session pass also prunes scratch. The model age rule runs
+# independently of free space in both modes.
 #
-# Usage: agent-scratch-prune [--dry-run]
+# Usage: agent-scratch-prune [--dry-run|--weekly|--low-space]
 #
 # Overrides (tests and one-off runs):
 #   AGENT_SCRATCH_STATE_DIR            default ~/.local/state
@@ -62,6 +63,7 @@ set -euo pipefail
 DRY_RUN=false
 freed_kb=0
 removed_count=0
+active_dirs=""
 
 _settings() {
   STATE_DIR="${AGENT_SCRATCH_STATE_DIR:-$HOME/.local/state}"
@@ -85,9 +87,11 @@ _kb() { du -sk "$1" 2>/dev/null | awk '{print $1+0}'; }
 # captured, not piped: a pipe into `grep -q` can die of SIGPIPE under
 # pipefail and turn "recent" into "idle".
 _recent() {
-  local path="$1" days="$2" skip="${3:-/nonexistent-skip}"
-  [ -n "$(find "$path" \( -path "$skip" -o -name .git \) -prune \
-    -o \( -type f -o -type l \) -mtime "-$days" -print -quit 2>/dev/null)" ]
+  local path="$1" days="$2" skip="${3:-/nonexistent-skip}" matches
+  [ -e "$path" ] || return 1
+  matches="$(find "$path" \( -path "$skip" -o -name .git \) -prune \
+    -o \( -type f -o -type l \) -mtime "-$days" -print -quit 2>/dev/null)" || return 0
+  [ -n "$matches" ]
 }
 
 # _under_root PATH — true when PATH resolves inside the state dir or a
@@ -105,6 +109,7 @@ _under_root() {
 _remove() {
   local label="$1" path="$2" kb="${3:-}"
   [ -L "$path" ] && return 0
+  _active_path "$path" && return 0
   if ! _under_root "$path"; then
     echo "refused (outside agent scratch roots): $path" >&2
     return 0
@@ -113,11 +118,33 @@ _remove() {
   if $DRY_RUN; then
     echo "[dry-run] would remove $label: $path ($((kb / 1024)) MiB)"
   else
-    rm -rf "$path" 2>/dev/null || true
+    if ! rm -rf "$path" 2>/dev/null; then
+      echo "agent-scratch-prune: could not remove $label" >&2
+      cleanup_failed=1
+      return 0
+    fi
     echo "removed $label: $path ($((kb / 1024)) MiB)"
   fi
   freed_kb=$((freed_kb + kb))
   removed_count=$((removed_count + 1))
+}
+
+_active_path() {
+  [ -n "$active_dirs" ] || return 1
+  local dir physical
+  physical="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")" || return 0
+  while IFS= read -r dir; do
+    case "$dir" in "$physical"|"$physical"/*) return 0 ;; esac
+  done <<< "$active_dirs"
+  return 1
+}
+
+_disk_needs_pruning() {
+  local free
+  free="$(LC_ALL=C df -Pk "$HOME" | awk 'NR == 2 && NF >= 6 && $5 ~ /^[0-9]+%$/ {print $4}')" || return 2
+  [[ "$free" =~ ^[0-9]+$ ]] || return 2
+  # df -Pk reports 1024-byte blocks. 50 decimal GB is 48828125 blocks.
+  awk -v blocks="$free" 'BEGIN {exit !(blocks + 0 < 48828125)}'
 }
 
 # 1. Build output ──────────────────────────────────────────────────────────
@@ -191,6 +218,7 @@ _worktree_safe_to_remove() {
     [ ! -d "$checkout/.git/worktrees" ] || return 1
   fi
   _is_protected_checkout "$checkout" && return 1
+  _active_path "$checkout" && return 1
   gitdir="$(git -C "$checkout" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
   [ -f "$gitdir/locked" ] && return 1
   # Idle checks first: git status may refresh the index and bump its time.
@@ -378,31 +406,69 @@ prune_local_models() {
   lm="$(dirname "${BASH_SOURCE[0]}")/local-models"
   [ -x "$lm" ] || lm="$(command -v local-models 2>/dev/null)" || return 0
   if $DRY_RUN; then
-    "$lm" prune --min-age-days "$days" || true
+    "$lm" prune --min-age-days "$days"
   else
-    "$lm" prune --yes --min-age-days "$days" || true
+    "$lm" prune --yes --min-age-days "$days"
   fi
 }
 
 agent_scratch_prune_main() {
+  local scan_scratch=true automatic=false rt_app cleanup_failed=0 skip_reason=""
+  local scratch_bin
+  scratch_bin="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
   case "${1:-}" in
     -h | --help)
       sed -n '/^#!/d; /^$/q; /^[^#]/q; s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
       return 0
       ;;
     --dry-run) DRY_RUN=true ;;
+    --weekly) automatic=true ;;
+    --low-space)
+      automatic=true
+      if _disk_needs_pruning; then
+        :
+      else
+        case "$?" in
+          1) skip_reason="free space is at least 50 GB" ;;
+          *) skip_reason="free space could not be read" ;;
+        esac
+        scan_scratch=false
+      fi
+      # Model pruning has its own age and reservation checks.
+      ;;
     "") ;;
     *) echo "unknown option: $1 (try --help)" >&2; return 2 ;;
   esac
-  _settings
   # A game stream lags beside a disk scan; skip until it quits.
   # shellcheck source=../lib/realtime-hold.sh
-  source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/realtime-hold.sh"
-  local rt_app
+  source "$scratch_bin/../lib/realtime-hold.sh"
   if rt_app="$(realtime_app_running)"; then
     echo "agent-scratch-prune: skipped: $rt_app is running (a real-time app)"
     return 0
   fi
+  # Serialize the scheduled disk guard and the attended pass.
+  if $automatic; then
+    export DOTFILES_LOCK="$HOME/.dotfiles-scratch-prune.lock"
+    # shellcheck source=../lib/lock.sh
+    source "$scratch_bin/../lib/lock.sh"
+    acquire_lock "agent-scratch-prune" || return 0
+  fi
+  if $scan_scratch && $automatic && [ "$(uname -s)" = Darwin ]; then
+    local cwd_list
+    if cwd_list="$(gtimeout --kill-after=2 10 lsof -nP -a -u "$(id -un)" -d cwd -Fn 2>/dev/null)"; then
+      active_dirs="$(printf '%s\n' "$cwd_list" | awk '/^n\// {print substr($0, 2)}')"
+    else
+      skip_reason="active working directories could not be checked"
+      cleanup_failed=1
+      scan_scratch=false
+    fi
+  fi
+  if ! $scan_scratch; then
+    echo "agent-scratch-prune: scratch skipped ($skip_reason)"
+    prune_local_models || cleanup_failed=1
+    return "$cleanup_failed"
+  fi
+  _settings
   # Keep the LaunchAgent log bounded (it appends one line per removal).
   # Trim in place: launchd holds this file open as our stdout, so a `mv`
   # over it sends every later line to a deleted file.
@@ -423,12 +489,13 @@ agent_scratch_prune_main() {
   for root in $WORKTREE_ROOTS; do prune_build_output "$root"; done
   prune_old_scratch
   prune_old_tmp
-  prune_local_models
+  prune_local_models || cleanup_failed=1
 
   local verb="freed"
   $DRY_RUN && verb="would free"
   printf 'agent-scratch-prune: %s %d.%d GiB in %d item(s)\n' "$verb" \
     $((freed_kb / 1048576)) $(((freed_kb % 1048576) * 10 / 1048576)) "$removed_count"
+  return "$cleanup_failed"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

@@ -29,6 +29,10 @@ Then, answer first:
 
 For a fresh health check, run `dotfiles --health` (1 to 2 minutes).
 
+For the weekly work-session receipt, run `dotfiles maintenance status`.
+Use `dotfiles maintenance retry` when the owner asks to retry a failed pass.
+For report paths and eligibility, see [work-session maintenance](../docs/what-gets-changed.md#work-session-maintenance).
+
 To attach after a slow browser start, run `dotfiles browser-connect <session>`
 with your own session name. Keep using that name for later browser commands.
 

@@ -43,6 +43,9 @@ setup() {
     fi
   }
 
+  # Exercise checks for a machine that opted into scheduled sync.
+  chezmoi() { echo true; }
+
   # Mock launchctl
   launchctl() { return 1; }
 
@@ -103,7 +106,6 @@ teardown() {
 }
 
 @test "sync: recent check rejects a failed latest sync until the next success" {
-  chezmoi() { echo true; }
   date() { echo 10000; }
   source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
   local record='{"task":"sync","timestamp":"2026-01-01T00:00:00Z"'

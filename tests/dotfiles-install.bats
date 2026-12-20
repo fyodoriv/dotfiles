@@ -825,5 +825,7 @@ SH
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(printf '%s\n' "$agents"/*.plist)" = "$agents/com.dotfiles.gui-path.plist" ]
   [ "$(grep -c '^launchctl bootstrap ' "$LOG")" -eq 1 ]
-  yq -e '.data | .auto_sync == false and .auto_upgrade == false and .morning_schedule == false and .git_maintenance == false' "$HOME/.config/chezmoi/chezmoi.yaml"
+  for label in auto_sync auto_upgrade morning_schedule git_maintenance; do
+    [ "$(yq ".data.$label" "$HOME/.config/chezmoi/chezmoi.yaml")" = false ]
+  done
 }

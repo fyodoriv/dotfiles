@@ -187,7 +187,7 @@ SH
   ' _ "$repo/lib/opencode-version.sh" "$repo/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
   [ "$status" -eq 0 ]
   [ ! -e "$BATS_TEST_TMPDIR/home/Library/LaunchAgents/com.dotfiles.opencode-serve.plist" ]
-  [[ "$(cat "$FAKE_LAUNCHCTL_TRACE")" == unload*com.dotfiles.opencode-serve.plist* ]]
+  [[ "$(cat "$FAKE_LAUNCHCTL_TRACE")" == bootout*com.dotfiles.opencode-serve* ]]
 }
 
 @test "an unknown version preserves the existing launch agent and reports failure" {

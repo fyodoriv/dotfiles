@@ -389,7 +389,7 @@ JSON
   run "$TEST_HOME/bin/claude" -p hi
   [[ "$output" != *"--permission-mode"* ]]
   run "$TEST_HOME/bin/claude" rc
-  [[ "$output" != *"--permission-mode"* ]]
+  [ "$output" = "rc --permission-mode default" ]
   DOTFILES_CLAUDE_PERMISSIONS=manage bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
   run "$TEST_HOME/bin/claude" -p hi
   [[ "$output" == *"--permission-mode bypassPermissions"* ]]

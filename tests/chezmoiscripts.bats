@@ -1149,10 +1149,11 @@ MOCK
   source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
-  # Core agents (capslock-control, dotfiles-sync, etc.) should not be skipped
+  # The core profile supports sync when the user opts in.
+  AUTO_SYNC=true
   ! should_skip_agent "capslock-control"
   ! should_skip_agent "dotfiles-sync"
-  ! should_skip_agent "dotfiles-doctor"
+  should_skip_agent "dotfiles-doctor"
   ! should_skip_agent "cleanup"
   ! should_skip_agent "tooling-sync"
 }

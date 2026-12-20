@@ -316,16 +316,16 @@ restore_chezmoi_config() {
   fi
   launchagent_read_preferences --config "$backup"
   if [ "$old_sync" != true ] && [ "$AUTO_SYNC" = true ]; then
-    update+=' | .data.auto_sync = false'
+    update+=' | (.data.auto_sync = false)'
   fi
   if [ "$old_upgrade" != true ] && [ "$AUTO_UPGRADE" = true ]; then
-    update+=' | .data.auto_upgrade = false'
+    update+=' | (.data.auto_upgrade = false)'
   fi
   if [ "$old_morning" != true ] && [ "$MORNING_SCHEDULE" = true ]; then
-    update+=' | .data.morning_schedule = false'
+    update+=' | (.data.morning_schedule = false)'
   fi
   if [ "$old_git" = false ] && [ "$LAUNCHAGENT_GIT_MAINTENANCE" = true ]; then
-    update+=' | .data.git_maintenance = false'
+    update+=' | (.data.git_maintenance = false)'
   fi
   dir="$(dirname "$CHEZMOI_CONFIG")"
   mkdir -p "$dir" || return 1

@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  com.dotfiles.agent-scratch-prune — every 6 hours, remove the disk space AI
-  agents leave behind: idle build output, clean pushed agent worktrees, and
-  old scratch folders (bin/agent-scratch-prune). Agents filled a 926 GB disk
-  in about a week (2026-11-07), so a weekly cleanup is too slow.
+  com.dotfiles.agent-scratch-prune — every 6 hours, check free space.
+  Reclaim idle scratch below 50 decimal GB. Model age checks are independent.
 -->
 <plist version="1.0">
 <dict>
@@ -14,11 +12,10 @@
     <array>
         <string>/bin/bash</string>
         <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/agent-scratch-prune</string>
+        <string>--low-space</string>
     </array>
     <key>StartInterval</key>
     <integer>21600</integer>
-    <key>RunAtLoad</key>
-    <true/>
     <key>Nice</key>
     <integer>15</integer>
     <key>LowPriorityIO</key>

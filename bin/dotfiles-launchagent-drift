@@ -194,6 +194,7 @@ for plist in "$agents"/com.dotfiles.*.plist; do
       required_tools=(dirname mktemp rm tail date df awk) ;;
     com.dotfiles.agent-scratch-prune)
       registered_script=agent-scratch-prune
+      registered_arg=--low-space
       required_tools=(dirname) ;;
     *) required_tools=() ;;
   esac

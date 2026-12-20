@@ -176,10 +176,10 @@ The tool check looks for `chezmoi` in the managed Dotfiles sync job,
 It also checks the power-settings watcher's file and process utilities, including `ps` and `pgrep`.
 For the morning job it checks `dirname`, `mktemp`, `rm`, `tail`,
 `date`, `df` and `awk` before repair.
-The scratch cleanup, agent keep-awake, App Priority, Chrome Dock guard and
-Chrome profile jobs use `dirname` at startup. The Chrome profile job also
-needs `date` and `chezmoi`. The doctor, upgrade and network watchdog jobs
-require `dirname` with their scheduled arguments (`--fix`, `--yes` and
+The agent keep-awake, Chrome Dock guard and Chrome profile jobs use
+`dirname` at startup. The Chrome profile job also needs `date` and
+`chezmoi`. The scratch cleanup, upgrade and network watchdog jobs require
+`dirname` and their scheduled arguments (`--low-space`, `--yes` and
 `--quiet`, respectively).
 The hourly check applies when the rendered HOME
 matches this user and the default Agentbrew checkout has a `.git` directory.
@@ -230,7 +230,7 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 | `git.fsmonitor_off` | `core.fsmonitor = false` | `git config --global` |
 | `git.splitindex_off` | `core.splitIndex` not set | `git config --global --unset` |
 | `git.maintenance_auto` | `maintenance.auto = true` | `git config --global` |
-| `git.maintenance_scheduler` | Every primary checkout in `$DOTFILES_REPOS_DIR` and its `tooling/` folder is in `git config --global --get-all maintenance.repo`, and (when `launchctl` exists) `org.git-scm.git.hourly` is loaded with the arguments in its plist | Runs `bin/dotfiles-git-maintenance` (`git maintenance register` per unregistered repo, then `git maintenance start` from inside a registered repo, because `git maintenance start` also registers its current directory). Skipped when `git_maintenance` is false or `DOTFILES_GIT_MAINTENANCE=0`; opting out never unregisters repos or stops Git's jobs. |
+| `git.maintenance_scheduler` | Every primary checkout in `$DOTFILES_REPOS_DIR` and its `tooling/` folder is in `git config --global --get-all maintenance.repo`, and (when `launchctl` exists) `org.git-scm.git.hourly` is loaded with the arguments in its plist | Runs `bin/dotfiles-git-maintenance` (`git maintenance register` per unregistered repo, then `git maintenance start` from inside a registered repo, because `git maintenance start` also registers its current directory). Skipped when `git_maintenance` is false or `DOTFILES_GIT_MAINTENANCE=0`; apply stops Git's scheduled jobs and keeps repo registrations when opted out. |
 | `git.mergiraf` | Mergiraf driver, name, and recursive mode are available in global Git config | Registers the driver in `~/.gitconfig.local` when Mergiraf is installed. Shows an install hint when it is missing. |
 | `git.safe_aliases` | Git aliases avoid `git add -A` / `git add .` all-path staging | None |
 | `git.safe_guard` | `git-safe` script is executable | `chmod +x` |

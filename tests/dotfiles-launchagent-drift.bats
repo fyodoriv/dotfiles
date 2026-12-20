@@ -326,7 +326,7 @@ scratch_prune_fixture() {
   PRUNE_PROBE="$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
   printf '#!/bin/bash\n: > "%s"\n' "$TEST_DIR/prune-executed" > "$PRUNE_SCRIPT"
   chmod +x "$PRUNE_SCRIPT"
-  plist "$PRUNE_LABEL" false /bin/bash "$PRUNE_SCRIPT"
+  plist "$PRUNE_LABEL" false /bin/bash "$PRUNE_SCRIPT" --low-space
   local file="$AGENTS/$PRUNE_LABEL.plist"
   /usr/bin/plutil -insert EnvironmentVariables -xml '<dict/>' "$file"
   /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$TEST_DIR/job-bin" "$file"
@@ -334,7 +334,7 @@ scratch_prune_fixture() {
 
 @test "the scratch cleanup job reports its missing startup tool" {
   scratch_prune_fixture
-  loaded "$PRUNE_LABEL" running /bin/bash "$PRUNE_SCRIPT"
+  loaded "$PRUNE_LABEL" running /bin/bash "$PRUNE_SCRIPT" --low-space
   run "$PRUNE_PROBE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"tool-path $PRUNE_LABEL: dirname is missing"* ]]
@@ -357,7 +357,7 @@ scratch_prune_fixture() {
   scratch_prune_fixture
   printf '#!/bin/bash\n: > "%s"\n' "$TEST_DIR/tool-executed" > "$TEST_DIR/job-bin/dirname"
   chmod +x "$TEST_DIR/job-bin/dirname"
-  loaded "$PRUNE_LABEL" running /bin/bash "$PRUNE_SCRIPT"
+  loaded "$PRUNE_LABEL" running /bin/bash "$PRUNE_SCRIPT" --low-space
   run "$PRUNE_PROBE"
   [ "$status" -eq 0 ]
   [ "$output" = "ok $PRUNE_LABEL" ]
@@ -718,7 +718,7 @@ JOBS
   done
   run "$SCRIPT"
   [ "$status" -eq 0 ]
-  [ "$output" = "$expected" ]
+  [ "$output" = "$expected" ] || { diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$output"); return 1; }
   [ ! -e "$TEST_DIR/executed" ]
 }
 

@@ -238,6 +238,10 @@ settings:
     default: ""
     optional: true
     description: Parallel heavy-run slots on this Mac. Empty = 1, one heavy command at a time (more froze a 32 GB Mac twice on 2026-11-01). HEAVY_RUN_SLOTS wins.
+  heavy_run_realtime_slots:
+    type: int:0-8
+    default: 0
+    description: Number of oldest heavy runs allowed during a real-time app hold. At 0, all runs pause and new runs wait. HEAVY_RUN_REALTIME_SLOTS wins. Invalid values use 0.
   heavy_run_ramp_seconds:
     type: int:0-3600
     default: ""

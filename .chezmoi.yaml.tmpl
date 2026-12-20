@@ -54,6 +54,10 @@
 {{- if hasKey . "heavy_run_slots" -}}
 {{-   $heavyRunSlots = .heavy_run_slots -}}
 {{- end -}}
+{{- $heavyRunRealtimeSlots := 0 -}}
+{{- if hasKey . "heavy_run_realtime_slots" -}}
+{{-   $heavyRunRealtimeSlots = .heavy_run_realtime_slots -}}
+{{- end -}}
 {{- $heavyRunRamp := "" -}}
 {{- if hasKey . "heavy_run_ramp_seconds" -}}
 {{-   $heavyRunRamp = .heavy_run_ramp_seconds -}}
@@ -311,6 +315,7 @@ data:
 {{- if $heavyRunSlots }}
   heavy_run_slots: {{ $heavyRunSlots }}
 {{- end }}
+  heavy_run_realtime_slots: {{ $heavyRunRealtimeSlots }}
 {{- if $heavyRunRamp }}
   heavy_run_ramp_seconds: {{ $heavyRunRamp }}
 {{- end }}

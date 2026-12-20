@@ -15,7 +15,7 @@
 # slot name) or why the ticket waits ($queue/<t>.why). So a changed setting
 # reaches every waiter within about a second, and no waiter decides alone.
 #
-# Rules, in order: a real-time app holds every run; an exclusive run (active
+# Rules, in order: a real-time app limits runs to its slot allowance; an exclusive run (active
 # or next) holds the rest; a project at its cap lets later projects go first;
 # then a free slot, and, while other runs are going, the ramp
 # (HEAVY_RUN_RAMP seconds since the last start), the 1-minute load (only
@@ -28,9 +28,10 @@
 # exclusive flock on $dir/lock (normal runs take it shared): it starts when no
 # run is active and blocks every other run until it ends (use it for timing).
 #
-# Pausing is central too: while a real-time app runs, the scheduler marks every
-# run paused ($dir/slots/s<n>.paused); under memory pressure (memory guard on)
-# it marks every run but the oldest. Each run stops (SIGSTOP) its own process
+# Pausing is central too: while a real-time app runs, the scheduler marks runs
+# beyond the oldest HEAVY_RUN_REALTIME_SLOTS paused ($dir/slots/s<n>.paused).
+# The default is 0. Under memory pressure (memory guard on), it also marks
+# every memory-guarded run but the oldest. Each run stops (SIGSTOP) its own process
 # tree while its mark exists and goes on (SIGCONT) when it is gone.
 #
 # Older heavy-run waiters (tickets without "kind=v2") keep their place: every
@@ -72,6 +73,8 @@
 #   HEAVY_RUN_DIR       state folder (default ~/.local/state/heavy-run)
 #   HEAVY_RUN_NICE      absolute nice level (default 15); never raises priority
 #   HEAVY_RUN_SLOTS     parallel slots, 1-64 (setting heavy_run_slots; default 1)
+#   HEAVY_RUN_REALTIME_SLOTS  oldest runs allowed during a real-time app hold, 0-8
+#                       (setting heavy_run_realtime_slots; default 0; invalid = 0)
 #   HEAVY_RUN_RAMP      seconds between run starts while others run, 0-3600
 #                       (setting heavy_run_ramp_seconds; default 15)
 #   HEAVY_RUN_EXCLUSIVE_WAIT  exclusive wait limit in seconds (default 900).
@@ -101,8 +104,7 @@
 #   HEAVY_RUN_MEMORY_GUARD  1 = under memory pressure stop every run but the
 #                       oldest until it clears; 0 = off (setting heavy_run_memory_guard)
 #   HEAVY_RUN_PAUSE_APPS  real-time apps (process names, comma-separated) that
-#                       hold every run: none starts, and a running one is stopped
-#                       until they quit (default GeForceNOW; empty = off)
+#                       limit runs until the hold clears (default GeForceNOW; empty = off)
 #   HEAVY_RUN_PAUSE_FOCUS  1 = a listed app holds runs only while it is the app
 #                       in front (macOS); 0 = whenever it runs (default 1)
 #   HEAVY_RUN_KEEP_ORPHAN  1 = a waiter keeps its place after its caller dies (default 0)
@@ -563,6 +565,8 @@ exec perl -e "$common_code"'
     return $def;
   }
   sub settings {
+    my $rt_slots = setting("HEAVY_RUN_REALTIME_SLOTS", "heavy_run_realtime_slots", 0, sub { 1 });
+    $rt_slots = $rt_slots =~ /\A0*[0-8]\z/ ? 0 + $rt_slots : 0;
     return (setting("HEAVY_RUN_SLOTS", "heavy_run_slots", 1, $is_slots),
             setting("HEAVY_RUN_RAMP", "heavy_run_ramp_seconds", 15, $is_num),
             setting("HEAVY_RUN_MAX_LOAD", "heavy_run_max_load", 0, sub { $_[0] eq "auto" || $is_num->($_[0]) }),
@@ -573,7 +577,14 @@ exec perl -e "$common_code"'
             # A hosted CI runner has nothing that frees disk while a run waits.
             setting("HEAVY_RUN_MIN_FREE_DISK_GB", "heavy_run_min_free_disk_gb",
               ($ENV{CI} // "") =~ /^(1|true)$/i ? 0 : 15, $is_num),
-            setting("HEAVY_RUN_LOAD_FLOOR", "heavy_run_load_floor", 2, sub { $_[0] =~ /^\d+$/ && $_[0] <= 64 }));
+            setting("HEAVY_RUN_LOAD_FLOOR", "heavy_run_load_floor", 2, sub { $_[0] =~ /^\d+$/ && $_[0] <= 64 }),
+            $rt_slots);
+  }
+  sub realtime_policy {
+    my ($limit) = @_;
+    my $reason = realtime();
+    # A failed probe keeps the original hold-all policy.
+    return ($reason, $reason eq "real-time app probe unavailable" ? 0 : $limit);
   }
   # Machine checks asked at most once a second: each one is a fork.
   my %memo;
@@ -624,8 +635,14 @@ exec perl -e "$common_code"'
   # tickets behind it too, or ("skip", why) that lets later tickets go first.
   sub decide {
     my ($s, $t, $set) = @_;
-    my ($n, $ramp, $maxload, $pcap, undef, $minfree, $xshared, $mindisk, $loadfloor) = @$set;
-    if ((my $r = realtime()) ne "") { return ("wait", $r); }
+    my ($n, $ramp, $maxload, $pcap, undef, $minfree, $xshared, $mindisk, $loadfloor, $rt_slots) = @$set;
+    my ($rt_reason, $rt_limit) = realtime_policy($rt_slots);
+    if ($rt_reason ne "") {
+      return ("wait", $rt_reason) if !$rt_limit;
+      # Busy includes reserved grants and paused runs ahead of this ticket.
+      my $busy = $s->{busy} || ($s->{excl} ? 1 : 0);
+      return ("wait", "real-time app: $rt_limit of $rt_limit real-time slots in use") if $busy >= $rt_limit;
+    }
     # Unlike the memory checks, the disk floor holds the first run too.
     if ($mindisk > 0 && (my $gb = memo("disk", \&free_disk_gb)) >= 0) {
       return ("wait", "free disk $gb GB below $mindisk GB") if $gb < $mindisk;
@@ -787,17 +804,20 @@ exec perl -e "$common_code"'
       put("$queue/$t.why", "$why{$t}\n", "$queue/$t");
     }
 
-    # Pause marks: a real-time app stops every run; memory pressure stops every
-    # run but the oldest (an exclusive run is never stopped for memory).
+    # Real-time and memory holds both apply to running jobs.
     my @runs = @{$s->{runs}};
     push @runs, { id => "exclusive", start => 0, mark => "$dir/exclusive.paused", excl => 1 }
       if $s->{excl} && !@{$s->{runs}} && -e $owner;
     my %pause;
-    if ((my $r = realtime()) ne "") { $pause{$_->{mark}} = $r for grep { $_->{mark} } @runs; }
-    elsif ($guard) {
+    my ($rt_reason, $rt_limit) = realtime_policy($set[9]);
+    if ($rt_reason ne "") {
+      my @oldest = $rt_limit ? sort { $a->{start} <=> $b->{start} || $a->{id} cmp $b->{id} } @runs : @runs;
+      $pause{$_->{mark}} = $rt_reason for grep { $_->{mark} } @oldest[$rt_limit .. $#oldest];
+    }
+    if ($guard && ($rt_reason eq "" || $rt_limit)) {
       my @mem = sort { $a->{start} <=> $b->{start} || $a->{id} cmp $b->{id} } grep { !$_->{excl} && !$_->{nopause} } @runs;
       if (@mem > 1 && (my $pr = memo("pressure", \&pressure)) ne "") {
-        $pause{$_->{mark}} = "$pr (older runs go first)" for grep { $_->{mark} } @mem[1 .. $#mem];
+        $pause{$_->{mark}} //= "$pr (older runs go first)" for grep { $_->{mark} } @mem[1 .. $#mem];
       }
     }
     for my $m (keys %pause) {

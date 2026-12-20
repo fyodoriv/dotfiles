@@ -173,7 +173,7 @@ jobs:
           ./bin/heavy-run cargo build --locked --release --manifest-path scripts/app-priority-native-probe/Cargo.toml
           ./bin/heavy-run scripts/app-priority-native-probe/target/release/app-priority-native-probe
           (cd rust && ../bin/heavy-run cargo build --locked --offline --release --manifest-path app-priority/Cargo.toml)
-          bash scripts/app-priority-fixture.sh
+          (cd rust && ../bin/heavy-run cargo test --locked --offline --manifest-path app-priority/Cargo.toml)
       - name: Exercise Apple plutil and the installed native hook
         run: |
           printf '%s\n' '{"tool_input":{"command":"git status"}}' | ./agent-hooks/block-dangerous-git.sh

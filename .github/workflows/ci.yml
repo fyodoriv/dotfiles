@@ -58,6 +58,9 @@ jobs:
           bash .github/scripts/linux-test-tools.sh
       - name: Configure chezmoi
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
+      - name: Check that production code does not throttle processes
+        if: github.event_name == 'pull_request'
+        run: ./bin/heavy-run bats tests/no-process-throttling.bats
       - name: Run affected Bats files via bin/bats-affected
         if: github.event_name == 'pull_request'
         env:

@@ -21,12 +21,14 @@ setup() {
   REPORT="${RECEIPT%/*}/latest.html"
   cat > "$SHIMS/uname" <<'SH'
 #!/bin/bash
-if [ "$*" = "-s" ]; then echo Darwin; else exec /usr/bin/uname "$@"; fi
+if [ "$*" = "-s" ]; then echo "${KERNEL:-Darwin}"; else exec /usr/bin/uname "$@"; fi
 SH
   cat > "$SHIMS/chezmoi" <<'SH'
 #!/bin/bash
 case "$1" in
-  execute-template) printf '[true,%s,"%s",%s,[],14,30]\n' "${ENTERPRISE:-false}" "${TIER:-core}" "${SIGNING:-true}" ;;
+  execute-template)
+    [ "${PROFILE_UNREADABLE:-0}" = 0 ] || exit 1
+    printf '[%s,%s,"%s",%s,[],14,30]\n' "${OWNER_MACHINE:-true}" "${ENTERPRISE:-false}" "${TIER:-core}" "${SIGNING:-true}" ;;
   source-path) printf '%s\n' "$FIXTURE" ;;
   *) exit 1 ;;
 esac
@@ -106,6 +108,66 @@ wait_for_receipt() {
   [ ! -f "$RECEIPT" ]
 }
 
+@test "unreadable, other-owner and non-Darwin profiles leave state untouched" {
+  PROFILE_UNREADABLE=1 "$CLI" maintenance work-session
+  OWNER_MACHINE=false "$CLI" maintenance work-session
+  KERNEL=Linux "$CLI" maintenance work-session
+  sleep 0.5
+  [ ! -f "$HOME/passes" ]
+  [ ! -e "${RECEIPT%/*}" ]
+}
+
+@test "corrupt or future-dated receipts fail once and allow an explicit retry" {
+  mkdir -p -m 700 "${RECEIPT%/*}"
+  echo 'not JSON' > "$RECEIPT"
+  "$CLI" maintenance work-session
+  wait_for_receipt failed
+  grep -F 'receipt could not be read' "${REPORT%/*}/last-failure.html"
+  jq -n '{attempted:(now | floor | .+604800), successful:0, status:"running"}' > "$RECEIPT"
+  "$CLI" maintenance work-session
+  wait_for_receipt failed
+  grep -F 'receipt has invalid timestamps' "${REPORT%/*}/last-failure.html"
+  echo 'corrupt again' > "$RECEIPT"
+  run "$CLI" maintenance retry
+  [ "$status" -eq 0 ]
+  wait_for_receipt succeeded
+  [ "$(wc -l < "$HOME/passes")" -eq 1 ]
+}
+
+@test "unsafe state is left alone and the startup failure is written beside it" {
+  mkdir -p -m 755 "${RECEIPT%/*}"
+  "$CLI" maintenance work-session
+  local report="$XDG_STATE_HOME/dotfiles/maintenance-startup-failure.html"
+  for ((i=0; i<50; i++)); do
+    [ ! -f "$report" ] || break
+    sleep 0.1
+  done
+  grep -F 'maintenance state must be a private directory' "$report"
+  [ ! -e "$RECEIPT" ]
+  [ ! -e "$HOME/passes" ]
+}
+
+@test "an unexpected phase exception leaves a final failure receipt and a safe report" {
+  run python3 -B - "$FIXTURE/lib/work-session-maintenance.py" <<'PY'
+import os
+import runpy
+import sys
+
+def broken(_):
+    raise RuntimeError("private fixture detail")
+
+worker = runpy.run_path(sys.argv[1])["worker"]
+worker.__globals__["housekeep_git"] = broken
+os.umask(0o077)
+sys.exit(worker("work-session"))
+PY
+  [ "$status" -eq 1 ]
+  wait_for_receipt failed
+  grep -F 'Local Git failed: inspection failed' "$REPORT"
+  ! grep -F 'private fixture detail' "$REPORT"
+  [ -f "$HOME/passes" ]
+}
+
 @test "a failed pass leaves a safe report and waits for an explicit retry" {
   touch "$HOME/fail"
   "$CLI" maintenance work-session
@@ -148,6 +210,34 @@ SH
   [ -f "$HOME/brew-upgrades" ]
   grep -F 'Homebrew upgraded bat. Installed: bat 1.1. Previous: 1.0.' "$REPORT"
   grep -F 'Homebrew skipped example-cask: cask needs manual review.' "$REPORT"
+}
+
+@test "Homebrew skips a running app and upgrades another cask with no old version field" {
+  export TIER=full
+  printf 'cask "running-app"\ncask "closed-app"\n' > "$FIXTURE/Brewfile.full"
+  cat > "$SHIMS/ps" <<'SH'
+#!/bin/bash
+echo '/Applications/Running.app/Contents/MacOS/Running'
+SH
+  cat > "$SHIMS/brew" <<'SH'
+#!/bin/bash
+case "$*" in
+  'outdated --json=v2') echo '{"formulae":[],"casks":["running-app",{"name":"closed-app"}]}' ;;
+  'info --cask --json=v2 homebrew/cask/running-app')
+    echo '{"casks":[{"tap":"homebrew/cask","installed":"1.0","sha256":"abc","artifacts":[{"app":["Running.app"]}]}]}' ;;
+  'info --cask --json=v2 homebrew/cask/closed-app')
+    echo '{"casks":[{"tap":"homebrew/cask","installed":"1.0","sha256":"def","artifacts":[{"app":["Closed.app"]}]}]}' ;;
+  'upgrade --cask homebrew/cask/closed-app') echo upgraded > "$HOME/brew-upgrades" ;;
+  'list --cask --versions homebrew/cask/closed-app') echo 'closed-app 1.1' ;;
+  *) exit 2 ;;
+esac
+SH
+  chmod +x "$SHIMS/ps" "$SHIMS/brew"
+  "$CLI" maintenance work-session
+  wait_for_receipt succeeded
+  [ -f "$HOME/brew-upgrades" ]
+  grep -F 'Homebrew skipped running-app: app is running.' "$REPORT"
+  grep -F 'Homebrew upgraded closed-app. Installed: closed-app 1.1. Previous: unknown.' "$REPORT"
 }
 
 register() {

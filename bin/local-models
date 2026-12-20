@@ -84,7 +84,12 @@ _reserved() {
   return 0
 }
 
-_reserved_tags() { _reserved "$@" | cut -f1 | sort -u; }
+_reserved_tags() {
+  if ! _reserved "$@" | cut -f1 | sort -u; then
+    echo "local-models: could not read all model reservations." >&2
+    return 1
+  fi
+}
 
 # Prints "tag<TAB>size" for each installed model. Fails when Ollama cannot list.
 _installed() {

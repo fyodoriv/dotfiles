@@ -112,6 +112,16 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
   [[ "$output" == *"0 unreserved model(s)"* ]]
 }
 
+@test "unreadable reservation data gives every command a reason and prevents deletion" {
+  echo 'invalid JSON' > "$LOCAL_MODELS_OPENCODE"
+  for action in status check ensure prune; do
+    run "$SCRIPT" "$action"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"could not read all model reservations"* ]]
+  done
+  [ ! -f "$FAKE_LOG" ]
+}
+
 @test "a tag without a version means :latest" {
   echo "nomic-embed-text:latest x 274 MB 1day" >> "$FAKE_STATE"
   reserve app1 qwen3:14b nomic-embed-text qwen3.6:27b llama3.2:3b

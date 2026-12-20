@@ -454,12 +454,13 @@ agent_scratch_prune_main() {
     acquire_lock "agent-scratch-prune" || return 0
   fi
   if $scan_scratch && $automatic && [ "$(uname -s)" = Darwin ]; then
-    local cwd_list
-    if cwd_list="$(gtimeout --kill-after=2 10 lsof -nP -a -u "$(id -un)" -d cwd -Fn 2>/dev/null)"; then
+    local cwd_list cwd_rc=0
+    cwd_list="$(gtimeout --kill-after=2 10 lsof -nP -a -u "$(id -un)" -d cwd -Fn 2>/dev/null)" || cwd_rc=$?
+    if [ "$cwd_rc" -le 1 ]; then
       active_dirs="$(printf '%s\n' "$cwd_list" | awk '/^n\// {print substr($0, 2)}')"
-    else
+    fi
+    if [ -z "$active_dirs" ]; then
       skip_reason="active working directories could not be checked"
-      cleanup_failed=1
       scan_scratch=false
     fi
   fi

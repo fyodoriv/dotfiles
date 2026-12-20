@@ -1506,6 +1506,7 @@ dotfiles apply [--pull] [--no-fix] [--if-changed] Apply dotfiles and run doctor 
 dotfiles init [--yes]                             Initialize on new machine (chezmoi init --apply); asks first
 dotfiles diff                                     Show pending changes (chezmoi diff)
 dotfiles update [--dry-run] [--verbose] [--yes]   Whole-machine update (pull/apply/agentbrew/packages/doctor); asks first
+dotfiles maintenance work-session|retry|status     Start the personal Mac pass, retry, or show its receipt
 dotfiles upgrade [--dry-run] [--yes]              Upgrade all software (brew, casks, macOS, tools); asks first
 dotfiles doctor [--fix] [--fix-all] [--skip ID] [--list] [--quiet] [--report] [--full]
                 [--module X] [--severity LEVEL] [--json] [--watch] [--validate-overrides] [--trends]

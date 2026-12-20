@@ -39,6 +39,13 @@ def command(argv, seconds, *, cwd=None, env=None):
                 output, _ = child.communicate(timeout=seconds)
             except subprocess.TimeoutExpired:
                 try:
+                    os.killpg(child.pid, signal.SIGTERM)
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+                except ProcessLookupError:
+                    pass
+                try:
                     os.killpg(child.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
@@ -56,13 +63,13 @@ def checked(argv, seconds, **kwargs):
     return output
 
 
-def write(name, contents):
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=STATE, delete=False) as target:
+def write(name, contents, directory=STATE):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as target:
         temporary = Path(target.name)
         try:
             target.write(contents)
             target.close()
-            temporary.replace(STATE / name)
+            temporary.replace(directory / name)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -75,7 +82,7 @@ def receipt():
     except (ValueError, OSError):
         raise StepError("receipt could not be read") from None
     if not isinstance(data, dict) or any(
-        type(data.get(key)) is not int or not 0 <= data[key] <= 253402300799 - WEEK
+        type(data.get(key)) is not int or not 0 <= data[key] <= int(time.time())
         for key in ("attempted", "successful")
     ):
         raise StepError("receipt has invalid timestamps")
@@ -244,7 +251,12 @@ def packages(settings, report):
         if signing and kind == "formulae":
             continue
         for entry in outdated[kind]:
-            name = entry["name"]
+            if isinstance(entry, str) and kind == "casks":
+                entry = {"name": entry}
+            if not isinstance(entry, dict):
+                skipped += 1
+                continue
+            name = entry.get("name")
             if name not in approved["brew" if kind == "formulae" else "cask"] or entry.get("pinned"):
                 skipped += 1
                 continue
@@ -265,6 +277,21 @@ def packages(settings, report):
             ):
                 report.append(f"Homebrew skipped {name}: cask needs manual review.")
                 continue
+            if kind == "casks":
+                app_artifacts = [item for artifact in info["artifacts"] for item in artifact.get("app", [])]
+                app_paths = [item.get("target") if isinstance(item, dict) else item for item in app_artifacts]
+                bundles = [Path(path).name for path in app_paths if isinstance(path, str) and path.endswith(".app")]
+                try:
+                    processes = checked(["ps", "-axo", "comm="], min(5, deadline - time.monotonic()))
+                except StepError:
+                    processes = ""
+                if not bundles or not processes.strip():
+                    report.append(f"Homebrew skipped {name}: running app could not be checked. Upgrade manually.")
+                    continue
+                names = {Path(line.strip()).name for line in processes.splitlines()}
+                if any(f"/{bundle}/Contents/" in processes or Path(bundle).stem in names for bundle in bundles):
+                    report.append(f"Homebrew skipped {name}: app is running. Upgrade manually after it closes.")
+                    continue
             # Fully qualified names keep upgrades on the existing official sources.
             try:
                 checked(["brew", "upgrade", flag, qualified], min(240, deadline - time.monotonic()), env=env)
@@ -272,7 +299,8 @@ def packages(settings, report):
                 raise StepError(f"{name}: {error}; verify the installed version before retrying") from None
             versions = checked(["brew", "list", flag, "--versions", qualified],
                                min(30, deadline - time.monotonic()), env=env).strip()
-            before = ", ".join(v for v in entry["installed_versions"] if re.fullmatch(r"[\w.,@+ -]+", v))
+            before = ", ".join(v for v in (entry.get("installed_versions") or [])
+                               if isinstance(v, str) and re.fullmatch(r"[\w.,@+ -]+", v))
             after = versions if re.fullmatch(r"[\w.,@+ -]+", versions) else "see brew list --versions"
             report.append(f"Homebrew upgraded {name}. Installed: {after}. Previous: {before or 'unknown'}.")
             upgraded += 1
@@ -328,8 +356,12 @@ def scratch(settings, report):
             report.append(line)
         elif re.fullmatch(r"agent-scratch-prune: freed [0-9.]+ GiB in [0-9]+ item\(s\)", line):
             report.append(line)
+        elif line == "agent-scratch-prune: scratch skipped (active working directories could not be checked)":
+            report.append("Scratch skipped: active working directories could not be checked.")
     if status:
         raise StepError("scratch or model cleanup needs review; run agent-scratch-prune --dry-run")
+    if "agent-scratch-prune: scratch skipped " in output:
+        return
     if "agent-scratch-prune: freed " not in output:
         report.append("Scratch skipped: cleanup is busy or a real-time app is running.")
     else:
@@ -359,7 +391,7 @@ def run_pass(previous, settings):
     for name, run in phases:
         try:
             run()
-        except (StepError, OSError, KeyError, ValueError, TypeError, IndexError) as error:
+        except Exception as error:
             had_failure = True
             reason = str(error) if isinstance(error, StepError) else "inspection failed"
             report.append(f"{name} failed: {reason}. Review this phase and run {RETRY}.")
@@ -376,13 +408,7 @@ def run_pass(previous, settings):
         f"Next eligible: {date(result['next_eligible'])}",
         f"Elapsed: {round(time.monotonic() - started)} seconds",
     ]
-    items = "".join(f"<li>{html.escape(line)}</li>\n" for line in header + report)
-    page = ('<!doctype html><html lang="en"><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            '<title>Dotfiles maintenance</title>'
-            '<style>html{color-scheme:light dark}body{max-width:52rem;margin:2rem auto;padding:0 1rem;'
-            'font:1rem/1.6 system-ui}</style>'
-            f"<main><h1>Dotfiles maintenance</h1><ul>{items}</ul></main></html>\n")
+    page = report_page(header + report)
     if had_failure:
         write("last-failure.html", page)
     write("latest.html", page)
@@ -390,15 +416,53 @@ def run_pass(previous, settings):
     return int(had_failure)
 
 
+def report_page(lines):
+    items = "".join(f"<li>{html.escape(line)}</li>\n" for line in lines)
+    return ('<!doctype html><html lang="en"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>Dotfiles maintenance</title>'
+            '<style>html{color-scheme:light dark}body{max-width:52rem;margin:2rem auto;padding:0 1rem;'
+            'font:1rem/1.6 system-ui}</style>'
+            f"<main><h1>Dotfiles maintenance</h1><ul>{items}</ul></main></html>\n")
+
+
+def startup_failure(reason, directory=STATE, *, record_attempt=False):
+    page = report_page([f"Maintenance could not start: {reason}.", f"After correcting it, run {RETRY}."])
+    if directory == STATE:
+        write("last-failure.html", page)
+    else:
+        write("maintenance-startup-failure.html", page, directory)
+    if record_attempt:
+        attempted = int(time.time())
+        write("receipt.json", json.dumps({"attempted": attempted, "successful": 0,
+              "next_eligible": attempted + WEEK, "status": "failed"}) + "\n")
+    print(f"Dotfiles maintenance: {reason}.", file=sys.stderr)
+    return 1
+
+
+def owned_directory(path, disallowed_permissions):
+    return (not path.is_symlink() and path.is_dir() and path.stat().st_uid == os.getuid()
+            and not path.stat().st_mode & disallowed_permissions)
+
+
 def worker(mode):
+    if mode == "work-session" and owned_directory(STATE, 0o077):
+        try:
+            if time.time() < receipt().get("attempted", 0) + WEEK:
+                return 0
+        except StepError:
+            pass  # Record invalid state only after selecting the personal profile and taking its lock.
     if profile() is None:
         return 0
-    applied = checked(["chezmoi", "source-path"], 5).strip()
-    if not applied or Path(applied).resolve() != ROOT or not (ROOT / ".git").exists():
-        raise StepError("run maintenance from the applied dotfiles checkout")
-    STATE.mkdir(parents=True, exist_ok=True)
-    if STATE.is_symlink() or STATE.stat().st_uid != os.getuid() or STATE.stat().st_mode & 0o077:
-        raise StepError("maintenance state must be a private directory owned by the current user")
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass  # Report safely in the parent if the state path cannot be created.
+    if not owned_directory(STATE, 0o077) or STATE.stat().st_mode & 0o700 != 0o700:
+        reason = "maintenance state must be a private directory owned by the current user"
+        if owned_directory(STATE.parent, 0o022):
+            return startup_failure(reason, STATE.parent)
+        raise StepError(reason)
     flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW
     with os.fdopen(os.open(STATE / "pass.lock", flags, 0o600), "a") as lock:
         try:
@@ -409,7 +473,18 @@ def worker(mode):
         settings = profile()
         if settings is None:
             return 0
-        previous = receipt()
+        try:
+            applied = checked(["chezmoi", "source-path"], 5).strip()
+            if not applied or Path(applied).resolve() != ROOT or not (ROOT / ".git").exists():
+                raise StepError("run maintenance from the applied dotfiles checkout")
+        except (StepError, OSError):
+            return startup_failure("run maintenance from the applied dotfiles checkout")
+        try:
+            previous = receipt()
+        except StepError as error:
+            if mode != "retry":
+                return startup_failure(str(error), record_attempt=True)
+            previous = {"status": "failed"}
         if mode == "retry":
             if previous.get("status") not in ("running", "failed"):
                 print("Dotfiles maintenance: no failed or interrupted pass to retry.")

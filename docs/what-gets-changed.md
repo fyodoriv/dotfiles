@@ -229,6 +229,8 @@ eligible timestamps in seconds since the Unix epoch. Open `latest.html`
 under `~/.local/state/dotfiles/maintenance/` for changes and follow-ups.
 `XDG_STATE_HOME` can move this directory. `last-failure.html` keeps the last
 failure. Run `dotfiles maintenance retry` to retry a failed or interrupted pass.
+If the state directory is unsafe, look for `maintenance-startup-failure.html`
+in its parent directory. Restore private permissions before retrying.
 
 - Git visits registered checkouts. It uses cached upstream refs and keeps Git
   hooks in effect. It skips dirty, ahead, divergent, detached, missing,
@@ -238,7 +240,8 @@ failure. Run `dotfiles maintenance retry` to retry a failed or interrupted pass.
   official sources. Casks must have a checksum and app-only install actions.
   Packages that need endpoint signing, other taps and full config applies
   stay manual. The report names these follow-ups.
-- Cleanup uses the same protections as the disk guard. The pass also runs
+- The work-session pass prunes safe scratch at any free-space level. The
+  50 GB threshold applies to the six-hour disk guard. The pass also runs
   report-only diagnostics and checks memory status and freshness metadata.
   The report omits memory contents and raw tool output.
 

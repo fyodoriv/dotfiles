@@ -33,7 +33,7 @@ setup() {
 
 @test "automatic scratch cleanup starts only below 50 decimal GB" {
   source "$SCRIPT"
-  df() { printf 'header\nvol 0 0 %s 0 /\n' "$blocks"; }
+  df() { printf 'header\nvol 0 0 %s 0%% /\n' "$blocks"; }
   blocks=48828124
   run _disk_needs_pruning
   [ "$status" -eq 0 ]
@@ -46,6 +46,11 @@ setup() {
   blocks=malformed
   run _disk_needs_pruning
   [ "$status" -eq 2 ]
+}
+
+@test "the installed scratch LaunchAgent passes the low-space mode" {
+  grep -Fx '        <string>--low-space</string>' \
+    "$BATS_TEST_DIRNAME/../launchagents/com.dotfiles.agent-scratch-prune.plist.tmpl"
 }
 
 teardown() {
@@ -334,7 +339,7 @@ make_worktree() {
   mkdir -p "$HOME/apps/a/.agents" "$TEST_DIR/man/big"
   echo "qwen3:14b" > "$HOME/apps/a/.agents/local-models"
   touch -t "$(date -v-30d +%Y%m%d%H%M)" "$TEST_DIR/man/big/1b"
-  printf '#!/bin/bash\n[ "$1" = list ] && printf "NAME ID SIZE MOD\\nqwen3:14b a 9 GB x\\nbig:1b b 1 GB x\\n"\n[ "$1" = rm ] && echo "rm $2" >> "%s/rm.log"\nexit 0\n' "$TEST_DIR" > "$TEST_DIR/ollama"
+  printf '#!/bin/bash\n[ "$1" = list ] && printf "NAME ID SIZE MOD\\nqwen3:14b a 9 GB x\\nbig:1b b 1 GB x\\n"\n[ "$1" = ps ] && echo "NAME ID SIZE PROCESSOR UNTIL"\n[ "$1" = rm ] && echo "rm $2" >> "%s/rm.log"\nexit 0\n' "$TEST_DIR" > "$TEST_DIR/ollama"
   chmod +x "$TEST_DIR/ollama"
   export LOCAL_MODELS_ROOTS="$HOME/apps" LOCAL_MODELS_OLLAMA="$TEST_DIR/ollama" LOCAL_MODELS_MANIFESTS="$TEST_DIR/man"
   export LOCAL_MODELS_OPENCODE="$TEST_DIR/none" LOCAL_MODELS_EXTRA="$TEST_DIR/none"

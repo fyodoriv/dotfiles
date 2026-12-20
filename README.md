@@ -483,6 +483,8 @@ qwen3:14b   # eval judge
 
 That list is a reservation. `local-models ensure` installs Ollama and pulls a reserved model only when some app needs it. Every 6 hours `com.dotfiles.agent-scratch-prune` runs `local-models prune`, which removes unloaded models that no app reserves once they are `local_models_prune_days` (14) old. It also reads the Ollama models in `~/.config/opencode/opencode.json` and your own extras in `~/.config/dotfiles/local-models.reserved`. It removes nothing when it finds no reservation or Ollama is down. Run `local-models status` to see what is reserved, unreserved, and missing.
 
+When several files reserve a missing model, `local-models status` shows the shortest source path.
+
 ### 4. Enterprise secrets
 
 For settings that every shell needs, copy the example if you have no local file yet:

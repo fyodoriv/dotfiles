@@ -17,13 +17,17 @@ setup() {
   export LOCAL_MODELS_EXTRA="$TEST_DIR/extra"
   export FAKE_STATE="$TEST_DIR/installed"
   export FAKE_LOG="$TEST_DIR/ollama.log"
-  # Fake ollama: `list` prints $FAKE_STATE, `rm`/`pull` are logged.
+  # Fake ollama prints the fixture state and records model changes.
   cat > "$TEST_DIR/ollama" <<'SH'
 #!/bin/bash
 case "$1" in
   list) [ -f "$FAKE_STATE.down" ] && exit 1
         echo "NAME ID SIZE MODIFIED"; cat "$FAKE_STATE" ;;
-  rm|pull) echo "$1 $2" >> "$FAKE_LOG"; printf "SPINNER-NOISE\n" >&2 ;;
+  ps) [ -f "$FAKE_STATE.ps-down" ] && exit 1
+      echo "NAME ID SIZE PROCESSOR UNTIL"
+      if [ -f "$FAKE_STATE.loaded" ]; then cat "$FAKE_STATE.loaded"; fi ;;
+  rm|pull) echo "$1 $2" >> "$FAKE_LOG"; printf "SPINNER-NOISE\n" >&2
+           [ ! -f "$FAKE_STATE.rm-fails" ] ;;
 esac
 SH
   chmod +x "$TEST_DIR/ollama"
@@ -76,6 +80,45 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
   echo '{"provider":{"ollama":{"models":{"llama3.2:3b":{}}}}}' > "$LOCAL_MODELS_OPENCODE"
   echo "qwen3.6:27b" > "$LOCAL_MODELS_EXTRA"
   run "$SCRIPT" prune --yes
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "OpenCode's plural provider key and default model protect reservations" {
+  printf '%s\n' '{"provider":{"ollama":{"models":{"llama3.2:3b":{}}}},"providers":{"ollama":{"models":{"qwen3.6:27b":{}}}},"model":"ollama/qwen3:14b"}' > "$LOCAL_MODELS_OPENCODE"
+  run "$SCRIPT" prune --yes
+  [ "$status" -eq 0 ]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "loaded models are kept, and an unknown loaded state prevents deletion" {
+  reserve app qwen3:14b llama3.2:3b
+  echo 'qwen3.6:27b def 17 GB GPU 5m' > "$FAKE_STATE.loaded"
+  run "$SCRIPT" prune --yes --min-age-days 14
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kept loaded model: qwen3.6:27b"* ]]
+  [ ! -f "$FAKE_LOG" ]
+  touch "$FAKE_STATE.ps-down"
+  run "$SCRIPT" prune --yes --min-age-days 14
+  [ "$status" -eq 1 ]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "a failed model removal is reported without counting it" {
+  reserve app qwen3:14b llama3.2:3b
+  touch "$FAKE_STATE.rm-fails"
+  run "$SCRIPT" prune --yes --min-age-days 14
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not remove qwen3.6:27b"* ]]
+  [[ "$output" == *"0 unreserved model(s)"* ]]
+}
+
+@test "unreadable reservation data gives every command a reason and prevents deletion" {
+  echo 'invalid JSON' > "$LOCAL_MODELS_OPENCODE"
+  for action in status check ensure prune; do
+    run "$SCRIPT" "$action"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"could not read all model reservations"* ]]
+  done
   [ ! -f "$FAKE_LOG" ]
 }
 

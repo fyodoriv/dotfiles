@@ -215,6 +215,36 @@ Packages can be excluded via the `brew_skip` config in `~/.config/chezmoi/chezmo
 
 ## 4. LaunchAgents
 
+### Work-session maintenance
+
+On a personal Mac with `owner_machine: true` and `is_enterprise: false`,
+`dotfiles maintenance work-session` starts a background pass from the applied checkout. Careerbrew
+owns the work-session caller ([careerbrew#1167](https://github.com/fyodoriv/careerbrew/issues/1167)).
+The next pass can start seven elapsed days after the last attempt. A lock
+keeps concurrent starts to one pass. A login, wake or terminal launch does
+not start a pass.
+
+Run `dotfiles maintenance status` for the attempted, successful and next
+eligible timestamps in seconds since the Unix epoch. Open `latest.html`
+under `~/.local/state/dotfiles/maintenance/` for changes and follow-ups.
+`XDG_STATE_HOME` can move this directory. `last-failure.html` keeps the last
+failure. Run `dotfiles maintenance retry` to retry a failed or interrupted pass.
+If the state directory is unsafe, look for `maintenance-startup-failure.html`
+in its parent directory. Restore private permissions before retrying.
+
+- Git visits registered checkouts. It uses cached upstream refs and keeps Git
+  hooks in effect. It skips dirty, ahead, divergent, detached, missing,
+  locked and protected checkouts. Use `git config dotfiles.weeklyProtect true`
+  in a repository to opt it out. The applied dotfiles checkout is protected.
+- Homebrew may upgrade installed packages from the selected Brewfile on
+  official sources. Casks must have a checksum and app-only install actions.
+  Packages that need endpoint signing, other taps and full config applies
+  stay manual. The report names these follow-ups.
+- The work-session pass prunes safe scratch at any free-space level. The
+  50 GB threshold applies to the six-hour disk guard. The pass also runs
+  report-only diagnostics and checks memory status and freshness metadata.
+  The report omits memory contents and raw tool output.
+
 Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagents.sh.tmpl`. The [deployment template](../.chezmoiscripts/run_onchange_launchagents.sh.tmpl) resolves settings, dependencies and profile gates before loading each job.
 
 `keep_awake_tools` (default: on for `full`, off for `core`) loads `sleepwatcher` and its doctor checks. The old `agent-keepawake` and periodic `network-resilience` jobs were removed (#1389): `dotfiles apply` runs `bin/dotfiles-retire-keepawake` to stop only the manager's own recorded `caffeinate` children and owned Amphetamine session, then unloads and deletes both retired plists. User-started Amphetamine sessions and `sleepwatcher` are left alone.
@@ -225,7 +255,7 @@ Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagen
 | `tooling-sync` | Every 60 min + at load | `auto_sync` | Fetch agentbrew and fast-forward only a clean checkout. The job never commits or pushes local work. |
 | `dotfiles-doctor` | Monday 9:00 AM | all | Weekly health check with `--fix` |
 | `telemetry` | Every 15 minutes, at load | all | Sends the anonymous performance numbers at most once a day. Installed only while your telemetry answer is yes (or an org policy manages consent); `dotfiles telemetry off` removes it ([telemetry](observability.md#telemetry)) |
-| `agent-scratch-prune` | Every 6 hours, at load | all | Removes idle AI-agent build output, clean pushed agent worktrees, old agent scratch folders, and temp entries idle 3+ days |
+| `agent-scratch-prune` | Every 6 hours | all | Checks free space and prunes idle scratch below 50 decimal GB. Checks model age independently. |
 | `org.git-scm.git.*` (Git's own jobs, via `bin/dotfiles-git-maintenance`) | Hourly / daily / weekly | `git_maintenance` (default `true`) | `git maintenance` prefetch, commit-graph, loose-objects, and incremental repack across registered repos |
 | `capslock-control` | At load | `capslock_control` (default `owner_machine`) | Remap Caps Lock to Control (skipped and cleared when `capslock_control` is false) |
 | `gui-path` | At load | all | Ensure GUI apps inherit shell PATH |

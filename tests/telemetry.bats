@@ -772,7 +772,7 @@ SH
   [ "$(jq -s -c '[.[].batch[] | keys[]] | unique' "$FAKE_LOG")" = '["distinct_id","event","properties","timestamp"]' ]
 }
 
-@test "every task name a script records is on the fixed list, and so is every command" {
+@test "every task name a script records is on the fixed list, and so is every timed command" {
   names="$(sed -n 's/^TASK_NAMES="\(.*\)"$/\1/p' "$TEL")"
   commands="$(sed -n 's/^COMMAND_NAMES="\(.*\)"$/\1/p' "$TEL")"
   [ -n "$names" ]
@@ -782,15 +782,16 @@ SH
   for name in $recorded doctor shell-start; do
     [[ " $names " == *" $name "* ]] || { echo "not in TASK_NAMES: $name"; return 1; }
   done
-  # Every dispatch arm of bin/dotfiles is on the committed command list.
+  # Maintenance exits before command timing and stays out of the sender.
   arms="$(grep -E '^  [a-z0-9"|-]+\)' "$REPO/bin/dotfiles" | sed -e 's/).*//' -e 's/[" ]//g' | tr '|' '\n' | grep -E '^[a-z][a-z0-9-]{0,39}$' | sort -u)"
   [ "$(echo "$arms" | wc -l)" -ge 30 ]
   for name in $arms; do
+    [ "$name" != maintenance ] || continue
     [[ " $commands " == *" $name "* ]] || { echo "not in COMMAND_NAMES: $name"; return 1; }
   done
   say_yes
   for name in $names; do printf '{"task":"%s","timestamp":"%s"}\n' "$name" "$NOW"; done >"$DOTFILES_STATS_FILE"
-  for name in $commands forkonlyarm; do printf '{"command":"%s","timestamp":"%s","ok":true,"duration_ms":1}\n' "$name" "$NOW"; done >"$DOTFILES_COMMANDS_FILE"
+  for name in $commands forkonlyarm maintenance; do printf '{"command":"%s","timestamp":"%s","ok":true,"duration_ms":1}\n' "$name" "$NOW"; done >"$DOTFILES_COMMANDS_FILE"
   bash "$TEL" send >/dev/null
   [ "$(jq -s -r '[.[].batch[].properties.task | select(. != null)] | join(" ")' "$FAKE_LOG")" = "$names" ]
   [ "$(jq -s -r '[.[].batch[].properties.command | select(. != null)] | join(" ")' "$FAKE_LOG")" = "$commands" ]

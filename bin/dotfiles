@@ -99,6 +99,8 @@ Common:
   update [--dry-run] [--verbose] [--yes]
                               Update the whole machine (pull/apply/agents/packages/doctor);
                               asks first (--yes skips the question)
+  maintenance <work-session|retry|status>
+                              Start the personal Mac maintenance pass, retry, or show its receipt
   doctor [--fix] [...]        Audit configs; --fix auto-repairs
                               See \`doctor --help\` for all flags
   sync                        Commit local changes and pull remote updates
@@ -266,7 +268,7 @@ check_options "${@:2}"
 # Check for updates (skip for commands that already update or need clean stdout;
 # the start screen prints its own Update line)
 case "$cmd" in
-  update|upgrade|sync|cd|version|v|start|""|config|actions) ;;
+  update|upgrade|sync|cd|version|v|start|""|config|actions|maintenance) ;;
   *) _check_for_updates ;;
 esac
 
@@ -520,6 +522,11 @@ case "$cmd" in
     shift
     exec bash "$DOTFILES_DIR/bin/dotfiles-update" "$@"
     ;;
+  maintenance)
+    # unattended: explicit work-session trigger. Runs once per seven days in the background.
+    shift
+    exec python3 -B "$DOTFILES_DIR/lib/work-session-maintenance.py" "$@"
+    ;;
 
   managed)
     shift
@@ -631,6 +638,9 @@ case "$cmd" in
     ;;
 esac
 }
+
+# The work-session entry point must return without waiting for diagnostics or logging.
+[ "$cmd" != maintenance ] || { dispatch "$@"; exit $?; }
 
 # The telemetry question, once, when it has no answer yet and a person is at
 # the terminal (lib/stats.sh).

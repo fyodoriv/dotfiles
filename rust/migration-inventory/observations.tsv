@@ -2056,7 +2056,7 @@ review	tests/new-project.bats	dcf79598c23ea3e0f183c0b89155a6d597131bc6	rule-clas
 review	tests/no-cursor-grok.bats	4ce5d84e6cf5e8752f0e60f887895812765d073c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/no-docs-plans.bats	e13aab868b70e6277a17119d30d37fda6c7a994b	rule-classification	docs/plans/rust-source-classification.md
 review	tests/no-internal-refs.bats	a904bf3bf1c27ef0e01921c4843fdd395cb2d789	rule-classification	docs/plans/rust-source-classification.md
-review	tests/no-process-throttling.bats	4a47477f866d6e44c186ac9fa6fdfb7eb845e858	rule-classification	docs/plans/rust-source-classification.md
+review	tests/no-process-throttling.bats	20c46242bb467daa92652456189ce3c42fe276c7	rule-classification	docs/plans/rust-source-classification.md
 review	tests/node-endpoint-safe-mode.bats	866488aeb45bcf819a32cd223e4c18e0a88b4134	rule-classification	docs/plans/rust-source-classification.md
 review	tests/note.bats	dafce532150294f84fe0e7351e36dd2d02ed0f7d	rule-classification	docs/plans/rust-source-classification.md
 review	tests/npm-global-allow-scripts.bats	832d54b3b0ba05c064142ff629848d813a58522a	rule-classification	docs/plans/rust-source-classification.md

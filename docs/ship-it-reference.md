@@ -1129,9 +1129,6 @@ When `bin/dotfiles-reload-launchagents` reports bootstrap failure for CDP Chrome
 The reload helper bootouts then bootstraps these labels (in order):
 
 - `com.dotfiles.gui-path` — `launchctl setenv PATH` for GUI apps and agents
-- `com.dotfiles.network-resilience` — DNS/connectivity after sleep
-- `com.dotfiles.agent-keepawake` — process-scoped `caffeinate -ims` and owned
-  Amphetamine protection while Claude Code runs on AC or battery ≥20%
 - `com.dotfiles.dotfiles-doctor`
 - `com.dotfiles.chrome-profile` — hourly Work profile + ChromeWork default-browser heal
 - `com.dotfiles.agent-browser-chrome` (CDP port 9223)

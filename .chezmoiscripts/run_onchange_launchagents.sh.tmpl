@@ -3,7 +3,7 @@
 # a plist. Track its source and the plist inputs here when adding settings.
 # launchagents hash: {{ range $path := (joinPath .chezmoi.sourceDir "launchagents" "*.plist*" | glob) }}{{ $rel := trimPrefix (print $.chezmoi.sourceDir "/") $path }}{{ $rel }}={{ include $rel | sha256sum }};{{ end }}
 # launchagents PATH: {{ include ".chezmoitemplates/launchagent-path" | sha256sum }}
-# launchagents settings: {{ pick . "dotfiles_dir" "morning_hour" "morning_minute" "network_watchdog_interval" "agent_scratch_idle_days" "local_models_prune_days" "use_ai_tools" | toJson | sha256sum }}
+# launchagents settings: {{ pick . "dotfiles_dir" "morning_hour" "morning_minute" "agent_scratch_idle_days" "local_models_prune_days" "use_ai_tools" | toJson | sha256sum }}
 # launchagents environment: {{ list .chezmoi.homeDir .chezmoi.arch (env "XDG_STATE_HOME") (not (empty (stat "/opt/homebrew/sbin/sleepwatcher"))) | toJson | sha256sum }}
 # auto_sync: {{ dig "auto_sync" true . }}
 # podman settings: {{ $settings := (fromYaml (include "config/settings.yaml")).settings }}{{ dig "podman_idle_machine" $settings.podman_idle_machine.default . | toString | sha256sum }} {{ dig "podman_idle_minutes" $settings.podman_idle_minutes.default . | int }}
@@ -70,7 +70,7 @@ fi
 
 # Tool-presence / profile check — skip agents that shouldn't load
 # Core profile only gets essential agents: sync, doctor,
-# capslock-control (capslock_control only), gui-path, network-resilience. Everything else requires full.
+# capslock-control (capslock_control only), gui-path. Everything else requires full.
 should_skip_agent() {
   local short="$1"
   case "$short" in
@@ -102,16 +102,6 @@ should_skip_agent() {
     # Silent system-wide upgrades require explicit opt-in
     dotfiles-upgrade)
       [ "$AUTO_UPGRADE" != "true" ] && return 0 ;;
-    # keep_awake_tools (default: full profile) also covers a core Mac that
-    # opts in, so lid-close protection matches sleepwatcher and Amphetamine.
-    agent-keepawake)
-      [ "${KEEP_AWAKE_TOOLS:-false}" != "true" ] && return 0
-      [ ! -x "$HOME/.local/bin/claude" ] \
-        && ! command -v claude >/dev/null 2>&1 \
-        && [ ! -d "$HOME/Library/Application Support/Claude/claude-code" ] \
-        && return 0 ;;
-    cascade-caffeinate)
-      return 0 ;;
     app-priority)
       [ "$PROFILE" != "full" ] && return 0
       ! pgrep -x "ghostty" &>/dev/null \
@@ -340,6 +330,15 @@ for plist in "$SOURCE_DIR"/launchagents/*.plist; do
   short="${name#com.dotfiles.}"
   install_plist "$plist" "$(basename "$plist")" "$name" "$short"
 done
+
+# ── Retired keep-awake manager — reconcile owned assertions first ───
+# com.dotfiles.agent-keepawake used AbandonProcessGroup for its own
+# caffeinate children and an owned Amphetamine session. Reconcile only those
+# recorded assertions before the orphan pass unloads and deletes its plist.
+# sleepwatcher and user-owned Amphetamine sessions are left alone (#1389).
+if [ -x "$SOURCE_DIR/bin/dotfiles-retire-keepawake" ]; then
+  "$SOURCE_DIR/bin/dotfiles-retire-keepawake" || echo "⚠ Retired keep-awake cleanup needs follow-up (see above)" >&2
+fi
 
 # ── Orphan unload — remove launchagents whose source is gone ────────
 # Without this, deleting a launchagents/com.dotfiles.X.plist.tmpl from

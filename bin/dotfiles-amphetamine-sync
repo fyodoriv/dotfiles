@@ -13,9 +13,8 @@
 # up with the same safe power policy.
 #
 # The managed safe baseline never auto-starts a Default Duration or Trigger
-# session. `dotfiles-agent-keepawake` starts an owned session only while
-# Claude Code is running and removes it when its process set no
-# longer qualifies.
+# session. Lid-closed sessions are started and ended manually by the user
+# (the process-scoped keep-awake manager was removed in #1389).
 #
 # Storage: dotfiles/data/amphetamine-prefs.json — human-readable JSON
 # subset committed to git. Distinct from data/macos-defaults.json

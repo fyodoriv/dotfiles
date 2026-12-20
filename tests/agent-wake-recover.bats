@@ -23,9 +23,17 @@ WAKE_BIN="$BATS_TEST_DIRNAME/../bin/dotfiles-agent-wake-recover"
   grep -q '\-\-quiet' "$WAKE_BIN"
 }
 
-@test "dotfiles-agent-wake-recover kicks network-resilience and agent-keepawake" {
-  grep -q 'dotfiles_heal_kickstart_network_resilience' "$WAKE_BIN"
-  grep -q 'dotfiles_agent_kickstart_keepawake_agent' "$WAKE_BIN"
+@test "dotfiles-agent-wake-recover never kickstarts network-resilience or keep-awake (#1389)" {
+  ! grep -vE '^[[:space:]]*#' "$WAKE_BIN" | grep -q 'kickstart'
+  ! grep -q 'keepawake' "$WAKE_BIN"
+  ! grep -q 'network-resilience' "$WAKE_BIN"
+}
+
+@test "wakeup runs network-watchdog --quiet directly once per wake" {
+  local wakeup="$BATS_TEST_DIRNAME/../home/wakeup"
+  [ "$(grep -c '^network-watchdog --quiet &$' "$wakeup")" -eq 1 ]
+  [ "$(grep -c '^dotfiles-agent-wake-recover --quiet &$' "$wakeup")" -eq 1 ]
+  ! grep -q 'launchctl' "$wakeup"
 }
 
 @test "dotfiles-agent-wake-recover verifies CDP LaunchAgent labels" {
@@ -45,16 +53,20 @@ WAKE_BIN="$BATS_TEST_DIRNAME/../bin/dotfiles-agent-wake-recover"
   rm -rf "$TEST_DIR"
   [ "$status" -eq 0 ]
   [[ "$output" == *"dry-run"* ]]
+  [[ "$output" != *"kickstart"* ]]
 }
 
-@test "wake recovery reaches CDP within 20 seconds when both kickstarts hang" {
+@test "wake recovery makes zero launchctl kickstarts and reaches CDP check within 20 seconds" {
   export HOME="$BATS_TEST_TMPDIR/home" HEAL_SKIP_PS=1
   mkdir -p "$HOME/bin"
   cat > "$HOME/bin/launchctl" <<'STUB'
 #!/bin/bash
 echo "$*" >> "$HOME/launchctl.log"
-if [ "$1" = kickstart ]; then
+if [ "$1" = kickstart ] || [ "$1" = start ]; then
   exec sleep 60
+fi
+if [ "$1" = print ]; then
+  exit 0
 fi
 STUB
   chmod +x "$HOME/bin/launchctl"
@@ -62,10 +74,9 @@ STUB
 
   run timeout 20 bash "$WAKE_BIN" --quiet
   [ "$status" -eq 0 ]
-  for job in network-resilience agent-keepawake; do
-    grep -Fxq "kickstart -k gui/$(id -u)/com.dotfiles.$job" "$HOME/launchctl.log"
-    grep -Fxq "start com.dotfiles.$job" "$HOME/launchctl.log"
-  done
+  if [ -f "$HOME/launchctl.log" ]; then
+    ! grep -Eq '^(kickstart|start) ' "$HOME/launchctl.log"
+  fi
   log="$HOME/.local/share/dotfiles/logs/agent-wake-recover.log"
   grep -Fq 'ok: com.dotfiles.agent-browser-chrome loaded' "$log"
   grep -Fq 'wake-recover complete' "$log"

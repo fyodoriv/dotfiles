@@ -140,16 +140,6 @@ environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homeb
 stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/app-priority.log"
 stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/app-priority.log"
 
-[bootstrap.macos.launchd.agents.agent-keepawake]
-program = "/bin/bash"
-args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-agent-keepawake"]
-run_at_load = true
-start_interval = 5
-abandon_process_group = true
-environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
-stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-keepawake.log"
-stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-keepawake.log"
-
 [bootstrap.macos.launchd.agents.atuin-daemon]
 program = "/bin/sh"
 args = ["-c", "rm -f \"$HOME/.local/share/atuin/atuin.sock\" && exec /opt/homebrew/bin/atuin daemon"]

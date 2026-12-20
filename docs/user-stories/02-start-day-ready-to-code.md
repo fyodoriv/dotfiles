@@ -73,8 +73,7 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `pmset-drift-watch` | Log who changed power settings (read-only) | On power-plist write + every 5 min |
 | `rancher-desktop` | Start Rancher Desktop; wait until the Docker API answers | At login |
 | `podman-idle-stop` | Stop the selected Podman VM after the idle window when enabled | Every 10 minutes |
-| `network-resilience` | Network watchdog for marathon sessions | Every 5 min + after wake |
-| `sleepwatcher` | Run hooks on sleep/wake events | At login |
+| `sleepwatcher` | Run hooks on sleep/wake events (`~/.wakeup` runs one quiet `network-watchdog` recovery per wake) | At login |
 | `agent-browser-chrome` | The one agents Chrome CDP for browser automation; manual close respected | At login, not kept alive |
 | `chrome-dock-guard` | Hands a Chrome Dock click from an agent Chrome back to your own Chrome | At login, restarted only after a crash |
 | `chrome-profile` | Heal Chrome Work profile + reassert ChromeWork as default browser (Slack/Outlook links); enterprise Macs only | At login + every 1 hour |
@@ -82,7 +81,6 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `atuin-daemon` | Atuin shell history sync daemon | At login |
 | `opencode-serve` | Run OpenCode IDE server on localhost:4096 | At login |
 | `endpoint-bootstrap` | Sign uv Pythons and core tools, link shims, and publish the ready sentinel before other agents start | At login |
-| `agent-keepawake` | Keep the Mac awake while Claude Code runs on AC or battery ≥20%; release protection when it exits | At login + every 5s |
 | `dotfiles-upgrade` | Upgrade all installed software through topgrade (opt-in: `auto_upgrade: true`) | Sundays 9:00 AM |
 | `memory-sync-projects` | Ingest Claude project memory into AgentBrew shared memory | 5:30 AM daily |
 | `adhoc-sign-bottles` | Ad-hoc sign Homebrew bottles and uv Pythons so endpoint security does not flag unsigned binaries | At login + daily |

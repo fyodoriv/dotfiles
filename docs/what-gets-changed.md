@@ -217,7 +217,7 @@ Packages can be excluded via the `brew_skip` config in `~/.config/chezmoi/chezmo
 
 Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagents.sh.tmpl`. The [deployment template](../.chezmoiscripts/run_onchange_launchagents.sh.tmpl) resolves settings, dependencies and profile gates before loading each job.
 
-If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-launchagents` warns when the `agent-keepawake` plist is missing. Run `dotfiles apply` to restore it. The setting defaults to on for `full` and off for `core`.
+`keep_awake_tools` (default: on for `full`, off for `core`) loads `sleepwatcher` and its doctor checks. The old `agent-keepawake` and periodic `network-resilience` jobs were removed (#1389): `dotfiles apply` runs `bin/dotfiles-retire-keepawake` to stop only the manager's own recorded `caffeinate` children and owned Amphetamine session, then unloads and deletes both retired plists. User-started Amphetamine sessions and `sleepwatcher` are left alone.
 
 | Agent | Schedule | Profile | Purpose |
 |---|---|---|---|
@@ -229,7 +229,6 @@ If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-la
 | `org.git-scm.git.*` (Git's own jobs, via `bin/dotfiles-git-maintenance`) | Hourly / daily / weekly | `git_maintenance` (default `true`) | `git maintenance` prefetch, commit-graph, loose-objects, and incremental repack across registered repos |
 | `capslock-control` | At load | `capslock_control` (default `owner_machine`) | Remap Caps Lock to Control (skipped and cleared when `capslock_control` is false) |
 | `gui-path` | At load | all | Ensure GUI apps inherit shell PATH |
-| `network-resilience` | Periodic | all | Monitor and recover network connectivity |
 | `atuin-daemon` | At load | all | Background shell history daemon (if atuin installed) |
 | `rancher-desktop` | At load | all | Rancher Desktop integration (if app installed); turns Kubernetes off unless `DOTFILES_RANCHER_KUBERNETES=1` |
 | `podman-idle-stop` | Every 10 minutes | opt-in | Stops one named local Podman machine after a verified idle window |
@@ -237,17 +236,26 @@ If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-la
 | `pmset-drift-watch` | On power-plist write + every 5 min | all | Read-only log of power-settings changes and the processes alive at that moment |
 | `load-sampler` | Every 30s | all | Read-only 7-day load, memory, and top-process history in `~/.local/state/dotfiles/load-samples.tsv` |
 | `morning` | Configurable (default 8:30 AM) | full | Morning briefing |
-| `sleepwatcher` | At load | `keep_awake_tools` and sleepwatcher installed | Run sleep and wake hooks. |
+| `sleepwatcher` | At load | `keep_awake_tools` and sleepwatcher installed | Run `~/.sleep` and `~/.wakeup` (one quiet `network-watchdog` run per wake). |
 | `app-priority` | At load and every 60 seconds | full with Ghostty or WebStorm | Lift listed apps and tools out of macOS background priority |
 | `agent-browser-chrome` | At load, not kept alive | full | The one agents Chrome with remote debugging on port 9223; manual close for logout/shutdown is respected |
 | `dotfiles-upgrade` | Sunday 9:00 AM | opt-in | Topgrade upgrade of Homebrew, casks and tools, and company plugins to their newest signed release (requires `auto_upgrade: true`) |
 | `adhoc-sign-bottles` | At load and daily | Script checks `endpoint_hardening` | Sign eligible Homebrew tooling for the approved endpoint setup. |
 | `endpoint-bootstrap` | At load | `endpoint_hardening` | Prepare endpoint-safe command paths for jobs. |
-| `agent-keepawake` | At load and every 5 seconds | `keep_awake_tools` and Claude present | Manage an active Claude session’s idle sleep protection. |
 | `claude-remote-control` | Persistent while enabled | `claude_remote_control` and Claude present | Keep the local Claude runtime available to Remote Control. |
 | `chrome-profile` | At load and hourly | enterprise | Check and heal Chrome’s work-profile setup. |
 | `opencode-serve` | At load | `local_ai_agents` and OpenCode 1 | Start the legacy OpenCode 1 server for local attach. |
 | `memory-sync-projects` | Daily 5:30 AM | Agentbrew integration | Forward project-memory sync to Agentbrew. |
+
+**Netdata (system LaunchDaemon, owner password once):** Homebrew installs
+`netdata` without starting it. `run_after_netdata-setup.sh.tmpl` writes
+`~/.config/netdata/netdata.conf` and Homebrew's `etc/netdata/netdata.conf`
+(loopback `127.0.0.1:19999` read-only API, telemetry/crash reports off, no
+cloud claim, data in `~/.local/share/netdata` and `~/.local/state/netdata`),
+plus `etc/netdata/.opt-out-from-anonymous-statistics`, and renders
+`~/.local/share/dotfiles/netdata/com.dotfiles.netdata.plist`. Installing that
+plist into `/Library/LaunchDaemons/` to run as your unprivileged user at boot
+needs your password: follow [netdata-boot-start.md](human-blocked-actions/netdata-boot-start.md).
 
 The Ollama app owns startup. Apply [backs up and removes the retired
 Ollama and warmup jobs](../README.md#local-ai-models).

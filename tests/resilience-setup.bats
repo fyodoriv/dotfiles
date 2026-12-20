@@ -25,7 +25,11 @@ setup_lid_close_stubs() {
   cat > "$STUB_BIN/pmset" <<'STUB'
 #!/bin/bash
 printf 'pmset %s\n' "$*" >> "$CALL_LOG"
-cat "$PMSET_OUTPUT_FILE"
+if [ "${2:-}" = "assertions" ] && [ -n "${PMSET_ASSERTIONS_FILE:-}" ]; then
+  cat "$PMSET_ASSERTIONS_FILE"
+else
+  cat "$PMSET_OUTPUT_FILE"
+fi
 STUB
   # launchctl print is read-only; LAUNCHCTL_PRINT_STATUS=1 means "not loaded".
   printf '#!/bin/bash\nexit "${LAUNCHCTL_PRINT_STATUS:-0}"\n' > "$STUB_BIN/launchctl"
@@ -34,6 +38,8 @@ STUB
   done
   chmod +x "$STUB_BIN"/*
   export PATH="$STUB_BIN:$PATH" CALL_LOG PMSET_OUTPUT_FILE
+  export PMSET_ASSERTIONS_FILE="$TEST_DIR/pmset-assertions"
+  : > "$PMSET_ASSERTIONS_FILE"
   export DOTFILES_AGENT_PMSET_BIN="$STUB_BIN/pmset"
   export XDG_STATE_HOME="$TEST_DIR/state"
   export AMPHETAMINE_APP_PATH="$TEST_DIR/no-amphetamine.app"
@@ -173,25 +179,16 @@ PY
   [ "$(cat "$CALL_LOG")" = "pmset -g" ]
 }
 
-@test "resilience-setup: --lid-close reports a manager-held Amphetamine session" {
+@test "resilience-setup: --lid-close reports an active user Amphetamine session without AppleScript" {
   setup_lid_close_stubs
-  mkdir -p "$XDG_STATE_HOME/dotfiles" "$AMPHETAMINE_APP_PATH"
-  printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' \
-    > "$XDG_STATE_HOME/dotfiles/agent-keepawake-amphetamine-owner"
+  printf '   pid 123(Amphetamine): [0x0001] 00:05:00 PreventUserIdleSystemSleep named: "Amphetamine (Single-Use)"\n' \
+    > "$PMSET_ASSERTIONS_FILE"
   run bash "$BATS_TEST_DIRNAME/../bin/dotfiles-resilience-setup" --lid-close
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Lid close will not sleep this Mac now"* ]]
-  [[ "$output" == *"(CLI and desktop app) are covered"* ]]
+  [[ "$output" == *"Lid close will not sleep this Mac while your active Amphetamine session runs"* ]]
   [[ "$output" != *"Lid close will sleep this Mac."* ]]
-}
-
-@test "resilience-setup: --lid-close says sessions are NOT covered when agent-keepawake is not loaded" {
-  setup_lid_close_stubs
-  mkdir -p "$AMPHETAMINE_APP_PATH"
-  LAUNCHCTL_PRINT_STATUS=1 run bash "$BATS_TEST_DIRNAME/../bin/dotfiles-resilience-setup" --lid-close
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"are NOT covered: the agent-keepawake LaunchAgent is not loaded"* ]]
-  [[ "$output" != *"(CLI and desktop app) are covered"* ]]
+  run grep -E '^(sudo|osascript|open|brew|mas) ' "$CALL_LOG"
+  [ "$status" -eq 1 ]
 }
 
 @test "resilience-setup: --lid-close lists enabled scheduled LaunchAgents only" {

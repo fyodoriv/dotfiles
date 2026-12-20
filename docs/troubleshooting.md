@@ -264,7 +264,7 @@ nslookup github.com
 nslookup <your-ghe-host>
 ```
 
-The `network-resilience` LaunchAgent already handles DNS flushes automatically, but you can trigger it manually if needed.
+`~/.wakeup` runs `network-watchdog --quiet` once per wake, which flushes stale DNS automatically. To check connectivity silently without changing anything, run `network-watchdog --check-only` (exit 0 = ready, 1 = down). To run a recovery pass by hand, run `network-watchdog --quiet`.
 
 ---
 
@@ -850,7 +850,7 @@ dotfiles-heal-stuck-agents --fix      # kill hung git workers; reset idle mux
 dotfiles doctor --fix                 # also runs heal proactively before module checks
 ```
 
-**Automatic heal:** `dotfiles doctor --fix` (daily LaunchAgent) and `dotfiles-agent-wake-recover` run `dotfiles-heal-stuck-agents --fix --quiet`. There is no separate LaunchAgent. `com.dotfiles.network-resilience` owns periodic DNS recovery. Logs: `~/.local/share/dotfiles/logs/heal-stuck-agents.log`.
+**Automatic heal:** `dotfiles doctor --fix` (weekly LaunchAgent) and `dotfiles-agent-wake-recover` run `dotfiles-heal-stuck-agents --fix --quiet`. There is no separate LaunchAgent. Network recovery runs once per wake directly from `~/.wakeup` (`network-watchdog --quiet`); there is no periodic network job or extra kickstart (#1389). Logs: `~/.local/share/dotfiles/logs/heal-stuck-agents.log`.
 
 **SSH canonical fix:** `~/.ssh/config` sets `ConnectTimeout 15`, `ServerAliveInterval` / `ServerAliveCountMax`, and `ControlPersist 300` on `Host *` (plus optional per-GHE-host block when `ghe_ssh_host` is configured in chezmoi). Re-apply with `chezmoi apply` or `dotfiles doctor --module ssh --fix`. Set `DOTFILES_GHE_SSH_HOST` or chezmoi `ghe_ssh_host` so heal/mux logic targets your enterprise Git host.
 
@@ -859,141 +859,77 @@ dotfiles doctor --fix                 # also runs heal proactively before module
 ## Claude Code stops when the laptop sleeps or the lid closes
 
 **What macOS can guarantee:** Local processes cannot run while the Mac is truly
-asleep. Forced sleep, an empty battery, or battery below the configured policy
-stops local work. Dotfiles cannot override that kernel behavior.
+asleep. Forced sleep, an empty battery, or a closed lid stops local work.
+Dotfiles cannot override that kernel behavior.
 
-**Process-scoped policy:**
+**Current policy (owner decision 2026-12-20, #1389):**
 
-1. **Normal idle timers when no agent runs** — AC uses `sleep 1` and
-   `disksleep 10`. Dotfiles does not set global `disablesleep` or permanent
-   `sleep 0`.
-2. **Track all relevant processes** — `com.dotfiles.agent-keepawake` runs every
-   five seconds and finds every Claude Code executable: the CLI
-   (`~/.local/bin/claude` or `claude` on `PATH`) and each Claude desktop app
-   session. The desktop app runs Claude Code from
-   `~/Library/Application Support/Claude/claude-code/<version>/<hash>/claude.app/Contents/MacOS/claude`.
-   The manager matches that path shape, not one version, so app updates need
-   no change. The LaunchAgent is deployed when either install exists.
-   It starts one manager-owned `caffeinate -ims -w <pid>` child per process.
-3. **Power boundary** — protection applies on AC and on battery at or above
-   20%. Below 20% on battery, the manager ends only its own protection.
-4. **Lid-closed work** — while protection qualifies, the manager starts an
-   Amphetamine session that it owns and verifies Closed-Display Mode.
-   Amphetamine provides the supported closed-lid behavior; `caffeinate` alone
-   is not a lid-close guarantee. `caffeinate -s` holds only on AC power
-   (`man caffeinate`).
-   **Apple Silicon laptops and power changes:** Amphetamine's
-   [Power Protect guide](https://github.com/x74353/Amphetamine-Power-Protect)
-   describes a script and configuration file for Closed-Display Mode after
-   power is connected or disconnected. Start a Closed-Display session and
-   choose **Learn More** for the separate installer. Installation requires
-   administrator authentication; later sessions do not need it. End an active
-   session and start a new one after installation.
-   One reported Mac slept on battery with an active session. That observation
-   does not prove Power Protect was the cause or that installing it fixes
-   every battery case. Check the power log for
-   `Entering Sleep state due to 'Clamshell Sleep' ... Using Batt` and verify
-   that the actual agent continues work during a controlled lid-close test.
-   A `DarkWake` entry alone does not prove the agent remained active.
-5. **Prompt release** — once Claude Code exits, the manager
-   removes its recorded `caffeinate` children and owned Amphetamine session.
-   A user-owned Amphetamine session that existed before the manager runs is
-   left unchanged.
-6. **Recovery after real sleep** — `~/.wakeup` runs
-   `dotfiles-agent-wake-recover --quiet` to heal agents and restart the
-   network and keepawake agents. Each `launchctl kickstart` gets seven
-   seconds. If it fails or times out, recovery tries `launchctl start`
-   and continues to the browser check. Look for `wake-recover complete`
-   in `~/.local/share/dotfiles/logs/agent-wake-recover.log`.
+1. **Normal idle timers** — AC uses `sleep 1` and `disksleep 10`. Dotfiles does
+   not set global `disablesleep` or permanent `sleep 0`.
+2. **No automatic keep-awake manager** — `com.dotfiles.agent-keepawake` and
+   `bin/cascade-caffeinate` were removed. `dotfiles apply` and
+   `dotfiles doctor --fix` run `bin/dotfiles-retire-keepawake`, which stops
+   only the `caffeinate -ims -w <pid>` children and Amphetamine session that
+   the old manager recorded in its own state files. User-started `caffeinate`
+   and Amphetamine sessions are never touched.
+3. **Lid close sleeps the Mac by default.** `pmset sleep 0` does not stop
+   lid-close sleep. To keep a closed-lid Mac awake for a deliberate run, pick
+   one by hand:
+   - **On the charger, with Amphetamine:** start a session before you close the
+     lid (Amphetamine menu → Start New Session → Indefinitely), and end it when
+     you are back. `caffeinate` alone does not stop lid-close sleep
+     (`caffeinate -s` holds only on AC power; `man caffeinate`).
+   - **No app:** `sudo pmset -a disablesleep 1`. The Mac then never sleeps,
+     also on battery: it drains the battery and heats a closed bag. Undo with
+     `sudo pmset -a disablesleep 0`.
+4. **Scheduled jobs while the lid is closed.** A user LaunchAgent with
+   `StartCalendarInterval` (for example a 06:00 morning job) runs late, at the
+   next wake, if the Mac is asleep at its time. `dotfiles-resilience-setup
+   --lid-close` lists the enabled scheduled LaunchAgents in
+   `~/Library/LaunchAgents` that a closed lid would delay, and reports whether
+   `disablesleep` or an active Amphetamine session currently keeps the Mac
+   awake. It is read-only: it never runs `sudo`, changes `pmset`, or sends
+   AppleScript.
+5. **Recovery after real sleep** — `~/.wakeup` runs `network-watchdog --quiet &`
+   once (WiFi, DNS, TCP probes) and `dotfiles-agent-wake-recover --quiet &`
+   (heals stuck git sessions and checks the CDP browser job). Look for
+   `wake-recover complete` in `~/.local/share/dotfiles/logs/agent-wake-recover.log`.
 
-Display sleep and screen lock still work. The manager does not block an
-explicit Restart or Shut Down.
+Display sleep and screen lock still work.
 
-**`pmset sleep 0` does not stop lid-close sleep.** It only turns off the idle
-timer. A closed lid sleeps the Mac unless one of these holds: an Amphetamine
-session with Closed-Display Mode, `pmset disablesleep 1`, or clamshell mode
-(external display and power connected). `caffeinate` alone does not stop it.
-To see the state of this Mac, run `dotfiles-resilience-setup --lid-close`. It
-is read-only: it never runs `sudo`, changes `pmset`, or sends AppleScript.
+**Optional Amphetamine baseline:** If you install Amphetamine for manual
+lid-closed sessions, `dotfiles-amphetamine-sync apply` keeps generic Triggers
+and automatic sessions (at launch, on wake, on AC reconnect) off so no session
+outlives your intent. If it reports `cannot read Amphetamine preferences`,
+macOS blocks your terminal from the Amphetamine app container; grant the
+terminal Full Disk Access, then run `apply` again. The container check stops
+after 5 seconds (`AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`) so a privacy prompt cannot
+hold the dotfiles lock.
 
-**Scheduled jobs while the lid is closed (out of scope for the manager).** A
-user LaunchAgent with `StartCalendarInterval` (for example a 06:00 morning job)
-needs the Mac awake at its time. With the lid closed, launchd runs it late, at
-the next wake. The keepawake manager does not cover these jobs: nothing runs
-at lid-close time to hold protection, and covering "a job is due in N hours"
-would hold a closed-lid session all night, every night. Pick one fix by hand:
-
-- **On the charger, with Amphetamine:** start a session before you close the
-  lid (Amphetamine menu → Start New Session → Indefinitely), and end it when
-  you are back. With the managed baseline, its sessions keep a closed Mac
-  awake. Do not add an Amphetamine Trigger for this: the managed baseline
-  turns Triggers off. `resilience.amphetamine_stale_single_use` warns when a
-  manual session runs 12 hours or more.
-- **No app:** `sudo pmset -a disablesleep 1`. The Mac then never sleeps, also
-  on battery. It drains the battery and heats a closed bag. Undo it with
-  `sudo pmset -a disablesleep 0`.
-
-`dotfiles-resilience-setup --lid-close` lists the enabled scheduled
-LaunchAgents in `~/Library/LaunchAgents` that a closed lid would delay.
-
-**One-time lid-close setup:** Install Amphetamine. Apply the managed baseline
-with `dotfiles-amphetamine-sync apply`. If it reports `cannot read Amphetamine
-preferences`, macOS blocks your terminal from the Amphetamine app container.
-Grant the terminal Full Disk Access, then run `apply` again. The container
-check also stops after 5 seconds (`AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`) and
-reports the same block, so a privacy prompt cannot hold the dotfiles lock. If `dotfiles doctor`
-or `dotfiles-amphetamine-sync` warns `cannot read Amphetamine prefs (privacy
-prompt?)`, the read may be waiting for macOS permission. The helper sends
-TERM to `defaults` after 5 seconds (set `AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`
-to change it) and KILL if it still runs one second later. The doctor skips
-the policy check. Run the command in a terminal and answer the prompt.
-If `mktemp` reports an error, check space and write access in the temporary
-directory. The helper returns 124 without starting `defaults` in that case.
-
-The sync reads only the keys it manages, so a date Amphetamine saves elsewhere
-(such as the last time picked in its menu) does not count as drift. Leave generic Amphetamine Triggers,
-Start Session At Launch, Start Session On Wake, and AC-reconnect sessions off.
-In Amphetamine → Preferences → Sessions, toggle **Allow System to Sleep When
-Display is Closed** once and choose **Do Not Show This Message Again** in its
-warning. Then leave the setting off. When macOS asks whether `osascript` may
-control Amphetamine, choose **Allow**. On Apple Silicon, install Amphetamine
-Power Protect when Amphetamine offers it. It prevents repeated administrator
-authentication for Closed-Display Mode. If Amphetamine rejects or cannot
-understand a scripting command, the manager records the failure and stops
-sending it every five seconds. It retries temporary failures after five minutes
-and retries a protocol failure after an Amphetamine app update. Automation
-denials retry after five minutes once approval is granted. To force one retry
-after correcting Amphetamine settings, remove only
-`~/.local/state/dotfiles/agent-keepawake-amphetamine-quarantine`; do not
-remove the ownership marker. Without Automation approval, normal `caffeinate`
-protection continues, but lid-closed protection is degraded and the resilience
-doctor reports it.
+On Apple Silicon, Amphetamine's
+[Power Protect guide](https://github.com/x74353/Amphetamine-Power-Protect)
+describes an optional installer for Closed-Display Mode after power changes.
+`resilience.amphetamine_power_protect` reports whether its two files exist;
+physical uptime still needs a controlled lid-close test.
 
 **Diagnose:**
 
 ```bash
-dotfiles doctor --module resilience --quiet
-pmset -g batt                    # AC Power or Battery + percentage
-launchctl print "gui/$(id -u)/com.dotfiles.agent-keepawake"
-dotfiles-agent-keepawake --dry-run
+dotfiles doctor --module resilience
 dotfiles-resilience-setup --lid-close   # does closing the lid sleep this Mac?
-pmset -g assertions
-cat ~/.local/state/dotfiles/agent-keepawake-amphetamine-error
-cat ~/.local/state/dotfiles/agent-keepawake-amphetamine-quarantine
+pmset -g assertions                     # active sleep-prevention assertions
+dotfiles-retire-keepawake --check       # exit 0 when the old manager is fully retired
 ```
 
-**Doctor checks:** `resilience.agent_keepawake_loaded`,
-`resilience.agent_keepawake_battery_policy`,
-`resilience.agent_keepawake_lid_closed_automation`,
-`resilience.agent_keepawake_idle_release`, and
-`resilience.ac_idle_timers_normal`.
+**Doctor checks:** `resilience.keepawake_retired`,
+`resilience.network_watchdog_wake_only`, `resilience.ac_idle_timers_normal`,
+and `resilience.amphetamine_stale_single_use`.
 
 ### Amphetamine has kept the Mac awake for too long
 
 `resilience.amphetamine_stale_single_use` warns when a manual Amphetamine
-Single-Use assertion lasts 12 hours or more. A valid manager-owned session with
-live qualifying agent processes is excluded. Set
-`AMPHETAMINE_DISPLAY_SLEEP_MAX_HOURS` to change the manual-session threshold.
+Single-Use assertion lasts 12 hours or more. Set
+`AMPHETAMINE_DISPLAY_SLEEP_MAX_HOURS` to change the threshold.
 
 If the doctor identifies a stale manual session, end it:
 
@@ -1002,9 +938,7 @@ osascript -e 'tell application "Amphetamine" to end session'
 ```
 
 `resilience.amphetamine_managed_session_policy` restores the no-trigger,
-no-auto-start baseline with `dotfiles doctor --fix`. The manager owns
-long-running agent sessions; do not add an indefinite generic Trigger as a
-substitute.
+no-auto-start baseline with `dotfiles doctor --fix`.
 
 ---
 

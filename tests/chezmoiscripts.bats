@@ -1063,7 +1063,7 @@ YAML
   command -v chezmoi &>/dev/null || skip "chezmoi not installed"
   local before after setting
   before="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
-  for setting in 'network_watchdog_interval: 60' 'agent_scratch_idle_days: 10' \
+  for setting in 'agent_scratch_idle_days: 10' \
     'local_models_prune_days: 7' 'use_ai_tools: true'; do
     after="$(render_launchagent_hash "$TEST_DOTFILES" 7 30 "$setting")"
     [ "$before" != "$after" ] || { echo "Ignored $setting"; return 1; }

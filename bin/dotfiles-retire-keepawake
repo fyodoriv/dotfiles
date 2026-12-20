@@ -1,0 +1,190 @@
+#!/bin/bash
+# Retire the process-scoped keep-awake manager (issue #1389) without touching
+# independent app protections or user-owned sleep assertions.
+#
+# Reconciles ONLY assertions the manager recorded in its own state directory:
+#   - agent-keepawake-caffeinate.tsv: child caffeinate -ims -w <target> PIDs
+#     whose command line still matches the recorded binary and target PID.
+#   - agent-keepawake-amphetamine-owner: the Amphetamine session this manager
+#     started. A user-started Amphetamine session has no marker and is left
+#     running. Amphetamine is never launched just to end a session.
+#
+# Then unloads and removes the retired com.dotfiles.agent-keepawake and
+# com.dotfiles.cascade-caffeinate LaunchAgents. Never changes pmset settings
+# and never stops com.dotfiles.sleepwatcher.
+#
+# Usage:
+#   dotfiles-retire-keepawake           reconcile owned assertions and retire the jobs
+#   dotfiles-retire-keepawake --check   read-only: exit 0 when fully retired, 1 otherwise
+#   dotfiles-retire-keepawake --dry-run print what would be reconciled
+
+set -euo pipefail
+{ [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
+
+DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=../lib/run-with-timeout.sh
+source "$DOTFILES_DIR/lib/run-with-timeout.sh"
+
+STATE_DIR="${DOTFILES_AGENT_KEEPAWAKE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles}"
+CAFFEINATE_STATE="$STATE_DIR/agent-keepawake-caffeinate.tsv"
+AMPHETAMINE_MARKER="$STATE_DIR/agent-keepawake-amphetamine-owner"
+LAUNCHCTL="${DOTFILES_LAUNCHCTL:-launchctl}"
+OSASCRIPT="${DOTFILES_RETIRE_OSASCRIPT:-osascript}"
+AMPHETAMINE_APP_PATH="${AMPHETAMINE_APP_PATH:-/Applications/Amphetamine.app}"
+CAFFEINATE_BIN="${DOTFILES_AGENT_CAFFEINATE_BIN:-/usr/bin/caffeinate}"
+
+DRY_RUN=false
+CHECK_ONLY=false
+case "${1:-}" in
+  --check) CHECK_ONLY=true ;;
+  --dry-run) DRY_RUN=true ;;
+  "") ;;
+  *) printf 'dotfiles-retire-keepawake: unknown argument: %s\n' "$1" >&2; exit 64 ;;
+esac
+
+domain="gui/$(id -u)"
+remaining=0
+
+managed_caffeinate_live() {
+  local child_pid="$1" target_pid="$2" bin="$3" command
+  [[ "$child_pid" =~ ^[0-9]+$ && "$target_pid" =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$child_pid" 2>/dev/null || return 1
+  command="$(ps -p "$child_pid" -ww -o command= 2>/dev/null | awk 'NR == 1 { sub(/^[[:space:]]*/, ""); print; exit }')"
+  case "$command" in
+    *"$bin"*"-ims -w $target_pid"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+reconcile_caffeinate() {
+  local child_pid target_pid bin kept tmp
+  [ -f "$CAFFEINATE_STATE" ] || return 0
+  kept=""
+  while IFS=$'\t' read -r child_pid target_pid bin; do
+    bin="${bin:-$CAFFEINATE_BIN}"
+    if ! managed_caffeinate_live "$child_pid" "$target_pid" "$bin"; then
+      continue
+    fi
+    if $CHECK_ONLY; then
+      printf 'remaining: manager caffeinate pid %s (target %s) still running\n' "$child_pid" "$target_pid"
+      remaining=$((remaining + 1))
+      continue
+    fi
+    if $DRY_RUN; then
+      printf 'dry-run: would stop manager caffeinate pid %s (target %s)\n' "$child_pid" "$target_pid"
+      kept="${kept}${child_pid}"$'\t'"${target_pid}"$'\t'"${bin}"$'\n'
+      continue
+    fi
+    if kill "$child_pid" 2>/dev/null || ! kill -0 "$child_pid" 2>/dev/null; then
+      printf 'stopped manager-owned caffeinate pid %s (target %s)\n' "$child_pid" "$target_pid"
+    else
+      printf '⚠ could not stop manager-owned caffeinate pid %s\n' "$child_pid" >&2
+      kept="${kept}${child_pid}"$'\t'"${target_pid}"$'\t'"${bin}"$'\n'
+      remaining=$((remaining + 1))
+    fi
+  done < "$CAFFEINATE_STATE"
+
+  $CHECK_ONLY && return 0
+  if $DRY_RUN; then
+    [ -z "$kept" ] && printf 'dry-run: would remove %s\n' "$CAFFEINATE_STATE"
+    return 0
+  fi
+  if [ -n "$kept" ]; then
+    tmp="$CAFFEINATE_STATE.tmp.$$"
+    printf '%s' "$kept" > "$tmp"
+    chmod 600 "$tmp"
+    mv "$tmp" "$CAFFEINATE_STATE"
+  else
+    rm -f "$CAFFEINATE_STATE"
+  fi
+}
+
+amphetamine_session_active() {
+  local out
+  if out="$(run_with_timeout 5 "$OSASCRIPT" -e 'tell application id "com.if.Amphetamine" to get session is active' 2>/dev/null)"; then
+    [ "$out" = "true" ]
+    return $?
+  fi
+  return 2
+}
+
+reconcile_amphetamine() {
+  local state
+  [ -f "$AMPHETAMINE_MARKER" ] || return 0
+  if $CHECK_ONLY; then
+    printf 'remaining: manager-owned Amphetamine session marker %s\n' "$AMPHETAMINE_MARKER"
+    remaining=$((remaining + 1))
+    return 0
+  fi
+  if $DRY_RUN; then
+    printf 'dry-run: would end the manager-owned Amphetamine session (if active) and remove %s\n' "$AMPHETAMINE_MARKER"
+    return 0
+  fi
+  if [ ! -d "$AMPHETAMINE_APP_PATH" ] || ! pgrep -x Amphetamine >/dev/null 2>&1; then
+    rm -f "$AMPHETAMINE_MARKER"
+    return 0
+  fi
+  if amphetamine_session_active; then
+    state=0
+  else
+    state=$?
+  fi
+  case "$state" in
+    1)
+      rm -f "$AMPHETAMINE_MARKER"
+      ;;
+    0)
+      if run_with_timeout 5 "$OSASCRIPT" -e 'tell application id "com.if.Amphetamine" to end session' >/dev/null 2>&1; then
+        rm -f "$AMPHETAMINE_MARKER"
+        printf 'ended manager-owned Amphetamine session\n'
+      else
+        printf '⚠ could not end manager-owned Amphetamine session; run: osascript -e '\''tell application "Amphetamine" to end session'\''\n' >&2
+        remaining=$((remaining + 1))
+      fi
+      ;;
+    *)
+      # Automation may be denied in a background apply. Try one direct end so
+      # our own session is not stranded, and keep the marker if it fails.
+      if run_with_timeout 5 "$OSASCRIPT" -e 'tell application id "com.if.Amphetamine" to end session' >/dev/null 2>&1; then
+        rm -f "$AMPHETAMINE_MARKER"
+        printf 'ended manager-owned Amphetamine session\n'
+      else
+        printf '⚠ Amphetamine Automation unavailable; approve or run: osascript -e '\''tell application "Amphetamine" to end session'\''\n' >&2
+        remaining=$((remaining + 1))
+      fi
+      ;;
+  esac
+}
+
+retire_jobs() {
+  local label plist
+  for label in com.dotfiles.agent-keepawake com.dotfiles.cascade-caffeinate; do
+    plist="$HOME/Library/LaunchAgents/$label.plist"
+    if $CHECK_ONLY; then
+      if [ -f "$plist" ] || "$LAUNCHCTL" print "$domain/$label" >/dev/null 2>&1; then
+        printf 'remaining: %s is installed or loaded\n' "$label"
+        remaining=$((remaining + 1))
+      fi
+      continue
+    fi
+    if $DRY_RUN; then
+      [ -f "$plist" ] && printf 'dry-run: would unload and remove %s\n' "$plist"
+      continue
+    fi
+    "$LAUNCHCTL" bootout "$domain/$label" >/dev/null 2>&1 || "$LAUNCHCTL" unload "$plist" >/dev/null 2>&1 || true
+    rm -f "$plist"
+  done
+}
+
+reconcile_caffeinate
+reconcile_amphetamine
+retire_jobs
+
+if ! $CHECK_ONLY && ! $DRY_RUN && [ "$remaining" -eq 0 ]; then
+  rm -f "$STATE_DIR/agent-keepawake-amphetamine-error" \
+    "$STATE_DIR/agent-keepawake-amphetamine-quarantine" \
+    "$STATE_DIR/agent-keepawake.flock"
+  rmdir "$STATE_DIR/agent-keepawake.lock" 2>/dev/null || true
+fi
+
+[ "$remaining" -eq 0 ]

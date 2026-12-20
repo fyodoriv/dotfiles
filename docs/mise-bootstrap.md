@@ -20,7 +20,7 @@ and cutover happens one area per PR after those pass.
 | File | Selects | Contents |
 |---|---|---|
 | `mise/config.toml` | default (`core`) | 83 `core` macOS defaults, shell/git symlinks (`~/.zshrc`, `~/.zshenv`, …), core LaunchAgents, the `mise-heal` agent, `Brewfile.core` formulae, universal git settings, hooks |
-| `mise/config.full.toml` | `-E full` | 58 `visual`/`apps` defaults, full-only symlinks, `Brewfile.full` formulae and casks, full-profile agents (`morning`, `app-priority`, `agent-keepawake`, `atuin-daemon`, `chrome-dock-guard`) |
+| `mise/config.full.toml` | `-E full` | 58 `visual`/`apps` defaults, full-only symlinks, `Brewfile.full` formulae and casks, full-profile agents (`morning`, `app-priority`, `atuin-daemon`, `chrome-dock-guard`) |
 | `mise/config.owner.toml` | `-E owner` | Opt-in agents that need an explicit yes today: `auto_sync`, `auto_upgrade`, telemetry consent, `capslock_control`, `endpoint_hardening`, agent-browser Chrome (9223), `sleepwatcher`, `pmset-drift-watch` |
 
 Layer order follows the 2026-12-04 research: base `--adopt` (or `--config-dir

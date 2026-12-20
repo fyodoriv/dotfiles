@@ -17,7 +17,7 @@ sleep 3
 # keeps the script working when adopters pick a non-default `dotfiles_dir`.
 network-watchdog --quiet &
 
-# Heal stuck agents + kick resilience LaunchAgents after wake (no focus steal).
+# Heal stuck agents after wake (no focus steal, no extra network kickstart).
 dotfiles-agent-wake-recover --quiet &
 
 exit 0

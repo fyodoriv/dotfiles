@@ -196,15 +196,6 @@ environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8" }
 stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/gui-path.log"
 stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/gui-path.log"
 
-[bootstrap.macos.launchd.agents.network-resilience]
-program = "/bin/bash"
-args = ["{{ xdg_config_home }}/mise/../bin/network-watchdog", "--quiet"]
-start_interval = 300
-throttle_interval = 30
-environment = { HOME = "{{ config_root }}", LANG = "C.UTF-8", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
-stdout_path = "{{ config_root }}/.local/share/dotfiles/logs/network-resilience.log"
-stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/network-resilience.log"
-
 [bootstrap.macos.launchd.agents.load-sampler]
 program = "/bin/bash"
 args = ["{{ xdg_config_home }}/mise/../bin/dotfiles-load-sampler"]

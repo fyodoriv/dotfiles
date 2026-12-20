@@ -266,7 +266,7 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
      [ "$PROFILE" != "full" ] && return 0 ;;
    ```
 
-   Core-profile agents (sync, doctor, cleanup, capslock-control, gui-path, network-resilience) do not need gating.
+   Core-profile agents (sync, doctor, capslock-control, gui-path) do not need gating.
 
 4. **Track inputs**: If a plist reads a new setting or environment variable, add it to the installer header so chezmoi detects changes.
 

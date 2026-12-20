@@ -41,8 +41,6 @@ fi
 # Order: gui-path first (launchctl PATH), then login/doctor, then CDP Chromes.
 readonly DOTFILES_LAUNCHAGENTS=(
   com.dotfiles.gui-path
-  com.dotfiles.network-resilience
-  com.dotfiles.agent-keepawake
   com.dotfiles.dotfiles-doctor
   com.dotfiles.chrome-profile
   com.dotfiles.agent-browser-chrome

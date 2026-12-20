@@ -1,0 +1,15 @@
+#!/bin/bash
+# Converge the local-only Netdata config before any Netdata start (issue #1389).
+# Runs after brew bundle (netdata installed) and LaunchAgent setup.
+# Boot-start plist installation needs the owner's password; this prints the
+# exact numbered steps instead of prompting or running a privileged service.
+set -euo pipefail
+
+{{ if eq .chezmoi.os "darwin" -}}
+DOTFILES_DIR="{{ .chezmoi.sourceDir }}"
+if [ -x "$DOTFILES_DIR/bin/dotfiles-netdata-setup" ]; then
+  "$DOTFILES_DIR/bin/dotfiles-netdata-setup" || echo "⚠ Netdata setup needs follow-up (see above)" >&2
+fi
+{{ else -}}
+echo "○ Netdata setup skipped (macOS only)"
+{{ end -}}

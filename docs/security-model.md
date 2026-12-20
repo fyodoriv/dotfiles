@@ -171,7 +171,6 @@ Git repository maintenance uses Git's own `~/Library/LaunchAgents/org.git-scm.gi
 | `dotfiles-doctor` | Monday 09:00 | Runs `dotfiles doctor --fix` (auto-repairs symlinks) |
 | `dotfiles-sync` | Every 30 min | Auto git commit+push of dotfiles changes |
 | `gui-path` | At login | Sets PATH for GUI apps via `launchctl setenv` |
-| `network-resilience` | Every 5 min | Network watchdog (may `sudo` for DNS flush) |
 
 ### Full profile agents (additional)
 
@@ -183,7 +182,26 @@ Git repository maintenance uses Git's own `~/Library/LaunchAgents/org.git-scm.gi
 | `chrome-debug` | On-demand | Chrome with CDP on port 9222 | Localhost CDP is an attack surface; started manually to minimize exposure window |
 | `app-priority` | Every 60s | Uses `taskpolicy -B` to lift listed processes out of the background band | |
 | `morning` | Daily 08:30 | Morning briefing (read-only) | |
-| `sleepwatcher` | Persistent | Runs `~/.sleep`/`~/.wakeup` on system events | |
+| `sleepwatcher` | Persistent | Runs `~/.sleep`/`~/.wakeup` on system events (`~/.wakeup` runs `network-watchdog --quiet`, which may `sudo -n` for a DNS flush) | |
+
+### Local Netdata monitor (system daemon, unprivileged)
+
+Netdata (`brew "netdata"`) starts at system boot through
+`/Library/LaunchDaemons/com.dotfiles.netdata.plist` (installed once with the
+owner's password) with `UserName` set to the primary user, **never root**.
+Because the daemon is unprivileged, running the Homebrew binary from
+`/opt/homebrew/sbin/netdata` crosses no privilege boundary, and no recursive
+`chown` is used: writable state lives in `~/.local/share/netdata` (dbengine)
+and `~/.local/state/netdata` (lib, lock, log, registry). Updates come from
+`brew upgrade netdata`; Netdata's own updater is not installed on Homebrew.
+
+Its config (`~/.config/netdata/netdata.conf`, mirrored to Homebrew's
+`etc/netdata/netdata.conf` before any start) binds only to
+`127.0.0.1:19999=dashboard` (read-only UI and charts/data API; management,
+streaming, and remote claims are refused), with `crash reports = off`,
+`.opt-out-from-anonymous-statistics`, `DISABLE_TELEMETRY=1`, no `claim.conf`,
+and `otel`, `statsd`, `health`, and `ml` disabled. `dotfiles-netdata-setup
+--verify` fails if Netdata runs as root or opens any non-loopback listener.
 
 ### Opt-in agents
 

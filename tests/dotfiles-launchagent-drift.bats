@@ -651,20 +651,18 @@ tooling_sync_env() {
     /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$TEST_DIR/job-bin" "$file"
     loaded "$label" running /bin/bash "$script" ${arg:+"$arg"}
   done <<'JOBS'
-agent-keepawake dotfiles-agent-keepawake
 app-priority app-priority
 chrome-dock-guard dotfiles-chrome-dock-guard
 chrome-profile chrome-heal
 dotfiles-doctor dotfiles-doctor --fix
 dotfiles-upgrade dotfiles-upgrade --yes
-network-resilience network-watchdog --quiet
 JOBS
 
   for mode in '' --fix; do
     if [ -n "$mode" ]; then mv "$TEST_DIR/print" "$TEST_DIR/saved"; fi
     run "$probe" ${mode:+"$mode"}
     [ "$status" -eq 1 ]
-    [ "${#lines[@]}" -eq 7 ]
+    [ "${#lines[@]}" -eq 5 ]
     for file in "$AGENTS"/*.plist; do
       label="${file##*/}"
       [[ "$output" == *"tool-path ${label%.plist}: dirname is missing"* ]]
@@ -680,10 +678,29 @@ JOBS
   cp "$script" "$TEST_DIR/job-bin/chezmoi"
   run "$probe"
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 7 ]
+  [ "${#lines[@]}" -eq 5 ]
   [[ "$output" != *"tool-path"* ]]
   [ ! -e "$TEST_DIR/executed" ]
   [ -z "$(grep -E '^(bootout|bootstrap|kickstart) ' "$TEST_DIR/calls")" ]
+}
+
+@test "retired network-resilience and agent-keepawake jobs are reported and removed, never bootstrapped (#1389)" {
+  tool_checkout
+  local label
+  for label in com.dotfiles.network-resilience com.dotfiles.agent-keepawake; do
+    plist "$label" false /bin/bash "$TOOL_CHECKOUT/bin/unused"
+    loaded "$label" exited /bin/bash "$TOOL_CHECKOUT/bin/unused"
+  done
+  run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"retired com.dotfiles.network-resilience"* ]]
+  [[ "$output" == *"retired com.dotfiles.agent-keepawake"* ]]
+
+  run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift" --fix
+  [ "$status" -eq 0 ]
+  [ ! -e "$AGENTS/com.dotfiles.network-resilience.plist" ]
+  [ ! -e "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
+  ! grep -q '^bootstrap ' "$TEST_DIR/calls"
 }
 
 @test "the doctor startup probe requires its exact argument before bootstrap" {

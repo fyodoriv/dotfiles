@@ -82,7 +82,6 @@ MORNING="$REPO_ROOT/bin/morning"
 
   declare -A periodic_agents=(
     [app-priority]="60"      # 60 seconds
-    [network-resilience]="300"  # 5 minutes
     [chrome-profile]="3600"     # 1 hour — Work profile + ChromeWork default browser
   )
 

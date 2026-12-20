@@ -1,0 +1,367 @@
+#!/bin/bash
+# Configure and validate the local-only Netdata monitor (issue #1389).
+#
+# Netdata comes from Homebrew (brew "netdata"). Installing it starts nothing.
+# This script writes the loopback-only, telemetry-free config to both
+# ~/.config/netdata/netdata.conf (used by com.dotfiles.netdata) and Homebrew's
+# default etc/netdata/netdata.conf (so even a manual or `brew services` start
+# binds to 127.0.0.1 and drops to the unprivileged user), before any start.
+#
+# Boot start at system context uses /Library/LaunchDaemons/com.dotfiles.netdata.plist
+# running as the primary user (never root). Installing that plist needs the
+# owner's password, so --boot-steps prints the exact numbered Terminal steps.
+#
+# Usage:
+#   dotfiles-netdata-setup                 converge config/dirs/plist, print boot steps if needed
+#   dotfiles-netdata-setup --check         read-only static checks (exit 0/1)
+#   dotfiles-netdata-setup --verify        live checks: listeners, charts, freshness, history, overhead
+#   dotfiles-netdata-setup --boot-steps    print the numbered owner steps for boot start
+
+set -euo pipefail
+{ [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
+
+DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
+CONFIG_FILE="${DOTFILES_NETDATA_CONFIG:-$HOME/.config/netdata/netdata.conf}"
+STATE_DIR="${DOTFILES_NETDATA_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/netdata}"
+DATA_DIR="${DOTFILES_NETDATA_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/netdata}"
+RENDERED_PLIST="${DOTFILES_NETDATA_RENDERED_PLIST:-${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/netdata/com.dotfiles.netdata.plist}"
+DAEMON_PLIST="${DOTFILES_NETDATA_PLIST_DEST:-/Library/LaunchDaemons/com.dotfiles.netdata.plist}"
+PORT="${DOTFILES_NETDATA_PORT:-19999}"
+LAUNCHCTL="${DOTFILES_NETDATA_LAUNCHCTL:-launchctl}"
+CURL="${DOTFILES_CURL_BIN:-curl}"
+JOBS_USER="${USER:-$(id -un)}"
+BREW_PREFIX="${DOTFILES_BREW_PREFIX:-}"
+if [ -z "$BREW_PREFIX" ]; then
+  if [ -x /opt/homebrew/bin/brew ]; then
+    BREW_PREFIX=/opt/homebrew
+  elif [ -x /usr/local/bin/brew ]; then
+    BREW_PREFIX=/usr/local
+  fi
+fi
+BREW_ETC="${DOTFILES_NETDATA_BREW_ETC:-${BREW_PREFIX:+$BREW_PREFIX/etc/netdata}}"
+
+failures=0
+ok_line()   { printf 'ok %s\n' "$1"; }
+fail_line() { printf 'fail %s\n' "$1"; failures=$((failures + 1)); }
+info_line() { printf '%s\n' "$1"; }
+
+netdata_bin() {
+  if [ -n "${DOTFILES_NETDATA_BIN:-}" ]; then
+    printf '%s\n' "$DOTFILES_NETDATA_BIN"
+    return 0
+  fi
+  local candidate
+  for candidate in "${BREW_PREFIX:+$BREW_PREFIX/sbin/netdata}" /opt/homebrew/sbin/netdata /usr/local/sbin/netdata; do
+    [ -n "$candidate" ] && [ -x "$candidate" ] && { printf '%s\n' "$candidate"; return 0; }
+  done
+  return 1
+}
+
+ensure_dirs() {
+  mkdir -p "$DATA_DIR" "$STATE_DIR/cache" "$STATE_DIR/lib" "$STATE_DIR/lock" \
+    "$STATE_DIR/registry" "$STATE_DIR/log" "$(dirname "$RENDERED_PLIST")"
+  chmod 700 "$DATA_DIR" "$STATE_DIR" 2>/dev/null || true
+}
+
+# Write the managed config to Homebrew's default config path too, so no
+# Netdata start path can ever come up on a wildcard listener or as root.
+write_brew_fallback() {
+  [ -n "$BREW_ETC" ] || return 0
+  local prefix
+  prefix="$(dirname "$BREW_ETC")"
+  [ -d "$prefix" ] || return 0
+  mkdir -p "$BREW_ETC"
+  if [ ! -f "$BREW_ETC/netdata.conf" ] || ! cmp -s "$CONFIG_FILE" "$BREW_ETC/netdata.conf"; then
+    cp "$CONFIG_FILE" "$BREW_ETC/netdata.conf.tmp"
+    chmod 644 "$BREW_ETC/netdata.conf.tmp"
+    mv "$BREW_ETC/netdata.conf.tmp" "$BREW_ETC/netdata.conf"
+  fi
+  [ -e "$BREW_ETC/.opt-out-from-anonymous-statistics" ] || : > "$BREW_ETC/.opt-out-from-anonymous-statistics"
+  # Never leave a cloud claim behind in Homebrew's config directory.
+  rm -f "$BREW_ETC/claim.conf"
+}
+
+render_plist() {
+  local bin="$1" tmpl="$DOTFILES_DIR/data/netdata/com.dotfiles.netdata.plist.tmpl" tmp
+  [ -f "$tmpl" ] || { printf 'missing %s\n' "$tmpl" >&2; return 1; }
+  tmp="$RENDERED_PLIST.tmp.$$"
+  if command -v chezmoi >/dev/null 2>&1; then
+    chezmoi execute-template --source "$DOTFILES_DIR" < "$tmpl" > "$tmp"
+  else
+    sed -e "s|{{ .chezmoi.username }}|$JOBS_USER|g" \
+      -e "s|{{ .chezmoi.homeDir }}|$HOME|g" \
+      -e "s|{{ if eq .chezmoi.arch \"arm64\" }}/opt/homebrew{{ else }}/usr/local{{ end }}|$(dirname "$(dirname "$bin")")|g" "$tmpl" > "$tmp"
+  fi
+  # Use the resolved Homebrew binary even when brew lives in a custom prefix.
+  local default_prefix
+  default_prefix="$(dirname "$(dirname "$bin")")"
+  case "$default_prefix" in
+    /opt/homebrew|/usr/local) ;;
+    *) sed -i.bak "s|/opt/homebrew/sbin/netdata|$bin|g" "$tmp" && rm -f "$tmp.bak" ;;
+  esac
+  chmod 644 "$tmp"
+  mv "$tmp" "$RENDERED_PLIST"
+}
+
+retire_brew_service() {
+  local brew_agent="$HOME/Library/LaunchAgents/homebrew.mxcl.netdata.plist"
+  if [ -f "$brew_agent" ]; then
+    "$LAUNCHCTL" bootout "gui/$(id -u)/homebrew.mxcl.netdata" >/dev/null 2>&1 || true
+    rm -f "$brew_agent"
+    info_line "retired user-level homebrew.mxcl.netdata (com.dotfiles.netdata owns startup)"
+  fi
+}
+
+config_static_ok() {
+  local file="$1"
+  [ -f "$file" ] || return 1
+  grep -Eq '^[[:space:]]*bind to = 127\.0\.0\.1=dashboard[[:space:]]*$' "$file" || return 1
+  ! grep -Eq '^[[:space:]]*bind to = .*\*' "$file" || return 1
+  grep -Eq '^[[:space:]]*crash reports = off[[:space:]]*$' "$file" || return 1
+  grep -Eq '^[[:space:]]*enabled = no[[:space:]]*$' "$file" || return 1
+  [ ! -e "$(dirname "$file")/claim.conf" ]
+}
+
+cmd_check() {
+  local bin
+  if bin="$(netdata_bin)"; then
+    local mode owner
+    if [ "$(uname -s)" = Darwin ]; then
+      mode="$(stat -f '%Lp' "$bin")"
+      owner="$(stat -f '%Su' "$bin")"
+    else
+      mode="$(stat -c '%a' "$bin")"
+      owner="$(stat -c '%U' "$bin")"
+    fi
+    [[ "$mode" =~ ^[0-7]+$ ]] || mode=777
+    if [ "$owner" = "$JOBS_USER" ] || [ "$owner" = root ]; then
+      if [ $((8#$mode & 022)) -eq 0 ]; then
+        ok_line "binary $bin (owner $owner, mode $mode, unprivileged runtime)"
+      else
+        fail_line "binary $bin is group/world-writable (mode $mode)"
+      fi
+    else
+      fail_line "binary $bin is owned by $owner (expected $JOBS_USER or root)"
+    fi
+  else
+    fail_line "netdata binary missing (run brew install netdata or dotfiles apply)"
+  fi
+
+  if config_static_ok "$CONFIG_FILE"; then
+    ok_line "managed config $CONFIG_FILE binds 127.0.0.1 read-only API, telemetry off, no claim"
+  else
+    fail_line "managed config $CONFIG_FILE missing or unsafe (run dotfiles-netdata-setup)"
+  fi
+
+  if [ -n "$BREW_ETC" ] && [ -d "$(dirname "$BREW_ETC")" ]; then
+    if config_static_ok "$BREW_ETC/netdata.conf" && [ -e "$BREW_ETC/.opt-out-from-anonymous-statistics" ]; then
+      ok_line "Homebrew default config $BREW_ETC is loopback-only and opted out of telemetry"
+    else
+      fail_line "Homebrew default config $BREW_ETC is missing or unsafe (run dotfiles-netdata-setup)"
+    fi
+  fi
+
+  if [ -f "$RENDERED_PLIST" ]; then
+    if grep -q '<key>UserName</key>' "$RENDERED_PLIST" \
+      && awk '/<key>UserName<\/key>/ { getline; if ($0 ~ /<string>root<\/string>/) bad = 1 } END { exit bad }' "$RENDERED_PLIST"; then
+      ok_line "rendered boot plist $RENDERED_PLIST runs as $JOBS_USER (not root)"
+    else
+      fail_line "rendered boot plist $RENDERED_PLIST is missing UserName or runs as root"
+    fi
+  else
+    fail_line "rendered boot plist $RENDERED_PLIST missing (run dotfiles-netdata-setup)"
+  fi
+
+  if [ -f "$DAEMON_PLIST" ]; then
+    ok_line "boot daemon installed at $DAEMON_PLIST"
+  else
+    info_line "pending $DAEMON_PLIST (owner password required; run dotfiles-netdata-setup --boot-steps)"
+  fi
+
+  [ "$failures" -eq 0 ]
+}
+
+netdata_pids() {
+  local main_pid="${1:-}" pid ppid
+  [ -n "$main_pid" ] || return 0
+  printf '%s\n' "$main_pid"
+  # Collect direct plugin children (apps.plugin, otel-plugin, etc.).
+  ps -A -o pid=,ppid= 2>/dev/null | while read -r pid ppid; do
+    [ "$ppid" = "$main_pid" ] && printf '%s\n' "$pid"
+  done
+}
+
+main_netdata_pid() {
+  ps -A -o pid=,user=,comm= 2>/dev/null | awk -v me="$JOBS_USER" '$2 == me && $3 ~ /(^|\/)netdata$/ { print $1; exit }'
+}
+
+root_netdata_pid() {
+  ps -A -o pid=,user=,comm= 2>/dev/null | awk '$2 == "root" && $3 ~ /(^|\/)netdata$/ { print $1; exit }'
+}
+
+boot_epoch() {
+  if [ "$(uname -s)" = Darwin ]; then
+    sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*sec = \([0-9][0-9]*\).*/\1/p'
+  else
+    awk '/^btime / { print $2 }' /proc/stat 2>/dev/null
+  fi
+}
+
+cmd_verify() {
+  local root_pid pid
+  root_pid="$(root_netdata_pid || true)"
+  if [ -n "$root_pid" ]; then
+    fail_line "netdata is running as root (pid $root_pid); bootout the privileged job and run as $JOBS_USER"
+    return 1
+  fi
+  pid="$(main_netdata_pid || true)"
+  if [ -z "$pid" ]; then
+    fail_line "netdata is not running as $JOBS_USER (finish the boot-start steps: dotfiles-netdata-setup --boot-steps)"
+    return 1
+  fi
+  ok_line "netdata running unprivileged as $JOBS_USER (pid $pid)"
+
+  # 1. Listener check: every TCP listener in the netdata process tree must be loopback.
+  local pids listener_lines non_loopback
+  pids="$(netdata_pids "$pid" | tr '\n' ',' | sed 's/,$//')"
+  listener_lines="$("$DOTFILES_NETDATA_LSOF" -nP -a -p "$pids" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print $9 }' || true)"
+  if [ -z "$listener_lines" ]; then
+    fail_line "no TCP listener found for netdata (expected 127.0.0.1:$PORT)"
+  else
+    non_loopback="$(printf '%s\n' "$listener_lines" | awk -v port=":$PORT" '
+      index($0, port) > 0 && $0 !~ /(^|\])127\.0\.0\.1:/ && $0 !~ /(\[::1\]|^::1):/ { print }
+    ')"
+    if [ -n "$non_loopback" ]; then
+      fail_line "non-loopback Netdata listener: $non_loopback"
+    else
+      ok_line "listeners loopback-only: $(printf '%s' "$listener_lines" | tr '\n' ' ')"
+    fi
+  fi
+
+  # 2. Charts API answers and has CPU, load, memory, swap, and disk charts.
+  local tmp_charts
+  tmp_charts="$(mktemp "${TMPDIR:-/tmp}/dotfiles-netdata-charts.XXXXXX")"
+  if ! "$CURL" -fsS --max-time 3 "http://127.0.0.1:$PORT/api/v1/charts" -o "$tmp_charts" 2>/dev/null; then
+    rm -f "$tmp_charts"
+    fail_line "charts API did not answer on http://127.0.0.1:$PORT/api/v1/charts"
+    return 1
+  fi
+  if ! jq -e 'type == "object" and (.["system.cpu"] | type == "object")' "$tmp_charts" >/dev/null 2>&1; then
+    rm -f "$tmp_charts"
+    fail_line "charts API returned invalid JSON"
+    return 1
+  fi
+  local missing="" ctx
+  for ctx in system.cpu system.load system.ram; do
+    jq -e --arg c "$ctx" 'has($c)' "$tmp_charts" >/dev/null 2>&1 || missing="$missing $ctx"
+  done
+  jq -e 'has("system.swap") or has("mem.swap")' "$tmp_charts" >/dev/null 2>&1 || missing="$missing swap"
+  jq -e '[keys[] | select(startswith("disk.") or startswith("disk_space."))] | length > 0' "$tmp_charts" >/dev/null 2>&1 || missing="$missing disk"
+  if [ -n "$missing" ]; then
+    fail_line "charts API is missing expected charts:$missing"
+  else
+    ok_line "charts API answers on 127.0.0.1:$PORT (CPU, load, memory, swap, disk present)"
+  fi
+
+  # 3. Freshness and 24h / reboot-surviving history.
+  local now last_entry first_entry boot
+  now="$(date +%s)"
+  last_entry="$(jq -r '.["system.cpu"].last_entry // 0' "$tmp_charts")"
+  first_entry="$(jq -r '.["system.cpu"].first_entry // 0' "$tmp_charts")"
+  rm -f "$tmp_charts"
+  if [[ "$last_entry" =~ ^[0-9]+$ ]] && [ "$last_entry" -gt 0 ] && [ $((now - last_entry)) -le 15 ]; then
+    ok_line "history is fresh (latest CPU sample ${last_entry}, $((now - last_entry))s ago)"
+  else
+    fail_line "history is stale (last_entry=$last_entry, now=$now)"
+  fi
+  boot="$(boot_epoch || true)"
+  if [[ "$first_entry" =~ ^[0-9]+$ ]] && [ "$first_entry" -gt 0 ]; then
+    local age_h=$(( (now - first_entry) / 3600 ))
+    if [[ "$boot" =~ ^[0-9]+$ ]] && [ "$boot" -gt 0 ] && [ "$first_entry" -lt "$boot" ]; then
+      ok_line "history survived the last reboot (first_entry=$first_entry < boot=$boot, ${age_h}h retained)"
+    elif [ "$age_h" -ge 24 ]; then
+      ok_line "24h+ history retained (${age_h}h; not yet rebooted since start)"
+    else
+      info_line "history window ${age_h}h (dbengine keeps 2d at 1s; 24h/reboot proof pending uptime)"
+    fi
+  fi
+
+  # 4. Overhead across netdata and its plugin children.
+  local stats
+  stats="$(ps -A -o pid=,ppid=,%cpu=,rss= 2>/dev/null | awk -v pids=",${pids}," '
+    { key = "," $1 ","; if (index(pids, key) > 0) { cpu += $3; rss += $4 } }
+    END { printf "%.1f %.0f", cpu, rss / 1024 }')"
+  info_line "netdata overhead: cpu=$(printf '%s' "$stats" | awk '{print $1}')% rss=$(printf '%s' "$stats" | awk '{print $2}') MB (pid $pid + plugins)"
+
+  [ "$failures" -eq 0 ]
+}
+
+cmd_boot_steps() {
+  cat <<EOF
+Netdata boot start needs the system context (your password, once).
+Run these numbered steps in your own Terminal:
+
+  1. Converge the loopback-only config and render the LaunchDaemon plist:
+       dotfiles apply
+  2. Install the root-owned daemon definition (runs Netdata as $JOBS_USER, never root):
+       sudo install -o root -g wheel -m 644 "$RENDERED_PLIST" "$DAEMON_PLIST"
+  3. Remove Homebrew's default service if you ever enabled it (optional, avoids a second copy):
+       sudo launchctl bootout system/homebrew.mxcl.netdata 2>/dev/null || true
+       sudo rm -f /Library/LaunchDaemons/homebrew.mxcl.netdata.plist
+  4. Start Netdata at system context now (it will also start at every boot):
+       sudo launchctl bootstrap system "$DAEMON_PLIST"
+  5. Validate loopback listeners, charts, freshness, history, and overhead:
+       dotfiles-netdata-setup --verify
+  6. After the next reboot, confirm history survived:
+       dotfiles-netdata-setup --verify
+EOF
+}
+
+mode="${1:---apply}"
+case "$mode" in
+  --apply)
+    [ $# -le 1 ] || { printf 'unknown argument: %s\n' "$2" >&2; exit 64; }
+    if [ "$(uname -s)" != Darwin ]; then
+      info_line "○ Netdata setup skipped (macOS only)"
+      exit 0
+    fi
+    ensure_dirs
+    if [ ! -f "$CONFIG_FILE" ] || ! grep -q '^    bind to = 127.0.0.1=dashboard$' "$CONFIG_FILE"; then
+      if command -v chezmoi >/dev/null 2>&1; then
+        chezmoi execute-template --source "$DOTFILES_DIR" < "$DOTFILES_DIR/dot_config/netdata/netdata.conf.tmpl" > "$CONFIG_FILE.tmp"
+      else
+        sed -e "s|{{ .chezmoi.username }}|$JOBS_USER|g" \
+          -e "s|{{ .chezmoi.homeDir }}|$HOME|g" "$DOTFILES_DIR/dot_config/netdata/netdata.conf.tmpl" > "$CONFIG_FILE.tmp"
+      fi
+      chmod 644 "$CONFIG_FILE.tmp"
+      mv "$CONFIG_FILE.tmp" "$CONFIG_FILE"
+    fi
+    write_brew_fallback
+    if bin="$(netdata_bin)"; then
+      render_plist "$bin"
+    else
+      info_line "⚠ netdata binary not installed yet — run dotfiles apply (brew bundle) first"
+    fi
+    retire_brew_service
+    cmd_check || true
+    if [ ! -f "$DAEMON_PLIST" ]; then
+      cmd_boot_steps
+    elif [ -n "$(main_netdata_pid || true)" ]; then
+      cmd_verify || true
+    fi
+    ;;
+  --check)
+    cmd_check
+    ;;
+  --verify)
+    cmd_verify
+    ;;
+  --boot-steps)
+    cmd_boot_steps
+    ;;
+  *)
+    printf 'dotfiles-netdata-setup: unknown argument: %s\n' "$mode" >&2
+    exit 64
+    ;;
+esac

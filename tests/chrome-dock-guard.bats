@@ -176,43 +176,50 @@ cache_guard() {
 }
 
 # --- deaf watcher: started during login, it got no activation events for 2 days ---
+# #1389: 11 false exit-75 restarts on 2026-12-20 crossed PR #320's >10/day pivot.
+# Window-only changes (Spaces, Cmd-`, minimize) must never restart the guard;
+# a missed event on a windowless agent Chrome heals in place; only a lost
+# NSWorkspace frontmost app (with a real window owner) restarts it.
 
-@test "stale: the window owner or frontmost pid changed with no event means a dead event stream" {
+@test "selfcheck: a windowless automation Chrome in front heals without a restart" {
   need_swiftc
-  run bash "$GUARD_CMD" --stale 100 200 5 5 0
+  run bash "$GUARD_CMD" --selfcheck 1 0 895 895 0
   [ "$status" -eq 0 ]
-  [ "$output" = "stale" ]
-  run bash "$GUARD_CMD" --stale 100 100 5 6 0
-  [ "$output" = "stale" ]
+  [ "$output" = "heal 0" ]
 }
 
-@test "stale: a change with an event, no change, or an unknown pid (0) is healthy" {
+@test "selfcheck: window-only changes (Spaces, Cmd-backtick, minimize) stay ok with no restart" {
   need_swiftc
-  run bash "$GUARD_CMD" --stale 100 200 5 6 1
-  [ "$output" = "ok" ]
-  run bash "$GUARD_CMD" --stale 100 100 5 5 0
-  [ "$output" = "ok" ]
-  run bash "$GUARD_CMD" --stale 100 0 5 5 0
-  [ "$output" = "ok" ]
-  run bash "$GUARD_CMD" --stale 0 200 0 6 0
-  [ "$output" = "ok" ]
-}
-
-@test "stale-run: only two stale samples in a row trigger the exit" {
-  need_swiftc
-  run bash "$GUARD_CMD" --stale-run s h s
+  run bash "$GUARD_CMD" --selfcheck 0 3 200 200 0
   [ "$status" -eq 0 ]
-  [ "$output" = "1" ]
-  run bash "$GUARD_CMD" --stale-run h s s
-  [ "$output" = "2 exit" ]
+  [ "$output" = "ok 0" ]
+  run bash "$GUARD_CMD" --selfcheck 0 1 200 200 0
+  [ "$output" = "ok 0" ]
+  run bash "$GUARD_CMD" --selfcheck 0 3 0 0 0
+  [ "$output" = "ok 0" ]
+  run bash "$GUARD_CMD" --selfcheck 0 1 0 0 0
+  [ "$output" = "ok 0" ]
 }
 
-@test "stale and stale-run reject bad arguments with exit 2" {
+@test "selfcheck: only two consecutive lost-NSWorkspace samples restart the guard" {
   need_swiftc
-  run bash "$GUARD_CMD" --stale 100 x 5 5 0
+  run bash "$GUARD_CMD" --selfcheck 0 200 200 0 0
+  [ "$status" -eq 0 ]
+  [ "$output" = "ok 1" ]
+  run bash "$GUARD_CMD" --selfcheck 0 200 200 0 1
+  [ "$output" = "restart 2" ]
+  run bash "$GUARD_CMD" --selfcheck 0 200 200 300 1
+  [ "$output" = "ok 0" ]
+}
+
+@test "selfcheck rejects bad arguments with exit 2" {
+  need_swiftc
+  run bash "$GUARD_CMD" --selfcheck maybe 0 200 200 0
   [ "$status" -eq 2 ]
-  run bash "$GUARD_CMD" --stale 100 200
+  run bash "$GUARD_CMD" --selfcheck 1 0 200 200
   [ "$status" -eq 2 ]
-  run bash "$GUARD_CMD" --stale-run s x
-  [ "$status" -eq 2 ]
+}
+
+@test "guard hands focus off without terminating or hiding any Chrome" {
+  ! grep -qE '\.terminate\(|\.forceTerminate\(|SIGKILL|pkill|kill\(' "$BATS_TEST_DIRNAME/../lib/chrome-dock-guard.swift"
 }

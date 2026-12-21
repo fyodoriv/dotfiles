@@ -122,8 +122,6 @@ if sys.argv[2] == "network_proxy":
     configured = isinstance(features, dict) and "network_proxy" in features
     sys.exit(0 if configured else 1)
 if sys.argv[2] == "agent_access":
-    # Without these, Codex agent threads get a sandbox with no network,
-    # so npm, curl, and git fetch or push fail.
     workspace = config.get("sandbox_workspace_write", {})
     full = config.get("sandbox_mode") == "danger-full-access"
     sys.exit(0 if full or workspace.get("network_access") is True else 1)
@@ -148,12 +146,13 @@ check "codex.config_valid" "Codex config.toml parses (Python 3.11+ tomllib)" \
   "_codex_config_check parse" ""
 check "codex.cli_paths" "CODEX_CLI_PATH entries point to executable files" \
   "_codex_config_check paths" ""
-check_advisory "codex.agent_access" "Codex agents can reach the network (sandbox_mode or network_access)" \
+check_advisory "codex.agent_access" "Codex command network access (config only)" \
   "_codex_config_check agent_access" \
-  "add 'sandbox_mode = \"danger-full-access\"' or '[sandbox_workspace_write] network_access = true' to ~/.codex/config.toml"
-check_advisory "codex.network_proxy" "ChatGPT Work network proxy has an explicit setting" \
+  "review the local command network settings in ~/.codex/config.toml"
+check_advisory "codex.network_proxy" \
+  "Codex network proxy setting (config only). For Work commands, see the probe in docs/module-reference.md#codex" \
   "_codex_config_check network_proxy" \
-  "if you use ChatGPT Work and DNS fails, run 'codex features enable network_proxy' and restart the app"
+  "run \`printf 'CODEX_SANDBOX_NETWORK_DISABLED=%s\n' \"\${CODEX_SANDBOX_NETWORK_DISABLED-unset}\"; curl -q -sS --max-time 10 -o /dev/null -w 'GitHub HTTP %{http_code}\n' https://github.com/\` in the affected ChatGPT Work chat"
 check "codex.hooks_writable" "Codex hooks.json writable, or its parent writable when absent" \
   "if [ -e \"\$HOME/.codex/hooks.json\" ]; then [ -w \"\$HOME/.codex/hooks.json\" ]; else [ -w \"\$HOME/.codex\" ]; fi" ""
 check_advisory "codex.app" "ChatGPT.app installed (Codex GUI host)" \

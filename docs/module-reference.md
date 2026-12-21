@@ -615,13 +615,24 @@ also skips an absent CLI on a full profile; an existing broken link still gets
 diagnosed. Sign-in and
 the GUI app are advisory; config and hook files remain owned by agentbrew.
 
-The `codex.agent_access` advisory checks the configured network policy.
-The `codex.network_proxy` advisory reads the usual Codex config, or
-`$CODEX_HOME/config.toml` when you set a custom home. If the proxy key is
-missing and Work chats cannot resolve hostnames,
-run `codex features enable network_proxy` and restart the ChatGPT app.
-Both advisory checks read the config. Dotfiles leaves configuration writes
-to Codex or Agentbrew. An explicit proxy setting takes precedence.
+`codex.agent_access` checks the network settings in `~/.codex/config.toml`.
+`codex.network_proxy` checks whether `features.network_proxy` is present,
+including when it is set to false. It reads `$CODEX_HOME/config.toml` if you set a
+custom Codex home. Both results cover local config only.
+
+ChatGPT Work supplies a network policy for each command. If a Work
+command loses network access, ask the affected chat to run this line with
+the same permissions as the failed command.
+
+```sh
+printf 'CODEX_SANDBOX_NETWORK_DISABLED=%s\n' "${CODEX_SANDBOX_NETWORK_DISABLED-unset}"; curl -q -sS --max-time 10 -o /dev/null -w 'GitHub HTTP %{http_code}\n' https://github.com/
+```
+
+- `CODEX_SANDBOX_NETWORK_DISABLED=1` means Codex reports disabled
+  networking for that command.
+  [Codex command launcher](https://github.com/openai/codex/blob/7857ec4a9a47441a88d2b93175523b326a022291/codex-rs/core/src/spawn.rs#L104-L105).
+- An HTTP status shows that curl got a response. `000` means no HTTP status
+  arrived. Use curl's error message to see where the request stopped.
 
 Use `dotfiles doctor --full --module codex` to execute the version and
 sign-in probes (sign-in is bounded to two seconds). Routine audits use local

@@ -4,11 +4,8 @@
 <dict>
     <key>Label</key>
     <string>com.dotfiles.sleepwatcher</string>
-    <key>Program</key>
-    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-sleepwatcher</string>
     <key>ProgramArguments</key>
     <array>
-        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-sleepwatcher</string>
         {{- if stat "/opt/homebrew/sbin/sleepwatcher" }}
         <string>/opt/homebrew/sbin/sleepwatcher</string>
         {{- else }}

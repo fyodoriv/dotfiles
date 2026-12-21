@@ -211,13 +211,11 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
 
 ### Step-by-step
 
-1. **Create the plist template and its executable** in `launchagents/`.
-   Copy the two-line launcher used by `adhoc-sign-bottles`:
+1. **Create the plist template** in `launchagents/`:
 
    ```bash
    # Name format: com.dotfiles.<short-name>.plist.tmpl
    touch launchagents/com.dotfiles.my-task.plist.tmpl
-   cp -p launchagents/bin/dotfiles-adhoc-sign-bottles launchagents/bin/dotfiles-my-task
    ```
 
 2. **Write the plist** using standard macOS plist XML with chezmoi template variables:
@@ -230,11 +228,8 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
    <dict>
        <key>Label</key>
        <string>com.dotfiles.my-task</string>
-       <key>Program</key>
-       <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-my-task</string>
        <key>ProgramArguments</key>
        <array>
-           <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-my-task</string>
            <string>/bin/bash</string>
            <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/my-task</string>
        </array>
@@ -263,12 +258,6 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
    ```
 
    Available chezmoi variables: `{{ .chezmoi.homeDir }}`, `{{ .dotfiles_dir }}`, `{{ .chezmoi.arch }}`, `{{ .profile }}`.
-
-   Put the same launcher path in `Program` and the first entry of
-   `ProgramArguments`. Put the full job command in the remaining entries.
-   The launcher replaces its own process with that command and passes each
-   argument through. CI checks the launcher name and command in every rendered
-   job.
 
 3. **Gate behind profile** (if full-only): add a case to `should_skip_agent()` in `.chezmoiscripts/run_onchange_launchagents.sh.tmpl`:
 

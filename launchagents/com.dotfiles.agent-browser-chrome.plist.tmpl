@@ -4,11 +4,8 @@
 <dict>
   <key>Label</key>
   <string>com.dotfiles.agent-browser-chrome</string>
-  <key>Program</key>
-  <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agent-browser-chrome</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agent-browser-chrome</string>
     <!-- The relay lets a macOS restart quit this Chrome (issue #298). -->
     <string>/bin/bash</string>
     <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/dotfiles-quit-relay</string>

@@ -526,6 +526,30 @@ tooling_sync_env() {
   [[ "$output" == *"drift $label:"* ]]
 }
 
+@test "a missing named launcher is reported before repair attempts to load it" {
+  local label=com.dotfiles.adhoc-sign-bottles
+  local launcher="$TEST_DIR/launchagents/bin/dotfiles-adhoc-sign-bottles"
+  plist "$label" false "$launcher" /usr/bin/true
+  /usr/bin/plutil -insert Program -string "$launcher" "$AGENTS/$label.plist"
+  run "$SCRIPT" --fix
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"launcher missing $label: restore dotfiles-adhoc-sign-bottles"* ]]
+  ! grep -Eq '^(bootstrap|kickstart|bootout) ' "$TEST_DIR/calls"
+}
+
+@test "a named launcher whose argument zero differs from Program cannot be repaired" {
+  local label=com.dotfiles.adhoc-sign-bottles
+  local launcher="$TEST_DIR/launchagents/bin/dotfiles-adhoc-sign-bottles"
+  mkdir -p "${launcher%/*}"
+  cp "$BATS_TEST_DIRNAME/../launchagents/bin/dotfiles-adhoc-sign-bottles" "$launcher"
+  plist "$label" false /bin/sh /usr/bin/true
+  /usr/bin/plutil -insert Program -string "$launcher" "$AGENTS/$label.plist"
+  run "$SCRIPT" --fix
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"launcher invalid $label:"* ]]
+  ! grep -Eq '^(bootstrap|kickstart|bootout) ' "$TEST_DIR/calls"
+}
+
 @test "a plist with unexpanded log paths is reported without restarting it" {
   local label=com.dotfiles.bad-logs
   plist "$label" true /bin/bash /x/a.sh

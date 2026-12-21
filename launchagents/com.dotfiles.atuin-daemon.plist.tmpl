@@ -4,11 +4,8 @@
 <dict>
     <key>Label</key>
     <string>com.dotfiles.atuin-daemon</string>
-    <key>Program</key>
-    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-atuin-daemon</string>
     <key>ProgramArguments</key>
     <array>
-        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-atuin-daemon</string>
         <string>/bin/sh</string>
         <string>-c</string>
         <string>rm -f {{ .chezmoi.homeDir }}/.local/share/atuin/atuin.sock &amp;&amp; exec {{ if eq .chezmoi.arch "arm64" }}/opt/homebrew/bin/atuin{{ else }}/usr/local/bin/atuin{{ end }} daemon</string>

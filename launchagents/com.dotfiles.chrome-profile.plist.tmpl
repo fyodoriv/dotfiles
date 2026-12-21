@@ -4,11 +4,8 @@
 <dict>
     <key>Label</key>
     <string>com.dotfiles.chrome-profile</string>
-    <key>Program</key>
-    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-chrome-profile</string>
     <key>ProgramArguments</key>
     <array>
-        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-chrome-profile</string>
         <string>/bin/bash</string>
         <!-- chrome-heal = Local State Work profile + ChromeWork default-browser reassert -->
         <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/chrome-heal</string>

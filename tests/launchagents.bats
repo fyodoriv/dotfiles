@@ -6,7 +6,7 @@
 # templating, copied into ~/Library/LaunchAgents/, and loaded by
 # launchctl. Per-agent tests cover specific behaviors (sleepwatcher
 # routes to network-watchdog, etc.); this file is the generic gate
-# that catches four failure classes across all 15+ plists at once:
+# that catches four failure classes across all shipped plists:
 #
 #   1. plutil refuses the rendered XML (typo, missing closing tag).
 #   2. The `Label` doesn't match the filename → launchctl bootout
@@ -195,7 +195,31 @@ _check_morning_time() {
   done
 }
 
-@test "every rendered LaunchAgent uses its own named Program" {
+@test "rendered LaunchAgents use named Programs or an explicit legacy exception" {
+  local legacy_jobs=(
+    agent-browser-chrome
+    agent-keepawake
+    agent-scratch-prune
+    atuin-daemon
+    capslock-control
+    chrome-dock-guard
+    chrome-profile
+    dotfiles-sync
+    dotfiles-upgrade
+    endpoint-bootstrap
+    gui-path
+    load-sampler
+    morning
+    network-resilience
+    opencode-serve
+    pmset-drift-watch
+    podman-idle-stop
+    rancher-desktop
+    sleepwatcher
+    telemetry
+    tooling-sync
+  )
+  # Remove a job from this list when it switches to a named Program.
   local src label short program argv0 command rendered
   for src in "$LAUNCHAGENTS"/*.plist*; do
     label="$(basename "$src")"
@@ -206,6 +230,18 @@ _check_morning_time() {
     argv0="$(plutil -extract ProgramArguments.0 raw -o - "$rendered")"
     command="$(plutil -extract ProgramArguments.1 raw -o - "$rendered" 2>/dev/null || true)"
     rm -f "$rendered"
+    if [[ " ${legacy_jobs[*]} " == *" $short "* ]]; then
+      [ -z "$program" ] || {
+        echo "$label: remove the legacy exception when setting Program"
+        return 1
+      }
+      [[ "$argv0" == /usr/bin/hidutil && "$OSTYPE" != darwin* ]] && continue
+      _program_resolves "$argv0" || {
+        echo "$label: legacy ProgramArguments[0] does not resolve to an executable: $argv0"
+        return 1
+      }
+      continue
+    fi
     [ "$program" = "$(cd "$LAUNCHAGENTS" && pwd -P)/bin/dotfiles-${short#dotfiles-}" ] || {
       echo "$label: expected named Program, got ${program:-$argv0}"
       return 1
@@ -222,21 +258,24 @@ _check_morning_time() {
   done
 }
 
-@test "adhoc-sign-bottles launcher execs a synthetic payload with unchanged arguments" {
-  python3 - "$LAUNCHAGENTS/bin/dotfiles-adhoc-sign-bottles" "$BATS_TEST_TMPDIR" <<'PY'
+@test "each named launcher execs a synthetic payload with unchanged arguments" {
+  python3 - "$LAUNCHAGENTS/bin" "$BATS_TEST_TMPDIR" <<'PY'
 import pathlib
 import subprocess
 import sys
 
-launcher, scratch = map(pathlib.Path, sys.argv[1:])
+launcher_dir, scratch = map(pathlib.Path, sys.argv[1:])
 payload = scratch / "payload with spaces"
 payload.write_text('#!/bin/sh\nprintf "%s\\n" "$$" "$@"\nexit 42\n')
 payload.chmod(0o700)
 args = ["two words", "", "*", "-n"]
-proc = subprocess.Popen([launcher, payload, *args], stdout=subprocess.PIPE, text=True)
-out, _ = proc.communicate(timeout=10)
-assert proc.returncode == 42, proc.returncode
-assert out.splitlines() == [str(proc.pid), *args], out
+launchers = sorted(launcher_dir.glob("dotfiles-*"))
+assert launchers, launcher_dir
+for launcher in launchers:
+    proc = subprocess.Popen([launcher, payload, *args], stdout=subprocess.PIPE, text=True)
+    out, _ = proc.communicate(timeout=10)
+    assert proc.returncode == 42, (launcher, proc.returncode)
+    assert out.splitlines() == [str(proc.pid), *args], (launcher, out)
 PY
 }
 

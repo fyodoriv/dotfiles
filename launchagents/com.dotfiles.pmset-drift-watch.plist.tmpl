@@ -9,11 +9,8 @@
 <dict>
     <key>Label</key>
     <string>com.dotfiles.pmset-drift-watch</string>
-    <key>Program</key>
-    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-pmset-drift-watch</string>
     <key>ProgramArguments</key>
     <array>
-        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-pmset-drift-watch</string>
         <string>/bin/bash</string>
         <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/dotfiles-pmset-drift-watch</string>
     </array>

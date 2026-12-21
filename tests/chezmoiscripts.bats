@@ -1037,6 +1037,16 @@ MOCK
   [ "$before" != "$after" ]
 }
 
+@test "launchagents template: rendered hash changes when a named launcher changes" {
+  command -v chezmoi &>/dev/null || skip "chezmoi not installed"
+  local fixture="$TEST_DIR/dotfiles-fixture" before after
+  copy_launchagent_fixture "$fixture"
+  before="$(render_launchagent_hash "$fixture" 7)"
+  printf '\n# regression sentinel\n' >> "$fixture/launchagents/bin/dotfiles-adhoc-sign-bottles"
+  after="$(render_launchagent_hash "$fixture" 7)"
+  [ "$before" != "$after" ]
+}
+
 @test "launchagents: should_skip_agent skips chrome-profile on a non-enterprise Mac" {
   PROFILE="full"
   IS_ENTERPRISE="false"

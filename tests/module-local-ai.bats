@@ -96,7 +96,7 @@ _fake_opencode() {
   printf '%s\n' "${failed_descs[@]}" | grep -q 'opencode binary code signature is valid'
 }
 
-@test "local-ai: doctor repairs signatures, both service checks and reserved models in child shells" {
+@test "local-ai: doctor repairs signatures and both service checks in child shells without auto-pulling models" {
   load doctor-fix
   load_doctor_fix
   export LOCAL_AI_AGENTS=true
@@ -136,7 +136,12 @@ SH
   check() {
     case "$1" in
       local-ai.opencode_serve_agent_loaded|local-ai.opencode_serve_api) rm -f "$HOME/started" ;;
-      local-ai.opencode_signature_valid|local-ai.reserved_models_present) ;;
+      local-ai.opencode_signature_valid) ;;
+      local-ai.reserved_models_present)
+        [ -z "$4" ] || return 1
+        [[ "$5" == *"ollama pull"* && "$5" == *"local-models ensure"* ]] || return 1
+        if eval "$3"; then return 1; fi
+        return 0 ;;
       *) return 0 ;;
     esac
     if eval "$3"; then return 1; fi
@@ -145,21 +150,76 @@ SH
   source "$DOTFILES_DIR/modules/local-ai/doctor.sh"
   [ "$(cat "$TEST_DIR/fixed")" = "local-ai.opencode_signature_valid
 local-ai.opencode_serve_agent_loaded
-local-ai.opencode_serve_api
-local-ai.reserved_models_present" ]
+local-ai.opencode_serve_api" ]
+  [ ! -f "$HOME/installed" ]
+}
+
+@test "local-ai: prune advisory honors local_models_prune_days in both check and hint" {
+  export LOCAL_AI_AGENTS=true
+  LIST_MODE=true
+  mkdir -p "$DOTFILES_DIR/bin"
+  local days pred hint seen
+  for days in 14 7 0; do
+    printf '#!/bin/bash\nprintf "%%s\\n" "%s"\n' "$days" > "$TEST_DIR/chezmoi"
+    chmod +x "$TEST_DIR/chezmoi"
+    cat > "$DOTFILES_DIR/bin/local-models" <<'SH'
+#!/bin/bash
+case "$1" in
+  prune)
+    if [ "${2:-}" = "--min-age-days" ] && [ "${3:-}" != "0" ]; then
+      echo "would remove unreserved model: fixture:7b (4.2 GB, 30 days old)"
+    fi ;;
+esac
+SH
+    chmod +x "$DOTFILES_DIR/bin/local-models"
+    pred="" hint="" seen=""
+    check_advisory() {
+      [ "$1" = local-ai.no_unreserved_models ] || return 0
+      seen=yes
+      pred="$3"
+      hint="$4"
+    }
+    PATH="$TEST_DIR:$PATH" source "$TEST_DOTFILES/modules/local-ai/doctor.sh"
+    [ "$seen" = yes ]
+    [[ "$pred" == *"_no_prunable_models"* ]]
+    [[ "$hint" == *"prune --yes --min-age-days $days"* ]]
+    if [ "$days" = 0 ]; then
+      bash -c "$pred"
+    else
+      if bash -c "$pred"; then
+        echo "advisory passed despite an unreserved model older than $days days"
+        return 1
+      fi
+    fi
+  done
 }
 
 @test "local-ai: the extra engine advisory cannot uninstall anything in fix mode" {
   mkdir -p "$HOME/Applications/LM Studio.app"
+  local seen=""
   check_advisory() {
-    if [ "$1" = local-ai.single_engine ]; then
-      ! eval "$3"
-      [[ "$4" == "LM Studio is unsupported. The owner can choose whether to remove it." ]]
-      printf '%s\n' "$4"
+    [ "$1" = local-ai.single_engine ] || return 0
+    seen=yes
+    if eval "$3"; then return 1; fi
+    if [[ "$4" != "LM Studio is unsupported. The owner can choose whether to remove it." ||
+          "$4" == *"rm -rf"* || "$4" == *"brew uninstall"* ]]; then
+      return 1
     fi
   }
   FIX_MODE=true
-  run source "$TEST_DOTFILES/modules/local-ai/doctor.sh"
-  [[ "$output" == *"LM Studio is unsupported. The owner can choose whether to remove it."* ]]
+  source "$TEST_DOTFILES/modules/local-ai/doctor.sh"
+  [ "$seen" = yes ]
   [ -d "$HOME/Applications/LM Studio.app" ]
+}
+
+@test "local-ai: the extra engine advisory passes when LM Studio is absent" {
+  local seen=""
+  check_advisory() {
+    [ "$1" = local-ai.single_engine ] || return 0
+    seen=yes
+    eval "$3"
+  }
+  FIX_MODE=true
+  source "$TEST_DOTFILES/modules/local-ai/doctor.sh"
+  [ "$seen" = yes ]
 }

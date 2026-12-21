@@ -179,7 +179,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Encryption | `use_encryption` | `false` | age encryption for secrets (requires key at `~/.config/chezmoi/key.txt`) |
 | age recipient | `age_recipient` | `unused-no-encryption-configured` | Your age public key. Prompted only when `use_encryption` is `true`. |
 | Agent scratch idle days | `agent_scratch_idle_days` | `30` | Days an agent scratch folder in `~/.local/state` sits unchanged before `com.dotfiles.agent-scratch-prune` deletes it (7-365). |
-| Local model prune days | `local_models_prune_days` | `14` | Days after download before `com.dotfiles.agent-scratch-prune` removes an unreserved Ollama model outside managed families ([local AI models](#local-ai-models)). `0` turns it off (0-365). |
+| Local model prune days | `local_models_prune_days` | `14` | Days after download before `com.dotfiles.agent-scratch-prune` removes an unreserved Ollama model outside managed families; unreserved old family members go once the current model passes a prompt check ([local AI models](#local-ai-models)). `0` turns it off (0-365). |
 | *(not prompted)* | `morning_schedule` | `false` | Opt in to a daily briefing on the full profile. Run `morning` by hand at any time. |
 | Morning briefing time | `morning_hour` / `morning_minute` | `8` / `30` | When the `morning` LaunchAgent runs. Set these values in the config. |
 | Dotfiles directory | `dotfiles_dir` | `apps/dotfiles` | Path relative to `$HOME` where this repo lives. Leave as default unless you cloned elsewhere. |
@@ -485,18 +485,20 @@ qwen3:32b   # current Qwen model
 
 That list is a reservation. `local-models ensure` installs Ollama and pulls missing models that apps need. It uses the current tag for each managed family. The declared tags live in [config/local-model-families.tsv](config/local-model-families.tsv). This repo uses `qwen3:32b` for Qwen and keeps `llama3.1:8b` as a separate family.
 
-Run `local-models status` to list duplicate families, missing reservations, and the paths of configs that pin older tags. The command reads app reservations, OpenCode model settings, and your extra reservations in `~/.config/dotfiles/local-models.reserved`.
+Only chat and code tags join a managed family (`qwen3`, `qwen3.6`, `qwen3-coder`, `llama3.1`, `codellama`). Non-chat variants such as `qwen3-embedding`, `qwen3-vl`, `llama3.2-vision`, and `llama-guard3`, plus namespaced tags such as `myorg/qwen3`, keep their own name: they are reserved and pulled directly, and a chat model never replaces them.
+
+Run `local-models status` to list duplicate families, missing current models, and the paths of configs that pin older tags. The command reads app reservations (including worktrees under `~/apps`), OpenCode model settings, and your extra reservations in `~/.config/dotfiles/local-models.reserved`.
 
 When several files reserve a missing model, `local-models status` shows the shortest source path.
 
 ### Change a managed model
 
 1. Change the declared tag and run `local-models ensure`. Check that the replacement answers a prompt.
-2. Update the named reservations and defaults at their source. Keep each app's reservation in its own repo.
-3. Run `local-models migrate` to preview old tags. Run `local-models migrate --yes` to verify the replacement with a prompt and remove its idle, unreferenced predecessors, regardless of age. Run it again after any loaded old model becomes idle.
+2. Update the named reservations and defaults at their source. Keep each app's reservation in its own repo. Until then, `local-models check` fails on the stale reservation even when the current tag is already installed, and `local-models ensure` warns about it.
+3. Scheduled cleanup removes idle, unreserved old family members automatically after the current model answers a test prompt. Run `local-models migrate` to preview old tags, or `local-models migrate --yes` to pull a missing replacement, verify it with a prompt, and remove its idle, unreferenced predecessors right away. `migrate` exits 1 while a reservation still pins an old tag; update that file (including a stale worktree's `.agents/local-models`, or run `git worktree remove <path>`) and re-run.
 4. Run `local-models status` and check that it reports no duplicate families or missing reservations.
 
-Age-based cleanup runs during weekly work-session maintenance and when the six-hour scratch-prune job detects low disk space. It removes unloaded, unreserved models outside managed families after `local_models_prune_days` (14). Managed families require the explicit migration above.
+Scheduled cleanup runs during weekly work-session maintenance and when the six-hour scratch-prune job detects low disk space. It removes unloaded, unreserved models outside managed families after `local_models_prune_days` (14), and retires unreserved old family members in the same pass once the installed current model passes a prompt check. It never pulls a missing replacement: when the current model is reserved but not installed, the old member stays until you run `local-models ensure`. Both cleanup commands keep loaded models and stop without deleting anything if `ollama ps` fails or the current model fails its test prompt.
 
 ### 4. Enterprise secrets
 
@@ -1589,7 +1591,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | Script | Description | Schedule |
 |--------|-------------|----------|
 | `cleanup` | Reclaim disk from caches, logs, and build artifacts | On demand or after Topgrade |
-| `local-models` | Track the Ollama models your apps reserve in `.agents/local-models`: `status`, `check`, `ensure` (installs Ollama and pulls missing reserved models only when needed), `prune --yes` (removes unreserved ones; dry run without `--yes`). See [local AI models](#local-ai-models) | On demand; prune every 6 hours |
+| `local-models` | Track the Ollama models your apps reserve in `.agents/local-models`: `status`, `check`, `ensure` (installs Ollama and pulls missing reserved models only when needed), `prune --yes` (removes unreserved old family members after a prompt check and aged unreserved models; dry run without `--yes`), `migrate [--yes]` (retires old family tags; exits 1 on a stale reservation). See [local AI models](#local-ai-models) | On demand; prune every 6 hours |
 | `agent-scratch-prune` | Reclaim disk that AI agents leave behind: idle `node_modules`/`.venv`/Cargo `target`, clean pushed worktrees in `~/.codex/worktrees`, old scratch folders in `~/.local/state`, and agent temp entries in the macOS per-user temp folder idle 3 days. Scratch, goal and temp entries stay if any checkout inside is dirty, locked, recently used, protected, or has commits missing from remote-tracking refs. The check includes local branches and stashes and needs no network. `--dry-run` lists what would go | Every 6 hours below 50 GB and during [work-session maintenance](docs/what-gets-changed.md#work-session-maintenance) |
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 

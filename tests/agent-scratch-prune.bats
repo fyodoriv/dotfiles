@@ -351,6 +351,31 @@ make_worktree() {
   [ "$(cat "$TEST_DIR/rm.log")" = "rm big:1b" ]
 }
 
+@test "step 5 retires an idle unreserved old family member after verifying the current model" {
+  mkdir -p "$HOME/apps/a/.agents" "$TEST_DIR/man/qwen3"
+  echo "qwen3:32b" > "$HOME/apps/a/.agents/local-models"
+  printf '# Family and current Ollama tag.\nqwen\tqwen3:32b\n' > "$TEST_DIR/current"
+  printf '#!/bin/bash\ncase "$1" in\n' > "$TEST_DIR/ollama"
+  cat >> "$TEST_DIR/ollama" <<'SH'
+  list) printf "NAME ID SIZE MOD\nqwen3:32b a 20 GB x\nqwen3:14b b 9 GB x\n" ;;
+  ps) echo "NAME ID SIZE PROCESSOR UNTIL" ;;
+  run) echo "run $2" >> "$FAKE_OLLAMA_LOG"; echo OK ;;
+  rm) echo "rm $2" >> "$FAKE_OLLAMA_LOG" ;;
+esac
+SH
+  chmod +x "$TEST_DIR/ollama"
+  export FAKE_OLLAMA_LOG="$TEST_DIR/ollama.log"
+  export LOCAL_MODELS_ROOTS="$HOME/apps" LOCAL_MODELS_OLLAMA="$TEST_DIR/ollama" LOCAL_MODELS_MANIFESTS="$TEST_DIR/man"
+  export LOCAL_MODELS_OPENCODE="$TEST_DIR/none" LOCAL_MODELS_EXTRA="$TEST_DIR/none"
+  export LOCAL_MODELS_CURRENT="$TEST_DIR/current"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -f "$FAKE_OLLAMA_LOG" ]
+  LOCAL_MODELS_PRUNE_DAYS=14 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$FAKE_OLLAMA_LOG")" = $'run qwen3:32b\nrm qwen3:14b' ]
+}
+
 # A repo at $TEST_DIR/apps/app with a bare remote and a worktree at $1.
 make_repo_worktree() {
   git init -q --bare "$TEST_DIR/app-remote.git" 2>/dev/null || true

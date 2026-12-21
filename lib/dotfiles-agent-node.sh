@@ -78,15 +78,19 @@ dotfiles_launchagent_disabled() {
 # Node. The uvx memory daemon is not Node-owned, so it is skipped. A job the
 # owner setting keeps off, or that is retired, is skipped too: it stays off.
 dotfiles_agent_node_disabled_jobs() {
-  local plist label
+  local plist label preference_rc
   dotfiles_agent_node_bin >/dev/null || return 0
-  declare -F launchagent_preference_off >/dev/null && launchagent_read_preferences
+  if declare -F launchagent_read_preferences >/dev/null; then
+    launchagent_read_preferences || true
+  fi
   for plist in "$HOME"/Library/LaunchAgents/com.agentbrew.*.plist; do
     [ -f "$plist" ] || continue
     label="$(basename "$plist" .plist)"
     [ "$label" = "com.agentbrew.mcp-memory" ] && continue
-    if declare -F launchagent_preference_off >/dev/null && launchagent_preference_off "$label"; then
-      continue
+    if declare -F launchagent_preference_off >/dev/null; then
+      preference_rc=0
+      launchagent_preference_off "$label" || preference_rc=$?
+      [ "$preference_rc" -eq 1 ] || continue
     fi
     dotfiles_launchagent_runs_blocked_node "$plist" && continue
     dotfiles_launchagent_disabled "$label" && printf '%s\n' "$label"

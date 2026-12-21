@@ -67,7 +67,9 @@ _network_watchdog_off=false
 if [ -f "$DOTFILES_DIR/lib/launchagent-preferences.sh" ]; then
   # shellcheck source=../../lib/launchagent-preferences.sh
   source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
-  launchagent_read_preferences
+  # Schedule settings do not gate network-resilience. Keep this module's
+  # other checks running if chezmoi cannot provide those settings.
+  launchagent_read_preferences || true
   launchagent_preference_off com.dotfiles.network-resilience && _network_watchdog_off=true
 fi
 

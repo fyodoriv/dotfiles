@@ -306,3 +306,22 @@ _cask_fixture() {
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   [ -z "$output" ]
 }
+
+@test "upgrade: reports an unlinked brew formula without running repair under --fix" {
+  export AUTO_UPGRADE=false
+  export BREW_CALLS="$TEST_DIR/brew-calls"
+  brew() {
+    printf '%s\n' "$*" >> "$BREW_CALLS"
+    [ "$*" = "doctor check_for_unlinked_but_not_keg_only" ] || return 0
+    printf 'Warning: You have unlinked kegs in your Cellar.\nca-certificates\n' >&2
+    return 1
+  }
+  _timeout() { shift; "$@"; }
+  fail() { printf '%s\n' "$1"; }
+  FIX_MODE=true
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *"ca-certificates"* ]]
+  [[ "$output" == *"brew postinstall"* ]]
+  [[ "$output" == *"brew link"* ]]
+  [ "$(cat "$BREW_CALLS")" = "doctor check_for_unlinked_but_not_keg_only" ]
+}

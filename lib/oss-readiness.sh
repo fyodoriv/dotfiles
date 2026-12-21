@@ -142,9 +142,10 @@ _oss_readiness_repo_keys() {
 #   - maps ssh.github.com (SSH over the HTTPS port) to github.com
 #   - collapses repeated slashes and strips a leading "/" (git@host:/o/r)
 #   - strips a query, a fragment, a trailing "/" and a ".git" suffix
-# A value with no host (a local path) keeps its path as the key.
+# A value with no host (a local path, file://) keeps its path, with its
+# leading "/", as the key.
 oss_readiness_remote_key() {
-  local url auth host path
+  local url auth host path keep_lead=0
   url="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
   url="${url%%[?#]*}"
   case "$url" in
@@ -154,6 +155,8 @@ oss_readiness_remote_key() {
       case "$url" in */*) path="${url#*/}" ;; *) path="" ;; esac
       host="${auth##*@}"
       host="${host%%:*}"
+      # file:///abs/path has no host: keep it absolute, like a local path.
+      [ -n "$host" ] || { path="/$path"; keep_lead=1; }
       ;;
     *:*)
       auth="${url%%:*}"
@@ -161,13 +164,16 @@ oss_readiness_remote_key() {
       host="${auth##*@}"
       ;;
     *)
+      # A local path has no host. Its leading "/" is part of the key.
       host=""
       path="$url"
+      keep_lead=1
       ;;
   esac
   host="${host%.}"
   [ "$host" != "ssh.github.com" ] || host="github.com"
-  path="$(printf '%s' "$path" | sed -E 's#/+#/#g; s#^/##; s#/$##; s#\.git$##; s#/$##')"
+  path="$(printf '%s' "$path" | sed -E 's#/+#/#g; s#/$##; s#\.git$##; s#/$##')"
+  [ "$keep_lead" -eq 1 ] || path="${path#/}"
   if [ -n "$host" ]; then
     printf '%s/%s\n' "$host" "$path"
   else

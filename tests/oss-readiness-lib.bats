@@ -278,3 +278,9 @@ EOF
   run oss_readiness_is_owner_public "$(oss_readiness_remote_key "https://github.com:443/someone/else")"
   [ "$status" -ne 0 ]
 }
+
+@test "remote_key: a local path keeps its leading slash" {
+  [ "$(oss_readiness_remote_key "/tmp/fixture/remote.git")" = "/tmp/fixture/remote" ]
+  [ "$(oss_readiness_remote_key "file:///tmp/fixture/remote.git")" = "/tmp/fixture/remote" ]
+  [ "$(oss_readiness_remote_key "../sibling/repo.git")" = "../sibling/repo" ]
+}

@@ -307,10 +307,11 @@ disabled, and this check prints the difference. Dev links print a warning.
 | `upgrade.launchagent` | Upgrade LaunchAgent loaded | None |
 | `upgrade.recent` | Last successful upgrade less than 14 days ago | None |
 | `upgrade.brew` | Homebrew installed | None |
+| `upgrade.brew_formulae` | Homebrew formula kegs have install receipts and expected links | None. Review the reported formulae before running `brew reinstall`, `brew postinstall`, or `brew link` in Terminal. |
 | `upgrade.empty_cask_app` | An empty app in `/Applications` has a matching Homebrew backup after an interrupted upgrade | None. Run the printed command in Terminal. |
 | `upgrade.poetry_runs` | A non-uv `poetry` (official installer) still runs `--version`; only checked when one is on PATH | Moves the binary and `~/Library/Application Support/pypoetry/venv` aside to `*.bak` (no delete), then runs `uv tool install poetry` (`lib/poetry-repair.sh`). Only for a binary under `$HOME`; no fix when `uv` is missing. A second run is a no-op. |
 
-Run `dotfiles doctor --full --module upgrade` after an interrupted cask upgrade.
+Run `dotfiles doctor --full --module upgrade` after an interrupted Homebrew upgrade.
 The check uses the app link in the Caskroom version directory to identify the
 target. It skips ambiguous versions with multiple apps. For each match, the
 printed `cp -npR` command copies the newest matching `.homebrew-backup-*`

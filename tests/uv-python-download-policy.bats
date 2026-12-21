@@ -247,6 +247,9 @@ SH
   [ ! -s "$UV_POLICY_CALLS" ]
 
   run env PATH="$(dirname "$poetry"):$PATH" DOTFILES_DIR="$BATS_TEST_DIRNAME/.." bash -c '
+    brew() { return 0; }
+    _timeout() { shift; "$@"; }
+    is_overridden() { return 1; }
     check() { if [ "$1" = upgrade.poetry_runs ]; then printf "%s\nfix=%s\n" "$2" "$4"; fi; }
     source "$DOTFILES_DIR/modules/upgrade/doctor.sh"
   '

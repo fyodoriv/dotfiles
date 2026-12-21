@@ -588,7 +588,7 @@ launchagent_preference_off() { [ "$1" = com.dotfiles.network-resilience ]; }
 PREFS
   launchctl() { printf '%s\n' "$*" >> "$TEST_DIR/launchctl.log"; }
   check() {
-    case "$1" in resilience.network_watchdog_*) printf '%s|%s\n' "$1" "${5:-}" >> "$TEST_DIR/network-checks" ;; esac
+    case "$1" in resilience.network_watchdog_clean|resilience.network_watchdog_loaded) printf '%s|%s\n' "$1" "${5:-}" >> "$TEST_DIR/network-checks" ;; esac
   }
   skipped() { printf '%s\n' "$1" >> "$TEST_DIR/network-skips"; }
   source "$TEST_DOTFILES/modules/resilience/doctor.sh"
@@ -604,7 +604,7 @@ launchagent_read_preferences() { :; }
 launchagent_preference_off() { return 1; }
 PREFS
   check() {
-    case "$1" in resilience.network_watchdog_*) printf '%s|%s\n' "$1" "${5:-}" >> "$TEST_DIR/network-checks" ;; esac
+    case "$1" in resilience.network_watchdog_clean|resilience.network_watchdog_loaded) printf '%s|%s\n' "$1" "${5:-}" >> "$TEST_DIR/network-checks" ;; esac
   }
   source "$TEST_DOTFILES/modules/resilience/doctor.sh"
   grep -q '^resilience.network_watchdog_clean|You:.*launchctl bootstrap' "$TEST_DIR/network-checks"

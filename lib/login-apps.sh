@@ -9,6 +9,8 @@
 #   default:      Ghostty
 
 DOTFILES_LOGIN_APPS_DEFAULT="Ghostty"
+# One optional removal prefix, then a name safe for the osascript strings.
+DOTFILES_LOGIN_APP_PATTERN='^-?[A-Za-z0-9@._+]+$'
 
 # dotfiles_login_apps_list: print one entry per line, blanks dropped.
 dotfiles_login_apps_list() {
@@ -22,9 +24,7 @@ dotfiles_login_apps_list() {
       [ "$data" = "__unset__" ] || list="$data"
     fi
   fi
-  # Keep only safe single-word names (same set `dotfiles config set` allows,
-  # minus /), so no quote reaches the osascript strings in macos-apps.sh.
-  printf '%s' "$list" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -E '^-?[A-Za-z0-9@._+]+$' || true
+  printf '%s' "$list" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -E "$DOTFILES_LOGIN_APP_PATTERN" || true
 }
 
 # dotfiles_login_apps_plan <entries>: turn entries (one per line) into

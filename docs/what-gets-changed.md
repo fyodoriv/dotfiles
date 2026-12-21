@@ -247,7 +247,13 @@ in its parent directory. Restore private permissions before retrying.
 
 Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagents.sh.tmpl`. The [deployment template](../.chezmoiscripts/run_onchange_launchagents.sh.tmpl) resolves settings, dependencies and profile gates before loading each job.
 
-If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-launchagents` warns when the `agent-keepawake` plist is missing. Run `dotfiles apply` to restore it. The setting defaults to on for `full` and off for `core`.
+`keep_awake_tools` (default on for `full` and off for `core`) loads
+`sleepwatcher` and enables its doctor checks. Doctor repair leaves that choice
+in place. Apply backs up retired keep-awake and network LaunchAgent plists to
+`~/.local/share/dotfiles/retired-launchagents/` before removal. The retirement
+script reconciles the old manager's recorded `caffeinate` children and ends an
+active Amphetamine session only if the manager job was loaded before retirement
+and the session query succeeds.
 
 | Agent | Schedule | Profile | Purpose |
 |---|---|---|---|
@@ -258,7 +264,6 @@ If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-la
 | `org.git-scm.git.*` (Git's own jobs, via `bin/dotfiles-git-maintenance`) | Hourly / daily / weekly | `git_maintenance` (default `true`) | `git maintenance` prefetch, commit-graph, loose-objects, and incremental repack across registered repos |
 | `capslock-control` | At load | `capslock_control` (default `owner_machine`) | Remap Caps Lock to Control (skipped and cleared when `capslock_control` is false) |
 | `gui-path` | At load | all | Ensure GUI apps inherit shell PATH |
-| `network-resilience` | Periodic | all | Monitor and recover network connectivity |
 | `atuin-daemon` | At load | all | Background shell history daemon (if atuin installed) |
 | `rancher-desktop` | At load | all | Rancher Desktop integration (if app installed); turns Kubernetes off unless `DOTFILES_RANCHER_KUBERNETES=1` |
 | `podman-idle-stop` | Every 10 minutes | opt-in | Stops one named local Podman machine after a verified idle window |
@@ -266,16 +271,31 @@ If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-la
 | `pmset-drift-watch` | On power-plist write + every 5 min | all | Read-only log of power-settings changes and the processes alive at that moment |
 | `load-sampler` | Every 30s | all | Read-only 7-day load, memory, and top-process history in `~/.local/state/dotfiles/load-samples.tsv` |
 | `morning` | Configurable (default 8:30 AM) | full with `morning_schedule: true` | Morning briefing |
-| `sleepwatcher` | At load | `keep_awake_tools` and sleepwatcher installed | Run sleep and wake hooks. |
+| `sleepwatcher` | At load | `keep_awake_tools` and sleepwatcher installed | Run `~/.sleep` and `~/.wakeup` (one quiet `network-watchdog` run per wake). |
 | `agent-browser-chrome` | At load, not kept alive | full | The one agents Chrome with remote debugging on port 9223; manual close for logout/shutdown is respected |
 | `dotfiles-upgrade` | Sunday 9:00 AM | opt-in | Topgrade upgrade of Homebrew, casks and tools, and company plugins to their newest signed release (requires `auto_upgrade: true`) |
 | `adhoc-sign-bottles` | At load and daily | Script checks `endpoint_hardening` | Sign eligible Homebrew tooling for the approved endpoint setup. |
 | `endpoint-bootstrap` | At load | `endpoint_hardening` | Prepare endpoint-safe command paths for jobs. |
-| `agent-keepawake` | At load and every 5 seconds | `keep_awake_tools` and Claude present | Manage an active Claude session’s idle sleep protection. |
 | `chrome-profile` | At load and hourly | enterprise | Check and heal Chrome’s work-profile setup. |
 | `opencode-serve` | At load | `local_ai_agents` and OpenCode 1 | Start the legacy OpenCode 1 server for local attach. |
 
-Scheduled doctor repairs, the daily project memory fallback, periodic App Priority, and the Remote Control background service retired. Apply removes their plists, including the old App Priority label and the mise copies. Run doctor, project memory sync, and Remote Control by hand.
+Scheduled doctor repairs, the daily project memory fallback, periodic App Priority, and the Remote Control background service retired. Run doctor, project memory sync, and Remote Control by hand. If an old label is still installed or loaded, `dotfiles doctor` (`launchagents.no_retired_jobs`), `dotfiles-launchagent-drift`, and `dotfiles start` report it and exit non-zero. Run `dotfiles-launchagent-drift --fix` or `dotfiles doctor --fix --module workflow` to remove it. Repair verifies a copy of each retired plist in `~/.local/share/dotfiles/retired-launchagents/` before removal and keeps the live plist if bootout fails or the job still appears in launchd after 20 seconds. A retired job that is running the repair defers its own removal. Run `dotfiles-launchagent-drift --fix` after that job exits. For the old keep-awake manager and cascade jobs, use `dotfiles-retire-keepawake` so the manager’s recorded assertions are reconciled before its plists are removed.
+
+If chezmoi schedule settings cannot be read, the checks report the error and skip preference-gated jobs. Reload exits before changing jobs when it can identify the applied checkout. Without a usable applied checkout, reload and PATH repair only report. Installer restore checks both the current and backed-up settings before touching files. Run `chezmoi doctor` to diagnose the settings before retrying.
+
+**Netdata (system LaunchDaemon, owner password once):** Homebrew installs
+`netdata` without starting it. `run_after_netdata-setup.sh.tmpl` writes
+`~/.config/netdata/netdata.conf` and Homebrew's `etc/netdata/netdata.conf`
+(loopback `127.0.0.1:19999` read-only charts/data API; Homebrew omits the web
+dashboard), plus `.opt-out-from-anonymous-statistics` in both config directories
+and `[registry] enabled = no` with an empty announce URL. Setup requires an
+unclaimed agent and backs up any differing Homebrew config beside the original.
+It keeps dbengine in
+`~/.local/share/netdata`, and cache/lib/lock/log in `~/.local/state/netdata`.
+It also renders `~/.local/share/dotfiles/netdata/com.dotfiles.netdata.plist`.
+Installing that plist into `/Library/LaunchDaemons/` to run as your
+unprivileged user at boot needs your password: follow
+[netdata-boot-start.md](human-blocked-actions/netdata-boot-start.md).
 
 The Ollama app owns startup. Apply [backs up and removes the retired
 Ollama and warmup jobs](../README.md#local-ai-models).
@@ -431,7 +451,7 @@ The following files and data are explicitly preserved and never created, modifie
 | `~/.config/chezmoi/key.txt` | age encryption key |
 | Existing browser profiles | Chrome/Safari profiles, bookmarks, extensions |
 | macOS iCloud settings | iCloud Drive, Photos, Keychain sync |
-| macOS user account settings | Login items (macos-apps.sh adds the `login_apps` setting, default Ghostty; a leading `-` removes one, as in `dotfiles config set login_apps -Ghostty,Claude`; other items untouched), wallpaper, screen resolution |
+| macOS user account settings | Login items (macos-apps.sh adds the `login_apps` setting, default Ghostty; a leading `-` removes one, as in `dotfiles config set login_apps -Ghostty,Claude` or `dotfiles config set login_apps -- -Ghostty,Claude`; other items untouched), wallpaper, screen resolution |
 | `~/Library/` (except LaunchAgents) | Application data, preferences not in `defaults write` scope |
 
 `dotfiles uninstall` only removes symlinks pointing into the dotfiles repo and unloads `com.dotfiles.*` LaunchAgents. It does not revert macOS defaults -- those persist until manually changed in System Settings.

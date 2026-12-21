@@ -53,6 +53,10 @@ launchagent_duplicates() {
     [ -f "$plist" ] || continue
     name="$(basename "$plist" .plist)"
     case "$name" in com.dotfiles.*) continue ;; esac
+    # The retired-job repair backs up these plists and verifies bootout.
+    if declare -F launchagent_retired >/dev/null && launchagent_retired "$name"; then
+      continue
+    fi
     argv="$(launchagent_argv "$plist")"
     [ -n "$argv" ] || continue
     if grep -qxF -- "$(printf '%s\n' "$argv" | shasum | cut -d' ' -f1)" <<<"$managed_hashes" ||

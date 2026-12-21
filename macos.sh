@@ -100,8 +100,8 @@ if grep -qw admin < <(id -Gn 2>/dev/null); then
   if [ "${IS_ENTERPRISE:-false}" = "true" ] && grep -q . < <(profiles list 2>/dev/null); then
     echo -e "${YELLOW}⚠${NC} MDM profiles detected — power management settings below may be overridden by your IT department"
   fi
-  # AC: normal idle timers. The process-scoped keepawake manager temporarily
-  # holds sleep/disk sleep only while Claude Code is actually running.
+  # AC: normal idle timers. Lid-close persistence is manual (Amphetamine or
+  # `pmset disablesleep`); the automatic keep-awake manager was removed (#1389).
   sudo pmset -c powermode 2 2>/dev/null || true
   sudo pmset -c sleep 1 2>/dev/null || true
   sudo pmset -c disksleep 10 2>/dev/null || true

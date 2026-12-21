@@ -198,7 +198,6 @@ _check_morning_time() {
 @test "rendered LaunchAgents use named Programs or an explicit legacy exception" {
   local legacy_jobs=(
     agent-browser-chrome
-    agent-keepawake
     agent-scratch-prune
     atuin-daemon
     capslock-control
@@ -210,7 +209,6 @@ _check_morning_time() {
     gui-path
     load-sampler
     morning
-    network-resilience
     opencode-serve
     pmset-drift-watch
     podman-idle-stop

@@ -4,7 +4,7 @@
 # launchagents hash: {{ range $path := (joinPath .chezmoi.sourceDir "launchagents" "*.plist*" | glob) }}{{ $rel := trimPrefix (print $.chezmoi.sourceDir "/") $path }}{{ $rel }}={{ include $rel | sha256sum }};{{ end }}
 # launchagents launchers: {{ range $path := (joinPath .chezmoi.sourceDir "launchagents" "bin" "*" | glob) }}{{ $rel := trimPrefix (print $.chezmoi.sourceDir "/") $path }}{{ $rel }}={{ include $rel | sha256sum }};{{ end }}
 # launchagents PATH: {{ include ".chezmoitemplates/launchagent-path" | sha256sum }}
-# launchagents settings: {{ pick . "dotfiles_dir" "morning_schedule" "morning_hour" "morning_minute" "network_watchdog_interval" "agent_scratch_idle_days" "local_models_prune_days" "use_ai_tools" | toJson | sha256sum }}
+# launchagents settings: {{ pick . "dotfiles_dir" "morning_schedule" "morning_hour" "morning_minute" "agent_scratch_idle_days" "local_models_prune_days" "use_ai_tools" | toJson | sha256sum }}
 # launchagents environment: {{ list .chezmoi.homeDir .chezmoi.arch (env "XDG_STATE_HOME") (not (empty (stat "/opt/homebrew/sbin/sleepwatcher"))) | toJson | sha256sum }}
 # LaunchAgent preference rules: {{ include "lib/launchagent-preferences.sh" | sha256sum }}
 # podman settings: {{ $settings := (fromYaml (include "config/settings.yaml")).settings }}{{ dig "podman_idle_machine" $settings.podman_idle_machine.default . | toString | sha256sum }} {{ dig "podman_idle_minutes" $settings.podman_idle_minutes.default . | int }}
@@ -14,7 +14,6 @@
 # duplicate rules: {{ include "lib/launchagent-duplicates.sh" | sha256sum }}
 # self-reload rules: {{ include "lib/self-reload.sh" | sha256sum }}
 # chrome options: {{ include "lib/chrome-purpose-options.sh" | sha256sum }}
-# launchagent args: {{ include "lib/launchagent-args.sh" | sha256sum }}
 # Git maintenance helper: {{ include "bin/dotfiles-git-maintenance" | sha256sum }}
 # The telemetry answer is read with grep, not `include`: a state file that
 # cannot be read (root-owned after an old sudo run) then means "not yes" and
@@ -69,7 +68,7 @@ fi
 
 # Tool-presence / profile check — skip agents that shouldn't load
 # Core profile only gets essential agents: sync, doctor,
-# capslock-control (capslock_control only), gui-path, network-resilience. Everything else requires full.
+# capslock-control (capslock_control only), gui-path. Everything else requires full.
 should_skip_agent() {
   local short="$1"
   launchagent_preference_off "com.dotfiles.$short" && return 0
@@ -96,16 +95,6 @@ should_skip_agent() {
     # `dotfiles telemetry on` and `off` also load and remove it at once.
     telemetry)
       [ "$(bash "$SOURCE_DIR/bin/dotfiles-telemetry" agent-wanted 2>/dev/null)" != "yes" ] && return 0 ;;
-    # keep_awake_tools (default: full profile) also covers a core Mac that
-    # opts in, so lid-close protection matches sleepwatcher and Amphetamine.
-    agent-keepawake)
-      [ "${KEEP_AWAKE_TOOLS:-false}" != "true" ] && return 0
-      [ ! -x "$HOME/.local/bin/claude" ] \
-        && ! command -v claude >/dev/null 2>&1 \
-        && [ ! -d "$HOME/Library/Application Support/Claude/claude-code" ] \
-        && return 0 ;;
-    cascade-caffeinate)
-      return 0 ;;
     # The legacy OpenCode server is needed only by version 1.
     opencode-serve)
       [ "${LOCAL_AI_AGENTS:-false}" != "true" ] && return 0
@@ -135,6 +124,9 @@ remove_skipped_agent() {
   local short="$1" dst_name="$2"
   local dst="$HOME/Library/LaunchAgents/$dst_name"
   [ -f "$dst" ] || return 1
+  if launchagent_retired "${dst_name%.plist}"; then
+    launchagent_backup_plist "$dst" "${dst_name%.plist}" || return 2
+  fi
   if self_reload_should_defer "${dst_name%.plist}"; then
     # Unloading would kill this running job; remove it after the run ends.
     rm -f "$dst"
@@ -143,8 +135,8 @@ remove_skipped_agent() {
     return 0
   fi
   launchctl bootout "gui/$UID/${dst_name%.plist}" 2>/dev/null || true
-  if launchctl print "gui/$UID/${dst_name%.plist}" >/dev/null 2>&1; then
-    echo "⚠ OpenCode's legacy job is still loaded; preserving its plist" >&2
+  if ! launchagent_wait_for_bootout launchctl "gui/$UID/${dst_name%.plist}"; then
+    echo "⚠ $short (${dst_name%.plist}) is still loaded after bootout; preserving its plist" >&2
     return 2
   fi
   rm -f "$dst"
@@ -159,7 +151,7 @@ source "$SOURCE_DIR/lib/opencode-version.sh"
 source "$SOURCE_DIR/lib/launchagent-preferences.sh"
 
 if ! command -v launchctl &>/dev/null; then
-  echo "⚠ launchctl not found — skipping LaunchAgent load"
+  echo "⚠ launchctl not found — skipping LaunchAgent load" >&2
   exit 0
 fi
 
@@ -167,23 +159,9 @@ launchagent_read_disabled
 mkdir -p "$HOME/Library/LaunchAgents"
 mkdir -p "$HOME/.local/share/dotfiles/logs"
 
-backup_root="$HOME/.local/share/dotfiles/retired-launchagents"
 for retired_label in com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain com.dotfiles.ollama com.dotfiles.local-ai-warmup; do
-  retired_plist="$HOME/Library/LaunchAgents/$retired_label.plist"
-  [ -f "$retired_plist" ] || continue
-  mkdir -p "$backup_root"
-  backup_dir=$(mktemp -d "$backup_root/$retired_label.XXXXXX")
-  cp -p "$retired_plist" "$backup_dir/$retired_label.plist"
-  # Rehearse recovery before touching the installed job.
-  cp -p "$backup_dir/$retired_label.plist" "$backup_dir/restore.plist"
-  cmp "$retired_plist" "$backup_dir/restore.plist"
-  rm "$backup_dir/restore.plist"
-  launchctl unload "$retired_plist" 2>/dev/null || true
-  if launchctl print "gui/$(id -u)/$retired_label" >/dev/null 2>&1; then
-    echo "Cannot unload $retired_label. Preserving its plist." >&2
-    exit 1
-  fi
-  rm -f "$retired_plist"
+  [ -f "$HOME/Library/LaunchAgents/$retired_label.plist" ] || continue
+  launchagent_remove_retired launchctl "gui/$UID" "$retired_label" || exit 1
 done
 
 failed=0
@@ -232,7 +210,7 @@ install_plist() {
   local dst="$HOME/Library/LaunchAgents/$dst_name"
   if [[ "$src" == *.tmpl ]]; then
     if ! chezmoi execute-template < "$src" > "$dst.tmp"; then
-      echo "⚠ Could not render template for: $name"
+      echo "⚠ Could not render template for: $name" >&2
       rm -f "$dst.tmp" 2>/dev/null || true
       failed=$((failed + 1))
       failed_names+=("$name")
@@ -259,33 +237,98 @@ install_plist() {
     failed_names+=("$name")
     return 0
   fi
-  # A reload closes the tabs agents have open in the purpose Chrome (#913):
-  # keep it running when the render did not change.
-  if [ "$name" = com.dotfiles.agent-browser-chrome ] && [ -f "$SOURCE_DIR/lib/launchagent-args.sh" ]; then
-    # shellcheck source=/dev/null
-    source "$SOURCE_DIR/lib/launchagent-args.sh"
-    if declare -F chrome_purpose_running_unchanged >/dev/null &&
-      chrome_purpose_running_unchanged "$dst.tmp" "$dst" "gui/$UID" "$name"; then
-      rm -f "$dst.tmp"
-      echo "✓ $name (running and unchanged; not restarted)"
-      return 0
-    fi
+  local domain="gui/$UID" service="gui/$UID/${dst_name%.plist}" unchanged=false
+  local pending_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/launchagent-reload-pending"
+  local pending="$pending_dir/$name"
+  if cmp -s "$dst.tmp" "$dst"; then
+    unchanged=true
   fi
-  mv "$dst.tmp" "$dst"
 
   # Stopping a running sync would kill the rest of this apply.
   if self_reload_should_defer "${dst_name%.plist}"; then
+    if [ "$unchanged" = true ] && [ ! -e "$pending" ]; then
+      rm -f "$dst.tmp"
+      echo "✓ $name (running and unchanged)"
+      return 0
+    fi
+    mv "$dst.tmp" "$dst"
     self_reload_defer "${dst_name%.plist}"
     echo "⏳ $name (job is running; reload deferred until this run ends)"
     return 0
   fi
 
-  # First installs have no job to boot out. Legacy load can exit 0 on failure.
-  launchctl bootout "gui/$UID/${dst_name%.plist}" 2>/dev/null || true
-  if launchctl bootstrap "gui/$UID" "$dst"; then
-    echo "✓ $name"
+  local loaded=false
+  if launchctl print "$service" >/dev/null 2>&1; then
+    if [ "$unchanged" = true ] && [ ! -e "$pending" ]; then
+      rm -f "$dst.tmp"
+      echo "✓ $name (loaded and unchanged)"
+      return 0
+    fi
+    loaded=true
+  fi
+
+  # Keep one marker per label in the user's apply state until bootstrap
+  # succeeds. A listed label can still refer to an older definition.
+  if ! mkdir -p "$pending_dir" || ! : > "$pending"; then
+    rm -f "$dst.tmp" || true
+    echo "⚠ Could not record the pending reload: $name" >&2
+    failed=$((failed + 1))
+    failed_names+=("$name")
+    return 0
+  fi
+
+  if [ "$loaded" = true ]; then
+    launchctl bootout "$service" 2>/dev/null || true
+    if ! launchagent_wait_for_bootout launchctl "$service"; then
+      rm -f "$dst.tmp"
+      echo "⚠ Could not unload: $name (launchd still lists the job after 20 seconds)" >&2
+      if [ -f "$dst" ]; then
+        echo "To load the installed plist after the job unloads, run:" >&2
+        printf '  launchctl bootstrap %q %q\n' "$domain" "$dst" >&2
+      else
+        printf 'After the job unloads, run: dotfiles apply\n' >&2
+      fi
+      failed=$((failed + 1))
+      failed_names+=("$name")
+      return 0
+    fi
+  fi
+
+  local replace_failed=false
+  if [ "$unchanged" = true ]; then
+    rm -f "$dst.tmp"
+  elif ! mv "$dst.tmp" "$dst"; then
+    rm -f "$dst.tmp" || true
+    echo "⚠ Could not install the new plist: $name" >&2
+    replace_failed=true
+    failed=$((failed + 1))
+    failed_names+=("$name")
+    # If we stopped the job, try to load its existing plist.
+    [ -f "$dst" ] || return 0
+  fi
+
+  local delay bootstrap_output bootstrap_status
+  # Each nonzero delay gives error 5 one retry. Zero ends the retry budget.
+  for delay in 1 3 6 0; do
+    if bootstrap_output="$(launchctl bootstrap "$domain" "$dst" 2>&1)"; then
+      rm -f "$pending"
+      echo "✓ $name"
+      return 0
+    else
+      bootstrap_status=$?
+    fi
+    [ "$bootstrap_status" -eq 5 ] && [ "$delay" -gt 0 ] || break
+    sleep "$delay"
+  done
+
+  [ -z "$bootstrap_output" ] || printf '%s\n' "$bootstrap_output" >&2
+  if launchctl print "$service" >/dev/null 2>&1; then
+    echo "⚠ Could not load: $name (launchd still lists the label; next apply will retry)" >&2
   else
-    echo "⚠ Could not load: $name"
+    echo "⚠ Could not load: $name (job is off). To load it, run:" >&2
+    printf '  launchctl bootstrap %q %q\n' "$domain" "$dst" >&2
+  fi
+  if [ "$replace_failed" = false ]; then
     failed=$((failed + 1))
     failed_names+=("$name")
   fi
@@ -316,6 +359,15 @@ for plist in "$SOURCE_DIR"/launchagents/*.plist; do
   install_plist "$plist" "$(basename "$plist")" "$name" "$short"
 done
 
+# ── Retired keep-awake manager — reconcile owned assertions first ───
+# com.dotfiles.agent-keepawake used AbandonProcessGroup for its own
+# caffeinate children and an owned Amphetamine session. Its retirement helper
+# backs up the plists, unloads the jobs and reconciles those recorded assertions.
+# sleepwatcher and user-owned Amphetamine sessions are left alone (#1389).
+if [ -x "$SOURCE_DIR/bin/dotfiles-retire-keepawake" ]; then
+  "$SOURCE_DIR/bin/dotfiles-retire-keepawake" || echo "⚠ Retired keep-awake cleanup needs follow-up (see above)" >&2
+fi
+
 # ── Orphan unload — remove launchagents whose source is gone ────────
 # Without this, deleting a launchagents/com.dotfiles.X.plist.tmpl from
 # the source leaves the live ~/Library/LaunchAgents/com.dotfiles.X.plist
@@ -328,8 +380,9 @@ done
 for active in "$HOME"/Library/LaunchAgents/*.plist; do
   [ ! -f "$active" ] && continue
   name="$(basename "$active" .plist)"
+  launchagent_has_keepawake_cleanup "$name" && continue
   if launchagent_retired "$name"; then
-    if ! remove_skipped_agent "${name##*.}" "$name.plist"; then
+    if ! launchagent_remove_retired launchctl "gui/$UID" "$name"; then
       failed=$((failed + 1))
       failed_names+=("$name")
     fi
@@ -344,6 +397,19 @@ for active in "$HOME"/Library/LaunchAgents/*.plist; do
   launchctl unload "$active" 2>/dev/null || true
   rm -f "$active"
 done
+
+# A retired job whose plist is already gone can still be loaded in launchd.
+while IFS= read -r loaded_label; do
+  [ -n "$loaded_label" ] || continue
+  launchagent_has_keepawake_cleanup "$loaded_label" && continue
+  if launchagent_retired "$loaded_label" && [ ! -f "$HOME/Library/LaunchAgents/$loaded_label.plist" ]; then
+    echo "⊘ Unloading loaded retired job: $loaded_label"
+    if ! launchagent_remove_retired launchctl "gui/$UID" "$loaded_label"; then
+      failed=$((failed + 1))
+      failed_names+=("$loaded_label")
+    fi
+  fi
+done < <(launchctl list 2>/dev/null | awk 'NR > 1 { print $3 }')
 
 # ── Git's own maintenance scheduler (X01, #1214) ────────────────────
 # bin/git-maintain and com.dotfiles.git-maintain are retired; the orphan
@@ -378,7 +444,7 @@ capslock_clear_live_mapping() {
     hidutil property --set '{"UserKeyMapping":[]}' >/dev/null 2>&1 \
       && echo "✓ Caps Lock works as Caps Lock again (cleared the live Control remap)"
   else
-    echo "⚠ capslock_control is false, but other key remaps are active; clear Caps Lock → Control by hand"
+    echo "⚠ capslock_control is false, but other key remaps are active; clear Caps Lock → Control by hand" >&2
   fi
 }
 capslock_clear_live_mapping
@@ -401,13 +467,13 @@ if [ -f "$SOURCE_DIR/lib/plugin-extensions.sh" ] && command -v yq >/dev/null 2>&
   source "$SOURCE_DIR/lib/plugin-capabilities.sh"
   # shellcheck source=/dev/null
   source "$SOURCE_DIR/lib/plugin-extensions.sh"
-  plugin_launchagents_pass || echo "⚠ Some plugin LaunchAgents did not load (see above)"
+  plugin_launchagents_pass || echo "⚠ Some plugin LaunchAgents did not load (see above)" >&2
 fi
 
 if [ "$failed" -eq 0 ]; then
   echo "✓ All LaunchAgents active"
 else
-  echo "⚠ $failed LaunchAgent(s) need manual follow-up: ${failed_names[*]}"
+  echo "⚠ $failed LaunchAgent(s) need manual follow-up: ${failed_names[*]}" >&2
   exit 1
 fi
 

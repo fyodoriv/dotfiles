@@ -240,9 +240,9 @@ no claim about floating-point preferences or managed Macs.
 ### Step cache (like nx)
 
 When `rust/` changes, Linux CI also tests and builds the locked
-`app-priority` crate through `heavy-run`. On the full macOS profile with
-Ghostty or WebStorm, the first LaunchAgent setup automatically tries to
-install App Priority. Only the verified native binary changes priorities.
+`app-priority` crate through `heavy-run`. The periodic App Priority
+LaunchAgent and its apply-time installer were retired; only an explicit
+`bin/app-priority-native` run changes priorities.
 
 PRs use `bin/cached-run` with file dependencies and the current commit as
 the cache key on a fresh runner. Linux pushes bypass the cache. Only the
@@ -301,7 +301,7 @@ before dispatch: the fixture PATH is not an operating-system sandbox.
 For the fixture-only batched selector, set `fixture_candidate=true`; the
 workflow copies it into a disposable candidate tree, not the installed path.
 
-To check the App Priority installer on arm64 and x86_64, run
+To check the manual App Priority binary build on arm64 and x86_64, run
 `gh workflow run app-priority-fixture.yml -f delivery_check=true -f isolated_toolchain=true`.
 The fixture clears `MACOSX_DEPLOYMENT_TARGET` before `ensure` and checks that
 the installed binary reports macOS 13.0 as its minimum OS. The pinned build

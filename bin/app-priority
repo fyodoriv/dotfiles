@@ -1,6 +1,6 @@
 #!/bin/bash
 # Keep core work apps interactive while backgrounding agent/model workers.
-# Runs every 60s via LaunchAgent.
+# Run by hand or from your own scheduler (the periodic LaunchAgent was retired).
 # Usage: app-priority
 
 set -euo pipefail

@@ -176,11 +176,10 @@ The tool check looks for `chezmoi` in the managed Dotfiles sync job,
 It also checks the power-settings watcher's file and process utilities, including `ps` and `pgrep`.
 For the morning job it checks `dirname`, `mktemp`, `rm`, `tail`,
 `date`, `df` and `awk` before repair.
-The agent keep-awake, Chrome Dock guard and Chrome profile jobs use
-`dirname` at startup. The Chrome profile job also needs `date` and
-`chezmoi`. The scratch cleanup, upgrade and network watchdog jobs require
-`dirname` and their scheduled arguments (`--low-space`, `--yes` and
-`--quiet`, respectively).
+The Chrome Dock guard and Chrome profile jobs use `dirname` at startup.
+The Chrome profile job also needs `date` and `chezmoi`. The scratch cleanup
+and upgrade jobs require `dirname` and their scheduled arguments (`--low-space`
+and `--yes`, respectively).
 The hourly check applies when the rendered HOME
 matches this user and the default Agentbrew checkout has a `.git` directory.
 An explicit or inherited checkout override needs a separate check. Repair also
@@ -452,13 +451,14 @@ Guards the one-time setup of a personal Mac.
 
 ### resilience
 
-Keeps agents alive through lid close, network drops, and terminal close: tmux, sleepwatcher, network-watchdog, Amphetamine, and the agent keepawake manager. Setup wizard: `dotfiles-resilience-setup` (`--lid-close` only reports whether closing the lid sleeps the Mac). Without a terminal, the wizard skips the App Store and package installation steps and reports what you can do by hand.
+Keeps agents recovering on wake and alive through network drops and terminal close: tmux, sleepwatcher (`~/.wakeup` → one quiet `network-watchdog` run per wake), the local-only Netdata monitor, and optional manual Amphetamine sessions. Setup wizard: `dotfiles-resilience-setup` (`--lid-close` only reports whether closing the lid sleeps the Mac). Without a terminal, the wizard skips the App Store and package installation steps and reports what you can do by hand.
 
-The keepawake manager uses a nonblocking file lock in the state directory
-(`agent-keepawake.flock`). A second pass skips reconciliation while the first
-holds the lock. The kernel releases the lock on exit or restart. Leave the
-file in place. A leftover `agent-keepawake.lock/pid` from an older version
-cannot block the next pass, even if another process has that PID.
+The process-scoped keep-awake manager and the periodic `network-resilience`
+LaunchAgent were removed in #1389. `bin/dotfiles-retire-keepawake` reconciles
+only the manager's own recorded `caffeinate -ims -w <pid>` children and its
+marker-owned Amphetamine session, then removes the retired plists. It never
+stops a user-owned `caffeinate` or Amphetamine session, and `keep_awake_tools`
+still gates `sleepwatcher`.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
@@ -468,25 +468,20 @@ cannot block the next pass, even if another process has that PID.
 | `resilience.sleepwatcher_loaded` | sleepwatcher LaunchAgent loaded | You: follow the Terminal steps shown by doctor. If the plist is missing, the steps create it without replacing an existing file before loading it. |
 | `resilience.wakeup_hook_exists` | `~/.wakeup` hook fires network-watchdog | You: run `dotfiles apply` to restore the hook |
 | `resilience.network_watchdog_exec` | network-watchdog is executable | `chmod +x` |
-| `resilience.network_watchdog_clean` | network-resilience LaunchAgent last exit is not 127 | You: run the Terminal reload steps shown by doctor |
+| `resilience.network_watchdog_wake_only` | Checks wake recovery when `keep_awake_tools` is enabled. `~/.wakeup` runs `network-watchdog --quiet` once per wake. | You: run `dotfiles apply` to repair the hook and retire the old network job |
 | `resilience.headless_chrome_under_heavy_run` | Headless Chrome main processes outside a `heavy-run` parent stay at or under `HEADLESS_UNLOCKED_MAX` (default 3), counted by `bin/headless-chrome-unlocked` (advisory) | None (hint: start browser test runs as `heavy-run <command>`) |
-| `resilience.network_watchdog_loaded` | network-resilience LaunchAgent loaded | You: run `dotfiles apply`, then use the Terminal bootstrap step shown by doctor if needed |
+| `resilience.keepawake_retired` | Retired keep-awake manager has no remaining job or owned assertion (`bin/dotfiles-retire-keepawake --check`) | `bin/dotfiles-retire-keepawake` |
+| `resilience.netdata_config` | Netdata static config binds `127.0.0.1` read-only API, telemetry/crash reports off, no cloud claim, unprivileged boot plist (`bin/dotfiles-netdata-setup --check`) | `bin/dotfiles-netdata-setup` |
+| `resilience.netdata_loopback_api` | Running Netdata is unprivileged, listens on loopback only, and serves fresh CPU/load/memory/swap/disk charts (`bin/dotfiles-netdata-setup --verify`); passes when Netdata is not started yet | None (You: `dotfiles-netdata-setup --boot-steps` in Terminal) |
+| `resilience.netdata_running` | advisory — Netdata boot daemon is running as your user | — (You: `dotfiles-netdata-setup --boot-steps` in Terminal; needs your password once) |
 | `resilience.mas_installed` | Optional `mas` App Store CLI installed (advisory) | You: run `brew install mas` for the CLI, or use the App Store directly |
 | `resilience.amphetamine_installed` | Amphetamine.app installed (advisory) | You: install it from the App Store, then run `dotfiles-resilience-setup` in a terminal |
-| `resilience.amphetamine_stale_single_use` | advisory — no stale Amphetamine Single-Use assertion | — (hint: end the Amphetamine session) |
+| `resilience.amphetamine_stale_single_use` | advisory — no stale Amphetamine Single-Use assertion (12h+) | — (hint: end the Amphetamine session) |
 | `resilience.amphetamine_managed_session_policy` | Amphetamine has no generic trigger or automatic session | Applies the managed session policy |
 | `resilience.amphetamine_sync_tool` | `dotfiles-amphetamine-sync` executable | `chmod +x` |
 | `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. |
-| `resilience.agent_keepawake_script` | `dotfiles-agent-keepawake` executable | `chmod +x` |
 | `resilience.agent_wake_recover_script` | `dotfiles-agent-wake-recover` executable | `chmod +x` |
-| `resilience.agent_keepawake_loaded` | agent-keepawake LaunchAgent loaded (full profile with the Claude Code CLI or desktop app) | `launchctl bootstrap` or `dotfiles apply` |
-| `resilience.agent_keepawake_battery_policy` | Keepawake covers AC and battery at or above 20% | `dotfiles apply` + kickstart |
-| `resilience.agent_keepawake_lid_closed_automation` | advisory — Amphetamine Automation ready for lid-closed agent work | — (hint: approve Automation once) |
-| `resilience.agent_keepawake_owned_amphetamine_state` | advisory — manager-owned Amphetamine session matches live agents | — (hint: `dotfiles-agent-keepawake`) |
-| `resilience.agent_keepawake_idle_release` | advisory — manager releases sleep protection when no agent runs | — (hint: `dotfiles-agent-keepawake`) |
 | `resilience.wakeup_agent_recover` | `~/.wakeup` runs `dotfiles-agent-wake-recover` | `dotfiles apply` |
-| `resilience.no_legacy_cascade_caffeinate` | Legacy cascade-caffeinate LaunchAgent unloaded | `launchctl bootout` + remove plist |
-| `resilience.stale_caffeinate` | advisory — no stale manager-owned caffeinate child | — (hint: `dotfiles-agent-keepawake`) |
 | `resilience.ac_idle_timers_normal` | AC idle timers are normal outside agent work | `sudo pmset -c ...` |
 | `resilience.pmset_tcpkeepalive` | advisory — TCP keepalive enabled | — (hint: `sudo pmset -a tcpkeepalive 1`) |
 | `resilience.ulimit_sufficient` | `ulimit -n` is at least 4096 | None (hint: raise `ulimit -n` in `~/.zshrc`) |
@@ -684,9 +679,9 @@ Local inference stack: Ollama (`:11434`) serves local text models. OpenCode 1 us
 | `local-ai.opencode_serve_agent_loaded` | `com.dotfiles.opencode-serve` LaunchAgent registered | `launchctl bootstrap` |
 | `local-ai.inference_api_responding` | Ollama API responds on `:11434` | None (check the Ollama app login item) |
 | `local-ai.opencode_serve_api` | `opencode serve` responds on `:4096` | `launchctl kickstart -k` |
-| `local-ai.reserved_models_present` | Every model an app reserves is on disk | `local-models ensure` |
-| `local-ai.model_families` | No duplicate families or stale model references | Review `local-models status` and follow the [migration steps](../README.md#change-a-managed-model). |
-| `local-ai.no_unreserved_models` | No unreserved model outside managed families qualifies for pruning (advisory) | `local-models prune --yes` |
+| `local-ai.reserved_models_present` | Every model an app reserves is on disk and no reservation pins an old family tag | None (apply never starts a multi-GB pull that the 30 s fix timeout would kill). Run `local-models check` for the `ollama pull <tag>` command, or `local-models ensure`. |
+| `local-ai.model_families` | No duplicate chat families, missing current models, or stale model references; only official chat aliases group, so embedding, vision (`qwen2.5vl`, `qwen3-vl`, `llama3.2-vision`), guard, and fine-tunes stay outside chat families | Review `local-models status` (it names each stale file, including stale worktrees) and follow the [migration steps](../README.md#change-a-managed-model). |
+| `local-ai.no_unreserved_models` | No unreserved model qualifies for scheduled cleanup after `local_models_prune_days` (14 by default; skipped when `0`) (advisory) | `local-models prune --yes --min-age-days <local_models_prune_days>` |
 | `local-ai.oc_alias` | Managed `oc` executable is available on the doctor's PATH | None (hint: `dotfiles apply`) |
 | `local-ai.oc_legacy_alias` | Shell files contain no possible legacy attach alias (advisory; a later definition or condition may override it) | None (hint: check the effective alias) |
 | `local-ai.opencode_tools_enabled` | `opencode.json` has an Ollama model with `tools: true` | None (hint: edit `~/.config/opencode/opencode.json`) |

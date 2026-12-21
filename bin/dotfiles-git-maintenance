@@ -30,7 +30,8 @@ if [ "$setting" = false ] || [ "${DOTFILES_GIT_MAINTENANCE:-true}" = false ] ||
   if ! $check_only; then
     for plist in "$HOME"/Library/LaunchAgents/org.git-scm.git.*.plist; do
       [ -f "$plist" ] || continue
-      (cd "$SCRIPT_DIR/.." && git maintenance stop)
+      (cd "$SCRIPT_DIR/.." && git maintenance stop) ||
+        echo "⚠ Could not stop Git's maintenance scheduler (git maintenance stop failed); continuing" >&2
       break
     done
     echo "⊘ Git maintenance disabled"

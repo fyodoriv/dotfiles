@@ -1,0 +1,69 @@
+# Managed by dotfiles (dot_config/netdata/netdata.conf.tmpl).
+# Local-only Netdata: loopback read API, no cloud enrollment, no telemetry,
+# no self-updater (updates arrive through Homebrew).
+[global]
+    run as user = {{ .chezmoi.username }}
+    crash reports = off
+    process scheduling policy = keep
+
+[web]
+    default port = 19999
+    bind to = 127.0.0.1=dashboard
+    allow connections from = 127.0.0.1
+    allow dashboard from = 127.0.0.1
+    allow mcp from = 127.0.0.1
+    allow badges from = 127.0.0.1
+    allow streaming from = 127.0.0.1
+    allow netdata.conf = 127.0.0.1
+    allow management from = 127.0.0.1
+    web server threads = 2
+    respect do not track policy = yes
+
+[db]
+    db = dbengine
+    storage tiers = 2
+    update every = 1
+    dbengine page cache size = 16MiB
+    dbengine tier 0 retention time = 2d
+    dbengine tier 0 retention size = 512MiB
+    dbengine tier 1 retention time = 30d
+
+[directories]
+    config = {{ .chezmoi.homeDir }}/.config/netdata
+    cache = {{ .chezmoi.homeDir }}/.local/state/netdata/cache
+    lib = {{ .chezmoi.homeDir }}/.local/state/netdata/lib
+    home = {{ .chezmoi.homeDir }}/.local/share/netdata
+    lock = {{ .chezmoi.homeDir }}/.local/state/netdata/lock
+    registry = {{ .chezmoi.homeDir }}/.local/state/netdata/registry
+    log = {{ .chezmoi.homeDir }}/.local/state/netdata/log
+
+[logs]
+    access = off
+    collector = off
+    health = off
+    daemon = {{ .chezmoi.homeDir }}/.local/state/netdata/log/daemon.log
+    error = {{ .chezmoi.homeDir }}/.local/state/netdata/log/error.log
+
+[health]
+    enabled = no
+
+[ml]
+    enabled = no
+
+[statsd]
+    enabled = no
+
+[registry]
+    enabled = no
+    registry to announce =
+    allow from = 127.0.0.1
+
+[plugins]
+    enable running new plugins = no
+    macos = yes
+    proc = yes
+    diskspace = yes
+    apps = yes
+    otel = no
+    python.d = no
+    charts.d = no

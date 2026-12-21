@@ -29,6 +29,8 @@ brew "fd"
 brew "fswatch"
 brew "gum"
 brew "htop"
+# Local-only system monitor (issue #1389); loopback-only config, no cloud.
+brew "netdata"
 brew "jq"
 brew "findutils"
 brew "gnu-sed"

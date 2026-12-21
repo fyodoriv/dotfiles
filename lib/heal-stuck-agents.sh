@@ -154,13 +154,3 @@ dotfiles_heal_reset_ssh_mux_if_idle() {
   fi
   [ ! -S "$sock" ]
 }
-
-dotfiles_heal_kickstart_network_resilience() {
-  local domain
-  domain="gui/$(id -u)"
-  # shellcheck source=launchctl-timeout.sh
-  source "${BASH_SOURCE[0]%/*}/launchctl-timeout.sh"
-  launchctl_kickstart_with_timeout "$domain/com.dotfiles.network-resilience" 7 2>/dev/null \
-    || launchctl start com.dotfiles.network-resilience 2>/dev/null \
-    || true
-}

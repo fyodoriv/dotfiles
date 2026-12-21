@@ -19,6 +19,7 @@ LAUNCHAGENT_TMPL="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 setup() {
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home"
+  export XDG_STATE_HOME="$TEST_DIR/state"
   mkdir -p "$HOME/Library/LaunchAgents" "$TEST_DIR/stubs"
   export DOTFILES_RELOAD_MARKER_DIR="$TEST_DIR/markers"
   export DOTFILES_LOCK="$TEST_DIR/dotfiles.lock"
@@ -27,10 +28,41 @@ setup() {
   cat > "$TEST_DIR/stubs/launchctl" <<STUB
 #!/bin/bash
 echo "\$*" >> "$TEST_DIR/launchctl.log"
-if [ "\$1" = bootstrap ] && [ "\${FAIL_BOOTSTRAP:-}" = yes ]; then
-  echo "Bootstrap failed: 5: Input/output error" >&2
-  exit 5
-fi
+case "\$1" in
+  bootout)
+    case "\${BOOTOUT_MODE:-}" in
+      race) touch "$TEST_DIR/unloading" ;;
+      stuck) ;;
+      *) rm -f "$TEST_DIR/job-loaded" ;;
+    esac
+    ;;
+  print)
+    [ -e "$TEST_DIR/job-loaded" ] || exit 113
+    if [ -e "$TEST_DIR/unloading" ]; then
+      if [ -e "$TEST_DIR/first-poll" ]; then
+        rm -f "$TEST_DIR/unloading" "$TEST_DIR/job-loaded"
+        exit 113
+      fi
+      touch "$TEST_DIR/first-poll"
+    fi
+    ;;
+  bootstrap)
+    status="\${BOOTSTRAP_STATUS:-0}"
+    if [ "\${BOOTOUT_MODE:-}" = race ] &&
+      { [ -e "$TEST_DIR/unloading" ] || [ ! -e "$TEST_DIR/first-bootstrap" ]; }; then
+      touch "$TEST_DIR/first-bootstrap"
+      status=5
+    fi
+    if [ "\$status" -ne 0 ]; then
+      if [ "\${BOOTSTRAP_LISTS_JOB:-}" = yes ]; then
+        touch "$TEST_DIR/job-loaded"
+      fi
+      echo "Bootstrap failed: \$status" >&2
+      exit "\$status"
+    fi
+    touch "$TEST_DIR/job-loaded"
+    ;;
+esac
 exit 0
 STUB
   chmod +x "$TEST_DIR/stubs/launchctl"
@@ -39,20 +71,26 @@ STUB
   # Source plist and the deployed copy that install_plist replaces.
   printf '%s\n' '<plist version="1.0"><dict><key>Label</key><string>com.dotfiles.dotfiles-sync</string></dict></plist>' > "$TEST_DIR/$SYNC_LABEL.plist"
   printf '%s\n' '<plist old/>' > "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
+  touch "$TEST_DIR/job-loaded"
 }
 
 teardown() { rm -rf "$TEST_DIR"; }
 
 # Script that runs the real install_plist from the lifecycle template.
 write_install_script() {
+  local short="${1:-dotfiles-sync}"
+  local label="com.dotfiles.$short"
   {
     echo 'set -euo pipefail'
+    echo "sleep() { printf '%s\\n' \"\$1\" >> '$TEST_DIR/sleep.log'; }"
+    echo 'if [ "${FAIL_REPLACE:-}" = yes ]; then mv() { return 1; }; fi'
     echo "source '$REPO_ROOT/lib/self-reload.sh'"
     echo "source '$REPO_ROOT/lib/launchagent-preferences.sh'"
+    echo "SOURCE_DIR='$TEST_DIR/source'"
     echo 'PROFILE=full; AUTO_UPGRADE=true; AUTO_SYNC=true; IS_ENTERPRISE=false; failed=0'
     sed -n '/^should_skip_agent()/,/^}/p' "$LAUNCHAGENT_TMPL"
     sed -n '/^install_plist()/,/^}/p' "$LAUNCHAGENT_TMPL"
-    echo "install_plist '$TEST_DIR/$SYNC_LABEL.plist' '$SYNC_LABEL.plist' '$SYNC_LABEL' dotfiles-sync"
+    echo "install_plist '$TEST_DIR/$label.plist' '$label.plist' '$label' '$short'"
     sed -n '/^if \[ "\$failed" -eq 0 \]; then/,$p' "$LAUNCHAGENT_TMPL"
   } > "$TEST_DIR/install.sh"
 }
@@ -75,19 +113,127 @@ count_log() {
   DOTFILES_RELOAD_SELF_LABEL="com.dotfiles.dotfiles-doctor" run bash "$TEST_DIR/install.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"✓ $SYNC_LABEL"* ]]
-  [ "$(cat "$TEST_DIR/launchctl.log")" = "bootout gui/$UID/$SYNC_LABEL
+  [ "$(cat "$TEST_DIR/launchctl.log")" = "print gui/$UID/$SYNC_LABEL
+bootout gui/$UID/$SYNC_LABEL
+print gui/$UID/$SYNC_LABEL
 bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist" ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
 }
 
-@test "install_plist counts bootstrap exit 5 and shows the error" {
+@test "install_plist bounds bootstrap retries and prints a recovery command" {
   write_install_script
-  FAIL_BOOTSTRAP=yes run bash "$TEST_DIR/install.sh"
+  BOOTSTRAP_STATUS=5 run bash "$TEST_DIR/install.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"Bootstrap failed: 5"* ]]
-  [[ "$output" == *"⚠ Could not load: $SYNC_LABEL"* ]]
+  [[ "$output" == *"⚠ Could not load: $SYNC_LABEL (job is off)"* ]]
+  [[ "$output" == *"launchctl bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist"* ]]
   [[ "$output" == *"⚠ 1 LaunchAgent(s) need manual follow-up"* ]]
   [[ "$output" != *"✓"* ]]
+  [ "$(count_log '^bootstrap')" -eq 4 ]
+  [ "$(awk '{total += $1} END {print total}' "$TEST_DIR/sleep.log")" = 10 ]
+}
+
+@test "install_plist reports other bootstrap errors after one attempt" {
+  write_install_script
+  BOOTSTRAP_STATUS=22 run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Bootstrap failed: 22"* ]]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
+}
+
+@test "install_plist waits for bootout to settle and retries bootstrap error 5" {
+  write_install_script
+  BOOTOUT_MODE=race run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ ! -e "$TEST_DIR/unloading" ]
+  [ "$(cut -d ' ' -f 1 "$TEST_DIR/launchctl.log")" = "print
+bootout
+print
+print
+bootstrap
+bootstrap" ]
+  [[ "$output" != *"Could not load"* ]]
+}
+
+@test "consenting telemetry recovers from a bootout race and stays loaded on the next apply" {
+  local label=com.dotfiles.telemetry
+  mkdir -p "$TEST_DIR/source/bin"
+  printf '#!/bin/bash\n[ "$1" = agent-wanted ] && echo yes\n' > "$TEST_DIR/source/bin/dotfiles-telemetry"
+  sed "s/$SYNC_LABEL/$label/g" "$TEST_DIR/$SYNC_LABEL.plist" > "$TEST_DIR/$label.plist"
+  cp "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist" "$HOME/Library/LaunchAgents/$label.plist"
+  write_install_script telemetry
+
+  BOOTOUT_MODE=race run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ ! -e "$TEST_DIR/unloading" ]
+  [ "$(count_log '^bootout')" -eq 1 ]
+  [ "$(count_log '^bootstrap')" -eq 2 ]
+
+  : > "$TEST_DIR/launchctl.log"
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/launchctl.log")" = "print gui/$UID/$label" ]
+}
+
+@test "install_plist preserves the old plist when bootout does not finish" {
+  write_install_script
+  BOOTOUT_MODE=stuck run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Could not unload: $SYNC_LABEL"* ]]
+  [[ "$output" == *"launchctl bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist"* ]]
+  [ "$(cat "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist")" = '<plist old/>' ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ "$(count_log '^bootstrap')" -eq 0 ]
+  [ "$(awk '{total += $1} END {print total}' "$TEST_DIR/sleep.log")" -eq 20 ]
+}
+
+@test "install_plist retries an unconfirmed load when the label still exists" {
+  write_install_script
+  BOOTSTRAP_STATUS=22 BOOTSTRAP_LISTS_JOB=yes run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [ -e "$TEST_DIR/job-loaded" ]
+
+  : > "$TEST_DIR/launchctl.log"
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ "$(count_log '^bootout')" -eq 1 ]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
+
+  : > "$TEST_DIR/launchctl.log"
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/launchctl.log")" = "print gui/$UID/$SYNC_LABEL" ]
+}
+
+@test "install_plist reloads the old plist if it cannot replace it" {
+  write_install_script
+  FAIL_REPLACE=yes run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Could not install the new plist: $SYNC_LABEL"* ]]
+  [ "$(cat "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist")" = '<plist old/>' ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
+}
+
+@test "install_plist keeps an unchanged registered job loaded" {
+  cp "$TEST_DIR/$SYNC_LABEL.plist" "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
+  write_install_script
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/launchctl.log")" = "print gui/$UID/$SYNC_LABEL" ]
+}
+
+@test "install_plist bootstraps an unchanged missing job directly" {
+  cp "$TEST_DIR/$SYNC_LABEL.plist" "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
+  rm "$TEST_DIR/job-loaded"
+  write_install_script
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ "$(count_log '^bootout')" -eq 0 ]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
 }
 
 @test "install_plist rejects invalid XML before replacing or stopping the job" {
@@ -144,7 +290,7 @@ bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist" ]
 #!/bin/bash
 case "\${1:-}" in
   source-path) printf '%s\n' "$REPO_ROOT" ;;
-  execute-template) echo "true false false full" ;;
+  execute-template) echo "true false false full true" ;;
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
@@ -165,7 +311,7 @@ STUB
 #!/bin/bash
 case "\${1:-}" in
   source-path) printf '%s\n' "$REPO_ROOT" ;;
-  execute-template) echo "true false false full" ;;
+  execute-template) echo "true false false full true" ;;
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
@@ -179,7 +325,7 @@ STUB
 @test "reload --deferred is report-only outside the applied checkout" {
   mkdir -p "$DOTFILES_RELOAD_MARKER_DIR"
   : > "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL"
-  printf '#!/bin/bash\necho /nowhere\n' > "$TEST_DIR/stubs/chezmoi"
+  printf '#!/bin/bash\nif [ "$1" = source-path ]; then echo /nowhere; else echo "false false false full true"; fi\n' > "$TEST_DIR/stubs/chezmoi"
   chmod +x "$TEST_DIR/stubs/chezmoi"
   run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
   [ "$status" -eq 0 ]
@@ -259,7 +405,7 @@ STUB
 @test "deferred reload consumes retired and opted-out markers without bootstrapping" {
   mkdir -p "$DOTFILES_RELOAD_MARKER_DIR"
   local label
-  for label in "$SYNC_LABEL" com.dotfiles.claude-remote-control; do
+  for label in "$SYNC_LABEL" dev.mise.dotfiles-sync; do
     : > "$DOTFILES_RELOAD_MARKER_DIR/$label"
     : > "$HOME/Library/LaunchAgents/$label.plist"
   done
@@ -267,13 +413,25 @@ STUB
 #!/bin/bash
 case "\${1:-}" in
   source-path) echo "$REPO_ROOT" ;;
-  execute-template) echo "false false false full" ;;
+  execute-template) echo "false false false full false" ;;
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
+  cat > "$TEST_DIR/stubs/launchctl" <<STUB
+#!/bin/bash
+echo "\$*" >> "$TEST_DIR/launchctl.log"
+label="\${2##*/}"
+case "\$1" in
+  print) [ ! -f "$TEST_DIR/\$label.stopped" ] ;;
+  bootout) touch "$TEST_DIR/\$label.stopped" ;;
+esac
+STUB
   run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
   [ "$status" -eq 0 ]
   [ "$(count_log '^bootstrap')" -eq 0 ]
   [ "$(count_log '^bootout')" -eq 2 ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
+  [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/dev.mise.dotfiles-sync" ]
+  [ ! -e "$HOME/Library/LaunchAgents/dev.mise.dotfiles-sync.plist" ]
+  [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/dev.mise.dotfiles-sync.*/dev.mise.dotfiles-sync.plist ]
 }

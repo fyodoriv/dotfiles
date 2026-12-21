@@ -632,7 +632,7 @@ if [ -n "$_lc_path" ]; then
   _lc_ub_idx="$(echo "$_lc_path" | tr ':' '\n' | grep -n '^/usr/bin$' | head -1 | cut -d: -f1 || echo "")"
   check "security.launchctl_path_dotfiles_first" "launchctl PATH has dotfiles/bin before /usr/bin" \
     "[ -n \"\$_lc_df_idx\" ] && [ -n \"\$_lc_ub_idx\" ] && [ \"\$_lc_df_idx\" -lt \"\$_lc_ub_idx\" ]" \
-    "chezmoi apply  # reloads com.dotfiles.gui-path; or launchctl kickstart gui/\$(id -u)/com.dotfiles.gui-path"
+    "'$DOTFILES_DIR/bin/dotfiles-ensure-gui-path'"
   unset _lc_df_candidate _lc_canonical_bin _git_common
 fi
 
@@ -1249,7 +1249,7 @@ if [ -f "$_bash_env_path" ]; then
   _lc_bash_env="$(launchctl getenv BASH_ENV 2>/dev/null || echo "")"
   check_advisory "security.launchctl_bash_env" "launchctl BASH_ENV points at dotfiles bash-env.sh (non-interactive bash scripts)" \
     "[ \"\$_lc_bash_env\" = \"\$_bash_env_path\" ]" \
-    "chezmoi apply  # com.dotfiles.gui-path; or '$DOTFILES_DIR/bin/dotfiles-ensure-gui-path'"
+    "'$DOTFILES_DIR/bin/dotfiles-ensure-gui-path'"
 fi
 unset _bash_env_path _lc_bash_env
 

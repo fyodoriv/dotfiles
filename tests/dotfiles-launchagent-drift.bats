@@ -25,6 +25,7 @@ case "\$1" in
     [ -f "\$f" ] || exit 113
     cat "\$f" ;;
   print-disabled) cat "$TEST_DIR/disabled" 2>/dev/null ;;
+  list) cat "$TEST_DIR/list" 2>/dev/null ;;
   asuser)
     [ "\$3" = /bin/launchctl ] && [ "\$4" = getenv ] || exit 2
     [ ! -e "$TEST_DIR/domain-env-offline" ] || exit 2
@@ -32,13 +33,16 @@ case "\$1" in
       TOOLING_ROOT|BASH_ENV) cat "$TEST_DIR/inherited-\$5" 2>/dev/null || true ;;
       *) exit 2 ;;
     esac ;;
-  bootout) rm -f "$TEST_DIR/print/\${2##*/}" ;;
+  bootout)
+    [ ! -e "$TEST_DIR/bootout-fails" ] || exit 5
+    rm -f "$TEST_DIR/print/\${2##*/}" ;;
 esac
 exit 0
 EOF2
   cat > "$TEST_DIR/bin/chezmoi" <<'STUB'
 #!/bin/bash
-printf '%s\n' "${FIXTURE_SCHEDULES:-true true true full}"
+[ "${FIXTURE_PREFS_UNREADABLE:-0}" = 1 ] && exit 1
+printf '%s\n' "${FIXTURE_SCHEDULES:-true true true full true}"
 STUB
   chmod +x "$TEST_DIR/bin/launchctl" "$TEST_DIR/bin/chezmoi"
   export PATH="$TEST_DIR/bin:$PATH"
@@ -70,7 +74,7 @@ tool_checkout() {
   TOOL_CHECKOUT="$TEST_DIR/checkout"
   mkdir -p "$TOOL_CHECKOUT/bin" "$TOOL_CHECKOUT/lib" "$TEST_DIR/job-bin"
   cp "$SCRIPT" "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
-  cp "$BATS_TEST_DIRNAME/../lib/"{launchagent-args,launchagent-preferences}.sh "$TOOL_CHECKOUT/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/"{launchagent-args,launchagent-preferences,self-reload}.sh "$TOOL_CHECKOUT/lib/"
 }
 
 sync_fixture() {
@@ -692,18 +696,16 @@ tooling_sync_env() {
     /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$TEST_DIR/job-bin" "$file"
     loaded "$label" running /bin/bash "$script" ${arg:+"$arg"}
   done <<'JOBS'
-agent-keepawake dotfiles-agent-keepawake
 chrome-dock-guard dotfiles-chrome-dock-guard
 chrome-profile chrome-heal
 dotfiles-upgrade dotfiles-upgrade --yes
-network-resilience network-watchdog --quiet
 JOBS
 
   for mode in '' --fix; do
     if [ -n "$mode" ]; then mv "$TEST_DIR/print" "$TEST_DIR/saved"; fi
     run "$probe" ${mode:+"$mode"}
     [ "$status" -eq 1 ]
-    [ "${#lines[@]}" -eq 5 ]
+    [ "${#lines[@]}" -eq 3 ]
     for file in "$AGENTS"/*.plist; do
       label="${file##*/}"
       [[ "$output" == *"tool-path ${label%.plist}: dirname is missing"* ]]
@@ -719,10 +721,41 @@ JOBS
   cp "$script" "$TEST_DIR/job-bin/chezmoi"
   run "$probe"
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 5 ]
+  [ "${#lines[@]}" -eq 3 ]
   [[ "$output" != *"tool-path"* ]]
   [ ! -e "$TEST_DIR/executed" ]
   [ -z "$(grep -E '^(bootout|bootstrap|kickstart) ' "$TEST_DIR/calls")" ]
+}
+
+@test "repair backs up retired network jobs and leaves assertion cleanup to keep-awake retirement (#1389)" {
+  tool_checkout
+  local label
+  local dedicated=(com.dotfiles.agent-keepawake com.dotfiles.cascade-caffeinate)
+  local generic=(com.dotfiles.network-resilience dev.mise.agent-keepawake dev.mise.network-resilience)
+  for label in "${dedicated[@]}" "${generic[@]}"; do
+    plist "$label" false /bin/bash "$TOOL_CHECKOUT/bin/unused"
+    loaded "$label" exited /bin/bash "$TOOL_CHECKOUT/bin/unused"
+  done
+
+  run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
+  [ "$status" -eq 1 ]
+  for label in "${dedicated[@]}" "${generic[@]}"; do
+    [[ "$output" == *"retired $label:"* ]]
+  done
+
+  run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift" --fix
+  [ "$status" -eq 1 ]
+  for label in "${dedicated[@]}"; do
+    [[ "$output" == *"Run dotfiles-retire-keepawake to reconcile and remove $label."* ]]
+    [ -f "$AGENTS/$label.plist" ]
+    ! grep -Eq "^(bootstrap|kickstart|bootout) .*$label" "$TEST_DIR/calls"
+  done
+  for label in "${generic[@]}"; do
+    [[ "$output" == *"removed retired $label"* ]]
+    [ ! -e "$AGENTS/$label.plist" ]
+    [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/"$label".*/"$label".plist ]
+    [ "$(grep -Fxc "bootout gui/$(id -u)/$label" "$TEST_DIR/calls")" -eq 1 ]
+  done
 }
 
 @test "all shipped LaunchAgents pass a read-only scan with their rendered PATH" {
@@ -757,14 +790,87 @@ JOBS
   [ ! -e "$TEST_DIR/executed" ]
 }
 
-@test "repair leaves retired schedules and explicitly disabled jobs off" {
+@test "repair removes retired schedules and leaves opted-out and disabled jobs off" {
   local label
   for label in app-priority cursor-priority claude-remote-control dotfiles-doctor \
     dotfiles-sync tooling-sync dotfiles-upgrade memory-sync-projects morning chrome-dock-guard; do
     plist "com.dotfiles.$label" true /bin/bash /fixture/job
   done
   printf '  "com.dotfiles.chrome-dock-guard" => disabled\n' > "$TEST_DIR/disabled"
-  FIXTURE_SCHEDULES="false false false full" run "$SCRIPT" --fix
+  FIXTURE_SCHEDULES="false false false full false" run "$SCRIPT" --fix
   [ "$status" -eq 0 ]
-  ! grep -Eq '^(bootstrap|kickstart|bootout) ' "$TEST_DIR/calls"
+  for label in app-priority cursor-priority claude-remote-control dotfiles-doctor memory-sync-projects; do
+    [[ "$output" == *"removed retired com.dotfiles.$label"* ]]
+    [ ! -e "$AGENTS/com.dotfiles.$label.plist" ]
+  done
+  for label in dotfiles-sync tooling-sync dotfiles-upgrade morning chrome-dock-guard; do
+    [ -e "$AGENTS/com.dotfiles.$label.plist" ]
+    [[ "$output" != *"$label"* ]]
+  done
+  ! grep -Eq '^(bootstrap|kickstart) ' "$TEST_DIR/calls"
+  ! grep -q '^bootout ' "$TEST_DIR/calls"
+}
+
+@test "a planted retired plist fails with a next step and --fix removes it" {
+  plist com.dotfiles.app-priority true /bin/bash /fixture/job
+  plist dev.mise.memory-sync-projects true /bin/bash /fixture/job
+  plist com.dotfiles.telemetry false /bin/bash /fixture/telemetry
+  loaded com.dotfiles.telemetry running /bin/bash /fixture/telemetry
+  cp "$AGENTS/com.dotfiles.telemetry.plist" "$TEST_DIR/telemetry-before"
+  cp "$AGENTS/com.dotfiles.app-priority.plist" "$TEST_DIR/retired-before"
+
+  run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"retired com.dotfiles.app-priority: retired LaunchAgent is installed or loaded. Next: dotfiles-launchagent-drift --fix"* ]]
+  [[ "$output" == *"retired dev.mise.memory-sync-projects:"* ]]
+  [ -e "$AGENTS/com.dotfiles.app-priority.plist" ]
+
+  run "$SCRIPT" --fix
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"removed retired com.dotfiles.app-priority"* ]]
+  [[ "$output" == *"removed retired dev.mise.memory-sync-projects"* ]]
+  [ ! -e "$AGENTS/com.dotfiles.app-priority.plist" ]
+  [ ! -e "$AGENTS/dev.mise.memory-sync-projects.plist" ]
+  local backups=("$HOME"/.local/share/dotfiles/retired-launchagents/com.dotfiles.app-priority.*/com.dotfiles.app-priority.plist)
+  [ "${#backups[@]}" -eq 1 ]
+  cmp "$TEST_DIR/retired-before" "${backups[0]}"
+  cmp "$TEST_DIR/telemetry-before" "$AGENTS/com.dotfiles.telemetry.plist"
+  ! grep -Eq '^(bootout|bootstrap|kickstart).*com.dotfiles.telemetry' "$TEST_DIR/calls"
+}
+
+@test "a loaded retired job without a plist fails and --fix boots it out" {
+  printf 'PID\tStatus\tLabel\n-\t0\tcom.dotfiles.dotfiles-doctor\n' > "$TEST_DIR/list"
+
+  run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"retired com.dotfiles.dotfiles-doctor:"* ]]
+
+  run "$SCRIPT" --fix
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"removed retired com.dotfiles.dotfiles-doctor"* ]]
+  grep -q '^bootout gui/[0-9]*/com.dotfiles.dotfiles-doctor$' "$TEST_DIR/calls"
+}
+
+@test "unreadable chezmoi settings stop gated repairs and leave ordinary checks active" {
+  plist com.dotfiles.morning false /bin/bash /fixture/job
+  plist com.dotfiles.gui-path false /bin/bash /fixture/job
+  loaded com.dotfiles.gui-path running /bin/bash /fixture/job
+
+  FIXTURE_PREFS_UNREADABLE=1 run "$SCRIPT" --fix
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"preferences-unreadable chezmoi: cannot read schedule settings"* ]]
+  [[ "$output" == *"ok com.dotfiles.gui-path"* ]]
+  [ -f "$AGENTS/com.dotfiles.morning.plist" ]
+  ! grep -q 'com.dotfiles.morning' "$TEST_DIR/calls"
+}
+
+@test "a failed retired bootout keeps the installed plist" {
+  local label=com.dotfiles.app-priority
+  plist "$label" false /bin/bash /fixture/job
+  loaded "$label" running /bin/bash /fixture/job
+  touch "$TEST_DIR/bootout-fails"
+  run "$SCRIPT" --fix
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Cannot unload $label. Preserving its plist."* ]]
+  [ -f "$AGENTS/$label.plist" ]
 }

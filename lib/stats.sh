@@ -40,7 +40,7 @@ _task_estimate() {
 #
 # Args:
 #   $1  task name. Must match one of the keys in _task_estimate (sync,
-#       doctor, audit, cleanup, git-maintain, app-priority, morning).
+#       doctor, audit, cleanup, morning, and historical job names).
 #       Unknown task names are silently logged with seconds_saved=0; the
 #       JSONL line is still appended so total run counts stay accurate.
 #   $2  units (optional, default 1). Multiplier for the per-unit estimate.

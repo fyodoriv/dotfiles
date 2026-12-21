@@ -142,7 +142,7 @@ Enterprise environments with VPN or web proxy may affect:
 - **Homebrew**: `brew install` may fail behind proxies that intercept TLS. Set `HOMEBREW_NO_AUTO_UPDATE=1` and configure proxy env vars (`http_proxy`, `https_proxy`) in `~/.zshenv.secrets`.
 - **Git over SSH**: corporate firewalls may block port 22. Use `~/.ssh/config.local` to configure `ProxyCommand` for `github.com` access through the proxy.
 - **age encryption**: requires internet access to fetch public keys from key servers (only if using `age-plugin-yubikey` or similar). Standard age with local keys works offline.
-- **LaunchAgents**: the `dotfiles-sync` agent pushes to git remotes every 30 minutes. Ensure your VPN allows outbound SSH/HTTPS to your git host.
+- **LaunchAgents**: when `auto_sync` is on (off by default), the `dotfiles-sync` agent pushes to git remotes every 30 minutes. Ensure your VPN allows outbound SSH/HTTPS to your git host.
 
 ### Categories of changes
 
@@ -160,29 +160,49 @@ All dotfiles agents install to `~/Library/LaunchAgents/com.dotfiles.*`. All run 
 
 Git repository maintenance uses Git's own `~/Library/LaunchAgents/org.git-scm.git.{hourly,daily,weekly}.plist` jobs, written by `git maintenance start` (`bin/dotfiles-git-maintenance`). They also run as the current user and pass `-c credential.interactive=false -c core.askPass=true` so scheduled fetches never prompt for credentials.
 
-### Core profile agents (always loaded)
+### Core profile agents
 
 | Agent | Schedule | What it does |
 |-------|----------|--------------|
-| `capslock-control` | At login | Maps CapsLock to Control via `hidutil` |
-| `cleanup` | Sunday 03:00 | Cleans npm/yarn/brew/Gradle caches from safelisted dirs |
+| `capslock-control` | At login (`capslock_control: true`, the owner default) | Maps CapsLock to Control via `hidutil` |
 | `telemetry` | Every 15 minutes | Sends anonymous performance numbers to PostHog EU at most once a day. Installed only while your telemetry answer is yes, or an org policy manages consent ([observability](observability.md#org-log-sink)) |
-| `agent-scratch-prune` | Every 6 hours | Deletes idle agent build output, clean fully pushed agent worktrees (`git worktree remove`), and mktemp/goal scratch folders idle 30+ days, and per-user temp entries idle 3+ days (not `com.*`), only under `~/.local/state`, `~/.codex/worktrees`, and the per-user temp folder; skips symlinks |
-| `dotfiles-doctor` | Monday 09:00 | Runs `dotfiles doctor --fix` (auto-repairs symlinks) |
-| `dotfiles-sync` | Every 30 min | Auto git commit+push of dotfiles changes |
+| `agent-scratch-prune` | Every 6 hours when free space is below 50 GB | Deletes idle agent build output, clean fully pushed agent worktrees (`git worktree remove`), and mktemp/goal scratch folders idle 30+ days, and per-user temp entries idle 3+ days (not `com.*`), only under `~/.local/state`, `~/.codex/worktrees`, and the per-user temp folder; skips symlinks |
 | `gui-path` | At login | Sets PATH for GUI apps via `launchctl setenv` |
-| `network-resilience` | Every 5 min | Network watchdog (may `sudo` for DNS flush) |
+| `load-sampler` | Every 30s | Appends read-only load, memory, and swap rows to `~/.local/state/dotfiles/load-samples.tsv` |
+
+Scheduled doctor repairs, periodic App Priority, the daily project memory fallback, and the Remote Control background service are retired. Run `dotfiles doctor --fix`, `dotfiles-memory-sync-projects`, and `claude remote-control` by hand; apply removes their old plists and fails in `dotfiles doctor` if a retired label reappears.
 
 ### Full profile agents (additional)
 
 | Agent | Schedule | What it does | Notable |
 |-------|----------|--------------|---------|
 | `agent-browser-chrome` | At login, not kept alive | Dashboard / SSO Chrome with CDP on port 9223 | Localhost CDP is an attack surface; agents attach instead of launching its profile; manual close for logout/shutdown is respected |
-| `debug-chrome` | At login, not kept alive | Debug-work Chrome with CDP on port 9224 | Localhost CDP is an attack surface; agents attach instead of launching its profile; manual close for logout/shutdown is respected |
-| `tooling-chrome` | At login, not kept alive | Tooling-repo Chrome with CDP on port 9225 | Localhost CDP is an attack surface; agents attach instead of launching its profile; manual close for logout/shutdown is respected |
-| `chrome-debug` | On-demand | Chrome with CDP on port 9222 | Localhost CDP is an attack surface; started manually to minimize exposure window |
-| `morning` | Daily 08:30 when opted in | Morning briefing | |
-| `sleepwatcher` | Persistent | Runs `~/.sleep`/`~/.wakeup` on system events | |
+| `morning` | Daily 08:30 when `morning_schedule: true` | Morning briefing | Off by default |
+| `sleepwatcher` | Persistent | Runs `~/.sleep`/`~/.wakeup` on system events (`~/.wakeup` runs `network-watchdog --quiet`, which may `sudo -n` for a DNS flush) | |
+
+### Local Netdata monitor (system daemon, unprivileged)
+
+Netdata (`brew "netdata"`) starts at system boot through
+`/Library/LaunchDaemons/com.dotfiles.netdata.plist` (installed once with the
+owner's password) with `UserName` set to the primary user, **never root**.
+Because the daemon is unprivileged, running the Homebrew binary from
+`/opt/homebrew/sbin/netdata` crosses no privilege boundary, and no recursive
+`chown` is used: writable state lives in `~/.local/share/netdata` (dbengine)
+and `~/.local/state/netdata` (lib, lock, log, registry). Updates come from
+`brew upgrade netdata`; Netdata's own updater is not installed on Homebrew.
+
+Its config (`~/.config/netdata/netdata.conf`, mirrored to Homebrew's
+`etc/netdata/netdata.conf` before any start) binds only to
+`127.0.0.1:19999=dashboard` (read-only charts/data HTTP API; the Homebrew
+bottle omits the web dashboard, and management, streaming, and remote claims
+are refused), with `crash reports = off`, `[registry] enabled = no` and an
+empty `registry to announce`, `.opt-out-from-anonymous-statistics` in each
+config directory and `DISABLE_TELEMETRY=1`. The config disables
+`otel`, `statsd`, `health`, and `ml`. Setup requires an unclaimed agent and
+preserves existing claim files if it stops. `dotfiles-netdata-setup --check`
+verifies the settings, opt-out markers, known persisted claim locations, and
+the installed boot plist if present. `--verify` fails if Netdata runs as root
+or opens a non-loopback listener.
 
 ### Opt-in agents
 
@@ -309,7 +329,7 @@ dotfiles audit --report   # markdown report for sharing
 | Git commit GPG signing enabled | Warn |
 | No root-level stray agent artifacts (`=5.5.0`, absolute Homebrew symlinks) | Fail |
 
-The security module runs at `critical` severity in `dotfiles doctor` and is checked automatically by the weekly LaunchAgent.
+The security module runs at `critical` severity in `dotfiles doctor` and is checked automatically after `dotfiles apply`.
 
 ## Uninstall Safety
 

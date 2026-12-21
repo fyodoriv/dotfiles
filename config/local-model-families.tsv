@@ -1,0 +1,3 @@
+# Family and current Ollama tag. Keep one tag per family.
+qwen	qwen3:32b
+llama	llama3.1:8b

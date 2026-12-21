@@ -153,14 +153,14 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Enterprise mode | `is_enterprise` | `false` | Adds generic enterprise tools (AWS CLI, K8s, Gradle, Java 21, enterprise SSH). Organization-specific tools belong in the org overlay repo, not the base repo. |
 | AI tooling | `use_ai_tools` | `false` | Deploys `~/.zshrc.ai-tools` (tmux agent launchers, agent-browser tuning) — see [`AGENTS.md` § Model Configuration](AGENTS.md#model-configuration) for the default-model policy |
 | OpenCode Desktop | `opencode_desktop` | `false` | Installs the optional desktop cask; a failed optional install does not stop apply |
-| Local AI | `use_local_ai` | `false` | Installs the local-LLM fallback stack (`pipx`, `aider-chat`, `huggingface_hub[cli]`, and `mlx-lm` on native Apple Silicon). Local health checks never spawn models. The Ollama app owns startup. The ~30 GB model download still requires the sentinel in [docs/local-llm.md](docs/local-llm.md). |
+| Local AI | `use_local_ai` | `false` | Enables the Ollama agent stack and installs `aider-chat`. Local health checks never spawn models. The Ollama app owns startup. |
 | *(not prompted)* | `auto_sync` | `false` | Opt in to dotfiles sync every 30 minutes and tooling sync hourly. The applied checkout fast-forwards and reapplies. Public pushes require a person. Set `true` or `false` in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `podman_idle_machine` | empty (off) | Local Podman machine eligible for an idle stop. See [idle container VMs](docs/what-gets-changed.md#idle-container-vms). |
 | *(not prompted)* | `podman_idle_minutes` | 30 | Minimum idle time for an opted-in Podman machine. |
 | *(not prompted)* | `owner_machine` | `true` only for the repo owner's git email | Turns on owner-only parts: the `personal-machine` doctor module, the owner-only agent rules (`config/agentfile-owner-rules.yaml`). Derived from your git identity, so a new user gets `false`. Override it in `~/.config/chezmoi/chezmoi.yaml`. |
 | *(not prompted)* | `endpoint_hardening` | `owner_machine` | Runs the endpoint-hardening scripts (`run_after_endpoint-security.sh`, `run_at_login_endpoint-bootstrap.sh`) and the `com.dotfiles.endpoint-bootstrap` and `com.dotfiles.adhoc-sign-bottles` LaunchAgents. Turning the setting off removes both jobs on the next apply. They ad-hoc sign Homebrew bottles and link shims into the Homebrew prefix for an endpoint-security agent. Off on a new user's Mac, so the install writes nothing outside `$HOME`. `DOTFILES_MANAGED_ENDPOINT=1` (endpoint-policy safe mode) turns the scripts on too. Set `true` in `~/.config/chezmoi/chezmoi.yaml` and run `chezmoi init` then `dotfiles apply` on a Mac with such an agent. With it off, the security doctor skips the endpoint-only bash PATH, Homebrew-sandbox and python publisher checks. Common zsh PATH checks still run. |
 | *(not prompted)* | `uv_python_downloads_never` | `false` | Keep unattended uv operations on installed Python versions. See [the uv download policy](docs/what-gets-changed.md#python-downloads-with-uv). |
-| *(not prompted)* | `shell_mlx_autostart` | `true` | Start MLX from eligible interactive shells. See [the shell startup policy](docs/local-llm.md#shell-startup). |
+| *(not prompted)* | `shell_mlx_autostart` | `false` | Legacy unsupported MLX text server and bootstrap. See [shell startup](docs/local-llm.md#shell-startup). |
 | *(not prompted)* | `macos_preferences` | `owner_machine` | Lets `dotfiles apply` run `macos.sh` (and `macos-visual.sh`, `macos-apps.sh` on full, plus `macos-trackpad.sh`), and lets `dotfiles doctor --fix` repair the `macos` checks. Off on a new user's Mac: an install changes no `defaults` key, Dock item, login item, or `pmset` value. Opt in with `dotfiles-install run --with-preferences`, or `dotfiles config set macos_preferences true`, then `dotfiles apply`. Preview each key first: `dotfiles defaults-preview --changed`. |
 | *(not prompted)* | `capslock_control` | `owner_machine` | Maps Caps Lock to Control through the `com.dotfiles.capslock-control` LaunchAgent (and `macos-visual.sh` on full). Off on a new user's Mac, so Caps Lock stays Caps Lock. Set `true` in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`, to opt in; set `false` to opt out. The apply unloads the agent and clears the live Caps Lock → Control mapping (only when it is the sole key remap). |
 | *(not prompted)* | `gh_admin_scopes` | `false` | Makes the git doctor require the `workflow`, `admin:public_key` and `delete_repo` scopes when enabled. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
@@ -179,7 +179,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Encryption | `use_encryption` | `false` | age encryption for secrets (requires key at `~/.config/chezmoi/key.txt`) |
 | age recipient | `age_recipient` | `unused-no-encryption-configured` | Your age public key. Prompted only when `use_encryption` is `true`. |
 | Agent scratch idle days | `agent_scratch_idle_days` | `30` | Days an agent scratch folder in `~/.local/state` sits unchanged before `com.dotfiles.agent-scratch-prune` deletes it (7-365). |
-| Local model prune days | `local_models_prune_days` | `14` | Days after download before `com.dotfiles.agent-scratch-prune` removes an Ollama model that no app reserves ([local AI models](#local-ai-models)). `0` turns it off (0-365). |
+| Local model prune days | `local_models_prune_days` | `14` | Days after download before `com.dotfiles.agent-scratch-prune` removes an unreserved Ollama model outside managed families ([local AI models](#local-ai-models)). `0` turns it off (0-365). |
 | *(not prompted)* | `morning_schedule` | `false` | Opt in to a daily briefing on the full profile. Run `morning` by hand at any time. |
 | Morning briefing time | `morning_hour` / `morning_minute` | `8` / `30` | When the `morning` LaunchAgent runs. Set these values in the config. |
 | Dotfiles directory | `dotfiles_dir` | `apps/dotfiles` | Path relative to `$HOME` where this repo lives. Leave as default unless you cloned elsewhere. |
@@ -273,7 +273,7 @@ reference](docs/module-reference.md) and run `dotfiles doctor --list` for this M
 | enterprise | full | AWS CLI, kubectl, Gradle, Java, enterprise SSH |
 | extras | full | Fastfetch config, misc tools |
 | jetbrains | full | IdeaVim config; IDE checks require an app executable |
-| local-llm | full | Local-LLM stack detection (pipx, aider, huggingface-cli, mlx-lm) |
+| local-llm | full | Aider and pipx checks, plus legacy MLX checks when explicitly enabled |
 | memory | full | Shared MCP daemon, maintenance job, schema/embedding health, and backup freshness/integrity |
 | prompt | full | Starship config symlink and theme |
 | shell | full | zshrc/zshenv symlinks, PATH, tool caches, history, default completion path audit |
@@ -476,16 +476,27 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$plist"
 Use the warmup filename instead to recover the scheduled probe. The next
 LaunchAgent migration retires restored jobs again.
 
-Ollama is the one local model engine; dotfiles does not use LM Studio (it keeps a second copy of every model). Each app lists the Ollama models it needs in `.agents/local-models`, one tag per line:
+Ollama is the supported local text model engine. Each app lists the Ollama models it needs in `.agents/local-models`, one tag per line:
 
 ```text
 # .agents/local-models
-qwen3:14b   # eval judge
+qwen3:32b   # current Qwen model
 ```
 
-That list is a reservation. `local-models ensure` installs Ollama and pulls a reserved model only when some app needs it. Every 6 hours `com.dotfiles.agent-scratch-prune` runs `local-models prune`, which removes unloaded models that no app reserves once they are `local_models_prune_days` (14) old. It also reads the Ollama models in `~/.config/opencode/opencode.json` and your own extras in `~/.config/dotfiles/local-models.reserved`. It removes nothing when it finds no reservation or Ollama is down. Run `local-models status` to see what is reserved, unreserved, and missing.
+That list is a reservation. `local-models ensure` installs Ollama and pulls missing models that apps need. It uses the current tag for each managed family. The declared tags live in [config/local-model-families.tsv](config/local-model-families.tsv). This repo uses `qwen3:32b` for Qwen and keeps `llama3.1:8b` as a separate family.
+
+Run `local-models status` to list duplicate families, missing reservations, and the paths of configs that pin older tags. The command reads app reservations, OpenCode model settings, and your extra reservations in `~/.config/dotfiles/local-models.reserved`.
 
 When several files reserve a missing model, `local-models status` shows the shortest source path.
+
+### Change a managed model
+
+1. Change the declared tag and run `local-models ensure`. Check that the replacement answers a prompt.
+2. Update the named reservations and defaults at their source. Keep each app's reservation in its own repo.
+3. Run `local-models migrate` to preview old tags. Run `local-models migrate --yes` to verify the replacement with a prompt and remove its idle, unreferenced predecessors, regardless of age. Run it again after any loaded old model becomes idle.
+4. Run `local-models status` and check that it reports no duplicate families or missing reservations.
+
+Age-based cleanup runs during weekly work-session maintenance and when the six-hour scratch-prune job detects low disk space. It removes unloaded, unreserved models outside managed families after `local_models_prune_days` (14). Managed families require the explicit migration above.
 
 ### 4. Enterprise secrets
 

@@ -12,7 +12,7 @@
 {{- if hasKey . "opencode_desktop" -}}
 {{-   $opencodeDesktop = .opencode_desktop -}}
 {{- end -}}
-{{- $useLocalAi := promptBoolOnce . "use_local_ai" "Enable local-LLM stack (pipx + aider + mlx-lm on Apple Silicon; ~30 GB model weights require explicit opt-in via ~/.config/dotfiles/.local-llm-bootstrap-confirmed sentinel)" false -}}
+{{- $useLocalAi := promptBoolOnce . "use_local_ai" "Enable local Ollama agents and install aider" false -}}
 {{- $dotfilesDir := promptStringOnce . "dotfiles_dir" "Dotfiles directory relative to home (e.g. apps/dotfiles, dotfiles)" "apps/dotfiles" -}}
 {{- $reposDir := promptStringOnce . "repos_dir" "Repos directory relative to home (e.g. apps, repos, src)" "apps" -}}
 {{- $brewSkip := list -}}
@@ -291,7 +291,7 @@ data:
   opencode_desktop: {{ $opencodeDesktop }}
   use_local_ai: {{ $useLocalAi }}
   local_ai_agents: {{ $localAiAgents }}
-  shell_mlx_autostart: {{ dig "shell_mlx_autostart" true . }}
+  shell_mlx_autostart: {{ dig "shell_mlx_autostart" false . }}
   gh_admin_scopes: {{ $ghAdminScopes }}
   keep_awake_tools: {{ $keepAwakeTools }}
   use_encryption: {{ $useEncryption }}

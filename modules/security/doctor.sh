@@ -174,7 +174,7 @@ check_advisory "security.git_gpgsign" "Git commits GPG signed" \
 # Endpoint security treats /usr/bin/nohup as a blocked binary and pops
 # the policy warning dialog every time a
 # shell init file invokes it. Common offenders: zsh/bash init scripts
-# that start an LLM server (mlx_lm, ollama, lm-studio) via
+# that start an LLM server (for example Ollama) via
 # `nohup <cmd> &`. The fix is `disown -h "$!"` — same nohup-immunity
 # semantic (the shell won't send SIGHUP to that job on exit), no blocked
 # binary. See dotfiles/home/zshrc.ai-tools history for the 2026-05-12

@@ -198,7 +198,8 @@ alias agents='agent-tmux --ls'                            # List active agent-tm
 # `~/.config/opencode/opencode.json`). Override with
 # DOTFILES_FORCE_MLX_STARTUP=1 to override the architecture and terminal checks.
 # Endpoint policy and the installed-package check apply in both modes.
-if [[ -o interactive ]] \
+# Legacy, unsupported text endpoint. Requires an explicit opt-in.
+if [[ "${DOTFILES_SHELL_MLX_AUTOSTART:-0}" == "1" && -o interactive ]] \
    && { [[ "${DOTFILES_JETBRAINS_FAST_SHELL:-0}" != "1" ]] || [[ -n "${DOTFILES_FORCE_MLX_STARTUP:-}" ]]; } \
    && { [[ "$(uname -m)" == "arm64" ]] || [[ -n "${DOTFILES_FORCE_MLX_STARTUP:-}" ]]; }; then
   (

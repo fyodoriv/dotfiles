@@ -23,10 +23,6 @@ if [ "${DOTFILES_ALLOW_PUBLISHER_NA_PYTHON:-0}" != "1" ]; then
 fi
 {{- end }}
 
-_LL_SENTINEL="${LOCAL_LLM_SENTINEL:-$HOME/.config/dotfiles/.local-llm-bootstrap-confirmed}"
-_LL_MODEL_REPO="${LOCAL_LLM_MODEL_REPO:-Qwen/Qwen3-Coder-30B-A3B-Instruct-MLX-4bit}"
-_LL_HF_HOME="${HF_HOME:-$HOME/.cache/huggingface}"
-
 _resolve_uv_python() {
   if ! command -v uv &>/dev/null; then
     echo "⚠ uv not on PATH — skipping local-LLM pipx installs" >&2
@@ -76,8 +72,15 @@ if ! command -v pipx &>/dev/null; then
   exit 0
 fi
 
-_pipx_install_if_missing "huggingface-hub" "huggingface_hub[cli]" || true
 _pipx_install_if_missing "aider-chat" "aider-chat" || true
+
+{{- if dig "shell_mlx_autostart" false . }}
+# Legacy MLX bootstrap. The supported Ollama path uses local-models.
+_LL_SENTINEL="${LOCAL_LLM_SENTINEL:-$HOME/.config/dotfiles/.local-llm-bootstrap-confirmed}"
+_LL_MODEL_REPO="${LOCAL_LLM_MODEL_REPO:-Qwen/Qwen3-Coder-30B-A3B-Instruct-MLX-4bit}"
+_LL_HF_HOME="${HF_HOME:-$HOME/.cache/huggingface}"
+
+_pipx_install_if_missing "huggingface-hub" "huggingface_hub[cli]" || true
 
 if [ ! -f "$_LL_SENTINEL" ]; then
   echo "→ Sentinel absent ($_LL_SENTINEL) — skipping ${_LL_MODEL_REPO} download."
@@ -108,6 +111,7 @@ if "$HF_CLI" download "$_LL_MODEL_REPO" >/dev/null; then
 else
   echo "⚠ ${_LL_MODEL_REPO} download failed — retry manually with: $HF_CLI download $_LL_MODEL_REPO"
 fi
+{{- end }}
 {{- else }}
 echo "→ Local-LLM stack opt-out (use_local_ai=false in chezmoi data). Skipping pipx + model installs."
 echo "  To enable: re-run \`chezmoi init\` or edit ~/.config/chezmoi/chezmoi.yaml to set use_local_ai: true"

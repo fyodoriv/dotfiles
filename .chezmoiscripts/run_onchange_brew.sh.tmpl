@@ -100,8 +100,8 @@ if ! brew list --cask opencode-desktop &>/dev/null; then
 fi
 {{ end -}}
 
-{{ if dig "use_local_ai" false . -}}
-# ── Local-LLM stack: mlx-lm on Apple Silicon only ────────────────
+{{ if and (dig "use_local_ai" false .) (dig "shell_mlx_autostart" false .) -}}
+# ── Legacy unsupported Local-LLM stack: mlx-lm on Apple Silicon only ────────────────
 # mlx-lm requires native arm64 (Metal). Installing on Rosetta or x86_64
 # silently succeeds at brew level but fails at import time. Detect at
 # runtime so x86 Mac + Linux operators skip cleanly.

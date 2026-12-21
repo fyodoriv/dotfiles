@@ -142,7 +142,7 @@ we always must be a wrapper on top of the best tool that fits us. Never a
 rebuild.
 
 - Each capability names the upstream tool it wraps (chezmoi for files,
-  Homebrew for packages, Ollama for local models). It delegates
+  Homebrew for packages, Ollama for local text models). It delegates
   to that tool and adds only what the tool lacks.
 - Code that duplicates the wrapped tool is a defect.
 - Re-check each choice every quarter or when a stronger tool appears.

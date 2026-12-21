@@ -15,6 +15,14 @@
 
 DOTFILES_BLOCKED_NODE_TEAM_ID="HX7739G8FX"
 
+# The owner's background-job settings. Without this file every job counts as on.
+_dotfiles_agent_node_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$_dotfiles_agent_node_dir/launchagent-preferences.sh" ]; then
+  # shellcheck source=launchagent-preferences.sh
+  source "$_dotfiles_agent_node_dir/launchagent-preferences.sh"
+fi
+unset _dotfiles_agent_node_dir
+
 # True when the binary is signed by the blocked Node.js Foundation publisher.
 dotfiles_node_publisher_blocked() {
   local bin="${1:-}"
@@ -67,14 +75,19 @@ dotfiles_launchagent_disabled() {
 
 # Print each com.agentbrew.* job that runs only the approved agent Node but is
 # disabled in launchd, one label per line. Prints nothing without an agent
-# Node. The uvx memory daemon is not Node-owned, so it is skipped.
+# Node. The uvx memory daemon is not Node-owned, so it is skipped. A job the
+# owner setting keeps off, or that is retired, is skipped too: it stays off.
 dotfiles_agent_node_disabled_jobs() {
   local plist label
   dotfiles_agent_node_bin >/dev/null || return 0
+  declare -F launchagent_preference_off >/dev/null && launchagent_read_preferences
   for plist in "$HOME"/Library/LaunchAgents/com.agentbrew.*.plist; do
     [ -f "$plist" ] || continue
     label="$(basename "$plist" .plist)"
     [ "$label" = "com.agentbrew.mcp-memory" ] && continue
+    if declare -F launchagent_preference_off >/dev/null && launchagent_preference_off "$label"; then
+      continue
+    fi
     dotfiles_launchagent_runs_blocked_node "$plist" && continue
     dotfiles_launchagent_disabled "$label" && printf '%s\n' "$label"
   done

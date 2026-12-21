@@ -13,8 +13,7 @@ RELOAD_SCRIPT="$REPO_ROOT/bin/dotfiles-reload-launchagents"
 
 @test "launchagent apply unloads and removes retired dotfiles memory agents" {
   grep -q 'for retired_label in com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain' "$LAUNCHAGENT_SCRIPT"
-  grep -q 'launchctl unload "$retired_plist"' "$LAUNCHAGENT_SCRIPT"
-  grep -q 'rm -f "$retired_plist"' "$LAUNCHAGENT_SCRIPT"
+  grep -q 'launchagent_remove_retired launchctl "gui/$UID" "$retired_label"' "$LAUNCHAGENT_SCRIPT"
   grep -A2 'mcp-memory|mcp-memory-maintain)' "$LAUNCHAGENT_SCRIPT" | grep -q 'return 0'
 }
 

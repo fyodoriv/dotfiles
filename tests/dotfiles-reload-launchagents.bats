@@ -80,6 +80,7 @@ _deploy_core_plists() {
 }
 
 @test "development checkout reload is report-only" {
+  mkdir -p "$TEST_DIR/development"
   cat > "$STUB_DIR/chezmoi" <<STUB
 #!/bin/bash
 [ "\${1:-}" = "source-path" ] && printf '%s\n' "$TEST_DIR/development"

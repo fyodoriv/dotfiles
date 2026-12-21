@@ -337,7 +337,10 @@ fake_df() {
     : > "$HOME/Library/LaunchAgents/com.dotfiles.$job.plist"
   done
   chezmoi() { echo "false false false full false"; }
-  launchctl() { echo "$*" >> "$TEST_DIR/launchctl.log"; }
+  launchctl() {
+    echo "$*" >> "$TEST_DIR/launchctl.log"
+    [ "$1" != print ]
+  }
   FIX_MODE=true
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   ! grep -Eq '^(load|bootstrap|kickstart) ' "$TEST_DIR/launchctl.log"

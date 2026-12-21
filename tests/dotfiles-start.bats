@@ -220,8 +220,7 @@ agent() {
   doctor_ran 0
   FAKE_LOADED="com.dotfiles.memory-sync-projects" start
   [ "$status" -eq 1 ]
-  [[ "$output" == *"retired LaunchAgent(s) present or loaded: com.dotfiles.memory-sync-projects"* ]]
-  [[ "$output" == *"Next: dotfiles apply"* ]]
+  [[ "$output" == *"retired LaunchAgent(s) present or loaded: com.dotfiles.memory-sync-projects. Next: dotfiles-launchagent-drift --fix"* ]]
 }
 
 @test "unreadable chezmoi settings fail without counting gated jobs as enabled" {

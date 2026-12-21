@@ -51,6 +51,7 @@ cat ~/.config/ghostty/config                           # owned by dotfiles
    redraw waits. The periodic App Priority job is retired. Run
    `bin/app-priority` on demand to adjust priorities using each session’s
    terminal ancestry. The launcher verifies and runs the native binary.
+   See `rust/app-priority/src/main.rs` for the interactive session check.
    To clear one live session now:
    `taskpolicy -B -t 0 -l 0 -p <pid>`.
 2. **Fewer open sessions.** Several sessions share `~/.claude.json` and lock

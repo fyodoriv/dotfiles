@@ -1,0 +1,184 @@
+#!/usr/bin/env bats
+# Upgrade fixture (#1424): a Mac that still has the LaunchAgent files an older
+# dotfiles wrote (older plists, retired labels, an orphan) reaches the main
+# Mac's setup with one run of the real LaunchAgent installer, and the doctor
+# finds a plist that an apply did not upgrade. A launchctl stub stands in for
+# launchd and a chezmoi stub renders @HOME@, so nothing real is loaded.
+
+REPO="$BATS_TEST_DIRNAME/.."
+
+setup() {
+  TEST_DIR="$(mktemp -d)"
+  SRC="$TEST_DIR/source"
+  mkdir -p "$SRC/bin" "$SRC/lib" "$SRC/launchagents" "$SRC/.chezmoiscripts" "$TEST_DIR/bin"
+  cp "$REPO/bin/dotfiles-background-parity" "$SRC/bin/"
+  cp "$REPO/lib/"{background-parity,launchagent-preferences,self-reload,opencode-version}.sh "$SRC/lib/"
+  cp "$REPO/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" "$SRC/.chezmoiscripts/"
+  # The duplicate pass has its own tests; here it does nothing.
+  cat > "$SRC/lib/launchagent-duplicates.sh" <<'MOCK'
+launchagent_remove_duplicates() { :; }
+launchagent_remove_renamed_debug_chrome() { :; }
+MOCK
+  cat > "$TEST_DIR/bin/launchctl" <<'STUB'
+#!/bin/bash
+touch "$HOME/.loaded"
+case "$1" in
+  print) grep -qx "${2##*/}" "$HOME/.loaded" || exit 113 ;;
+  print-disabled) ;;
+  list) printf 'PID\tStatus\tLabel\n'; awk '{ print "-\t0\t" $0 }' "$HOME/.loaded" ;;
+  bootout) { grep -vx "${2##*/}" "$HOME/.loaded" || true; } > "$HOME/.loaded.new"; mv "$HOME/.loaded.new" "$HOME/.loaded" ;;
+  bootstrap) basename "$3" .plist >> "$HOME/.loaded" ;;
+  unload) { grep -vx "$(basename "$2" .plist)" "$HOME/.loaded" || true; } > "$HOME/.loaded.new"; mv "$HOME/.loaded.new" "$HOME/.loaded" ;;
+esac
+exit 0
+STUB
+  cat > "$TEST_DIR/bin/chezmoi" <<'STUB'
+#!/bin/bash
+case "$1" in
+  source-path) printf '%s\n' "$DOTFILES_DIR" ;;
+  execute-template)
+    case "$2" in
+      --source|"") sed "s|@HOME@|$HOME|g" ;;
+      *git_maintenance*) echo "false false false full true" ;;
+    esac ;;
+esac
+exit 0
+STUB
+  chmod +x "$TEST_DIR/bin/launchctl" "$TEST_DIR/bin/chezmoi"
+  export PATH="$TEST_DIR/bin:$PATH"
+  export DOTFILES_LAUNCHCTL="$TEST_DIR/bin/launchctl"
+  export DOTFILES_TELEMETRY_STATE="$TEST_DIR/no-telemetry.json"
+  export DOTFILES_PARITY_SETTINGS="profile=full
+auto_sync=true
+dotfiles_dir=apps/dotfiles
+capslock_control=true"
+
+  # The two jobs this version ships. gui-path now has a named launcher.
+  for short in gui-path dotfiles-sync; do
+    cat > "$SRC/launchagents/com.dotfiles.$short.plist.tmpl" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>com.dotfiles.$short</string>
+<key>Program</key><string>@HOME@/apps/dotfiles/launchagents/bin/dotfiles-$short</string>
+<key>ProgramArguments</key><array><string>@HOME@/apps/dotfiles/launchagents/bin/dotfiles-$short</string><string>/bin/bash</string><string>@HOME@/apps/dotfiles/bin/$short</string></array>
+</dict></plist>
+PLIST
+  done
+  # The apply script, cut from the real template, is the unit under test.
+  sed -n '/^should_skip_agent()/,$p' "$SRC/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/installer.sh"
+}
+
+teardown() { rm -rf "$TEST_DIR"; }
+
+# mac <name>: switch to a fixture Mac with no LaunchAgents.
+mac() {
+  export HOME="$TEST_DIR/$1"
+  mkdir -p "$HOME/Library/LaunchAgents"
+  : > "$HOME/.loaded"
+}
+
+# apply: one run of the installer, as `dotfiles apply` runs it.
+apply() {
+  run env SOURCE_DIR="$SRC" PROFILE=full AUTO_SYNC=true AUTO_UPGRADE=false MORNING_SCHEDULE=false \
+    GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true ENDPOINT_HARDENING=true IS_ENTERPRISE=false \
+    KEEP_AWAKE_TOOLS=false LOCAL_AI_AGENTS=false PODMAN_IDLE_ENABLED=false CHROME_DOCK_GUARD=true \
+    LAUNCHAGENT_OPTOUT= bash -euo pipefail -c 'source "$1"' _ "$TEST_DIR/installer.sh"
+}
+
+# old_plist <label>: a loaded job with the plist body an older version wrote.
+old_plist() {
+  cat > "$HOME/Library/LaunchAgents/$1.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>$1</string>
+<key>ProgramArguments</key><array><string>/bin/bash</string><string>$HOME/apps/dotfiles/bin/${1#com.dotfiles.}</string></array>
+</dict></plist>
+PLIST
+  printf '%s\n' "$1" >> "$HOME/.loaded"
+}
+
+@test "upgrade: one apply takes an older installed state to the main Mac's setup" {
+  # The main Mac: a fresh install by this version.
+  mac main
+  apply
+  [ "$status" -eq 0 ]
+  "$SRC/bin/dotfiles-background-parity" > "$TEST_DIR/main.snap"
+  grep -q '^job com.dotfiles.gui-path want=on state=loaded name=dotfiles-gui-path ' "$TEST_DIR/main.snap"
+
+  # The second Mac: files that older versions wrote.
+  mac second
+  old_plist com.dotfiles.gui-path
+  old_plist com.dotfiles.dotfiles-sync
+  old_plist com.dotfiles.heal-stuck-agents
+  old_plist com.dotfiles.mcp-memory
+  old_plist dev.mise.morning
+  old_plist com.dotfiles.old-orphan
+
+  run "$SRC/bin/dotfiles-background-parity" --compare "$TEST_DIR/main.snap"
+  [ "$status" -eq 1 ]
+  before="$(printf '%s\n' "$output" | grep -c '^drift ')"
+  [ "$before" -ge 6 ]
+  printf '%s\n' "$output" | grep -q '^drift job com.dotfiles.gui-path: the plist differs from the snapshot\.'
+  printf '%s\n' "$output" | grep -q '^drift retired com.dotfiles.heal-stuck-agents: '
+  printf '%s\n' "$output" | grep -q '^drift unexpected com.dotfiles.old-orphan: '
+  run "$SRC/bin/dotfiles-background-parity" --stale
+  [ "$status" -eq 1 ]
+
+  apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"All LaunchAgents active"* ]]
+
+  # One apply converges it: no drift, no stale plist, no retired file left.
+  run "$SRC/bin/dotfiles-background-parity" --compare "$TEST_DIR/main.snap"
+  [ "$status" -eq 0 ]
+  [ "$output" = "summary: 0 drift, 0 intended" ]
+  run "$SRC/bin/dotfiles-background-parity" --stale
+  [ "$status" -eq 0 ]
+  for label in com.dotfiles.heal-stuck-agents com.dotfiles.mcp-memory dev.mise.morning com.dotfiles.old-orphan; do
+    [ ! -e "$HOME/Library/LaunchAgents/$label.plist" ]
+  done
+  # A retired plist is saved before it is removed.
+  compgen -G "$HOME/.local/share/dotfiles/retired-launchagents/com.dotfiles.heal-stuck-agents.*" >/dev/null
+}
+
+@test "upgrade: a second apply changes nothing" {
+  mac second
+  old_plist com.dotfiles.gui-path
+  apply
+  [ "$status" -eq 0 ]
+  "$SRC/bin/dotfiles-background-parity" > "$TEST_DIR/after-first.snap"
+  apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"✓ com.dotfiles.gui-path (loaded and unchanged)"* ]]
+  run "$SRC/bin/dotfiles-background-parity" --compare "$TEST_DIR/after-first.snap"
+  [ "$output" = "summary: 0 drift, 0 intended" ]
+}
+
+@test "doctor: a plist that an apply did not upgrade fails launchagents.no_stale_plists, and --fix upgrades it" {
+  local dotfiles="$TEST_DIR/dotfiles" fake="$TEST_DIR/fakebin"
+  mac second
+  mkdir -p "$dotfiles/bin" "$dotfiles/lib" "$dotfiles/modules/workflow" "$dotfiles/launchagents" "$dotfiles/.chezmoiscripts" "$fake"
+  cp "$REPO/bin/dotfiles-doctor" "$REPO/bin/dotfiles-background-parity" "$dotfiles/bin/"
+  cp "$REPO/modules/workflow/doctor.sh" "$dotfiles/modules/workflow/"
+  cp -R "$REPO/lib/." "$dotfiles/lib/"
+  cp "$SRC/launchagents/com.dotfiles.gui-path.plist.tmpl" "$dotfiles/launchagents/"
+  # The installer in this fixture only writes the plist this test checks.
+  cat > "$dotfiles/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" <<'INSTALLER'
+#!/bin/bash
+sed "s|@HOME@|$HOME|g" "$DOTFILES_DIR/launchagents/com.dotfiles.gui-path.plist.tmpl" > "$HOME/Library/LaunchAgents/com.dotfiles.gui-path.plist"
+INSTALLER
+  cp "$TEST_DIR/bin/chezmoi" "$TEST_DIR/bin/launchctl" "$fake/"
+  old_plist com.dotfiles.gui-path
+  export DOTFILES_DIR="$dotfiles" DOTFILES_LOCAL_OVERRIDES="$TEST_DIR/overrides" DOTFILES_DOCTOR_NOTIFY=0
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
+
+  PATH="$fake:$PATH" run bash "$dotfiles/bin/dotfiles-doctor" --json --module workflow
+  printf '%s\n' "$output" | jq -e '.[] | select(.id == "launchagents.no_stale_plists" and .status == "fail")' >/dev/null
+
+  PATH="$fake:$PATH" run bash "$dotfiles/bin/dotfiles-doctor" --fix --json --module workflow
+  printf '%s\n' "$output" | jq -e '.[] | select(.id == "launchagents.no_stale_plists" and .status == "fixed")' >/dev/null
+  grep -q "$HOME/apps/dotfiles/launchagents/bin/dotfiles-gui-path" "$HOME/Library/LaunchAgents/com.dotfiles.gui-path.plist"
+
+  PATH="$fake:$PATH" run bash "$dotfiles/bin/dotfiles-doctor" --json --module workflow
+  printf '%s\n' "$output" | jq -e '.[] | select(.id == "launchagents.no_stale_plists" and .status == "pass")' >/dev/null
+}

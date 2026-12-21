@@ -122,6 +122,9 @@ Advanced:
   telemetry [status|on|off|example|send [--dry-run]]  Anonymous performance numbers to PostHog EU (asked at install)
   install plan|run|restore     One-step install with backup and auto-restore
   metrics [--share FILE]       Agent time, hook blocks, MCP health, machine load
+  background-parity [--compare FILE] [--stale]
+                               Snapshot the background setup (jobs, plist hashes, power);
+                               --compare lists each difference from another Mac with its fix
   contribute [--repo agentbrew] [--yes]  Open a PR upstream from your branch (forks
                                for you); asks first (--yes skips the question)
   cheat                        Show all available commands and aliases
@@ -236,6 +239,7 @@ check_options() {
       doctor:--severity|doctor:--module|doctor:--skip) continue ;;
       sync:--dry-run|audit:--report|validate:--quick|quickstart:--check|defaults-preview:--changed) continue ;;
       stats:--oneliner|stats:--recalc|leak:--once) continue ;;
+      background-parity:--compare|background-parity:--stale) continue ;;
       metrics:--days|metrics:--share|metrics:--table|metrics:--baseline|metrics:--gains) continue ;;
       brew-add:--cask|brew-add:--full-only|brew-add:--enterprise|new-module:--severity) continue ;;
       defaults-add:--module|defaults-add:--script|defaults-add:--section) continue ;;
@@ -586,6 +590,12 @@ case "$cmd" in
   metrics)
     shift
     exec bash "$DOTFILES_DIR/bin/dotfiles-metrics" "$@"
+    ;;
+
+  background-parity)
+    # agent: read-only; save the snapshot from the main Mac, then run `--compare <file>` on the other Mac and run the Fix command on each drift line.
+    shift
+    exec bash "$DOTFILES_DIR/bin/dotfiles-background-parity" "$@"
     ;;
 
   contribute)

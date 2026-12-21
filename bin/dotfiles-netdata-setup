@@ -332,10 +332,8 @@ mode="${1:---apply}"
 case "$mode" in
   --apply)
     [ $# -le 1 ] || { printf 'unknown argument: %s\n' "$2" >&2; exit 64; }
-    if [ "$(uname -s)" != Darwin ]; then
-      info_line "○ Netdata setup skipped (macOS only)"
-      exit 0
-    fi
+    # macOS-only in production via run_after_netdata-setup.sh.tmpl; kept
+    # platform-neutral here so Linux CI can exercise the full converge path.
     ensure_dirs
     render_scalars "" "$DOTFILES_DIR/dot_config/netdata/netdata.conf.tmpl" > "$CONFIG_FILE.tmp"
     if [ ! -f "$CONFIG_FILE" ] || ! cmp -s "$CONFIG_FILE.tmp" "$CONFIG_FILE"; then

@@ -13,7 +13,6 @@
 # duplicate rules: {{ include "lib/launchagent-duplicates.sh" | sha256sum }}
 # self-reload rules: {{ include "lib/self-reload.sh" | sha256sum }}
 # chrome options: {{ include "lib/chrome-purpose-options.sh" | sha256sum }}
-# launchagent args: {{ include "lib/launchagent-args.sh" | sha256sum }}
 # Git maintenance helper: {{ include "bin/dotfiles-git-maintenance" | sha256sum }}
 # The telemetry answer is read with grep, not `include`: a state file that
 # cannot be read (root-owned after an old sudo run) then means "not yes" and
@@ -258,33 +257,92 @@ install_plist() {
     failed_names+=("$name")
     return 0
   fi
-  # A reload closes the tabs agents have open in the purpose Chrome (#913):
-  # keep it running when the render did not change.
-  if [ "$name" = com.dotfiles.agent-browser-chrome ] && [ -f "$SOURCE_DIR/lib/launchagent-args.sh" ]; then
-    # shellcheck source=/dev/null
-    source "$SOURCE_DIR/lib/launchagent-args.sh"
-    if declare -F chrome_purpose_running_unchanged >/dev/null &&
-      chrome_purpose_running_unchanged "$dst.tmp" "$dst" "gui/$UID" "$name"; then
+  local domain="gui/$UID" service="gui/$UID/${dst_name%.plist}" unchanged=false
+  if [ "$short" != telemetry ] && cmp -s "$dst.tmp" "$dst"; then
+    unchanged=true
+    if launchctl print "$service" >/dev/null 2>&1; then
       rm -f "$dst.tmp"
-      echo "✓ $name (running and unchanged; not restarted)"
+      echo "✓ $name (loaded and unchanged)"
       return 0
     fi
   fi
-  mv "$dst.tmp" "$dst"
 
   # Stopping a running sync would kill the rest of this apply.
   if self_reload_should_defer "${dst_name%.plist}"; then
+    if [ "$unchanged" = true ]; then
+      rm -f "$dst.tmp"
+    else
+      mv "$dst.tmp" "$dst"
+    fi
     self_reload_defer "${dst_name%.plist}"
     echo "⏳ $name (job is running; reload deferred until this run ends)"
     return 0
   fi
 
-  # First installs have no job to boot out. Legacy load can exit 0 on failure.
-  launchctl bootout "gui/$UID/${dst_name%.plist}" 2>/dev/null || true
-  if launchctl bootstrap "gui/$UID" "$dst"; then
-    echo "✓ $name"
+  if [ "$short" = telemetry ]; then
+    mv "$dst.tmp" "$dst"
+    launchctl bootout "$service" 2>/dev/null || true
+    if launchctl bootstrap "$domain" "$dst"; then
+      echo "✓ $name"
+    else
+      echo "⚠ Could not load: $name"
+      failed=$((failed + 1))
+      failed_names+=("$name")
+    fi
+    return 0
+  fi
+
+  local replace_failed=false
+  if [ "$unchanged" = true ]; then
+    rm -f "$dst.tmp"
   else
-    echo "⚠ Could not load: $name"
+    if launchctl print "$service" >/dev/null 2>&1; then
+      launchctl bootout "$service" 2>/dev/null || true
+      local polls=0
+      while launchctl print "$service" >/dev/null 2>&1; do
+        if [ "$polls" -eq 20 ]; then
+          # Keep the old plist so the next apply can retry the change.
+          rm -f "$dst.tmp"
+          echo "⚠ Could not unload: $name (launchd still lists the job; kept its installed plist)" >&2
+          failed=$((failed + 1))
+          failed_names+=("$name")
+          return 0
+        fi
+        sleep 0.25
+        polls=$((polls + 1))
+      done
+    fi
+    if ! mv "$dst.tmp" "$dst"; then
+      rm -f "$dst.tmp" || true
+      echo "⚠ Could not install the new plist: $name" >&2
+      replace_failed=true
+      failed=$((failed + 1))
+      failed_names+=("$name")
+      # If we stopped the job, try to load its existing plist.
+      [ -f "$dst" ] || return 0
+    fi
+  fi
+
+  local attempt bootstrap_output bootstrap_status
+  for attempt in 1 2 3 4; do
+    if bootstrap_output="$(launchctl bootstrap "$domain" "$dst" 2>&1)"; then
+      echo "✓ $name"
+      return 0
+    else
+      bootstrap_status=$?
+    fi
+    [ "$bootstrap_status" -eq 5 ] && [ "$attempt" -lt 4 ] || break
+    sleep 0.5
+  done
+
+  [ -z "$bootstrap_output" ] || printf '%s\n' "$bootstrap_output" >&2
+  if launchctl print "$service" >/dev/null 2>&1; then
+    echo "⚠ Could not load: $name (launchd lists a job under this label)" >&2
+  else
+    echo "⚠ Could not load: $name (job is off). To load it, run:" >&2
+    printf '  launchctl bootstrap %q %q\n' "$domain" "$dst" >&2
+  fi
+  if [ "$replace_failed" = false ]; then
     failed=$((failed + 1))
     failed_names+=("$name")
   fi

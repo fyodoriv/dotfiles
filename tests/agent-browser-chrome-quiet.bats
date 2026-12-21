@@ -105,6 +105,7 @@ if [ "\$1" = print ]; then
   printf '\t}\n}\n'
 fi
 [ "\$1" = bootstrap ] && touch "$TEST_DIR/loaded"
+[ "\$1" = bootout ] && rm -f "$TEST_DIR/loaded"
 exit 0
 STUB
   chmod +x "$TEST_DIR/stub/chezmoi" "$TEST_DIR/stub/launchctl"
@@ -126,7 +127,7 @@ STUB
   : > "$TEST_DIR/launchctl.log"
   run run_install
   [ "$status" -eq 0 ]
-  [[ "$output" == *"running and unchanged; not restarted"* ]]
+  [[ "$output" == *"loaded and unchanged"* ]]
   ! grep -q 'bootout' "$TEST_DIR/launchctl.log"
   ! grep -q 'bootstrap' "$TEST_DIR/launchctl.log"
   [ ! -e "$plist.tmp" ]

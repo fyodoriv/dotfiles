@@ -27,33 +27,38 @@ setup() {
   cat > "$TEST_DIR/stubs/launchctl" <<STUB
 #!/bin/bash
 echo "\$*" >> "$TEST_DIR/launchctl.log"
-if [ "\${BOOTOUT_RACE:-}" = yes ]; then
-  case "\$1" in
-    bootout) touch "$TEST_DIR/unloading" ;;
-    print)
-      [ -e "$TEST_DIR/job-loaded" ] || exit 113
-      if [ -e "$TEST_DIR/unloading" ]; then
-        if [ -e "$TEST_DIR/first-poll" ]; then
-          rm -f "$TEST_DIR/unloading" "$TEST_DIR/job-loaded"
-          exit 113
-        fi
-        touch "$TEST_DIR/first-poll"
+case "\$1" in
+  bootout)
+    case "\${BOOTOUT_MODE:-}" in
+      race) touch "$TEST_DIR/unloading" ;;
+      stuck) ;;
+      *) rm -f "$TEST_DIR/job-loaded" ;;
+    esac
+    ;;
+  print)
+    [ -e "$TEST_DIR/job-loaded" ] || exit 113
+    if [ -e "$TEST_DIR/unloading" ]; then
+      if [ -e "$TEST_DIR/first-poll" ]; then
+        rm -f "$TEST_DIR/unloading" "$TEST_DIR/job-loaded"
+        exit 113
       fi
-      ;;
-    bootstrap)
-      if [ -e "$TEST_DIR/unloading" ] || [ ! -e "$TEST_DIR/first-bootstrap" ]; then
-        touch "$TEST_DIR/first-bootstrap"
-        echo "Bootstrap failed: 5: Input/output error" >&2
-        exit 5
-      fi
-      touch "$TEST_DIR/job-loaded"
-      ;;
-  esac
-fi
-if [ "\$1" = bootstrap ] && [ "\${FAIL_BOOTSTRAP:-}" = yes ]; then
-  echo "Bootstrap failed: 5: Input/output error" >&2
-  exit 5
-fi
+      touch "$TEST_DIR/first-poll"
+    fi
+    ;;
+  bootstrap)
+    status="\${BOOTSTRAP_STATUS:-0}"
+    if [ "\${BOOTOUT_MODE:-}" = race ] &&
+      { [ -e "$TEST_DIR/unloading" ] || [ ! -e "$TEST_DIR/first-bootstrap" ]; }; then
+      touch "$TEST_DIR/first-bootstrap"
+      status=5
+    fi
+    if [ "\$status" -ne 0 ]; then
+      echo "Bootstrap failed: \$status" >&2
+      exit "\$status"
+    fi
+    touch "$TEST_DIR/job-loaded"
+    ;;
+esac
 exit 0
 STUB
   chmod +x "$TEST_DIR/stubs/launchctl"
@@ -62,6 +67,7 @@ STUB
   # Source plist and the deployed copy that install_plist replaces.
   printf '%s\n' '<plist version="1.0"><dict><key>Label</key><string>com.dotfiles.dotfiles-sync</string></dict></plist>' > "$TEST_DIR/$SYNC_LABEL.plist"
   printf '%s\n' '<plist old/>' > "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
+  touch "$TEST_DIR/job-loaded"
 }
 
 teardown() { rm -rf "$TEST_DIR"; }
@@ -70,6 +76,8 @@ teardown() { rm -rf "$TEST_DIR"; }
 write_install_script() {
   {
     echo 'set -euo pipefail'
+    echo 'sleep() { :; }'
+    echo 'if [ "${FAIL_REPLACE:-}" = yes ]; then mv() { return 1; }; fi'
     echo "source '$REPO_ROOT/lib/self-reload.sh'"
     echo "source '$REPO_ROOT/lib/launchagent-preferences.sh'"
     echo 'PROFILE=full; AUTO_UPGRADE=true; AUTO_SYNC=true; IS_ENTERPRISE=false; failed=0'
@@ -98,30 +106,86 @@ count_log() {
   DOTFILES_RELOAD_SELF_LABEL="com.dotfiles.dotfiles-doctor" run bash "$TEST_DIR/install.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"✓ $SYNC_LABEL"* ]]
-  [ "$(cat "$TEST_DIR/launchctl.log")" = "bootout gui/$UID/$SYNC_LABEL
+  [ "$(cat "$TEST_DIR/launchctl.log")" = "print gui/$UID/$SYNC_LABEL
+bootout gui/$UID/$SYNC_LABEL
+print gui/$UID/$SYNC_LABEL
 bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist" ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
 }
 
-@test "install_plist counts bootstrap exit 5 and shows the error" {
+@test "install_plist bounds bootstrap retries and prints a recovery command" {
   write_install_script
-  FAIL_BOOTSTRAP=yes run bash "$TEST_DIR/install.sh"
+  BOOTSTRAP_STATUS=5 run bash "$TEST_DIR/install.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"Bootstrap failed: 5"* ]]
-  [[ "$output" == *"⚠ Could not load: $SYNC_LABEL"* ]]
+  [[ "$output" == *"⚠ Could not load: $SYNC_LABEL (job is off)"* ]]
+  [[ "$output" == *"launchctl bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist"* ]]
   [[ "$output" == *"⚠ 1 LaunchAgent(s) need manual follow-up"* ]]
   [[ "$output" != *"✓"* ]]
+  [ "$(count_log '^bootstrap')" -eq 4 ]
+}
+
+@test "install_plist reports other bootstrap errors after one attempt" {
+  write_install_script
+  BOOTSTRAP_STATUS=22 run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Bootstrap failed: 22"* ]]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
 }
 
 @test "install_plist waits for bootout to settle and retries bootstrap error 5" {
   write_install_script
-  touch "$TEST_DIR/job-loaded"
-  BOOTOUT_RACE=yes run bash "$TEST_DIR/install.sh"
+  BOOTOUT_MODE=race run bash "$TEST_DIR/install.sh"
   [ "$status" -eq 0 ]
   [ -e "$TEST_DIR/job-loaded" ]
   [ ! -e "$TEST_DIR/unloading" ]
-  [ "$(count_log '^bootout')" -eq 1 ]
-  [ "$(count_log '^bootstrap')" -eq 2 ]
+  [ "$(cut -d ' ' -f 1 "$TEST_DIR/launchctl.log")" = "print
+bootout
+print
+print
+bootstrap
+bootstrap" ]
+  [[ "$output" != *"Could not load"* ]]
+}
+
+@test "install_plist preserves the old plist when bootout does not finish" {
+  write_install_script
+  BOOTOUT_MODE=stuck run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Could not unload: $SYNC_LABEL"* ]]
+  [ "$(cat "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist")" = '<plist old/>' ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ "$(count_log '^bootstrap')" -eq 0 ]
+  [ "$(count_log '^print')" -eq 22 ]
+}
+
+@test "install_plist reloads the old plist if it cannot replace it" {
+  write_install_script
+  FAIL_REPLACE=yes run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Could not install the new plist: $SYNC_LABEL"* ]]
+  [ "$(cat "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist")" = '<plist old/>' ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
+}
+
+@test "install_plist keeps an unchanged registered job loaded" {
+  cp "$TEST_DIR/$SYNC_LABEL.plist" "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
+  write_install_script
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/launchctl.log")" = "print gui/$UID/$SYNC_LABEL" ]
+}
+
+@test "install_plist bootstraps an unchanged missing job directly" {
+  cp "$TEST_DIR/$SYNC_LABEL.plist" "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
+  rm "$TEST_DIR/job-loaded"
+  write_install_script
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ "$(count_log '^bootout')" -eq 0 ]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
 }
 
 @test "install_plist rejects invalid XML before replacing or stopping the job" {

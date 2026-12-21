@@ -1162,6 +1162,12 @@ jobs by name, then exits with status 1.
 `launchagents.no_duplicate_jobs`, and warns about other agents that only share
 a managed agent's name (`launchagents.no_same_name_twins`).
 
+For eligible dotfiles jobs other than telemetry, apply keeps loaded jobs with
+unchanged plists in place and loads missing jobs. For a changed job, it waits
+for launchd to finish unloading it before loading the new plist. It retries
+bootstrap error 5 up to three times. If a job stays off, apply reports the
+label and prints the command to load it.
+
 **Persistent daemons (always running)**
 
 | Agent | What it does |

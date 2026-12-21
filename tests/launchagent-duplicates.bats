@@ -33,9 +33,12 @@ make_agent() {
 PLIST
 }
 
-@test "an agent with the same command as a managed agent is a duplicate" {
-  make_agent com.dotfiles.opencode-serve /opt/opencode serve --port 4096
+@test "a legacy job with the same command behind a named launcher is a duplicate" {
+  local launcher="$DOTFILES/launchagents/bin/dotfiles-opencode-serve"
+  make_agent com.dotfiles.opencode-serve "$launcher" /opt/opencode serve --port 4096
+  /usr/bin/plutil -insert Program -string "$launcher" "$AGENTS/com.dotfiles.opencode-serve.plist"
   make_agent com.legacy.opencode-serve /opt/opencode serve --port 4096
+  make_agent com.vendor.opencode /opt/opencode serve --port 4097
 
   run launchagent_duplicates "$AGENTS" "$DOTFILES"
 

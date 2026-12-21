@@ -7,7 +7,9 @@
 # Usage: dotfiles-launchagent-drift [--fix]
 #   One line per job:
 #     ok <label>
-#     drift <label>: the loaded job runs other arguments than its plist
+#     drift <label>: the loaded job runs a different command than its plist
+#     launcher missing <label>: its named Program file is missing
+#     launcher invalid <label>: its named Program or argument zero is invalid
 #     log-path <label>: a log path still contains an unexpanded HOME placeholder
 #     tool-path <label>: the registered job cannot find a required tool
 #     stopped <label>: KeepAlive job is not running
@@ -176,6 +178,22 @@ for plist in "$agents"/com.dotfiles.*.plist; do
   label="$(/usr/bin/plutil -extract Label raw -o - "$plist" 2>/dev/null || basename "$plist" .plist)"
   launchagent_retired "$label" && continue
   if launchagent_preference_unknown "$label" || launchagent_preference_off "$label" || launchagent_disabled "$label"; then continue; fi
+  program="$(/usr/bin/plutil -extract Program raw -expect string -o - "$plist" 2>/dev/null)" || program=""
+  if [[ "$program" == */launchagents/bin/* ]]; then
+    if [ ! -e "$program" ]; then
+      printf 'launcher missing %s: restore %s before loading or restarting this job.\n' "$label" "${program##*/}"
+      problems=$((problems + 1))
+      continue
+    fi
+    short="${label#com.dotfiles.}"
+    arg0="$(/usr/bin/plutil -extract ProgramArguments.0 raw -expect string -o - "$plist" 2>/dev/null)" || arg0=""
+    if [[ "$program" != /*/dotfiles-"${short#dotfiles-}" || "$program" != "$arg0" ]] ||
+      [ ! -f "$program" ] || [ ! -x "$program" ] || [ -L "$program" ]; then
+      printf 'launcher invalid %s: check the named Program and ProgramArguments[0].\n' "$label"
+      problems=$((problems + 1))
+      continue
+    fi
+  fi
   loaded=true
   if ! out="$("$LAUNCHCTL" print "$domain/$label" 2>/dev/null)"; then
     loaded=false
@@ -260,7 +278,7 @@ for plist in "$agents"/com.dotfiles.*.plist; do
     fi
     continue
   fi
-  if [ "$(launchagent_loaded_args "$out")" != "$(launchagent_plist_args "$plist")" ]; then
+  if ! launchagent_command_matches "$out" "$plist"; then
     if $fix; then
       if reload "$label" "$plist"; then
         echo "reloaded $label"
@@ -268,7 +286,7 @@ for plist in "$agents"/com.dotfiles.*.plist; do
         echo "drift $label: the reload failed (run: launchctl bootstrap $domain $plist)"; problems=$((problems + 1))
       fi
     else
-      echo "drift $label: the loaded job runs other arguments than its plist"; problems=$((problems + 1))
+      echo "drift $label: the loaded job runs a different command than its plist"; problems=$((problems + 1))
     fi
     continue
   fi

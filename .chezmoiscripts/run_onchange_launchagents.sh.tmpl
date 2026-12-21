@@ -2,6 +2,7 @@
 # includeTemplate cannot resolve the shared launchagent-path template inside
 # a plist. Track its source and the plist inputs here when adding settings.
 # launchagents hash: {{ range $path := (joinPath .chezmoi.sourceDir "launchagents" "*.plist*" | glob) }}{{ $rel := trimPrefix (print $.chezmoi.sourceDir "/") $path }}{{ $rel }}={{ include $rel | sha256sum }};{{ end }}
+# launchagents launchers: {{ range $path := (joinPath .chezmoi.sourceDir "launchagents" "bin" "*" | glob) }}{{ $rel := trimPrefix (print $.chezmoi.sourceDir "/") $path }}{{ $rel }}={{ include $rel | sha256sum }};{{ end }}
 # launchagents PATH: {{ include ".chezmoitemplates/launchagent-path" | sha256sum }}
 # launchagents settings: {{ pick . "dotfiles_dir" "morning_schedule" "morning_hour" "morning_minute" "agent_scratch_idle_days" "local_models_prune_days" "use_ai_tools" | toJson | sha256sum }}
 # launchagents environment: {{ list .chezmoi.homeDir .chezmoi.arch (env "XDG_STATE_HOME") (not (empty (stat "/opt/homebrew/sbin/sleepwatcher"))) | toJson | sha256sum }}

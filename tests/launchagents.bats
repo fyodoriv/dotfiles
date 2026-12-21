@@ -6,13 +6,13 @@
 # templating, copied into ~/Library/LaunchAgents/, and loaded by
 # launchctl. Per-agent tests cover specific behaviors (sleepwatcher
 # routes to network-watchdog, etc.); this file is the generic gate
-# that catches three failure classes across all 15+ plists at once:
+# that catches four failure classes across all shipped plists:
 #
 #   1. plutil refuses the rendered XML (typo, missing closing tag).
 #   2. The `Label` doesn't match the filename → launchctl bootout
 #      can't find the agent under the expected label.
-#   3. `ProgramArguments[0]` doesn't resolve to a real executable
-#      → the agent silently fails on first load.
+#   3. The named launcher or its command doesn't resolve to an executable.
+#      A bare shell also leaves a generic row in Background App Activity.
 #   4. `EnvironmentVariables.LANG` is missing → launchd starts the job
 #      with no locale, and Homebrew gawk (the bin/awk shim) then fails
 #      every regex match that is not anchored at the start of the line.
@@ -61,21 +61,6 @@ _plist_string_for_key() {
   awk -v k="$key" '
     $0 ~ "<key>" k "</key>" { found = 1; next }
     found && /<string>/ {
-      sub(/^[[:space:]]*<string>/, "")
-      sub(/<\/string>.*$/, "")
-      print
-      exit
-    }
-  ' "$plist"
-}
-
-# Pull the first <string> inside the ProgramArguments array.
-_plist_program_arg0() {
-  local plist="$1"
-  awk '
-    /<key>ProgramArguments<\/key>/ { in_prog = 1; next }
-    in_prog && /<\/array>/ { exit }
-    in_prog && /<string>/ {
       sub(/^[[:space:]]*<string>/, "")
       sub(/<\/string>.*$/, "")
       print
@@ -210,28 +195,86 @@ _check_morning_time() {
   done
 }
 
-@test "every launchagent plist ProgramArguments[0] resolves to an executable" {
-  shopt -s nullglob
-  local plists=("$LAUNCHAGENTS"/*.plist*)
-  shopt -u nullglob
-
-  local src basename prog rendered
-  for src in "${plists[@]}"; do
-    basename=$(basename "$src")
+@test "rendered LaunchAgents use named Programs or an explicit legacy exception" {
+  local legacy_jobs=(
+    agent-browser-chrome
+    agent-scratch-prune
+    atuin-daemon
+    capslock-control
+    chrome-dock-guard
+    chrome-profile
+    dotfiles-sync
+    dotfiles-upgrade
+    endpoint-bootstrap
+    gui-path
+    load-sampler
+    morning
+    opencode-serve
+    pmset-drift-watch
+    podman-idle-stop
+    rancher-desktop
+    sleepwatcher
+    telemetry
+    tooling-sync
+  )
+  # Remove a job from this list when it switches to a named Program.
+  local src label short program argv0 command rendered
+  for src in "$LAUNCHAGENTS"/*.plist*; do
+    label="$(basename "$src")"
+    label="${label%.plist*}"
+    short="${label#com.dotfiles.}"
     rendered=$(_render_plist "$src")
-    prog=$(_plist_program_arg0 "$rendered")
+    program="$(plutil -extract Program raw -o - "$rendered" 2>/dev/null || true)"
+    argv0="$(plutil -extract ProgramArguments.0 raw -o - "$rendered")"
+    command="$(plutil -extract ProgramArguments.1 raw -o - "$rendered" 2>/dev/null || true)"
     rm -f "$rendered"
-    [ -n "$prog" ] || { echo "$basename: ProgramArguments[0] is empty"; return 1; }
-    if [[ "$prog" == /usr/bin/hidutil && "$OSTYPE" != darwin* ]]; then
-      echo "# Skipping $basename executable check because hidutil ships with macOS" >&3
+    if [[ " ${legacy_jobs[*]} " == *" $short "* ]]; then
+      [ -z "$program" ] || {
+        echo "$label: remove the legacy exception when setting Program"
+        return 1
+      }
+      [[ "$argv0" == /usr/bin/hidutil && "$OSTYPE" != darwin* ]] && continue
+      _program_resolves "$argv0" || {
+        echo "$label: legacy ProgramArguments[0] does not resolve to an executable: $argv0"
+        return 1
+      }
       continue
     fi
-    _program_resolves "$prog" || {
-      echo "$basename: ProgramArguments[0] does not resolve to an executable"
-      echo "  prog: $prog"
+    [ "$program" = "$(cd "$LAUNCHAGENTS" && pwd -P)/bin/dotfiles-${short#dotfiles-}" ] || {
+      echo "$label: expected named Program, got ${program:-$argv0}"
+      return 1
+    }
+    [ "$program" = "$argv0" ] && [ -x "$program" ] || {
+      echo "$label: named Program must be executable and match ProgramArguments[0]"
+      return 1
+    }
+    [[ "$command" == /usr/bin/hidutil && "$OSTYPE" != darwin* ]] && continue
+    _program_resolves "$command" || {
+      echo "$label: ProgramArguments[1] does not resolve to an executable: $command"
       return 1
     }
   done
+}
+
+@test "each named launcher execs a synthetic payload with unchanged arguments" {
+  python3 - "$LAUNCHAGENTS/bin" "$BATS_TEST_TMPDIR" <<'PY'
+import pathlib
+import subprocess
+import sys
+
+launcher_dir, scratch = map(pathlib.Path, sys.argv[1:])
+payload = scratch / "payload with spaces"
+payload.write_text('#!/bin/sh\nprintf "%s\\n" "$$" "$@"\nexit 42\n')
+payload.chmod(0o700)
+args = ["two words", "", "*", "-n"]
+launchers = sorted(launcher_dir.glob("dotfiles-*"))
+assert launchers, launcher_dir
+for launcher in launchers:
+    proc = subprocess.Popen([launcher, payload, *args], stdout=subprocess.PIPE, text=True)
+    out, _ = proc.communicate(timeout=10)
+    assert proc.returncode == 42, (launcher, proc.returncode)
+    assert out.splitlines() == [str(proc.pid), *args], (launcher, out)
+PY
 }
 
 @test "every launchagent PATH prepends dotfiles bin before /usr/bin" {

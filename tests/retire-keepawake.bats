@@ -85,6 +85,78 @@ EOF
   fi
 }
 
+write_kill_spy() {
+  cat > "$TEST_DIR/kill-env.sh" <<'EOF'
+kill() {
+  if [ "${1:-}" = -0 ]; then
+    builtin kill -0 "${2:-}" 2>/dev/null
+    return $?
+  fi
+  echo "kill $*" >> "$CALL_LOG"
+  return 0
+}
+EOF
+}
+
+@test "B2: a stale marker without a live manager job never ends a user session" {
+  stub_launchctl_and_osascript true
+  # Neither the plist nor a loaded launchd job exists (stub print exits 1).
+  printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
+  run bash "$RETIRE"
+  [ "$status" -eq 0 ]
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
+  run grep -q 'end session' "$CALL_LOG"
+  [ "$status" -eq 1 ]
+}
+
+@test "B2: a failed Amphetamine session query never sends end session" {
+  stub_launchctl_and_osascript true
+  plist com.dotfiles.agent-keepawake
+  cat > "$TEST_DIR/bin/osascript" <<'EOF'
+#!/bin/bash
+echo "osascript $*" >> "$CALL_LOG"
+exit 1
+EOF
+  chmod +x "$TEST_DIR/bin/osascript"
+  printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
+  run bash "$RETIRE"
+  [ "$status" -eq 1 ]
+  [ -f "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
+  run grep -q 'end session' "$CALL_LOG"
+  [ "$status" -eq 1 ]
+}
+
+@test "SF1: retirement boots out the manager before reconciling its children" {
+  stub_launchctl_and_osascript true
+  printf '%s\t777\t/usr/bin/caffeinate\n' "$$" > "$STATE_DIR/agent-keepawake-caffeinate.tsv"
+  printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
+  plist com.dotfiles.agent-keepawake
+  write_kill_spy
+  BASH_ENV="$TEST_DIR/kill-env.sh" run bash "$RETIRE"
+  [ "$status" -eq 0 ]
+  local bootout_line kill_line
+  bootout_line="$(grep -n 'launchctl bootout .*com.dotfiles.agent-keepawake' "$CALL_LOG" | head -1 | cut -d: -f1)"
+  kill_line="$(grep -n '^kill ' "$CALL_LOG" | head -1 | cut -d: -f1)"
+  [ -n "$bootout_line" ] && [ -n "$kill_line" ] && [ "$bootout_line" -lt "$kill_line" ]
+}
+
+@test "SF7: a recorded PID that now runs a different command is never killed" {
+  stub_launchctl_and_osascript false
+  printf '%s\t777\t/usr/bin/caffeinate\n' "$$" > "$STATE_DIR/agent-keepawake-caffeinate.tsv"
+  cat > "$TEST_DIR/bin/ps" <<EOF
+#!/bin/bash
+if [ "\$1" = -p ]; then printf '/usr/bin/python3 -m http.server\n'; exit 0; fi
+exec /bin/ps "\$@"
+EOF
+  chmod +x "$TEST_DIR/bin/ps"
+  write_kill_spy
+  BASH_ENV="$TEST_DIR/kill-env.sh" run bash "$RETIRE"
+  [ "$status" -eq 0 ]
+  [ ! -e "$STATE_DIR/agent-keepawake-caffeinate.tsv" ]
+  run grep -q '^kill ' "$CALL_LOG"
+  [ "$status" -eq 1 ]
+}
+
 @test "retirement stops only the recorded manager caffeinate child, never user caffeinate" {
   stub_ps_with_pids
   stub_launchctl_and_osascript false
@@ -111,10 +183,8 @@ EOF
   stub_launchctl_and_osascript true
   run bash "$RETIRE"
   [ "$status" -eq 0 ]
-  if grep -q '^osascript ' "$CALL_LOG"; then
-    echo "touched Amphetamine without an owner marker" >&2
-    return 1
-  fi
+  run grep -q '^osascript ' "$CALL_LOG"
+  [ "$status" -eq 1 ]
 }
 
 @test "retirement ends the manager-owned Amphetamine session and unloads retired jobs" {
@@ -141,6 +211,7 @@ EOF
 
 @test "retirement never launches Amphetamine when it is not running" {
   stub_launchctl_and_osascript true
+  plist com.dotfiles.agent-keepawake
   printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/bin/pgrep"
   chmod +x "$TEST_DIR/bin/pgrep"
   printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
@@ -148,10 +219,8 @@ EOF
   run bash "$RETIRE"
   [ "$status" -eq 0 ]
   [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
-  if grep -q '^osascript ' "$CALL_LOG"; then
-    echo "launched Amphetamine while it was not running" >&2
-    return 1
-  fi
+  run grep -q '^osascript ' "$CALL_LOG"
+  [ "$status" -eq 1 ]
 }
 
 @test "sleepwatcher and keep_awake_tools remain intact after retirement" {

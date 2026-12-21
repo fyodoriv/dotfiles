@@ -8,6 +8,7 @@ load test_helper
 TMPL="$BATS_TEST_DIRNAME/../.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 
 setup() {
+  source "$BATS_TEST_DIRNAME/../lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$TMPL")"
 }
 
@@ -60,9 +61,10 @@ _setup_sleepwatcher_block() {
   [[ "$output" == *"warn: sleepwatcher LaunchAgent not loaded"* ]]
 }
 
-@test "keep_awake_tools still gates sleepwatcher, not the removed agent-keepawake (#1389)" {
+@test "keep_awake_tools still gates sleepwatcher, while retired agent-keepawake is always skipped (#1389)" {
   PROFILE=full KEEP_AWAKE_TOOLS=true
   run should_skip_agent agent-keepawake
+  [ "$status" -eq 0 ]
+  run grep -q 'agent-keepawake)' "$TMPL"
   [ "$status" -eq 1 ]
-  ! grep -q 'agent-keepawake)' "$TMPL"
 }

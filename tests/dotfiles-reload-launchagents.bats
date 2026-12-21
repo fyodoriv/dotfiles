@@ -94,13 +94,17 @@ STUB
   grep -q 'com.dotfiles.gui-path' "$TEST_DIR/launchctl.log"
   grep -q 'com.dotfiles.chrome-profile' "$TEST_DIR/launchctl.log"
   grep -q 'com.dotfiles.agent-browser-chrome' "$TEST_DIR/launchctl.log"
-  ! grep -q 'com.dotfiles.tooling-chrome' "$TEST_DIR/launchctl.log"
-  ! grep -q 'com.dotfiles.agent-keepawake' "$TEST_DIR/launchctl.log"
-  ! grep -q 'com.dotfiles.network-resilience' "$TEST_DIR/launchctl.log"
+  run grep -q 'com.dotfiles.tooling-chrome' "$TEST_DIR/launchctl.log"
+  [ "$status" -eq 1 ]
+  run grep -q 'com.dotfiles.agent-keepawake' "$TEST_DIR/launchctl.log"
+  [ "$status" -eq 1 ]
+  run grep -q 'com.dotfiles.network-resilience' "$TEST_DIR/launchctl.log"
+  [ "$status" -eq 1 ]
 }
 
 @test "dotfiles-reload-launchagents no longer manages dotfiles mcp-memory agents" {
-  ! grep -q 'com.dotfiles.mcp-memory' "$RELOAD_CMD"
+  run grep -q 'com.dotfiles.mcp-memory' "$RELOAD_CMD"
+  [ "$status" -eq 1 ]
 }
 
 @test "kickstart mode uses kickstart -k instead of bootstrap" {

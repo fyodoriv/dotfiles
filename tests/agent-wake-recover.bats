@@ -24,25 +24,31 @@ WAKE_BIN="$BATS_TEST_DIRNAME/../bin/dotfiles-agent-wake-recover"
 }
 
 @test "dotfiles-agent-wake-recover never kickstarts network-resilience or keep-awake (#1389)" {
-  ! grep -vE '^[[:space:]]*#' "$WAKE_BIN" | grep -q 'kickstart'
-  ! grep -q 'keepawake' "$WAKE_BIN"
-  ! grep -q 'network-resilience' "$WAKE_BIN"
+  run bash -c "grep -vE '^[[:space:]]*#' '$WAKE_BIN' | grep -q 'kickstart'"
+  [ "$status" -eq 1 ]
+  run grep -q 'keepawake' "$WAKE_BIN"
+  [ "$status" -eq 1 ]
+  run grep -q 'network-resilience' "$WAKE_BIN"
+  [ "$status" -eq 1 ]
 }
 
 @test "wakeup runs network-watchdog --quiet directly once per wake" {
   local wakeup="$BATS_TEST_DIRNAME/../home/wakeup"
   [ "$(grep -c '^network-watchdog --quiet &$' "$wakeup")" -eq 1 ]
   [ "$(grep -c '^dotfiles-agent-wake-recover --quiet &$' "$wakeup")" -eq 1 ]
-  ! grep -q 'launchctl' "$wakeup"
+  run grep -q 'launchctl' "$wakeup"
+  [ "$status" -eq 1 ]
 }
 
 @test "dotfiles-agent-wake-recover verifies CDP LaunchAgent labels" {
   grep -q 'com.dotfiles.agent-browser-chrome' "$WAKE_BIN"
-  ! grep -q 'com.dotfiles.tooling-chrome' "$WAKE_BIN"
+  run grep -q 'com.dotfiles.tooling-chrome' "$WAKE_BIN"
+  [ "$status" -eq 1 ]
 }
 
 @test "dotfiles-agent-wake-recover does not run agentbrew status" {
-  ! grep -q 'agentbrew status' "$WAKE_BIN"
+  run grep -q 'agentbrew status' "$WAKE_BIN"
+  [ "$status" -eq 1 ]
 }
 
 @test "dotfiles-agent-wake-recover --dry-run exits 0" {
@@ -75,7 +81,8 @@ STUB
   run timeout 20 bash "$WAKE_BIN" --quiet
   [ "$status" -eq 0 ]
   if [ -f "$HOME/launchctl.log" ]; then
-    ! grep -Eq '^(kickstart|start) ' "$HOME/launchctl.log"
+    run grep -Eq '^(kickstart|start) ' "$HOME/launchctl.log"
+    [ "$status" -eq 1 ]
   fi
   log="$HOME/.local/share/dotfiles/logs/agent-wake-recover.log"
   grep -Fq 'ok: com.dotfiles.agent-browser-chrome loaded' "$log"

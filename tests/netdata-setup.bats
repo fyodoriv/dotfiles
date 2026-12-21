@@ -115,7 +115,54 @@ EOF
   grep -A1 '<key>UserName</key>' "$tmpl" | grep -q '<string>{{ .chezmoi.username }}</string>'
   grep -q '<key>DISABLE_TELEMETRY</key>' "$tmpl"
   grep -q '<string>-c</string>' "$tmpl"
-  ! grep -q 'AbandonProcessGroup' "$tmpl"
+  run grep -q 'AbandonProcessGroup' "$tmpl"
+  [ "$status" -eq 1 ]
+}
+
+@test "B1: opt-out marker lives in the active config dir and --check requires it" {
+  bash "$SETUP" >/dev/null
+  [ -f "$HOME/.config/netdata/.opt-out-from-anonymous-statistics" ]
+  [ -f "$DOTFILES_NETDATA_BREW_ETC/.opt-out-from-anonymous-statistics" ]
+  run bash "$SETUP" --check
+  [ "$status" -eq 0 ]
+
+  rm -f "$HOME/.config/netdata/.opt-out-from-anonymous-statistics"
+  run bash "$SETUP" --check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"fail managed config"* ]]
+}
+
+@test "SF9: standalone first run creates ~/.config/netdata and the opt-out marker" {
+  rm -rf "$HOME/.config/netdata"
+  run bash "$SETUP"
+  [ "$status" -eq 0 ]
+  [ -f "$HOME/.config/netdata/netdata.conf" ]
+  [ -f "$HOME/.config/netdata/.opt-out-from-anonymous-statistics" ]
+}
+
+@test "SF2/SF3: config disables registry and cloud explicitly and checks toggles per section" {
+  bash "$SETUP" >/dev/null
+  local tmpl="$HOME/.config/netdata/netdata.conf"
+  grep -A3 '^\[registry\]' "$tmpl" | grep -q '^    enabled = no$'
+  grep -A3 '^\[registry\]' "$tmpl" | grep -q '^    registry to announce = *$'
+  [ -f "$HOME/.config/netdata/cloud.d/cloud.conf" ]
+  grep -A1 '^\[global\]' "$HOME/.config/netdata/cloud.d/cloud.conf" | grep -q '^    enabled = no$'
+  run bash "$SETUP" --check
+  [ "$status" -eq 0 ]
+
+  # Turn off only ML and StatsD; health stays on. The section-aware check must fail.
+  python3 - "$tmpl" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text()
+for section in ("[ml]", "[statsd]"):
+    head, rest = t.split(section, 1)
+    body, tail = rest.split("\n[", 1)
+    t = head + section + body.replace("enabled = no", "enabled = yes") + "\n[" + tail
+p.write_text(t)
+PY
+  run bash "$SETUP" --check
+  [ "$status" -eq 1 ]
 }
 
 @test "--apply writes fallback loopback config before any start and prints numbered boot steps" {

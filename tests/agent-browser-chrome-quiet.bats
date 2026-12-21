@@ -10,6 +10,7 @@ QUIET="$REPO_ROOT/bin/agent-browser-chrome-quiet"
 setup() {
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home"
+  export XDG_STATE_HOME="$TEST_DIR/state"
   mkdir -p "$HOME" "$TEST_DIR/stub"
   export PATH="$TEST_DIR/stub:$PATH"
   PROFILE="$TEST_DIR/profile"

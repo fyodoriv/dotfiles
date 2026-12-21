@@ -19,6 +19,7 @@ LAUNCHAGENT_TMPL="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 setup() {
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home"
+  export XDG_STATE_HOME="$TEST_DIR/state"
   mkdir -p "$HOME/Library/LaunchAgents" "$TEST_DIR/stubs"
   export DOTFILES_RELOAD_MARKER_DIR="$TEST_DIR/markers"
   export DOTFILES_LOCK="$TEST_DIR/dotfiles.lock"
@@ -129,7 +130,7 @@ bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist" ]
   [[ "$output" == *"⚠ 1 LaunchAgent(s) need manual follow-up"* ]]
   [[ "$output" != *"✓"* ]]
   [ "$(count_log '^bootstrap')" -eq 4 ]
-  [ "$(awk '{total += $1} END {print total}' "$TEST_DIR/sleep.log")" -eq 10 ]
+  [ "$(awk '{total += $1} END {print total}' "$TEST_DIR/sleep.log")" = 10 ]
 }
 
 @test "install_plist reports other bootstrap errors after one attempt" {

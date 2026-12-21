@@ -45,10 +45,10 @@ _render_home() {
   grep -q '^  global_git_hooks: true' "$TEST_DIR/cfg.yaml"
 }
 
-@test "owner identity keeps owner_machine and auto_sync on" {
+@test "owner identity keeps owner_machine on and auto_sync off" {
   _init_config fyodor@sent.com
   grep -q '^  owner_machine: true' "$TEST_DIR/cfg.yaml"
-  grep -q '^  auto_sync: true' "$TEST_DIR/cfg.yaml"
+  grep -q '^  auto_sync: false' "$TEST_DIR/cfg.yaml"
 }
 
 @test "rendered new-user home has no owner identity" {

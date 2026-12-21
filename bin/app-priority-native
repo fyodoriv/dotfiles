@@ -1,9 +1,9 @@
 #!/bin/bash
 # Install or roll back the native app-priority candidate.
 # Usage:
-#   dotfiles priority-native install   Build offline and enable native dispatch
-#   dotfiles priority-native rollback [--native]  Restore the verified previous binary
-#   dotfiles priority-native rollback --disable   Pause App Priority until the next install
+#   app-priority-native install   Build offline and enable native dispatch
+#   app-priority-native rollback [--native]  Restore the verified previous binary
+#   app-priority-native rollback --disable   Pause App Priority until the next install
 set -euo pipefail
 
 app_priority_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -105,7 +105,7 @@ prepare_toolchain() {
 
 pause_native() {
   apply_with_rollback_hold native_delivery_rollback "$directory" app-priority app-priority-native
-  echo 'App Priority paused. Run dotfiles priority-native install to resume.'
+  echo 'App Priority paused. Run app-priority-native install to resume.'
 }
 
 ensure_first_native() {
@@ -132,7 +132,7 @@ record_source_hash() {
 }
 
 show_usage() {
-  printf '%s\n' 'Usage: dotfiles priority-native install' '       dotfiles priority-native rollback [--native|--disable]'
+  printf '%s\n' 'Usage: app-priority-native install' '       app-priority-native rollback [--native|--disable]'
 }
 
 case "${1:-}" in

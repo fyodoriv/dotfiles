@@ -12,7 +12,7 @@
 #              its plist's arguments; exit 1 with the missing pieces otherwise.
 #
 # Opt out with DOTFILES_GIT_MAINTENANCE=0 (or git_maintenance: false in
-# chezmoi data). Opting out never unregisters repos or unloads Git's jobs.
+# chezmoi data). Opting out stops Git's scheduled jobs and keeps registrations.
 set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
 
@@ -23,18 +23,26 @@ case "${1:-}" in
   *) echo "Usage: dotfiles-git-maintenance [--check]" >&2; exit 2 ;;
 esac
 
-case "${DOTFILES_GIT_MAINTENANCE:-true}" in
-  0|false)
-    $check_only || echo "⊘ Git maintenance disabled (DOTFILES_GIT_MAINTENANCE=0)"
-    exit 0 ;;
-esac
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+setting="$(chezmoi execute-template '{{ dig "git_maintenance" true . }}' 2>/dev/null || true)"
+if [ "$setting" = false ] || [ "${DOTFILES_GIT_MAINTENANCE:-true}" = false ] ||
+   [ "${DOTFILES_GIT_MAINTENANCE:-true}" = 0 ]; then
+  if ! $check_only; then
+    for plist in "$HOME"/Library/LaunchAgents/org.git-scm.git.*.plist; do
+      [ -f "$plist" ] || continue
+      (cd "$SCRIPT_DIR/.." && git maintenance stop)
+      break
+    done
+    echo "⊘ Git maintenance disabled"
+  fi
+  exit 0
+fi
 
 if ! command -v git >/dev/null 2>&1; then
   echo "⚠ git not found — cannot set up git maintenance" >&2
   exit 1
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 # shellcheck source=../lib/launchagent-args.sh
 source "$SCRIPT_DIR/../lib/launchagent-args.sh"
 

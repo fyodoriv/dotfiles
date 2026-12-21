@@ -36,17 +36,14 @@ fi
 LAUNCHCTL="${DOTFILES_LAUNCHCTL:-launchctl}"
 domain="gui/$(id -u)"
 agents="$HOME/Library/LaunchAgents"
-disabled="$("$LAUNCHCTL" print-disabled "$domain" 2>/dev/null || true)"
-
-# is_disabled <label>: launchd marks it disabled (`=> disabled`, or `=> true`
-# on older macOS).
-is_disabled() {
-  grep -Fq -e "\"$1\" => disabled" -e "\"$1\" => true" <<< "$disabled"
-}
 
 # shellcheck source=../lib/launchagent-args.sh
 repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 source "$repo_root/lib/launchagent-args.sh"
+# shellcheck source=/dev/null
+source "$repo_root/lib/launchagent-preferences.sh"
+launchagent_read_preferences
+launchagent_read_disabled "$LAUNCHCTL"
 
 launchd_env_is_unset() {
   local bytes
@@ -135,9 +132,9 @@ home_placeholder='${HOME}'
 for plist in "$agents"/com.dotfiles.*.plist; do
   [ -f "$plist" ] || continue
   label="$(/usr/bin/plutil -extract Label raw -o - "$plist" 2>/dev/null || basename "$plist" .plist)"
+  if launchagent_preference_off "$label" || launchagent_disabled "$label"; then continue; fi
   loaded=true
   if ! out="$("$LAUNCHCTL" print "$domain/$label" 2>/dev/null)"; then
-    if is_disabled "$label"; then continue; fi
     loaded=false
   fi
   log_fields=""
@@ -169,16 +166,9 @@ for plist in "$agents"/com.dotfiles.*.plist; do
     com.dotfiles.agent-keepawake|com.dotfiles.chrome-dock-guard)
       registered_script="dotfiles-${label#com.dotfiles.}"
       required_tools=(dirname) ;;
-    com.dotfiles.app-priority)
-      registered_script=app-priority
-      required_tools=(dirname) ;;
     com.dotfiles.chrome-profile)
       registered_script=chrome-heal
       required_tools=(dirname date chezmoi) ;;
-    com.dotfiles.dotfiles-doctor)
-      registered_script=dotfiles-doctor
-      registered_arg=--fix
-      required_tools=(dirname) ;;
     com.dotfiles.dotfiles-upgrade)
       registered_script=dotfiles-upgrade
       registered_arg=--yes
@@ -204,10 +194,11 @@ for plist in "$agents"/com.dotfiles.*.plist; do
       required_tools=(dirname mktemp rm tail date df awk) ;;
     com.dotfiles.agent-scratch-prune)
       registered_script=agent-scratch-prune
+      registered_arg=--low-space
       required_tools=(dirname) ;;
     *) required_tools=() ;;
   esac
-  if [ "${#required_tools[@]}" -gt 0 ] && ! is_disabled "$label"; then
+  if [ "${#required_tools[@]}" -gt 0 ]; then
     missing_tool="$(registered_job_tools "$plist" "$registered_script" "$registered_arg" "${required_tools[@]}")"
     case "$?" in
       1)

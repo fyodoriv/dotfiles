@@ -7,7 +7,7 @@
 #   dotfiles-mise plan              Dry-run the preset (mise bootstrap --dry-run)
 #   dotfiles-mise status            Exit 1 when declared state differs (--missing)
 #   dotfiles-mise apply [flags]     Snapshot, track existing targets, and bootstrap
-#   dotfiles-mise heal              apply --update --upgrade --self-update (LaunchAgent)
+#   dotfiles-mise heal              apply --update --upgrade --self-update
 #   dotfiles-mise undo              Restore tracked files changed by the last run
 #
 # Flags for apply/heal: --update, --upgrade, --self-update, --dry-run, -E/--env ENV.

@@ -16,7 +16,7 @@ setup() {
   export HOME="$TEST_HOME"
   export DOTFILES_DIR="$TEST_DOTFILES"
   mkdir -p "$TEST_DOTFILES/lib"
-  cp "$BATS_TEST_DIRNAME/../lib/repo-worktrees.sh" "$TEST_DOTFILES/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/"{repo-worktrees,launchagent-preferences}.sh "$TEST_DOTFILES/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/spotlight-probe.sh" "$TEST_DOTFILES/lib/"
   # Stub mdls: report an item as indexed when its path is listed in
   # $MDLS_INDEXED_FILE, else "(null)" (not in the Spotlight index).
@@ -301,7 +301,7 @@ fake_df() {
     : > "$CHECKED"
     DOTFILES_PROFILE=core source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
     ! grep -qx 'agent.chrome-dock-guard' "$CHECKED"
-    grep -q 'SKIP chrome-dock-guard agent disabled in launchd' "$CHECKED"
+    grep -q 'SKIP com.dotfiles.chrome-dock-guard is off on purpose' "$CHECKED"
     grep -qx 'agent.test-agent' "$CHECKED"
   done
 }
@@ -325,5 +325,19 @@ fake_df() {
   : > "$CHECKED"
   entry='"com.dotfiles.chrome-dock-guard" => disabled'
   DOTFILES_PROFILE=full source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
-  grep -qx 'agent.chrome-dock-guard' "$CHECKED"
+  ! grep -qx 'agent.chrome-dock-guard' "$CHECKED"
+}
+
+@test "doctor fix never loads a retired or opted-out job from a stale plist" {
+  local job
+  rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  for job in app-priority cursor-priority dotfiles-doctor dotfiles-sync tooling-sync \
+    dotfiles-upgrade memory-sync-projects claude-remote-control morning; do
+    : > "$HOME/Library/LaunchAgents/com.dotfiles.$job.plist"
+  done
+  chezmoi() { echo "false false false full false"; }
+  launchctl() { echo "$*" >> "$TEST_DIR/launchctl.log"; }
+  FIX_MODE=true
+  source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  ! grep -Eq '^(load|bootstrap|kickstart) ' "$TEST_DIR/launchctl.log"
 }

@@ -137,13 +137,11 @@ print(f"checked {len(core)} core and {len(full - core)} full packages")
 PY
 }
 
-@test "mise preset declares universal git settings and the scheduled heal agent" {
+@test "mise preset declares universal git settings and leaves heal manual" {
   for key in init.defaultBranch pull.rebase push.autoSetupRemote fetch.prune rebase.autoStash merge.conflictstyle rerere.enabled; do
     grep -q "^${key} = " "$PRESET"
   done
-  grep -q '^\[bootstrap.macos.launchd.agents.mise-heal\]' "$PRESET"
-  grep -q '"heal"' "$PRESET"
-  grep -q 'start_calendar_interval = ' "$PRESET"
+  ! grep -q '^\[bootstrap.macos.launchd.agents.mise-heal\]' "$PRESET"
   grep -q -- '--update --upgrade --self-update' "$REPO_ROOT/bin/dotfiles-mise"
   grep -q '^\[bootstrap.hooks\]' "$PRESET"
   grep -q '^pre-dotfiles = ' "$PRESET"

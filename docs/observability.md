@@ -724,7 +724,6 @@ prints one line per check. Every failing line ends with its fix:
 
 - `dotfiles doctor --fix` applies every automatic fix; `--module NAME` limits
   the run; `--json` gives each check's status and fix command for scripts.
-- The `com.dotfiles.dotfiles-doctor` LaunchAgent runs it weekly with `--fix`.
 - The install ends with it (README quick start), so a new Mac starts with a
   health report.
 - `tests/errors-log.bats` fails when a `fail` line in `bin/dotfiles-doctor`

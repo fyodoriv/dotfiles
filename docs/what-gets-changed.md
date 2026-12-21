@@ -247,7 +247,13 @@ in its parent directory. Restore private permissions before retrying.
 
 Deployed to `~/Library/LaunchAgents/com.dotfiles.*` via `run_onchange_launchagents.sh.tmpl`. The [deployment template](../.chezmoiscripts/run_onchange_launchagents.sh.tmpl) resolves settings, dependencies and profile gates before loading each job.
 
-`keep_awake_tools` (default: on for `full`, off for `core`) loads `sleepwatcher` and its doctor checks. The old `agent-keepawake` and periodic `network-resilience` jobs were removed (#1389): `dotfiles apply` runs `bin/dotfiles-retire-keepawake` to stop only the manager's own recorded `caffeinate` children and owned Amphetamine session, then unloads and deletes both retired plists. User-started Amphetamine sessions and `sleepwatcher` are left alone.
+`keep_awake_tools` (default on for `full` and off for `core`) loads
+`sleepwatcher` and enables its doctor checks. Doctor repair leaves that choice
+in place. Apply backs up retired keep-awake and network LaunchAgent plists to
+`~/.local/share/dotfiles/retired-launchagents/` before removal. The retirement
+script reconciles the old manager's recorded `caffeinate` children and ends an
+active Amphetamine session only if the manager job was loaded before retirement
+and the session query succeeds.
 
 | Agent | Schedule | Profile | Purpose |
 |---|---|---|---|
@@ -279,9 +285,10 @@ Scheduled doctor repairs, the daily project memory fallback, periodic App Priori
 `netdata` without starting it. `run_after_netdata-setup.sh.tmpl` writes
 `~/.config/netdata/netdata.conf` and Homebrew's `etc/netdata/netdata.conf`
 (loopback `127.0.0.1:19999` read-only charts/data API; Homebrew omits the web
-dashboard), plus `.opt-out-from-anonymous-statistics` and `cloud.d/cloud.conf`
-(`[global] enabled = no`) in both config directories, `[registry] enabled = no`
-with an empty announce URL, no cloud claim, dbengine in
+dashboard), plus `.opt-out-from-anonymous-statistics` in both config directories
+and `[registry] enabled = no` with an empty announce URL. Setup requires an
+unclaimed agent and backs up any differing Homebrew config beside the original.
+It keeps dbengine in
 `~/.local/share/netdata`, and cache/lib/lock/log in `~/.local/state/netdata`.
 It also renders `~/.local/share/dotfiles/netdata/com.dotfiles.netdata.plist`.
 Installing that plist into `/Library/LaunchDaemons/` to run as your

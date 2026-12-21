@@ -68,9 +68,11 @@ _network_watchdog_wake_only() {
     && ! grep -q 'kickstart' "$DOTFILES_DIR/bin/dotfiles-agent-wake-recover"
 }
 
-check "resilience.network_watchdog_wake_only" "network recovery runs once per wake via sleepwatcher (loaded, ~/.wakeup runs network-watchdog --quiet directly; no periodic job or extra kickstart)" \
-  "_network_watchdog_wake_only" \
-  "dotfiles config set keep_awake_tools true && dotfiles apply"
+if [ "${KEEP_AWAKE_TOOLS:-true}" = true ]; then
+  check "resilience.network_watchdog_wake_only" "network recovery runs once per wake via sleepwatcher (loaded, ~/.wakeup runs network-watchdog --quiet directly; no periodic job or extra kickstart)" \
+    "_network_watchdog_wake_only" \
+    "" "You: run dotfiles apply to repair the wake hook and retire the old network job."
+fi
 
 # ── Retired keep-awake manager (issue #1389) ──────────────────────────
 check "resilience.keepawake_retired" "keep-awake manager retired with only its own assertions reconciled" \

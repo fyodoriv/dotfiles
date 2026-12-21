@@ -1479,14 +1479,13 @@ the last row before each gap (a freeze, sleep, or reboot).
 
 For per-second metrics and charts, dotfiles installs [Netdata](https://www.netdata.cloud/)
 from Homebrew in **local-only** mode: it binds to `127.0.0.1:19999` with
-read-only charts/data API permissions (the Homebrew bottle omits the web
-dashboard), telemetry, crash reports, registry, and cloud are off, no cloud
-claim exists, and updates arrive through Homebrew. `dotfiles apply` writes the
+read-only access to the local charts and data API. Telemetry, crash reports,
+and the registry are off. Setup requires an unclaimed agent. `dotfiles apply` writes the
 config (to both `~/.config/netdata/netdata.conf` and Homebrew's default
-`etc/netdata/netdata.conf`) plus `.opt-out-from-anonymous-statistics` and
-`cloud.d/cloud.conf` (`[global] enabled = no`) in both config directories
+`etc/netdata/netdata.conf`) plus `.opt-out-from-anonymous-statistics` in both config directories
 before any start, so even a manual start never opens a public listener or
-sends anonymous statistics. Boot start runs as your unprivileged user (never
+sends anonymous statistics. It backs up a changed Homebrew config first.
+Boot start runs as your unprivileged user (never
 root) through `/Library/LaunchDaemons/com.dotfiles.netdata.plist`; run
 `dotfiles-netdata-setup --boot-steps` for the numbered one-time `sudo` steps,
 and `dotfiles-netdata-setup --verify` to check loopback listeners, the charts

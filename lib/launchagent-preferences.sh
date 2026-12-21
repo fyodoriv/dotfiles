@@ -18,6 +18,17 @@ launchagent_disabled() {
   grep -Fq -e "\"$1\" => disabled" -e "\"$1\" => true" <<< "${LAUNCHAGENT_DISABLED:-}"
 }
 
+# Save a copy the owner can restore before unloading or removing a plist.
+launchagent_backup_plist() {
+  local plist="$1" label="$2" backup_root backup_dir
+  backup_root="$HOME/.local/share/dotfiles/retired-launchagents"
+  mkdir -p "$backup_root" || return 1
+  backup_dir="$(mktemp -d "$backup_root/$label.XXXXXX")" || return 1
+  cp -pL "$plist" "$backup_dir/$label.plist" &&
+    cmp "$plist" "$backup_dir/$label.plist" || return 1
+  printf 'Saved %s to %s\n' "$label.plist" "$backup_dir"
+}
+
 # Old names stay here so an installed copy cannot return after a rename.
 # These mise copies also retire. Chezmoi alone owns the remaining schedules.
 launchagent_retired() {

@@ -44,8 +44,8 @@ snapshot only when you ask for one.
 
 Netdata is local-only: it binds to `127.0.0.1:19999` with read-only charts/data
 API permissions (the Homebrew bottle omits the web dashboard), sends no
-telemetry or crash reports, disables registry and cloud (`cloud.d/cloud.conf`),
-and is never run as root. Agents query `http://127.0.0.1:19999/api/v1/charts`
+telemetry or crash reports, and disables the registry. Setup requires an
+unclaimed agent and runs Netdata as your user. Agents query `http://127.0.0.1:19999/api/v1/charts`
 and `/api/v1/data?chart=<name>` first. The 30-second `load-sampler` stays
 enabled until Netdata proves equivalent reboot-surviving history on the Mac,
 and `pmset-drift-watch` stays permanently because it also records

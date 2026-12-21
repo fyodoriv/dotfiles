@@ -204,6 +204,35 @@ EOF
   [ "$status" -eq 1 ]
 }
 
+@test "retirement leaves the job and plist alone if it cannot save a backup" {
+  stub_launchctl_and_osascript true
+  plist com.dotfiles.agent-keepawake
+  mkdir -p "$HOME/.local/share/dotfiles"
+  touch "$HOME/.local/share/dotfiles/retired-launchagents"
+
+  run bash "$RETIRE"
+  [ "$status" -eq 1 ]
+  [ -f "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
+  run grep -q 'launchctl bootout' "$CALL_LOG"
+  [ "$status" -eq 1 ]
+}
+
+@test "dry run describes the loaded manager without mutating its state" {
+  stub_launchctl_and_osascript true
+  touch "$TEST_DIR/manager-loaded"
+  plist com.dotfiles.agent-keepawake
+  printf 'owner=dotfiles-agent-keepawake\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
+
+  run bash "$RETIRE" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"would end the manager-owned Amphetamine session"* ]]
+  [ -f "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
+  [ -f "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
+  run grep -Eq '^(launchctl bootout|osascript )' "$CALL_LOG"
+  [ "$status" -eq 1 ]
+}
+
 @test "retirement ends the manager-owned session and backs up both retired plists" {
   stub_launchctl_and_osascript true
   printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
@@ -250,9 +279,13 @@ EOF
 @test "sleepwatcher and keep_awake_tools remain intact after retirement" {
   stub_launchctl_and_osascript false
   plist com.dotfiles.sleepwatcher
+  touch "$STATE_DIR/agent-keepawake-caffeinate.tsv.tmp.2147483647" \
+    "$STATE_DIR/agent-keepawake-caffeinate.tsv.tmp.$$"
   run bash "$RETIRE"
   [ "$status" -eq 0 ]
   [ -f "$AGENTS/com.dotfiles.sleepwatcher.plist" ]
+  [ ! -e "$STATE_DIR/agent-keepawake-caffeinate.tsv.tmp.2147483647" ]
+  [ -e "$STATE_DIR/agent-keepawake-caffeinate.tsv.tmp.$$" ]
   ! grep -q 'sleepwatcher' "$CALL_LOG"
   ! grep -q 'pmset' "$CALL_LOG"
 }

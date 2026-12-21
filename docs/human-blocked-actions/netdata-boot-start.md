@@ -15,9 +15,11 @@ terminal").
   `~/.local/state/netdata`.
 - `dotfiles apply` writes the loopback-only config **before** any start, both
   to `~/.config/netdata/netdata.conf` and to Homebrew's default
-  `etc/netdata/netdata.conf`, plus `.opt-out-from-anonymous-statistics` and
-  `cloud.d/cloud.conf` (`[global] enabled = no`) in both config directories,
-  and `[registry] enabled = no` with an empty announce URL. Even an accidental
+  `etc/netdata/netdata.conf`, plus `.opt-out-from-anonymous-statistics` in both
+  config directories and `[registry] enabled = no` with an empty announce URL.
+  Apply stops if it finds persisted claim settings. It saves any differing
+  Homebrew config beside the original and any user-level Homebrew plist under
+  `~/.local/share/dotfiles/retired-launchagents/`. Even an accidental
   manual or `brew services` start binds only to `127.0.0.1`, refuses
   management/streaming/claim calls, drops to your user, and sends no telemetry
   or crash reports. The Homebrew bottle serves the read-only charts/data HTTP
@@ -47,9 +49,12 @@ You can print these steps any time with `dotfiles-netdata-setup --boot-steps`.
 3. If you previously enabled Homebrew's service (`brew services` or
    `sudo brew services`), remove it so only one Netdata runs:
    ```bash
-   brew services stop netdata 2>/dev/null || true
    sudo launchctl bootout system/homebrew.mxcl.netdata 2>/dev/null || true
-   sudo rm -f /Library/LaunchDaemons/homebrew.mxcl.netdata.plist
+   if [ -f /Library/LaunchDaemons/homebrew.mxcl.netdata.plist ]; then
+     backup=$(sudo mktemp -d /Library/LaunchDaemons/.netdata-retired.XXXXXX) &&
+       sudo mv /Library/LaunchDaemons/homebrew.mxcl.netdata.plist "$backup/" &&
+       printf 'Saved Homebrew plist to %s\n' "$backup"
+   fi
    ```
 4. Start Netdata in the system context now (it also starts at every boot):
    ```bash

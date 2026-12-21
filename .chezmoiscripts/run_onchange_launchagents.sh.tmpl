@@ -124,6 +124,9 @@ remove_skipped_agent() {
   local short="$1" dst_name="$2"
   local dst="$HOME/Library/LaunchAgents/$dst_name"
   [ -f "$dst" ] || return 1
+  if launchagent_retired "${dst_name%.plist}"; then
+    launchagent_backup_plist "$dst" "${dst_name%.plist}" || return 2
+  fi
   if self_reload_should_defer "${dst_name%.plist}"; then
     # Unloading would kill this running job; remove it after the run ends.
     rm -f "$dst"
@@ -156,17 +159,10 @@ launchagent_read_disabled
 mkdir -p "$HOME/Library/LaunchAgents"
 mkdir -p "$HOME/.local/share/dotfiles/logs"
 
-backup_root="$HOME/.local/share/dotfiles/retired-launchagents"
 for retired_label in com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain com.dotfiles.ollama com.dotfiles.local-ai-warmup; do
   retired_plist="$HOME/Library/LaunchAgents/$retired_label.plist"
   [ -f "$retired_plist" ] || continue
-  mkdir -p "$backup_root"
-  backup_dir=$(mktemp -d "$backup_root/$retired_label.XXXXXX")
-  cp -p "$retired_plist" "$backup_dir/$retired_label.plist"
-  # Rehearse recovery before touching the installed job.
-  cp -p "$backup_dir/$retired_label.plist" "$backup_dir/restore.plist"
-  cmp "$retired_plist" "$backup_dir/restore.plist"
-  rm "$backup_dir/restore.plist"
+  launchagent_backup_plist "$retired_plist" "$retired_label"
   launchctl unload "$retired_plist" 2>/dev/null || true
   if launchctl print "gui/$(id -u)/$retired_label" >/dev/null 2>&1; then
     echo "Cannot unload $retired_label. Preserving its plist." >&2
@@ -326,6 +322,11 @@ fi
 for active in "$HOME"/Library/LaunchAgents/*.plist; do
   [ ! -f "$active" ] && continue
   name="$(basename "$active" .plist)"
+  case "$name" in
+    com.dotfiles.agent-keepawake|com.dotfiles.cascade-caffeinate)
+      [ ! -x "$SOURCE_DIR/bin/dotfiles-retire-keepawake" ] || continue
+      ;;
+  esac
   if launchagent_retired "$name"; then
     if ! remove_skipped_agent "${name##*.}" "$name.plist"; then
       failed=$((failed + 1))

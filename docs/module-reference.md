@@ -468,7 +468,7 @@ still gates `sleepwatcher`.
 | `resilience.sleepwatcher_loaded` | sleepwatcher LaunchAgent loaded | You: follow the Terminal steps shown by doctor. If the plist is missing, the steps create it without replacing an existing file before loading it. |
 | `resilience.wakeup_hook_exists` | `~/.wakeup` hook fires network-watchdog | You: run `dotfiles apply` to restore the hook |
 | `resilience.network_watchdog_exec` | network-watchdog is executable | `chmod +x` |
-| `resilience.network_watchdog_wake_only` | Network recovery runs once per wake (`~/.wakeup` runs `network-watchdog --quiet` directly; no periodic `network-resilience` job or wake-recover kickstart) | `dotfiles apply` |
+| `resilience.network_watchdog_wake_only` | Checks wake recovery when `keep_awake_tools` is enabled. `~/.wakeup` runs `network-watchdog --quiet` once per wake. | You: run `dotfiles apply` to repair the hook and retire the old network job |
 | `resilience.headless_chrome_under_heavy_run` | Headless Chrome main processes outside a `heavy-run` parent stay at or under `HEADLESS_UNLOCKED_MAX` (default 3), counted by `bin/headless-chrome-unlocked` (advisory) | None (hint: start browser test runs as `heavy-run <command>`) |
 | `resilience.keepawake_retired` | Retired keep-awake manager has no remaining job or owned assertion (`bin/dotfiles-retire-keepawake --check`) | `bin/dotfiles-retire-keepawake` |
 | `resilience.netdata_config` | Netdata static config binds `127.0.0.1` read-only API, telemetry/crash reports off, no cloud claim, unprivileged boot plist (`bin/dotfiles-netdata-setup --check`) | `bin/dotfiles-netdata-setup` |

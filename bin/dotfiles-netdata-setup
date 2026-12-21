@@ -21,6 +21,8 @@ set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
 
 DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=../lib/launchagent-preferences.sh
+source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
 
 CONFIG_FILE="${DOTFILES_NETDATA_CONFIG:-$HOME/.config/netdata/netdata.conf}"
 STATE_DIR="${DOTFILES_NETDATA_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/netdata}"
@@ -63,23 +65,25 @@ netdata_bin() {
 }
 
 ensure_dirs() {
-  mkdir -p "$(dirname "$CONFIG_FILE")" "$(dirname "$CONFIG_FILE")/cloud.d" \
-    "$DATA_DIR" "$STATE_DIR/cache" "$STATE_DIR/lib/cloud.d" "$STATE_DIR/lock" \
+  mkdir -p "$(dirname "$CONFIG_FILE")" \
+    "$DATA_DIR" "$STATE_DIR/cache" "$STATE_DIR/lib" "$STATE_DIR/lock" \
     "$STATE_DIR/registry" "$STATE_DIR/log" "$(dirname "$RENDERED_PLIST")"
   chmod 700 "$DATA_DIR" "$STATE_DIR" 2>/dev/null || true
 }
 
-# Upstream reads cloud-off from <dir>/cloud.d/cloud.conf ([global] enabled = no).
-write_cloud_off() {
-  local dir="$1" target="$1/cloud.d/cloud.conf" tmp
-  mkdir -p "$dir/cloud.d"
-  tmp="$target.tmp.$$"
-  printf '[global]\n    enabled = no\n' > "$tmp"
-  chmod 644 "$tmp"
-  if [ -f "$target" ] && cmp -s "$tmp" "$target"; then
-    rm -f "$tmp"
+# Netdata 2.13.1 loads claim state from the library directory. Its cloud.conf
+# does not read an "enabled" key. Check for persisted claims instead.
+claim_files_absent() {
+  local cloud_dir="$HOME/.local/state/netdata/lib/cloud.d" file
+  for file in "$(dirname "$CONFIG_FILE")/claim.conf" "${BREW_ETC:-$(dirname "$CONFIG_FILE")}/claim.conf" \
+    "$cloud_dir/claimed_id" "$cloud_dir/token"; do
+    [ ! -e "$file" ] || return 1
+  done
+  [ -f "$cloud_dir/cloud.conf" ] || return 0
+  if grep -Eq '^[[:space:]]*(claimed_id|token)[[:space:]]*=[[:space:]]*[^[:space:]]' "$cloud_dir/cloud.conf"; then
+    return 1
   else
-    mv "$tmp" "$target"
+    [ "$?" -eq 1 ]
   fi
 }
 
@@ -88,19 +92,24 @@ write_cloud_off() {
 # or run as root.
 write_brew_fallback() {
   [ -n "$BREW_ETC" ] || return 0
-  local prefix
+  local prefix target tmp backup
   prefix="$(dirname "$BREW_ETC")"
   [ -d "$prefix" ] || return 0
   mkdir -p "$BREW_ETC"
-  if [ ! -f "$BREW_ETC/netdata.conf" ] || ! cmp -s "$CONFIG_FILE" "$BREW_ETC/netdata.conf"; then
-    cp "$CONFIG_FILE" "$BREW_ETC/netdata.conf.tmp"
-    chmod 644 "$BREW_ETC/netdata.conf.tmp"
-    mv "$BREW_ETC/netdata.conf.tmp" "$BREW_ETC/netdata.conf"
+  target="$BREW_ETC/netdata.conf"
+  if [ ! -f "$target" ] || ! cmp -s "$CONFIG_FILE" "$target"; then
+    if [ -f "$target" ]; then
+      backup="$(mktemp -d "$BREW_ETC/netdata.conf.backup.XXXXXX")"
+      cp -pL "$target" "$backup/netdata.conf"
+      cmp "$target" "$backup/netdata.conf"
+      info_line "saved previous Homebrew config to $backup/netdata.conf"
+    fi
+    tmp="$(mktemp "$target.tmp.XXXXXX")"
+    cp "$CONFIG_FILE" "$tmp"
+    chmod 644 "$tmp"
+    mv "$tmp" "$target"
   fi
   [ -e "$BREW_ETC/.opt-out-from-anonymous-statistics" ] || : > "$BREW_ETC/.opt-out-from-anonymous-statistics"
-  write_cloud_off "$BREW_ETC"
-  # Never leave a cloud claim behind in Homebrew's config directory.
-  rm -f "$BREW_ETC/claim.conf"
 }
 
 # Render the scalar chezmoi placeholders directly so setup never reads the
@@ -130,9 +139,15 @@ render_plist() {
 }
 
 retire_brew_service() {
-  local brew_agent="$HOME/Library/LaunchAgents/homebrew.mxcl.netdata.plist"
+  local brew_agent="$HOME/Library/LaunchAgents/homebrew.mxcl.netdata.plist" service
+  service="gui/$(id -u)/homebrew.mxcl.netdata"
   if [ -f "$brew_agent" ]; then
-    "$LAUNCHCTL" bootout "gui/$(id -u)/homebrew.mxcl.netdata" >/dev/null 2>&1 || true
+    launchagent_backup_plist "$brew_agent" homebrew.mxcl.netdata
+    "$LAUNCHCTL" bootout "$service" >/dev/null 2>&1 || true
+    if "$LAUNCHCTL" print "$service" >/dev/null 2>&1; then
+      printf 'Cannot unload homebrew.mxcl.netdata. Preserving its plist.\n' >&2
+      return 1
+    fi
     rm -f "$brew_agent"
     info_line "retired user-level homebrew.mxcl.netdata (com.dotfiles.netdata owns startup)"
   fi
@@ -171,8 +186,7 @@ config_static_ok() {
   _ini_value_is "$file" registry "enabled" "no" || return 1
   _ini_value_is "$file" registry "registry to announce" "" || return 1
   [ -e "$dir/.opt-out-from-anonymous-statistics" ] || return 1
-  _ini_value_is "$dir/cloud.d/cloud.conf" global "enabled" "no" || return 1
-  [ ! -e "$dir/claim.conf" ]
+  claim_files_absent
 }
 
 cmd_check() {
@@ -226,7 +240,11 @@ cmd_check() {
   fi
 
   if [ -f "$DAEMON_PLIST" ]; then
-    ok_line "boot daemon installed at $DAEMON_PLIST"
+    if cmp -s "$RENDERED_PLIST" "$DAEMON_PLIST"; then
+      ok_line "boot daemon installed at $DAEMON_PLIST and matches the rendered plist"
+    else
+      fail_line "boot daemon $DAEMON_PLIST differs from the rendered plist (run dotfiles-netdata-setup --boot-steps)"
+    fi
   else
     info_line "pending $DAEMON_PLIST (owner password required; run dotfiles-netdata-setup --boot-steps)"
   fi
@@ -362,7 +380,11 @@ Run these numbered steps in your own Terminal:
        sudo install -o root -g wheel -m 644 "$RENDERED_PLIST" "$DAEMON_PLIST"
   3. Remove Homebrew's default service if you ever enabled it (optional, avoids a second copy):
        sudo launchctl bootout system/homebrew.mxcl.netdata 2>/dev/null || true
-       sudo rm -f /Library/LaunchDaemons/homebrew.mxcl.netdata.plist
+       if [ -f /Library/LaunchDaemons/homebrew.mxcl.netdata.plist ]; then
+         backup=\$(sudo mktemp -d /Library/LaunchDaemons/.netdata-retired.XXXXXX) &&
+           sudo mv /Library/LaunchDaemons/homebrew.mxcl.netdata.plist "\$backup/" &&
+           printf 'Saved Homebrew plist to %s\n' "\$backup"
+       fi
   4. Start Netdata at system context now (it will also start at every boot):
        sudo launchctl bootstrap system "$DAEMON_PLIST"
   5. Validate loopback listeners, charts, freshness, history, and overhead:
@@ -378,6 +400,10 @@ case "$mode" in
     [ $# -le 1 ] || { printf 'unknown argument: %s\n' "$2" >&2; exit 64; }
     # macOS-only in production via run_after_netdata-setup.sh.tmpl; kept
     # platform-neutral here so Linux CI can exercise the full converge path.
+    if ! claim_files_absent; then
+      printf 'Found existing Netdata claim settings. Move them aside before configuring local-only Netdata.\n' >&2
+      exit 1
+    fi
     ensure_dirs
     render_scalars "" "$DOTFILES_DIR/dot_config/netdata/netdata.conf.tmpl" > "$CONFIG_FILE.tmp"
     if [ ! -f "$CONFIG_FILE" ] || ! cmp -s "$CONFIG_FILE.tmp" "$CONFIG_FILE"; then
@@ -389,9 +415,6 @@ case "$mode" in
     # Netdata reads .opt-out-from-anonymous-statistics from its config dir,
     # not Homebrew's etc dir when [directories] config points elsewhere.
     [ -e "$(dirname "$CONFIG_FILE")/.opt-out-from-anonymous-statistics" ] || : > "$(dirname "$CONFIG_FILE")/.opt-out-from-anonymous-statistics"
-    write_cloud_off "$(dirname "$CONFIG_FILE")"
-    write_cloud_off "$STATE_DIR/lib"
-    rm -f "$(dirname "$CONFIG_FILE")/claim.conf"
     write_brew_fallback
     if bin="$(netdata_bin)"; then
       render_plist "$bin"

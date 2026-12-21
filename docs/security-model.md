@@ -200,11 +200,12 @@ Its config (`~/.config/netdata/netdata.conf`, mirrored to Homebrew's
 bottle omits the web dashboard, and management, streaming, and remote claims
 are refused), with `crash reports = off`, `[registry] enabled = no` and an
 empty `registry to announce`, `.opt-out-from-anonymous-statistics` in each
-config directory, `cloud.d/cloud.conf` (`[global] enabled = no`),
-`DISABLE_TELEMETRY=1`, no `claim.conf`, and `otel`, `statsd`, `health`, and
-`ml` disabled. `dotfiles-netdata-setup --check` verifies each section and the
-opt-out marker; `--verify` fails if Netdata runs as root or opens any
-non-loopback listener.
+config directory and `DISABLE_TELEMETRY=1`. The config disables
+`otel`, `statsd`, `health`, and `ml`. Setup requires an unclaimed agent and
+preserves existing claim files if it stops. `dotfiles-netdata-setup --check`
+verifies the settings, opt-out markers, known persisted claim locations, and
+the installed boot plist if present. `--verify` fails if Netdata runs as root
+or opens a non-loopback listener.
 
 ### Opt-in agents
 

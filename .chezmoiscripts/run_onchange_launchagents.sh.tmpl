@@ -260,20 +260,16 @@ install_plist() {
   local domain="gui/$UID" service="gui/$UID/${dst_name%.plist}" unchanged=false
   if [ "$short" != telemetry ] && cmp -s "$dst.tmp" "$dst"; then
     unchanged=true
-    if launchctl print "$service" >/dev/null 2>&1; then
-      rm -f "$dst.tmp"
-      echo "✓ $name (loaded and unchanged)"
-      return 0
-    fi
   fi
 
   # Stopping a running sync would kill the rest of this apply.
   if self_reload_should_defer "${dst_name%.plist}"; then
     if [ "$unchanged" = true ]; then
       rm -f "$dst.tmp"
-    else
-      mv "$dst.tmp" "$dst"
+      echo "✓ $name (running and unchanged)"
+      return 0
     fi
+    mv "$dst.tmp" "$dst"
     self_reload_defer "${dst_name%.plist}"
     echo "⏳ $name (job is running; reload deferred until this run ends)"
     return 0
@@ -295,6 +291,10 @@ install_plist() {
   local replace_failed=false
   if [ "$unchanged" = true ]; then
     rm -f "$dst.tmp"
+    if launchctl print "$service" >/dev/null 2>&1; then
+      echo "✓ $name (loaded and unchanged)"
+      return 0
+    fi
   else
     if launchctl print "$service" >/dev/null 2>&1; then
       launchctl bootout "$service" 2>/dev/null || true

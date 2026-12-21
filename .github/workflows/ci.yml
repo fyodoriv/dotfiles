@@ -46,10 +46,10 @@ jobs:
       # installed machine are skipped and shown. It runs even after a lint
       # failure, so one run reports both.
       - name: Install pinned Gitleaks
-        if: ${{ !cancelled() }}
+        if: ${{ success() || failure() }}
         run: bash .github/scripts/install-gitleaks.sh
       - name: Security audit
-        if: ${{ !cancelled() }}
+        if: ${{ success() || failure() }}
         env:
           DOTFILES_AUDIT_REPO_ONLY: "1"
         run: ./bin/dotfiles-audit
@@ -84,17 +84,20 @@ jobs:
           bash .github/scripts/linux-test-tools.sh
       - name: Configure chezmoi
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
-      - name: Run the docs checks (docs-only PR)
-        if: steps.scope.outputs.docs_only == 'true'
-        run: ./bin/heavy-run bats tests/docs-links.bats tests/docs-contract.bats
       - name: Check that production code does not throttle processes
         if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         run: ./bin/heavy-run bats tests/no-process-throttling.bats
       - name: Run affected Bats files via bin/bats-affected
-        if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
+        if: github.event_name == 'pull_request'
         env:
           BATS_AFFECTED_BASE: ${{ github.event.pull_request.base.sha }}
+          DOCS_ONLY: ${{ steps.scope.outputs.docs_only }}
         run: |
+          # A docs-only PR runs just the docs checks; the step still reports.
+          if [ "$DOCS_ONLY" = true ]; then
+            ./bin/heavy-run bats tests/docs-links.bats tests/docs-contract.bats
+            exit 0
+          fi
           git merge-base HEAD "$BATS_AFFECTED_BASE" >/dev/null
           make test
       - name: Run the complete Linux suite

@@ -98,7 +98,7 @@ unique group.
 A PR that changes only `README.md` or top-level `docs/*.md` (not `docs/*/`) is
 docs-only, as `.github/scripts/ci-docs-only.sh` decides. Its `test` job still
 runs and reports, so no check goes missing. It skips Gitleaks, the affected
-Bats selection, the OpenCode categories and the Rust step. It runs
+Bats selection, the OpenCode categories and the Rust step. The affected-Bats step runs
 `tests/docs-links.bats` and `tests/docs-contract.bats` instead. Pushes always
 run the full suite.
 

@@ -368,6 +368,25 @@ scratch_prune_fixture() {
   [ ! -e "$TEST_DIR/prune-executed" ] && [ ! -e "$TEST_DIR/tool-executed" ]
 }
 
+@test "the scratch cleanup job with an unexpected argument is unverified and never repaired (#1393)" {
+  scratch_prune_fixture
+  local arg
+  for arg in --weekly --dry-run ""; do
+    if [ -n "$arg" ]; then
+      plist "$PRUNE_LABEL" false /bin/bash "$PRUNE_SCRIPT" "$arg"
+    else
+      plist "$PRUNE_LABEL" false /bin/bash "$PRUNE_SCRIPT"
+    fi
+    /usr/bin/plutil -insert EnvironmentVariables -xml '<dict/>' "$AGENTS/$PRUNE_LABEL.plist"
+    /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$TEST_DIR/job-bin" "$AGENTS/$PRUNE_LABEL.plist"
+    run "$PRUNE_PROBE" --fix
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"tool-path-unverified $PRUNE_LABEL:"* ]]
+    [ -z "$(grep -E '^(bootout|bootstrap|kickstart) ' "$TEST_DIR/calls")" ]
+    [ ! -e "$TEST_DIR/prune-executed" ]
+  done
+}
+
 tooling_sync_fixture() {
   tool_checkout
   TOOLING_PROBE="$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"

@@ -21,7 +21,7 @@ setup() {
   # BASH_ENV can also prepend the real dotfiles wrappers to PATH in child
   # shells, bypassing the per-test command stubs.
   unset BASH_ENV DOTFILES_REPOS_DIR DOTFILES_DIR DOTFILES_IS_AGENT \
-    CHEZMOI_SOURCE_DIR CHEZMOI_WORKING_TREE
+    CHEZMOI_SOURCE_DIR CHEZMOI_WORKING_TREE XDG_STATE_HOME
   export DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER=1
 }
 
@@ -1696,7 +1696,10 @@ _render_aws_gcloud_template() {
       LAUNCHAGENT_PROFILE=full GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true bash -euo pipefail -c '
       launchctl() {
         echo "$*" >> "$HOME/launchctl.log"
-        [ "$1" != print ]
+        case "$1" in
+          print) [ "$2" = "gui/$UID/com.dotfiles.telemetry" ] && [ -f "$HOME/telemetry-loaded" ] ;;
+          bootstrap) touch "$HOME/telemetry-loaded" ;;
+        esac
       }
       plutil() { return 0; }
       source "$1"
@@ -1704,8 +1707,9 @@ _render_aws_gcloud_template() {
     [ "$status" -eq 0 ]
     [ "$(printf '%s\n' "$dst"/*.plist)" = "$dst/com.dotfiles.telemetry.plist" ]
   done
-  [ "$(grep -c '^bootstrap .*com.dotfiles.telemetry.plist$' "$HOME/launchctl.log")" -eq 2 ]
-  [ "$(grep -c '^bootstrap ' "$HOME/launchctl.log")" -eq 2 ]
+  [ "$(grep -c '^bootstrap .*com.dotfiles.telemetry.plist$' "$HOME/launchctl.log")" -eq 1 ]
+  [ "$(grep -c '^bootstrap ' "$HOME/launchctl.log")" -eq 1 ]
+  ! grep -q '^bootout .*com.dotfiles.telemetry$' "$HOME/launchctl.log"
 }
 
 @test "remove_skipped_agent warning names the real label when a job survives bootout" {

@@ -87,16 +87,6 @@ chrome_purpose_apply_options() {
   fi
 }
 
-# chrome_purpose_running_unchanged <new plist> <installed plist> <domain> <label>
-# Succeeds when the new render equals the installed plist and launchd runs
-# that job as written, so apply need not restart Chrome and close its tabs
-# (#913). Needs lib/launchagent-args.sh; without it, fails (reload).
-chrome_purpose_running_unchanged() {
-  declare -F launchagent_running_unchanged >/dev/null || return 1
-  [ -f "$2" ] && cmp -s "$1" "$2" || return 1
-  launchagent_running_unchanged "$3" "$4" "$2"
-}
-
 # chrome_dock_guard_enabled <dock_guard:true|false> <headed:true|false>
 # Succeeds when the Dock guard should run. A headless purpose Chrome has no
 # window, so a Dock click can get stuck in it: the guard stays on there.

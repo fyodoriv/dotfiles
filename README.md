@@ -1166,6 +1166,14 @@ a retired label is still installed or loaded (`launchagents.no_retired_jobs`).
 Run `dotfiles-launchagent-drift --fix` or `dotfiles doctor --fix --module workflow`
 to back up and remove it. A failed bootout leaves the installed plist in place.
 
+Apply keeps eligible loaded jobs with unchanged plists in place, including
+telemetry. Unchanged `RunAtLoad` jobs do not run again during apply. Apply
+loads missing jobs and polls for up to 20 seconds for a changed job to
+unload. It retries bootstrap error 5 after waits of 1, 3, and 6 seconds.
+If unloading times out or a job stays off, apply reports the label and prints
+a recovery command. Apply retries failed loads on the next run, even when
+launchd still lists the label.
+
 **Persistent daemons (always running)**
 
 | Agent | What it does |

@@ -76,11 +76,12 @@ launchagent_backup_retired_plist() {
 }
 
 # A successful bootout can return before launchd finishes removing the job.
+# Allow 20 seconds, with one check every quarter second.
 launchagent_wait_for_bootout() {
   local ctl="$1" service="$2" attempt
-  for ((attempt=0; attempt<20; attempt++)); do
+  for ((attempt=0; attempt<80; attempt++)); do
     "$ctl" print "$service" >/dev/null 2>&1 || return 0
-    sleep 0.5
+    sleep 0.25
   done
   ! "$ctl" print "$service" >/dev/null 2>&1
 }

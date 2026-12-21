@@ -194,6 +194,15 @@ EOF
     "$HOME/.local/share/dotfiles/retired-launchagents"/homebrew.mxcl.netdata.*/homebrew.mxcl.netdata.plist
 }
 
+@test "--boot-steps prints a conditional update bootout before bootstrap" {
+  run bash "$SETUP" --boot-steps
+  [ "$status" -eq 0 ]
+  local service='system/com.dotfiles.netdata'
+  [[ "$output" == *"if sudo launchctl print $service >/dev/null 2>&1; then"*\
+    "sudo launchctl bootout $service"*\
+    "sudo launchctl bootstrap system \"$DOTFILES_NETDATA_PLIST_DEST\""* ]]
+}
+
 @test "--apply preserves the old Homebrew config and avoids redundant backups" {
   printf '[global]\n    run as user = example\n' > "$TEST_DIR/original.conf"
   cp "$TEST_DIR/original.conf" "$DOTFILES_NETDATA_BREW_ETC/netdata.conf"

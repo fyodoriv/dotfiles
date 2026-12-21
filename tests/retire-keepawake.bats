@@ -143,6 +143,28 @@ EOF
   [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
 }
 
+@test "a failed manager bootout leaves retirement eligible for an automatic retry" {
+  stub_launchctl_and_osascript true
+  plist com.dotfiles.agent-keepawake
+  touch "$TEST_DIR/manager-loaded"
+  printf 'owner=dotfiles-agent-keepawake\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
+  printf '#!/bin/bash\n[ "$1" = print ]\n' > "$TEST_DIR/bin/launchctl"
+  chmod +x "$TEST_DIR/bin/launchctl"
+
+  run bash "$RETIRE"
+  [ "$status" -eq 1 ]
+  [ -f "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
+  [ -f "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
+  [ ! -s "$CALL_LOG" ]
+
+  stub_launchctl_and_osascript true
+  run bash "$RETIRE"
+  [ "$status" -eq 0 ]
+  grep -q 'end session' "$CALL_LOG"
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
+}
+
 @test "SF1: retirement boots out the manager before reconciling its children" {
   stub_ps_with_pids
   stub_launchctl_and_osascript true

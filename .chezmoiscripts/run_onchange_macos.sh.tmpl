@@ -6,6 +6,7 @@
 # macos-trackpad.sh hash: {{ include "macos-trackpad.sh" | sha256sum }}
 # trackpad_swipe_fingers: {{ dig "trackpad_swipe_fingers" 4 . }}
 # macos_preferences: {{ dig "macos_preferences" (dig "owner_machine" false .) . }}
+# macos_groups_off: {{ dig "macos_groups_off" (list) . | toJson }}
 # data/macos-defaults.json hash: {{ include "data/macos-defaults.json" | sha256sum }}
 set -euo pipefail
 
@@ -25,18 +26,36 @@ if [ "${DOTFILES_SKIP_MACOS_DEFAULTS:-}" = "1" ]; then
   exit 0
 fi
 
+# The groups the user unchecked in the install checklist (#1208). The scripts
+# read this list (lib/install-choices.sh); the full-profile scripts below are
+# also skipped whole when every group they hold is unchecked.
+{{- $off := dig "macos_groups_off" (list) . }}
+export DOTFILES_MACOS_GROUPS_OFF="{{ $off | join "," }}"
+
 echo "→ Applying macOS defaults..."
 bash "{{ .chezmoi.sourceDir }}/macos.sh"
 
 {{ if eq .profile "full" -}}
+{{ if not (has "defaults-visual" $off) -}}
 echo "→ Applying visual preferences..."
 DOTFILES_CAPSLOCK_CONTROL="{{ dig "capslock_control" (dig "owner_machine" false .) . }}" bash "{{ .chezmoi.sourceDir }}/macos-visual.sh"
+{{ else -}}
+echo "→ Skipping visual preferences (unchecked in the install checklist)"
+{{ end -}}
+{{ if and (has "defaults-apps" $off) (has "login-items" $off) -}}
+echo "→ Skipping app preferences and login items (unchecked in the install checklist)"
+{{ else -}}
 echo "→ Applying app preferences..."
 bash "{{ .chezmoi.sourceDir }}/macos-apps.sh"
+{{ end -}}
 {{- end }}
 
 # After the visual script, so trackpad_swipe_fingers: 3 wins over its
 # three-finger drag default.
+{{ if has "trackpad" $off -}}
+echo "→ Skipping trackpad gestures (unchecked in the install checklist)"
+{{- else -}}
 DOTFILES_TRACKPAD_SWIPE_FINGERS="{{ dig "trackpad_swipe_fingers" 4 . }}" bash "{{ .chezmoi.sourceDir }}/macos-trackpad.sh"
+{{- end }}
 
 echo "✓ macOS defaults applied"

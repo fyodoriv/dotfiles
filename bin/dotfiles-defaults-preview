@@ -7,6 +7,9 @@
 # Usage:
 #   dotfiles-defaults-preview            Show all changes
 #   dotfiles-defaults-preview --changed  Show only settings that would change
+#   dotfiles-defaults-preview --diff     One line per changing key: key: current → new
+#                                        (keys that already match are left out)
+#   --scripts core,visual,apps           Only these script groups (default: all)
 # shellcheck disable=SC2154  # counters defined in lib/output.sh
 
 set +e
@@ -18,7 +21,17 @@ DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$DOTFILES_DIR/lib/colors.sh"
 
 CHANGED_ONLY=false
-[ "${1:-}" = "--changed" ] && CHANGED_ONLY=true
+DIFF=false
+SCRIPTS=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --changed) CHANGED_ONLY=true ;;
+    --diff) CHANGED_ONLY=true DIFF=true ;;
+    --scripts) SCRIPTS="${2:-}"; shift ;;
+    *) echo "Unknown flag: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 JSON_FILE="$DOTFILES_DIR/data/macos-defaults.json"
 if [ ! -f "$JSON_FILE" ]; then
@@ -26,8 +39,10 @@ if [ ! -f "$JSON_FILE" ]; then
   exit 1
 fi
 
-echo -e "${BLUE}macOS Defaults Preview — what would change${NC}"
-echo ""
+if ! $DIFF; then
+  echo -e "${BLUE}macOS Defaults Preview — what would change${NC}"
+  echo ""
+fi
 
 match_count=0
 change_count=0
@@ -50,6 +65,9 @@ TRACKPAD_SWIPE_FINGERS="${DOTFILES_TRACKPAD_SWIPE_FINGERS:-$(chezmoi execute-tem
 preview_default() {
   local domain="$1" key="$2" dtype="$3" value="$4" script="$5" section="$6" currenthost="$7" expand_vars="$8"
 
+  # --scripts keeps only the named script groups.
+  if [ -n "$SCRIPTS" ] && [[ ",$SCRIPTS," != *",$script,"* ]]; then return 0; fi
+
   # Expand variables if needed
   if [ "$expand_vars" = "true" ]; then
     value="${value//\$HOME/$HOME}"
@@ -61,7 +79,7 @@ preview_default() {
   fi
 
   # Print script header on change
-  if [ "$script" != "$current_script" ]; then
+  if ! $DIFF && [ "$script" != "$current_script" ]; then
     if ! $CHANGED_ONLY; then
       echo ""
       echo -e "${BLUE}$(script_label "$script"):${NC}"
@@ -71,7 +89,7 @@ preview_default() {
   fi
 
   # Print section header on change
-  if [ "$section" != "$current_section" ]; then
+  if ! $DIFF && [ "$section" != "$current_section" ]; then
     if ! $CHANGED_ONLY; then
       echo ""
       echo -e "  ${BLUE}─── $section ───${NC}"
@@ -95,10 +113,28 @@ preview_default() {
       ;;
   esac
 
+  # A float prints as 0 on the Mac and 0.0 here: compare numbers as numbers.
+  case "$dtype" in
+    float|int)
+      if [[ "$current" =~ ^-?[0-9.]+$ && "$expected" =~ ^-?[0-9.]+$ ]] &&
+        awk -v a="$current" -v b="$expected" 'BEGIN { exit !(a + 0 == b + 0) }'; then
+        expected="$current"
+      fi ;;
+  esac
+
   match_count=$((match_count + 1))
 
   local ch_suffix=""
   [ "$currenthost" = "true" ] && ch_suffix=" (currentHost)"
+
+  if $DIFF; then
+    # One line per changing key; a key that already matches prints nothing.
+    if [ "$current" != "$expected" ]; then
+      printf '  %s %s%s: %s → %s\n' "$domain" "$key" "$ch_suffix" "$current" "$expected"
+      change_count=$((change_count + 1))
+    fi
+    return 0
+  fi
 
   if [ "$current" = "$expected" ]; then
     $CHANGED_ONLY || echo -e "    ${GREEN}=${NC} ${DIM}$domain $key${NC}${ch_suffix} = $current"
@@ -145,6 +181,14 @@ done < <(jq -r '
 ' "$JSON_FILE")
 
 # ── Summary ──────────────────────────────────────────────────────────
+if $DIFF; then
+  if [ "$change_count" -gt 0 ]; then
+    echo "  $change_count of $match_count key(s) would change; the rest already match."
+  else
+    echo "  All $match_count key(s) already match. Nothing would change."
+  fi
+  exit 0
+fi
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 if [ "$change_count" -gt 0 ]; then

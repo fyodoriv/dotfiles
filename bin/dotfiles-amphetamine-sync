@@ -43,6 +43,14 @@ PREFS_FILE="$DOTFILES_DIR/data/amphetamine-prefs.json"
 DOMAIN="com.if.Amphetamine"
 # shellcheck source=../lib/run-with-timeout.sh
 source "$DOTFILES_DIR/lib/run-with-timeout.sh"
+# The "why" before a macOS privacy prompt (#1208). A copy of this script
+# without lib/ still runs; it just prints no explanation.
+if [ -f "$DOTFILES_DIR/lib/install-choices.sh" ]; then
+  # shellcheck source=../lib/install-choices.sh
+  source "$DOTFILES_DIR/lib/install-choices.sh"
+else
+  choices_explain() { :; }
+fi
 # Reads of the app domain can hang on the macOS privacy prompt (issue #359).
 DEFAULTS_TIMEOUT_SEC="${AMPHETAMINE_DEFAULTS_TIMEOUT_SEC:-5}"
 
@@ -83,6 +91,8 @@ amphetamine_installed() { [ -d "${AMPHETAMINE_APP_PATH:-/Applications/Amphetamin
 # The `ls` probe can also wait on the privacy prompt with no end (issue
 # #912), so bound it and treat a timeout as a block.
 container_blocked() {
+  # Explain first: the read below is what makes macOS ask for Full Disk Access (#1208).
+  choices_explain tcc-full-disk-access
   local container="${AMPHETAMINE_CONTAINER_DIR:-$HOME/Library/Containers/$DOMAIN}"
   [ -d "$container" ] \
     && ! run_with_timeout "$DEFAULTS_TIMEOUT_SEC" ls "$container/Data/Library/Preferences" >/dev/null
@@ -292,6 +302,8 @@ cmd_status() {
 
   local local_triggers_on local_trigger_count
   local read_rc=0
+  # Explain first: this read can make macOS ask for Full Disk Access (#1208).
+  choices_explain tcc-full-disk-access
   local_triggers_on=$(run_with_timeout "$DEFAULTS_TIMEOUT_SEC" defaults read "$DOMAIN" "Enable Triggers") || read_rc=$?
   if [ "$read_rc" -eq 124 ]; then
     warn "cannot read Amphetamine prefs (privacy prompt?): timed out after ${DEFAULTS_TIMEOUT_SEC}s"

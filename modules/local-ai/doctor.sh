@@ -114,8 +114,8 @@ if [ "${LIST_MODE:-false}" = true ] || _ollama_up; then
   }
   export -f _no_prunable_models
   check_advisory "local-ai.no_unreserved_models" "no unreserved Ollama model qualifies for scheduled cleanup (local-models prune)" \
-    "_no_prunable_models \"$_local_models_prune_days\"" \
-    "\"\$(_local_models)\" prune --yes --min-age-days \"$_local_models_prune_days\""
+    "_no_prunable_models $_local_models_prune_days" \
+    "\"\$(_local_models)\" prune --yes --min-age-days $_local_models_prune_days"
   unset _local_models_prune_days
 fi
 

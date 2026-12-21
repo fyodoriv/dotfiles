@@ -27,10 +27,9 @@
 #   local-models migrate [--yes]   verify replacements and retire old family tags
 #                                  (both cleanup commands default to a dry run)
 #
-# Safety: prune and migrate keep loaded models. They stop when they cannot
-# read reservations or check installed and loaded models, or when a current
-# model fails its test prompt. Migrate exits 1 while a referenced old tag
-# still conflicts. Neither command touches other model engines.
+# Prune and migrate keep loaded models and require readable reservations.
+# A failed prompt keeps that family's old models in prune and stops migrate.
+# Migrate exits 1 while an old tag is still reserved.
 #
 # Overrides (tests and one-off runs):
 #   LOCAL_MODELS_ROOTS       space-separated, default ~/apps
@@ -51,9 +50,11 @@ _settings() {
   CURRENT="${LOCAL_MODELS_CURRENT:-$(dirname "${BASH_SOURCE[0]}")/../config/local-model-families.tsv}"
 }
 
-# A tag without ":" means ":latest", as in Ollama.
+# Lowercase like the Ollama registry; a tag without ":" means ":latest".
 _norm() {
-  local t="${1#registry.ollama.ai/library/}"
+  local t
+  t="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  t="${t#registry.ollama.ai/library/}"
   case "$t" in *:*) printf '%s\n' "$t" ;; *) printf '%s:latest\n' "$t" ;; esac
 }
 
@@ -98,19 +99,16 @@ _reserved() {
   return 0
 }
 
-# Keep official chat family aliases together. Non-chat variants (embedding,
-# reranker, vision, guard, …) and namespaced models keep their full name so
-# a chat model never replaces them.
+# Only named chat and code models can replace one another.
 _family() {
   local name
   name="$(_norm "$1")"
   name="${name%:*}"
   case "$name" in
-    */*) printf '%s\n' "$name" ;;
-    *embed*|*rerank*|*guard*|*vision*|*-vl|*-vl-*|*omni*|*tts*|*audio*)
-      printf '%s\n' "$name" ;;
-    qwen|qwen[0-9]*|qwen-*|qwq) echo qwen ;;
-    llama|llama[0-9]*|llama-*|codellama) echo llama ;;
+    qwen|qwen2|qwen2.5|qwen2.5-coder|qwen3|qwen3.5|qwen3.6|qwen3-coder|qwen3-coder-next|qwq)
+      echo qwen ;;
+    llama|llama2|llama3|llama3.1|llama3.2|llama3.3|llama4|codellama)
+      echo llama ;;
     *) printf '%s\n' "$name" ;;
   esac
 }
@@ -323,22 +321,21 @@ _loaded() {
   return 0
 }
 
-# Pull missing replacements when $1 is true, then require each installed
-# replacement to answer OK before any old model is removed.
+# One test prompt with a 120 s cap; succeeds only on an OK reply.
+_prompt_ok() {
+  local current="$1" reply
+  reply="$(perl -e '$SIG{ALRM} = "DEFAULT"; alarm 120; exec @ARGV' \
+    "$OLLAMA" run "$current" 'Reply with only OK.' </dev/null 2>/dev/null)" &&
+    grep -Eiq '^ *OK[.!]? *$' <<<"$reply"
+}
+
+# Pull missing replacements, then require each to answer OK before migration.
 _verify_replacements() {
-  local pull="$1" installed_tags="$2" current reply
+  local installed_tags="$1" current
   while IFS= read -r current; do
     [ -n "$current" ] || continue
-    if ! grep -Fxq -- "$current" <<<"$installed_tags"; then
-      if $pull; then
-        "$OLLAMA" pull "$current" </dev/null || return 1
-      else
-        continue
-      fi
-    fi
-    if ! reply="$(perl -e '$SIG{ALRM} = "DEFAULT"; alarm 120; exec @ARGV' \
-      "$OLLAMA" run "$current" 'Reply with only OK.' </dev/null 2>/dev/null)" ||
-      ! grep -Eiq '^ *OK[.!]? *$' <<<"$reply"; then
+    grep -Fxq -- "$current" <<<"$installed_tags" || "$OLLAMA" pull "$current" </dev/null || return 1
+    if ! _prompt_ok "$current"; then
       echo "local-models: test prompt failed for $current; no models removed." >&2
       return 1
     fi
@@ -346,13 +343,14 @@ _verify_replacements() {
   return 0
 }
 
-# Scheduled cleanup retires unreserved old family members (bypassing age,
-# after a replacement prompt check when the replacement is installed) and
-# removes other unreserved models once they reach --min-age-days.
+# Scheduled cleanup retires unreserved old family members (bypassing age, once
+# the installed current model answers a test prompt) and removes other
+# unreserved models after --min-age-days. A family's current model is never
+# pruned, and a failed replacement prompt only blocks that family's old models.
 cmd_prune() {
   local yes=false min_age=0 files refs reserved installed installed_tags models
-  local loaded initially_loaded tag size age current kind detail n=0 failed=0
-  local candidates="" replacements=""
+  local loaded initially_loaded tag size age current kind detail n_old=0 n_aged=0 failed=0
+  local aged_candidates="" old_candidates="" checked="" verified=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) yes=true ;;
@@ -380,39 +378,54 @@ cmd_prune() {
     [ -n "$tag" ] || continue
     grep -qxF "$tag" <<<"$reserved" && continue
     current="$(_current_for "$(_family "$tag")" "$models")"
-    if [ -n "$current" ] && [ "$tag" != "$current" ]; then
-      if ! grep -Fxq -- "$current" <<<"$installed_tags" && grep -qxF "$current" <<<"$reserved"; then
-        printf 'kept old model: %s (replacement %s is not installed; run local-models ensure)\n' "$tag" "$current"
+    [ "$tag" = "$current" ] && continue
+    if [ -n "$current" ]; then
+      if ! grep -Fxq -- "$current" <<<"$installed_tags"; then
+        printf 'kept old model: %s (current %s is not installed; run local-models ensure or local-models migrate --yes)\n' "$tag" "$current"
         continue
       fi
-      candidates+="$tag"$'\t'"$size"$'\told\t'"$current"$'\n'
-      [ -z "$current" ] || replacements+="$current"$'\n'
+      old_candidates+="$tag"$'\t'"$size"$'\told\t'"$current"$'\n'
       continue
     fi
     age="$(_age_days "$tag")"
     [ "$age" -ge "$min_age" ] || continue
-    candidates+="$tag"$'\t'"$size"$'\taged\t'"$age"$'\n'
+    aged_candidates+="$tag"$'\t'"$size"$'\taged\t'"$age"$'\n'
   done <<<"$installed"
-  if [ -z "$candidates" ]; then
-    echo "local-models: 0 unreserved model(s)$($yes || echo ' (dry run; add --yes)')"
+  if [ -z "$aged_candidates$old_candidates" ]; then
+    echo "local-models: 0 old family model(s), 0 aged model(s)$($yes || echo ' (dry run; add --yes)')"
     return 0
   fi
   initially_loaded="$(_loaded)" || return 1
-  if $yes && [ -n "$replacements" ]; then
-    _verify_replacements false "$installed_tags" < <(sort -u <<<"$replacements") || return 1
-  fi
+  # Remove aged models before any prompt can hold up cleanup.
   while IFS=$'\t' read -r tag size kind detail; do
     [ -n "$tag" ] || continue
-    if $yes; then
-      loaded="$(_loaded)" || return 1
-    else
-      loaded="$initially_loaded"
-    fi
-    if grep -Fxq -- "$tag" <<<"$initially_loaded"$'\n'"$loaded"; then
+    if grep -Fxq -- "$tag" <<<"$initially_loaded"; then
       printf 'kept loaded model: %s\n' "$tag"
       continue
     fi
     if $yes; then
+      if [ "$kind" = old ]; then
+        if ! grep -Fxq -- "$detail" <<<"$checked"; then
+          checked+="$detail"$'\n'
+          if _prompt_ok "$detail"; then
+            verified+="$detail"$'\n'
+          else
+            echo "local-models: test prompt failed for $detail; keeping its old family models." >&2
+            failed=1
+          fi
+        fi
+        grep -Fxq -- "$detail" <<<"$verified" || continue
+      fi
+      loaded="$(_loaded)" || return 1
+      if grep -Fxq -- "$tag" <<<"$loaded"; then
+        printf 'kept loaded model: %s\n' "$tag"
+        continue
+      fi
+      refs="$(_reserved)" || { echo "local-models: could not read all model reservations; refusing to prune." >&2; return 1; }
+      if grep -Fxq -- "$tag" < <(cut -f1 <<<"$refs"); then
+        printf 'kept newly reserved model: %s\n' "$tag"
+        continue
+      fi
       if "$OLLAMA" rm "$tag" >/dev/null 2>&1; then
         echo "removed unreserved model: $tag ($size)"
       else
@@ -422,14 +435,12 @@ cmd_prune() {
       fi
     elif [ "$kind" = aged ]; then
       echo "would remove unreserved model: $tag ($size, $detail days old)"
-    elif [ -n "$detail" ]; then
-      printf 'would remove old model: %s (%s; verify %s first)\n' "$tag" "$size" "$detail"
     else
-      printf 'would remove old model: %s (%s; family unreserved)\n' "$tag" "$size"
+      printf 'would remove old model: %s (%s; verify %s first)\n' "$tag" "$size" "$detail"
     fi
-    n=$((n + 1))
-  done <<<"$candidates"
-  echo "local-models: $n unreserved model(s)$($yes || echo ' (dry run; add --yes)')"
+    if [ "$kind" = old ]; then n_old=$((n_old + 1)); else n_aged=$((n_aged + 1)); fi
+  done <<<"$aged_candidates$old_candidates"
+  echo "local-models: $n_old old family model(s), $n_aged aged model(s)$($yes || echo ' (dry run; add --yes)')"
   return "$failed"
 }
 
@@ -465,7 +476,7 @@ cmd_migrate() {
   initially_loaded="$(_loaded)" || return 1
   loaded="$initially_loaded"
   if $yes; then
-    _verify_replacements true "$installed_tags" < <(sort -u <<<"$replacements") || return 1
+    _verify_replacements "$installed_tags" < <(sort -u <<<"$replacements") || return 1
   fi
   while IFS= read -r tag; do
     [ -n "$tag" ] || continue

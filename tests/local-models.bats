@@ -345,7 +345,6 @@ family_fixture() {
 
 @test "scheduled pruning re-reads reservations after a replacement prompt" {
   family_fixture
-  : > "$FAKE_STATE.loaded"
   touch "$FAKE_STATE.reserve-on-run"
   run "$SCRIPT" prune --yes --min-age-days 14
   [ "$status" -eq 0 ]

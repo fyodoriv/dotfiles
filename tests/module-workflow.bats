@@ -444,24 +444,37 @@ STUB
   [[ " ${failed_descs[*]} " == *"chezmoi schedule settings can be read"* ]]
 }
 
-@test "workflow: retired cleanup preserves the plist when bootout fails" {
+@test "doctor --fix reports a failed retired bootout and keeps the plist" {
   local plist="$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist"
   printf 'retired fixture\n' > "$plist"
   rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
-  unset -f chezmoi
-  mkdir -p "$TEST_HOME/fakebin"
+  mkdir -p "$TEST_DOTFILES/bin" "$TEST_DOTFILES/modules/workflow" "$TEST_HOME/fakebin"
+  cp "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$TEST_DOTFILES/bin/"
+  cp "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh" "$TEST_DOTFILES/modules/workflow/"
+  cp -R "$BATS_TEST_DIRNAME/../lib/." "$TEST_DOTFILES/lib/"
+  cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
+#!/bin/bash
+case "$1" in
+  source-path) printf '%s\n' "$DOTFILES_DIR" ;;
+  execute-template)
+    case "$2" in *git_maintenance*) echo "false false false full true" ;; esac ;;
+esac
+STUB
   cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
 #!/bin/bash
 case "$1" in
   list) printf 'PID\tStatus\tLabel\n-\t0\tcom.dotfiles.app-priority\n' ;;
   print) exit 0 ;;
-  bootout|unload) exit 5 ;;
+  bootout|unload) printf '%s\n' "$*" >> "$LAUNCHCTL_STUB_LOG"; exit 5 ;;
 esac
 STUB
-  chmod +x "$TEST_HOME/fakebin/launchctl"
-  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
-  PATH="$TEST_HOME/fakebin:$PATH" run bash -c "_wf_remove_retired_jobs"
+  chmod +x "$TEST_HOME/fakebin/"{chezmoi,launchctl}
+  export LAUNCHCTL_STUB_LOG="$TEST_DIR/launchctl.log"
+  export DOTFILES_LOCAL_OVERRIDES="$TEST_DIR/overrides" DOTFILES_DOCTOR_NOTIFY=0
+  export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_CACHE_HOME="$TEST_HOME/.cache" XDG_STATE_HOME="$TEST_HOME/.local/state"
+  PATH="$TEST_HOME/fakebin:$PATH" run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module workflow
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Preserving its plist"* ]]
+  printf '%s\n' "$output" | jq -e '.[] | select(.id == "launchagents.no_retired_jobs" and .status == "fail")' >/dev/null
+  grep -q '^bootout gui/.*/com.dotfiles.app-priority$' "$LAUNCHCTL_STUB_LOG"
   [ "$(cat "$plist")" = "retired fixture" ]
 }

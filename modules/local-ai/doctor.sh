@@ -96,15 +96,27 @@ _local_models() {
 }
 export -f _local_models
 if [ "${LIST_MODE:-false}" = true ] || _ollama_up; then
+  # No auto-pull here: doctor kills repairs after FIX_TIMEOUT (30 s), which
+  # would abort a multi-GB ollama pull on every apply. Print the pull step.
   check "local-ai.reserved_models_present" "every model an app reserves is on disk (local-models check)" \
     "\"\$(_local_models)\" check >/dev/null" \
-    "\"\$(_local_models)\" ensure"
+    "" "Missing a reserved model — run local-models check for the ollama pull command, or local-models ensure"
   check "local-ai.model_families" "Ollama model families and reservations match policy (local-models status)" \
     "\"\$(_local_models)\" status" \
     "" "Run local-models status and update the configs it reports."
+  _local_models_prune_days="$(chezmoi execute-template '{{ dig "local_models_prune_days" 14 . }}' 2>/dev/null || echo 14)"
+  case "$_local_models_prune_days" in ''|*[!0-9]*) _local_models_prune_days=14 ;; esac
+  _no_prunable_models() {
+    local days="$1" out
+    [ "$days" -gt 0 ] || return 0
+    out="$("$(_local_models)" prune --min-age-days "$days" 2>/dev/null)" || return 0
+    ! grep -q '^would remove' <<<"$out"
+  }
+  export -f _no_prunable_models
   check_advisory "local-ai.no_unreserved_models" "no unreserved Ollama model qualifies for scheduled cleanup (local-models prune)" \
-    "! \"\$(_local_models)\" prune 2>/dev/null | grep -q '^would remove'" \
-    "\"\$(_local_models)\" prune --yes"
+    "_no_prunable_models $_local_models_prune_days" \
+    "\"\$(_local_models)\" prune --yes --min-age-days $_local_models_prune_days"
+  unset _local_models_prune_days
 fi
 
 # ── Shell wiring ────────────────────────────────────────────────────

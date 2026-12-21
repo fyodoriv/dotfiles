@@ -54,7 +54,7 @@ settings:
   login_apps:
     type: list
     default: Ghostty
-    description: Single-word app names in /Applications that dotfiles apply adds as login items, comma-separated. A leading - removes one (-Ghostty). Empty = none.
+    description: Single-word app names in /Applications that dotfiles apply adds as login items, comma-separated. Use letters, digits, or @._+ in each name. One leading - removes an app (dotfiles config set login_apps -Ghostty, or -- -Ghostty). Empty = none.
   obsidian:
     type: bool
     default: false
@@ -164,7 +164,7 @@ settings:
   local_models_prune_days:
     type: int:0-365
     default: 14
-    description: Days after download before com.dotfiles.agent-scratch-prune removes an unreserved Ollama model outside managed families (see local-models). 0 turns the cleanup off.
+    description: Days after download before com.dotfiles.agent-scratch-prune removes an unreserved Ollama model outside managed families; unreserved old family members go once the current model passes a prompt check (see local-models). 0 turns the cleanup off.
   morning_schedule:
     type: bool
     default: false

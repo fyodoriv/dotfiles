@@ -679,9 +679,9 @@ Local inference stack: Ollama (`:11434`) serves local text models. OpenCode 1 us
 | `local-ai.opencode_serve_agent_loaded` | `com.dotfiles.opencode-serve` LaunchAgent registered | `launchctl bootstrap` |
 | `local-ai.inference_api_responding` | Ollama API responds on `:11434` | None (check the Ollama app login item) |
 | `local-ai.opencode_serve_api` | `opencode serve` responds on `:4096` | `launchctl kickstart -k` |
-| `local-ai.reserved_models_present` | Every model an app reserves is on disk | `local-models ensure` |
-| `local-ai.model_families` | No duplicate families or stale model references | Review `local-models status` and follow the [migration steps](../README.md#change-a-managed-model). |
-| `local-ai.no_unreserved_models` | No unreserved model outside managed families qualifies for pruning (advisory) | `local-models prune --yes` |
+| `local-ai.reserved_models_present` | Every model an app reserves is on disk and no reservation pins an old family tag | None (apply never starts a multi-GB pull that the 30 s fix timeout would kill). Run `local-models check` for the `ollama pull <tag>` command, or `local-models ensure`. |
+| `local-ai.model_families` | No duplicate chat families, missing current models, or stale model references; only official chat aliases group, so embedding, vision (`qwen2.5vl`, `qwen3-vl`, `llama3.2-vision`), guard, and fine-tunes stay outside chat families | Review `local-models status` (it names each stale file, including stale worktrees) and follow the [migration steps](../README.md#change-a-managed-model). |
+| `local-ai.no_unreserved_models` | No unreserved model qualifies for scheduled cleanup after `local_models_prune_days` (14 by default; skipped when `0`) (advisory) | `local-models prune --yes --min-age-days <local_models_prune_days>` |
 | `local-ai.oc_alias` | Managed `oc` executable is available on the doctor's PATH | None (hint: `dotfiles apply`) |
 | `local-ai.oc_legacy_alias` | Shell files contain no possible legacy attach alias (advisory; a later definition or condition may override it) | None (hint: check the effective alias) |
 | `local-ai.opencode_tools_enabled` | `opencode.json` has an Ollama model with `tools: true` | None (hint: edit `~/.config/opencode/opencode.json`) |

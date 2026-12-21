@@ -27,6 +27,29 @@ setup() {
   cat > "$TEST_DIR/stubs/launchctl" <<STUB
 #!/bin/bash
 echo "\$*" >> "$TEST_DIR/launchctl.log"
+if [ "\${BOOTOUT_RACE:-}" = yes ]; then
+  case "\$1" in
+    bootout) touch "$TEST_DIR/unloading" ;;
+    print)
+      [ -e "$TEST_DIR/job-loaded" ] || exit 113
+      if [ -e "$TEST_DIR/unloading" ]; then
+        if [ -e "$TEST_DIR/first-poll" ]; then
+          rm -f "$TEST_DIR/unloading" "$TEST_DIR/job-loaded"
+          exit 113
+        fi
+        touch "$TEST_DIR/first-poll"
+      fi
+      ;;
+    bootstrap)
+      if [ -e "$TEST_DIR/unloading" ] || [ ! -e "$TEST_DIR/first-bootstrap" ]; then
+        touch "$TEST_DIR/first-bootstrap"
+        echo "Bootstrap failed: 5: Input/output error" >&2
+        exit 5
+      fi
+      touch "$TEST_DIR/job-loaded"
+      ;;
+  esac
+fi
 if [ "\$1" = bootstrap ] && [ "\${FAIL_BOOTSTRAP:-}" = yes ]; then
   echo "Bootstrap failed: 5: Input/output error" >&2
   exit 5
@@ -88,6 +111,17 @@ bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist" ]
   [[ "$output" == *"⚠ Could not load: $SYNC_LABEL"* ]]
   [[ "$output" == *"⚠ 1 LaunchAgent(s) need manual follow-up"* ]]
   [[ "$output" != *"✓"* ]]
+}
+
+@test "install_plist waits for bootout to settle and retries bootstrap error 5" {
+  write_install_script
+  touch "$TEST_DIR/job-loaded"
+  BOOTOUT_RACE=yes run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ ! -e "$TEST_DIR/unloading" ]
+  [ "$(count_log '^bootout')" -eq 1 ]
+  [ "$(count_log '^bootstrap')" -eq 2 ]
 }
 
 @test "install_plist rejects invalid XML before replacing or stopping the job" {

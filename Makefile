@@ -15,6 +15,7 @@ SCRIPTS = macos.sh macos-visual.sh macos-apps.sh snapshot.sh $(wildcard scripts/
            $(wildcard private_dot_agent-browser/executable_*.sh) \
            $(wildcard lib/*.sh) \
            $(wildcard skills/*/scripts/*.sh) $(wildcard agent-hooks/*.sh) \
+           $(wildcard launchagents/bin/dotfiles-*) \
            $(BIN_SCRIPTS) $(wildcard modules/*/doctor.sh) \
            $(wildcard .chezmoiscripts/*.sh) $(wildcard .github/scripts/*.sh) \
            $(shell grep -L call_lefthook git-hooks/* 2>/dev/null)

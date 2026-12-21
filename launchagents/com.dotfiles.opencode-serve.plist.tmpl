@@ -21,8 +21,11 @@
     <key>Label</key>
     <string>com.dotfiles.opencode-serve</string>
 
+    <key>Program</key>
+    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-opencode-serve</string>
     <key>ProgramArguments</key>
     <array>
+      <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-opencode-serve</string>
       <string>{{ .chezmoi.homeDir }}/.opencode/bin/opencode</string>
       <string>serve</string>
       <string>--port</string>

@@ -7,7 +7,7 @@
 # Usage: dotfiles-launchagent-drift [--fix]
 #   One line per job:
 #     ok <label>
-#     drift <label>: the loaded job runs other arguments than its plist
+#     drift <label>: the loaded job runs a different command than its plist
 #     log-path <label>: a log path still contains an unexpanded HOME placeholder
 #     tool-path <label>: the registered job cannot find a required tool
 #     stopped <label>: KeepAlive job is not running
@@ -56,25 +56,36 @@ launchd_env_is_unset() {
 # missing tool, or return 2 if this plist does not match the contract.
 registered_job_tools() {
   local file="$1" script_name="$2" expected_arg="$3" args arg launcher script script_dir
+  local program wrapper wrapper_dir label index=0 count=2
   local env_type job_home job_path directory result
   local -a search_dirs
   shift 3
   args="$(/usr/bin/plutil -extract ProgramArguments raw -expect array -o - "$file" 2>/dev/null)" || return 2
-  if [ -n "$expected_arg" ]; then
-    [ "$args" = 3 ] || return 2
-    arg="$(/usr/bin/plutil -extract ProgramArguments.2 raw -expect string -o - "$file" 2>/dev/null)" || return 2
-    [ "$arg" = "$expected_arg" ] || return 2
-  else
-    [ "$args" = 2 ] || return 2
+  if /usr/bin/plutil -type Program "$file" >/dev/null 2>&1; then
+    label="${file##*/com.dotfiles.}"
+    label="${label%.plist}"
+    program="$(/usr/bin/plutil -extract Program raw -expect string -o - "$file" 2>/dev/null)" || return 2
+    wrapper="$(/usr/bin/plutil -extract ProgramArguments.0 raw -expect string -o - "$file" 2>/dev/null)" || return 2
+    [ "$program" = "$wrapper" ] && [[ "$wrapper" == /*/dotfiles-"${label#dotfiles-}" ]] || return 2
+    [ -f "$wrapper" ] && [ -x "$wrapper" ] && [ ! -L "$wrapper" ] || return 2
+    wrapper_dir="$(cd -P -- "${wrapper%/*}" 2>/dev/null && pwd -P)" || return 2
+    [ "$wrapper_dir" = "$repo_root/launchagents/bin" ] || return 2
+    index=1
+    count=3
   fi
-  launcher="$(/usr/bin/plutil -extract ProgramArguments.0 raw -expect string -o - "$file" 2>/dev/null)" || return 2
-  script="$(/usr/bin/plutil -extract ProgramArguments.1 raw -expect string -o - "$file" 2>/dev/null)" || return 2
+  if [ -n "$expected_arg" ]; then
+    arg="$(/usr/bin/plutil -extract "ProgramArguments.$((index + 2))" raw -expect string -o - "$file" 2>/dev/null)" || return 2
+    [ "$arg" = "$expected_arg" ] || return 2
+    count=$((count + 1))
+  fi
+  [ "$args" = "$count" ] || return 2
+  launcher="$(/usr/bin/plutil -extract "ProgramArguments.$index" raw -expect string -o - "$file" 2>/dev/null)" || return 2
+  script="$(/usr/bin/plutil -extract "ProgramArguments.$((index + 1))" raw -expect string -o - "$file" 2>/dev/null)" || return 2
   [ "$launcher" = /bin/bash ] && [[ "$script" == /*/"$script_name" ]] || return 2
   [ -f "$script" ] && [ ! -L "$script" ] || return 2
   script_dir="$(cd -P -- "${script%/*}" 2>/dev/null && pwd -P)" || return 2
   [ "$script_dir" = "$repo_root/bin" ] || return 2
-  if /usr/bin/plutil -type Program "$file" >/dev/null 2>&1 ||
-    /usr/bin/plutil -type EnvironmentVariables.BASH_ENV "$file" >/dev/null 2>&1; then
+  if /usr/bin/plutil -type EnvironmentVariables.BASH_ENV "$file" >/dev/null 2>&1; then
     return 2
   fi
   env_type="$(/usr/bin/plutil -type EnvironmentVariables "$file" 2>/dev/null)" || env_type=""
@@ -221,7 +232,7 @@ for plist in "$agents"/com.dotfiles.*.plist; do
     fi
     continue
   fi
-  if [ "$(launchagent_loaded_args "$out")" != "$(launchagent_plist_args "$plist")" ]; then
+  if ! launchagent_command_matches "$out" "$plist"; then
     if $fix; then
       if reload "$label" "$plist"; then
         echo "reloaded $label"
@@ -229,7 +240,7 @@ for plist in "$agents"/com.dotfiles.*.plist; do
         echo "drift $label: the reload failed (run: launchctl bootstrap $domain $plist)"; problems=$((problems + 1))
       fi
     else
-      echo "drift $label: the loaded job runs other arguments than its plist"; problems=$((problems + 1))
+      echo "drift $label: the loaded job runs a different command than its plist"; problems=$((problems + 1))
     fi
     continue
   fi

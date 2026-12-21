@@ -60,7 +60,7 @@ plist() {
 loaded() {
   local label="$1" state="$2" a
   shift 2
-  { printf 'gui/501/%s = {\n\tstate = %s\n\targuments = {\n' "$label" "$state"
+  { printf 'gui/501/%s = {\n\tstate = %s\n\tprogram = %s\n\targuments = {\n' "$label" "$state" "$1"
     for a in "$@"; do printf '\t\t%s\n' "$a"; done
     printf '\t}\n\tjob state = exited\n}\n'
   } > "$TEST_DIR/print/$label"
@@ -515,6 +515,17 @@ tooling_sync_env() {
   [[ "$output" == *"ok com.dotfiles.a"* ]]
 }
 
+@test "a loaded executable that differs from Program is drift even when the arguments match" {
+  local label=com.dotfiles.example launcher=/fixture/dotfiles-example
+  plist "$label" false "$launcher" /usr/bin/true
+  /usr/bin/plutil -insert Program -string "$launcher" "$AGENTS/$label.plist"
+  loaded "$label" running "$launcher" /usr/bin/true
+  sed -i.bak 's|program = /fixture/dotfiles-example|program = /fixture/other|' "$TEST_DIR/print/$label"
+  run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"drift $label:"* ]]
+}
+
 @test "a plist with unexpanded log paths is reported without restarting it" {
   local label=com.dotfiles.bad-logs
   plist "$label" true /bin/bash /x/a.sh
@@ -570,7 +581,7 @@ tooling_sync_env() {
   run "$SCRIPT"
   echo "$output"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"drift com.dotfiles.chrome: the loaded job runs other arguments than its plist"* ]]
+  [[ "$output" == *"drift com.dotfiles.chrome: the loaded job runs a different command than its plist"* ]]
   run "$SCRIPT" --fix
   echo "$output"
   [ "$status" -eq 0 ]

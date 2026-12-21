@@ -95,7 +95,8 @@ echo "launchctl \$*" >> "$TEST_DIR/launchctl.log"
 plist="$HOME/Library/LaunchAgents/com.dotfiles.agent-browser-chrome.plist"
 if [ "\$1" = print ]; then
   [ -f "$TEST_DIR/loaded" ] || exit 113
-  printf 'x = {\n\tstate = running\n\targuments = {\n'
+  program="\$(/usr/bin/plutil -extract Program raw -o - "\$plist")"
+  printf 'x = {\n\tstate = running\n\tprogram = %s\n\targuments = {\n' "\$program"
   i=0
   while v="\$(/usr/bin/plutil -extract "ProgramArguments.\$i" raw -o - "\$plist" 2>/dev/null)"; do
     printf '\t\t%s\n' "\$v"; i=\$((i + 1))

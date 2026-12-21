@@ -12,8 +12,11 @@
     <key>Label</key>
     <string>com.dotfiles.adhoc-sign-bottles</string>
 
+    <key>Program</key>
+    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-adhoc-sign-bottles</string>
     <key>ProgramArguments</key>
     <array>
+      <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-adhoc-sign-bottles</string>
       <string>/bin/bash</string>
       <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/.chezmoiscripts/run_after_endpoint-security.sh</string>
     </array>

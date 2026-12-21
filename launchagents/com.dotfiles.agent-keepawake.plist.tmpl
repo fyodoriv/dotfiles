@@ -10,8 +10,11 @@
 <dict>
     <key>Label</key>
     <string>com.dotfiles.agent-keepawake</string>
+    <key>Program</key>
+    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agent-keepawake</string>
     <key>ProgramArguments</key>
     <array>
+        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agent-keepawake</string>
         <string>/bin/bash</string>
         <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/dotfiles-agent-keepawake</string>
     </array>

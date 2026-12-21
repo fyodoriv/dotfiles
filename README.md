@@ -1121,6 +1121,11 @@ Run `dotfiles apply` after changing a job setting. To schedule a 07:00 briefing,
 set `morning_schedule` to `true`, `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.
 The installer also tracks changes to the shared LaunchAgent PATH.
 
+Each dotfiles job registers a named executable such as
+`dotfiles-adhoc-sign-bottles` for Background App Activity in
+System Settings → General → Login Items. The executable forwards the job's
+command and arguments.
+
 Apply validates each core plist before replacing it in `~/Library/LaunchAgents/`.
 An invalid plist leaves the installed job untouched. If `launchctl bootstrap`
 fails, apply shows the error and counts the job in the follow-up summary. See the

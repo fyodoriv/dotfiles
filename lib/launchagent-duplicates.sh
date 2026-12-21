@@ -21,13 +21,22 @@
 #   launchagent_duplicates "$HOME/Library/LaunchAgents" "$DOTFILES_DIR"
 #   launchagent_suffix_twins "$HOME/Library/LaunchAgents"
 
-# Print the command line of a plist, one argument per line. Prints nothing
+# Print the command line of a plist, one argument per line. For managed
+# jobs, omit the named launcher so legacy copies still match. Prints nothing
 # (and still succeeds) for a plist without ProgramArguments or Program, so
 # callers running under `set -e` keep scanning.
 launchagent_argv() {
-  local plist="$1" out
+  local plist="$1" dotfiles_dir="${2:-}" out argv program
   if out="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments' "$plist" 2>/dev/null)"; then
-    printf '%s\n' "$out" | sed -e '1d' -e '$d' -e 's/^    //'
+    argv="$(printf '%s\n' "$out" | sed -e '1d' -e '$d' -e 's/^    //')"
+    if [ -n "$dotfiles_dir" ]; then
+      program="$(/usr/libexec/PlistBuddy -c 'Print :Program' "$plist" 2>/dev/null || true)"
+      if [[ "$program" == "${dotfiles_dir%/}"/launchagents/bin/dotfiles-* &&
+            "$program" == "${argv%%$'\n'*}" ]]; then
+        argv="${argv#*$'\n'}"
+      fi
+    fi
+    printf '%s\n' "$argv"
     return 0
   fi
   /usr/libexec/PlistBuddy -c 'Print :Program' "$plist" 2>/dev/null || true
@@ -38,7 +47,7 @@ launchagent_duplicates() {
   local dir="$1" dotfiles_dir="$2" plist name argv managed_hashes=""
   for plist in "$dir"/com.dotfiles.*.plist; do
     [ -f "$plist" ] || continue
-    managed_hashes+="$(launchagent_argv "$plist" | shasum | cut -d' ' -f1)"$'\n'
+    managed_hashes+="$(launchagent_argv "$plist" "$dotfiles_dir" | shasum | cut -d' ' -f1)"$'\n'
   done
   for plist in "$dir"/*.plist; do
     [ -f "$plist" ] || continue

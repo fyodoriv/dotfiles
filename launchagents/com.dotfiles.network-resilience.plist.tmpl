@@ -4,8 +4,11 @@
 <dict>
     <key>Label</key>
     <string>com.dotfiles.network-resilience</string>
+    <key>Program</key>
+    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-network-resilience</string>
     <key>ProgramArguments</key>
     <array>
+        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-network-resilience</string>
         <string>/bin/bash</string>
         <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/network-watchdog</string>
         <string>--quiet</string>

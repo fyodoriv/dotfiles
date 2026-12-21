@@ -24,6 +24,16 @@ launchagent_loaded_args() {
   printf '%s\n' "$args"
 }
 
+# Compare Program separately because launchd can use arguments with a
+# different executable when the plist sets both keys.
+launchagent_command_matches() {
+  local out="$1" plist="$2" program
+  if program="$(/usr/bin/plutil -extract Program raw -expect string -o - "$plist" 2>/dev/null)"; then
+    [ "$(sed -n 's/^\tprogram = //p' <<< "$out" | head -n 1)" = "$program" ] || return 1
+  fi
+  [ "$(launchagent_loaded_args "$out")" = "$(launchagent_plist_args "$plist")" ]
+}
+
 # launchagent_plist_env <plist>: its EnvironmentVariables as "KEY => VALUE"
 # lines, sorted (needs jq; fails without it).
 launchagent_plist_env() {
@@ -46,7 +56,7 @@ launchagent_running_unchanged() {
   local out want
   out="$("${LAUNCHCTL:-launchctl}" print "$1/$2" 2>/dev/null)" || return 1
   [ "$(sed -n 's/^\tstate = //p' <<< "$out" | head -n 1)" = running ] || return 1
-  [ "$(launchagent_loaded_args "$out")" = "$(launchagent_plist_args "$3")" ] || return 1
+  launchagent_command_matches "$out" "$3" || return 1
   want="$(launchagent_plist_env "$3")" || return 1
   [ -z "$want" ] || [ -z "$(LC_ALL=C comm -23 <(printf '%s\n' "$want") <(launchagent_loaded_env "$out"))" ]
 }

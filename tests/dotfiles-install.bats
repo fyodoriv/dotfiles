@@ -894,3 +894,89 @@ SH
   [[ "$output" == *"Nothing was changed"* ]]
   [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
 }
+
+# ── Install checklist (#1208) ────────────────────────────────────────
+
+@test "plan --with-preferences shows each defaults key as current → new; plan alone lists the checklist items" {
+  run bash "$REPO/bin/dotfiles-install" plan --with-preferences
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"macOS preferences it would change (current → new)"* ]]
+  [[ "$output" == *"NSWindowResizeTime: "*"→ 0.001"* ]]
+  [[ "$output" == *"Why each prompt appears"* ]]
+  run bash "$REPO/bin/dotfiles-install" plan
+  [[ "$output" != *"macOS preferences it would change"* ]]
+  [[ "$output" == *"Nothing below is on until you check it"* ]]
+  [[ "$output" == *"You lose"* ]]
+}
+
+@test "run --checklist saves each choice as a settings key after init, and the chosen groups apply" {
+  stub config 'echo "config $*" >> "$LOG"'
+  export DOTFILES_INSTALL_CONFIG="$STUBS/config"
+  # 1 = core defaults on; the rest stay off.
+  run bash -c "printf '1\n\n' | bash '$REPO/bin/dotfiles-install' run --yes --no-agentbrew --no-telemetry --checklist"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Choose what to change"* ]]
+  [[ "$output" == *"Checklist took "* ]]
+  grep -qx 'macos_preferences: true' "$HOME/.config/chezmoi/chezmoi.yaml"
+  grep -q '^config set macos_groups_off power,defaults-visual' "$LOG"
+  if grep '^config set macos_groups_off' "$LOG" | grep -q 'defaults-core'; then echo "core defaults were checked, so they must not be in the off list"; return 1; fi
+  grep -q '^config set launchagents_off load-sampler,agent-scratch-prune' "$LOG"
+  grep -qx 'config set auto_sync false' "$LOG"
+  # The settings are saved after chezmoi init and before apply.
+  [ "$(grep -n '^chezmoi init' "$LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n '^config set macos_groups_off' "$LOG" | head -1 | cut -d: -f1)" ]
+  [ "$(grep -n '^config set macos_groups_off' "$LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n '^chezmoi apply' "$LOG" | head -1 | cut -d: -f1)" ]
+}
+
+@test "run --checklist with nothing checked saves macos_preferences false" {
+  stub config 'echo "config $*" >> "$LOG"'
+  export DOTFILES_INSTALL_CONFIG="$STUBS/config"
+  run bash -c "printf '\n' | bash '$REPO/bin/dotfiles-install' run --yes --no-agentbrew --no-telemetry --checklist"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'macos_preferences: false' "$HOME/.config/chezmoi/chezmoi.yaml"
+  [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
+}
+
+@test "a new Mac (no chezmoi config) starts with optional background jobs off; --with-launchagents keeps them" {
+  stub config 'echo "config $*" >> "$LOG"'
+  export DOTFILES_INSTALL_CONFIG="$STUBS/config"
+  rm -f "$HOME/.config/chezmoi/chezmoi.yaml"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --no-telemetry
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"New Mac: optional background jobs stay off"* ]]
+  grep -q '^config set launchagents_off load-sampler,agent-scratch-prune,pmset-drift-watch' "$LOG"
+  : > "$LOG"
+  rm -f "$HOME/.config/chezmoi/chezmoi.yaml"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --no-telemetry --with-launchagents
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  if grep -q '^config set' "$LOG"; then cat "$LOG"; return 1; fi
+}
+
+@test "a rerun with a saved config and no terminal changes no checklist setting" {
+  stub config 'echo "config $*" >> "$LOG"'
+  export DOTFILES_INSTALL_CONFIG="$STUBS/config"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --no-telemetry
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  if grep -q '^config set' "$LOG"; then cat "$LOG"; return 1; fi
+  [[ "$output" != *"Choose what to change"* ]]
+}
+
+@test "restore --group macos-defaults puts back only the macOS defaults (#1208)" {
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --no-telemetry --with-preferences
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx changed-autohide "$STORE/com.apple.dock"
+  [ "$(cat "$HOME/.zshrc")" = "# dotfiles zshrc" ]
+  # Edit a managed file after the install; a full restore would undo it.
+  printf '# my later edit\n' > "$HOME/.zshrc"
+  run bash "$REPO/bin/dotfiles-install" restore --group macos-defaults --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Restored only the macOS defaults"* ]]
+  [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
+  [ "$(cat "$HOME/.zshrc")" = "# my later edit" ]
+  grep -q 'macos_preferences: true' "$HOME/.config/chezmoi/chezmoi.yaml"
+}
+
+@test "restore --group rejects an unknown group and changes nothing" {
+  run bash "$REPO/bin/dotfiles-install" restore --group power --yes
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"Groups you can restore alone: macos-defaults"* ]]
+}

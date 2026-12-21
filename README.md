@@ -31,6 +31,10 @@ and installs agentbrew. It is safe to run again. A critical error restores the
 backup by itself; optional steps (agentbrew, a failing doctor check) only warn.
 It changes no macOS preference (defaults keys, Dock, power, login items) unless
 you add `--with-preferences`; `dotfiles-install plan` lists each permission first.
+On a terminal, `run` shows an item-by-item checklist: each preference group,
+permission, and optional background job is a checkbox, and an unchecked item
+shows what you lose. A new Mac starts with the optional background jobs off.
+`plan --with-preferences` prints each defaults key as `current → new`.
 
 Preview first with
 `bin/dotfiles-install plan`; undo with `bin/dotfiles-install restore` (it asks first). The
@@ -162,6 +166,8 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `uv_python_downloads_never` | `false` | Keep unattended uv operations on installed Python versions. See [the uv download policy](docs/what-gets-changed.md#python-downloads-with-uv). |
 | *(not prompted)* | `shell_mlx_autostart` | `false` | Legacy unsupported MLX text server and bootstrap. See [shell startup](docs/local-llm.md#shell-startup). |
 | *(not prompted)* | `macos_preferences` | `owner_machine` | Lets `dotfiles apply` run `macos.sh` (and `macos-visual.sh`, `macos-apps.sh` on full, plus `macos-trackpad.sh`), and lets `dotfiles doctor --fix` repair the `macos` checks. Off on a new user's Mac: an install changes no `defaults` key, Dock item, login item, or `pmset` value. Opt in with `dotfiles-install run --with-preferences`, or `dotfiles config set macos_preferences true`, then `dotfiles apply`. Preview each key first: `dotfiles defaults-preview --changed`. |
+| *(not prompted)* | `macos_groups_off` | *(none)* | macOS preference groups to leave alone while `macos_preferences` is on (`defaults-core`, `power`, `defaults-visual`, `defaults-apps`, `login-items`, `trackpad`). The install checklist saves it; `dotfiles config set macos_groups_off power,trackpad`, then `dotfiles apply`. Items and their "you lose" lines: `data/install-choices.json`. |
+| *(not prompted)* | `launchagents_off` | *(none)* | Optional `com.dotfiles.*` LaunchAgents to leave off, by short name (`load-sampler`, `agent-scratch-prune`, `pmset-drift-watch`, `chrome-dock-guard`, `agent-browser-chrome`, `atuin-daemon`, `rancher-desktop`). The install checklist saves it, and a fresh install on a new Mac starts with all of them off (`--with-launchagents` keeps them on). `apply` unloads a listed job; `dotfiles doctor` and `launchagent-drift` skip it. |
 | *(not prompted)* | `capslock_control` | `owner_machine` | Maps Caps Lock to Control through the `com.dotfiles.capslock-control` LaunchAgent (and `macos-visual.sh` on full). Off on a new user's Mac, so Caps Lock stays Caps Lock. Set `true` in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`, to opt in; set `false` to opt out. The apply unloads the agent and clears the live Caps Lock → Control mapping (only when it is the sole key remap). |
 | *(not prompted)* | `gh_admin_scopes` | `false` | Makes the git doctor require the `workflow`, `admin:public_key` and `delete_repo` scopes when enabled. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
 | *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` LaunchAgent (`~/.sleep` + `~/.wakeup` → one quiet network recovery run per wake) and makes the doctor check it and Amphetamine. Set `true` on a core Mac to opt in, then run `chezmoi init` and `dotfiles apply`. |
@@ -545,6 +551,12 @@ waits for a sudo password. When `sudo -n true` fails, the package upgrade
 sets Homebrew's `HOMEBREW_NO_SUDO=1`. A cask that needs sudo then keeps its
 old version, and the run names it with a "Skipped cask" line. Run
 `dotfiles update` in a terminal to upgrade it.
+
+Unattended upgrades also skip Microsoft Office. After five minutes without
+output, the package watchdog logs the active Topgrade step and stops its
+child processes. Topgrade can continue with later steps, and the update
+reports the timeout as a failure. Run `dotfiles doctor --full --module upgrade`
+after an interrupted Homebrew upgrade to check for incomplete or unlinked formulae.
 
 Commands such as `dotfiles --help` check for updates (fetching at most once per
 hour). When behind:
@@ -1567,6 +1579,7 @@ dotfiles metrics [--days N] [--share FILE]        Agent time, hook blocks, MCP h
 dotfiles metrics --table                         Every docs/metrics.md metric: value, goal, pivot ((stub) if no data)
 dotfiles metrics --baseline                      zsh start median, free disk, LaunchAgent count (same lines as install plan)
 dotfiles metrics --gains                         Before vs now from the install receipt, the default shell start, time to configured, minutes saved (estimate)
+dotfiles background-parity [--compare FILE] [--stale] Snapshot the background setup; --compare lists each difference from another Mac with its fix
 dotfiles contribute [--repo agentbrew|PATH] [--yes] Open a PR upstream from your branch; forks the repo for you; asks first
 dotfiles edit                                     Open dotfiles repo in $EDITOR
 dotfiles cheat                                    Command reference card
@@ -1641,6 +1654,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `dotfiles-pmset-drift-watch` | Log who changed power settings (read-only) | On power-plist write + every 5 min |
 | `dotfiles-updates-landed` | Say once a day that background updates landed (tooling-sync, dotfiles-upgrade record them) and the checkup should run; `--ack` marks them seen (#301) | An agent session-start hook; the checkup runs `--ack` |
 | `dotfiles-launchagent-drift` | Check loaded arguments, KeepAlive jobs, rendered log paths, and [required tools in a clean Bash environment](docs/module-reference.md#workflow-dynamic) for registered jobs. `--fix` repairs jobs after the safety checks pass. | After `dotfiles apply` (update-tooling) |
+| `dotfiles-background-parity` | Print a machine-independent snapshot of the background setup (each LaunchAgent with its state, plist hash and launcher name, retired and unexpected jobs, power settings). `--compare FILE` lists each difference from another Mac's snapshot with its one fix command and marks setting-driven differences "intended"; `--stale` lists installed jobs older than their template. Read-only (`dotfiles background-parity`, [#1424](https://github.com/fyodoriv/dotfiles/issues/1424)) | On a second Mac, after `dotfiles apply` and `agentbrew sync` |
 | `dotfiles-agentfile-resync` | Rewrite `~/.config/agentbrew/Agentfile.yaml` from the merge apply writes, then the apply-time sync script in the background (the fix of `agentbrew.global_agentfile_in_sync`) | `dotfiles doctor --fix --module agentbrew` |
 | `dotfiles-load-sampler` | Keep a 7-day load history on disk; `--report [hours]` shows peaks and gaps | Every 30 seconds |
 
@@ -1720,6 +1734,7 @@ User-configurable variables that customize dotfiles behavior. Set them in `~/.zs
 | `DOTFILES_DOCTOR_NOTIFY` | `0` | Set to `1` to enable macOS notification banners after `dotfiles-doctor` runs (failures and `--fix` successes). Default off; logs and exit codes unchanged. |
 | `DOTFILES_NETWORK_TARGETS` | Anthropic, GitHub URLs | Space-separated URLs for network watchdog connectivity checks |
 | `TERMINAL_LOG` | (unset) | Set to `1` to enable terminal session logging to `~/.local/share/terminal-logs/` |
+| `DOTFILES_UPGRADE_IDLE_SECONDS` | `300` | Seconds without Topgrade output before interrupting an unattended upgrade step. Accepts 1 to 3600. |
 | `FIX_TIMEOUT` | `30` | Seconds to wait for each auto-fix command in `dotfiles doctor --fix` |
 | `EDITOR` | `vim` | Default editor for git commits and `dotfiles edit` |
 | `GIT_SAFE_BYPASS` | (unset) | Set to `1` to bypass git-safe guards: `GIT_SAFE_BYPASS=1 git reset --hard` |

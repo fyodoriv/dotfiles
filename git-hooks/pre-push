@@ -8,7 +8,10 @@
 #   - any commit whose author or committer email matches the private-email
 #     pattern (an org overlay supplies it through `oss-readiness.env`), and
 #   - any file changed in the pushed range (read at the pushed commit) that
-#     matches the private-identifier pattern. The message lists paths only.
+#     matches the private-identifier pattern. The message lists paths only,
+#   - any pushed ref name, and any annotated tag message or name, that
+#     matches that pattern, and any tagger email that matches the
+#     private-email pattern (#1149).
 #
 # With no overlay, both patterns are empty and the checks have nothing to
 # match. With an overlay but no loaded pattern, the push is blocked. After
@@ -162,16 +165,69 @@ private_scan_error() {
   exit 1
 }
 
+# Reads stdin; returns 0 on a private-pattern match and 1 on a clean miss.
+# A matcher error stops the push. Call it with a file redirect, never a
+# pipe: a pipe runs it in a subshell, where the stop would not end the hook.
+private_pattern_match() {
+  local rc=0
+  grep -iE -- "$OSS_READINESS_INTERNAL_PATTERN" >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) private_scan_error ;;
+  esac
+}
+
 scan_failed=0
 # Stdin payload format: <local ref> <local sha> <remote ref> <remote sha>
-# We don't use remote_ref ourselves (the local sha + range covers our
-# scan), but it must be read to advance past the field.
-while read -r local_ref local_sha _remote_ref remote_sha; do
+while read -r local_ref local_sha remote_ref remote_sha; do
   [ -z "$local_ref" ] && continue
   # Branch deletion (local_sha is 0000…) — nothing to scan.
   case "$local_sha" in
     0000000000000000000000000000000000000000) continue ;;
   esac
+
+  # 0. Ref names and tag objects. Ref names show on the branches page and
+  # a tag's message shows on the releases page, so neither is covered by
+  # the commit scans below. An annotated tag is an object of its own: the
+  # commit walk never reads its message or tagger. Walk the tag chain (a tag
+  # may point at another tag). Print the ref kind and a short id only, never
+  # the matched text. Tagger emails join the email check (step 2).
+  tag_emails=()
+  case "$local_ref" in
+    refs/tags/*) ref_kind="tag" ;;
+    refs/heads/*) ref_kind="branch" ;;
+    *) ref_kind="ref" ;;
+  esac
+  ref_short="$(git -C "$CURRENT_REPO" rev-parse --short "$local_sha" 2>/dev/null)" || ref_short="${local_sha:0:7}"
+  printf '%s\n%s\n' "$local_ref" "$remote_ref" > "$marker_dir/refnames"
+  if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ] &&
+    private_pattern_match < "$marker_dir/refnames"; then
+    printf '%s✗ The name of a pushed %s (at %s) matches the private-reference pattern.%s\n' "$RED" "$ref_kind" "$ref_short" "$RST" >&2
+    printf '%sRename it, then push it under the new name.%s\n' "$YEL" "$RST" >&2
+    scan_failed=1
+  fi
+  tag_obj="$local_sha"
+  tag_depth=0
+  while :; do
+    tag_type="$(git -C "$CURRENT_REPO" cat-file -t "$tag_obj" 2>/dev/null)" || private_scan_error
+    [ "$tag_type" = "tag" ] || break
+    tag_depth=$((tag_depth + 1))
+    [ "$tag_depth" -le 8 ] || private_scan_error
+    git -C "$CURRENT_REPO" cat-file tag "$tag_obj" > "$marker_dir/tag" 2>/dev/null || private_scan_error
+    # Skip the "object" and "type" header lines: hex ids are not user text.
+    sed '1,2d' "$marker_dir/tag" > "$marker_dir/tagbody" || private_scan_error
+    if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ] &&
+      private_pattern_match < "$marker_dir/tagbody"; then
+      printf '%s✗ The annotated tag %s (at %s) has a message, name or tagger that matches the private-reference pattern.%s\n' "$RED" "${tag_obj:0:7}" "$ref_short" "$RST" >&2
+      printf '%sDelete the tag and create it again with a clean message and a public identity.%s\n' "$YEL" "$RST" >&2
+      scan_failed=1
+    fi
+    tagger_email="$(sed -n '/^$/q; s/^tagger .*<\(.*\)>.*$/\1/p' "$marker_dir/tag")"
+    [ -z "$tagger_email" ] || tag_emails+=("$tagger_email")
+    tag_obj="$(sed -n '1s/^object //p' "$marker_dir/tag")"
+    [ -n "$tag_obj" ] || private_scan_error
+  done
 
   # The remote may advertise a commit this clone has never fetched.
   # In that case use the same exclusions as for a new branch or tag.
@@ -312,6 +368,31 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
     scan_failed=1
   fi
 
+  # 1e. Secret scan: every file version that a pushed commit adds or
+  # changes is read from git (never the working tree) and checked for token
+  # and key formats (OSS_READINESS_SECRET_PATTERNS). A token that a later
+  # commit removes is still public after the push, so each commit counts.
+  # Print paths and patterns only, never the match. A push of commits that
+  # are already public has nothing new to expose, so it skips this scan.
+  if [ "$scan_whole_tree" -eq 0 ]; then
+    secret_status=0
+    secret_report="$(oss_readiness_scan_secrets_commits "$CURRENT_REPO" "$marker_dir/commits" 2>/dev/null)" || secret_status=$?
+    case "$secret_status" in
+      0)
+        printf '%s✗ The push adds hardcoded secrets (token or key formats):%s\n' "$RED" "$RST" >&2
+        printf '%s\n' "$secret_report" | sed 's/^/   /' >&2
+        printf '\n%sRemove the secret, rotate it, and rewrite the commits that added it.%s\n' "$YEL" "$RST" >&2
+        printf '%sFor a fixture: add `# dotfiles-secret-allowlist: <reason>` to the line, or use a path under tests/*fixture* or *.example.%s\n' "$YEL" "$RST" >&2
+        scan_failed=1
+        ;;
+      1) ;;
+      *)
+        echo "Push blocked: secret scan failed." >&2
+        exit 1
+        ;;
+    esac
+  fi
+
   # 2. Author/committer scan: no commit in the range may carry a private
   # email. Nothing rewrites history after the push, so a private email
   # would reach GitHub.com as-is. Run against CURRENT_REPO (the repo being
@@ -319,12 +400,16 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   bad_emails=()
   git -C "$CURRENT_REPO" log --format='%ae%n%ce' "${range_args[@]}" 2>/dev/null |
     sort -u > "$marker_dir/emails" || private_scan_error
-  while IFS= read -r email; do
+  # Tagger emails of pushed annotated tags (step 0) get the same check.
+  for email in ${tag_emails[@]+"${tag_emails[@]}"}; do
+    printf '%s\ttagger\n' "$email" >> "$marker_dir/emails"
+  done
+  while IFS=$'\t' read -r email email_role; do
     [ -z "$email" ] && continue
     if oss_readiness_email_is_safe "$email"; then
       continue
     elif [ "$?" -eq 1 ]; then
-      bad_emails+=("$email")
+      bad_emails+=("$email${email_role:+ ($email_role)}")
     else
       private_scan_error
     fi

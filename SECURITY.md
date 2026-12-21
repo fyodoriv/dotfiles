@@ -112,7 +112,12 @@ are to commit by accident:
 
 3. **Secret leaks** — hardcoded API keys, OAuth tokens, AWS keys, private
    keys. Source of truth: `OSS_READINESS_SECRET_PATTERNS` in
-   `lib/oss-readiness.sh`, for Git hooks. Audit, security doctor and
+   `lib/oss-readiness.sh`, for Git hooks. It covers GitHub (`ghp_`,
+   `github_pat_`), AWS, Slack, Stripe, npm, Anthropic, OpenAI, Google
+   (`AIza`), GitLab (`glpat-`), Hugging Face (`hf_`), and private key blocks.
+   Pre-commit reads the staged copy, and pre-push reads every pushed commit.
+   Only the listed fixture paths skip the scan; any other file needs the
+   inline `# dotfiles-secret-allowlist: <reason>` comment. Audit, security doctor and
    validate use [Gitleaks](https://github.com/gitleaks/gitleaks) with
    [the repository rules](.gitleaks.toml). A failed scan fails the check.
 
@@ -125,8 +130,8 @@ the others.
 
 | Layer | Where | What it catches | Bypass |
 |-------|-------|-----------------|--------|
-| **L1** Pre-commit hook | `git-hooks/pre-commit` | Forbidden files, content, secrets, and private committer email on staged files. In dotfiles it also blocks protected-directory deletions and lints TASKS.md | `git commit --no-verify` |
-| **L2** Pre-push hook | `git-hooks/pre-push` | For pushes of dotfiles, agentbrew, and every repo in `config/public-push-remotes.txt` to github.com: blocks commits whose author or committer email matches the private-email pattern, blocks files changed in the push (read at the pushed commit) that match the private-identifier pattern, and blocks pushed commits whose added lines, file names, or message match. It also runs the generic markers (`lib/private-ref-markers.awk`: home paths, enterprise-style and signed-in enterprise hosts, `git@` remotes on other hosts) on the lines each pushed commit adds and on its message; these need no pattern file. For the owner's public repos it fails closed: a missing or outdated pattern file blocks the push (see "Private pattern file"). The messages list paths, commit ids, or classes only. Then delegates to the repo's own `.git/hooks/pre-push` | `git push --no-verify` |
+| **L1** Pre-commit hook | `git-hooks/pre-commit` | Forbidden files, content, secrets (read from the staged copy), and private committer email on staged files. In a repo that pushes to one of the owner's public repos, it runs the secret scan alone. In dotfiles it also blocks protected-directory deletions and lints TASKS.md | `git commit --no-verify` |
+| **L2** Pre-push hook | `git-hooks/pre-push` | For pushes of dotfiles, agentbrew, and every repo in `config/public-push-remotes.txt` to github.com: blocks commits whose author or committer email matches the private-email pattern, blocks files changed in the push (read at the pushed commit) that match the private-identifier pattern, and blocks pushed commits whose added lines, file names, or message match. It also scans every file version that a pushed commit adds for hardcoded secrets, so a token that a later commit removed still blocks the push. It also runs the generic markers (`lib/private-ref-markers.awk`: home paths, enterprise-style and signed-in enterprise hosts, `git@` remotes on other hosts) on the lines each pushed commit adds and on its message; these need no pattern file. For the owner's public repos it fails closed: a missing or outdated pattern file blocks the push (see "Private pattern file"). The messages list paths, commit ids, or classes only. Then delegates to the repo's own `.git/hooks/pre-push` | `git push --no-verify` |
 | **L2b** gh leak guard | `bin/gh` + `lib/gh-public-leak.sh` | Text that git hooks never see, read raw before any other `bin/gh` step (so `MINSKY_PIPELINE` and pass-through calls are covered): PR, issue, and release titles, bodies, and comments (flags, files, and stdin), squash-merge messages, release asset names, gist files and file names, repo and label descriptions, and `gh api` write fields (`@file`, `@-`) and `--input` JSON. For a public github.com target it blocks the private-identifier and private-email patterns, home paths (this machine's and other users'), enterprise-style and signed-in enterprise hosts, `git@` remotes on other hosts, and token-shaped secrets. The message names the field and the class only. GitHub Enterprise hosts and private repos are not scanned. A missing lib blocks writes. When the signed-in owner writes to one of their own public repos, a missing or outdated pattern file blocks the write | `dotfiles leak allow --once` (a person, in a terminal) |
 | **L3** Local test gate | `make check` | Shellcheck, task-source check, and affected Bats tests. Hosted CI repeats this gate on each PR but has no private-pattern file, so the local gates L1 to L2b stay the only leak gates | skipping the run |
 

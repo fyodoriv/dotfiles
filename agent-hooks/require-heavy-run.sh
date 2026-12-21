@@ -330,6 +330,8 @@ _suggest() {
 
 [ -n "$(_heavy_segments "$command")" ] || exit 0
 
+# #1206: Refuse here so the retry gets its own before-tool guard checks (#883).
+# Keep the suggestion on stderr and leave stdout empty.
 echo "BLOCKED: a full test suite or build must queue on the Mac-wide lock. Run this as \`heavy-run <command>\`." >&2
 if suggestion="$(_suggest "$command")"; then
   {

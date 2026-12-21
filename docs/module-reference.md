@@ -159,6 +159,7 @@ unverifiable scans are always repeated.
 | `agent.*` | All deployed `com.dotfiles.*` LaunchAgents loaded | `launchctl load` |
 | `spotlight.*` (11 dirs) | Dev directories (`~/apps`, `~/.cache`, `~/.npm`, `~/.yarn`, `~/.docker`, `~/.pyenv`, `~/.local`, `~/.config`, `~/Library/Caches`, etc.) have a `.metadata_never_index` marker **and** are out of the Spotlight index. The marker alone is not proof: on macOS 27, `~/apps` has it and is still indexed. The probe (`lib/spotlight-probe.sh`) runs `mdls -name _kMDItemFileName` on up to 3 direct children; `(null)` means not indexed. | `touch .metadata_never_index`. If the probe still finds an indexed item, you: open System Settings → Spotlight → Search Privacy, then add the named folder. |
 | `spotlight.agent_worktrees` | `~/apps/tooling/wt` is a symlink to `wt.noindex`. Spotlight skips a `.noindex` folder; it ignores the `.metadata_never_index` marker there. Runs only when `~/apps/tooling` exists. | Rename `wt` to `wt.noindex` and link `wt` to it. Existing worktree paths keep working. |
+| `launchagents.no_stale_plists` | No installed `com.dotfiles.*` plist differs from what its template renders now. A plist that is still older after an apply was written by an older version and the apply did not upgrade it. Skips jobs that settings turn off, jobs disabled in launchd and the agent Chrome job. Runs `dotfiles-background-parity --stale`. | Runs the LaunchAgent installer again, from the applied checkout only |
 | `disk.free_space` (advisory) | The home volume has at least 10% free space. AI agents can fill a disk with scratch copies and build output in a week. | None. Run `agent-scratch-prune --dry-run`, then without `--dry-run`; then look at the largest folders. |
 | `disk.repo_worktrees` (advisory) | Repos under `~/apps` and `~/apps/tooling` hold at most 40 agent worktrees in all. The count and repo cleanup both exclude Orca workspaces under `~/orca/workspaces/`. Set `DOTFILES_ORCA_WORKSPACES_DIR` to change that root. | None. Run `agent-scratch-prune --dry-run`, then without `--dry-run`. It removes only clean, pushed worktrees idle for 7 days. |
 
@@ -307,10 +308,11 @@ disabled, and this check prints the difference. Dev links print a warning.
 | `upgrade.launchagent` | Upgrade LaunchAgent loaded | None |
 | `upgrade.recent` | Last successful upgrade less than 14 days ago | None |
 | `upgrade.brew` | Homebrew installed | None |
+| `upgrade.brew_formulae` | Homebrew formula kegs have install receipts and expected links | None. Review the reported formulae before running `brew reinstall`, `brew postinstall`, or `brew link` in Terminal. |
 | `upgrade.empty_cask_app` | An empty app in `/Applications` has a matching Homebrew backup after an interrupted upgrade | None. Run the printed command in Terminal. |
 | `upgrade.poetry_runs` | A non-uv `poetry` (official installer) still runs `--version`; only checked when one is on PATH | Moves the binary and `~/Library/Application Support/pypoetry/venv` aside to `*.bak` (no delete), then runs `uv tool install poetry` (`lib/poetry-repair.sh`). Only for a binary under `$HOME`; no fix when `uv` is missing. A second run is a no-op. |
 
-Run `dotfiles doctor --full --module upgrade` after an interrupted cask upgrade.
+Run `dotfiles doctor --full --module upgrade` after an interrupted Homebrew upgrade.
 The check uses the app link in the Caskroom version directory to identify the
 target. It skips ambiguous versions with multiple apps. For each match, the
 printed `cp -npR` command copies the newest matching `.homebrew-backup-*`
@@ -614,13 +616,24 @@ also skips an absent CLI on a full profile; an existing broken link still gets
 diagnosed. Sign-in and
 the GUI app are advisory; config and hook files remain owned by agentbrew.
 
-The `codex.agent_access` advisory checks the configured network policy.
-The `codex.network_proxy` advisory reads the usual Codex config, or
-`$CODEX_HOME/config.toml` when you set a custom home. If the proxy key is
-missing and Work chats cannot resolve hostnames,
-run `codex features enable network_proxy` and restart the ChatGPT app.
-Both advisory checks read the config. Dotfiles leaves configuration writes
-to Codex or Agentbrew. An explicit proxy setting takes precedence.
+`codex.agent_access` checks the network settings in `~/.codex/config.toml`.
+`codex.network_proxy` checks whether `features.network_proxy` is present,
+including when it is set to false. It reads `$CODEX_HOME/config.toml` if you set a
+custom Codex home. Both results cover local config only.
+
+ChatGPT Work supplies a network policy for each command. If a Work
+command loses network access, ask the affected chat to run this line with
+the same permissions as the failed command.
+
+```sh
+printf 'CODEX_SANDBOX_NETWORK_DISABLED=%s\n' "${CODEX_SANDBOX_NETWORK_DISABLED-unset}"; curl -q -sS --max-time 10 -o /dev/null -w 'GitHub HTTP %{http_code}\n' https://github.com/
+```
+
+- `CODEX_SANDBOX_NETWORK_DISABLED=1` means Codex reports disabled
+  networking for that command.
+  [Codex command launcher](https://github.com/openai/codex/blob/7857ec4a9a47441a88d2b93175523b326a022291/codex-rs/core/src/spawn.rs#L104-L105).
+- An HTTP status shows that curl got a response. `000` means no HTTP status
+  arrived. Use curl's error message to see where the request stopped.
 
 Use `dotfiles doctor --full --module codex` to execute the version and
 sign-in probes (sign-in is bounded to two seconds). Routine audits use local

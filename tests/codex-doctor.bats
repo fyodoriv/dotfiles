@@ -205,6 +205,18 @@ STUB
   [[ "$failed_ids" != *codex.agent_access* ]]
 }
 
+@test "passing Codex network config checks point to the Work command probe" {
+  run bash "$DOTFILES_DIR/bin/dotfiles-doctor" --module codex --json
+  [ "$status" -eq 0 ]
+  jq -e '
+    any(.[]; .id == "codex.agent_access" and .status == "pass"
+      and (.message | contains("config only")))
+    and any(.[]; .id == "codex.network_proxy" and .status == "pass"
+      and (.message | contains("config only") and contains("Work commands")
+        and contains("docs/module-reference.md#codex")))
+  ' <<< "$output"
+}
+
 @test "codex proxy advisory does not write the configuration" {
   local config="$HOME/.codex/config.toml"
   printf 'sandbox_mode = "workspace-write"\napproval_policy = "on-request"\n[features]\njs_repl = false\n' > "$config"
@@ -214,7 +226,8 @@ STUB
   run bash "$DOTFILES_DIR/bin/dotfiles-doctor" --fix --module codex --json
   [ "$status" -eq 0 ]
   [[ "$output" != *'report-only'* ]]
-  jq -e 'any(.[]; .id == "codex.network_proxy" and .status == "warn")' <<< "$output"
+  jq -e 'any(.[]; .id == "codex.network_proxy" and .status == "warn"
+    and (.fix | contains("CODEX_SANDBOX_NETWORK_DISABLED") and contains("https://github.com/")))' <<< "$output"
   cmp "$config" "$TEST_DIR/before.toml"
   [ -z "$(find "$HOME/.codex" -name 'config.toml.bak-*' -print)" ]
 }

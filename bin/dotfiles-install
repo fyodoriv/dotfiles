@@ -3,9 +3,10 @@
 # runs it from a fresh clone; INSTALL.md is the playbook that tells it how.
 #
 # Usage:
-#   dotfiles-install plan [--profile core|full]   Explain what will change; change nothing
+#   dotfiles-install plan [--profile core|full] [--with-preferences]  Explain what will change; change nothing
 #   dotfiles-install run --yes [flags]            Back up, apply, heal, verify (+ agentbrew)
 #   dotfiles-install restore [BACKUP_ID] [--yes]  Put the backed-up files and macOS settings back
+#   dotfiles-install restore --group <name> [BACKUP_ID] [--yes]  Put back one group (name: macos-defaults)
 #   dotfiles-install backups                      List backups
 #
 # Flags for `run` (the answers to the INSTALL.md questions):
@@ -15,6 +16,9 @@
 #   --with-preferences      Also change macOS preferences (defaults keys, Dock, power
 #                           with sudo, login items, trackpad); off by default
 #   --no-macos-defaults     Keep macOS settings as they are (saves the choice; the default)
+#   --checklist             Show the item-by-item checklist even without a terminal (answers on stdin)
+#   --no-checklist          Skip the checklist (it shows by itself on a terminal)
+#   --with-launchagents     Keep every optional background job on (a new Mac starts with them off)
 #   --no-agentbrew          Do not install agentbrew afterwards
 #   --no-telemetry          Record "no" to anonymous performance telemetry; do not ask
 #   --agentbrew-dir DIR     Where to clone agentbrew (default: next to this repo)
@@ -39,6 +43,7 @@ BACKUP_ROOT="$STATE_DIR/install-backups"
 CHEZMOI_CONFIG="$HOME/.config/chezmoi/chezmoi.yaml"
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
 DOCTOR="${DOTFILES_INSTALL_DOCTOR:-$REPO_DIR/bin/dotfiles-doctor}"
+CONFIG_BIN="${DOTFILES_INSTALL_CONFIG:-$REPO_DIR/bin/dotfiles-config}"
 AGENTBREW_URL="${DOTFILES_INSTALL_AGENTBREW_URL:-https://github.com/fyodoriv/agentbrew.git}"
 
 # shellcheck source=../lib/mac-baseline.sh
@@ -49,6 +54,8 @@ source "$REPO_DIR/lib/confirm.sh"
 source "$REPO_DIR/lib/stats.sh"
 # shellcheck source=../lib/launchagent-preferences.sh
 source "$REPO_DIR/lib/launchagent-preferences.sh"
+# shellcheck source=../lib/install-choices.sh
+source "$REPO_DIR/lib/install-choices.sh"
 
 # install_event <ok|error> [fail]: one content-free stats line per real run
 # (task, ok, run time, the heal doctor's failing-check count). README Proof
@@ -57,7 +64,7 @@ install_event() { log_run install 1 "$1" "$((SECONDS * 1000))" "${2:-}"; }
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
-usage() { sed -n '2,30p' "$0" | sed -E 's/^# ?//'; }
+usage() { sed -n '2,34p' "$0" | sed -E 's/^# ?//'; }
 
 # A fresh Homebrew install may not be on PATH until the next login.
 find_homebrew() {
@@ -114,8 +121,15 @@ config_plan() {
 }
 
 cmd_plan() {
-  local profile="core"
-  [ "${1:-}" = "--profile" ] && profile="${2:-core}"
+  local profile="core" prefs=0 scripts
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --profile) profile="${2:-core}"; shift ;;
+      --with-preferences) prefs=1 ;;
+      *) say "Unknown flag: $1"; usage; exit 2 ;;
+    esac
+    shift
+  done
   say "dotfiles install plan (profile: $profile; nothing has changed yet)"
   step "What you need"
   preflight check
@@ -141,6 +155,14 @@ cmd_plan() {
   say "  5. Install agentbrew (AI agent skills and rules) with its own installer, unless you opt out."
   say "     Then any extra tool repos you name (--tool), each with its own installer."
   say "  6. Feedback: how to send a fix (agentbrew contribute) or a report (agentbrew report)."
+  if [ "$prefs" = 1 ]; then
+    step "macOS preferences it would change (current → new)"
+    scripts=core
+    [ "$profile" = full ] && scripts=core,visual,apps
+    bash "$REPO_DIR/bin/dotfiles-defaults-preview" --diff --scripts "$scripts" ||
+      say "  ! Could not read your current settings. Run: bash $REPO_DIR/bin/dotfiles-defaults-preview --changed"
+    say "  Not listed: power settings, login items, Dock items, and trackpad gestures (see the checklist below)."
+  fi
   step "If something goes wrong"
   say "  A critical error in apply or verify restores the backup automatically:"
   say "  files, LaunchAgents, and macOS settings, and it removes the files and folders"
@@ -159,6 +181,11 @@ cmd_plan() {
   say "    - Login items (full profile; the login_apps setting, default Ghostty)."
   say "      Without them, you start those apps yourself."
   say "    - Finder, Dock, and SystemUIServer restart once to load the new settings."
+  say "  Why each prompt appears (dotfiles prints the matching line just before macOS asks):"
+  choices_permissions
+  step "What you can switch on or off (on a terminal, 'run' shows these as a checklist)"
+  say "  Nothing below is on until you check it. Each line says what you lose if it stays off."
+  choices_summary
   step "Your choices (the agent asks you these)"
   say "  - Profile: core (recommended) or full"
   say "  - Your git name and email"
@@ -412,6 +439,23 @@ do_restore() {
   report_leftovers "$dir"
 }
 
+# restore --group <name> (#1208): put back one group from a backup and leave
+# the rest of the setup alone. Only macos-defaults has a saved copy that can
+# be restored alone; power settings and login items are not saved (see plan).
+do_restore_group() {
+  local group="$1" id="${2:-$(latest_backup)}" dir
+  case "$group" in
+    macos-defaults) ;;
+    *) say "Unknown group: $group. Groups you can restore alone: macos-defaults"; return 2 ;;
+  esac
+  [ -n "$id" ] || { say "No backup found in $BACKUP_ROOT"; return 1; }
+  dir="$BACKUP_ROOT/$id"
+  [ -f "$dir/defaults-absent.txt" ] || { say "Backup $id holds no macOS settings. Nothing was changed."; return 1; }
+  python3 -B "$REPO_DIR/lib/install_defaults.py" restore "$dir" || return 1
+  killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
+  say "  ✓ Restored only the macOS defaults from backup $id. Files, LaunchAgents, and the chezmoi config are untouched."
+}
+
 # The last step of every run, success or failure (#301): how to send a fix
 # or a report upstream.
 feedback_step() {
@@ -471,6 +515,7 @@ backup_failed() {
 }
 
 cmd_run() {
+  local checklist="" with_agents=0 new_user=0 do_checklist=0 checklist_start
   local yes=0 profile="" name="" email="" macos="" agentbrew=1 telemetry_flag="" ab_dir="" ab_flags="" dir rel
   local tools_dir="" url tool_dir i
   local -a tool_urls=() tool_flags=()
@@ -486,6 +531,9 @@ cmd_run() {
         shift ;;
       --with-preferences) macos=true ;;
       --no-macos-defaults) macos=false ;;
+      --checklist) checklist=yes ;;
+      --no-checklist) checklist=no ;;
+      --with-launchagents) with_agents=1 ;;
       --no-agentbrew) agentbrew=0 ;;
       --no-telemetry) telemetry_flag="--no" ;;
       --agentbrew-dir) ab_dir="${2:-}"; shift ;;
@@ -500,6 +548,27 @@ cmd_run() {
     shift
   done
   confirm_require_yes "$yes" "Show the plan first (dotfiles-install plan), then rerun with --yes."
+  # A Mac with no chezmoi config is a new install: optional background jobs
+  # start off. On a terminal the checklist asks instead (#1208).
+  [ -f "$CHEZMOI_CONFIG" ] || new_user=1
+  case "$checklist" in
+    yes) do_checklist=1 ;;
+    no) ;;
+    *) if [ -t 0 ] && [ -t 1 ] && [ -z "${DOTFILES_INSTALL_NO_CHECKLIST:-}" ]; then do_checklist=1; fi ;;
+  esac
+  if [ "$do_checklist" = 1 ]; then
+    step "Choose what to change"
+    checklist_start="$SECONDS"
+    choices_checklist "$macos" "$with_agents"
+    macos="$CHOICES_MACOS_PREFERENCES"
+    say ""
+    say "  Checklist took $((SECONDS - checklist_start))s."
+    # The run time in the install receipt starts after the questions.
+    SECONDS=0
+  elif [ "$new_user" = 1 ] && [ "$with_agents" != 1 ]; then
+    CHOICES_LAUNCHAGENTS_OFF="$(choices_new_user_launchagents_off)"
+    say "  New Mac: optional background jobs stay off ($CHOICES_LAUNCHAGENTS_OFF). Turn one on: dotfiles config set launchagents_off '' (or --with-launchagents)."
+  fi
   # Before anything changes: the "before" half of the install receipt.
   receipt_begin "${profile:-core}"
 
@@ -527,6 +596,12 @@ cmd_run() {
     DOTFILES_MACOS_PREFERENCES="$macos" chezmoi init --source "$REPO_DIR" --promptDefaults \
     --promptString "Dotfiles directory relative to home (e.g. apps/dotfiles, dotfiles)=${REPO_DIR#"$HOME"/}" \
     >/dev/null 2>&1 || critical "chezmoi init"
+  # Save the checklist after init, so init cannot overwrite it. Each choice is
+  # one settings key (dotfiles config).
+  if [ -n "${CHOICES_GROUPS_OFF+x}${CHOICES_LAUNCHAGENTS_OFF+x}${CHOICES_BOOLS+x}" ]; then
+    # A failed save leaves the old behavior on, so it warns and goes on.
+    choices_save "$CONFIG_BIN" || say "  ! Could not save your install choices. Set them later with: dotfiles config set <key> <value>"
+  fi
   # Without --profile, the saved profile can differ from the first-install default.
   if [ -z "$profile" ]; then
     profile="$(chezmoi execute-template --source "$REPO_DIR" '{{ .profile }}')" || critical "reading the installation profile"
@@ -630,17 +705,28 @@ case "${1:-}" in
   run) shift; cmd_run "$@" ;;
   restore)
     shift
-    _yes=0 _id=""
-    for _a in "$@"; do
+    _yes=0 _id="" _group=""
+    while [ "$#" -gt 0 ]; do
+      _a="$1"
       case "$_a" in
         --yes) _yes=1 ;;
+        --group)
+          [ -n "${2:-}" ] || { say "--group needs a name (macos-defaults)"; exit 2; }
+          _group="$2"; shift ;;
         -h | --help) usage; exit 0 ;;
         -*) say "Unknown flag: $_a"; usage; exit 2 ;;
         *) _id="$_a" ;;
       esac
+      shift
     done
-    confirm_yes "$_yes" "replaces your managed files, LaunchAgents, chezmoi config, and macOS settings with backup ${_id:-(the latest)}"
-    do_restore "$_id" ;;
+    if [ -n "$_group" ]; then
+      case "$_group" in macos-defaults) ;; *) say "Unknown group: $_group. Groups you can restore alone: macos-defaults"; exit 2 ;; esac
+      confirm_yes "$_yes" "replaces your macOS settings (only that group) with backup ${_id:-(the latest)}"
+      do_restore_group "$_group" "$_id"
+    else
+      confirm_yes "$_yes" "replaces your managed files, LaunchAgents, chezmoi config, and macOS settings with backup ${_id:-(the latest)}"
+      do_restore "$_id"
+    fi ;;
   backups) ls -1 "$BACKUP_ROOT" 2>/dev/null || say "No backups yet." ;;
   -h|--help|help|"") usage ;;
   *) say "Unknown command: $1"; usage; exit 2 ;;

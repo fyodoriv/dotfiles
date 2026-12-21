@@ -47,6 +47,9 @@ STUB
 
   is_overridden() { grep -qx "$1" "$OVERRIDES_FILE" 2>/dev/null; }
 
+  _timeout() { shift; "$@"; }
+  brew() { return 0; }
+
   check() {
     local id="$1" desc="$2" test_cmd="$3" fix_cmd="${4:-}"
     if $LIST_MODE; then return; fi
@@ -57,7 +60,7 @@ STUB
       eval "$fix_cmd" >/dev/null 2>&1
       fixed "$desc"
     else
-      fail "$desc"
+      fail "${5:-$desc}"
     fi
   }
 }
@@ -250,6 +253,7 @@ _broken_official_poetry() {
   for t in bash cat date dirname readlink grep; do ln -s "$(command -v "$t")" "$TEST_DIR/nouv/$t"; done
   fix_args=()
   check() { [ "$1" = "upgrade.poetry_runs" ] && fix_args+=("${4:-}"); return 0; }
+  unset -f brew
   PATH="$TEST_HOME/.local/bin:$TEST_DIR/nouv" source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   [ "${#fix_args[@]}" -eq 1 ]
   [ -z "${fix_args[0]}" ]
@@ -258,7 +262,7 @@ _broken_official_poetry() {
 _cask_fixture() {
   export AUTO_UPGRADE=false
   export BREW_ROOT="$TEST_DIR/brew root"
-  brew() { [ "$1" = --prefix ] && echo "$BREW_ROOT"; }
+  brew() { if [ "$1" = --prefix ]; then echo "$BREW_ROOT"; fi; }
   app="$DOTFILES_APPLICATIONS_DIR/Editor & Tools.app"
   version="$BREW_ROOT/Caskroom/editor/1.0"
   backup="$version/.homebrew-backup-test"
@@ -305,4 +309,38 @@ _cask_fixture() {
   ln -s "$DOTFILES_APPLICATIONS_DIR/Other.app" "$version/Other.app"
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   [ -z "$output" ]
+}
+
+@test "upgrade: reports an unlinked brew formula without running repair under --fix" {
+  export AUTO_UPGRADE=false
+  export BREW_CALLS="$TEST_DIR/brew-calls"
+  brew() {
+    printf '%s\n' "$*" >> "$BREW_CALLS"
+    [ "$*" = "doctor check_for_unlinked_but_not_keg_only" ] || return 0
+    printf 'Warning: You have unlinked kegs in your Cellar.\nca-certificates\n' >&2
+    return 1
+  }
+  fail() { printf '%s\n' "$1"; }
+  FIX_MODE=true
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *"ca-certificates"* ]]
+  [[ "$output" == *"brew postinstall"* ]]
+  [[ "$output" == *"brew link"* ]]
+  [ "$(cat "$BREW_CALLS")" = "--cellar
+doctor check_for_unlinked_but_not_keg_only" ]
+}
+
+@test "upgrade: finds an interrupted formula pour with its older keg still linked" {
+  export AUTO_UPGRADE=false
+  local fixture_cellar="$TEST_DIR/Cellar"
+  mkdir -p "$fixture_cellar/ca-certificates/"{1.0,2.0} "$fixture_cellar/healthy/1.0"
+  touch "$fixture_cellar/ca-certificates/1.0/INSTALL_RECEIPT.json" "$fixture_cellar/healthy/1.0/INSTALL_RECEIPT.json"
+  brew() {
+    if [ "$1" = --cellar ]; then printf '%s\n' "$fixture_cellar"; fi
+  }
+  fail() { printf '%s\n' "$1"; }
+
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *"missing install receipts: ca-certificates (2.0)"* ]] || { printf '%s\n' "$output"; return 1; }
+  [[ "$output" != *"healthy"* ]]
 }

@@ -201,6 +201,18 @@
 {{- else if eq (env "DOTFILES_MACOS_PREFERENCES") "false" -}}
 {{-   $macosPreferences = false -}}
 {{- end -}}
+{{/* macos_groups_off and launchagents_off hold what the user unchecked in the
+     install checklist (#1208): macOS preference groups (data/install-choices.json
+     tokens) and optional LaunchAgent short names. Empty = nothing unchecked,
+     so an upgrade removes no job. */ -}}
+{{- $macosGroupsOff := list -}}
+{{- if hasKey . "macos_groups_off" -}}
+{{-   $macosGroupsOff = .macos_groups_off -}}
+{{- end -}}
+{{- $launchagentsOff := list -}}
+{{- if hasKey . "launchagents_off" -}}
+{{-   $launchagentsOff = .launchagents_off -}}
+{{- end -}}
 {{/* gh_admin_scopes makes the git doctor require the workflow,
      admin:public_key and delete_repo gh scopes. Default: false, so agents do
      not need power to delete repos or change SSH keys unless opted in. */ -}}
@@ -283,6 +295,18 @@ data:
   uv_python_downloads_never: {{ dig "uv_python_downloads_never" false . }}
   capslock_control: {{ $capslockControl }}
   macos_preferences: {{ $macosPreferences }}
+  macos_groups_off:
+{{- range $macosGroupsOff }}
+    - {{ . | quote }}
+{{- else }}
+    []
+{{- end }}
+  launchagents_off:
+{{- range $launchagentsOff }}
+    - {{ . | quote }}
+{{- else }}
+    []
+{{- end }}
   trackpad_swipe_fingers: {{ $trackpadSwipeFingers }}
   global_git_hooks: {{ $globalGitHooks }}
   claude_remote_control: {{ $claudeRemoteControl }}

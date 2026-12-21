@@ -63,7 +63,7 @@ Show the person, in your own short words:
 - that a critical error restores the backup by itself and removes the files
   and folders the install created, but Homebrew packages stay installed, and
   caches and tools the install scripts made stay too (restore lists them),
-- how to undo later: `bash <DIR>/bin/dotfiles-install restore` (it asks first; an agent passes `--yes` after the user says yes).
+- how to undo later: `bash <DIR>/bin/dotfiles-install restore` (it asks first; an agent passes `--yes` after the user says yes); to undo only the macOS defaults, `restore --group macos-defaults`.
 
 If a prerequisite is missing, help install it first. Homebrew and the Xcode
 tools ask for the person's password or show a dialog: tell them, and let
@@ -89,7 +89,11 @@ Ask these together, in one round:
    login items, and trackpad gestures. Review the restore limits above.
    Without them, your Mac keeps its own settings." No, keep my
    settings (default) / Yes. Before the person answers, you can show each
-   change as current → new: `bash <DIR>/bin/dotfiles-defaults-preview --changed`.
+   change as current → new: `bash <DIR>/bin/dotfiles-install plan --with-preferences`
+   (it leaves out keys that already match). In a terminal the person can see,
+   `run` also shows a checklist of each group, permission, and optional
+   background job, with a "you lose" line for each unchecked item; say so
+   before you start it, and let them answer it.
 4. "Also install agentbrew? It gives your AI agents a shared set of skills,
    rules, and MCP servers, and keeps them in sync." Yes (recommended) / No.
    If yes, also ask agentbrew's three questions from
@@ -111,7 +115,9 @@ Ask these together, in one round:
 
 Map the answers to flags: `--profile core|full`, `--name "<name>"`,
 `--email "<email>"`, `--with-preferences` (for a yes to question 3; with
-no flag the install changes no macOS preference), `--no-agentbrew`,
+no flag the install changes no macOS preference), `--with-launchagents` (keep
+every optional background job on; a new Mac starts with them off),
+`--no-checklist` (never show the checklist), `--no-agentbrew`,
 `--no-telemetry` (for a no to question 5; for a yes, run
 `bash <DIR>/bin/dotfiles telemetry on` after the install), and
 `--agentbrew-flags "<agentbrew flags>"` (for example `"--no-auto-repair"`).

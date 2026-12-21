@@ -683,6 +683,107 @@ _roots_env() {
   [[ "$output" != *"company-private"* ]]
 }
 
+# ── Ref names, tag messages and tagger emails (#1149) ──────────────────
+# Ref names show on the branches page; a tag's message and tagger show on
+# the releases page. The commit scans never read them. Fixture terms are fake.
+
+_push_ref() {
+  # $1 repo, $2 local ref, $3 local sha, $4 remote ref (a new ref on the remote)
+  run bash -c 'cd "$1" && "$2" origin "$3" <<EOF
+$4 $5 $6 0000000000000000000000000000000000000000
+EOF
+' _ "$1" "$HOOK" "https://github.com/fyodoriv/dotfiles.git" "$2" "$3" "$4"
+}
+
+@test "#1149 pre-push blocks a branch whose name matches the private pattern" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _pattern_env 'zz-tagfix-term'
+
+  _push_ref "$repo" refs/heads/zz-tagfix-term-migration "$(git -C "$repo" rev-parse HEAD)" refs/heads/zz-tagfix-term-migration
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"name of a pushed branch"* ]]
+  [[ "$output" != *"zz-tagfix-term"* ]]
+}
+
+@test "#1149 pre-push blocks a remote ref name that matches the private pattern" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _pattern_env 'zz-tagfix-term'
+
+  _push_ref "$repo" refs/heads/topic "$(git -C "$repo" rev-parse HEAD)" refs/heads/zz-tagfix-term-topic
+
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"zz-tagfix-term"* ]]
+}
+
+@test "#1149 pre-push blocks a lightweight tag whose name matches the private pattern" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  git -C "$repo" tag zz-tagfix-term-v1
+  _pattern_env 'zz-tagfix-term'
+
+  _push_ref "$repo" refs/tags/zz-tagfix-term-v1 "$(git -C "$repo" rev-parse HEAD)" refs/tags/zz-tagfix-term-v1
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"name of a pushed tag"* ]]
+  [[ "$output" != *"zz-tagfix-term"* ]]
+}
+
+@test "#1149 pre-push blocks an annotated tag whose message matches the private pattern" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  git -C "$repo" tag -a -m "release for zz-tagfix-term" v1
+  _pattern_env 'zz-tagfix-term'
+
+  _push_ref "$repo" refs/tags/v1 "$(git -C "$repo" rev-parse v1)" refs/tags/v1
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"annotated tag"* ]]
+  [[ "$output" != *"zz-tagfix-term"* ]]
+}
+
+@test "#1149 pre-push blocks a tag of a tag whose inner message matches" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  git -C "$repo" tag -a -m "release for zz-tagfix-term" inner
+  git -C "$repo" tag -a -m "clean outer" outer "$(git -C "$repo" rev-parse inner)"
+  [ "$(git -C "$repo" cat-file -t outer)" = "tag" ]
+  _pattern_env 'zz-tagfix-term'
+
+  _push_ref "$repo" refs/tags/outer "$(git -C "$repo" rev-parse outer)" refs/tags/outer
+
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"zz-tagfix-term"* ]]
+}
+
+@test "#1149 pre-push blocks an annotated tag with a private tagger email" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  GIT_COMMITTER_EMAIL="alex@private.example" git -C "$repo" tag -a -m "clean release" v1
+  cp "$PRIVATE_ENV_FILE" "$PATTERN_FILE"
+
+  _push_ref "$repo" refs/tags/v1 "$(git -C "$repo" rev-parse v1)" refs/tags/v1
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Private author or committer emails"* ]]
+  [[ "$output" == *"(tagger)"* ]]
+}
+
+@test "#1149 pre-push allows a clean branch and a clean annotated tag" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  git -C "$repo" tag -a -m "clean release" v1
+  _pattern_env 'zz-tagfix-term'
+
+  _push_ref "$repo" refs/heads/topic "$(git -C "$repo" rev-parse HEAD)" refs/heads/topic
+  [ "$status" -eq 0 ]
+
+  _push_ref "$repo" refs/tags/v1 "$(git -C "$repo" rev-parse v1)" refs/tags/v1
+  [ "$status" -eq 0 ]
+}
+
 # ── Private-repo approvals vs public-repo gates ────────────────────────
 # A private repo approved through the private allowlist skips only the
 # public-history root check. Every other gate still runs. Fixture names are
@@ -877,4 +978,65 @@ EOF
   run env -u BATS_TEST_FILENAME "$gitwrap" push https://github.com/fyodoriv/careerbrew.git
   [ "$status" -eq 0 ]
   [[ "$output" == *"stub-git-ran"* ]]
+}
+
+# ── Secret scan (#1152) ───────────────────────────────────────────────
+
+_secret_token() { printf 'github_pat_%s' "$(printf 'A%.0s' $(seq 1 82))"; }
+
+@test "pre-push blocks a token that a later pushed commit removed" {
+  local repo="$TEST_DIR/secret-history"
+  _make_repo "$repo" "public@example.test"
+  printf 'TOKEN=%s\n' "$(_secret_token)" > "$repo/cfg.txt"
+  git -C "$repo" add -- cfg.txt
+  git -C "$repo" commit --quiet -m "test: add"
+  printf 'TOKEN=removed\n' > "$repo/cfg.txt"
+  git -C "$repo" add -- cfg.txt
+  git -C "$repo" commit --quiet -m "test: remove"
+
+  run _run_pre_push "$repo" origin "https://github.com/fyodoriv/agentbrew.git"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"hardcoded secrets"* ]]
+  [[ "$output" == *"cfg.txt: matches"* ]]
+  [[ "$output" != *"github_pat_AAAA"* ]]
+}
+
+@test "pre-push blocks a token in a *.test.ts file" {
+  local repo="$TEST_DIR/secret-test-ts"
+  _make_repo "$repo" "public@example.test"
+  mkdir -p "$repo/src"
+  printf 'const t = "%s";\n' "$(_secret_token)" > "$repo/src/client.test.ts"
+  git -C "$repo" add -- src/client.test.ts
+  git -C "$repo" commit --quiet -m "test: add"
+
+  run _run_pre_push "$repo" origin "git@github.com:fyodoriv/dotfiles.git"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/client.test.ts: matches"* ]]
+}
+
+@test "pre-push allows an allowlisted fixture line and a clean push" {
+  local repo="$TEST_DIR/secret-allowed"
+  _make_repo "$repo" "public@example.test"
+  printf 'TOKEN=%s  # dotfiles-secret-allowlist: fixture\n' "$(_secret_token)" > "$repo/cfg.txt"
+  git -C "$repo" add -- cfg.txt
+  git -C "$repo" commit --quiet -m "test: add"
+
+  run _run_pre_push "$repo" origin "https://github.com/fyodoriv/agentbrew.git"
+
+  [ "$status" -eq 0 ]
+}
+
+@test "pre-push scans an owner public repo that is not dotfiles or agentbrew" {
+  local repo="$TEST_DIR/secret-minsky"
+  _make_repo "$repo" "public@example.test"
+  printf 'TOKEN=%s\n' "$(_secret_token)" > "$repo/cfg.txt"
+  git -C "$repo" add -- cfg.txt
+  git -C "$repo" commit --quiet -m "test: add"
+
+  run _run_pre_push "$repo" origin "https://github.com/fyodoriv/minsky.git"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cfg.txt: matches"* ]]
 }

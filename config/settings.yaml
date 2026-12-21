@@ -105,6 +105,14 @@ settings:
     type: bool
     default: "@owner_machine"
     description: Let dotfiles apply and doctor --fix change macOS preferences (defaults keys, Dock, power with sudo, login items, trackpad). Off on a new user's Mac.
+  macos_groups_off:
+    type: list
+    default: ""
+    description: macOS preference groups to leave alone while macos_preferences is on, comma-separated (defaults-core, power, defaults-visual, defaults-apps, login-items, trackpad). The install checklist saves it.
+  launchagents_off:
+    type: list
+    default: ""
+    description: Optional com.dotfiles LaunchAgents to leave off, comma-separated by short name (for example load-sampler, agent-scratch-prune). The install checklist saves it; a fresh install on a new Mac starts with all of them off.
   trackpad_swipe_fingers:
     type: int
     default: 4

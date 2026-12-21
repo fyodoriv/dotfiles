@@ -91,7 +91,7 @@ agentbrew PreToolUse hooks enforce first; `bin/gh` and `git-hooks/commit-msg` ar
 
 ### Model configuration
 
-Claude Code runs `claude-opus-5-5` at `xhigh`, pinned by dotfiles and agentbrew; never hand-edit `settings.json`. [docs/model-configuration.md](docs/model-configuration.md).
+Claude Code runs `claude-opus-5-6` at `xhigh`, pinned by dotfiles and agentbrew; never hand-edit `settings.json`. [docs/model-configuration.md](docs/model-configuration.md).
 
 ## Gotchas
 

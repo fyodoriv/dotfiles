@@ -31,7 +31,7 @@ check "claude.settings_json" "Nonempty ~/.claude/settings.json contains one JSON
 
 # ── Claude Code model default ─────────────────────────────────────────
 # Per AGENTS.md § Model Configuration, Claude Code's tier-1 default is
-# "Claude Opus 5.5 XHigh" — model="claude-opus-5-5" + effortLevel="xhigh"
+# "Claude Opus 5.6 XHigh" — model="claude-opus-5-6" + effortLevel="xhigh"
 # in ~/.claude/settings.json. The pin is installed idempotently by
 # .chezmoiscripts/run_after_claude-settings-model.sh on every chezmoi apply.
 # That script also resolves per-machine overrides, so this check asks it for
@@ -66,7 +66,7 @@ _claude_model_is_default() {
       grep -q '"skipAutoPermissionPrompt"[[:space:]]*:[[:space:]]*true' "$settings"
   fi
 }
-check "claude.model_default" "Claude Code config pinned to Opus 5.5 xhigh (or this machine's override) and bypassPermissions" \
+check "claude.model_default" "Claude Code config pinned to Opus 5.6 xhigh (or this machine's override) and bypassPermissions" \
   "_claude_model_is_default" \
   "bash '$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-model.sh'"
 

@@ -14,7 +14,7 @@
 
 load test_helper
 
-EXPECTED_MODEL="claude-opus-5-5"
+EXPECTED_MODEL="claude-opus-5-6"
 EXPECTED_EFFORT="xhigh"
 
 @test "claude model: Agentfile.yaml sets defaultModel=$EXPECTED_MODEL and defaultEffort=$EXPECTED_EFFORT" {

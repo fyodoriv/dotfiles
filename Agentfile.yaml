@@ -48,7 +48,7 @@ hooks:
 # .chezmoiscripts/run_after_claude-settings-model.sh. A machine that overrides
 # that pin (chezmoi data claude_model/claude_effort) sets the same pair in its
 # overlay Agentfile, so agentbrew and the pin agree.
-defaultModel: claude-opus-5-5
+defaultModel: claude-opus-5-6
 defaultEffort: xhigh
 # null keeps that agent's own model: Codex is OpenAI-only.
 modelOverrides:

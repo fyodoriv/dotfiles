@@ -2,8 +2,8 @@
 # Pin Claude Code's default model and permission mode in ~/.claude/settings.json.
 #
 # Per AGENTS.md § Model Configuration, Claude Code's tier-1 default is
-# "Claude Opus 5.5 XHigh" — which Claude Code expresses as:
-#   - model:       "claude-opus-5-5"   (rejects effort suffixes such as -max)
+# "Claude Opus 5.6 XHigh" — which Claude Code expresses as:
+#   - model:       "claude-opus-5-6"   (rejects effort suffixes such as -max)
 #   - effortLevel: "xhigh"             (persistable: low/medium/high/xhigh; max is in-session only)
 #
 # Keep these values equal to defaultModel/defaultEffort in Agentfile.yaml.
@@ -31,7 +31,7 @@ fi
 unset _script_dir
 
 SETTINGS="$HOME/.claude/settings.json"
-DESIRED_MODEL="claude-opus-5-5"
+DESIRED_MODEL="claude-opus-5-6"
 DESIRED_EFFORT="xhigh"
 DESIRED_PERMISSION_MODE="bypassPermissions"
 

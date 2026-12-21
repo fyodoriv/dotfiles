@@ -318,3 +318,18 @@ plist() {
   printf '<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><string>%s</string></dict></plist>\n' \
     "$label" > "$AGENTS/$label.plist"
 }
+
+@test "a retired keep-awake job does not boot itself out mid-run" {
+  stub_launchctl_and_osascript true
+  touch "$TEST_DIR/manager-loaded"
+  plist com.dotfiles.agent-keepawake
+
+  export DOTFILES_RELOAD_MARKER_DIR="$TEST_DIR/pending"
+  DOTFILES_RELOAD_SELF_LABEL=com.dotfiles.agent-keepawake run bash "$RETIRE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Deferred removal of com.dotfiles.agent-keepawake"* ]]
+  [ -f "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
+  [ -f "$TEST_DIR/manager-loaded" ]
+  [ -f "$DOTFILES_RELOAD_MARKER_DIR/com.dotfiles.agent-keepawake" ]
+  [ ! -s "$CALL_LOG" ]
+}

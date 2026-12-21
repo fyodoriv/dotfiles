@@ -28,6 +28,8 @@ DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$DOTFILES_DIR/lib/run-with-timeout.sh"
 # shellcheck source=../lib/launchagent-preferences.sh
 source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
+# shellcheck source=../lib/self-reload.sh
+source "$DOTFILES_DIR/lib/self-reload.sh"
 
 STATE_DIR="${DOTFILES_AGENT_KEEPAWAKE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles}"
 CAFFEINATE_STATE="$STATE_DIR/agent-keepawake-caffeinate.tsv"
@@ -235,10 +237,18 @@ remove_job_plists() {
       continue
     fi
     rm -f "$plist"
+    self_reload_claim "$label" || true
   done
 }
 
 if ! $CHECK_ONLY && ! $DRY_RUN; then
+  for label in "${retired_labels[@]}"; do
+    if self_reload_is_self "$label"; then
+      self_reload_defer "$label"
+      printf 'Deferred removal of %s. Run dotfiles-retire-keepawake after the job exits.\n' "$label"
+      exit 0
+    fi
+  done
   mkdir -p "$STATE_DIR"
   # Serialize retirement in this state directory, independently of apply.
   # shellcheck source=../lib/lock.sh

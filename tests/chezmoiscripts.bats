@@ -1640,8 +1640,7 @@ _render_aws_gcloud_template() {
 
   SOURCE_DIR="$TEST_DOTFILES"
   source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
-  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
-  self_reload_should_defer() { return 1; }
+  source "$TEST_DOTFILES/lib/self-reload.sh"
   failed=0
   eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
 
@@ -1649,10 +1648,10 @@ _render_aws_gcloud_template() {
   [ ! -e "$agents/com.dotfiles.cursor-at-login.plist" ]
   [ ! -e "$agents/com.dotfiles.heal-stuck-agents.plist" ]
   [ ! -e "$agents/com.dotfiles.app-priority.plist" ]
+  [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/com.dotfiles.cursor-priority.*/com.dotfiles.cursor-priority.plist ]
   [ ! -e "$agents/com.dotfiles.network-resilience.plist" ]
   cmp "$TEST_DIR/network-resilience.plist" \
     "$HOME/.local/share/dotfiles/retired-launchagents"/com.dotfiles.network-resilience.*/com.dotfiles.network-resilience.plist
-  grep -q "bootout gui/$UID/com.dotfiles.cursor-priority" "$TEST_DIR/launchctl.log"
 }
 
 @test "launchagents: apply unloads the retired agent Chromes (9222/9224/9225)" {
@@ -1667,14 +1666,13 @@ _render_aws_gcloud_template() {
 
   SOURCE_DIR="$TEST_DOTFILES"
   source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
-  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
-  self_reload_should_defer() { return 1; }
+  source "$TEST_DOTFILES/lib/self-reload.sh"
   failed=0
   eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
 
   for label in chrome-debug debug-chrome tooling-chrome; do
     [ ! -e "$agents/com.dotfiles.$label.plist" ]
-    grep -q "unload $agents/com.dotfiles.$label.plist" "$TEST_DIR/launchctl.log"
+    [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/com.dotfiles."$label".*/com.dotfiles."$label".plist ]
   done
   [ -e "$agents/com.dotfiles.agent-browser-chrome.plist" ]
 }
@@ -1717,4 +1715,86 @@ _render_aws_gcloud_template() {
   [ "$(grep -c '^bootstrap .*com.dotfiles.telemetry.plist$' "$HOME/launchctl.log")" -eq 1 ]
   [ "$(grep -c '^bootstrap ' "$HOME/launchctl.log")" -eq 1 ]
   ! grep -q '^bootout .*com.dotfiles.telemetry$' "$HOME/launchctl.log"
+}
+
+@test "remove_skipped_agent warning names the real label when a job survives bootout" {
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  local agents="$HOME/Library/LaunchAgents"
+  mkdir -p "$agents"
+  : > "$agents/com.dotfiles.dotfiles-doctor.plist"
+  SOURCE_DIR="$TEST_DOTFILES"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
+  self_reload_should_defer() { return 1; }
+  launchctl() { [ "$1" = print ]; }
+  sleep() { :; }
+
+  run remove_skipped_agent dotfiles-doctor com.dotfiles.dotfiles-doctor.plist
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"dotfiles-doctor (com.dotfiles.dotfiles-doctor) is still loaded after bootout; preserving its plist"* ]]
+  [[ "$output" != *"OpenCode"* ]]
+  [ -e "$agents/com.dotfiles.dotfiles-doctor.plist" ]
+}
+
+@test "remove_skipped_agent waits for launchd before deleting a skipped plist" {
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  local agents="$HOME/Library/LaunchAgents" polls=0
+  mkdir -p "$agents"
+  : > "$agents/com.dotfiles.morning.plist"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
+  self_reload_should_defer() { return 1; }
+  launchctl() {
+    if [ "$1" = print ]; then
+      polls=$((polls + 1))
+      [ "$polls" -le 2 ]
+    fi
+  }
+  sleep() { :; }
+
+  run remove_skipped_agent morning com.dotfiles.morning.plist
+  [ "$status" -eq 0 ]
+  [ ! -e "$agents/com.dotfiles.morning.plist" ]
+}
+
+@test "apply leaves a running retired job in place until it finishes" {
+  local label=dev.mise.dotfiles-sync
+  local agents="$HOME/Library/LaunchAgents"
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  mkdir -p "$agents"
+  printf 'retired job\n' > "$agents/$label.plist"
+  export DOTFILES_RELOAD_SELF_LABEL="$label"
+  export DOTFILES_RELOAD_MARKER_DIR="$TEST_DIR/pending"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  source "$TEST_DOTFILES/lib/self-reload.sh"
+  launchctl() {
+    echo "$*" >> "$TEST_DIR/launchctl.log"
+    [ "$1" != list ] || printf 'PID Status Label\n100 0 %s\n' "$label"
+  }
+
+  failed=0
+  eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
+  [ "$failed" -eq 0 ]
+  [ -f "$agents/$label.plist" ]
+  [ -f "$DOTFILES_RELOAD_MARKER_DIR/$label" ]
+  ! grep -q '^bootout ' "$TEST_DIR/launchctl.log"
+}
+
+@test "the apply orphan pass leaves keep-awake cleanup to its owner" {
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  local agents="$HOME/Library/LaunchAgents"
+  mkdir -p "$agents"
+  printf 'manager plist\n' > "$agents/com.dotfiles.agent-keepawake.plist"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  source "$TEST_DOTFILES/lib/self-reload.sh"
+  launchctl() {
+    echo "$*" >> "$TEST_DIR/launchctl.log"
+    [ "$1" != list ] || printf 'PID Status Label\n100 0 com.dotfiles.cascade-caffeinate\n'
+  }
+
+  failed=0
+  eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
+  [ "$failed" -eq 0 ]
+  [ "$(cat "$agents/com.dotfiles.agent-keepawake.plist")" = "manager plist" ]
+  ! grep -Eq '^(bootout|unload) ' "$TEST_DIR/launchctl.log"
 }

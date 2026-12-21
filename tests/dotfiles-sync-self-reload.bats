@@ -290,7 +290,7 @@ bootstrap" ]
 #!/bin/bash
 case "\${1:-}" in
   source-path) printf '%s\n' "$REPO_ROOT" ;;
-  execute-template) echo "true false false full" ;;
+  execute-template) echo "true false false full true" ;;
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
@@ -311,7 +311,7 @@ STUB
 #!/bin/bash
 case "\${1:-}" in
   source-path) printf '%s\n' "$REPO_ROOT" ;;
-  execute-template) echo "true false false full" ;;
+  execute-template) echo "true false false full true" ;;
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
@@ -325,7 +325,7 @@ STUB
 @test "reload --deferred is report-only outside the applied checkout" {
   mkdir -p "$DOTFILES_RELOAD_MARKER_DIR"
   : > "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL"
-  printf '#!/bin/bash\necho /nowhere\n' > "$TEST_DIR/stubs/chezmoi"
+  printf '#!/bin/bash\nif [ "$1" = source-path ]; then echo /nowhere; else echo "false false false full true"; fi\n' > "$TEST_DIR/stubs/chezmoi"
   chmod +x "$TEST_DIR/stubs/chezmoi"
   run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
   [ "$status" -eq 0 ]
@@ -405,7 +405,7 @@ STUB
 @test "deferred reload consumes retired and opted-out markers without bootstrapping" {
   mkdir -p "$DOTFILES_RELOAD_MARKER_DIR"
   local label
-  for label in "$SYNC_LABEL" com.dotfiles.claude-remote-control; do
+  for label in "$SYNC_LABEL" dev.mise.dotfiles-sync; do
     : > "$DOTFILES_RELOAD_MARKER_DIR/$label"
     : > "$HOME/Library/LaunchAgents/$label.plist"
   done
@@ -413,13 +413,25 @@ STUB
 #!/bin/bash
 case "\${1:-}" in
   source-path) echo "$REPO_ROOT" ;;
-  execute-template) echo "false false false full" ;;
+  execute-template) echo "false false false full false" ;;
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
+  cat > "$TEST_DIR/stubs/launchctl" <<STUB
+#!/bin/bash
+echo "\$*" >> "$TEST_DIR/launchctl.log"
+label="\${2##*/}"
+case "\$1" in
+  print) [ ! -f "$TEST_DIR/\$label.stopped" ] ;;
+  bootout) touch "$TEST_DIR/\$label.stopped" ;;
+esac
+STUB
   run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
   [ "$status" -eq 0 ]
   [ "$(count_log '^bootstrap')" -eq 0 ]
   [ "$(count_log '^bootout')" -eq 2 ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
+  [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/dev.mise.dotfiles-sync" ]
+  [ ! -e "$HOME/Library/LaunchAgents/dev.mise.dotfiles-sync.plist" ]
+  [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/dev.mise.dotfiles-sync.*/dev.mise.dotfiles-sync.plist ]
 }

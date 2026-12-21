@@ -27,7 +27,16 @@ STUB
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)"
   cat > "$STUB_DIR/chezmoi" <<STUB
 #!/bin/bash
-[ "\${1:-}" = "source-path" ] && printf '%s\n' "$REPO_ROOT"
+case "\${1:-}" in
+  source-path) printf '%s\n' "$REPO_ROOT" ;;
+  execute-template)
+    case "\$2" in
+      *git_maintenance*) echo "false false false full true" ;;
+      *keep_awake_tools*) [ -n "\${TEST_KEEP_AWAKE:-}" ] && echo "\$TEST_KEEP_AWAKE" || exit 1 ;;
+      *is_enterprise*) echo "\${DOTFILES_IS_ENTERPRISE:-false}" ;;
+      *profile*) echo "\${DOTFILES_PROFILE:-full}" ;;
+    esac ;;
+esac
 STUB
   chmod +x "$STUB_DIR/chezmoi"
 
@@ -69,6 +78,7 @@ _deploy_core_plists() {
 }
 
 @test "development checkout reload is report-only" {
+  mkdir -p "$TEST_DIR/development"
   cat > "$STUB_DIR/chezmoi" <<STUB
 #!/bin/bash
 [ "\${1:-}" = "source-path" ] && printf '%s\n' "$TEST_DIR/development"
@@ -248,4 +258,30 @@ STUB
   run bash "$RELOAD_CMD"
   [ "$status" -eq 0 ]
   grep -q 'bootout gui/[0-9]*/com.dotfiles.agent-browser-chrome' "$TEST_DIR/launchctl.log"
+}
+
+@test "deferred reload holds a gated job and its marker when settings are unreadable" {
+  local label=com.dotfiles.dotfiles-sync
+  local marker="$HOME/.local/state/dotfiles/pending-reload/$label"
+  mkdir -p "${marker%/*}"
+  touch "$marker" "$HOME/Library/LaunchAgents/$label.plist"
+  cat > "$STUB_DIR/chezmoi" <<STUB
+#!/bin/bash
+[ "\${1:-}" = source-path ] && { printf '%s\n' "$REPO_ROOT"; exit 0; }
+exit 1
+STUB
+  run bash "$RELOAD_CMD" --deferred
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Could not read chezmoi schedule settings"* ]]
+  [ -f "$marker" ]
+  ! grep -Eq 'bootout|bootstrap' "$TEST_DIR/launchctl.log"
+}
+
+@test "reload with no usable applied checkout is report-only" {
+  _deploy_core_plists
+  printf '#!/bin/bash\nexit 127\n' > "$STUB_DIR/chezmoi"
+  run bash "$RELOAD_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"report-only outside the applied checkout"* ]]
+  [ ! -e "$TEST_DIR/launchctl.log" ]
 }

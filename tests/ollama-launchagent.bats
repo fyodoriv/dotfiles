@@ -16,13 +16,18 @@ prepare_retirement() {
   for label in com.dotfiles.ollama com.dotfiles.local-ai-warmup com.ollama.ollama com.agentbrew.ollama; do
     echo "$label" > "$jobs/$label.plist"
   done
-  sed -n '/^backup_root=/,/^done$/p' .chezmoiscripts/run_onchange_launchagents.sh.tmpl > "$TEST_DIR/retire"
+  {
+    printf 'source %q\n' "$PWD/lib/launchagent-preferences.sh" "$PWD/lib/self-reload.sh"
+    sed -n '/^for retired_label in com.dotfiles.mcp-memory /,/^done$/p' .chezmoiscripts/run_onchange_launchagents.sh.tmpl
+  } > "$TEST_DIR/retire"
   cat > "$TEST_DIR/launchctl" <<'SH'
 #!/bin/bash
 echo "$*" >> "$HOME/calls"
-if [ "$1" = print ]; then
-  [ -f "$HOME/still-loaded" ]
-fi
+label="${2##*/}"
+case "$1" in
+  print) [ ! -f "$HOME/$label.stopped" ] ;;
+  bootout) [ ! -f "$HOME/bootout-fails" ] && touch "$HOME/$label.stopped" ;;
+esac
 SH
   chmod +x "$TEST_DIR/launchctl"
   export PATH="$TEST_DIR:$PATH"
@@ -37,7 +42,7 @@ SH
   for label in com.dotfiles.ollama com.dotfiles.local-ai-warmup; do
     [ ! -e "$jobs/$label.plist" ]
     cmp <(echo "$label") "$backups/$label."*/"$label.plist"
-    [ "$(grep -Fxc "unload $jobs/$label.plist" "$HOME/calls")" -eq 1 ]
+    [ "$(grep -Fxc "bootout gui/$UID/$label" "$HOME/calls")" -eq 1 ]
   done
   for label in com.ollama.ollama com.agentbrew.ollama; do
     cmp <(echo "$label") "$jobs/$label.plist"
@@ -58,7 +63,7 @@ SH
 
 @test "apply preserves the plist when the job stays loaded" {
   prepare_retirement
-  touch "$HOME/still-loaded"
+  touch "$HOME/bootout-fails"
   run bash -eu "$TEST_DIR/retire"
   [ "$status" -ne 0 ]
   [ -f "$jobs/com.dotfiles.ollama.plist" ]

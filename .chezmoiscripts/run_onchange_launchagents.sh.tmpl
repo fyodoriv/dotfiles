@@ -134,8 +134,8 @@ remove_skipped_agent() {
     return 0
   fi
   launchctl bootout "gui/$UID/${dst_name%.plist}" 2>/dev/null || true
-  if launchctl print "gui/$UID/${dst_name%.plist}" >/dev/null 2>&1; then
-    echo "⚠ OpenCode's legacy job is still loaded; preserving its plist" >&2
+  if ! launchagent_wait_for_bootout launchctl "gui/$UID/${dst_name%.plist}"; then
+    echo "⚠ $short (${dst_name%.plist}) is still loaded after bootout; preserving its plist" >&2
     return 2
   fi
   rm -f "$dst"
@@ -158,23 +158,9 @@ launchagent_read_disabled
 mkdir -p "$HOME/Library/LaunchAgents"
 mkdir -p "$HOME/.local/share/dotfiles/logs"
 
-backup_root="$HOME/.local/share/dotfiles/retired-launchagents"
 for retired_label in com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain com.dotfiles.ollama com.dotfiles.local-ai-warmup; do
-  retired_plist="$HOME/Library/LaunchAgents/$retired_label.plist"
-  [ -f "$retired_plist" ] || continue
-  mkdir -p "$backup_root"
-  backup_dir=$(mktemp -d "$backup_root/$retired_label.XXXXXX")
-  cp -p "$retired_plist" "$backup_dir/$retired_label.plist"
-  # Rehearse recovery before touching the installed job.
-  cp -p "$backup_dir/$retired_label.plist" "$backup_dir/restore.plist"
-  cmp "$retired_plist" "$backup_dir/restore.plist"
-  rm "$backup_dir/restore.plist"
-  launchctl unload "$retired_plist" 2>/dev/null || true
-  if launchctl print "gui/$(id -u)/$retired_label" >/dev/null 2>&1; then
-    echo "Cannot unload $retired_label. Preserving its plist." >&2
-    exit 1
-  fi
-  rm -f "$retired_plist"
+  [ -f "$HOME/Library/LaunchAgents/$retired_label.plist" ] || continue
+  launchagent_remove_retired launchctl "gui/$UID" "$retired_label" || exit 1
 done
 
 failed=0
@@ -292,24 +278,19 @@ install_plist() {
 
   if [ "$loaded" = true ]; then
     launchctl bootout "$service" 2>/dev/null || true
-    local polls=0
-    while launchctl print "$service" >/dev/null 2>&1; do
-      if [ "$polls" -eq 80 ]; then
-        rm -f "$dst.tmp"
-        echo "⚠ Could not unload: $name (launchd still lists the job after 20 seconds)" >&2
-        if [ -f "$dst" ]; then
-          echo "To load the installed plist after the job unloads, run:" >&2
-          printf '  launchctl bootstrap %q %q\n' "$domain" "$dst" >&2
-        else
-          printf 'After the job unloads, run: dotfiles apply\n' >&2
-        fi
-        failed=$((failed + 1))
-        failed_names+=("$name")
-        return 0
+    if ! launchagent_wait_for_bootout launchctl "$service"; then
+      rm -f "$dst.tmp"
+      echo "⚠ Could not unload: $name (launchd still lists the job after 20 seconds)" >&2
+      if [ -f "$dst" ]; then
+        echo "To load the installed plist after the job unloads, run:" >&2
+        printf '  launchctl bootstrap %q %q\n' "$domain" "$dst" >&2
+      else
+        printf 'After the job unloads, run: dotfiles apply\n' >&2
       fi
-      sleep 0.25
-      polls=$((polls + 1))
-    done
+      failed=$((failed + 1))
+      failed_names+=("$name")
+      return 0
+    fi
   fi
 
   local replace_failed=false
@@ -379,8 +360,8 @@ done
 
 # ── Retired keep-awake manager — reconcile owned assertions first ───
 # com.dotfiles.agent-keepawake used AbandonProcessGroup for its own
-# caffeinate children and an owned Amphetamine session. Reconcile only those
-# recorded assertions before the orphan pass unloads and deletes its plist.
+# caffeinate children and an owned Amphetamine session. Its retirement helper
+# backs up the plists, unloads the jobs and reconciles those recorded assertions.
 # sleepwatcher and user-owned Amphetamine sessions are left alone (#1389).
 if [ -x "$SOURCE_DIR/bin/dotfiles-retire-keepawake" ]; then
   "$SOURCE_DIR/bin/dotfiles-retire-keepawake" || echo "⚠ Retired keep-awake cleanup needs follow-up (see above)" >&2
@@ -398,13 +379,9 @@ fi
 for active in "$HOME"/Library/LaunchAgents/*.plist; do
   [ ! -f "$active" ] && continue
   name="$(basename "$active" .plist)"
-  case "$name" in
-    com.dotfiles.agent-keepawake|com.dotfiles.cascade-caffeinate)
-      [ ! -x "$SOURCE_DIR/bin/dotfiles-retire-keepawake" ] || continue
-      ;;
-  esac
+  launchagent_has_keepawake_cleanup "$name" && continue
   if launchagent_retired "$name"; then
-    if ! remove_skipped_agent "${name##*.}" "$name.plist"; then
+    if ! launchagent_remove_retired launchctl "gui/$UID" "$name"; then
       failed=$((failed + 1))
       failed_names+=("$name")
     fi
@@ -419,6 +396,19 @@ for active in "$HOME"/Library/LaunchAgents/*.plist; do
   launchctl unload "$active" 2>/dev/null || true
   rm -f "$active"
 done
+
+# A retired job whose plist is already gone can still be loaded in launchd.
+while IFS= read -r loaded_label; do
+  [ -n "$loaded_label" ] || continue
+  launchagent_has_keepawake_cleanup "$loaded_label" && continue
+  if launchagent_retired "$loaded_label" && [ ! -f "$HOME/Library/LaunchAgents/$loaded_label.plist" ]; then
+    echo "⊘ Unloading loaded retired job: $loaded_label"
+    if ! launchagent_remove_retired launchctl "gui/$UID" "$loaded_label"; then
+      failed=$((failed + 1))
+      failed_names+=("$loaded_label")
+    fi
+  fi
+done < <(launchctl list 2>/dev/null | awk 'NR > 1 { print $3 }')
 
 # ── Git's own maintenance scheduler (X01, #1214) ────────────────────
 # bin/git-maintain and com.dotfiles.git-maintain are retired; the orphan

@@ -1,12 +1,22 @@
 #!/bin/bash
 # Read the applied chezmoi choices once per command. The apply script uses
 # its rendered values instead, so staged or fixture configs work too.
+# LAUNCHAGENT_PREFERENCES_READABLE=false means chezmoi could not render the
+# config: that is unknown, never an opt-out.
 launchagent_read_preferences() {
-  local values
-  values="$(chezmoi execute-template "$@" '{{ dig "auto_sync" false . }} {{ dig "auto_upgrade" false . }} {{ dig "morning_schedule" false . }} {{ dig "profile" "core" . }} {{ dig "git_maintenance" true . }}' 2>/dev/null)" || values=""
+  local values rc=0
+  values="$(chezmoi execute-template "$@" '{{ dig "auto_sync" false . }} {{ dig "auto_upgrade" false . }} {{ dig "morning_schedule" false . }} {{ dig "profile" "core" . }} {{ dig "git_maintenance" true . }}' 2>/dev/null)" || rc=$?
   # The installer also uses the Git choice when it restores a backup.
   # shellcheck disable=SC2034
   read -r AUTO_SYNC AUTO_UPGRADE MORNING_SCHEDULE LAUNCHAGENT_PROFILE LAUNCHAGENT_GIT_MAINTENANCE <<< "$values"
+  LAUNCHAGENT_PREFERENCES_READABLE=true
+  if [ "$rc" -ne 0 ] ||
+    ! [[ "$AUTO_SYNC $AUTO_UPGRADE $MORNING_SCHEDULE $LAUNCHAGENT_PROFILE $LAUNCHAGENT_GIT_MAINTENANCE" =~ ^(true|false)\ (true|false)\ (true|false)\ (core|full)\ (true|false)$ ]]; then
+    LAUNCHAGENT_PREFERENCES_READABLE=false
+    AUTO_SYNC="" AUTO_UPGRADE="" MORNING_SCHEDULE="" LAUNCHAGENT_PROFILE="" LAUNCHAGENT_GIT_MAINTENANCE=""
+    return 1
+  fi
+  return 0
 }
 
 launchagent_read_disabled() {
@@ -18,23 +28,16 @@ launchagent_disabled() {
   grep -Fq -e "\"$1\" => disabled" -e "\"$1\" => true" <<< "${LAUNCHAGENT_DISABLED:-}"
 }
 
-# Save a copy the owner can restore before unloading or removing a plist.
-launchagent_backup_plist() {
-  local plist="$1" label="$2" backup_root backup_dir
-  backup_root="$HOME/.local/share/dotfiles/retired-launchagents"
-  mkdir -p "$backup_root" || return 1
-  backup_dir="$(mktemp -d "$backup_root/$label.XXXXXX")" || return 1
-  cp -pL "$plist" "$backup_dir/$label.plist" &&
-    cmp "$plist" "$backup_dir/$label.plist" || return 1
-  printf 'Saved %s to %s\n' "$label.plist" "$backup_dir"
-}
-
-# Old names stay here so an installed copy cannot return after a rename.
-# These mise copies also retire. Chezmoi alone owns the remaining schedules.
+# Retired labels include earlier names of jobs that no longer have a template.
 launchagent_retired() {
   case "$1" in
-    com.dotfiles.app-priority|com.dotfiles.cursor-priority|com.dotfiles.memory-sync-projects|\
-    com.dotfiles.dotfiles-doctor|com.dotfiles.claude-remote-control|\
+    com.dotfiles.cursor-priority|\
+    com.dotfiles.cursor-at-login|com.dotfiles.heal-stuck-agents|\
+    com.dotfiles.chrome-debug|com.dotfiles.debug-chrome|com.dotfiles.tooling-chrome|\
+    com.dotfiles.git-maintain|com.dotfiles.mcp-memory|com.dotfiles.mcp-memory-maintain|\
+    com.dotfiles.ollama|com.dotfiles.local-ai-warmup|com.dotfiles.app-priority|\
+    com.dotfiles.memory-sync-projects|com.dotfiles.dotfiles-doctor|\
+    com.dotfiles.claude-remote-control|\
     com.dotfiles.agent-keepawake|com.dotfiles.cascade-caffeinate|com.dotfiles.network-resilience|\
     dev.mise.app-priority|dev.mise.memory-sync-projects|dev.mise.dotfiles-doctor|\
     dev.mise.claude-remote-control|dev.mise.morning|dev.mise.dotfiles-sync|\
@@ -44,12 +47,90 @@ launchagent_retired() {
   esac
 }
 
+# These two jobs need their recorded assertions reconciled before removal.
+launchagent_has_keepawake_cleanup() {
+  case "$1" in
+    com.dotfiles.agent-keepawake|com.dotfiles.cascade-caffeinate) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+launchagent_preference_unknown() {
+  [ "${LAUNCHAGENT_PREFERENCES_READABLE:-true}" = false ] || return 1
+  case "$1" in
+    com.dotfiles.dotfiles-sync|com.dotfiles.tooling-sync|com.dotfiles.dotfiles-upgrade|com.dotfiles.morning) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# 0 is off, 1 has no opt-out, and 2 is an unreadable gated choice.
 launchagent_preference_off() {
   launchagent_retired "$1" && return 0
+  launchagent_preference_unknown "$1" && return 2
   case "$1" in
     com.dotfiles.dotfiles-sync|com.dotfiles.tooling-sync) [ "${AUTO_SYNC:-false}" != true ] ;;
     com.dotfiles.dotfiles-upgrade) [ "${AUTO_UPGRADE:-false}" != true ] ;;
     com.dotfiles.morning) [ "${LAUNCHAGENT_PROFILE:-core}" != full ] || [ "${MORNING_SCHEDULE:-false}" != true ] ;;
     *) return 1 ;;
   esac
+}
+
+# Save and verify a copy before changing launchd state or removing a plist.
+launchagent_backup_plist() {
+  local plist="$1" label="$2" root="$HOME/.local/share/dotfiles/retired-launchagents" dir
+  mkdir -p "$root" &&
+    dir="$(mktemp -d "$root/$label.XXXXXX")" &&
+    cp -pL "$plist" "$dir/$label.plist" &&
+    cp -p "$dir/$label.plist" "$dir/restore.plist" &&
+    cmp -s "$plist" "$dir/restore.plist" &&
+    rm "$dir/restore.plist" &&
+    printf 'Saved %s to %s\n' "$label.plist" "$dir"
+}
+
+# A successful bootout can return before launchd finishes removing the job.
+# Allow 20 seconds, with one check every quarter second.
+launchagent_wait_for_bootout() {
+  local ctl="$1" service="$2" attempt
+  for ((attempt=0; attempt<80; attempt++)); do
+    "$ctl" print "$service" >/dev/null 2>&1 || return 0
+    sleep 0.25
+  done
+  ! "$ctl" print "$service" >/dev/null 2>&1
+}
+
+launchagent_remove_retired() {
+  local ctl="$1" domain="$2" label="$3" plist="$HOME/Library/LaunchAgents/$3.plist"
+  local jobs
+  launchagent_retired "$label" || return 1
+  if self_reload_is_self "$label"; then
+    self_reload_defer "$label" || return 1
+    echo "Deferred removal of $label. Run dotfiles-launchagent-drift --fix after the job exits."
+    return 0
+  fi
+  if launchagent_has_keepawake_cleanup "$label"; then
+    echo "Run dotfiles-retire-keepawake to reconcile and remove $label." >&2
+    return 1
+  fi
+  if [ -f "$plist" ] && ! launchagent_backup_plist "$plist" "$label"; then
+    echo "Cannot back up $label. Preserving its plist." >&2
+    return 1
+  fi
+  if ! "$ctl" print "$domain/$label" >/dev/null 2>&1; then
+    if ! jobs="$("$ctl" list 2>/dev/null)"; then
+      echo "Cannot check whether $label is loaded. Preserving its plist." >&2
+      return 1
+    fi
+    if ! awk -v label="$label" '$3 == label { found=1 } END { exit !found }' <<< "$jobs"; then
+      rm -f "$plist" || return 1
+      self_reload_claim "$label" || true
+      return 0
+    fi
+  fi
+  if ! "$ctl" bootout "$domain/$label" >/dev/null 2>&1 ||
+    ! launchagent_wait_for_bootout "$ctl" "$domain/$label"; then
+    echo "Cannot unload $label. Preserving its plist." >&2
+    return 1
+  fi
+  rm -f "$plist" || return 1
+  self_reload_claim "$label" || true
 }

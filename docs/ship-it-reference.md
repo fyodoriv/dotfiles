@@ -1251,12 +1251,12 @@ reports which stores were skipped (with `--background`, in the log). Memory infr
 delivery. Record any skip in the delivery report alongside other environmental
 findings; do not retry in a loop and do not treat it as a delivery failure.
 
-**A daily LaunchAgent covers the rest.**
-`com.dotfiles.memory-sync-projects` runs the same script at 05:30 so memory
-written during ordinary non-delivery sessions is indexed without waiting for
-the next ship-it. AgentBrew also schedules a debounced, non-blocking Claude
-Code `SessionEnd` sync. The ship-it call is the explicit delivery path, not
-the only path.
+**Manual and SessionEnd syncs cover the rest.**
+The daily `com.dotfiles.memory-sync-projects` LaunchAgent was retired; run
+`dotfiles-memory-sync-projects` by hand to index memory written during
+ordinary non-delivery sessions without waiting for the next ship-it.
+AgentBrew also schedules a debounced, non-blocking Claude Code `SessionEnd`
+sync. The ship-it call is the explicit delivery path, not the only path.
 
 **When memory was written this session**, say so in the delivery report with
 the store and file count, so the operator can see what was captured rather than

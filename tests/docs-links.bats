@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# Validate local markdown links in README.md and top-level docs.
+# Validate local markdown links in README.md and top-level docs, including
+# references to LaunchAgent templates after a job retires.
 # Covers two failure modes:
 #   • broken file targets (e.g. `(missing.md)`)
 #   • broken heading anchors  (e.g. `(README.md#renamed-section)`)

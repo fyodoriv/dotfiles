@@ -16,7 +16,7 @@ setup() {
   export HOME="$TEST_HOME"
   export DOTFILES_DIR="$TEST_DOTFILES"
   mkdir -p "$TEST_DOTFILES/lib"
-  cp "$BATS_TEST_DIRNAME/../lib/"{repo-worktrees,launchagent-preferences}.sh "$TEST_DOTFILES/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/"{repo-worktrees,launchagent-preferences,self-reload}.sh "$TEST_DOTFILES/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/spotlight-probe.sh" "$TEST_DOTFILES/lib/"
   # Stub mdls: report an item as indexed when its path is listed in
   # $MDLS_INDEXED_FILE, else "(null)" (not in the Spotlight index).
@@ -33,6 +33,7 @@ STUB
   # (= $TEST_HOME/apps). Otherwise the parent env's repos dir leaks in.
   unset DOTFILES_REPOS_DIR
   unset DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER
+  chezmoi() { echo "false true false full true"; }
 
   OVERRIDES_FILE="$TEST_DOTFILES/.overrides"
   touch "$OVERRIDES_FILE"
@@ -336,8 +337,159 @@ fake_df() {
     : > "$HOME/Library/LaunchAgents/com.dotfiles.$job.plist"
   done
   chezmoi() { echo "false false false full false"; }
-  launchctl() { echo "$*" >> "$TEST_DIR/launchctl.log"; }
+  launchctl() {
+    echo "$*" >> "$TEST_DIR/launchctl.log"
+    [ "$1" != print ]
+  }
   FIX_MODE=true
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   ! grep -Eq '^(load|bootstrap|kickstart) ' "$TEST_DIR/launchctl.log"
+  for job in app-priority cursor-priority dotfiles-doctor memory-sync-projects claude-remote-control; do
+    [ ! -e "$HOME/Library/LaunchAgents/com.dotfiles.$job.plist" ]
+  done
+  for job in dotfiles-sync tooling-sync dotfiles-upgrade morning; do
+    [ -e "$HOME/Library/LaunchAgents/com.dotfiles.$job.plist" ]
+  done
+}
+
+@test "workflow: a planted retired plist fails with a next step and --fix removes it" {
+  rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  : > "$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist"
+  : > "$HOME/Library/LaunchAgents/dev.mise.dotfiles-doctor.plist"
+  unset -f chezmoi
+  mkdir -p "$TEST_HOME/fakebin"
+  cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
+#!/bin/bash
+echo "false false false full false"
+STUB
+  cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$LAUNCHCTL_STUB_LOG"
+[ "$1" != print ]
+STUB
+  chmod +x "$TEST_HOME/fakebin/"{chezmoi,launchctl}
+  export LAUNCHCTL_STUB_LOG="$TEST_DIR/launchctl.log"
+  failed_descs=()
+  fail() { fail_count=$((fail_count + 1)); failed_descs+=("$1"); }
+
+  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  [ "$fail_count" -ge 1 ]
+  [[ " ${failed_descs[*]} " == *"no retired LaunchAgent is installed or loaded"* ]]
+  [[ " ${failed_descs[*]} " == *"dotfiles-launchagent-drift --fix"* ]]
+  [ -e "$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist" ]
+
+  # dotfiles-doctor runs repairs in a fresh bash process.
+  : > "$LAUNCHCTL_STUB_LOG"
+  PATH="$TEST_HOME/fakebin:$PATH" bash -c "_wf_remove_retired_jobs"
+  [ ! -e "$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist" ]
+  [ ! -e "$HOME/Library/LaunchAgents/dev.mise.dotfiles-doctor.plist" ]
+  local backups=("$HOME"/.local/share/dotfiles/retired-launchagents/com.dotfiles.app-priority.*/com.dotfiles.app-priority.plist)
+  [ "${#backups[@]}" -eq 1 ]
+  [ -f "${backups[0]}" ]
+}
+
+@test "workflow: a loaded retired job without a plist fails and --fix boots it out" {
+  rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  unset -f chezmoi
+  mkdir -p "$TEST_HOME/fakebin"
+  cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
+#!/bin/bash
+echo "false false false full false"
+STUB
+  cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$LAUNCHCTL_STUB_LOG"
+if [ "$1" = list ]; then
+  printf 'PID\tStatus\tLabel\n-\t0\tcom.dotfiles.memory-sync-projects\n'
+fi
+[ "$1" != print ]
+STUB
+  chmod +x "$TEST_HOME/fakebin/"{chezmoi,launchctl}
+  export LAUNCHCTL_STUB_LOG="$TEST_DIR/launchctl.log"
+  failed_descs=()
+  fail() { fail_count=$((fail_count + 1)); failed_descs+=("$1"); }
+
+  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  [[ " ${failed_descs[*]} " == *"no retired LaunchAgent is installed or loaded"* ]]
+  FIX_MODE=true
+  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  grep -q '^bootout gui/.*/com.dotfiles.memory-sync-projects$' "$LAUNCHCTL_STUB_LOG"
+}
+
+@test "workflow: unreadable chezmoi settings fail without offering to load gated jobs" {
+  rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  : > "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist"
+  unset -f chezmoi
+  mkdir -p "$TEST_HOME/fakebin"
+  cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
+#!/bin/bash
+echo "chezmoi: invalid config" >&2
+exit 1
+STUB
+  cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+  chmod +x "$TEST_HOME/fakebin/"{chezmoi,launchctl}
+  checked=()
+  failed_descs=()
+  check() {
+    checked+=("$1")
+    if ! eval "$3" >/dev/null 2>&1; then
+      fail_count=$((fail_count + 1))
+      failed_descs+=("$2")
+    fi
+  }
+
+  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  [[ " ${checked[*]} " == *" launchagents.preferences_readable "* ]]
+  [[ " ${checked[*]} " != *" agent.dotfiles-sync "* ]]
+  [[ " ${failed_descs[*]} " == *"chezmoi schedule settings can be read"* ]]
+}
+
+@test "doctor --fix reports a failed retired bootout and keeps the plist" {
+  local plist="$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist"
+  printf 'retired fixture\n' > "$plist"
+  printf 'telemetry fixture\n' > "$HOME/Library/LaunchAgents/com.dotfiles.telemetry.plist"
+  rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  mkdir -p "$TEST_DOTFILES/bin" "$TEST_DOTFILES/modules/workflow" "$TEST_HOME/fakebin"
+  cp "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$TEST_DOTFILES/bin/"
+  cp "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh" "$TEST_DOTFILES/modules/workflow/"
+  cp -R "$BATS_TEST_DIRNAME/../lib/." "$TEST_DOTFILES/lib/"
+  cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
+#!/bin/bash
+case "$1" in
+  source-path) printf '%s\n' "$DOTFILES_DIR" ;;
+  execute-template)
+    case "$2" in *git_maintenance*) echo "false false false full true" ;; esac ;;
+esac
+STUB
+  cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
+#!/bin/bash
+case "$1" in
+  list) printf 'PID\tStatus\tLabel\n-\t0\tcom.dotfiles.app-priority\n-\t0\tcom.dotfiles.telemetry\n' ;;
+  print) exit 0 ;;
+  bootout|unload) printf '%s\n' "$*" >> "$LAUNCHCTL_STUB_LOG"; exit 5 ;;
+esac
+STUB
+  chmod +x "$TEST_HOME/fakebin/"{chezmoi,launchctl}
+  export LAUNCHCTL_STUB_LOG="$TEST_DIR/launchctl.log"
+  export DOTFILES_LOCAL_OVERRIDES="$TEST_DIR/overrides" DOTFILES_DOCTOR_NOTIFY=0
+  export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_CACHE_HOME="$TEST_HOME/.cache" XDG_STATE_HOME="$TEST_HOME/.local/state"
+  PATH="$TEST_HOME/fakebin:$PATH" run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module workflow
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | jq -e '.[] | select(.id == "launchagents.no_retired_jobs" and .status == "fail")' >/dev/null
+  grep -q '^bootout gui/.*/com.dotfiles.app-priority$' "$LAUNCHCTL_STUB_LOG"
+  [ "$(cat "$plist")" = "retired fixture" ]
+  [ "$(cat "$HOME/Library/LaunchAgents/com.dotfiles.telemetry.plist")" = "telemetry fixture" ]
+  ! grep -q 'com.dotfiles.telemetry' "$LAUNCHCTL_STUB_LOG"
+
+  : > "$LAUNCHCTL_STUB_LOG"
+  export DOTFILES_RELOAD_MARKER_DIR="$TEST_DIR/pending"
+  DOTFILES_RELOAD_SELF_LABEL=com.dotfiles.app-priority PATH="$TEST_HOME/fakebin:$PATH" \
+    run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module workflow
+  [ "$status" -eq 1 ]
+  [ -f "$DOTFILES_RELOAD_MARKER_DIR/com.dotfiles.app-priority" ]
+  [ "$(cat "$plist")" = "retired fixture" ]
+  [ ! -s "$LAUNCHCTL_STUB_LOG" ]
 }

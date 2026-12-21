@@ -77,6 +77,7 @@ run_install() {
     should_skip_agent() { return 1; }
     self_reload_should_defer() { return 1; }
     _core_option() { case " $CHROME_OPTS " in *" $1 "*) echo true ;; *) echo false ;; esac; }
+    source "$1/lib/launchagent-preferences.sh"
     source "$2"
     install_plist "$1/launchagents/com.dotfiles.agent-browser-chrome.plist.tmpl" \
       com.dotfiles.agent-browser-chrome.plist com.dotfiles.agent-browser-chrome agent-browser-chrome

@@ -26,7 +26,7 @@ source "$DOTFILES_DIR/lib/dotfiles-source-dir.sh"
 source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
 
 
-yes=0 health=0
+yes=0 health=0 job_problem=0
 for arg in "$@"; do
   case "$arg" in
     --yes | -y) yes=1 ;;
@@ -69,6 +69,10 @@ fi
 installed=1
 if ! command -v chezmoi >/dev/null 2>&1; then
   installed=0
+  if [ -f "$CONFIG" ]; then
+    job_problem=1
+    LAUNCHAGENT_PREFERENCES_READABLE=false
+  fi
   echo -e "${RED}✗${NC} Set up: chezmoi is not installed, so dotfiles is not set up on this Mac."
 elif [ ! -f "$CONFIG" ]; then
   installed=0
@@ -111,19 +115,49 @@ else
   esac
 
   # ── Background jobs (LaunchAgents) ────────────────────────────────────
-  launchagent_read_preferences
   launchagent_read_disabled
+  if ! launchagent_read_preferences; then
+    job_problem=1
+    echo -e "${YELLOW}!${NC} Background jobs: cannot read chezmoi schedule settings; skipping preference-gated jobs."
+    need "Fix the unreadable chezmoi settings" "dotfiles doctor --module workflow"
+  fi
   plists=()
-  for f in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do
+  retired=()
+  for f in "$HOME"/Library/LaunchAgents/*.plist; do
     [ -e "$f" ] || continue
     label="${f##*/}"
     label="${label%.plist}"
+    if launchagent_retired "$label"; then
+      retired+=("$label")
+      continue
+    fi
+    [[ "$label" == com.dotfiles.* ]] || continue
+    launchagent_preference_unknown "$label" && continue
     if launchagent_preference_off "$label" || launchagent_disabled "$label"; then continue; fi
     plists+=("$f")
   done
+  loaded="" have_launchctl=0
+  if loaded="$(launchctl list 2>/dev/null | awk 'NR > 1 { print $3 }')"; then
+    have_launchctl=1
+    while IFS= read -r label; do
+      [ -n "$label" ] || continue
+      if launchagent_retired "$label"; then
+        case " ${retired[*]:-} " in *" $label "*) ;; *) retired+=("$label") ;; esac
+      fi
+    done <<< "$loaded"
+  fi
+  if [ "${#retired[@]}" -gt 0 ]; then
+    echo -e "${RED}✗${NC} Background jobs: retired LaunchAgent(s) present or loaded: ${retired[*]:0:5}. Next: dotfiles-launchagent-drift --fix"
+    need "Remove retired LaunchAgents" "dotfiles-launchagent-drift --fix"
+    job_problem=1
+  fi
   if [ "${#plists[@]}" -eq 0 ]; then
-    echo -e "${DIM}○ Background jobs: no enabled dotfiles LaunchAgents installed.${NC}"
-  elif loaded="$(launchctl list 2>/dev/null | awk 'NR > 1 { print $3 }')"; then
+    if [ "${LAUNCHAGENT_PREFERENCES_READABLE:-true}" != false ]; then
+      echo -e "${DIM}○ Background jobs: no enabled dotfiles LaunchAgents installed.${NC}"
+    fi
+  elif [ "$have_launchctl" -eq 0 ]; then
+    echo -e "${DIM}○ Background jobs: ${#plists[@]} installed; launchctl is not available here.${NC}"
+  else
     missing=()
     for f in "${plists[@]}"; do
       label="$(basename "$f" .plist)"
@@ -132,11 +166,9 @@ else
     if [ "${#missing[@]}" -eq 0 ]; then
       echo -e "${GREEN}✓${NC} Background jobs: ${#plists[@]} of ${#plists[@]} dotfiles LaunchAgents loaded."
     else
-      echo -e "${YELLOW}!${NC} Background jobs: $(( ${#plists[@]} - ${#missing[@]} )) of ${#plists[@]} loaded; not loaded: ${missing[*]:0:5}"
-
+      echo -e "${YELLOW}!${NC} Background jobs: $(( ${#plists[@]} - ${#missing[@]} )) of ${#plists[@]} loaded; not loaded: ${missing[*]:0:5}. Next: dotfiles-launchagent-drift --fix"
+      need "Load the missing background jobs (${missing[*]:0:5})" "dotfiles-launchagent-drift --fix"
     fi
-  else
-    echo -e "${DIM}○ Background jobs: ${#plists[@]} installed; launchctl is not available here.${NC}"
   fi
 
   # ── Health ────────────────────────────────────────────────────────────
@@ -220,24 +252,36 @@ fi
 echo -e "${DIM}Settings: dotfiles config · All commands: dotfiles actions${NC}"
 
 # ── Do the pending step, only with a yes ────────────────────────────────
-[ "${#NEEDS[@]}" -gt 0 ] || exit 0
+# Unreadable settings and retired LaunchAgents fail the start check.
+finish() {
+  local rc="${1:-0}"
+  if [ "$job_problem" -eq 1 ] && [ "$rc" -eq 0 ]; then rc=1; fi
+  exit "$rc"
+}
+
+[ "${#NEEDS[@]}" -gt 0 ] || finish 0
 next="${NEEDS[0]#*|}"
 case "$next" in
   "dotfiles install run --yes") run=(bash "$DOTFILES_DIR/bin/dotfiles-install" run --yes) ;;
   "dotfiles apply --if-changed")
+    # Applying with unreadable settings can change preference-gated jobs.
+    if [ "${LAUNCHAGENT_PREFERENCES_READABLE:-true}" = false ]; then
+      echo "Apply skipped because chezmoi schedule settings could not be read."
+      finish 1
+    fi
     if [ -n "$other_checkout" ]; then
       [ "$yes" -eq 1 ] && echo "Not applying from this checkout. Run it from the applied one: $(short "$other_checkout")/bin/dotfiles --yes"
-      exit 0
+      finish 0
     fi
     run=(bash "$DOTFILES_DIR/bin/dotfiles" apply --if-changed)
     ;;
-  *) exit 0 ;;
+  *) finish 0 ;;
 esac
 if [ "$yes" -eq 0 ]; then
-  [ -t 0 ] && [ -t 1 ] || exit 0
+  [ -t 0 ] && [ -t 1 ] || finish 0
   printf '\nRun "%s" now? [y/N] ' "$next"
-  read -r answer || exit 0
-  case "$answer" in y | Y | yes | YES) ;; *) exit 0 ;; esac
+  read -r answer || finish 0
+  case "$answer" in y | Y | yes | YES) ;; *) finish 0 ;; esac
 fi
 echo "→ $next"
 exec "${run[@]}"

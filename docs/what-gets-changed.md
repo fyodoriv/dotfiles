@@ -279,7 +279,9 @@ and the session query succeeds.
 | `chrome-profile` | At load and hourly | enterprise | Check and heal Chrome’s work-profile setup. |
 | `opencode-serve` | At load | `local_ai_agents` and OpenCode 1 | Start the legacy OpenCode 1 server for local attach. |
 
-Scheduled doctor repairs, the daily project memory fallback, periodic App Priority, and the Remote Control background service retired. Apply removes their plists, including the old App Priority label and the mise copies. Run doctor, project memory sync, and Remote Control by hand.
+Scheduled doctor repairs, the daily project memory fallback, periodic App Priority, and the Remote Control background service retired. Run doctor, project memory sync, and Remote Control by hand. If an old label is still installed or loaded, `dotfiles doctor` (`launchagents.no_retired_jobs`), `dotfiles-launchagent-drift`, and `dotfiles start` report it and exit non-zero. Run `dotfiles-launchagent-drift --fix` or `dotfiles doctor --fix --module workflow` to remove it. Repair verifies a copy of each retired plist in `~/.local/share/dotfiles/retired-launchagents/` before removal and keeps the live plist if bootout fails or the job still appears in launchd after 20 seconds. A retired job that is running the repair defers its own removal. Run `dotfiles-launchagent-drift --fix` after that job exits. For the old keep-awake manager and cascade jobs, use `dotfiles-retire-keepawake` so the manager’s recorded assertions are reconciled before its plists are removed.
+
+If chezmoi schedule settings cannot be read, the checks report the error and skip preference-gated jobs. Reload exits before changing jobs when it can identify the applied checkout. Without a usable applied checkout, reload and PATH repair only report. Installer restore checks both the current and backed-up settings before touching files. Run `chezmoi doctor` to diagnose the settings before retrying.
 
 **Netdata (system LaunchDaemon, owner password once):** Homebrew installs
 `netdata` without starting it. `run_after_netdata-setup.sh.tmpl` writes

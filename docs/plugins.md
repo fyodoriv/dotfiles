@@ -143,7 +143,7 @@ that no longer matches its lock reinstalls it, so the doctor fix for
 `dotfiles apply` to load new LaunchAgents, Brewfile entries, and Agentfile
 layers. A new signer must be trusted first (`plugin trust`, see below).
 
-`dotfiles upgrade` (the weekly LaunchAgent, after its `--yes` gate) runs
+`dotfiles upgrade` (or the opt-in weekly `auto_upgrade` LaunchAgent, after its `--yes` gate) runs
 `dotfiles plugin update <name> --unattended` for every pinned plugin:
 - a plugin with a newer stable signed release and the same capabilities
   moves to it, with every check above;

@@ -452,3 +452,23 @@ STUB
   [ "$(git config --global --get-all maintenance.repo)" = "$DOTFILES_REPOS_DIR/alpha" ]
   assert_no_scheduler_writes
 }
+
+@test "git maintenance false still succeeds when git maintenance stop fails" {
+  make_launchctl_stub
+  seed_hourly_plist
+  printf '#!/bin/bash\nprintf "false\\n"\n' > "$TEST_DIR/stub/chezmoi"
+  local git_path
+  git_path="$(command -v git)"
+  cat > "$TEST_DIR/stub/git" <<STUB
+#!/bin/bash
+[ "\$*" = 'maintenance stop' ] && exit 1
+exec "$git_path" "\$@"
+STUB
+  chmod +x "$TEST_DIR/stub/"{chezmoi,git}
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Git maintenance disabled"* ]]
+  [[ "$output" == *"Could not stop Git's maintenance scheduler"* ]]
+  [ -e "$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist" ]
+  assert_no_scheduler_writes
+}

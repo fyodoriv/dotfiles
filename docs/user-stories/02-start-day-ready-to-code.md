@@ -27,7 +27,7 @@ Runs these steps in sequence:
 7. **Top resource usage** — top 3 CPU consumers
 8. **Time saved summary** — how much dotfiles automation has saved
 
-Also runs automatically via `com.dotfiles.morning` LaunchAgent at 8:30 AM.
+Also runs via the `com.dotfiles.morning` LaunchAgent at 8:30 AM when you opt in (`profile: full` and `morning_schedule: true`; off by default).
 
 ## Example Output
 

@@ -14,7 +14,7 @@ Follow the [agent workflow acceptance](README.md#agent-workflow-acceptance) befo
 
 ### 1. Auto-sync (every 30 minutes)
 
-The `dotfiles-sync` LaunchAgent pulls remote changes and commits local modifications.
+Opt-in with `auto_sync: true` (off by default). The `dotfiles-sync` LaunchAgent pulls remote changes and commits local modifications.
 It pushes only to [approved private remotes](../../SECURITY.md#approved-private-repos).
 It records other remotes in `~/.local/state/dotfiles/sync-needs-review`.
 
@@ -28,9 +28,9 @@ dotfiles sync    # In a terminal, sync can push new changes to all remotes.
 
 **Safety:** auto-sync never commits file deletions. If it detects staged deletions, it unstages them and warns — deletions require a manual commit.
 
-### 2. Auto-doctor (weekly)
+### 2. Self-healing doctor
 
-The `dotfiles-doctor` LaunchAgent runs `dotfiles doctor --fix` weekly, silently repairing any drift. Chrome Work-profile + default-browser drift is also healed hourly by `com.dotfiles.chrome-profile` (`bin/chrome-heal`) so Slack/Outlook links keep routing through ChromeWork without waiting for Monday.
+`dotfiles apply` runs `dotfiles doctor --fix` after every apply, and you can run `dotfiles doctor --fix` by hand or from your own schedule. The weekly `dotfiles-doctor` LaunchAgent was retired; apply removes its old plist. Chrome Work-profile + default-browser drift is also healed hourly by `com.dotfiles.chrome-profile` (`bin/chrome-heal`) on enterprise Macs so Slack/Outlook links keep routing through ChromeWork without waiting for a manual run.
 
 Modules check shell, git, macOS defaults, SSH, CLI tools, editors, terminals, browsers, AI tooling, security, enterprise config, and sync/upgrade infrastructure.
 

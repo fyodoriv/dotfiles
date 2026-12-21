@@ -179,12 +179,13 @@ SH
   touch "$BATS_TEST_TMPDIR/home/Library/LaunchAgents/com.dotfiles.opencode-serve.plist"
   run env HOME="$BATS_TEST_TMPDIR/home" /bin/bash -c '
     source "$1"
+    source "$3"
     eval "$(awk '\''/^should_skip_agent\(\) \{/{p=1} p{print} p && /^\}/{exit}'\'' "$2")"
     eval "$(awk '\''/^remove_skipped_agent\(\) \{/{p=1} p{print} p && /^\}/{exit}'\'' "$2")"
     self_reload_should_defer() { return 1; }
     LOCAL_AI_AGENTS=true
     should_skip_agent opencode-serve && remove_skipped_agent opencode-serve com.dotfiles.opencode-serve.plist
-  ' _ "$repo/lib/opencode-version.sh" "$repo/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  ' _ "$repo/lib/opencode-version.sh" "$repo/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" "$repo/lib/launchagent-preferences.sh"
   [ "$status" -eq 0 ]
   [ ! -e "$BATS_TEST_TMPDIR/home/Library/LaunchAgents/com.dotfiles.opencode-serve.plist" ]
   [[ "$(cat "$FAKE_LAUNCHCTL_TRACE")" == bootout*com.dotfiles.opencode-serve* ]]

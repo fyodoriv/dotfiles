@@ -48,11 +48,10 @@ cat ~/.config/ghostty/config                           # owned by dotfiles
    `ps -o pid,nice,pri,comm -p "$(pgrep -x claude | paste -sd, -)"`.
    An interactive Claude Code session must not show `PRI 4` (the darwin
    background band). In that band, timers fire about 200 ms late, so every
-   redraw waits. The `app-priority` LaunchAgent keeps Claude Code with a
-   terminal-app ancestor (Ghostty, WebStorm, Terminal, and others)
-   interactive. If a session still shows `PRI 4`, check the `interactive` function
-   in `rust/app-priority/src/main.rs`. The launcher
-   `bin/app-priority` verifies and runs the native binary.
+   redraw waits. The periodic App Priority job is retired. Run
+   `bin/app-priority` on demand to adjust priorities using each session’s
+   terminal ancestry. The launcher verifies and runs the native binary.
+   See `rust/app-priority/src/main.rs` for the interactive session check.
    To clear one live session now:
    `taskpolicy -B -t 0 -l 0 -p <pid>`.
 2. **Fewer open sessions.** Several sessions share `~/.claude.json` and lock

@@ -21,7 +21,11 @@ if [ -n "${REAL_CHEZMOI:-}" ]; then
   case "$1" in init|execute-template) exec "$REAL_CHEZMOI" "$@" ;; esac
 fi
 case "$1" in
-  execute-template) echo core ;;
+  execute-template)
+    case "$*" in
+      *git_maintenance*) echo "false false false core true" ;;
+      *) echo core ;;
+    esac ;;
   init)
     echo "answers: $DOTFILES_INSTALL_PROFILE $DOTFILES_INSTALL_NAME $DOTFILES_INSTALL_EMAIL" >> "$LOG"
     # Models .chezmoi.yaml.tmpl: the installer env wins, then the saved choice, then off.
@@ -828,4 +832,65 @@ SH
   for label in auto_sync auto_upgrade morning_schedule git_maintenance; do
     [ "$(yq ".data.$label" "$HOME/.config/chezmoi/chezmoi.yaml")" = false ]
   done
+}
+
+@test "restore stops before touching files or jobs when either config is unreadable" {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  mkdir -p "$dir" "$TEST_DIR/backup-home/.config/chezmoi"
+  printf 'data:\n  profile: full\n  auto_sync: true\n  auto_upgrade: false\n  morning_schedule: false\n  git_maintenance: true\n' > "$TEST_DIR/backup-home/.config/chezmoi/chezmoi.yaml"
+  cp "$TEST_DIR/backup-home/.config/chezmoi/chezmoi.yaml" "$dir/chezmoi.yaml"
+  printf '.config/chezmoi/chezmoi.yaml\n' > "$dir/present.txt"
+  tar -czf "$dir/files.tar.gz" -C "$TEST_DIR/backup-home" .config/chezmoi/chezmoi.yaml
+  : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
+  stub chezmoi '
+    config=Current
+    [ "${2:-}" != --config ] || config=Backup
+    [ "$config" != "$UNREADABLE_CONFIG" ] || exit 1
+    echo "true false false full true"'
+
+  mkdir -p "$HOME/Library/LaunchAgents"
+  printf 'installed\n' > "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist"
+  local config
+  for config in Current Backup; do
+    UNREADABLE_CONFIG="$config" run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"$config chezmoi config could not be read"* ]]
+    [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = old-config ]
+    [ "$(cat "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist")" = installed ]
+    ! grep -q '^launchctl ' "$LOG"
+  done
+}
+
+@test "restore checks for yq before extracting any file" {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  mkdir -p "$dir"
+  printf 'data:\n  profile: full\n  auto_sync: true\n' > "$dir/chezmoi.yaml"
+  printf '.zshrc\n' > "$dir/present.txt"
+  mkdir -p "$TEST_DIR/backup-home"
+  echo "# backup zshrc" > "$TEST_DIR/backup-home/.zshrc"
+  tar -czf "$dir/files.tar.gz" -C "$TEST_DIR/backup-home" .zshrc
+  : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
+  printf 'data:\n  auto_sync: false\n' > "$HOME/.config/chezmoi/chezmoi.yaml"
+  stub chezmoi '
+    if [ "${2:-}" = --config ]; then
+      echo "true false false full true"
+    else
+      echo "false false false full false"
+    fi'
+  local no_yq="$TEST_DIR/no-yq" d f
+  mkdir -p "$no_yq"
+  for d in "$STUBS" /usr/local/bin /opt/homebrew/bin /usr/bin /bin; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*; do
+      [ -x "$f" ] && [ ! -e "$no_yq/${f##*/}" ] || continue
+      [ "${f##*/}" = yq ] && continue
+      ln -s "$f" "$no_yq/${f##*/}"
+    done
+  done
+
+  run env PATH="$no_yq" bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"yq is required to preserve your newer schedule opt-outs during restore"* ]]
+  [[ "$output" == *"Nothing was changed"* ]]
+  [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
 }

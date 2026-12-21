@@ -16,17 +16,17 @@
 //
 // A watcher started early in login can stay alive but never get another
 // workspace event (seen 2026-10-25: two days deaf, Dock clicks ignored). A
-// 15 s self-check reads the frontmost app again and hands off a windowless
-// automation Chrome directly, so a missed event heals without a restart.
-// It exits 75 (so launchd starts a fresh guard) only when the window server
-// reports a front window owner while NSWorkspace has no frontmost app twice
-// in a row. Window-only changes (Spaces, Cmd-`, minimize) never restart it
-// (11 false exit-75 restarts on 2026-12-20 crossed PR #320's pivot).
+// 15 s self-check yields one main-queue turn (so queued activation handlers
+// run first), hands off a windowless automation Chrome in place, and exits
+// 75 only when the frontmost app changed with zero activation events or
+// NSWorkspace lost its frontmost app while the window server has a front
+// window, twice in a row. Window-owner-only changes (Spaces, Cmd-`,
+// minimize/close) never restart it (11 false restarts on 2026-12-20).
 //
 // Usage: chrome-dock-guard                          run the watcher (LaunchAgent)
 //        chrome-dock-guard --classify ARGV          print "automation" or "user"
 //        chrome-dock-guard --decide WINDOWS ARGV    print "hand-off" or "keep"
-//        chrome-dock-guard --selfcheck AUTO WIN OWNER FRONT MISSED
+//        chrome-dock-guard --selfcheck AUTO WIN PREV_FRONT FRONT OWNER EVENTS MISSED
 //                                                 print "<ok|heal|restart> <missed>"
 
 import AppKit
@@ -46,12 +46,16 @@ func shouldHandOff(argv: [String], onScreenWindows: Int) -> Bool {
 }
 
 // What the periodic self-check should do, plus the updated missed count.
-// A windowless automation Chrome in front is handed off at once. Only a
-// window-server front owner with no NSWorkspace frontmost app counts as a
-// dead workspace connection; two in a row restart the guard.
+// A windowless automation Chrome in front is handed off at once. A frontmost
+// PID change with zero activation events, or a window-server front owner with
+// no NSWorkspace frontmost app, counts as a dead event stream; two in a row
+// restart the guard. A window-owner-only change is not a restart signal.
 func selfCheckAction(isAutomation: Bool, frontWindows: Int,
-                     windowOwner: Int32, frontApp: Int32, missedChecks: Int) -> (action: String, missed: Int) {
-  if windowOwner > 0 && frontApp <= 0 {
+                     previousFront: Int32, frontApp: Int32, windowOwner: Int32,
+                     eventsSince: Int, missedChecks: Int) -> (action: String, missed: Int) {
+  let frontMoved = previousFront > 0 && frontApp > 0 && previousFront != frontApp
+  let lostConnection = windowOwner > 0 && frontApp <= 0
+  if (frontMoved || lostConnection) && eventsSince == 0 {
     let missed = missedChecks + 1
     return (missed >= missedLimit ? "restart" : "ok", missed)
   }
@@ -118,13 +122,14 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--decide",
   print(shouldHandOff(argv: argv, onScreenWindows: windows) ? "hand-off" : "keep")
   exit(0)
 }
-if CommandLine.arguments.count == 7, CommandLine.arguments[1] == "--selfcheck",
+if CommandLine.arguments.count == 9, CommandLine.arguments[1] == "--selfcheck",
    (CommandLine.arguments[2] == "0" || CommandLine.arguments[2] == "1") {
   let n = CommandLine.arguments.dropFirst(3).compactMap { Int($0) }
-  if n.count == 4 {
+  if n.count == 6 {
     let result = selfCheckAction(isAutomation: CommandLine.arguments[2] == "1",
-                                 frontWindows: n[0], windowOwner: Int32(n[1]),
-                                 frontApp: Int32(n[2]), missedChecks: n[3])
+                                 frontWindows: n[0], previousFront: Int32(n[1]),
+                                 frontApp: Int32(n[2]), windowOwner: Int32(n[3]),
+                                 eventsSince: n[4], missedChecks: n[5])
     print("\(result.action) \(result.missed)")
     exit(0)
   }
@@ -138,6 +143,8 @@ final class Guard {
   private var lastStart = Date.distantPast
   private var frontmostObservation: NSKeyValueObservation?
   // Self-check state, owned by this Guard (process lifetime, main queue only).
+  private var lastFront: Int32 = 0
+  private var eventsSinceCheck = 0
   private var missedWorkspaceChecks = 0
 
   func start() {
@@ -158,10 +165,17 @@ final class Guard {
     log("watching activations of \(chromeBundleID)")
     // A windowless agent Chrome may already be in front when the guard starts.
     if let front = NSWorkspace.shared.frontmostApplication { handle(front) }
+    lastFront = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
     Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.selfCheck() }
   }
 
   private func selfCheck() {
+    // KVO hops to the main queue with DispatchQueue.main.async; yield one
+    // turn so an already-queued handle() increments eventsSinceCheck first.
+    DispatchQueue.main.async { [weak self] in self?.finishSelfCheck() }
+  }
+
+  private func finishSelfCheck() {
     let owner = frontWindowOwner()
     let frontApp = NSWorkspace.shared.frontmostApplication
     let frontPid = frontApp?.processIdentifier ?? 0
@@ -173,16 +187,19 @@ final class Guard {
       windows = onScreenWindowCount(frontPid)
     }
     let (action, missed) = selfCheckAction(isAutomation: automation, frontWindows: windows,
-                                           windowOwner: owner, frontApp: frontPid,
+                                           previousFront: lastFront, frontApp: frontPid,
+                                           windowOwner: owner, eventsSince: eventsSinceCheck,
                                            missedChecks: missedWorkspaceChecks)
+    lastFront = frontPid
+    eventsSinceCheck = 0
     missedWorkspaceChecks = missed
     switch action {
     case "restart":
-      log("window server front owner \(owner) but NSWorkspace has no frontmost app; exiting so launchd restarts the guard")
+      log("frontmost app changed with no activation event (or NSWorkspace lost its frontmost app); exiting so launchd restarts the guard")
       exit(75)
     case "heal":
       if let app = frontApp {
-        log("self-check found windowless automation Chrome pid \(frontPid) frontmost with no event; handing off")
+        log("self-check found windowless automation Chrome pid \(frontPid) frontmost; handing off")
         handle(app)
       }
     default:
@@ -193,6 +210,7 @@ final class Guard {
   private let debug = ProcessInfo.processInfo.environment["DOTFILES_CHROME_DOCK_GUARD_DEBUG"] == "1"
 
   private func handle(_ app: NSRunningApplication) {
+    eventsSinceCheck += 1
     if debug {
       log("activated \(app.bundleIdentifier ?? "nil") pid \(app.processIdentifier) argv \(processArguments(app.processIdentifier) ?? [])")
     }

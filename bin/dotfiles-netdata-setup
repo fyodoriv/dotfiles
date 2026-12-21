@@ -63,13 +63,29 @@ netdata_bin() {
 }
 
 ensure_dirs() {
-  mkdir -p "$DATA_DIR" "$STATE_DIR/cache" "$STATE_DIR/lib" "$STATE_DIR/lock" \
+  mkdir -p "$(dirname "$CONFIG_FILE")" "$(dirname "$CONFIG_FILE")/cloud.d" \
+    "$DATA_DIR" "$STATE_DIR/cache" "$STATE_DIR/lib/cloud.d" "$STATE_DIR/lock" \
     "$STATE_DIR/registry" "$STATE_DIR/log" "$(dirname "$RENDERED_PLIST")"
   chmod 700 "$DATA_DIR" "$STATE_DIR" 2>/dev/null || true
 }
 
+# Upstream reads cloud-off from <dir>/cloud.d/cloud.conf ([global] enabled = no).
+write_cloud_off() {
+  local dir="$1" target="$1/cloud.d/cloud.conf" tmp
+  mkdir -p "$dir/cloud.d"
+  tmp="$target.tmp.$$"
+  printf '[global]\n    enabled = no\n' > "$tmp"
+  chmod 644 "$tmp"
+  if [ -f "$target" ] && cmp -s "$tmp" "$target"; then
+    rm -f "$tmp"
+  else
+    mv "$tmp" "$target"
+  fi
+}
+
 # Write the managed config to Homebrew's default config path too, so no
-# Netdata start path can ever come up on a wildcard listener or as root.
+# Netdata start path can ever come up on a wildcard listener, send telemetry,
+# or run as root.
 write_brew_fallback() {
   [ -n "$BREW_ETC" ] || return 0
   local prefix
@@ -82,6 +98,7 @@ write_brew_fallback() {
     mv "$BREW_ETC/netdata.conf.tmp" "$BREW_ETC/netdata.conf"
   fi
   [ -e "$BREW_ETC/.opt-out-from-anonymous-statistics" ] || : > "$BREW_ETC/.opt-out-from-anonymous-statistics"
+  write_cloud_off "$BREW_ETC"
   # Never leave a cloud claim behind in Homebrew's config directory.
   rm -f "$BREW_ETC/claim.conf"
 }
@@ -121,14 +138,41 @@ retire_brew_service() {
   fi
 }
 
+# Section-aware INI check: <file> <section> <key> <expected value>.
+_ini_value_is() {
+  [ -f "$1" ] || return 1
+  awk -v section="$2" -v key="$3" -v want="$4" '
+    /^[[:space:]]*(#|;)/ { next }
+    /^[[:space:]]*\[/ {
+      s = $0; sub(/^[[:space:]]*\[/, "", s); sub(/\][[:space:]]*$/, "", s)
+      in_sec = (s == section); next
+    }
+    in_sec {
+      line = $0; sub(/^[[:space:]]*/, "", line)
+      if (index(line, key " =") == 1) {
+        sub(/^[^=]*=[[:space:]]*/, "", line); sub(/[[:space:]]*$/, "", line)
+        if (line == want) found = 1
+      }
+    }
+    END { exit !found }
+  ' "$1"
+}
+
 config_static_ok() {
-  local file="$1"
+  local file="$1" dir
+  dir="$(dirname "$file")"
   [ -f "$file" ] || return 1
-  grep -Eq '^[[:space:]]*bind to = 127\.0\.0\.1=dashboard[[:space:]]*$' "$file" || return 1
+  _ini_value_is "$file" web "bind to" "127.0.0.1=dashboard" || return 1
   ! grep -Eq '^[[:space:]]*bind to = .*\*' "$file" || return 1
-  grep -Eq '^[[:space:]]*crash reports = off[[:space:]]*$' "$file" || return 1
-  grep -Eq '^[[:space:]]*enabled = no[[:space:]]*$' "$file" || return 1
-  [ ! -e "$(dirname "$file")/claim.conf" ]
+  _ini_value_is "$file" global "crash reports" "off" || return 1
+  _ini_value_is "$file" health "enabled" "no" || return 1
+  _ini_value_is "$file" ml "enabled" "no" || return 1
+  _ini_value_is "$file" statsd "enabled" "no" || return 1
+  _ini_value_is "$file" registry "enabled" "no" || return 1
+  _ini_value_is "$file" registry "registry to announce" "" || return 1
+  [ -e "$dir/.opt-out-from-anonymous-statistics" ] || return 1
+  _ini_value_is "$dir/cloud.d/cloud.conf" global "enabled" "no" || return 1
+  [ ! -e "$dir/claim.conf" ]
 }
 
 cmd_check() {
@@ -342,6 +386,12 @@ case "$mode" in
     else
       rm -f "$CONFIG_FILE.tmp"
     fi
+    # Netdata reads .opt-out-from-anonymous-statistics from its config dir,
+    # not Homebrew's etc dir when [directories] config points elsewhere.
+    [ -e "$(dirname "$CONFIG_FILE")/.opt-out-from-anonymous-statistics" ] || : > "$(dirname "$CONFIG_FILE")/.opt-out-from-anonymous-statistics"
+    write_cloud_off "$(dirname "$CONFIG_FILE")"
+    write_cloud_off "$STATE_DIR/lib"
+    rm -f "$(dirname "$CONFIG_FILE")/claim.conf"
     write_brew_fallback
     if bin="$(netdata_bin)"; then
       render_plist "$bin"

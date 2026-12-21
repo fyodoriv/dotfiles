@@ -196,11 +196,15 @@ and `~/.local/state/netdata` (lib, lock, log, registry). Updates come from
 
 Its config (`~/.config/netdata/netdata.conf`, mirrored to Homebrew's
 `etc/netdata/netdata.conf` before any start) binds only to
-`127.0.0.1:19999=dashboard` (read-only UI and charts/data API; management,
-streaming, and remote claims are refused), with `crash reports = off`,
-`.opt-out-from-anonymous-statistics`, `DISABLE_TELEMETRY=1`, no `claim.conf`,
-and `otel`, `statsd`, `health`, and `ml` disabled. `dotfiles-netdata-setup
---verify` fails if Netdata runs as root or opens any non-loopback listener.
+`127.0.0.1:19999=dashboard` (read-only charts/data HTTP API; the Homebrew
+bottle omits the web dashboard, and management, streaming, and remote claims
+are refused), with `crash reports = off`, `[registry] enabled = no` and an
+empty `registry to announce`, `.opt-out-from-anonymous-statistics` in each
+config directory, `cloud.d/cloud.conf` (`[global] enabled = no`),
+`DISABLE_TELEMETRY=1`, no `claim.conf`, and `otel`, `statsd`, `health`, and
+`ml` disabled. `dotfiles-netdata-setup --check` verifies each section and the
+opt-out marker; `--verify` fails if Netdata runs as root or opens any
+non-loopback listener.
 
 ### Opt-in agents
 

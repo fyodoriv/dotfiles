@@ -831,13 +831,16 @@ Dotfiles cannot override that kernel behavior.
    only the `caffeinate -ims -w <pid>` children and Amphetamine session that
    the old manager recorded in its own state files. User-started `caffeinate`
    and Amphetamine sessions are never touched.
-3. **Lid close sleeps the Mac by default.** `pmset sleep 0` does not stop
-   lid-close sleep. To keep a closed-lid Mac awake for a deliberate run, pick
-   one by hand:
+3. **Lid close sleeps the Mac by default.** `pmset sleep 0` only turns off the
+   idle timer; it does not stop lid-close sleep. A closed lid stays awake only
+   with an Amphetamine session in Closed-Display Mode, `pmset disablesleep 1`,
+   or clamshell mode (external display and power connected). `caffeinate` alone
+   does not stop it (`caffeinate -s` holds only on AC power; `man caffeinate`).
+   To keep a closed-lid Mac awake for a deliberate run, pick one by hand:
    - **On the charger, with Amphetamine:** start a session before you close the
      lid (Amphetamine menu → Start New Session → Indefinitely), and end it when
-     you are back. `caffeinate` alone does not stop lid-close sleep
-     (`caffeinate -s` holds only on AC power; `man caffeinate`).
+     you are back. `resilience.amphetamine_stale_single_use` warns when a
+     manual session runs 12 hours or more.
    - **No app:** `sudo pmset -a disablesleep 1`. The Mac then never sleeps,
      also on battery: it drains the battery and heats a closed bag. Undo with
      `sudo pmset -a disablesleep 0`.
@@ -846,9 +849,10 @@ Dotfiles cannot override that kernel behavior.
    next wake, if the Mac is asleep at its time. `dotfiles-resilience-setup
    --lid-close` lists the enabled scheduled LaunchAgents in
    `~/Library/LaunchAgents` that a closed lid would delay, and reports whether
-   `disablesleep` or an active Amphetamine session currently keeps the Mac
-   awake. It is read-only: it never runs `sudo`, changes `pmset`, or sends
-   AppleScript.
+   `disablesleep` or an active Amphetamine session with Closed-Display Mode
+   currently keeps the Mac awake (an idle-sleep assertion alone does not keep a
+   closed lid awake). It is read-only: it never runs `sudo`, changes `pmset`,
+   or sends AppleScript.
 5. **Recovery after real sleep** — `~/.wakeup` runs `network-watchdog --quiet &`
    once (WiFi, DNS, TCP probes) and `dotfiles-agent-wake-recover --quiet &`
    (heals stuck git sessions and checks the CDP browser job). Look for
@@ -857,24 +861,40 @@ Dotfiles cannot override that kernel behavior.
 Display sleep and screen lock still work.
 
 **Optional Amphetamine baseline:** If you install Amphetamine for manual
-lid-closed sessions, `dotfiles-amphetamine-sync apply` keeps generic Triggers
-and automatic sessions (at launch, on wake, on AC reconnect) off so no session
-outlives your intent. If it reports `cannot read Amphetamine preferences`,
-macOS blocks your terminal from the Amphetamine app container; grant the
-terminal Full Disk Access, then run `apply` again. The container check stops
-after 5 seconds (`AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`) so a privacy prompt cannot
-hold the dotfiles lock.
+lid-closed sessions, `dotfiles-amphetamine-sync apply` keeps generic Triggers,
+Start Session At Launch, Start Session On Wake, and AC-reconnect sessions off
+so no session outlives your intent. In Amphetamine → Preferences → Sessions,
+toggle **Allow System to Sleep When Display is Closed** once and choose **Do
+Not Show This Message Again** in its warning, then leave the setting off.
+The sync reads only the keys it manages, so a date Amphetamine saves elsewhere
+(such as the last time picked in its menu) does not count as drift. If it
+reports `cannot read Amphetamine preferences`, macOS blocks your terminal from
+the Amphetamine app container; grant the terminal Full Disk Access, then run
+`apply` again. If `dotfiles doctor` or `dotfiles-amphetamine-sync` warns
+`cannot read Amphetamine prefs (privacy prompt?)`, the read may be waiting on
+a macOS permission prompt. The helper sends TERM to `defaults` after 5 seconds
+(`AMPHETAMINE_DEFAULTS_TIMEOUT_SEC`) and KILL one second later, and the doctor
+skips the policy check; run the command in a terminal and answer the prompt.
+If `mktemp` reports an error, check space and write access in the temporary
+directory; the helper returns 124 without starting `defaults`.
 
 On Apple Silicon, Amphetamine's
 [Power Protect guide](https://github.com/x74353/Amphetamine-Power-Protect)
-describes an optional installer for Closed-Display Mode after power changes.
-`resilience.amphetamine_power_protect` reports whether its two files exist;
-physical uptime still needs a controlled lid-close test.
+describes an optional installer for Closed-Display Mode after power is
+connected or disconnected. Start a Closed-Display session and choose **Learn
+More** for the separate installer (administrator authentication required once);
+end and restart the session afterward. `resilience.amphetamine_power_protect`
+reports whether its two files exist. One Mac slept on battery with an active
+session; that does not prove Power Protect fixes every battery case. Check the
+power log for `Entering Sleep state due to 'Clamshell Sleep' ... Using Batt`
+and verify actual agent progress in a controlled lid-close test — a `DarkWake`
+entry alone does not prove the agent stayed active.
 
 **Diagnose:**
 
 ```bash
 dotfiles doctor --module resilience
+pmset -g batt                           # AC Power or Battery + percentage
 dotfiles-resilience-setup --lid-close   # does closing the lid sleep this Mac?
 pmset -g assertions                     # active sleep-prevention assertions
 dotfiles-retire-keepawake --check       # exit 0 when the old manager is fully retired

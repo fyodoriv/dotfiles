@@ -60,16 +60,17 @@ check "resilience.network_watchdog_exec" "network-watchdog is executable" \
 # kickstart are retired: ~/.wakeup runs network-watchdog --quiet directly,
 # so exactly one recovery run happens per wake.
 _network_watchdog_wake_only() {
-  ! grep -q com.dotfiles.network-resilience < <(launchctl list 2>/dev/null) \
+  grep -q com.dotfiles.sleepwatcher < <(launchctl list 2>/dev/null) \
+    && ! grep -q com.dotfiles.network-resilience < <(launchctl list 2>/dev/null) \
     && [ ! -f "$HOME/Library/LaunchAgents/com.dotfiles.network-resilience.plist" ] \
     && [ -f "$HOME/.wakeup" ] \
     && grep -q 'network-watchdog --quiet' "$HOME/.wakeup" \
     && ! grep -q 'kickstart' "$DOTFILES_DIR/bin/dotfiles-agent-wake-recover"
 }
 
-check "resilience.network_watchdog_wake_only" "network recovery runs once per wake (no periodic network job or extra kickstart)" \
+check "resilience.network_watchdog_wake_only" "network recovery runs once per wake via sleepwatcher (loaded, ~/.wakeup runs network-watchdog --quiet directly; no periodic job or extra kickstart)" \
   "_network_watchdog_wake_only" \
-  "dotfiles apply"
+  "dotfiles config set keep_awake_tools true && dotfiles apply"
 
 # ── Retired keep-awake manager (issue #1389) ──────────────────────────
 check "resilience.keepawake_retired" "keep-awake manager retired with only its own assertions reconciled" \

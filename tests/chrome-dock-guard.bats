@@ -177,49 +177,59 @@ cache_guard() {
 
 # --- deaf watcher: started during login, it got no activation events for 2 days ---
 # #1389: 11 false exit-75 restarts on 2026-12-20 crossed PR #320's >10/day pivot.
-# Window-only changes (Spaces, Cmd-`, minimize) must never restart the guard;
-# a missed event on a windowless agent Chrome heals in place; only a lost
-# NSWorkspace frontmost app (with a real window owner) restarts it.
+# Window-owner-only changes (Spaces, Cmd-`, minimize) never restart the guard;
+# a windowless agent Chrome heals in place; a frontmost PID change with zero
+# events (or a lost NSWorkspace frontmost app) restarts on the second sample.
 
 @test "selfcheck: a windowless automation Chrome in front heals without a restart" {
   need_swiftc
-  run bash "$GUARD_CMD" --selfcheck 1 0 895 895 0
+  run bash "$GUARD_CMD" --selfcheck 1 0 895 895 895 0 0
   [ "$status" -eq 0 ]
   [ "$output" = "heal 0" ]
 }
 
-@test "selfcheck: window-only changes (Spaces, Cmd-backtick, minimize) stay ok with no restart" {
+@test "selfcheck: window-owner-only changes (Spaces, Cmd-backtick, minimize) never restart" {
   need_swiftc
-  run bash "$GUARD_CMD" --selfcheck 0 3 200 200 0
+  run bash "$GUARD_CMD" --selfcheck 0 3 200 200 999 0 0
   [ "$status" -eq 0 ]
   [ "$output" = "ok 0" ]
-  run bash "$GUARD_CMD" --selfcheck 0 1 200 200 0
+  run bash "$GUARD_CMD" --selfcheck 0 3 200 200 999 0 1
   [ "$output" = "ok 0" ]
-  run bash "$GUARD_CMD" --selfcheck 0 3 0 0 0
+  run bash "$GUARD_CMD" --selfcheck 0 1 200 200 0 0 0
   [ "$output" = "ok 0" ]
-  run bash "$GUARD_CMD" --selfcheck 0 1 0 0 0
+  run bash "$GUARD_CMD" --selfcheck 0 1 0 0 0 0 0
   [ "$output" = "ok 0" ]
 }
 
-@test "selfcheck: only two consecutive lost-NSWorkspace samples restart the guard" {
+@test "selfcheck: a frontmost PID change with zero events restarts on the second sample" {
   need_swiftc
-  run bash "$GUARD_CMD" --selfcheck 0 200 200 0 0
+  run bash "$GUARD_CMD" --selfcheck 0 3 200 300 300 0 0
   [ "$status" -eq 0 ]
   [ "$output" = "ok 1" ]
-  run bash "$GUARD_CMD" --selfcheck 0 200 200 0 1
+  run bash "$GUARD_CMD" --selfcheck 0 3 200 300 300 0 1
   [ "$output" = "restart 2" ]
-  run bash "$GUARD_CMD" --selfcheck 0 200 200 300 1
+  run bash "$GUARD_CMD" --selfcheck 0 3 200 300 300 1 0
   [ "$output" = "ok 0" ]
+}
+
+@test "selfcheck: a lost NSWorkspace frontmost app with a real window owner restarts on the second sample" {
+  need_swiftc
+  run bash "$GUARD_CMD" --selfcheck 0 3 200 0 200 0 0
+  [ "$status" -eq 0 ]
+  [ "$output" = "ok 1" ]
+  run bash "$GUARD_CMD" --selfcheck 0 3 200 0 200 0 1
+  [ "$output" = "restart 2" ]
 }
 
 @test "selfcheck rejects bad arguments with exit 2" {
   need_swiftc
-  run bash "$GUARD_CMD" --selfcheck maybe 0 200 200 0
+  run bash "$GUARD_CMD" --selfcheck maybe 0 200 300 300 0 0
   [ "$status" -eq 2 ]
-  run bash "$GUARD_CMD" --selfcheck 1 0 200 200
+  run bash "$GUARD_CMD" --selfcheck 1 0 895 895 895 0
   [ "$status" -eq 2 ]
 }
 
 @test "guard hands focus off without terminating or hiding any Chrome" {
-  ! grep -qE '\.terminate\(|\.forceTerminate\(|SIGKILL|pkill|kill\(' "$BATS_TEST_DIRNAME/../lib/chrome-dock-guard.swift"
+  run grep -qE '\.terminate\(|\.forceTerminate\(|SIGKILL|pkill|kill\(' "$BATS_TEST_DIRNAME/../lib/chrome-dock-guard.swift"
+  [ "$status" -eq 1 ]
 }

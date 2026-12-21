@@ -2,16 +2,19 @@
 # Retire the process-scoped keep-awake manager (issue #1389) without touching
 # independent app protections or user-owned sleep assertions.
 #
-# Reconciles ONLY assertions the manager recorded in its own state directory:
-#   - agent-keepawake-caffeinate.tsv: child caffeinate -ims -w <target> PIDs
-#     whose command line still matches the recorded binary and target PID.
-#   - agent-keepawake-amphetamine-owner: the Amphetamine session this manager
-#     started. A user-started Amphetamine session has no marker and is left
-#     running. Amphetamine is never launched just to end a session.
-#
-# Then unloads and removes the retired com.dotfiles.agent-keepawake and
-# com.dotfiles.cascade-caffeinate LaunchAgents. Never changes pmset settings
-# and never stops com.dotfiles.sleepwatcher.
+# Order of operations:
+#   1. Record whether the manager was live (its job loaded or its plist still
+#      installed) before booting anything out.
+#   2. Boot out com.dotfiles.agent-keepawake and com.dotfiles.cascade-caffeinate
+#      first so a manager tick cannot respawn a child mid-reconciliation.
+#   3. Reconcile ONLY assertions the manager recorded in its state directory:
+#      - agent-keepawake-caffeinate.tsv: child caffeinate -ims -w <target> PIDs
+#        whose live command line still matches the recorded binary and target.
+#      - agent-keepawake-amphetamine-owner: ended ONLY when the manager was
+#        live at step 1 AND Amphetamine confirms an active session. A stale
+#        marker is deleted without touching the session, and a failed session
+#        query never sends `end session`.
+#   4. Remove the retired plists. Never changes pmset or stops sleepwatcher.
 #
 # Usage:
 #   dotfiles-retire-keepawake           reconcile owned assertions and retire the jobs
@@ -44,6 +47,25 @@ esac
 
 domain="gui/$(id -u)"
 remaining=0
+manager_live=false
+
+manager_was_live() {
+  [ -f "$HOME/Library/LaunchAgents/com.dotfiles.agent-keepawake.plist" ] && return 0
+  "$LAUNCHCTL" print "$domain/com.dotfiles.agent-keepawake" >/dev/null 2>&1
+}
+
+bootout_jobs() {
+  $CHECK_ONLY && return 0
+  local label
+  for label in com.dotfiles.agent-keepawake com.dotfiles.cascade-caffeinate; do
+    if $DRY_RUN; then
+      printf 'dry-run: would bootout %s\n' "$label"
+      continue
+    fi
+    "$LAUNCHCTL" bootout "$domain/$label" >/dev/null 2>&1 \
+      || "$LAUNCHCTL" unload "$HOME/Library/LaunchAgents/$label.plist" >/dev/null 2>&1 || true
+  done
+}
 
 managed_caffeinate_live() {
   local child_pid="$1" target_pid="$2" bin="$3" command
@@ -111,13 +133,25 @@ amphetamine_session_active() {
 reconcile_amphetamine() {
   local state
   [ -f "$AMPHETAMINE_MARKER" ] || return 0
+  if ! $manager_live; then
+    if $CHECK_ONLY; then
+      printf 'remaining: stale Amphetamine marker %s (manager not live)\n' "$AMPHETAMINE_MARKER"
+      remaining=$((remaining + 1))
+    elif $DRY_RUN; then
+      printf 'dry-run: manager not live; would remove stale marker %s without ending any session\n' "$AMPHETAMINE_MARKER"
+    else
+      rm -f "$AMPHETAMINE_MARKER"
+      printf 'removed stale Amphetamine marker (manager not live; session left alone)\n'
+    fi
+    return 0
+  fi
   if $CHECK_ONLY; then
     printf 'remaining: manager-owned Amphetamine session marker %s\n' "$AMPHETAMINE_MARKER"
     remaining=$((remaining + 1))
     return 0
   fi
   if $DRY_RUN; then
-    printf 'dry-run: would end the manager-owned Amphetamine session (if active) and remove %s\n' "$AMPHETAMINE_MARKER"
+    printf 'dry-run: would end the manager-owned Amphetamine session (if confirmed active) and remove %s\n' "$AMPHETAMINE_MARKER"
     return 0
   fi
   if [ ! -d "$AMPHETAMINE_APP_PATH" ] || ! pgrep -x Amphetamine >/dev/null 2>&1; then
@@ -143,20 +177,15 @@ reconcile_amphetamine() {
       fi
       ;;
     *)
-      # Automation may be denied in a background apply. Try one direct end so
-      # our own session is not stranded, and keep the marker if it fails.
-      if run_with_timeout 5 "$OSASCRIPT" -e 'tell application id "com.if.Amphetamine" to end session' >/dev/null 2>&1; then
-        rm -f "$AMPHETAMINE_MARKER"
-        printf 'ended manager-owned Amphetamine session\n'
-      else
-        printf '⚠ Amphetamine Automation unavailable; approve or run: osascript -e '\''tell application "Amphetamine" to end session'\''\n' >&2
-        remaining=$((remaining + 1))
-      fi
+      # Never send `end session` when the state query failed: a user may have
+      # started a new session since the manager stopped.
+      printf '⚠ could not verify Amphetamine session state; left session and marker in place. If the old manager owned it, run: osascript -e '\''tell application "Amphetamine" to end session'\''\n' >&2
+      remaining=$((remaining + 1))
       ;;
   esac
 }
 
-retire_jobs() {
+remove_job_plists() {
   local label plist
   for label in com.dotfiles.agent-keepawake com.dotfiles.cascade-caffeinate; do
     plist="$HOME/Library/LaunchAgents/$label.plist"
@@ -168,17 +197,22 @@ retire_jobs() {
       continue
     fi
     if $DRY_RUN; then
-      [ -f "$plist" ] && printf 'dry-run: would unload and remove %s\n' "$plist"
+      [ -f "$plist" ] && printf 'dry-run: would remove %s\n' "$plist"
       continue
     fi
-    "$LAUNCHCTL" bootout "$domain/$label" >/dev/null 2>&1 || "$LAUNCHCTL" unload "$plist" >/dev/null 2>&1 || true
     rm -f "$plist"
   done
 }
 
+if ! $CHECK_ONLY && ! $DRY_RUN; then
+  if manager_was_live; then manager_live=true; fi
+  bootout_jobs
+fi
+if $CHECK_ONLY && manager_was_live; then manager_live=true; fi
+
 reconcile_caffeinate
 reconcile_amphetamine
-retire_jobs
+remove_job_plists
 
 if ! $CHECK_ONLY && ! $DRY_RUN && [ "$remaining" -eq 0 ]; then
   rm -f "$STATE_DIR/agent-keepawake-amphetamine-error" \

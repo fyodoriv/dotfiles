@@ -510,11 +510,11 @@ EOF
     else printf 'fail|%s\n' "$4" > "$TEST_DIR/network-result"; fi
   }
   source "$TEST_DOTFILES/modules/resilience/doctor.sh"
-  grep -qx 'fail|dotfiles apply' "$TEST_DIR/network-result"
+  grep -qx 'fail|dotfiles config set keep_awake_tools true && dotfiles apply' "$TEST_DIR/network-result"
 }
 
-@test "wake-only network check passes with direct wake hook and no periodic job" {
-  KEEP_AWAKE_TOOLS=false
+@test "wake-only network check passes with sleepwatcher loaded and no periodic job" {
+  KEEP_AWAKE_TOOLS=true
   printf '#!/bin/bash\nnetwork-watchdog --quiet &\n' > "$HOME/.wakeup"
   printf '#!/bin/bash\n:\n' > "$TEST_DOTFILES/bin/dotfiles-agent-wake-recover"
   launchctl() { [ "${1:-}" != list ] || printf '123 0 com.dotfiles.sleepwatcher\n'; }
@@ -524,6 +524,19 @@ EOF
   }
   source "$TEST_DOTFILES/modules/resilience/doctor.sh"
   grep -qx pass "$TEST_DIR/network-result"
+}
+
+@test "wake-only network check reports the core-profile gap when sleepwatcher is not loaded" {
+  KEEP_AWAKE_TOOLS=false
+  printf '#!/bin/bash\nnetwork-watchdog --quiet &\n' > "$HOME/.wakeup"
+  printf '#!/bin/bash\n:\n' > "$TEST_DOTFILES/bin/dotfiles-agent-wake-recover"
+  launchctl() { [ "${1:-}" != list ] || printf '123 0 com.dotfiles.gui-path\n'; }
+  check() {
+    [ "$1" = resilience.network_watchdog_wake_only ] || return 0
+    if eval "$3"; then printf 'pass\n' > "$TEST_DIR/network-result"; else printf 'fail|%s\n' "$4" > "$TEST_DIR/network-result"; fi
+  }
+  source "$TEST_DOTFILES/modules/resilience/doctor.sh"
+  grep -qx 'fail|dotfiles config set keep_awake_tools true && dotfiles apply' "$TEST_DIR/network-result"
 }
 
 @test "retired keep-awake, netdata config, and netdata loopback checks delegate to their CLIs" {

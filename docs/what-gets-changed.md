@@ -278,12 +278,15 @@ Scheduled doctor repairs, the daily project memory fallback, periodic App Priori
 **Netdata (system LaunchDaemon, owner password once):** Homebrew installs
 `netdata` without starting it. `run_after_netdata-setup.sh.tmpl` writes
 `~/.config/netdata/netdata.conf` and Homebrew's `etc/netdata/netdata.conf`
-(loopback `127.0.0.1:19999` read-only API, telemetry/crash reports off, no
-cloud claim, data in `~/.local/share/netdata` and `~/.local/state/netdata`),
-plus `etc/netdata/.opt-out-from-anonymous-statistics`, and renders
-`~/.local/share/dotfiles/netdata/com.dotfiles.netdata.plist`. Installing that
-plist into `/Library/LaunchDaemons/` to run as your unprivileged user at boot
-needs your password: follow [netdata-boot-start.md](human-blocked-actions/netdata-boot-start.md).
+(loopback `127.0.0.1:19999` read-only charts/data API; Homebrew omits the web
+dashboard), plus `.opt-out-from-anonymous-statistics` and `cloud.d/cloud.conf`
+(`[global] enabled = no`) in both config directories, `[registry] enabled = no`
+with an empty announce URL, no cloud claim, dbengine in
+`~/.local/share/netdata`, and cache/lib/lock/log in `~/.local/state/netdata`.
+It also renders `~/.local/share/dotfiles/netdata/com.dotfiles.netdata.plist`.
+Installing that plist into `/Library/LaunchDaemons/` to run as your
+unprivileged user at boot needs your password: follow
+[netdata-boot-start.md](human-blocked-actions/netdata-boot-start.md).
 
 The Ollama app owns startup. Apply [backs up and removes the retired
 Ollama and warmup jobs](../README.md#local-ai-models).

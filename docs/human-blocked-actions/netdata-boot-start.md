@@ -15,10 +15,13 @@ terminal").
   `~/.local/state/netdata`.
 - `dotfiles apply` writes the loopback-only config **before** any start, both
   to `~/.config/netdata/netdata.conf` and to Homebrew's default
-  `etc/netdata/netdata.conf` (plus `.opt-out-from-anonymous-statistics`). Even
-  an accidental manual or `brew services` start binds only to `127.0.0.1`,
-  refuses management/streaming/claim calls, drops to your user, and sends no
-  telemetry or crash reports.
+  `etc/netdata/netdata.conf`, plus `.opt-out-from-anonymous-statistics` and
+  `cloud.d/cloud.conf` (`[global] enabled = no`) in both config directories,
+  and `[registry] enabled = no` with an empty announce URL. Even an accidental
+  manual or `brew services` start binds only to `127.0.0.1`, refuses
+  management/streaming/claim calls, drops to your user, and sends no telemetry
+  or crash reports. The Homebrew bottle serves the read-only charts/data HTTP
+  API (`/api/v1/charts`, `/api/v1/data`); it does not include the web dashboard.
 - Updates arrive through normal Homebrew upgrades (`brew upgrade netdata`).
   Netdata's self-updater is not installed by Homebrew.
 - `load-sampler` and `pmset-drift-watch` stay enabled until Netdata proves

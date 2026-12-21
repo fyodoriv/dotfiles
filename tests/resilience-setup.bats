@@ -179,16 +179,30 @@ PY
   [ "$(cat "$CALL_LOG")" = "pmset -g" ]
 }
 
-@test "resilience-setup: --lid-close reports an active user Amphetamine session without AppleScript" {
+@test "resilience-setup: --lid-close reports an active Closed-Display Amphetamine session without AppleScript" {
   setup_lid_close_stubs
   printf '   pid 123(Amphetamine): [0x0001] 00:05:00 PreventUserIdleSystemSleep named: "Amphetamine (Single-Use)"\n' \
     > "$PMSET_ASSERTIONS_FILE"
+  printf '#!/bin/bash\n[ "$3" = "Allow Closed-Display Sleep" ] && { echo 0; exit 0; }\nexit 1\n' > "$STUB_BIN/defaults"
+  chmod +x "$STUB_BIN/defaults"
   run bash "$BATS_TEST_DIRNAME/../bin/dotfiles-resilience-setup" --lid-close
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Lid close will not sleep this Mac while your active Amphetamine session runs"* ]]
+  [[ "$output" == *"Lid close will not sleep this Mac while your active Amphetamine Closed-Display session runs"* ]]
   [[ "$output" != *"Lid close will sleep this Mac."* ]]
   run grep -E '^(sudo|osascript|open|brew|mas) ' "$CALL_LOG"
   [ "$status" -eq 1 ]
+}
+
+@test "resilience-setup: --lid-close does not claim lid-close stays awake from an idle-sleep assertion alone" {
+  setup_lid_close_stubs
+  printf '   pid 123(Amphetamine): [0x0001] 00:05:00 PreventUserIdleSystemSleep named: "Amphetamine (Single-Use)"\n' \
+    > "$PMSET_ASSERTIONS_FILE"
+  printf '#!/bin/bash\n[ "$3" = "Allow Closed-Display Sleep" ] && { echo 1; exit 0; }\nexit 1\n' > "$STUB_BIN/defaults"
+  chmod +x "$STUB_BIN/defaults"
+  run bash "$BATS_TEST_DIRNAME/../bin/dotfiles-resilience-setup" --lid-close
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Lid close will sleep this Mac."* ]]
+  [[ "$output" != *"Lid close will not sleep this Mac while"* ]]
 }
 
 @test "resilience-setup: --lid-close lists enabled scheduled LaunchAgents only" {

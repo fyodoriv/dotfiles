@@ -711,6 +711,14 @@ A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the sam
 while a listed app is in front. The list defaults to `GeForceNOW`. Set
 `HEAVY_RUN_PAUSE_APPS=""` to disable it. Focus changes take effect within about two seconds.
 
+Set `dotfiles config set heavy_run_realtime_slots 1` to let the oldest run
+continue during a hold. The live setting accepts 0–8 and defaults to 0.
+`HEAVY_RUN_REALTIME_SLOTS` overrides it for the scheduler that inherited the
+variable. The other queue limits still apply. When the real-time slots are
+full, `heavy-run --status` shows a reason such as
+`real-time app: 1 of 1 real-time slots in use`. A failed app probe still holds
+all runs.
+
 Each pause applies to the current job in a slot. If a paused job exits and
 another job takes its slot, the same app or memory pressure can pause the
 new job. Run `heavy-run --status` to see the reason beside each paused job.

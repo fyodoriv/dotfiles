@@ -13,7 +13,6 @@
 # duplicate rules: {{ include "lib/launchagent-duplicates.sh" | sha256sum }}
 # self-reload rules: {{ include "lib/self-reload.sh" | sha256sum }}
 # chrome options: {{ include "lib/chrome-purpose-options.sh" | sha256sum }}
-# launchagent args: {{ include "lib/launchagent-args.sh" | sha256sum }}
 # Git maintenance helper: {{ include "bin/dotfiles-git-maintenance" | sha256sum }}
 # The telemetry answer is read with grep, not `include`: a state file that
 # cannot be read (root-owned after an old sudo run) then means "not yes" and
@@ -151,7 +150,7 @@ source "$SOURCE_DIR/lib/opencode-version.sh"
 source "$SOURCE_DIR/lib/launchagent-preferences.sh"
 
 if ! command -v launchctl &>/dev/null; then
-  echo "⚠ launchctl not found — skipping LaunchAgent load"
+  echo "⚠ launchctl not found — skipping LaunchAgent load" >&2
   exit 0
 fi
 
@@ -224,7 +223,7 @@ install_plist() {
   local dst="$HOME/Library/LaunchAgents/$dst_name"
   if [[ "$src" == *.tmpl ]]; then
     if ! chezmoi execute-template < "$src" > "$dst.tmp"; then
-      echo "⚠ Could not render template for: $name"
+      echo "⚠ Could not render template for: $name" >&2
       rm -f "$dst.tmp" 2>/dev/null || true
       failed=$((failed + 1))
       failed_names+=("$name")
@@ -251,33 +250,103 @@ install_plist() {
     failed_names+=("$name")
     return 0
   fi
-  # A reload closes the tabs agents have open in the purpose Chrome (#913):
-  # keep it running when the render did not change.
-  if [ "$name" = com.dotfiles.agent-browser-chrome ] && [ -f "$SOURCE_DIR/lib/launchagent-args.sh" ]; then
-    # shellcheck source=/dev/null
-    source "$SOURCE_DIR/lib/launchagent-args.sh"
-    if declare -F chrome_purpose_running_unchanged >/dev/null &&
-      chrome_purpose_running_unchanged "$dst.tmp" "$dst" "gui/$UID" "$name"; then
-      rm -f "$dst.tmp"
-      echo "✓ $name (running and unchanged; not restarted)"
-      return 0
-    fi
+  local domain="gui/$UID" service="gui/$UID/${dst_name%.plist}" unchanged=false
+  local pending_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/launchagent-reload-pending"
+  local pending="$pending_dir/$name"
+  if cmp -s "$dst.tmp" "$dst"; then
+    unchanged=true
   fi
-  mv "$dst.tmp" "$dst"
 
   # Stopping a running sync would kill the rest of this apply.
   if self_reload_should_defer "${dst_name%.plist}"; then
+    if [ "$unchanged" = true ] && [ ! -e "$pending" ]; then
+      rm -f "$dst.tmp"
+      echo "✓ $name (running and unchanged)"
+      return 0
+    fi
+    mv "$dst.tmp" "$dst"
     self_reload_defer "${dst_name%.plist}"
     echo "⏳ $name (job is running; reload deferred until this run ends)"
     return 0
   fi
 
-  # First installs have no job to boot out. Legacy load can exit 0 on failure.
-  launchctl bootout "gui/$UID/${dst_name%.plist}" 2>/dev/null || true
-  if launchctl bootstrap "gui/$UID" "$dst"; then
-    echo "✓ $name"
+  local loaded=false
+  if launchctl print "$service" >/dev/null 2>&1; then
+    if [ "$unchanged" = true ] && [ ! -e "$pending" ]; then
+      rm -f "$dst.tmp"
+      echo "✓ $name (loaded and unchanged)"
+      return 0
+    fi
+    loaded=true
+  fi
+
+  # Keep one marker per label in the user's apply state until bootstrap
+  # succeeds. A listed label can still refer to an older definition.
+  if ! mkdir -p "$pending_dir" || ! : > "$pending"; then
+    rm -f "$dst.tmp" || true
+    echo "⚠ Could not record the pending reload: $name" >&2
+    failed=$((failed + 1))
+    failed_names+=("$name")
+    return 0
+  fi
+
+  if [ "$loaded" = true ]; then
+    launchctl bootout "$service" 2>/dev/null || true
+    local polls=0
+    while launchctl print "$service" >/dev/null 2>&1; do
+      if [ "$polls" -eq 80 ]; then
+        rm -f "$dst.tmp"
+        echo "⚠ Could not unload: $name (launchd still lists the job after 20 seconds)" >&2
+        if [ -f "$dst" ]; then
+          echo "To load the installed plist after the job unloads, run:" >&2
+          printf '  launchctl bootstrap %q %q\n' "$domain" "$dst" >&2
+        else
+          printf 'After the job unloads, run: dotfiles apply\n' >&2
+        fi
+        failed=$((failed + 1))
+        failed_names+=("$name")
+        return 0
+      fi
+      sleep 0.25
+      polls=$((polls + 1))
+    done
+  fi
+
+  local replace_failed=false
+  if [ "$unchanged" = true ]; then
+    rm -f "$dst.tmp"
+  elif ! mv "$dst.tmp" "$dst"; then
+    rm -f "$dst.tmp" || true
+    echo "⚠ Could not install the new plist: $name" >&2
+    replace_failed=true
+    failed=$((failed + 1))
+    failed_names+=("$name")
+    # If we stopped the job, try to load its existing plist.
+    [ -f "$dst" ] || return 0
+  fi
+
+  local delay bootstrap_output bootstrap_status
+  # Each nonzero delay gives error 5 one retry. Zero ends the retry budget.
+  for delay in 1 3 6 0; do
+    if bootstrap_output="$(launchctl bootstrap "$domain" "$dst" 2>&1)"; then
+      rm -f "$pending"
+      echo "✓ $name"
+      return 0
+    else
+      bootstrap_status=$?
+    fi
+    [ "$bootstrap_status" -eq 5 ] && [ "$delay" -gt 0 ] || break
+    sleep "$delay"
+  done
+
+  [ -z "$bootstrap_output" ] || printf '%s\n' "$bootstrap_output" >&2
+  if launchctl print "$service" >/dev/null 2>&1; then
+    echo "⚠ Could not load: $name (launchd still lists the label; next apply will retry)" >&2
   else
-    echo "⚠ Could not load: $name"
+    echo "⚠ Could not load: $name (job is off). To load it, run:" >&2
+    printf '  launchctl bootstrap %q %q\n' "$domain" "$dst" >&2
+  fi
+  if [ "$replace_failed" = false ]; then
     failed=$((failed + 1))
     failed_names+=("$name")
   fi
@@ -384,7 +453,7 @@ capslock_clear_live_mapping() {
     hidutil property --set '{"UserKeyMapping":[]}' >/dev/null 2>&1 \
       && echo "✓ Caps Lock works as Caps Lock again (cleared the live Control remap)"
   else
-    echo "⚠ capslock_control is false, but other key remaps are active; clear Caps Lock → Control by hand"
+    echo "⚠ capslock_control is false, but other key remaps are active; clear Caps Lock → Control by hand" >&2
   fi
 }
 capslock_clear_live_mapping
@@ -407,13 +476,13 @@ if [ -f "$SOURCE_DIR/lib/plugin-extensions.sh" ] && command -v yq >/dev/null 2>&
   source "$SOURCE_DIR/lib/plugin-capabilities.sh"
   # shellcheck source=/dev/null
   source "$SOURCE_DIR/lib/plugin-extensions.sh"
-  plugin_launchagents_pass || echo "⚠ Some plugin LaunchAgents did not load (see above)"
+  plugin_launchagents_pass || echo "⚠ Some plugin LaunchAgents did not load (see above)" >&2
 fi
 
 if [ "$failed" -eq 0 ]; then
   echo "✓ All LaunchAgents active"
 else
-  echo "⚠ $failed LaunchAgent(s) need manual follow-up: ${failed_names[*]}"
+  echo "⚠ $failed LaunchAgent(s) need manual follow-up: ${failed_names[*]}" >&2
   exit 1
 fi
 

@@ -164,7 +164,7 @@ render() {
       "",
       "May 2026 is high because the app-priority task then counted 15 s per run; its estimate is 0 now.",
       "",
-      "Automation runs by task, last 30 days (real use). `app-priority` runs every minute and saves no time.",
+      "Automation runs by task, last 30 days (real use). Historical `app-priority` runs count as zero time saved.",
       "",
       "```mermaid",
       "pie title Automation runs by task, last 30 days",

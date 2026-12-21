@@ -33,6 +33,7 @@ STUB
   # (= $TEST_HOME/apps). Otherwise the parent env's repos dir leaks in.
   unset DOTFILES_REPOS_DIR
   unset DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER
+  chezmoi() { echo "false true false full true"; }
 
   OVERRIDES_FILE="$TEST_DOTFILES/.overrides"
   touch "$OVERRIDES_FILE"
@@ -352,6 +353,7 @@ fake_df() {
   rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
   : > "$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist"
   : > "$HOME/Library/LaunchAgents/dev.mise.dotfiles-doctor.plist"
+  unset -f chezmoi
   mkdir -p "$TEST_HOME/fakebin"
   cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
 #!/bin/bash
@@ -370,7 +372,7 @@ STUB
   PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   [ "$fail_count" -ge 1 ]
   [[ " ${failed_descs[*]} " == *"no retired LaunchAgent is installed or loaded"* ]]
-  [[ " ${failed_descs[*]} " == *"dotfiles apply"* ]]
+  [[ " ${failed_descs[*]} " == *"dotfiles-launchagent-drift --fix"* ]]
   [ -e "$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist" ]
 
   # dotfiles-doctor runs repairs in a fresh bash process.
@@ -378,11 +380,14 @@ STUB
   PATH="$TEST_HOME/fakebin:$PATH" bash -c "_wf_remove_retired_jobs"
   [ ! -e "$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist" ]
   [ ! -e "$HOME/Library/LaunchAgents/dev.mise.dotfiles-doctor.plist" ]
-  grep -q '^bootout gui/' "$LAUNCHCTL_STUB_LOG"
+  local backups=("$HOME"/.local/share/dotfiles/retired-launchagents/com.dotfiles.app-priority.*/com.dotfiles.app-priority.plist)
+  [ "${#backups[@]}" -eq 1 ]
+  [ -f "${backups[0]}" ]
 }
 
 @test "workflow: a loaded retired job without a plist fails and --fix boots it out" {
   rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  unset -f chezmoi
   mkdir -p "$TEST_HOME/fakebin"
   cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
 #!/bin/bash
@@ -411,6 +416,7 @@ STUB
 @test "workflow: unreadable chezmoi settings fail without offering to load gated jobs" {
   rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
   : > "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist"
+  unset -f chezmoi
   mkdir -p "$TEST_HOME/fakebin"
   cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
 #!/bin/bash
@@ -442,6 +448,7 @@ STUB
   local plist="$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist"
   printf 'retired fixture\n' > "$plist"
   rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  unset -f chezmoi
   mkdir -p "$TEST_HOME/fakebin"
   cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
 #!/bin/bash

@@ -1160,10 +1160,9 @@ jobs by name, then exits with status 1.
 `dotfiles doctor --module workflow` reports these as
 `launchagents.no_duplicate_jobs`, and warns about other agents that only share
 a managed agent's name (`launchagents.no_same_name_twins`). It also fails when
-a retired or renamed-away label is still installed or loaded
-(`launchagents.no_retired_jobs`); `dotfiles apply` or `dotfiles doctor --fix
---module workflow` unloads and deletes it. Disabling an old label in launchd
-carries over to its renamed label.
+a retired label is still installed or loaded (`launchagents.no_retired_jobs`).
+Run `dotfiles-launchagent-drift --fix` or `dotfiles doctor --fix --module workflow`
+to back up and remove it. A failed bootout leaves the installed plist in place.
 
 **Persistent daemons (always running)**
 

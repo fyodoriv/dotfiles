@@ -834,7 +834,7 @@ SH
   done
 }
 
-@test "restore stops before touching files or jobs when the current config is unreadable" {
+@test "restore stops before touching files or jobs when either config is unreadable" {
   local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
   mkdir -p "$dir" "$TEST_DIR/backup-home/.config/chezmoi"
   printf 'data:\n  profile: full\n  auto_sync: true\n  auto_upgrade: false\n  morning_schedule: false\n  git_maintenance: true\n' > "$TEST_DIR/backup-home/.config/chezmoi/chezmoi.yaml"
@@ -843,21 +843,22 @@ SH
   tar -czf "$dir/files.tar.gz" -C "$TEST_DIR/backup-home" .config/chezmoi/chezmoi.yaml
   : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
   stub chezmoi '
-    if [ "${2:-}" = --config ]; then
-      echo "true false false full true"
-    else
-      echo "chezmoi: invalid config" >&2
-      exit 1
-    fi'
+    config=Current
+    [ "${2:-}" != --config ] || config=Backup
+    [ "$config" != "$UNREADABLE_CONFIG" ] || exit 1
+    echo "true false false full true"'
 
   mkdir -p "$HOME/Library/LaunchAgents"
   printf 'installed\n' > "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist"
-  run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Current chezmoi config could not be read"* ]]
-  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = old-config ]
-  [ "$(cat "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist")" = installed ]
-  ! grep -q '^launchctl ' "$LOG"
+  local config
+  for config in Current Backup; do
+    UNREADABLE_CONFIG="$config" run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"$config chezmoi config could not be read"* ]]
+    [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = old-config ]
+    [ "$(cat "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist")" = installed ]
+    ! grep -q '^launchctl ' "$LOG"
+  done
 }
 
 @test "restore checks for yq before extracting any file" {

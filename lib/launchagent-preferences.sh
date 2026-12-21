@@ -10,7 +10,8 @@ launchagent_read_preferences() {
   # shellcheck disable=SC2034
   read -r AUTO_SYNC AUTO_UPGRADE MORNING_SCHEDULE LAUNCHAGENT_PROFILE LAUNCHAGENT_GIT_MAINTENANCE <<< "$values"
   LAUNCHAGENT_PREFERENCES_READABLE=true
-  if [ "$rc" -ne 0 ] || [ -z "${LAUNCHAGENT_PROFILE:-}" ] || [ -z "${LAUNCHAGENT_GIT_MAINTENANCE:-}" ]; then
+  if [ "$rc" -ne 0 ] ||
+    ! [[ "$AUTO_SYNC $AUTO_UPGRADE $MORNING_SCHEDULE $LAUNCHAGENT_PROFILE $LAUNCHAGENT_GIT_MAINTENANCE" =~ ^(true|false)\ (true|false)\ (true|false)\ (core|full)\ (true|false)$ ]]; then
     LAUNCHAGENT_PREFERENCES_READABLE=false
     AUTO_SYNC="" AUTO_UPGRADE="" MORNING_SCHEDULE="" LAUNCHAGENT_PROFILE="" LAUNCHAGENT_GIT_MAINTENANCE=""
     return 1
@@ -23,19 +24,14 @@ launchagent_read_disabled() {
   LAUNCHAGENT_DISABLED="$("$ctl" print-disabled "gui/$(id -u)" 2>/dev/null || true)"
 }
 
-launchagent_label_disabled() {
+launchagent_disabled() {
   grep -Fq -e "\"$1\" => disabled" -e "\"$1\" => true" <<< "${LAUNCHAGENT_DISABLED:-}"
 }
 
-# LaunchAgent renames: an old label and its replacement. A label with an empty
-# replacement was retired without a successor. Adding a rename here retires
-# the old plist and carries its launchd disable over to the new label.
-LAUNCHAGENT_OLD_LABELS="com.dotfiles.cursor-priority com.dotfiles.cursor-at-login com.dotfiles.heal-stuck-agents com.dotfiles.chrome-debug com.dotfiles.debug-chrome com.dotfiles.tooling-chrome com.dotfiles.git-maintain com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain com.dotfiles.ollama com.dotfiles.local-ai-warmup com.dotfiles.app-priority com.dotfiles.memory-sync-projects com.dotfiles.dotfiles-doctor com.dotfiles.claude-remote-control dev.mise.app-priority dev.mise.memory-sync-projects dev.mise.dotfiles-doctor dev.mise.claude-remote-control dev.mise.morning dev.mise.dotfiles-sync dev.mise.tooling-sync dev.mise.dotfiles-upgrade dev.mise.mise-heal"
-
-launchagent_rename_target() {
-  LAUNCHAGENT_RENAME_TARGET=""
+# Retired labels include earlier names of jobs that no longer have a template.
+launchagent_retired() {
   case "$1" in
-    com.dotfiles.cursor-priority) LAUNCHAGENT_RENAME_TARGET="com.dotfiles.app-priority" ;;
+    com.dotfiles.cursor-priority|\
     com.dotfiles.cursor-at-login|com.dotfiles.heal-stuck-agents|\
     com.dotfiles.chrome-debug|com.dotfiles.debug-chrome|com.dotfiles.tooling-chrome|\
     com.dotfiles.git-maintain|com.dotfiles.mcp-memory|com.dotfiles.mcp-memory-maintain|\
@@ -44,52 +40,73 @@ launchagent_rename_target() {
     com.dotfiles.claude-remote-control|\
     dev.mise.app-priority|dev.mise.memory-sync-projects|dev.mise.dotfiles-doctor|\
     dev.mise.claude-remote-control|dev.mise.morning|dev.mise.dotfiles-sync|\
-    dev.mise.tooling-sync|dev.mise.dotfiles-upgrade|dev.mise.mise-heal)
-      LAUNCHAGENT_RENAME_TARGET="" ;;
+    dev.mise.tooling-sync|dev.mise.dotfiles-upgrade|dev.mise.mise-heal) return 0 ;;
     *) return 1 ;;
   esac
-  return 0
 }
 
-# Follow the rename chain for $1. Sets LAUNCHAGENT_RESOLVED_LABEL to the live
-# label at the end of the chain, or "" when the job was retired.
-launchagent_resolve_rename() {
-  local label="$1" hops=0
-  LAUNCHAGENT_RESOLVED_LABEL=""
-  while launchagent_rename_target "$label"; do
-    label="$LAUNCHAGENT_RENAME_TARGET"
-    [ -n "$label" ] || return 0
-    hops=$((hops + 1))
-    [ "$hops" -lt 8 ] || return 0
-  done
-  LAUNCHAGENT_RESOLVED_LABEL="$label"
-  return 0
+launchagent_preference_unknown() {
+  [ "${LAUNCHAGENT_PREFERENCES_READABLE:-true}" = false ] || return 1
+  case "$1" in
+    com.dotfiles.dotfiles-sync|com.dotfiles.tooling-sync|com.dotfiles.dotfiles-upgrade|com.dotfiles.morning) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
-# True when $1 is retired or the old name of a renamed job.
-launchagent_retired() {
-  launchagent_rename_target "$1"
-}
-
-# True when launchd disabled $1 or the old label $1 was renamed from.
-launchagent_disabled() {
-  local candidate
-  launchagent_label_disabled "$1" && return 0
-  for candidate in $LAUNCHAGENT_OLD_LABELS; do
-    if launchagent_resolve_rename "$candidate" && [ "$LAUNCHAGENT_RESOLVED_LABEL" = "$1" ]; then
-      launchagent_label_disabled "$candidate" && return 0
-    fi
-  done
-  return 1
-}
-
+# 0 is off, 1 has no opt-out, and 2 is an unreadable gated choice.
 launchagent_preference_off() {
   launchagent_retired "$1" && return 0
-  [ "${LAUNCHAGENT_PREFERENCES_READABLE:-true}" = false ] && return 1
+  launchagent_preference_unknown "$1" && return 2
   case "$1" in
     com.dotfiles.dotfiles-sync|com.dotfiles.tooling-sync) [ "${AUTO_SYNC:-false}" != true ] ;;
     com.dotfiles.dotfiles-upgrade) [ "${AUTO_UPGRADE:-false}" != true ] ;;
     com.dotfiles.morning) [ "${LAUNCHAGENT_PROFILE:-core}" != full ] || [ "${MORNING_SCHEDULE:-false}" != true ] ;;
     *) return 1 ;;
   esac
+}
+
+launchagent_backup_retired_plist() {
+  local plist="$1" label="$2" root="$HOME/.local/share/dotfiles/retired-launchagents" dir
+  mkdir -p "$root" &&
+    dir="$(mktemp -d "$root/$label.XXXXXX")" &&
+    cp -p "$plist" "$dir/$label.plist" &&
+    cp -p "$dir/$label.plist" "$dir/restore.plist" &&
+    cmp -s "$plist" "$dir/restore.plist" &&
+    rm "$dir/restore.plist"
+}
+
+# A successful bootout can return before launchd finishes removing the job.
+launchagent_wait_for_bootout() {
+  local ctl="$1" service="$2" attempt
+  for ((attempt=0; attempt<20; attempt++)); do
+    "$ctl" print "$service" >/dev/null 2>&1 || return 0
+    sleep 0.5
+  done
+  ! "$ctl" print "$service" >/dev/null 2>&1
+}
+
+launchagent_remove_retired() {
+  local ctl="$1" domain="$2" label="$3" plist="$HOME/Library/LaunchAgents/$3.plist"
+  local jobs
+  launchagent_retired "$label" || return 1
+  if [ -f "$plist" ] && ! launchagent_backup_retired_plist "$plist" "$label"; then
+    echo "Cannot back up $label. Preserving its plist." >&2
+    return 1
+  fi
+  if ! "$ctl" print "$domain/$label" >/dev/null 2>&1; then
+    if ! jobs="$("$ctl" list 2>/dev/null)"; then
+      echo "Cannot check whether $label is loaded. Preserving its plist." >&2
+      return 1
+    fi
+    if ! awk -v label="$label" '$3 == label { found=1 } END { exit !found }' <<< "$jobs"; then
+      rm -f "$plist"
+      return $?
+    fi
+  fi
+  if ! "$ctl" bootout "$domain/$label" >/dev/null 2>&1 ||
+    ! launchagent_wait_for_bootout "$ctl" "$domain/$label"; then
+    echo "Cannot unload $label. Preserving its plist." >&2
+    return 1
+  fi
+  rm -f "$plist"
 }

@@ -1638,8 +1638,6 @@ _render_aws_gcloud_template() {
 
   SOURCE_DIR="$TEST_DOTFILES"
   source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
-  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
-  self_reload_should_defer() { return 1; }
   failed=0
   eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
 
@@ -1647,7 +1645,7 @@ _render_aws_gcloud_template() {
   [ ! -e "$agents/com.dotfiles.cursor-at-login.plist" ]
   [ ! -e "$agents/com.dotfiles.heal-stuck-agents.plist" ]
   [ ! -e "$agents/com.dotfiles.app-priority.plist" ]
-  grep -q "bootout gui/$UID/com.dotfiles.cursor-priority" "$TEST_DIR/launchctl.log"
+  [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/com.dotfiles.cursor-priority.*/com.dotfiles.cursor-priority.plist ]
 }
 
 @test "launchagents: apply unloads the retired agent Chromes (9222/9224/9225)" {
@@ -1662,14 +1660,12 @@ _render_aws_gcloud_template() {
 
   SOURCE_DIR="$TEST_DOTFILES"
   source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
-  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
-  self_reload_should_defer() { return 1; }
   failed=0
   eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
 
   for label in chrome-debug debug-chrome tooling-chrome; do
     [ ! -e "$agents/com.dotfiles.$label.plist" ]
-    grep -q "bootout gui/$UID/com.dotfiles.$label" "$TEST_DIR/launchctl.log"
+    [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/com.dotfiles."$label".*/com.dotfiles."$label".plist ]
   done
   [ -e "$agents/com.dotfiles.agent-browser-chrome.plist" ]
 }
@@ -1720,10 +1716,32 @@ _render_aws_gcloud_template() {
   eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
   self_reload_should_defer() { return 1; }
   launchctl() { [ "$1" = print ]; }
+  sleep() { :; }
 
   run remove_skipped_agent dotfiles-doctor com.dotfiles.dotfiles-doctor.plist
   [ "$status" -eq 2 ]
   [[ "$output" == *"dotfiles-doctor (com.dotfiles.dotfiles-doctor) is still loaded after bootout; preserving its plist"* ]]
   [[ "$output" != *"OpenCode"* ]]
   [ -e "$agents/com.dotfiles.dotfiles-doctor.plist" ]
+}
+
+@test "remove_skipped_agent waits for launchd before deleting a skipped plist" {
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  local agents="$HOME/Library/LaunchAgents" polls=0
+  mkdir -p "$agents"
+  : > "$agents/com.dotfiles.morning.plist"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
+  self_reload_should_defer() { return 1; }
+  launchctl() {
+    if [ "$1" = print ]; then
+      polls=$((polls + 1))
+      [ "$polls" -le 2 ]
+    fi
+  }
+  sleep() { :; }
+
+  run remove_skipped_agent morning com.dotfiles.morning.plist
+  [ "$status" -eq 0 ]
+  [ ! -e "$agents/com.dotfiles.morning.plist" ]
 }

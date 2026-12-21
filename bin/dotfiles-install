@@ -301,40 +301,41 @@ remove_created_dirs() {
 }
 
 # Decide before touching any file whether restoring chezmoi.yaml must merge
-# newer schedule opt-outs with yq. An unreadable current config is unknown,
-# never an opt-out: keep the backup's schedule choices and report it.
+# newer schedule opt-outs with yq. Unreadable settings stop restore before
+# it changes files or LaunchAgents.
 RESTORE_CHEZMOI_UPDATE=""
 plan_chezmoi_config_restore() {
   local backup="$1" id="$2"
-  local old_readable old_sync old_upgrade old_morning old_git
-  local AUTO_SYNC AUTO_UPGRADE MORNING_SCHEDULE LAUNCHAGENT_GIT_MAINTENANCE
-  # Keep the restored profile and readability local when the shared reader sets them.
-  # shellcheck disable=SC2034
-  local LAUNCHAGENT_PROFILE LAUNCHAGENT_PREFERENCES_READABLE
+  local old_sync old_upgrade old_morning old_git
   RESTORE_CHEZMOI_UPDATE=""
-  [ -f "$backup" ] || return 0
 
-  launchagent_read_preferences || true
-  old_readable="$LAUNCHAGENT_PREFERENCES_READABLE"
+  if ! launchagent_read_preferences; then
+    say "✗ Current chezmoi config could not be read. Nothing was changed. Run chezmoi doctor before retrying restore."
+    return 1
+  fi
+  if [ ! -f "$backup" ]; then
+    # A backup from before chezmoi setup restores the default schedule choices.
+    AUTO_SYNC=false AUTO_UPGRADE=false MORNING_SCHEDULE=false LAUNCHAGENT_PROFILE=core
+    return 0
+  fi
   old_sync="$AUTO_SYNC" old_upgrade="$AUTO_UPGRADE"
   old_morning="$MORNING_SCHEDULE" old_git="$LAUNCHAGENT_GIT_MAINTENANCE"
 
   if ! launchagent_read_preferences --config "$backup"; then
-    say "  ! Backup chezmoi config could not be parsed; restoring it as saved."
-    return 0
-  fi
-  if [ "$old_readable" != true ]; then
-    say "  ! Current chezmoi config could not be read; keeping the backup's schedule settings."
-    return 0
+    say "✗ Backup chezmoi config could not be read. Nothing was changed."
+    return 1
   fi
   if [ "$old_sync" != true ] && [ "$AUTO_SYNC" = true ]; then
     RESTORE_CHEZMOI_UPDATE+=' | (.data.auto_sync = false)'
+    AUTO_SYNC=false
   fi
   if [ "$old_upgrade" != true ] && [ "$AUTO_UPGRADE" = true ]; then
     RESTORE_CHEZMOI_UPDATE+=' | (.data.auto_upgrade = false)'
+    AUTO_UPGRADE=false
   fi
   if [ "$old_morning" != true ] && [ "$MORNING_SCHEDULE" = true ]; then
     RESTORE_CHEZMOI_UPDATE+=' | (.data.morning_schedule = false)'
+    MORNING_SCHEDULE=false
   fi
   if [ "$old_git" = false ] && [ "$LAUNCHAGENT_GIT_MAINTENANCE" = true ]; then
     RESTORE_CHEZMOI_UPDATE+=' | (.data.git_maintenance = false)'
@@ -357,7 +358,7 @@ restore_chezmoi_config() {
   mkdir -p "$dir" || return 1
   if [ -z "$RESTORE_CHEZMOI_UPDATE" ]; then
     cp "$backup" "$CHEZMOI_CONFIG"
-    return 0
+    return $?
   fi
   tmp="$(mktemp "$dir/.restore.XXXXXX")" || return 1
   if yq ".$RESTORE_CHEZMOI_UPDATE" "$backup" > "$tmp" && mv "$tmp" "$CHEZMOI_CONFIG"; then
@@ -395,7 +396,6 @@ do_restore() {
   done < "$dir/present.txt"
   (cd "$HOME" && tar -xzf "$dir/files.tar.gz") || return 1
   restore_chezmoi_config "$dir/chezmoi.yaml" || return 1
-  launchagent_read_preferences || true
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     label="${rel##*/}"

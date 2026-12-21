@@ -142,7 +142,7 @@ remove_skipped_agent() {
     return 0
   fi
   launchctl bootout "gui/$UID/${dst_name%.plist}" 2>/dev/null || true
-  if launchctl print "gui/$UID/${dst_name%.plist}" >/dev/null 2>&1; then
+  if ! launchagent_wait_for_bootout launchctl "gui/$UID/${dst_name%.plist}"; then
     echo "⚠ $short (${dst_name%.plist}) is still loaded after bootout; preserving its plist" >&2
     return 2
   fi
@@ -166,23 +166,9 @@ launchagent_read_disabled
 mkdir -p "$HOME/Library/LaunchAgents"
 mkdir -p "$HOME/.local/share/dotfiles/logs"
 
-backup_root="$HOME/.local/share/dotfiles/retired-launchagents"
 for retired_label in com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain com.dotfiles.ollama com.dotfiles.local-ai-warmup; do
-  retired_plist="$HOME/Library/LaunchAgents/$retired_label.plist"
-  [ -f "$retired_plist" ] || continue
-  mkdir -p "$backup_root"
-  backup_dir=$(mktemp -d "$backup_root/$retired_label.XXXXXX")
-  cp -p "$retired_plist" "$backup_dir/$retired_label.plist"
-  # Rehearse recovery before touching the installed job.
-  cp -p "$backup_dir/$retired_label.plist" "$backup_dir/restore.plist"
-  cmp "$retired_plist" "$backup_dir/restore.plist"
-  rm "$backup_dir/restore.plist"
-  launchctl unload "$retired_plist" 2>/dev/null || true
-  if launchctl print "gui/$(id -u)/$retired_label" >/dev/null 2>&1; then
-    echo "Cannot unload $retired_label. Preserving its plist." >&2
-    exit 1
-  fi
-  rm -f "$retired_plist"
+  [ -f "$HOME/Library/LaunchAgents/$retired_label.plist" ] || continue
+  launchagent_remove_retired launchctl "gui/$UID" "$retired_label" || exit 1
 done
 
 failed=0
@@ -224,10 +210,6 @@ install_plist() {
   fi
 
   if launchagent_disabled "$name"; then
-    # Carry a rename's launchd disable onto the live label once.
-    if ! launchagent_label_disabled "$name"; then
-      launchctl disable "gui/$UID/$name" 2>/dev/null || true
-    fi
     echo "⊘ Skipping $short (disabled in launchd)"
     return 0
   fi
@@ -332,7 +314,7 @@ for active in "$HOME"/Library/LaunchAgents/*.plist; do
   [ ! -f "$active" ] && continue
   name="$(basename "$active" .plist)"
   if launchagent_retired "$name"; then
-    if ! remove_skipped_agent "${name##*.}" "$name.plist"; then
+    if ! launchagent_remove_retired launchctl "gui/$UID" "$name"; then
       failed=$((failed + 1))
       failed_names+=("$name")
     fi
@@ -353,7 +335,10 @@ while IFS= read -r loaded_label; do
   [ -n "$loaded_label" ] || continue
   if launchagent_retired "$loaded_label" && [ ! -f "$HOME/Library/LaunchAgents/$loaded_label.plist" ]; then
     echo "⊘ Unloading loaded retired job: $loaded_label"
-    launchctl bootout "gui/$UID/$loaded_label" 2>/dev/null || true
+    if ! launchagent_remove_retired launchctl "gui/$UID" "$loaded_label"; then
+      failed=$((failed + 1))
+      failed_names+=("$loaded_label")
+    fi
   fi
 done < <(launchctl list 2>/dev/null | awk 'NR > 1 { print $3 }')
 

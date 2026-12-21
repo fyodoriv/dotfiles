@@ -146,7 +146,9 @@ Show any domains that failed and paths kept. Offer to open an issue
 with the output. If the backup itself fails (for example on a file they
 cannot read, such as a root-owned `~/.npmrc`), the script stops before any
 change, restores nothing, and says "Nothing was changed"; help them fix the
-file's owner and run again. A restore deletes only the files its backup holds.
+file's owner and run again. A restore deletes only the files its backup holds. It stops before changing
+files or LaunchAgents if chezmoi cannot read the current or backed-up schedule
+settings.
 
 ## 5. Finish
 

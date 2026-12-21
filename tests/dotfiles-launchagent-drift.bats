@@ -744,10 +744,7 @@ JOBS
     [[ "$output" != *"$label"* ]]
   done
   ! grep -Eq '^(bootstrap|kickstart) ' "$TEST_DIR/calls"
-  for label in app-priority cursor-priority claude-remote-control dotfiles-doctor memory-sync-projects; do
-    grep -q "^bootout gui/[0-9]*/com.dotfiles.$label$" "$TEST_DIR/calls"
-  done
-  [ "$(grep -c '^bootout ' "$TEST_DIR/calls")" -eq 5 ]
+  ! grep -q '^bootout ' "$TEST_DIR/calls"
 }
 
 @test "a planted retired plist fails with a next step and --fix removes it" {
@@ -760,7 +757,7 @@ JOBS
 
   run "$SCRIPT"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"retired com.dotfiles.app-priority: retired LaunchAgent is installed or loaded. Next: dotfiles apply"* ]]
+  [[ "$output" == *"retired com.dotfiles.app-priority: retired LaunchAgent is installed or loaded. Next: dotfiles-launchagent-drift --fix"* ]]
   [[ "$output" == *"retired dev.mise.memory-sync-projects:"* ]]
   [ -e "$AGENTS/com.dotfiles.app-priority.plist" ]
 
@@ -801,4 +798,15 @@ JOBS
   [[ "$output" == *"ok com.dotfiles.gui-path"* ]]
   [ -f "$AGENTS/com.dotfiles.morning.plist" ]
   ! grep -q 'com.dotfiles.morning' "$TEST_DIR/calls"
+}
+
+@test "a failed retired bootout keeps the installed plist" {
+  local label=com.dotfiles.app-priority
+  plist "$label" false /bin/bash /fixture/job
+  loaded "$label" running /bin/bash /fixture/job
+  touch "$TEST_DIR/bootout-fails"
+  run "$SCRIPT" --fix
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Cannot unload $label. Preserving its plist."* ]]
+  [ -f "$AGENTS/$label.plist" ]
 }

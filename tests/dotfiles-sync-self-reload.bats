@@ -179,7 +179,7 @@ STUB
 @test "reload --deferred is report-only outside the applied checkout" {
   mkdir -p "$DOTFILES_RELOAD_MARKER_DIR"
   : > "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL"
-  printf '#!/bin/bash\necho /nowhere\n' > "$TEST_DIR/stubs/chezmoi"
+  printf '#!/bin/bash\nif [ "$1" = source-path ]; then echo /nowhere; else echo "false false false full true"; fi\n' > "$TEST_DIR/stubs/chezmoi"
   chmod +x "$TEST_DIR/stubs/chezmoi"
   run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
   [ "$status" -eq 0 ]

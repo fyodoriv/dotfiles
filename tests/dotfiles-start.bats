@@ -202,19 +202,19 @@ agent() {
   ! grep -E '^launchctl (load|bootstrap|kickstart)' "$CALLS"
 }
 
-@test "a planted retired plist exits 1 and names the apply next step" {
+@test "a planted retired plist exits 1 and names the drift repair" {
   installed
   recorded
   doctor_ran 0
   agent app-priority
   start
   [ "$status" -eq 1 ]
-  [[ "$output" == *"retired LaunchAgent(s) present or loaded: com.dotfiles.app-priority. Next: dotfiles apply"* ]]
-  [[ "$output" == *"Remove retired LaunchAgents: dotfiles apply"* ]]
+  [[ "$output" == *"retired LaunchAgent(s) present or loaded: com.dotfiles.app-priority. Next: dotfiles-launchagent-drift --fix"* ]]
+  [[ "$output" == *"Remove retired LaunchAgents: dotfiles-launchagent-drift --fix"* ]]
   ! grep -E '^launchctl (load|bootstrap|kickstart)' "$CALLS"
 }
 
-@test "a loaded retired job without a plist exits 1 and names the apply next step" {
+@test "a loaded retired job without a plist exits 1 and names the drift repair" {
   installed
   recorded
   doctor_ran 0

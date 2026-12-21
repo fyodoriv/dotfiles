@@ -32,6 +32,53 @@ fi
 # ── Homebrew installed ──────────────────────────────────────────────
 check "upgrade.brew" "brew installed (fix: https://brew.sh)" "command -v brew" ""
 
+# Homebrew's diagnostic excludes keg-only formulae. A pour can also stop
+# before writing its receipt, even when the previous keg stays linked.
+_upgrade_brew_formulae() {
+  local id=upgrade.brew_formulae desc="Homebrew formulae have install receipts and expected links"
+  if ${LIST_MODE:-false}; then
+    check "$id" "$desc" "true" ""
+    return
+  fi
+  command -v brew >/dev/null 2>&1 || return 0
+  if is_overridden "$id"; then
+    check "$id" "$desc" "true" ""
+    return
+  fi
+
+  local cellar keg formula diagnostics link_rc=0 unlinked="" incomplete="" details=""
+  cellar="$(HOMEBREW_NO_AUTO_UPDATE=1 _timeout 10 brew --cellar 2>/dev/null || true)"
+  if [[ "$cellar" = /* && -d "$cellar" ]]; then
+    for keg in "$cellar"/*/*; do
+      [[ -d "$keg" && ! -L "$keg" && ! -f "$keg/INSTALL_RECEIPT.json" ]] || continue
+      [[ "${keg##*/}" =~ ^([0-9][A-Za-z0-9._+-]*|HEAD-[A-Za-z0-9._+-]+)$ ]] || continue
+      formula="${keg%/*}"
+      formula="${formula##*/}"
+      [[ "$formula" =~ ^[A-Za-z0-9][A-Za-z0-9._+@-]*$ ]] || continue
+      incomplete="${incomplete:+$incomplete, }$formula (${keg##*/})"
+    done
+  fi
+  if [ -n "$incomplete" ]; then
+    details="Homebrew formulae missing install receipts: $incomplete. Review before running brew reinstall."
+  fi
+
+  diagnostics="$(HOMEBREW_NO_AUTO_UPDATE=1 _timeout 20 brew doctor check_for_unlinked_but_not_keg_only 2>&1)" || link_rc=$?
+  if [ "$link_rc" -ne 0 ]; then
+    if [[ "$diagnostics" = *"You have unlinked kegs in your Cellar."* ]]; then
+      while IFS= read -r formula; do
+        if [[ "$formula" =~ ^[[:space:]]*([A-Za-z0-9][A-Za-z0-9._+@-]*)([[:space:]]+\(conflicts[[:space:]].*\))?[[:space:]]*$ ]]; then
+          unlinked="${unlinked:+$unlinked, }${BASH_REMATCH[1]}"
+        fi
+      done <<< "$diagnostics"
+      details="${details:+$details }Unlinked Homebrew formulae${unlinked:+: $unlinked}. Run brew doctor check_for_unlinked_but_not_keg_only for details. Review before running brew postinstall or brew link."
+    else
+      details="${details:+$details }Homebrew link check failed (exit $link_rc). Run brew doctor check_for_unlinked_but_not_keg_only in a terminal."
+    fi
+  fi
+  check "$id" "$desc" '[ -z "$details" ]' "" "$details"
+}
+_upgrade_brew_formulae
+
 # Homebrew copies the bundle contents into a random directory before
 # emptying the app. Its link to the installed app survives until after removal.
 _upgrade_empty_cask_apps() {

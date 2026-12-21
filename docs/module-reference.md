@@ -135,7 +135,7 @@ Runs as `dotfiles audit`. Uses direct pass/fail/warn calls (no `check()` wrapper
 | Git credential helper is not `store` (plaintext) | Warn if set |
 | Git commit GPG signing enabled | Warn if not |
 | Homebrew Mach-O bottles have an ad-hoc signature | Warn if unsigned or unverifiable |
-| `security.agent_node_jobs_enabled`: with an approved agent Node (`DOTFILES_AGENT_NODE_BIN`), no `com.agentbrew.*` job that runs only that Node is disabled in launchd. A failure reads `com.agentbrew.check disabled while an approved agent Node exists`. Fix: `dotfiles-disable-blocked-node-automation`. | Fail if disabled |
+| `security.agent_node_jobs_enabled`: with an approved agent Node (`DOTFILES_AGENT_NODE_BIN`), no `com.agentbrew.*` job that runs only that Node is disabled in launchd. A failure reads `com.agentbrew.check disabled while an approved agent Node exists`. Fix: `dotfiles-disable-blocked-node-automation`, which never enables a job the owner setting keeps off or retires. | Fail if disabled |
 | `security.deployed_la_locale`: deployed LaunchAgents of other owners (not `com.dotfiles.*`) that set `PATH` also set `LANG` or `LC_ALL`. One warning names them all. Fix each in its owning repo; dotfiles never edits them. | Warn if missing |
 | `security.hooks_use_bootstrap`: every agent hook in `agent-hooks/` and `~/.config/dotfiles/hooks/` that calls `jq`, `grep`, `sed` or a similar tool sources `bootstrap-endpoint-path.sh` or runs through `with-endpoint-path.sh`. A sourced library whose callers set `PATH` (for example `agent-hooks/task-backend.sh`) carries the line `# dotfiles: sourced-library` and is skipped. `tests/agent-hooks-endpoint-bootstrap.bats` runs the doctor scan on a sample hook. It verifies that the doctor skips the marked library and flags the same file without the marker. | Fail if missing |
 
@@ -468,7 +468,7 @@ cannot block the next pass, even if another process has that PID.
 | `resilience.sleepwatcher_loaded` | sleepwatcher LaunchAgent loaded | You: follow the Terminal steps shown by doctor. If the plist is missing, the steps create it without replacing an existing file before loading it. |
 | `resilience.wakeup_hook_exists` | `~/.wakeup` hook fires network-watchdog | You: run `dotfiles apply` to restore the hook |
 | `resilience.network_watchdog_exec` | network-watchdog is executable | `chmod +x` |
-| `resilience.network_watchdog_clean` | network-resilience LaunchAgent last exit is not 127 | You: run the Terminal reload steps shown by doctor |
+| `resilience.network_watchdog_clean` | network-resilience LaunchAgent last exit is not 127. Skipped as "off by setting" when the owner setting keeps the job off or retires it (`lib/launchagent-preferences.sh`) | You: run the Terminal reload steps shown by doctor |
 | `resilience.headless_chrome_under_heavy_run` | Headless Chrome main processes outside a `heavy-run` parent stay at or under `HEADLESS_UNLOCKED_MAX` (default 3), counted by `bin/headless-chrome-unlocked` (advisory) | None (hint: start browser test runs as `heavy-run <command>`) |
 | `resilience.network_watchdog_loaded` | network-resilience LaunchAgent loaded | You: run `dotfiles apply`, then use the Terminal bootstrap step shown by doctor if needed |
 | `resilience.mas_installed` | Optional `mas` App Store CLI installed (advisory) | You: run `brew install mas` for the CLI, or use the App Store directly |

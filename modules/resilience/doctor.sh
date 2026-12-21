@@ -61,13 +61,28 @@ check "resilience.network_watchdog_exec" "network-watchdog is executable" \
 # Stale-path detection: the agent was firing exit-127 errors after the
 # repo moved from ~/apps/dotfiles to ~/apps/tooling/dotfiles. The fix
 # was launchctl bootout+bootstrap; this check catches future regressions.
-check "resilience.network_watchdog_clean" "network-resilience LaunchAgent exit code is clean (not 127)" \
-  "! launchctl print gui/\$UID/com.dotfiles.network-resilience 2>/dev/null | grep -q 'last exit code = 127'" \
-  "" "You: open Terminal and run launchctl bootout gui/\$UID/com.dotfiles.network-resilience && launchctl bootstrap gui/\$UID ~/Library/LaunchAgents/com.dotfiles.network-resilience.plist"
+# The owner setting can keep this job off or retire it. Then it is not a fault:
+# say so and give no bootstrap hint.
+_network_watchdog_off=false
+if [ -f "$DOTFILES_DIR/lib/launchagent-preferences.sh" ]; then
+  # shellcheck source=../../lib/launchagent-preferences.sh
+  source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
+  launchagent_read_preferences
+  launchagent_preference_off com.dotfiles.network-resilience && _network_watchdog_off=true
+fi
 
-check "resilience.network_watchdog_loaded" "network-resilience LaunchAgent loaded" \
-  "launchctl list 2>/dev/null | grep -q com.dotfiles.network-resilience" \
-  "" "You: open Terminal and run dotfiles apply; if the agent is still unloaded, run launchctl bootstrap gui/\$UID ~/Library/LaunchAgents/com.dotfiles.network-resilience.plist"
+if [ "$_network_watchdog_off" = true ]; then
+  $LIST_MODE || skipped "network-resilience LaunchAgent is off by setting"
+else
+  check "resilience.network_watchdog_clean" "network-resilience LaunchAgent exit code is clean (not 127)" \
+    "! launchctl print gui/\$UID/com.dotfiles.network-resilience 2>/dev/null | grep -q 'last exit code = 127'" \
+    "" "You: open Terminal and run launchctl bootout gui/\$UID/com.dotfiles.network-resilience && launchctl bootstrap gui/\$UID ~/Library/LaunchAgents/com.dotfiles.network-resilience.plist"
+
+  check "resilience.network_watchdog_loaded" "network-resilience LaunchAgent loaded" \
+    "launchctl list 2>/dev/null | grep -q com.dotfiles.network-resilience" \
+    "" "You: open Terminal and run dotfiles apply; if the agent is still unloaded, run launchctl bootstrap gui/\$UID ~/Library/LaunchAgents/com.dotfiles.network-resilience.plist"
+fi
+unset _network_watchdog_off
 
 # ── mas (optional App Store CLI) ───────────────────────────────────────
 check_advisory "resilience.mas_installed" "mas (App Store CLI) installed" \

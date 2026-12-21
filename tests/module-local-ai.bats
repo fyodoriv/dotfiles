@@ -166,12 +166,16 @@ local-ai.opencode_serve_api" ]
 #!/bin/bash
 case "$1" in
   prune)
+    if [ "${2:-}" = "--yes" ]; then
+      printf '%s\n' "$@" >> "$HOME/prune-args"
+    fi
     if [ "${2:-}" = "--min-age-days" ] && [ "${3:-}" != "0" ]; then
       echo "would remove unreserved model: fixture:7b (4.2 GB, 30 days old)"
     fi ;;
 esac
 SH
     chmod +x "$DOTFILES_DIR/bin/local-models"
+    rm -f "$HOME/prune-args"
     pred="" hint="" seen=""
     check_advisory() {
       [ "$1" = local-ai.no_unreserved_models ] || return 0
@@ -191,6 +195,8 @@ SH
         return 1
       fi
     fi
+    eval "$hint"
+    [ "$(cat "$HOME/prune-args")" = "$(printf '%s\n' prune --yes --min-age-days "$days")" ]
   done
 }
 

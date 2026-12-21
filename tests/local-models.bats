@@ -30,8 +30,16 @@ case "$1" in
       if [ -f "$FAKE_STATE.loaded" ]; then cat "$FAKE_STATE.loaded"; fi ;;
   run) echo "run $2" >> "$FAKE_LOG"
        if [ -f "$FAKE_STATE.evict-on-run" ]; then : > "$FAKE_STATE.loaded"; fi
+       if [ -f "$FAKE_STATE.reserve-on-run" ]; then
+         mkdir -p "$HOME/apps/late/.agents"
+         printf '%s\n' qwen3.6:27b > "$HOME/apps/late/.agents/local-models"
+       fi
+       if [ -f "$FAKE_STATE.prompt-times-out" ]; then kill -ALRM "$$"; fi
        [ ! -f "$FAKE_STATE.prompt-fails" ] && echo OK ;;
   rm|pull) echo "$1 $2" >> "$FAKE_LOG"; printf "SPINNER-NOISE\n" >&2
+           if [ "$1:$2" = rm:big:1b ] && [ -f "$FAKE_STATE.reserve-on-rm" ]; then
+             printf '%s\n' SMALL:1B > "$LOCAL_MODELS_EXTRA"
+           fi
            [ ! -f "$FAKE_STATE.rm-fails" ] ;;
 esac
 SH
@@ -58,7 +66,7 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
 }
 
 @test "prune keeps reserved models and removes unreserved ones" {
-  reserve app1 "qwen3:14b  # judge model"
+  reserve app1 "Qwen3:14B  # judge model"
   run "$SCRIPT" prune --yes
   [ "$status" -eq 0 ]
   grep -qx "rm qwen3.6:27b" "$FAKE_LOG"
@@ -119,7 +127,7 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
   run "$SCRIPT" prune --yes --min-age-days 14
   [ "$status" -eq 1 ]
   [[ "$output" == *"could not remove qwen3.6:27b"* ]]
-  [[ "$output" == *"0 unreserved model(s)"* ]]
+  [[ "$output" == *"0 aged model(s)"* ]]
 }
 
 @test "unreadable reservation data gives every command a reason and prevents deletion" {
@@ -291,6 +299,7 @@ family_fixture() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"removed unreserved model: qwen3.6:27b (17 GB)"* ]]
   [[ "$output" == *"kept loaded model: qwen3:14b"* ]]
+  [[ "$output" == *"1 old family model(s), 0 aged model(s)"* ]]
   [ "$(cat "$FAKE_LOG")" = $'run qwen3:32b\nrm qwen3.6:27b' ]
 }
 
@@ -302,30 +311,99 @@ family_fixture() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"cannot check loaded models"* ]]
   [ ! -f "$FAKE_LOG" ]
+}
 
-  rm "$FAKE_STATE.ps-down"
-  touch "$FAKE_STATE.prompt-fails"
+@test "a failed replacement prompt blocks its family without blocking aged non-family models" {
+  family_fixture
+  : > "$FAKE_STATE.loaded"
+  printf '%s\n' 'big:1b old 1 GB 40days' >> "$FAKE_STATE"
+  model_age big:1b 40
+  local failure
+  for failure in prompt-fails prompt-times-out; do
+    touch "$FAKE_STATE.$failure"
+    run "$SCRIPT" prune --yes --min-age-days 14
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"test prompt failed for qwen3:32b"* ]]
+    [[ "$output" == *"removed unreserved model: big:1b (1 GB)"* ]]
+    [[ "$output" != *"removed unreserved model: qwen3.6:27b"* ]]
+    [ "$(cat "$FAKE_LOG")" = $'rm big:1b\nrun qwen3:32b' ]
+    rm "$FAKE_STATE.$failure" "$FAKE_LOG"
+  done
+}
+
+@test "scheduled pruning skips the prompt when every old candidate is loaded" {
+  family_fixture
+  printf '%s\n' 'qwen3:14b a 9 GB GPU 5m' 'qwen3.6:27b b 17 GB GPU 5m' > "$FAKE_STATE.loaded"
+  printf '%s\n' 'big:1b old 1 GB 40days' >> "$FAKE_STATE"
+  model_age big:1b 40
   run "$SCRIPT" prune --yes --min-age-days 14
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"test prompt failed for qwen3:32b"* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kept loaded model: qwen3:14b"* ]]
+  [[ "$output" == *"kept loaded model: qwen3.6:27b"* ]]
+  [ "$(cat "$FAKE_LOG")" = "rm big:1b" ]
+}
+
+@test "scheduled pruning re-reads reservations after a replacement prompt" {
+  family_fixture
+  : > "$FAKE_STATE.loaded"
+  touch "$FAKE_STATE.reserve-on-run"
+  run "$SCRIPT" prune --yes --min-age-days 14
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kept newly reserved model: qwen3.6:27b"* ]]
   [ "$(cat "$FAKE_LOG")" = "run qwen3:32b" ]
 }
 
-@test "scheduled pruning never pulls a missing replacement" {
+@test "scheduled pruning checks for a new reservation between removals" {
+  printf '%s\n' 'big:1b old 1 GB 40days' 'small:1b old 1 GB 40days' > "$FAKE_STATE"
+  model_age big:1b 40
+  model_age small:1b 40
+  reserve app nomic-embed-text
+  touch "$FAKE_STATE.reserve-on-rm"
+  run "$SCRIPT" prune --yes --min-age-days 14
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kept newly reserved model: small:1b"* ]]
+  [ "$(cat "$FAKE_LOG")" = "rm big:1b" ]
+}
+
+@test "scheduled pruning never prunes a family's unreserved current model" {
+  printf 'qwen qwen3:32b\n' > "$LOCAL_MODELS_CURRENT"
+  printf '%s\n' 'qwen3:32b cur 20 GB 40days' > "$FAKE_STATE"
+  model_age qwen3:32b 40
+  reserve app nomic-embed-text
+  run "$SCRIPT" prune --yes --min-age-days 14
+  [ "$status" -eq 0 ]
+  [ ! -f "$FAKE_LOG" ]
+  [[ "$output" == *"0 old family model(s), 0 aged model(s)"* ]]
+}
+
+@test "scheduled pruning never pulls a missing replacement or empties a family" {
   family_fixture
   : > "$FAKE_STATE.loaded"
   printf '%s\n' 'qwen3:14b old 9 GB now' > "$FAKE_STATE"
   run "$SCRIPT" prune --yes --min-age-days 14
   [ "$status" -eq 0 ]
-  [[ "$output" == *"kept old model: qwen3:14b (replacement qwen3:32b is not installed; run local-models ensure)"* ]]
+  [[ "$output" == *"kept old model: qwen3:14b ("*"qwen3:32b is not installed"* ]]
   [ ! -f "$FAKE_LOG" ]
 
   reserve app nomic-embed-text
   printf '%s\n' '{}' > "$LOCAL_MODELS_OPENCODE"
   run "$SCRIPT" prune --yes --min-age-days 14
   [ "$status" -eq 0 ]
-  [[ "$output" == *"removed unreserved model: qwen3:14b (9 GB)"* ]]
-  [ "$(cat "$FAKE_LOG")" = "rm qwen3:14b" ]
+  [ ! -f "$FAKE_LOG" ]
+  [[ "$output" == *"kept old model: qwen3:14b ("*"qwen3:32b is not installed"* ]]
+}
+
+@test "old-member cleanup skips when ollama list is down" {
+  family_fixture
+  touch "$FAKE_STATE.down"
+  run "$SCRIPT" prune --yes --min-age-days 14
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipping prune"* ]]
+  [ ! -f "$FAKE_LOG" ]
+  run "$SCRIPT" migrate --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot list installed models"* ]]
+  [ ! -f "$FAKE_LOG" ]
 }
 
 @test "ensure pulls the current model when an app still pins an old tag" {
@@ -387,20 +465,27 @@ family_fixture() {
     "qwen2.5:14b qwen"
     "qwen3.6:27b qwen"
     "qwen3-coder:30b qwen"
+    "qwen3-coder-next qwen"
+    "qwen3-coder-unknown qwen3-coder-unknown"
+    "qwen99:7b qwen99"
     "qwen2.5-coder:7b qwen"
     "qwq:32b qwen"
+    "Qwen3:32B qwen"
     "qwen3-embedding:0.6b qwen3-embedding"
     "qwen3-embedding:8b qwen3-embedding"
     "qwen3-reranker:0.6b qwen3-reranker"
     "qwen3-vl:8b qwen3-vl"
+    "qwen2.5vl:32b qwen2.5vl"
+    "qwen2.5vl qwen2.5vl"
     "qwen2.5-vl:32b qwen2.5-vl"
     "qwen-vl:7b qwen-vl"
     "qwen3-omni:30b qwen3-omni"
     "llama llama"
     "llama3.1:8b llama"
+    "llama99:7b llama99"
     "llama3.2:3b llama"
     "llama3.3:70b llama"
-    "llama2-uncensored:7b llama"
+    "llama2-uncensored:7b llama2-uncensored"
     "codellama:13b llama"
     "llama3.2-vision:11b llama3.2-vision"
     "llama-guard3:8b llama-guard3"
@@ -431,13 +516,15 @@ family_fixture() {
     'qwen3:14b old 9 GB now' \
     'qwen3-embedding:0.6b emb 600 MB now' \
     'qwen3-vl:8b vis 5 GB now' \
+    'qwen2.5vl:32b vis2 19 GB now' \
     'llama3.2-vision:11b lvis 8 GB now' \
     'llama-guard3:8b grd 5 GB now' > "$FAKE_STATE"
   model_age qwen3-embedding:0.6b 1
   model_age qwen3-vl:8b 2
+  model_age qwen2.5vl:32b 2
   model_age llama3.2-vision:11b 3
   model_age llama-guard3:8b 4
-  reserve app qwen3:32b qwen3-embedding:0.6b
+  reserve app Qwen3:32B qwen3-embedding:0.6b
 
   run "$SCRIPT" migrate --yes
   [ "$status" -eq 0 ]
@@ -454,7 +541,9 @@ family_fixture() {
   run "$SCRIPT" status
   [ "$status" -eq 1 ]
   [[ "$output" == *"qwen3-embedding:0.6b"*"reserved"* ]]
+  grep -Eq '^qwen3:32b[[:space:]]+20 GB[[:space:]]+reserved$' <<<"$output"
   [[ "$output" == *"qwen3-vl:8b"*"NOT reserved"* ]]
+  [[ "$output" == *"qwen2.5vl:32b"*"NOT reserved"* ]]
   [[ "$output" != *"qwen has 4"* ]]
 }
 

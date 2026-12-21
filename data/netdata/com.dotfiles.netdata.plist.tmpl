@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  com.dotfiles.netdata — local-only Netdata started at system boot as the
+  unprivileged primary user (never root). The config binds to 127.0.0.1 with
+  read-only charts/data API permissions, and telemetry and cloud stay off.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dotfiles.netdata</string>
+    <key>UserName</key>
+    <string>{{ .chezmoi.username }}</string>
+    <key>GroupName</key>
+    <string>staff</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ if eq .chezmoi.arch "arm64" }}/opt/homebrew{{ else }}/usr/local{{ end }}/sbin/netdata</string>
+        <string>-D</string>
+        <string>-c</string>
+        <string>{{ .chezmoi.homeDir }}/.config/netdata/netdata.conf</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>{{ .chezmoi.homeDir }}/.local/share/netdata</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>LowPriorityIO</key>
+    <true/>
+    <key>LowPriorityBackgroundIO</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>{{ .chezmoi.homeDir }}/.local/state/netdata/log/launchd.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{ .chezmoi.homeDir }}/.local/state/netdata/log/launchd.log</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>{{ .chezmoi.homeDir }}</string>
+        <key>LANG</key>
+        <string>C.UTF-8</string>
+        <key>PATH</key>
+        <string>{{ if eq .chezmoi.arch "arm64" }}/opt/homebrew/bin:{{ else }}/usr/local/bin:{{ end }}/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>DISABLE_TELEMETRY</key>
+        <string>1</string>
+        <key>DO_NOT_TRACK</key>
+        <string>1</string>
+    </dict>
+</dict>
+</plist>

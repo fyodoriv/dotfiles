@@ -968,7 +968,7 @@ YAML
   command -v chezmoi &>/dev/null || skip "chezmoi not installed"
   local before after setting
   before="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
-  for setting in 'network_watchdog_interval: 60' 'agent_scratch_idle_days: 10' \
+  for setting in 'agent_scratch_idle_days: 10' \
     'local_models_prune_days: 7' 'use_ai_tools: true'; do
     after="$(render_launchagent_hash "$TEST_DOTFILES" 7 30 "$setting")"
     [ "$before" != "$after" ] || { echo "Ignored $setting"; return 1; }
@@ -1633,6 +1633,8 @@ _render_aws_gcloud_template() {
   for label in cursor-priority cursor-at-login heal-stuck-agents app-priority; do
     : > "$agents/com.dotfiles.$label.plist"
   done
+  printf '<plist version="1.0"><dict/></plist>\n' > "$agents/com.dotfiles.network-resilience.plist"
+  cp "$agents/com.dotfiles.network-resilience.plist" "$TEST_DIR/network-resilience.plist"
   printf '#!/bin/bash\necho "$*" >> "%s/launchctl.log"\n[ "$1" != print ]\n' "$TEST_DIR" > "$MOCK_BIN/launchctl"
   chmod +x "$MOCK_BIN/launchctl"
 
@@ -1647,6 +1649,9 @@ _render_aws_gcloud_template() {
   [ ! -e "$agents/com.dotfiles.heal-stuck-agents.plist" ]
   [ ! -e "$agents/com.dotfiles.app-priority.plist" ]
   [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/com.dotfiles.cursor-priority.*/com.dotfiles.cursor-priority.plist ]
+  [ ! -e "$agents/com.dotfiles.network-resilience.plist" ]
+  cmp "$TEST_DIR/network-resilience.plist" \
+    "$HOME/.local/share/dotfiles/retired-launchagents"/com.dotfiles.network-resilience.*/com.dotfiles.network-resilience.plist
 }
 
 @test "launchagents: apply unloads the retired agent Chromes (9222/9224/9225)" {
@@ -1773,4 +1778,23 @@ _render_aws_gcloud_template() {
   [ -f "$agents/$label.plist" ]
   [ -f "$DOTFILES_RELOAD_MARKER_DIR/$label" ]
   ! grep -q '^bootout ' "$TEST_DIR/launchctl.log"
+}
+
+@test "the apply orphan pass leaves keep-awake cleanup to its owner" {
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  local agents="$HOME/Library/LaunchAgents"
+  mkdir -p "$agents"
+  printf 'manager plist\n' > "$agents/com.dotfiles.agent-keepawake.plist"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  source "$TEST_DOTFILES/lib/self-reload.sh"
+  launchctl() {
+    echo "$*" >> "$TEST_DIR/launchctl.log"
+    [ "$1" != list ] || printf 'PID Status Label\n100 0 com.dotfiles.cascade-caffeinate\n'
+  }
+
+  failed=0
+  eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
+  [ "$failed" -eq 0 ]
+  [ "$(cat "$agents/com.dotfiles.agent-keepawake.plist")" = "manager plist" ]
+  ! grep -Eq '^(bootout|unload) ' "$TEST_DIR/launchctl.log"
 }

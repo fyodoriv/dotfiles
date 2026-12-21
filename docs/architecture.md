@@ -266,7 +266,7 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
      [ "$PROFILE" != "full" ] && return 0 ;;
    ```
 
-   Core-profile agents (capslock-control, gui-path, load-sampler, network-resilience) do not need profile gating; opt-in jobs such as sync (`auto_sync`) and upgrades (`auto_upgrade`) are gated by `should_skip_agent`.
+   Core-profile agents (capslock-control, gui-path, load-sampler) do not need profile gating. Sync (`auto_sync`) and upgrades (`auto_upgrade`) are opt-in.
 
 4. **Track inputs**: If a plist reads a new setting or environment variable, add it to the installer header so chezmoi detects changes.
 

@@ -78,7 +78,7 @@ EXECUTABLE_RULES = [
      r"strip-agent-attribution|dotfiles-contribute)", "cli", exception("gh-public-write-safety")),
     (r"^(bin|lib)/(git$|git-safe|git-maintain|secret-scan|push-error-classify|gitconfig-user-migrate)", "cli",
      exception("git-security-guards")),
-    (r"^(bin|lib)/(cascade-caffeinate|dotfiles-agent-keepawake|agent-keepawake|dotfiles-agent-wake-recover|"
+    (r"^(bin|lib)/(dotfiles-agent-wake-recover|"
      r"network-watchdog|dotfiles-pmset|dotfiles-launchd-maxfiles|dotfiles-reload-launchagents|"
      r"dotfiles-launchagent-drift|launchagent-|dotfiles-heal-stuck|heal-stuck|graceful-restart|"
      r"dotfiles-amphetamine|rancher-desktop|dotfiles-fix-launchagent|agent-scratch-prune|tooling-sync|"

@@ -57,7 +57,7 @@ _wf_remove_retired_jobs() {
   return "$rc"
 }
 
-export -f launchagent_backup_retired_plist launchagent_wait_for_bootout \
+export -f launchagent_backup_plist launchagent_wait_for_bootout launchagent_has_keepawake_cleanup \
   launchagent_remove_retired _wf_retired_jobs _wf_remove_retired_jobs
 check "launchagents.no_retired_jobs" \
   "no retired LaunchAgent is installed or loaded (next: dotfiles-launchagent-drift --fix or dotfiles doctor --fix --module workflow)" \

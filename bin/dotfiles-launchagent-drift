@@ -155,7 +155,11 @@ done <<< "$loaded_labels"
 
 for label in $retired_labels; do
   if ! $fix; then
-    echo "retired $label: retired LaunchAgent is installed or loaded. Next: dotfiles-launchagent-drift --fix"
+    if launchagent_has_keepawake_cleanup "$label"; then
+      echo "retired $label: retired LaunchAgent is installed or loaded. Next: dotfiles-retire-keepawake"
+    else
+      echo "retired $label: retired LaunchAgent is installed or loaded. Next: dotfiles-launchagent-drift --fix"
+    fi
     problems=$((problems + 1))
     continue
   fi
@@ -202,7 +206,7 @@ for plist in "$agents"/com.dotfiles.*.plist; do
   fi
   registered_arg=""
   case "$label" in
-    com.dotfiles.agent-keepawake|com.dotfiles.chrome-dock-guard)
+    com.dotfiles.chrome-dock-guard)
       registered_script="dotfiles-${label#com.dotfiles.}"
       required_tools=(dirname) ;;
     com.dotfiles.chrome-profile)
@@ -211,10 +215,6 @@ for plist in "$agents"/com.dotfiles.*.plist; do
     com.dotfiles.dotfiles-upgrade)
       registered_script=dotfiles-upgrade
       registered_arg=--yes
-      required_tools=(dirname) ;;
-    com.dotfiles.network-resilience)
-      registered_script=network-watchdog
-      registered_arg=--quiet
       required_tools=(dirname) ;;
     com.dotfiles.dotfiles-sync)
       registered_script=dotfiles-sync

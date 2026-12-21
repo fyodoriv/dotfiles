@@ -38,9 +38,19 @@ launchagent_retired() {
     com.dotfiles.ollama|com.dotfiles.local-ai-warmup|com.dotfiles.app-priority|\
     com.dotfiles.memory-sync-projects|com.dotfiles.dotfiles-doctor|\
     com.dotfiles.claude-remote-control|\
+    com.dotfiles.agent-keepawake|com.dotfiles.cascade-caffeinate|com.dotfiles.network-resilience|\
     dev.mise.app-priority|dev.mise.memory-sync-projects|dev.mise.dotfiles-doctor|\
     dev.mise.claude-remote-control|dev.mise.morning|dev.mise.dotfiles-sync|\
-    dev.mise.tooling-sync|dev.mise.dotfiles-upgrade|dev.mise.mise-heal) return 0 ;;
+    dev.mise.tooling-sync|dev.mise.dotfiles-upgrade|dev.mise.mise-heal|\
+    dev.mise.agent-keepawake|dev.mise.network-resilience) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# These two jobs need their recorded assertions reconciled before removal.
+launchagent_has_keepawake_cleanup() {
+  case "$1" in
+    com.dotfiles.agent-keepawake|com.dotfiles.cascade-caffeinate) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -65,14 +75,16 @@ launchagent_preference_off() {
   esac
 }
 
-launchagent_backup_retired_plist() {
+# Save and verify a copy before changing launchd state or removing a plist.
+launchagent_backup_plist() {
   local plist="$1" label="$2" root="$HOME/.local/share/dotfiles/retired-launchagents" dir
   mkdir -p "$root" &&
     dir="$(mktemp -d "$root/$label.XXXXXX")" &&
-    cp -p "$plist" "$dir/$label.plist" &&
+    cp -pL "$plist" "$dir/$label.plist" &&
     cp -p "$dir/$label.plist" "$dir/restore.plist" &&
     cmp -s "$plist" "$dir/restore.plist" &&
-    rm "$dir/restore.plist"
+    rm "$dir/restore.plist" &&
+    printf 'Saved %s to %s\n' "$label.plist" "$dir"
 }
 
 # A successful bootout can return before launchd finishes removing the job.
@@ -95,7 +107,11 @@ launchagent_remove_retired() {
     echo "Deferred removal of $label. Run dotfiles-launchagent-drift --fix after the job exits."
     return 0
   fi
-  if [ -f "$plist" ] && ! launchagent_backup_retired_plist "$plist" "$label"; then
+  if launchagent_has_keepawake_cleanup "$label"; then
+    echo "Run dotfiles-retire-keepawake to reconcile and remove $label." >&2
+    return 1
+  fi
+  if [ -f "$plist" ] && ! launchagent_backup_plist "$plist" "$label"; then
     echo "Cannot back up $label. Preserving its plist." >&2
     return 1
   fi

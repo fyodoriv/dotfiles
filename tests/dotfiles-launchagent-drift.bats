@@ -661,18 +661,16 @@ tooling_sync_env() {
     /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$TEST_DIR/job-bin" "$file"
     loaded "$label" running /bin/bash "$script" ${arg:+"$arg"}
   done <<'JOBS'
-agent-keepawake dotfiles-agent-keepawake
 chrome-dock-guard dotfiles-chrome-dock-guard
 chrome-profile chrome-heal
 dotfiles-upgrade dotfiles-upgrade --yes
-network-resilience network-watchdog --quiet
 JOBS
 
   for mode in '' --fix; do
     if [ -n "$mode" ]; then mv "$TEST_DIR/print" "$TEST_DIR/saved"; fi
     run "$probe" ${mode:+"$mode"}
     [ "$status" -eq 1 ]
-    [ "${#lines[@]}" -eq 5 ]
+    [ "${#lines[@]}" -eq 3 ]
     for file in "$AGENTS"/*.plist; do
       label="${file##*/}"
       [[ "$output" == *"tool-path ${label%.plist}: dirname is missing"* ]]
@@ -688,10 +686,41 @@ JOBS
   cp "$script" "$TEST_DIR/job-bin/chezmoi"
   run "$probe"
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 5 ]
+  [ "${#lines[@]}" -eq 3 ]
   [[ "$output" != *"tool-path"* ]]
   [ ! -e "$TEST_DIR/executed" ]
   [ -z "$(grep -E '^(bootout|bootstrap|kickstart) ' "$TEST_DIR/calls")" ]
+}
+
+@test "repair backs up retired network jobs and leaves assertion cleanup to keep-awake retirement (#1389)" {
+  tool_checkout
+  local label
+  local dedicated=(com.dotfiles.agent-keepawake com.dotfiles.cascade-caffeinate)
+  local generic=(com.dotfiles.network-resilience dev.mise.agent-keepawake dev.mise.network-resilience)
+  for label in "${dedicated[@]}" "${generic[@]}"; do
+    plist "$label" false /bin/bash "$TOOL_CHECKOUT/bin/unused"
+    loaded "$label" exited /bin/bash "$TOOL_CHECKOUT/bin/unused"
+  done
+
+  run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
+  [ "$status" -eq 1 ]
+  for label in "${dedicated[@]}" "${generic[@]}"; do
+    [[ "$output" == *"retired $label:"* ]]
+  done
+
+  run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift" --fix
+  [ "$status" -eq 1 ]
+  for label in "${dedicated[@]}"; do
+    [[ "$output" == *"Run dotfiles-retire-keepawake to reconcile and remove $label."* ]]
+    [ -f "$AGENTS/$label.plist" ]
+    ! grep -Eq "^(bootstrap|kickstart|bootout) .*$label" "$TEST_DIR/calls"
+  done
+  for label in "${generic[@]}"; do
+    [[ "$output" == *"removed retired $label"* ]]
+    [ ! -e "$AGENTS/$label.plist" ]
+    [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/"$label".*/"$label".plist ]
+    [ "$(grep -Fxc "bootout gui/$(id -u)/$label" "$TEST_DIR/calls")" -eq 1 ]
+  done
 }
 
 @test "all shipped LaunchAgents pass a read-only scan with their rendered PATH" {

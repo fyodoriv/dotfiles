@@ -45,9 +45,7 @@ _deploy_core_plists() {
   local label
   for label in \
     com.dotfiles.gui-path \
-    com.dotfiles.network-resilience \
-    com.dotfiles.agent-keepawake \
-      com.dotfiles.chrome-profile \
+    com.dotfiles.chrome-profile \
     com.dotfiles.agent-browser-chrome; do
     printf '%s\n' '<?xml version="1.0"?><plist/>' > "$TEST_HOME/Library/LaunchAgents/${label}.plist"
   done
@@ -91,18 +89,22 @@ STUB
   [ "$status" -eq 0 ]
 
   [ -f "$TEST_DIR/launchctl.log" ]
-  grep -c 'bootout' "$TEST_DIR/launchctl.log" | grep -q '^5$'
-  grep -c 'bootstrap' "$TEST_DIR/launchctl.log" | grep -q '^5$'
-  grep -q 'com.dotfiles.network-resilience' "$TEST_DIR/launchctl.log"
+  grep -c 'bootout' "$TEST_DIR/launchctl.log" | grep -q '^3$'
+  grep -c 'bootstrap' "$TEST_DIR/launchctl.log" | grep -q '^3$'
   grep -q 'com.dotfiles.gui-path' "$TEST_DIR/launchctl.log"
-  grep -q 'com.dotfiles.agent-keepawake' "$TEST_DIR/launchctl.log"
   grep -q 'com.dotfiles.chrome-profile' "$TEST_DIR/launchctl.log"
   grep -q 'com.dotfiles.agent-browser-chrome' "$TEST_DIR/launchctl.log"
-  ! grep -q 'com.dotfiles.tooling-chrome' "$TEST_DIR/launchctl.log"
+  run grep -q 'com.dotfiles.tooling-chrome' "$TEST_DIR/launchctl.log"
+  [ "$status" -eq 1 ]
+  run grep -q 'com.dotfiles.agent-keepawake' "$TEST_DIR/launchctl.log"
+  [ "$status" -eq 1 ]
+  run grep -q 'com.dotfiles.network-resilience' "$TEST_DIR/launchctl.log"
+  [ "$status" -eq 1 ]
 }
 
 @test "dotfiles-reload-launchagents no longer manages dotfiles mcp-memory agents" {
-  ! grep -q 'com.dotfiles.mcp-memory' "$RELOAD_CMD"
+  run grep -q 'com.dotfiles.mcp-memory' "$RELOAD_CMD"
+  [ "$status" -eq 1 ]
 }
 
 @test "kickstart mode uses kickstart -k instead of bootstrap" {
@@ -145,7 +147,7 @@ STUB
   [ "$status" -eq 0 ]
 
   grep -q 'remote-debugging-port=9223' "$TEST_DIR/pkill.log"
-  grep -c 'bootstrap' "$TEST_DIR/launchctl.log" | grep -q '^6$'
+  grep -c 'bootstrap' "$TEST_DIR/launchctl.log" | grep -q '^4$'
 }
 
 @test "dry-run prints actions without calling launchctl" {
@@ -188,39 +190,6 @@ STUB
   [ "$status" -eq 0 ]
   [[ "$output" == *"com.dotfiles.gui-path — plist not deployed"* ]]
   [[ "$output" == *"run dotfiles apply first"* ]]
-}
-
-@test "missing agent-keepawake warns by default only on full (#1121)" {
-  mkdir -p "$HOME/Library/Application Support/Claude/claude-code"
-  unset DOTFILES_KEEP_AWAKE_TOOLS KEEP_AWAKE_TOOLS
-
-  DOTFILES_PROFILE=full run bash "$RELOAD_CMD"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"com.dotfiles.agent-keepawake — plist not deployed ("*"agent-keepawake.plist missing; run dotfiles apply first)"* ]]
-
-  DOTFILES_PROFILE=core run bash "$RELOAD_CMD"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"com.dotfiles.agent-keepawake — not applicable for this profile"* ]]
-}
-
-@test "missing agent-keepawake respects the chezmoi opt-in and opt-out (#1121)" {
-  mkdir -p "$HOME/Library/Application Support/Claude/claude-code"
-  unset DOTFILES_KEEP_AWAKE_TOOLS KEEP_AWAKE_TOOLS
-  cat > "$STUB_DIR/chezmoi" <<STUB
-#!/bin/bash
-case "\$1" in
-  source-path) echo "$REPO_ROOT" ;;
-  execute-template) [[ "\$2" == *keep_awake_tools* ]] && echo "\$TEST_KEEP_AWAKE" ;;
-esac
-STUB
-
-  DOTFILES_PROFILE=core TEST_KEEP_AWAKE=true run bash "$RELOAD_CMD"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"com.dotfiles.agent-keepawake — plist not deployed"* ]]
-
-  DOTFILES_PROFILE=full TEST_KEEP_AWAKE=false run bash "$RELOAD_CMD"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"com.dotfiles.agent-keepawake — not applicable for this profile"* ]]
 }
 
 @test "reload list holds only dotfiles-owned agents (no watchman)" {

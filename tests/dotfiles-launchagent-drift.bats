@@ -657,18 +657,16 @@ tooling_sync_env() {
     /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$TEST_DIR/job-bin" "$file"
     loaded "$label" running /bin/bash "$script" ${arg:+"$arg"}
   done <<'JOBS'
-agent-keepawake dotfiles-agent-keepawake
 chrome-dock-guard dotfiles-chrome-dock-guard
 chrome-profile chrome-heal
 dotfiles-upgrade dotfiles-upgrade --yes
-network-resilience network-watchdog --quiet
 JOBS
 
   for mode in '' --fix; do
     if [ -n "$mode" ]; then mv "$TEST_DIR/print" "$TEST_DIR/saved"; fi
     run "$probe" ${mode:+"$mode"}
     [ "$status" -eq 1 ]
-    [ "${#lines[@]}" -eq 5 ]
+    [ "${#lines[@]}" -eq 3 ]
     for file in "$AGENTS"/*.plist; do
       label="${file##*/}"
       [[ "$output" == *"tool-path ${label%.plist}: dirname is missing"* ]]
@@ -684,11 +682,31 @@ JOBS
   cp "$script" "$TEST_DIR/job-bin/chezmoi"
   run "$probe"
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 5 ]
+  [ "${#lines[@]}" -eq 3 ]
   [[ "$output" != *"tool-path"* ]]
   [ ! -e "$TEST_DIR/executed" ]
   [ -z "$(grep -E '^(bootout|bootstrap|kickstart) ' "$TEST_DIR/calls")" ]
 }
+
+@test "retired network-resilience and agent-keepawake jobs are skipped by repair and listed as retired (#1389)" {
+  tool_checkout
+  cp "$BATS_TEST_DIRNAME/../lib/launchagent-preferences.sh" "$TOOL_CHECKOUT/lib/"
+  local label
+  for label in com.dotfiles.network-resilience com.dotfiles.agent-keepawake; do
+    plist "$label" false /bin/bash "$TOOL_CHECKOUT/bin/unused"
+    loaded "$label" exited /bin/bash "$TOOL_CHECKOUT/bin/unused"
+  done
+  run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+
+  run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift" --fix
+  [ "$status" -eq 0 ]
+  ! grep -Eq '^(bootstrap|kickstart|bootout) ' "$TEST_DIR/calls"
+  run bash -c "source '$TOOL_CHECKOUT/lib/launchagent-preferences.sh'; launchagent_retired com.dotfiles.agent-keepawake && launchagent_retired com.dotfiles.network-resilience"
+  [ "$status" -eq 0 ]
+}
+
 
 @test "all shipped LaunchAgents pass a read-only scan with their rendered PATH" {
   [ -n "$REAL_CHEZMOI" ] || skip "chezmoi not installed"

@@ -7,7 +7,7 @@
 #   dotfiles-heal-stuck-agents --dry-run  Show actions without killing
 #   dotfiles-heal-stuck-agents --fix      Kill/reset stale resources
 #   dotfiles-heal-stuck-agents --quiet    Log to file only
-#   dotfiles-heal-stuck-agents --kick-network  Restart network-resilience
+#   dotfiles-heal-stuck-agents --kick-network  Run network-watchdog --quiet once
 #
 # Runs through `dotfiles doctor --fix` (daily LaunchAgent and on demand) and
 # dotfiles-agent-wake-recover. It has no LaunchAgent of its own.
@@ -132,10 +132,10 @@ fi
 
 if [ "${HEAL_SKIP_NETWORK:-0}" != "1" ] && $KICK_NETWORK; then
   if $DRY_RUN; then
-    _heal_log "dry-run: would kickstart com.dotfiles.network-resilience"
+    _heal_log "dry-run: would run network-watchdog --quiet"
   else
-    dotfiles_heal_kickstart_network_resilience
-    _heal_log "kickstarted com.dotfiles.network-resilience"
+    "$DOTFILES_DIR/bin/network-watchdog" --quiet || true
+    _heal_log "ran network-watchdog --quiet"
   fi
 fi
 

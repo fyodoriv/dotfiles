@@ -171,7 +171,6 @@ Git repository maintenance uses Git's own `~/Library/LaunchAgents/org.git-scm.gi
 | `dotfiles-doctor` | Monday 09:00 | Runs `dotfiles doctor --fix` (auto-repairs symlinks) |
 | `dotfiles-sync` | Every 30 min | Auto git commit+push of dotfiles changes |
 | `gui-path` | At login | Sets PATH for GUI apps via `launchctl setenv` |
-| `network-resilience` | Every 5 min | Network watchdog (may `sudo` for DNS flush) |
 
 ### Full profile agents (additional)
 
@@ -182,7 +181,31 @@ Git repository maintenance uses Git's own `~/Library/LaunchAgents/org.git-scm.gi
 | `tooling-chrome` | At login, not kept alive | Tooling-repo Chrome with CDP on port 9225 | Localhost CDP is an attack surface; agents attach instead of launching its profile; manual close for logout/shutdown is respected |
 | `chrome-debug` | On-demand | Chrome with CDP on port 9222 | Localhost CDP is an attack surface; started manually to minimize exposure window |
 | `morning` | Daily 08:30 when opted in | Morning briefing | |
-| `sleepwatcher` | Persistent | Runs `~/.sleep`/`~/.wakeup` on system events | |
+| `sleepwatcher` | Persistent | Runs `~/.sleep`/`~/.wakeup` on system events (`~/.wakeup` runs `network-watchdog --quiet`, which may `sudo -n` for a DNS flush) | |
+
+### Local Netdata monitor (system daemon, unprivileged)
+
+Netdata (`brew "netdata"`) starts at system boot through
+`/Library/LaunchDaemons/com.dotfiles.netdata.plist` (installed once with the
+owner's password) with `UserName` set to the primary user, **never root**.
+Because the daemon is unprivileged, running the Homebrew binary from
+`/opt/homebrew/sbin/netdata` crosses no privilege boundary, and no recursive
+`chown` is used: writable state lives in `~/.local/share/netdata` (dbengine)
+and `~/.local/state/netdata` (lib, lock, log, registry). Updates come from
+`brew upgrade netdata`; Netdata's own updater is not installed on Homebrew.
+
+Its config (`~/.config/netdata/netdata.conf`, mirrored to Homebrew's
+`etc/netdata/netdata.conf` before any start) binds only to
+`127.0.0.1:19999=dashboard` (read-only charts/data HTTP API; the Homebrew
+bottle omits the web dashboard, and management, streaming, and remote claims
+are refused), with `crash reports = off`, `[registry] enabled = no` and an
+empty `registry to announce`, `.opt-out-from-anonymous-statistics` in each
+config directory and `DISABLE_TELEMETRY=1`. The config disables
+`otel`, `statsd`, `health`, and `ml`. Setup requires an unclaimed agent and
+preserves existing claim files if it stops. `dotfiles-netdata-setup --check`
+verifies the settings, opt-out markers, known persisted claim locations, and
+the installed boot plist if present. `--verify` fails if Netdata runs as root
+or opens a non-loopback listener.
 
 ### Opt-in agents
 

@@ -163,7 +163,7 @@ for plist in "$agents"/com.dotfiles.*.plist; do
   fi
   registered_arg=""
   case "$label" in
-    com.dotfiles.agent-keepawake|com.dotfiles.chrome-dock-guard)
+    com.dotfiles.chrome-dock-guard)
       registered_script="dotfiles-${label#com.dotfiles.}"
       required_tools=(dirname) ;;
     com.dotfiles.chrome-profile)
@@ -172,10 +172,6 @@ for plist in "$agents"/com.dotfiles.*.plist; do
     com.dotfiles.dotfiles-upgrade)
       registered_script=dotfiles-upgrade
       registered_arg=--yes
-      required_tools=(dirname) ;;
-    com.dotfiles.network-resilience)
-      registered_script=network-watchdog
-      registered_arg=--quiet
       required_tools=(dirname) ;;
     com.dotfiles.dotfiles-sync)
       registered_script=dotfiles-sync

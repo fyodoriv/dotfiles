@@ -164,7 +164,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `macos_preferences` | `owner_machine` | Lets `dotfiles apply` run `macos.sh` (and `macos-visual.sh`, `macos-apps.sh` on full, plus `macos-trackpad.sh`), and lets `dotfiles doctor --fix` repair the `macos` checks. Off on a new user's Mac: an install changes no `defaults` key, Dock item, login item, or `pmset` value. Opt in with `dotfiles-install run --with-preferences`, or `dotfiles config set macos_preferences true`, then `dotfiles apply`. Preview each key first: `dotfiles defaults-preview --changed`. |
 | *(not prompted)* | `capslock_control` | `owner_machine` | Maps Caps Lock to Control through the `com.dotfiles.capslock-control` LaunchAgent (and `macos-visual.sh` on full). Off on a new user's Mac, so Caps Lock stays Caps Lock. Set `true` in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`, to opt in; set `false` to opt out. The apply unloads the agent and clears the live Caps Lock → Control mapping (only when it is the sole key remap). |
 | *(not prompted)* | `gh_admin_scopes` | `false` | Makes the git doctor require the `workflow`, `admin:public_key` and `delete_repo` scopes when enabled. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
-| *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` and `com.dotfiles.agent-keepawake` LaunchAgents (the second keeps a closed-lid Mac awake on AC while Claude Code runs) and makes the doctor check it and Amphetamine (lid-close persistence). Set `true` on a core Mac to opt in, then run `chezmoi init`, `dotfiles apply` and `dotfiles-resilience-setup` in a terminal for App Store setup. |
+| *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` LaunchAgent (`~/.sleep` + `~/.wakeup` → one quiet network recovery run per wake) and makes the doctor check it and Amphetamine. Set `true` on a core Mac to opt in, then run `chezmoi init` and `dotfiles apply`. |
 | *(not prompted)* | `trackpad_swipe_fingers` | `4` | Fingers for trackpad swipes between desktops and Mission Control (`macos-trackpad.sh`, every profile). `3` turns three-finger drag off and moves them to 3 fingers (4 still works), since macOS cannot use 3 fingers for both. `4` changes nothing. Set it in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`. |
 | *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. On personal owner machines it also [sets up Kimi, OpenHands and aider](docs/local-llm.md#agent-clis) without downloading models. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `global_git_hooks` | `true` | Sets `core.hooksPath` to this repo's `git-hooks/` for every repo (leak gates fire only in repos that ship `lib/oss-readiness.sh`). Set `false` to keep each repo's own hooks. |
@@ -1144,8 +1144,6 @@ jobs by name, then exits with status 1.
 |-------|--------|----------|-------------|
 | `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. Sync checks the remote default branch before auto-committing and repairs a stale or missing `origin/HEAD`. Offline, it keeps the recorded value and commits nothing. On any other branch, or when the default branch stays unknown, sync fetches and reports only. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
 | `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh agentbrew when automatic sync is enabled. A failed fetch exits 1. The sync log at `~/.local/share/tooling-sync/sync.log` has a 1,000-line cap. |
-| `com.dotfiles.network-resilience` | `network-watchdog` | Every 5 min + after wake | Restore DNS/connectivity after sleep |
-| `com.dotfiles.agent-keepawake` | `dotfiles-agent-keepawake` | Every 5s | Process-scoped `caffeinate -ims` + verified owned Amphetamine Closed-Display session while Claude Code (CLI or desktop app) runs on AC or battery ≥20% (see [Power Protect and closed-display limits](docs/troubleshooting.md#claude-code-stops-when-the-laptop-sleeps-or-the-lid-closes) for Apple Silicon power changes); releases when both exit, and quarantines rejected scripting commands |
 | `com.dotfiles.morning` | `morning` | Daily at 8:30 AM when opted in | Fast-forward repos, check health, and show a system summary. The LaunchAgent drift check verifies its startup tools before repair. |
 | `com.dotfiles.telemetry` | `dotfiles-telemetry daily` | Every 15 minutes, and at load | Send the anonymous performance numbers at most once a day (a failed try is repeated after 10 minutes, then an hour, then 6 hours; an HTTP 4xx waits for the next day). Installed only while your telemetry answer is yes (or an org policy manages consent): `dotfiles telemetry on` loads it, `off` removes it ([telemetry](#telemetry)) |
 | `com.dotfiles.agent-scratch-prune` | `agent-scratch-prune` | Every 6 hours | Check free space and prune scratch only below 50 decimal GB: idle build output (2 days), clean pushed agent worktrees (7 days, includes worktrees registered by repos under `~/apps` or `~/apps/tooling` except Orca workspaces under `~/orca/workspaces/` or the configured `DOTFILES_ORCA_WORKSPACES_DIR`; ignored files keep the worktree unless they are in ignored `node_modules/`, `target/`, or `.venv/` directories), build output in Claude session scratchpads (`/private/tmp/claude-<uid>`), old scratch folders (`agent_scratch_idle_days`, 30), and temp-folder entries (3 days). The model age rule runs independently (`logs/agent-scratch-prune.log`). The [work-session pass](docs/what-gets-changed.md#work-session-maintenance) also prunes idle scratch |
@@ -1489,6 +1487,25 @@ A forced power-off loses the macOS log buffer; this file survives it. Run
 `dotfiles-load-sampler --report 24` to see the peak load, overload rows, and
 the last row before each gap (a freeze, sleep, or reboot).
 
+For per-second metrics and charts, dotfiles installs [Netdata](https://www.netdata.cloud/)
+from Homebrew in **local-only** mode: it binds to `127.0.0.1:19999` with
+read-only access to the local charts and data API. Telemetry, crash reports,
+and the registry are off. Setup requires an unclaimed agent. `dotfiles apply` writes the
+config (to both `~/.config/netdata/netdata.conf` and Homebrew's default
+`etc/netdata/netdata.conf`) plus `.opt-out-from-anonymous-statistics` in both config directories
+before any start, so even a manual start never opens a public listener or
+sends anonymous statistics. It backs up a changed Homebrew config first.
+Boot start runs as your unprivileged user (never
+root) through `/Library/LaunchDaemons/com.dotfiles.netdata.plist`; run
+`dotfiles-netdata-setup --boot-steps` for the numbered one-time `sudo` steps,
+and `dotfiles-netdata-setup --verify` to check loopback listeners, the charts
+API (`/api/v1/charts`), freshness, reboot-surviving history (2 days at 1s plus
+30 days downsampled), and CPU/RSS overhead. Agents query
+`http://127.0.0.1:19999/api/v1/charts` first. The `load-sampler` and
+`pmset-drift-watch` jobs stay on until Netdata proves equivalent history on
+your Mac; `pmset-drift-watch` also records power-settings changes and their
+writer processes, which Netdata does not track.
+
 WebStorm terminals identify themselves as `JetBrains-JediTerm`. Their default
 fast shell resolves the default fnm Node directly and loads only the
 Claude-facing environment. It skips fnm's per-directory setup, full interactive
@@ -1607,11 +1624,13 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 
 | `dotfiles-git-maintenance` | Register primary checkouts in `~/apps` and `~/apps/tooling` for `git maintenance` and start Git's own scheduler (`org.git-scm.git.*`). `--check` verifies registration and that the loaded scheduler matches its plist. | On `dotfiles apply` and via `git.maintenance_scheduler` doctor fix |
 | `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Manual or daily at 8:30 AM when opted in |
-| `network-watchdog` | Verify and restore connectivity with signed native TCP probes | Every 5 min + after wake |
+| `network-watchdog` | Verify and restore connectivity with signed native TCP probes; `--check-only` is a fast silent 0/1 check | Once per wake (from `~/.wakeup`) or on demand |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |
 | `dotfiles-quit-relay` | Run a LaunchAgent Chrome so a restart, shut down, or log out can quit it: a small accessory app (`lib/quit-watcher.swift`) gets the quit request that Chrome ignores, and the relay sends Chrome SIGTERM (issue #298). It also runs `agent-tab-window` for a `--silent-launch` Chrome, and `agent-browser-1password` for a Chrome with a profile folder and a CDP port | Inside the agent Chrome LaunchAgent |
 | `agent-browser-chrome-quiet` | Start the agent Chrome without reopening old windows: empty `<profile>/Default/Sessions`, then run Chrome in its place (core option `chrome.quiet_launch`, #913) | Inside the agent Chrome LaunchAgent, when the option is on |
-| `dotfiles-chrome-dock-guard` | Hand a Chrome Dock click from a hidden agent Chrome to your own Chrome (`--classify ARGV`, `--decide WINDOWS ARGV`, and `--stale PO CO PF CF EVENTS`, `--stale-run s|h ...` for tests; restarts itself when its event stream goes dead; a headed agent Chrome keeps focus) | Always running (LaunchAgent) |
+| `dotfiles-chrome-dock-guard` | Hand a Chrome Dock click from a hidden agent Chrome to your own Chrome (`--classify ARGV`, `--decide WINDOWS ARGV`, and `--selfcheck AUTO WIN OWNER FRONT MISSED` for tests; re-checks the front app every 15s and hands off a missed windowless agent Chrome in place, restarting only when `NSWorkspace` loses its frontmost app while the window server has a front window; never terminates a browser) | Always running (LaunchAgent) |
+| `dotfiles-netdata-setup` | Configure and validate the local-only Netdata monitor: loopback-only read API, telemetry off, unprivileged boot plist; `--check`, `--verify`, `--boot-steps` | On `dotfiles apply` and on demand |
+| `dotfiles-retire-keepawake` | Reconcile only the removed keep-awake manager's own `caffeinate` children and owned Amphetamine session, then remove its retired LaunchAgents; `--check`, `--dry-run` | On `dotfiles apply`, `doctor --fix`, and on demand |
 | `dotfiles-pmset-drift-watch` | Log who changed power settings (read-only) | On power-plist write + every 5 min |
 | `dotfiles-updates-landed` | Say once a day that background updates landed (tooling-sync, dotfiles-upgrade record them) and the checkup should run; `--ack` marks them seen (#301) | An agent session-start hook; the checkup runs `--ack` |
 | `dotfiles-launchagent-drift` | Check loaded arguments, KeepAlive jobs, rendered log paths, and [required tools in a clean Bash environment](docs/module-reference.md#workflow-dynamic) for registered jobs. `--fix` repairs jobs after the safety checks pass. | After `dotfiles apply` (update-tooling) |

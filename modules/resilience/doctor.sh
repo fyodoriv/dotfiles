@@ -1,18 +1,16 @@
 #!/bin/bash
 # Doctor checks for the agent-resilience layer.
 #
-# Verifies that the "agents survive lid close + network drops + terminal close"
-# stack is loaded and healthy. The stack lives at the intersection of:
+# Verifies that the "agents recover on wake and survive terminal close"
+# stack is loaded and healthy:
 #   - tmux (session persistence for agent CLIs)
 #   - sleepwatcher (~/.sleep + ~/.wakeup hooks)
-#   - network-watchdog (auto-heal wifi/VPN/DNS post-wake)
-#   - process-scoped caffeinate and Amphetamine (Claude Code only)
-#   - normal macOS idle timers when no tracked agent process is running
+#   - network-watchdog (one quiet recovery run per wake + --check-only)
+#   - local-only Netdata monitor (loopback read API, 24h+ on-disk history)
+#   - normal macOS idle timers and optional manual Amphetamine sessions
 #
 # Run `dotfiles-resilience-setup` for the install/configure wizard.
 
-# shellcheck source=../../lib/agent-keepawake.sh
-source "$DOTFILES_DIR/lib/agent-keepawake.sh"
 # shellcheck source=../../lib/run-with-timeout.sh
 source "$DOTFILES_DIR/lib/run-with-timeout.sh"
 # shellcheck source=../../lib/dotfiles-arch.sh
@@ -57,32 +55,54 @@ check "resilience.network_watchdog_exec" "network-watchdog is executable" \
   "[ -x '$DOTFILES_DIR/bin/network-watchdog' ]" \
   "chmod +x '$DOTFILES_DIR/bin/network-watchdog'"
 
-# ── network-resilience LaunchAgent ────────────────────────────────────
-# Stale-path detection: the agent was firing exit-127 errors after the
-# repo moved from ~/apps/dotfiles to ~/apps/tooling/dotfiles. The fix
-# was launchctl bootout+bootstrap; this check catches future regressions.
-# The owner setting can keep this job off or retire it. Then it is not a fault:
-# say so and give no bootstrap hint.
-_network_watchdog_off=false
-if [ -f "$DOTFILES_DIR/lib/launchagent-preferences.sh" ]; then
-  # shellcheck source=../../lib/launchagent-preferences.sh
-  source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
-  launchagent_read_preferences
-  launchagent_preference_off com.dotfiles.network-resilience && _network_watchdog_off=true
+# ── Wake-only network recovery (issue #1389) ──────────────────────────
+# The periodic com.dotfiles.network-resilience job and the wake-recover
+# kickstart are retired: ~/.wakeup runs network-watchdog --quiet directly,
+# so exactly one recovery run happens per wake.
+_network_watchdog_wake_only() {
+  grep -q com.dotfiles.sleepwatcher < <(launchctl list 2>/dev/null) \
+    && ! grep -q com.dotfiles.network-resilience < <(launchctl list 2>/dev/null) \
+    && [ ! -f "$HOME/Library/LaunchAgents/com.dotfiles.network-resilience.plist" ] \
+    && [ -f "$HOME/.wakeup" ] \
+    && grep -q 'network-watchdog --quiet' "$HOME/.wakeup" \
+    && ! grep -q 'kickstart' "$DOTFILES_DIR/bin/dotfiles-agent-wake-recover"
+}
+
+if [ "${KEEP_AWAKE_TOOLS:-true}" = true ]; then
+  check "resilience.network_watchdog_wake_only" "network recovery runs once per wake via sleepwatcher (loaded, ~/.wakeup runs network-watchdog --quiet directly; no periodic job or extra kickstart)" \
+    "_network_watchdog_wake_only" \
+    "" "You: run dotfiles apply to repair the wake hook and retire the old network job."
 fi
 
-if [ "$_network_watchdog_off" = true ]; then
-  $LIST_MODE || skipped "network-resilience LaunchAgent is off by setting"
-else
-  check "resilience.network_watchdog_clean" "network-resilience LaunchAgent exit code is clean (not 127)" \
-    "! launchctl print gui/\$UID/com.dotfiles.network-resilience 2>/dev/null | grep -q 'last exit code = 127'" \
-    "" "You: open Terminal and run launchctl bootout gui/\$UID/com.dotfiles.network-resilience && launchctl bootstrap gui/\$UID ~/Library/LaunchAgents/com.dotfiles.network-resilience.plist"
+# ── Retired keep-awake manager (issue #1389) ──────────────────────────
+check "resilience.keepawake_retired" "keep-awake manager retired with only its own assertions reconciled" \
+  "'$DOTFILES_DIR/bin/dotfiles-retire-keepawake' --check >/dev/null 2>&1" \
+  "'$DOTFILES_DIR/bin/dotfiles-retire-keepawake'"
 
-  check "resilience.network_watchdog_loaded" "network-resilience LaunchAgent loaded" \
-    "launchctl list 2>/dev/null | grep -q com.dotfiles.network-resilience" \
-    "" "You: open Terminal and run dotfiles apply; if the agent is still unloaded, run launchctl bootstrap gui/\$UID ~/Library/LaunchAgents/com.dotfiles.network-resilience.plist"
-fi
-unset _network_watchdog_off
+# ── Local-only Netdata monitor (issue #1389) ──────────────────────────
+check "resilience.netdata_config" "Netdata config binds loopback-only read API, telemetry off, no cloud claim" \
+  "'$DOTFILES_DIR/bin/dotfiles-netdata-setup' --check >/dev/null 2>&1" \
+  "'$DOTFILES_DIR/bin/dotfiles-netdata-setup'"
+
+_netdata_running_as_user() {
+  ps -A -o user=,comm= 2>/dev/null | awk -v me="${USER:-$(id -un)}" '$1 == me && $2 ~ /(^|\/)netdata$/ { found = 1 } END { exit !found }'
+}
+
+_netdata_loopback_api_ok() {
+  if ps -A -o user=,comm= 2>/dev/null | awk '$1 == "root" && $2 ~ /(^|\/)netdata$/ { found = 1 } END { exit !found }'; then
+    return 1
+  fi
+  _netdata_running_as_user || return 0
+  "$DOTFILES_DIR/bin/dotfiles-netdata-setup" --verify >/dev/null 2>&1
+}
+
+check "resilience.netdata_loopback_api" "running Netdata is unprivileged, loopback-only, and serves fresh CPU/load/memory/swap/disk charts" \
+  "_netdata_loopback_api_ok" \
+  "" "You: run dotfiles-netdata-setup --boot-steps in Terminal and follow the numbered steps."
+
+check_advisory "resilience.netdata_running" "Netdata boot daemon running (24h+ local metrics history)" \
+  "_netdata_running_as_user" \
+  "You: run dotfiles-netdata-setup --boot-steps in Terminal and follow the numbered steps (needs your password once)."
 
 # ── mas (optional App Store CLI) ───────────────────────────────────────
 check_advisory "resilience.mas_installed" "mas (App Store CLI) installed" \
@@ -124,13 +144,6 @@ _amphetamine_no_stale_single_use_assertion() {
   local max_seconds elapsed hours minutes seconds elapsed_seconds
   [ -d "$app_path" ] || return 0
   command -v pmset >/dev/null 2>&1 || return 0
-  # The manager records the session it creates. A valid marker with a live
-  # qualifying Claude Code process is an intentional long-running session,
-  # not a forgotten manual Single-Use session.
-  if declare -F dotfiles_agent_amphetamine_session_is_owned >/dev/null \
-      && dotfiles_agent_amphetamine_session_is_owned; then
-    return 0
-  fi
   [[ "$max_hours" =~ ^[1-9][0-9]*$ ]] || max_hours=12
   max_seconds=$((10#$max_hours * 3600))
 
@@ -260,77 +273,14 @@ check "resilience.amphetamine_sync_in_sync" "Amphetamine preferences match dotfi
   "echo 'Run dotfiles-amphetamine-sync diff to see the cause: drift, or macOS blocking the app container. To capture local -> dotfiles: dotfiles-amphetamine-sync export. To restore dotfiles -> local: dotfiles-amphetamine-sync apply'" \
   "Amphetamine preferences could not be verified. Run dotfiles-amphetamine-sync diff to see the cause. If access is blocked, you can grant Full Disk Access to the app running this command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift: dotfiles-amphetamine-sync export captures local settings; dotfiles-amphetamine-sync apply restores the saved settings."
 
-# ── Process-scoped agent keepawake (Claude Code) ─────────────
-_agent_keepawake_battery_policy_configured() {
-  local plist="$HOME/Library/LaunchAgents/com.dotfiles.agent-keepawake.plist"
-  [ -f "$plist" ] || return 1
-  [ "$(plutil -extract EnvironmentVariables.DOTFILES_AGENT_KEEPAWAKE_BATTERY raw -o - "$plist" 2>/dev/null)" = "1" ] \
-    && [ "$(plutil -extract EnvironmentVariables.DOTFILES_AGENT_KEEPAWAKE_BATTERY_MIN_PERCENT raw -o - "$plist" 2>/dev/null)" = "20" ]
-}
-
-_agent_keepawake_lid_closed_automation_healthy() {
-  [ -d "$(dotfiles_agent_amphetamine_app_path)" ] || return 0
-  [ ! -s "$(dotfiles_agent_amphetamine_error_file)" ] || return 1
-  if dotfiles_agent_should_keepawake; then
-    dotfiles_agent_amphetamine_session_active \
-      && dotfiles_agent_amphetamine_closed_display_mode_enabled
-    return $?
-  fi
-  return 0
-}
-
-_agent_keepawake_owned_amphetamine_state_is_consistent() {
-  [ -f "$(dotfiles_agent_amphetamine_owner_marker)" ] || return 0
-  dotfiles_agent_amphetamine_session_is_owned
-}
-
-_agent_keepawake_releases_when_idle() {
-  if dotfiles_agent_should_keepawake; then
-    return 0
-  fi
-  [ "$(dotfiles_agent_managed_caffeinate_count)" -eq 0 ] \
-    && [ ! -f "$(dotfiles_agent_amphetamine_owner_marker)" ]
-}
-
-check "resilience.agent_keepawake_script" "dotfiles-agent-keepawake executable" \
-  "[ -x \"\$DOTFILES_DIR/bin/dotfiles-agent-keepawake\" ]" \
-  "chmod +x \"\$DOTFILES_DIR/bin/dotfiles-agent-keepawake\""
-
+# ── Wake recovery ─────────────────────────────────────────────────────
 check "resilience.agent_wake_recover_script" "dotfiles-agent-wake-recover executable" \
   "[ -x \"\$DOTFILES_DIR/bin/dotfiles-agent-wake-recover\" ]" \
   "chmod +x \"\$DOTFILES_DIR/bin/dotfiles-agent-wake-recover\""
 
-check "resilience.agent_keepawake_loaded" "agent-keepawake LaunchAgent loaded (keep_awake_tools + Claude Code)" \
-  "[ \"\${KEEP_AWAKE_TOOLS:-true}\" != true ] || { [ ! -x \"\$HOME/.local/bin/claude\" ] && ! dotfiles_agent_desktop_claude_installed; } || launchctl print \"gui/\$(id -u)/com.dotfiles.agent-keepawake\" >/dev/null 2>&1" \
-  "launchctl bootstrap gui/\$UID \"\$HOME/Library/LaunchAgents/com.dotfiles.agent-keepawake.plist\" 2>/dev/null || dotfiles apply"
-
-check "resilience.agent_keepawake_battery_policy" "agent keepawake covers AC and battery at or above 20%" \
-  "[ \"\${KEEP_AWAKE_TOOLS:-true}\" != true ] || { [ ! -x \"\$HOME/.local/bin/claude\" ] && ! dotfiles_agent_desktop_claude_installed; } || _agent_keepawake_battery_policy_configured" \
-  "dotfiles apply && launchctl kickstart -k gui/\$UID/com.dotfiles.agent-keepawake"
-
-check_advisory "resilience.agent_keepawake_lid_closed_automation" "Amphetamine Automation is ready for lid-closed agent work" \
-  "_agent_keepawake_lid_closed_automation_healthy" \
-  "In Amphetamine → Preferences → Sessions, dismiss the closed-display warning once; approve Automation for dotfiles-agent-keepawake when macOS asks; then run dotfiles-agent-keepawake"
-
-check_advisory "resilience.agent_keepawake_owned_amphetamine_state" "Manager-owned Amphetamine session matches live qualifying agents" \
-  "_agent_keepawake_owned_amphetamine_state_is_consistent" \
-  "\"\$DOTFILES_DIR/bin/dotfiles-agent-keepawake\""
-
-check_advisory "resilience.agent_keepawake_idle_release" "Manager releases its sleep protection when no eligible agent is running" \
-  "_agent_keepawake_releases_when_idle" \
-  "\"\$DOTFILES_DIR/bin/dotfiles-agent-keepawake\""
-
 check "resilience.wakeup_agent_recover" '$HOME/.wakeup invokes dotfiles-agent-wake-recover on wake' \
   "[ -f \"\$HOME/.wakeup\" ] && grep -q 'dotfiles-agent-wake-recover' \"\$HOME/.wakeup\"" \
   "dotfiles apply"
-
-check "resilience.no_legacy_cascade_caffeinate" "Legacy cascade-caffeinate LaunchAgent unloaded" \
-  "! launchctl list 2>/dev/null | grep -q com.dotfiles.cascade-caffeinate" \
-  "launchctl bootout gui/\$UID/com.dotfiles.cascade-caffeinate 2>/dev/null; rm -f \"\$HOME/Library/LaunchAgents/com.dotfiles.cascade-caffeinate.plist\""
-
-check_advisory "resilience.stale_caffeinate" "No stale manager-owned caffeinate child (tracked process exited)" \
-  "[ \"\$(dotfiles_agent_count_stale_caffeinate)\" -eq 0 ]" \
-  "\"\$DOTFILES_DIR/bin/dotfiles-agent-keepawake\""
 
 # ── macOS power settings ──────────────────────────────────────────────
 _resilience_pmset_custom_value_is() {

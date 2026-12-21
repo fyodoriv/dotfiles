@@ -61,3 +61,7 @@ brew "yq"
 
 # ── Core: Prompt ─────────────────────────────────────────────────
 brew "starship"
+
+# Local-only system monitor (issue #1389). `brew install` starts nothing;
+# bin/dotfiles-netdata-setup writes the loopback-only config before first start.
+brew "netdata"

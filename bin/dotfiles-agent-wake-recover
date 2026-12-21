@@ -5,8 +5,6 @@ set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
 
 DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-# shellcheck source=../lib/agent-keepawake.sh
-source "$DOTFILES_DIR/lib/agent-keepawake.sh"
 # shellcheck source=../lib/heal-stuck-agents.sh
 source "$DOTFILES_DIR/lib/heal-stuck-agents.sh"
 
@@ -37,15 +35,12 @@ _recover_log() {
 
 if $DRY_RUN; then
   _recover_log "dry-run: would run dotfiles-heal-stuck-agents --fix --quiet"
-  _recover_log "dry-run: would kickstart com.dotfiles.network-resilience"
-  _recover_log "dry-run: would kickstart com.dotfiles.agent-keepawake (if loaded)"
+  _recover_log "dry-run: network-watchdog already runs directly from ~/.wakeup (one run per wake)"
   _recover_log "dry-run: would verify CDP LaunchAgents (9223)"
   exit 0
 fi
 
 "$DOTFILES_DIR/bin/dotfiles-heal-stuck-agents" --fix --quiet || true
-dotfiles_heal_kickstart_network_resilience
-dotfiles_agent_kickstart_keepawake_agent
 
 domain="gui/$(id -u)"
 label=com.dotfiles.agent-browser-chrome

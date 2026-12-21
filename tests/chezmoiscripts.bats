@@ -968,7 +968,7 @@ YAML
   command -v chezmoi &>/dev/null || skip "chezmoi not installed"
   local before after setting
   before="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
-  for setting in 'network_watchdog_interval: 60' 'agent_scratch_idle_days: 10' \
+  for setting in 'agent_scratch_idle_days: 10' \
     'local_models_prune_days: 7' 'use_ai_tools: true'; do
     after="$(render_launchagent_hash "$TEST_DOTFILES" 7 30 "$setting")"
     [ "$before" != "$after" ] || { echo "Ignored $setting"; return 1; }
@@ -1633,6 +1633,8 @@ _render_aws_gcloud_template() {
   for label in cursor-priority cursor-at-login heal-stuck-agents app-priority; do
     : > "$agents/com.dotfiles.$label.plist"
   done
+  printf '<plist version="1.0"><dict/></plist>\n' > "$agents/com.dotfiles.network-resilience.plist"
+  cp "$agents/com.dotfiles.network-resilience.plist" "$TEST_DIR/network-resilience.plist"
   printf '#!/bin/bash\necho "$*" >> "%s/launchctl.log"\n[ "$1" != print ]\n' "$TEST_DIR" > "$MOCK_BIN/launchctl"
   chmod +x "$MOCK_BIN/launchctl"
 
@@ -1647,6 +1649,9 @@ _render_aws_gcloud_template() {
   [ ! -e "$agents/com.dotfiles.cursor-at-login.plist" ]
   [ ! -e "$agents/com.dotfiles.heal-stuck-agents.plist" ]
   [ ! -e "$agents/com.dotfiles.app-priority.plist" ]
+  [ ! -e "$agents/com.dotfiles.network-resilience.plist" ]
+  cmp "$TEST_DIR/network-resilience.plist" \
+    "$HOME/.local/share/dotfiles/retired-launchagents"/com.dotfiles.network-resilience.*/com.dotfiles.network-resilience.plist
   grep -q "bootout gui/$UID/com.dotfiles.cursor-priority" "$TEST_DIR/launchctl.log"
 }
 

@@ -18,15 +18,28 @@ launchagent_disabled() {
   grep -Fq -e "\"$1\" => disabled" -e "\"$1\" => true" <<< "${LAUNCHAGENT_DISABLED:-}"
 }
 
+# Save a copy the owner can restore before unloading or removing a plist.
+launchagent_backup_plist() {
+  local plist="$1" label="$2" backup_root backup_dir
+  backup_root="$HOME/.local/share/dotfiles/retired-launchagents"
+  mkdir -p "$backup_root" || return 1
+  backup_dir="$(mktemp -d "$backup_root/$label.XXXXXX")" || return 1
+  cp -pL "$plist" "$backup_dir/$label.plist" &&
+    cmp "$plist" "$backup_dir/$label.plist" || return 1
+  printf 'Saved %s to %s\n' "$label.plist" "$backup_dir"
+}
+
 # Old names stay here so an installed copy cannot return after a rename.
 # These mise copies also retire. Chezmoi alone owns the remaining schedules.
 launchagent_retired() {
   case "$1" in
     com.dotfiles.app-priority|com.dotfiles.cursor-priority|com.dotfiles.memory-sync-projects|\
     com.dotfiles.dotfiles-doctor|com.dotfiles.claude-remote-control|\
+    com.dotfiles.agent-keepawake|com.dotfiles.cascade-caffeinate|com.dotfiles.network-resilience|\
     dev.mise.app-priority|dev.mise.memory-sync-projects|dev.mise.dotfiles-doctor|\
     dev.mise.claude-remote-control|dev.mise.morning|dev.mise.dotfiles-sync|\
-    dev.mise.tooling-sync|dev.mise.dotfiles-upgrade|dev.mise.mise-heal) return 0 ;;
+    dev.mise.tooling-sync|dev.mise.dotfiles-upgrade|dev.mise.mise-heal|\
+    dev.mise.agent-keepawake|dev.mise.network-resilience) return 0 ;;
     *) return 1 ;;
   esac
 }

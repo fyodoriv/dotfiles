@@ -1,16 +1,15 @@
 #!/bin/bash
 # dotfiles-resilience-setup — one-shot wizard for the laptop-resilience layer.
 #
-# Verifies (and installs) every piece of the "agents survive lid close +
-# network drops + terminal close" stack:
+# Verifies (and installs) every piece of the "agents survive network drops +
+# terminal close, and recover on wake" stack:
 #   1. tmux               — session persistence (already in Brewfile)
-#   2. sleepwatcher       — macOS sleep/wake hooks (already in Brewfile)
-#   3. mas                — App Store CLI (for Amphetamine install)
-#   4. Amphetamine        — manager-owned lid-closed persistence (App Store)
+#   2. sleepwatcher       — macOS sleep/wake hooks → ~/.wakeup → network-watchdog
+#   3. mas                — App Store CLI (optional, for Amphetamine install)
+#   4. Amphetamine        — optional manual lid-closed sessions (App Store)
 #   5. agent-tmux         — tmux wrapper for agent CLIs
-#   6. network-resilience LaunchAgent — auto-heal wifi/VPN/DNS post-wake
-#   7. sleepwatcher LaunchAgent — fires ~/.wakeup → network-watchdog
-#   8. lid close          — reports whether closing the lid sleeps the Mac
+#   6. power settings     — normal AC idle timers and TCP keepalive
+#   7. lid close          — reports whether closing the lid sleeps the Mac
 #
 # Idempotent — re-running is free. Prints a status table at the end.
 #
@@ -23,10 +22,6 @@ set -euo pipefail
   exit 0
 }
 
-DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-# shellcheck source=../lib/agent-keepawake.sh
-source "$DOTFILES_DIR/lib/agent-keepawake.sh"
-
 # Color helpers (works with or without dotfiles colors.sh sourced).
 _RED=$'\033[0;31m'; _GRN=$'\033[0;32m'; _YEL=$'\033[0;33m'; _DIM=$'\033[2m'; _RST=$'\033[0m'
 ok()   { printf "  ${_GRN}✓${_RST} %s\n" "$1"; }
@@ -37,43 +32,72 @@ section() { printf "\n${_DIM}── %s${_RST}\n" "$1"; }
 
 AMPHETAMINE_APP_ID=937984704
 AMPHETAMINE_PATH="${AMPHETAMINE_APP_PATH:-/Applications/Amphetamine.app}"
+PMSET_BIN="${DOTFILES_PMSET_BIN:-pmset}"
+DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=../lib/run-with-timeout.sh
+source "$DOTFILES_DIR/lib/run-with-timeout.sh"
+
+_lid_sleep_disabled() {
+  "$PMSET_BIN" -g 2>/dev/null \
+    | awk '$1 == "SleepDisabled" && $2 == "1" { found = 1 } END { exit !found }'
+}
+
+_amphetamine_holds_system_awake() {
+  "$PMSET_BIN" -g assertions 2>/dev/null \
+    | awk '/pid [0-9]+\(Amphetamine\):/ && /PreventUserIdleSystemSleep/ { found = 1 } END { exit !found }'
+}
+
+# A PreventUserIdleSystemSleep assertion alone only blocks idle sleep; lid
+# close stays awake only when Amphetamine's Closed-Display setting is off
+# (Allow Closed-Display Sleep = 0). Read-only defaults, bounded, no AppleScript.
+_amphetamine_closed_display_enabled() {
+  local val
+  val="$(run_with_timeout 5 defaults read com.if.Amphetamine 'Allow Closed-Display Sleep' 2>/dev/null)" || return 1
+  [ "$val" = "0" ] || [ "$val" = "false" ]
+}
+
+_enabled_calendar_launchagents() {
+  local directory="${DOTFILES_AGENT_LAUNCHAGENTS_DIR:-$HOME/Library/LaunchAgents}" plist label
+  [ -d "$directory" ] || return 0
+  for plist in "$directory"/*.plist; do
+    [ -f "$plist" ] || continue
+    plutil -extract StartCalendarInterval xml1 -o /dev/null "$plist" >/dev/null 2>&1 || continue
+    [ "$(plutil -extract Disabled raw -o - "$plist" 2>/dev/null)" = "true" ] && continue
+    label="$(plutil -extract Label raw -o - "$plist" 2>/dev/null || true)"
+    [ -n "$label" ] || label="$(basename "$plist" .plist)"
+    printf '%s\n' "$label"
+  done
+}
 
 # Read-only: never runs sudo, never changes pmset, never sends AppleScript.
 report_lid_close() {
-  local calendar_jobs calendar_count
+  local calendar_jobs calendar_count ampy_awake=false
 
   section "Lid close (does closing the lid sleep this Mac?)"
-  if dotfiles_agent_sleep_disabled; then
+  if _lid_sleep_disabled; then
     ok "Lid close will not sleep this Mac: pmset disablesleep is on"
     warn "The Mac also never sleeps on battery: this drains the battery and heats a closed bag"
     hint "undo: sudo pmset -a disablesleep 0"
     return 0
   fi
 
-  if dotfiles_agent_amphetamine_owner_marker_has_closed_display; then
-    ok "Lid close will not sleep this Mac now: the keepawake manager holds an Amphetamine session for a running Claude Code"
+  if _amphetamine_holds_system_awake; then ampy_awake=true; fi
+  if $ampy_awake && _amphetamine_closed_display_enabled; then
+    ok "Lid close will not sleep this Mac while your active Amphetamine Closed-Display session runs"
   else
+    if $ampy_awake; then
+      warn "Amphetamine holds an idle-sleep assertion, but lid close stays awake only with Closed-Display Mode enabled"
+    fi
     warn "Lid close will sleep this Mac. pmset sleep 0 does not stop lid-close sleep."
-  fi
-  if [ ! -d "$(dotfiles_agent_amphetamine_app_path)" ]; then
-    hint "Install Amphetamine (step 4) so the keepawake manager can cover running Claude Code sessions"
-  elif ! launchctl print "gui/$(id -u)/com.dotfiles.agent-keepawake" >/dev/null 2>&1; then
-    warn "Running Claude Code sessions are NOT covered: the agent-keepawake LaunchAgent is not loaded"
-    hint "fix: set keep_awake_tools: true (core profile), then run chezmoi init and dotfiles apply"
-  elif [ -s "$(dotfiles_agent_amphetamine_error_file)" ]; then
-    warn "Running Claude Code sessions are NOT covered: the last Amphetamine call failed ($(head -1 "$(dotfiles_agent_amphetamine_error_file)"))"
-    hint "fix: approve Automation for Amphetamine when macOS asks, then run dotfiles-agent-keepawake"
-  else
-    hint "Running Claude Code sessions (CLI and desktop app) are covered: the keepawake manager starts an Amphetamine session for them"
-  fi
-  if false; then
-    hint "Install Amphetamine (step 4) so the keepawake manager can cover running Claude Code sessions"
+    if [ ! -d "$AMPHETAMINE_PATH" ]; then
+      hint "Install Amphetamine (step 4) if you want manual lid-closed sessions on the charger"
+    fi
   fi
 
-  calendar_jobs="$(dotfiles_agent_calendar_launchagents)"
+  calendar_jobs="$(_enabled_calendar_launchagents)"
   if [ -n "$calendar_jobs" ]; then
     calendar_count="$(printf '%s\n' "$calendar_jobs" | wc -l | tr -d ' ')"
-    warn "$calendar_count scheduled LaunchAgent(s) run late, at the next wake, if the Mac sleeps at their time (lid closed, no Claude Code running):"
+    warn "$calendar_count scheduled LaunchAgent(s) run late, at the next wake, if the Mac sleeps at their time (lid closed):"
     printf '%s\n' "$calendar_jobs" | while IFS= read -r label; do
       printf "      %s\n" "$label"
     done
@@ -162,10 +186,9 @@ else
   fi
 fi
 
-# ── 4b. Amphetamine manager policy ───────────────────────────────────
-# Generic Trigger and automatic Default Duration sessions can outlive agent
-# work. The keepawake manager starts an owned session only while
-# Claude Code is running on AC or battery at/above 20%, then ends it promptly.
+# ── 4b. Amphetamine safe baseline ─────────────────────────────────────
+# Keep generic Triggers and automatic sessions off so Amphetamine never
+# holds an unbounded session on launch, wake, or AC reconnect.
 amphetamine_managed_policy_ready() {
   local trigger_count triggers_enabled at_launch on_wake on_ac_reconnect
   trigger_count=$(defaults read com.if.Amphetamine "Trigger Data" 2>/dev/null | { grep -c '{' || true; })
@@ -184,17 +207,7 @@ if [ -d "$AMPHETAMINE_PATH" ]; then
     ok "Amphetamine has no generic trigger or automatic session"
   else
     warn "Amphetamine has a generic trigger or automatic session"
-    hint "restore the managed baseline: dotfiles-amphetamine-sync apply"
-  fi
-
-  echo "  ${_DIM}Lid-closed agent protection:${_RST}"
-  echo "  ${_DIM}  • Apply the managed baseline: dotfiles-amphetamine-sync apply${_RST}"
-  echo "  ${_DIM}  • In Amphetamine Preferences → Sessions, keep 'Allow System to Sleep When Display is Closed' off.${_RST}"
-  echo "  ${_DIM}  • Leave generic Triggers off. The process manager owns this lifecycle.${_RST}"
-  echo "  ${_DIM}  • Start Claude Code. If macOS asks to allow osascript to control Amphetamine, choose Allow.${_RST}"
-  echo "  ${_DIM}  • The manager protects AC and battery at or above 20%, then releases after both processes exit.${_RST}"
-  if [ "$(uname -m)" = "arm64" ]; then
-    echo "  ${_DIM}  • Apple Silicon: Power Protect addresses Closed-Display sessions after power changes (Amphetamine → start a Closed-Display session → Learn More). Test your agent's continuity before relying on lid-closed work.${_RST}"
+    hint "restore the safe baseline: dotfiles-amphetamine-sync apply"
   fi
 fi
 
@@ -207,24 +220,10 @@ else
   err "agent-tmux not on PATH — re-run \`dotfiles apply\`"
 fi
 
-# ── 6. network-resilience LaunchAgent ─────────────────────────────────
-section "network-resilience (auto-heal wifi/VPN/DNS post-wake)"
-if grep -q "last exit code = 0" < <(launchctl print "gui/$UID/com.dotfiles.network-resilience" 2>/dev/null); then
-  ok "network-resilience LaunchAgent running clean"
-elif grep -q "last exit code = 127" < <(launchctl print "gui/$UID/com.dotfiles.network-resilience" 2>/dev/null); then
-  warn "network-resilience returning 127 — stale path"
-  hint "reload: launchctl bootout gui/\$UID/com.dotfiles.network-resilience && launchctl bootstrap gui/\$UID ~/Library/LaunchAgents/com.dotfiles.network-resilience.plist"
-elif grep -q com.dotfiles.network-resilience < <(launchctl list); then
-  ok "network-resilience LaunchAgent loaded (not yet executed)"
-else
-  warn "network-resilience LaunchAgent not loaded"
-  hint "load: launchctl bootstrap gui/\$UID ~/Library/LaunchAgents/com.dotfiles.network-resilience.plist"
-fi
-
-# ── 7. Power settings ────────────────────────────────────────────────
+# ── 6. Power settings ────────────────────────────────────────────────
 section "Power settings"
-ac_sleep=$(pmset -g | awk '/^ sleep/ {print $2; exit}')
-ac_disksleep=$(pmset -g | awk '/^ disksleep/ {print $2; exit}')
+ac_sleep=$("$PMSET_BIN" -g | awk '/^ sleep/ {print $2; exit}')
+ac_disksleep=$("$PMSET_BIN" -g | awk '/^ disksleep/ {print $2; exit}')
 if [ "$ac_sleep" = "1" ] && [ "$ac_disksleep" = "10" ]; then
   ok "AC idle timers are normal (sleep=1 min, disksleep=10 min)"
 else
@@ -232,10 +231,10 @@ else
   hint "set: sudo pmset -c sleep 1 disksleep 10"
 fi
 
-# ── 7b. Lid close ────────────────────────────────────────────────────
+# ── 6b. Lid close ────────────────────────────────────────────────────
 report_lid_close
 
-# ── 8. ulimit ────────────────────────────────────────────────────────
+# ── 7. ulimit ────────────────────────────────────────────────────────
 section "File descriptor limit (Chrome/Playwright/multi-agent)"
 fd_limit=$(ulimit -n 2>/dev/null || echo "?")
 if [ "$fd_limit" -ge 4096 ] 2>/dev/null; then
@@ -247,9 +246,8 @@ fi
 
 # ── Summary ──────────────────────────────────────────────────────────
 section "Next steps"
-echo "  After applying the managed Amphetamine policy:"
-echo "    • Test: start Claude Code → close lid → wait → open lid → verify the same agent session is still running"
-echo "    • Test cleanup: exit Claude Code → dotfiles-agent-keepawake --dry-run reports release"
-echo "    • Test: toggle wifi off→on → tail ~/.local/share/dotfiles/logs/network-watchdog.log → see auto-recovery"
-echo "    • Diagnose: \`dotfiles doctor resilience\` for ongoing health checks"
+echo "    • Network recovery runs once per wake from ~/.wakeup (network-watchdog --quiet)"
+echo "    • Check network read-only: network-watchdog --check-only"
+echo "    • Local metrics (CPU, load, memory, swap, disk): dotfiles-netdata-setup --verify"
+echo "    • Diagnose: \`dotfiles doctor --module resilience\` for ongoing health checks"
 echo ""

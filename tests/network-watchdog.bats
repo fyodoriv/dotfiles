@@ -147,7 +147,7 @@ NETWORK_PLIST="$BATS_TEST_DIRNAME/../launchagents/com.dotfiles.network-resilienc
   grep -q 'dotfiles_prepend_endpoint_tool_paths' "$WATCHDOG"
 }
 
-@test "network-resilience avoids noisy SystemConfiguration WatchPaths" {
-  ! grep -q '<key>WatchPaths</key>' "$NETWORK_PLIST"
-  grep -q '<key>StartInterval</key>' "$NETWORK_PLIST"
+@test "periodic network-resilience LaunchAgent is retired in favor of the wake hook (#1389)" {
+  [ ! -e "$NETWORK_PLIST" ]
+  grep -q '^network-watchdog --quiet &$' "$BATS_TEST_DIRNAME/../home/wakeup"
 }

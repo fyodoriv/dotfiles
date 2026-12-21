@@ -92,7 +92,7 @@ teardown() {
 }
 
 @test "claude.model_default passes when settings.json has the correct pin" {
-  echo '{"model":"claude-opus-5-5","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$TEST_HOME/.claude/settings.json"
+  echo '{"model":"claude-opus-5-6","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$TEST_HOME/.claude/settings.json"
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fail_count" -eq 0 ]
   [ "$pass_count" -ge 2 ]  # both wrapper and model_default
@@ -105,13 +105,13 @@ teardown() {
 }
 
 @test "claude.model_default fails when settings.json has the wrong effortLevel" {
-  echo '{"model":"claude-opus-5-5","effortLevel":"medium"}' > "$TEST_HOME/.claude/settings.json"
+  echo '{"model":"claude-opus-5-6","effortLevel":"medium"}' > "$TEST_HOME/.claude/settings.json"
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fail_count" -ge 1 ]
 }
 
 @test "claude.model_default fails when settings.json has the wrong permission mode" {
-  echo '{"model":"claude-opus-5-5","effortLevel":"xhigh","permissions":{"defaultMode":"default"},"skipAutoPermissionPrompt":true}' > "$TEST_HOME/.claude/settings.json"
+  echo '{"model":"claude-opus-5-6","effortLevel":"xhigh","permissions":{"defaultMode":"default"},"skipAutoPermissionPrompt":true}' > "$TEST_HOME/.claude/settings.json"
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fail_count" -ge 1 ]
 }
@@ -137,7 +137,7 @@ teardown() {
   # Existing keys preserved (the hooks block must survive the jq merge)
   grep -q '"hooks"' "$TEST_HOME/.claude/settings.json"
   # New pin landed
-  grep -q '"model"[[:space:]]*:[[:space:]]*"claude-opus-5-5"' "$TEST_HOME/.claude/settings.json"
+  grep -q '"model"[[:space:]]*:[[:space:]]*"claude-opus-5-6"' "$TEST_HOME/.claude/settings.json"
   grep -q '"effortLevel"[[:space:]]*:[[:space:]]*"xhigh"' "$TEST_HOME/.claude/settings.json"
   grep -q '"defaultMode"[[:space:]]*:[[:space:]]*"bypassPermissions"' "$TEST_HOME/.claude/settings.json"
   grep -q '"skipAutoPermissionPrompt"[[:space:]]*:[[:space:]]*true' "$TEST_HOME/.claude/settings.json"
@@ -184,10 +184,10 @@ _write_chezmoi_data() {
     > "$TEST_HOME/.config/chezmoi/chezmoi.yaml"
 }
 
-@test "claude pin: base default is claude-opus-5-5 at xhigh effort" {
+@test "claude pin: base default is claude-opus-5-6 at xhigh effort" {
   echo '{}' > "$TEST_HOME/.claude/settings.json"
   _pin
-  [ "$(_settings_value .model)" = "claude-opus-5-5" ]
+  [ "$(_settings_value .model)" = "claude-opus-5-6" ]
   [ "$(_settings_value .effortLevel)" = "xhigh" ]
   [ "$(_settings_value .permissions.defaultMode)" = "bypassPermissions" ]
   [ "$(_settings_value .skipAutoPermissionPrompt)" = "true" ]
@@ -196,7 +196,7 @@ _write_chezmoi_data() {
 @test "claude pin: --print-desired prints the resolved model and effort" {
   run _pin --print-desired
   [ "$status" -eq 0 ]
-  [ "$output" = "claude-opus-5-5 xhigh" ]
+  [ "$output" = "claude-opus-5-6 xhigh" ]
 }
 
 @test "claude pin: DOTFILES_CLAUDE_MODEL and DOTFILES_CLAUDE_EFFORT override the base default" {
@@ -213,7 +213,7 @@ _write_chezmoi_data() {
 @test "claude pin: one env key overrides only that key" {
   echo '{}' > "$TEST_HOME/.claude/settings.json"
   DOTFILES_CLAUDE_EFFORT="low" _pin
-  [ "$(_settings_value .model)" = "claude-opus-5-5" ]
+  [ "$(_settings_value .model)" = "claude-opus-5-6" ]
   [ "$(_settings_value .effortLevel)" = "low" ]
 }
 
@@ -277,7 +277,7 @@ JSON
 
   _pin
   [ -L "$link" ]
-  [ "$(jq -r .model "$target")" = "claude-opus-5-5" ]
+  [ "$(jq -r .model "$target")" = "claude-opus-5-6" ]
   [ "$(stat -c '%a' "$target" 2>/dev/null || stat -f '%Lp' "$target")" = 644 ]
 
   # With the model current, only the MCP grant sync writes settings.
@@ -303,7 +303,7 @@ JSON
   [ "$fail_count" -eq 0 ]
 
   pass_count=0; fail_count=0; fix_count=0; skip_count=0
-  echo '{"model":"claude-opus-5-5","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true}' > "$TEST_HOME/.claude/settings.json"
+  echo '{"model":"claude-opus-5-6","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true}' > "$TEST_HOME/.claude/settings.json"
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fail_count" -ge 1 ]
 }
@@ -311,7 +311,7 @@ JSON
 @test "claude.model_default fix writes the chezmoi data override" {
   command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
   _write_chezmoi_data "claude-data-model" "medium"
-  echo '{"model":"claude-opus-5-5","effortLevel":"xhigh"}' > "$TEST_HOME/.claude/settings.json"
+  echo '{"model":"claude-opus-5-6","effortLevel":"xhigh"}' > "$TEST_HOME/.claude/settings.json"
   FIX_MODE=true
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fix_count" -ge 1 ]
@@ -354,7 +354,7 @@ JSON
   echo '{"permissions":{"allow":["Edit(~/notes/**)"]}}' > "$TEST_HOME/.claude/settings.json"
   echo '{"mcpServers":{"my-own-server":{}}}' > "$TEST_HOME/.claude.json"
   DOTFILES_CLAUDE_PERMISSIONS=keep _pin
-  [ "$(_settings_value .model)" = "claude-opus-5-5" ]
+  [ "$(_settings_value .model)" = "claude-opus-5-6" ]
   [ "$(_settings_value .effortLevel)" = "xhigh" ]
   [ "$(_settings_value '.permissions.defaultMode // "unset"')" = "unset" ]
   [ "$(_settings_value '.skipAutoPermissionPrompt // "unset"')" = "unset" ]
@@ -372,7 +372,7 @@ JSON
 }
 
 @test "claude.model_default passes under keep without bypassPermissions" {
-  echo '{"model":"claude-opus-5-5","effortLevel":"xhigh","permissions":{"allow":[]}}' > "$TEST_HOME/.claude/settings.json"
+  echo '{"model":"claude-opus-5-6","effortLevel":"xhigh","permissions":{"allow":[]}}' > "$TEST_HOME/.claude/settings.json"
   export DOTFILES_CLAUDE_PERMISSIONS=keep
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   _claude_model_is_default
@@ -434,7 +434,7 @@ _render_config() {
 }
 
 @test "claude.env_pins fails on drift and fix mode restores AGENT_GUARD_DEPTH_MAX=2" {
-  echo '{"model":"claude-opus-5-5","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_DEPTH_MAX":"1"}}' > "$TEST_HOME/.claude/settings.json"
+  echo '{"model":"claude-opus-5-6","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_DEPTH_MAX":"1"}}' > "$TEST_HOME/.claude/settings.json"
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fail_count" -eq 1 ]
   fail_count=0; pass_count=0; FIX_MODE=true

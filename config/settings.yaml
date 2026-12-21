@@ -209,7 +209,7 @@ settings:
     type: token
     default: ""
     optional: true
-    description: Claude Code model that dotfiles apply pins. Empty = the repo default (claude-opus-5-5).
+    description: Claude Code model that dotfiles apply pins. Empty = the repo default (claude-opus-5-6).
   claude_effort:
     type: enum:low,medium,high,xhigh
     default: ""

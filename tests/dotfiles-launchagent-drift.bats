@@ -33,7 +33,9 @@ case "\$1" in
       TOOLING_ROOT|BASH_ENV) cat "$TEST_DIR/inherited-\$5" 2>/dev/null || true ;;
       *) exit 2 ;;
     esac ;;
-  bootout) rm -f "$TEST_DIR/print/\${2##*/}" ;;
+  bootout)
+    [ ! -e "$TEST_DIR/bootout-fails" ] || exit 5
+    rm -f "$TEST_DIR/print/\${2##*/}" ;;
 esac
 exit 0
 EOF2
@@ -751,6 +753,10 @@ JOBS
 @test "a planted retired plist fails with a next step and --fix removes it" {
   plist com.dotfiles.app-priority true /bin/bash /fixture/job
   plist dev.mise.memory-sync-projects true /bin/bash /fixture/job
+  plist com.dotfiles.telemetry false /bin/bash /fixture/telemetry
+  loaded com.dotfiles.telemetry running /bin/bash /fixture/telemetry
+  cp "$AGENTS/com.dotfiles.telemetry.plist" "$TEST_DIR/telemetry-before"
+  cp "$AGENTS/com.dotfiles.app-priority.plist" "$TEST_DIR/retired-before"
 
   run "$SCRIPT"
   [ "$status" -eq 1 ]
@@ -764,6 +770,11 @@ JOBS
   [[ "$output" == *"removed retired dev.mise.memory-sync-projects"* ]]
   [ ! -e "$AGENTS/com.dotfiles.app-priority.plist" ]
   [ ! -e "$AGENTS/dev.mise.memory-sync-projects.plist" ]
+  local backups=("$HOME"/.local/share/dotfiles/retired-launchagents/com.dotfiles.app-priority.*/com.dotfiles.app-priority.plist)
+  [ "${#backups[@]}" -eq 1 ]
+  cmp "$TEST_DIR/retired-before" "${backups[0]}"
+  cmp "$TEST_DIR/telemetry-before" "$AGENTS/com.dotfiles.telemetry.plist"
+  ! grep -Eq '^(bootout|bootstrap|kickstart).*com.dotfiles.telemetry' "$TEST_DIR/calls"
 }
 
 @test "a loaded retired job without a plist fails and --fix boots it out" {
@@ -779,12 +790,15 @@ JOBS
   grep -q '^bootout gui/[0-9]*/com.dotfiles.dotfiles-doctor$' "$TEST_DIR/calls"
 }
 
-@test "unreadable chezmoi settings are reported and never hide an enabled job" {
+@test "unreadable chezmoi settings stop gated repairs and leave ordinary checks active" {
+  plist com.dotfiles.morning false /bin/bash /fixture/job
   plist com.dotfiles.gui-path false /bin/bash /fixture/job
   loaded com.dotfiles.gui-path running /bin/bash /fixture/job
 
-  FIXTURE_PREFS_UNREADABLE=1 run "$SCRIPT"
+  FIXTURE_PREFS_UNREADABLE=1 run "$SCRIPT" --fix
   [ "$status" -eq 1 ]
   [[ "$output" == *"preferences-unreadable chezmoi: cannot read schedule settings"* ]]
   [[ "$output" == *"ok com.dotfiles.gui-path"* ]]
+  [ -f "$AGENTS/com.dotfiles.morning.plist" ]
+  ! grep -q 'com.dotfiles.morning' "$TEST_DIR/calls"
 }

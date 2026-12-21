@@ -917,7 +917,7 @@ EOF
   ! /usr/bin/grep -qE '^(bootout|unload|bootstrap|load)' "$TEST_DIR/launchctl.log"
 }
 
-@test "security: LaunchAgent PATH repair reports unreadable chezmoi config and still reloads an opted-in job" {
+@test "security: LaunchAgent PATH repair fails without reloading a gated job when chezmoi config is unreadable" {
   write_path_repair_plist "com.dotfiles.dotfiles-sync"
   install_launchagent_path_repair
   write_launchctl_reload_stub
@@ -928,10 +928,9 @@ EOF
 FAKE
   chmod +x "$TEST_DIR/fakebin/chezmoi"
   run_path_repair_with_launchctl_stub 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 1 ]
   [[ "$output" == *"Could not read chezmoi schedule settings"* ]]
-  [[ "$output" == *"Fixed and reloaded PATH"* ]]
-  /usr/bin/grep -q '^bootstrap gui/' "$TEST_DIR/launchctl.log"
+  ! /usr/bin/grep -qE '^(bootout|unload|bootstrap|load)' "$TEST_DIR/launchctl.log"
 }
 
 @test "security: LaunchAgent PATH repair never loads blocked Node jobs" {

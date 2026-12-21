@@ -408,7 +408,7 @@ STUB
   grep -q '^bootout gui/.*/com.dotfiles.memory-sync-projects$' "$LAUNCHCTL_STUB_LOG"
 }
 
-@test "workflow: unreadable chezmoi settings fail and never count as opted out" {
+@test "workflow: unreadable chezmoi settings fail without offering to load gated jobs" {
   rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
   : > "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist"
   mkdir -p "$TEST_HOME/fakebin"
@@ -434,6 +434,27 @@ STUB
 
   PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   [[ " ${checked[*]} " == *" launchagents.preferences_readable "* ]]
-  [[ " ${checked[*]} " == *" agent.dotfiles-sync "* ]]
+  [[ " ${checked[*]} " != *" agent.dotfiles-sync "* ]]
   [[ " ${failed_descs[*]} " == *"chezmoi schedule settings can be read"* ]]
+}
+
+@test "workflow: retired cleanup preserves the plist when bootout fails" {
+  local plist="$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist"
+  printf 'retired fixture\n' > "$plist"
+  rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  mkdir -p "$TEST_HOME/fakebin"
+  cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
+#!/bin/bash
+case "$1" in
+  list) printf 'PID\tStatus\tLabel\n-\t0\tcom.dotfiles.app-priority\n' ;;
+  print) exit 0 ;;
+  bootout|unload) exit 5 ;;
+esac
+STUB
+  chmod +x "$TEST_HOME/fakebin/launchctl"
+  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  PATH="$TEST_HOME/fakebin:$PATH" run bash -c "_wf_remove_retired_jobs"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Preserving its plist"* ]]
+  [ "$(cat "$plist")" = "retired fixture" ]
 }

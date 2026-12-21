@@ -224,15 +224,15 @@ agent() {
   [[ "$output" == *"Next: dotfiles apply"* ]]
 }
 
-@test "unreadable chezmoi settings are reported and never count as opted out" {
+@test "unreadable chezmoi settings fail without counting gated jobs as enabled" {
   installed
   recorded
   doctor_ran 0
   agent dotfiles-sync
   FAKE_PREFS_UNREADABLE=1 FAKE_LOADED="com.dotfiles.dotfiles-sync" start
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"cannot read chezmoi schedule settings; treating preference-gated jobs as enabled"* ]]
-  [[ "$output" == *"Background jobs: 1 of 1 dotfiles LaunchAgents loaded"* ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot read chezmoi schedule settings"* ]]
+  [[ "$output" != *"Background jobs: 1 of 1 dotfiles LaunchAgents loaded"* ]]
   [[ "$output" == *"Fix the unreadable chezmoi settings: dotfiles doctor --module workflow"* ]]
 }
 

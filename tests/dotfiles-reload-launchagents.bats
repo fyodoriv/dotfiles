@@ -290,3 +290,20 @@ STUB
   [ "$status" -eq 0 ]
   grep -q 'bootout gui/[0-9]*/com.dotfiles.agent-browser-chrome' "$TEST_DIR/launchctl.log"
 }
+
+@test "deferred reload holds a gated job and its marker when settings are unreadable" {
+  local label=com.dotfiles.dotfiles-sync
+  local marker="$HOME/.local/state/dotfiles/pending-reload/$label"
+  mkdir -p "${marker%/*}"
+  touch "$marker" "$HOME/Library/LaunchAgents/$label.plist"
+  cat > "$STUB_DIR/chezmoi" <<STUB
+#!/bin/bash
+[ "\${1:-}" = source-path ] && { printf '%s\n' "$REPO_ROOT"; exit 0; }
+exit 1
+STUB
+  run bash "$RELOAD_CMD" --deferred
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Could not read chezmoi schedule settings"* ]]
+  [ -f "$marker" ]
+  ! grep -Eq 'bootout|bootstrap' "$TEST_DIR/launchctl.log"
+}

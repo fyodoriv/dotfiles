@@ -834,7 +834,7 @@ SH
   done
 }
 
-@test "restore with unreadable current config keeps the backup schedule settings and reports it" {
+@test "restore stops before touching files or jobs when the current config is unreadable" {
   local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
   mkdir -p "$dir" "$TEST_DIR/backup-home/.config/chezmoi"
   printf 'data:\n  profile: full\n  auto_sync: true\n  auto_upgrade: false\n  morning_schedule: false\n  git_maintenance: true\n' > "$TEST_DIR/backup-home/.config/chezmoi/chezmoi.yaml"
@@ -850,10 +850,14 @@ SH
       exit 1
     fi'
 
+  mkdir -p "$HOME/Library/LaunchAgents"
+  printf 'installed\n' > "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist"
   run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
-  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *"Current chezmoi config could not be read; keeping the backup's schedule settings."* ]]
-  [ "$(yq '.data.auto_sync' "$HOME/.config/chezmoi/chezmoi.yaml")" = true ]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Current chezmoi config could not be read"* ]]
+  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = old-config ]
+  [ "$(cat "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist")" = installed ]
+  ! grep -q '^launchctl ' "$LOG"
 }
 
 @test "restore checks for yq before extracting any file" {

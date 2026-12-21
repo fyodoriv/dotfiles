@@ -426,3 +426,29 @@ doctor_env() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"could not read launchctl call log"* ]]
 }
+
+@test "git maintenance false stops an installed schedule and keeps registrations" {
+  make_launchctl_stub
+  init_repo "$DOTFILES_REPOS_DIR/alpha"
+  seed_hourly_plist
+  local git_path
+  git_path="$(command -v git)"
+  "$git_path" config --global --add maintenance.repo "$DOTFILES_REPOS_DIR/alpha"
+  printf '#!/bin/bash\nprintf "false\\n"\n' > "$TEST_DIR/stub/chezmoi"
+  cat > "$TEST_DIR/stub/git" <<STUB
+#!/bin/bash
+if [ "\$*" = 'maintenance stop' ]; then
+  echo stop >> "$TEST_DIR/git.calls"
+  rm -f "\$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist"
+else
+  exec "$git_path" "\$@"
+fi
+STUB
+  chmod +x "$TEST_DIR/stub/"{chezmoi,git}
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/git.calls")" = stop ]
+  [ ! -e "$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist" ]
+  [ "$(git config --global --get-all maintenance.repo)" = "$DOTFILES_REPOS_DIR/alpha" ]
+  assert_no_scheduler_writes
+}

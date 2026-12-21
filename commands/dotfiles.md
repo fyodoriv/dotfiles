@@ -52,13 +52,6 @@ If dotfiles fails, surprises you, or could clearly work better, offer once to re
 
 For Glove80 keyboard profiles or pairing, run `dotfiles glove80 --help`. Ask before `dotfiles glove80 pair --yes`; the default keymap is a factory-layout assumption.
 
-On a full-profile Mac with Ghostty or WebStorm, the first LaunchAgent setup
-during `dotfiles apply` tries the native App Priority install. To retry a
-failed setup or enable it manually, run `dotfiles priority-native install`.
-To stay on the verified previous native build, run `dotfiles priority-native rollback`.
-To pause priority changes until a manual install, run `dotfiles priority-native rollback --disable`.
-A successful manual install enables automatic refresh again.
-
 To enable the native status guard, run `dotfiles hook-native install`. To
 restore the shell guard, run `dotfiles hook-native rollback`.
 

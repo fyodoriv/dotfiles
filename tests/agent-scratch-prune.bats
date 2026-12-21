@@ -343,6 +343,8 @@ make_worktree() {
   chmod +x "$TEST_DIR/ollama"
   export LOCAL_MODELS_ROOTS="$HOME/apps" LOCAL_MODELS_OLLAMA="$TEST_DIR/ollama" LOCAL_MODELS_MANIFESTS="$TEST_DIR/man"
   export LOCAL_MODELS_OPENCODE="$TEST_DIR/none" LOCAL_MODELS_EXTRA="$TEST_DIR/none"
+  export LOCAL_MODELS_CURRENT="$TEST_DIR/current"
+  touch "$LOCAL_MODELS_CURRENT"
   run "$SCRIPT"
   [ ! -f "$TEST_DIR/rm.log" ]
   LOCAL_MODELS_PRUNE_DAYS=14 run "$SCRIPT"

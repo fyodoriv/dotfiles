@@ -778,54 +778,13 @@ arm64) and reopen terminals.
 
 ---
 
-## opencode silently 404s every call (Rosetta-mode shell, MLX server missing)
+## OpenCode cannot reach the local model
 
-You see `oc` connect
-but every prompt returns a 404 / empty response. `~/.config/opencode/opencode.json`
-points at `http://127.0.0.1:8080/v1` (MLX) but nothing is listening there.
-
-**Why:** `home/zshrc.ai-tools` boots an MLX server (`python3 -m mlx_lm
-server`) on shell startup, but MLX's prebuilt wheels are arm64-only. On
-an Apple Silicon machine running the user shell under Rosetta (`uname
--m` reports `x86_64` even though the hardware is arm64), the import
-fails with `mach-o file, but is an incompatible architecture`. The MLX
-listener never comes up; opencode never gets a backend.
-
-**Fix:** the dotfiles MLX startup auto-skips when `uname -m == x86_64`.
-Point opencode at the Ollama LaunchAgent on :11434 instead — that
-backend is engine-agnostic and works under Rosetta:
-
-```jsonc
-// ~/.config/opencode/opencode.json
-{
-  "provider": {
-    "ollama": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Ollama (local)",
-      "options": { "baseURL": "http://127.0.0.1:11434/v1" },
-      "models": {
-        "qwen3-coder:30b": { "name": "Qwen3 Coder 30B" },
-        "qwen3:0.6b":      { "name": "Qwen3 0.6B (small_model)" }
-      }
-    }
-  },
-  "model":       "ollama/qwen3-coder:30b",
-  "small_model": "ollama/qwen3:0.6b"
-}
-```
-
-Make sure the right Ollama models are on disk:
-
-```bash
-ollama pull qwen3-coder:30b qwen3:0.6b
-dotfiles doctor --module local-ai   # both checks should be green
-```
-
-**If you actually want MLX under Rosetta:** install an arm64 Python and
-either set `DOTFILES_FORCE_MLX_STARTUP=1` in `~/.zshenv.secrets` with a
-patched `arch -arm64 python3` shim, or fix the shell-startup snippet in
-`home/zshrc.ai-tools` to call `arch -arm64 /usr/local/bin/python3 -m
-mlx_lm server`.
+Start Ollama and run `local-models status` to find missing or stale models.
+Use the current tag from `local-models current qwen` in the agent-owned
+OpenCode configuration source. Set the Ollama base URL to
+`http://127.0.0.1:11434/v1` and set `"tools": true` on the current model.
+Then run `dotfiles doctor --module local-ai`.
 
 ---
 

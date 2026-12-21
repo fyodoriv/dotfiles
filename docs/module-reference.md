@@ -157,7 +157,6 @@ unverifiable scans are always repeated.
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `agent.*` | All deployed `com.dotfiles.*` LaunchAgents loaded | `launchctl load` |
-| `workflow.app_priority_native` (advisory) | When the App Priority LaunchAgent is deployed, `current` links to an executable or a `disabled` marker records a pause. A loaded agent alone cannot confirm that first setup succeeded. | None. Run `dotfiles priority-native install` to retry. The build can wait up to 600 seconds for a slot. |
 | `spotlight.*` (11 dirs) | Dev directories (`~/apps`, `~/.cache`, `~/.npm`, `~/.yarn`, `~/.docker`, `~/.pyenv`, `~/.local`, `~/.config`, `~/Library/Caches`, etc.) have a `.metadata_never_index` marker **and** are out of the Spotlight index. The marker alone is not proof: on macOS 27, `~/apps` has it and is still indexed. The probe (`lib/spotlight-probe.sh`) runs `mdls -name _kMDItemFileName` on up to 3 direct children; `(null)` means not indexed. | `touch .metadata_never_index`. If the probe still finds an indexed item, you: open System Settings → Spotlight → Search Privacy, then add the named folder. |
 | `spotlight.agent_worktrees` | `~/apps/tooling/wt` is a symlink to `wt.noindex`. Spotlight skips a `.noindex` folder; it ignores the `.metadata_never_index` marker there. Runs only when `~/apps/tooling` exists. | Rename `wt` to `wt.noindex` and link `wt` to it. Existing worktree paths keep working. |
 | `disk.free_space` (advisory) | The home volume has at least 10% free space. AI agents can fill a disk with scratch copies and build output in a week. | None. Run `agent-scratch-prune --dry-run`, then without `--dry-run`; then look at the largest folders. |
@@ -177,9 +176,9 @@ The tool check looks for `chezmoi` in the managed Dotfiles sync job,
 It also checks the power-settings watcher's file and process utilities, including `ps` and `pgrep`.
 For the morning job it checks `dirname`, `mktemp`, `rm`, `tail`,
 `date`, `df` and `awk` before repair.
-The scratch cleanup, App Priority, and Chrome Dock guard jobs use `dirname`
-at startup. The Chrome profile job also needs `date` and `chezmoi`. The doctor
-and upgrade jobs require `dirname` with their scheduled arguments (`--fix`
+The Chrome Dock guard and Chrome profile jobs use `dirname` at startup.
+The Chrome profile job also needs `date` and `chezmoi`. The scratch cleanup
+and upgrade jobs require `dirname` and their scheduled arguments (`--low-space`
 and `--yes`, respectively).
 The hourly check applies when the rendered HOME
 matches this user and the default Agentbrew checkout has a `.git` directory.
@@ -230,7 +229,7 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 | `git.fsmonitor_off` | `core.fsmonitor = false` | `git config --global` |
 | `git.splitindex_off` | `core.splitIndex` not set | `git config --global --unset` |
 | `git.maintenance_auto` | `maintenance.auto = true` | `git config --global` |
-| `git.maintenance_scheduler` | Every primary checkout in `$DOTFILES_REPOS_DIR` and its `tooling/` folder is in `git config --global --get-all maintenance.repo`, and (when `launchctl` exists) `org.git-scm.git.hourly` is loaded with the arguments in its plist | Runs `bin/dotfiles-git-maintenance` (`git maintenance register` per unregistered repo, then `git maintenance start` from inside a registered repo, because `git maintenance start` also registers its current directory). Skipped when `git_maintenance` is false or `DOTFILES_GIT_MAINTENANCE=0`; opting out never unregisters repos or stops Git's jobs. |
+| `git.maintenance_scheduler` | Every primary checkout in `$DOTFILES_REPOS_DIR` and its `tooling/` folder is in `git config --global --get-all maintenance.repo`, and (when `launchctl` exists) `org.git-scm.git.hourly` is loaded with the arguments in its plist | Runs `bin/dotfiles-git-maintenance` (`git maintenance register` per unregistered repo, then `git maintenance start` from inside a registered repo, because `git maintenance start` also registers its current directory). Skipped when `git_maintenance` is false or `DOTFILES_GIT_MAINTENANCE=0`; apply stops Git's scheduled jobs and keeps repo registrations when opted out. |
 | `git.mergiraf` | Mergiraf driver, name, and recursive mode are available in global Git config | Registers the driver in `~/.gitconfig.local` when Mergiraf is installed. Shows an install hint when it is missing. |
 | `git.safe_aliases` | Git aliases avoid `git add -A` / `git add .` all-path staging | None |
 | `git.safe_guard` | `git-safe` script is executable | `chmod +x` |
@@ -669,19 +668,20 @@ Organization-specific Claude checks (e.g. cloned-MCP-repo verifications) live in
 
 ### local-ai (conditional)
 
-Local inference stack: Ollama (`:11434`) is the one engine, plus `opencode serve` on `:4096`. Apps reserve the models they need in `.agents/local-models`; [`local-models`](../README.md#local-ai-models) installs them on demand and removes the rest. The module runs only when `local_ai_agents` is on (default: `use_local_ai` or `owner_machine`).
+Local inference stack: Ollama (`:11434`) serves local text models. OpenCode 1 uses `opencode serve` on `:4096`. Apps reserve models in `.agents/local-models`. [`local-models`](../README.md#local-ai-models) reports stale reservations and handles model cleanup. In-process MLX for image models in other apps is outside this text-engine policy. The module runs only when `local_ai_agents` is on (default: `use_local_ai` or `owner_machine`).
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `local-ai.engine_installed` | Ollama installed | `local-models ensure` |
-| `local-ai.single_engine` | No LM Studio next to Ollama (advisory; it keeps a second copy of models) | None (hint: `brew uninstall --cask lm-studio`) |
+| `local-ai.single_engine` | Advisory for an extra unsupported text engine | None. The owner chooses whether to remove it. |
 | `local-ai.opencode_installed` | `opencode` binary present | opencode install script |
 | `local-ai.opencode_signature_valid` | `opencode` code signature is valid | `codesign --force --sign -` |
 | `local-ai.opencode_serve_agent_loaded` | `com.dotfiles.opencode-serve` LaunchAgent registered | `launchctl bootstrap` |
 | `local-ai.inference_api_responding` | Ollama API responds on `:11434` | None (check the Ollama app login item) |
 | `local-ai.opencode_serve_api` | `opencode serve` responds on `:4096` | `launchctl kickstart -k` |
 | `local-ai.reserved_models_present` | Every model an app reserves is on disk | `local-models ensure` |
-| `local-ai.no_unreserved_models` | No unreserved Ollama model on disk (advisory) | `local-models prune --yes` |
+| `local-ai.model_families` | No duplicate families or stale model references | Review `local-models status` and follow the [migration steps](../README.md#change-a-managed-model). |
+| `local-ai.no_unreserved_models` | No unreserved model outside managed families qualifies for pruning (advisory) | `local-models prune --yes` |
 | `local-ai.oc_alias` | Managed `oc` executable is available on the doctor's PATH | None (hint: `dotfiles apply`) |
 | `local-ai.oc_legacy_alias` | Shell files contain no possible legacy attach alias (advisory; a later definition or condition may override it) | None (hint: check the effective alias) |
 | `local-ai.opencode_tools_enabled` | `opencode.json` has an Ollama model with `tools: true` | None (hint: edit `~/.config/opencode/opencode.json`) |
@@ -690,7 +690,7 @@ Local inference stack: Ollama (`:11434`) is the one engine, plus `opencode serve
 
 ### local-llm
 
-Optional local LLM via `mlx-lm` on Apple Silicon. When `use_local_ai` is `false`, doctor skips the whole module with one ⊘ line instead of warning about tools you chose not to install. See [docs/local-llm.md](local-llm.md).
+Checks pipx and aider when `use_local_ai` is on. The remaining checks belong to the legacy MLX text server. That path is off by default and unsupported. See [docs/local-llm.md](local-llm.md).
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|

@@ -46,7 +46,7 @@ settings:
   git_maintenance:
     type: bool
     default: true
-    description: Register repos under repos_dir and its tooling folder for `git maintenance` and start Git's own scheduler (org.git-scm.git.*). Opting out leaves existing registrations untouched.
+    description: Register repos under repos_dir and its tooling folder for `git maintenance` and start Git's own scheduler (org.git-scm.git.*). Opting out stops the scheduler and keeps existing registrations.
   brew_skip:
     type: list
     default: ""
@@ -73,7 +73,7 @@ settings:
     description: Weekly software upgrade (Topgrade) through a LaunchAgent.
   auto_sync:
     type: bool
-    default: "@owner_machine"
+    default: false
     description: Commit this checkout every 30 min (dotfiles-sync) and run tooling-sync hourly.
   podman_idle_machine:
     type: machine-name
@@ -116,7 +116,7 @@ settings:
   claude_remote_control:
     type: bool
     default: false
-    description: Keep this Mac reachable from the Claude mobile app (claude remote-control LaunchAgent).
+    description: Legacy setting. Start Claude Remote Control manually.
   weekly_metrics:
     type: bool
     default: false
@@ -132,15 +132,15 @@ settings:
   use_local_ai:
     type: bool
     default: false
-    description: Install the local-LLM stack (pipx, aider, mlx-lm). The model download needs a separate opt-in.
+    description: Enable the Ollama agent stack and install aider.
   local_ai_agents:
     type: bool
     default: "@use_local_ai|owner_machine"
     description: Load the OpenCode 1 server and run local AI doctor checks.
   shell_mlx_autostart:
     type: bool
-    default: true
-    description: Start the installed MLX server from an eligible interactive shell.
+    default: false
+    description: Legacy unsupported MLX text server and bootstrap opt-in.
   gh_admin_scopes:
     type: bool
     default: false
@@ -164,7 +164,11 @@ settings:
   local_models_prune_days:
     type: int:0-365
     default: 14
-    description: Days after download before com.dotfiles.agent-scratch-prune removes an Ollama model that no app reserves in .agents/local-models (see local-models). 0 turns the cleanup off.
+    description: Days after download before com.dotfiles.agent-scratch-prune removes an unreserved Ollama model outside managed families (see local-models). 0 turns the cleanup off.
+  morning_schedule:
+    type: bool
+    default: false
+    description: Run the morning briefing daily on the full profile. The morning command also runs by hand.
   morning_hour:
     type: int:0-23
     default: 8

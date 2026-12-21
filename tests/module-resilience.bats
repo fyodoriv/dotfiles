@@ -502,7 +502,7 @@ EOF
 @test "wake-only network check fails when the periodic network job is still loaded (#1389)" {
   KEEP_AWAKE_TOOLS=false
   printf '#!/bin/bash\nnetwork-watchdog --quiet &\n' > "$HOME/.wakeup"
-  printf '# no kickstart\n' > "$TEST_DOTFILES/bin/dotfiles-agent-wake-recover"
+  printf '#!/bin/bash\n:\n' > "$TEST_DOTFILES/bin/dotfiles-agent-wake-recover"
   launchctl() { [ "${1:-}" != list ] || printf '123 0 com.dotfiles.network-resilience\n'; }
   check() {
     [ "$1" = resilience.network_watchdog_wake_only ] || return 0
@@ -516,7 +516,7 @@ EOF
 @test "wake-only network check passes with direct wake hook and no periodic job" {
   KEEP_AWAKE_TOOLS=false
   printf '#!/bin/bash\nnetwork-watchdog --quiet &\n' > "$HOME/.wakeup"
-  printf '# no kickstart\n' > "$TEST_DOTFILES/bin/dotfiles-agent-wake-recover"
+  printf '#!/bin/bash\n:\n' > "$TEST_DOTFILES/bin/dotfiles-agent-wake-recover"
   launchctl() { [ "${1:-}" != list ] || printf '123 0 com.dotfiles.sleepwatcher\n'; }
   check() {
     [ "$1" = resilience.network_watchdog_wake_only ] || return 0
@@ -541,7 +541,7 @@ EOF
   KEEP_AWAKE_TOOLS=false
   ps() {
     if [ "$1" = -A ]; then
-      printf '  101 root /opt/homebrew/sbin/netdata\n'
+      printf 'root /opt/homebrew/sbin/netdata\n'
     else
       command ps "$@"
     fi

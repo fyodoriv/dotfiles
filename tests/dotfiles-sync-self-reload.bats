@@ -48,7 +48,8 @@ write_install_script() {
   {
     echo 'set -euo pipefail'
     echo "source '$REPO_ROOT/lib/self-reload.sh'"
-    echo 'PROFILE=full; AUTO_UPGRADE=true; AUTO_SYNC=true; CLAUDE_REMOTE_CONTROL=false; IS_ENTERPRISE=false; failed=0'
+    echo "source '$REPO_ROOT/lib/launchagent-preferences.sh'"
+    echo 'PROFILE=full; AUTO_UPGRADE=true; AUTO_SYNC=true; IS_ENTERPRISE=false; failed=0'
     sed -n '/^should_skip_agent()/,/^}/p' "$LAUNCHAGENT_TMPL"
     sed -n '/^install_plist()/,/^}/p' "$LAUNCHAGENT_TMPL"
     echo "install_plist '$TEST_DIR/$SYNC_LABEL.plist' '$SYNC_LABEL.plist' '$SYNC_LABEL' dotfiles-sync"
@@ -141,7 +142,10 @@ bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist" ]
   : > "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL"
   cat > "$TEST_DIR/stubs/chezmoi" <<STUB
 #!/bin/bash
-[ "\${1:-}" = "source-path" ] && printf '%s\n' "$REPO_ROOT"
+case "\${1:-}" in
+  source-path) printf '%s\n' "$REPO_ROOT" ;;
+  execute-template) echo "true false false full" ;;
+esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
 
@@ -159,7 +163,10 @@ STUB
   : > "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL"
   cat > "$TEST_DIR/stubs/chezmoi" <<STUB
 #!/bin/bash
-[ "\${1:-}" = "source-path" ] && printf '%s\n' "$REPO_ROOT"
+case "\${1:-}" in
+  source-path) printf '%s\n' "$REPO_ROOT" ;;
+  execute-template) echo "true false false full" ;;
+esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
 
@@ -247,4 +254,26 @@ STUB
   [ "$status" -eq 0 ]
   sleep 0.5
   [ ! -e "$TEST_DIR/followup.log" ]
+}
+
+@test "deferred reload consumes retired and opted-out markers without bootstrapping" {
+  mkdir -p "$DOTFILES_RELOAD_MARKER_DIR"
+  local label
+  for label in "$SYNC_LABEL" com.dotfiles.claude-remote-control; do
+    : > "$DOTFILES_RELOAD_MARKER_DIR/$label"
+    : > "$HOME/Library/LaunchAgents/$label.plist"
+  done
+  cat > "$TEST_DIR/stubs/chezmoi" <<STUB
+#!/bin/bash
+case "\${1:-}" in
+  source-path) echo "$REPO_ROOT" ;;
+  execute-template) echo "false false false full" ;;
+esac
+STUB
+  chmod +x "$TEST_DIR/stubs/chezmoi"
+  run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
+  [ "$status" -eq 0 ]
+  [ "$(count_log '^bootstrap')" -eq 0 ]
+  [ "$(count_log '^bootout')" -eq 2 ]
+  [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
 }

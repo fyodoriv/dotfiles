@@ -21,6 +21,7 @@ setup() {
   export DOTFILES_DIR="$TEST_DOTFILES"
   export LOCAL_LLM_LOCAL_DIR
   export LOCAL_LLM_SENTINEL
+  export DOTFILES_SHELL_MLX_AUTOSTART=1
   export LOCAL_LLM_ENDPOINT
   # Restrict PATH so module sees ONLY our stubs (plus the bare system).
   # No real binaries leak in — every detection check resolves through

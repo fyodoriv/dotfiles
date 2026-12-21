@@ -17,7 +17,7 @@ Speed tuning notes (M3 Max, 64GB, qwen3-coder:30b):
 
 Usage:
   python3 ollama-agent.py "<task description>"
-    [--model qwen3-coder:30b]   default; pick qwen3:8b for cheap loops
+    [--model MODEL]    defaults to the current Qwen model
     [--max-turns 12]            default 10
     [--num-ctx 8192]            request-level context (default 8192;
                                 bumps to 16384 for longer code reviews)
@@ -995,7 +995,7 @@ def record_telemetry(cwd: str, args, tel: dict, outcome: str, turns: int,
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("task", help="Task description")
-    ap.add_argument("--model", default="qwen3-coder:30b")
+    ap.add_argument("--model", help="Ollama model (defaults to the current Qwen model)")
     # 14 not 10 — observed in task 5/5 (tests/local-ai-bench.bats run)
     # that the agent uses 3-4 turns gathering context, then needs a
     # write + multiple test-fix iterations. A 10-turn budget left it
@@ -1011,6 +1011,12 @@ def main() -> int:
     ap.add_argument("--telemetry", action="store_true",
                     help="Append a row to docs/audits/local-ai-runs.csv on exit")
     args = ap.parse_args()
+    if args.model is None:
+        command = os.path.join(os.path.dirname(__file__), "..", "bin", "local-models")
+        try:
+            args.model = subprocess.check_output([command, "current", "qwen"], text=True).strip()
+        except (OSError, subprocess.CalledProcessError):
+            ap.error("could not read the current Qwen model from local-models")
 
     log = (lambda *a, **kw: None) if args.quiet else (lambda *a, **kw: print(*a, **kw, flush=True))
 

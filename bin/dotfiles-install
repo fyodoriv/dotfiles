@@ -47,6 +47,8 @@ source "$REPO_DIR/lib/mac-baseline.sh"
 source "$REPO_DIR/lib/confirm.sh"
 # shellcheck source=../lib/stats.sh
 source "$REPO_DIR/lib/stats.sh"
+# shellcheck source=../lib/launchagent-preferences.sh
+source "$REPO_DIR/lib/launchagent-preferences.sh"
 
 # install_event <ok|error> [fail]: one content-free stats line per real run
 # (task, ok, run time, the heal doctor's failing-check count). README Proof
@@ -298,11 +300,55 @@ remove_created_dirs() {
   done < "$1/absent-dirs.txt"
 }
 
+# Preserve a newer opt-out when a backup predates it. Read the backup as
+# chezmoi data and change only the settings it would turn back on.
+restore_chezmoi_config() {
+  local backup="$1" old_sync="$AUTO_SYNC" old_upgrade="$AUTO_UPGRADE"
+  local old_morning="$MORNING_SCHEDULE" old_git="$LAUNCHAGENT_GIT_MAINTENANCE"
+  local AUTO_SYNC AUTO_UPGRADE MORNING_SCHEDULE LAUNCHAGENT_GIT_MAINTENANCE
+  # Keep the restored profile local when the shared reader sets it.
+  # shellcheck disable=SC2034
+  local LAUNCHAGENT_PROFILE
+  local update="" dir tmp
+  if [ ! -f "$backup" ]; then
+    rm -f "$CHEZMOI_CONFIG"
+    return
+  fi
+  launchagent_read_preferences --config "$backup"
+  if [ "$old_sync" != true ] && [ "$AUTO_SYNC" = true ]; then
+    update+=' | (.data.auto_sync = false)'
+  fi
+  if [ "$old_upgrade" != true ] && [ "$AUTO_UPGRADE" = true ]; then
+    update+=' | (.data.auto_upgrade = false)'
+  fi
+  if [ "$old_morning" != true ] && [ "$MORNING_SCHEDULE" = true ]; then
+    update+=' | (.data.morning_schedule = false)'
+  fi
+  if [ "$old_git" = false ] && [ "$LAUNCHAGENT_GIT_MAINTENANCE" = true ]; then
+    update+=' | (.data.git_maintenance = false)'
+  fi
+  dir="$(dirname "$CHEZMOI_CONFIG")"
+  mkdir -p "$dir" || return 1
+  if [ -z "$update" ]; then
+    cp "$backup" "$CHEZMOI_CONFIG"
+    return
+  fi
+  tmp="$(mktemp "$dir/.restore.XXXXXX")" || return 1
+  if yq ".$update" "$backup" > "$tmp" && mv "$tmp" "$CHEZMOI_CONFIG"; then
+    return 0
+  fi
+  rm -f "$tmp"
+  say "Could not restore chezmoi config while preserving the current schedule opt-outs."
+  return 1
+}
+
 do_restore() {
-  local id="${1:-$(latest_backup)}" dir rel plist archived
+  local id="${1:-$(latest_backup)}" dir rel plist archived label
   [ -n "$id" ] || { say "No backup found in $BACKUP_ROOT"; return 1; }
   dir="$BACKUP_ROOT/$id"
   [ -f "$dir/files.tar.gz" ] || { say "Backup $id not found in $BACKUP_ROOT"; return 1; }
+  launchagent_read_preferences
+  launchagent_read_disabled
   if [ -d "$LAUNCH_AGENTS_DIR" ]; then
     for plist in "$LAUNCH_AGENTS_DIR"/com.dotfiles.*.plist; do
       [ -e "$plist" ] || continue
@@ -322,14 +368,18 @@ do_restore() {
     else say "  ! kept ~/$rel: the backup does not hold it"; fi
   done < "$dir/present.txt"
   (cd "$HOME" && tar -xzf "$dir/files.tar.gz") || return 1
+  restore_chezmoi_config "$dir/chezmoi.yaml" || return 1
+  launchagent_read_preferences
   while IFS= read -r rel; do
-    [ -n "$rel" ] && launchctl bootstrap "gui/$(id -u)" "$HOME/$rel" >/dev/null 2>&1 || true
+    [ -n "$rel" ] || continue
+    label="${rel##*/}"
+    label="${label%.plist}"
+    if launchagent_preference_off "$label"; then
+      rm -f "$HOME/$rel"
+    elif ! launchagent_disabled "$label"; then
+      launchctl bootstrap "gui/$(id -u)" "$HOME/$rel" >/dev/null 2>&1 || true
+    fi
   done < "$dir/launchagents.txt"
-  if [ -f "$dir/chezmoi.yaml" ]; then
-    mkdir -p "$(dirname "$CHEZMOI_CONFIG")" && cp "$dir/chezmoi.yaml" "$CHEZMOI_CONFIG"
-  else
-    rm -f "$CHEZMOI_CONFIG"
-  fi
   python3 -B "$REPO_DIR/lib/install_defaults.py" restore "$dir" || return 1
   killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
   say "  ✓ Restored files, LaunchAgents, chezmoi config, and macOS settings from backup $id"

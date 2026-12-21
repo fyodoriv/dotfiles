@@ -60,7 +60,7 @@ check "resilience.network_watchdog_exec" "network-watchdog is executable" \
 # kickstart are retired: ~/.wakeup runs network-watchdog --quiet directly,
 # so exactly one recovery run happens per wake.
 _network_watchdog_wake_only() {
-  ! launchctl list 2>/dev/null | grep -q com.dotfiles.network-resilience \
+  ! grep -q com.dotfiles.network-resilience < <(launchctl list 2>/dev/null) \
     && [ ! -f "$HOME/Library/LaunchAgents/com.dotfiles.network-resilience.plist" ] \
     && [ -f "$HOME/.wakeup" ] \
     && grep -q 'network-watchdog --quiet' "$HOME/.wakeup" \

@@ -11,6 +11,7 @@ load test_helper
 SCRIPT="$BATS_TEST_DIRNAME/../bin/dotfiles-launchagent-drift"
 
 setup() {
+  REAL_CHEZMOI="$(command -v chezmoi || true)"
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home"
   AGENTS="$HOME/Library/LaunchAgents"
@@ -35,7 +36,11 @@ case "\$1" in
 esac
 exit 0
 EOF2
-  chmod +x "$TEST_DIR/bin/launchctl"
+  cat > "$TEST_DIR/bin/chezmoi" <<'STUB'
+#!/bin/bash
+printf '%s\n' "${FIXTURE_SCHEDULES:-true true true full}"
+STUB
+  chmod +x "$TEST_DIR/bin/launchctl" "$TEST_DIR/bin/chezmoi"
   export PATH="$TEST_DIR/bin:$PATH"
   export DOTFILES_LAUNCHCTL="$TEST_DIR/bin/launchctl"
 }
@@ -65,7 +70,7 @@ tool_checkout() {
   TOOL_CHECKOUT="$TEST_DIR/checkout"
   mkdir -p "$TOOL_CHECKOUT/bin" "$TOOL_CHECKOUT/lib" "$TEST_DIR/job-bin"
   cp "$SCRIPT" "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
-  cp "$BATS_TEST_DIRNAME/../lib/launchagent-args.sh" "$TOOL_CHECKOUT/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/"{launchagent-args,launchagent-preferences}.sh "$TOOL_CHECKOUT/lib/"
 }
 
 sync_fixture() {
@@ -75,7 +80,8 @@ sync_fixture() {
   SYNC_LABEL=com.dotfiles.dotfiles-sync
   SYNC_PLIST="$AGENTS/$SYNC_LABEL.plist"
   printf '#!/bin/bash\ntouch "%s"\n' "$TEST_DIR/script-ran" > "$SYNC_SCRIPT"
-  printf '#!/bin/bash\ntouch "%s"\n' "$TEST_DIR/tool-ran" > "$TEST_DIR/bin/chezmoi"
+  printf '#!/bin/bash\ntouch "%s"\n' "$TEST_DIR/tool-ran" > "$TEST_DIR/job-chezmoi"
+  chmod +x "$TEST_DIR/job-chezmoi"
   chmod +x "$SYNC_SCRIPT" "$TEST_DIR/bin/chezmoi"
   plist "$SYNC_LABEL" true /bin/bash "$SYNC_SCRIPT"
 }
@@ -111,7 +117,7 @@ sync_job_path() {
 
 @test "the sync job can find an executable on the declared PATH without running it" {
   sync_fixture
-  cp "$TEST_DIR/bin/chezmoi" "$TEST_DIR/job-bin/chezmoi"
+  cp "$TEST_DIR/job-chezmoi" "$TEST_DIR/job-bin/chezmoi"
   sync_job_path "/usr/bin:$TEST_DIR/job-bin"
   loaded "$SYNC_LABEL" running /bin/bash "$SYNC_SCRIPT"
   run "$SYNC_PROBE"
@@ -320,7 +326,7 @@ scratch_prune_fixture() {
   PRUNE_PROBE="$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
   printf '#!/bin/bash\n: > "%s"\n' "$TEST_DIR/prune-executed" > "$PRUNE_SCRIPT"
   chmod +x "$PRUNE_SCRIPT"
-  plist "$PRUNE_LABEL" false /bin/bash "$PRUNE_SCRIPT"
+  plist "$PRUNE_LABEL" false /bin/bash "$PRUNE_SCRIPT" --low-space
   local file="$AGENTS/$PRUNE_LABEL.plist"
   /usr/bin/plutil -insert EnvironmentVariables -xml '<dict/>' "$file"
   /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$TEST_DIR/job-bin" "$file"
@@ -328,7 +334,7 @@ scratch_prune_fixture() {
 
 @test "the scratch cleanup job reports its missing startup tool" {
   scratch_prune_fixture
-  loaded "$PRUNE_LABEL" running /bin/bash "$PRUNE_SCRIPT"
+  loaded "$PRUNE_LABEL" running /bin/bash "$PRUNE_SCRIPT" --low-space
   run "$PRUNE_PROBE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"tool-path $PRUNE_LABEL: dirname is missing"* ]]
@@ -351,7 +357,7 @@ scratch_prune_fixture() {
   scratch_prune_fixture
   printf '#!/bin/bash\n: > "%s"\n' "$TEST_DIR/tool-executed" > "$TEST_DIR/job-bin/dirname"
   chmod +x "$TEST_DIR/job-bin/dirname"
-  loaded "$PRUNE_LABEL" running /bin/bash "$PRUNE_SCRIPT"
+  loaded "$PRUNE_LABEL" running /bin/bash "$PRUNE_SCRIPT" --low-space
   run "$PRUNE_PROBE"
   [ "$status" -eq 0 ]
   [ "$output" = "ok $PRUNE_LABEL" ]
@@ -651,10 +657,8 @@ tooling_sync_env() {
     /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$TEST_DIR/job-bin" "$file"
     loaded "$label" running /bin/bash "$script" ${arg:+"$arg"}
   done <<'JOBS'
-app-priority app-priority
 chrome-dock-guard dotfiles-chrome-dock-guard
 chrome-profile chrome-heal
-dotfiles-doctor dotfiles-doctor --fix
 dotfiles-upgrade dotfiles-upgrade --yes
 JOBS
 
@@ -662,7 +666,7 @@ JOBS
     if [ -n "$mode" ]; then mv "$TEST_DIR/print" "$TEST_DIR/saved"; fi
     run "$probe" ${mode:+"$mode"}
     [ "$status" -eq 1 ]
-    [ "${#lines[@]}" -eq 5 ]
+    [ "${#lines[@]}" -eq 3 ]
     for file in "$AGENTS"/*.plist; do
       label="${file##*/}"
       [[ "$output" == *"tool-path ${label%.plist}: dirname is missing"* ]]
@@ -678,46 +682,34 @@ JOBS
   cp "$script" "$TEST_DIR/job-bin/chezmoi"
   run "$probe"
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 5 ]
+  [ "${#lines[@]}" -eq 3 ]
   [[ "$output" != *"tool-path"* ]]
   [ ! -e "$TEST_DIR/executed" ]
   [ -z "$(grep -E '^(bootout|bootstrap|kickstart) ' "$TEST_DIR/calls")" ]
 }
 
-@test "retired network-resilience and agent-keepawake jobs are reported and removed, never bootstrapped (#1389)" {
+@test "retired network-resilience and agent-keepawake jobs are skipped by repair and listed as retired (#1389)" {
   tool_checkout
+  cp "$BATS_TEST_DIRNAME/../lib/launchagent-preferences.sh" "$TOOL_CHECKOUT/lib/"
   local label
   for label in com.dotfiles.network-resilience com.dotfiles.agent-keepawake; do
     plist "$label" false /bin/bash "$TOOL_CHECKOUT/bin/unused"
     loaded "$label" exited /bin/bash "$TOOL_CHECKOUT/bin/unused"
   done
   run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"retired com.dotfiles.network-resilience"* ]]
-  [[ "$output" == *"retired com.dotfiles.agent-keepawake"* ]]
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 
   run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift" --fix
   [ "$status" -eq 0 ]
-  [ ! -e "$AGENTS/com.dotfiles.network-resilience.plist" ]
-  [ ! -e "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
-  ! grep -q '^bootstrap ' "$TEST_DIR/calls"
+  ! grep -Eq '^(bootstrap|kickstart|bootout) ' "$TEST_DIR/calls"
+  run bash -c "source '$TOOL_CHECKOUT/lib/launchagent-preferences.sh'; launchagent_retired com.dotfiles.agent-keepawake && launchagent_retired com.dotfiles.network-resilience"
+  [ "$status" -eq 0 ]
 }
 
-@test "the doctor startup probe requires its exact argument before bootstrap" {
-  tool_checkout
-  local label=com.dotfiles.dotfiles-doctor script="$TOOL_CHECKOUT/bin/dotfiles-doctor"
-  touch "$script"
-  local arg
-  for arg in '' --other; do
-    plist "$label" false /bin/bash "$script" ${arg:+"$arg"}
-    run "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift" --fix
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"tool-path-unverified $label:"* ]]
-  done
-  [ -z "$(grep '^bootstrap ' "$TEST_DIR/calls")" ]
-}
 
 @test "all shipped LaunchAgents pass a read-only scan with their rendered PATH" {
+  [ -n "$REAL_CHEZMOI" ] || skip "chezmoi not installed"
   local root src label file expected="" arg
   local -a args
   root="$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)"
@@ -732,7 +724,7 @@ JOBS
     file="$AGENTS/$label"
     label="${label%.plist}"
     if [[ "$src" == *.tmpl ]]; then
-      chezmoi execute-template --source "$root" --override-data '{"dotfiles_dir":"checkout"}' < "$src" > "$file"
+      "$REAL_CHEZMOI" execute-template --source "$root" --override-data '{"dotfiles_dir":"checkout"}' < "$src" > "$file"
     else
       cp "$src" "$file"
     fi
@@ -744,6 +736,18 @@ JOBS
   done
   run "$SCRIPT"
   [ "$status" -eq 0 ]
-  [ "$output" = "$expected" ]
+  [ "$output" = "$expected" ] || { diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$output"); return 1; }
   [ ! -e "$TEST_DIR/executed" ]
+}
+
+@test "repair leaves retired schedules and explicitly disabled jobs off" {
+  local label
+  for label in app-priority cursor-priority claude-remote-control dotfiles-doctor \
+    dotfiles-sync tooling-sync dotfiles-upgrade memory-sync-projects morning chrome-dock-guard; do
+    plist "com.dotfiles.$label" true /bin/bash /fixture/job
+  done
+  printf '  "com.dotfiles.chrome-dock-guard" => disabled\n' > "$TEST_DIR/disabled"
+  FIXTURE_SCHEDULES="false false false full" run "$SCRIPT" --fix
+  [ "$status" -eq 0 ]
+  ! grep -Eq '^(bootstrap|kickstart|bootout) ' "$TEST_DIR/calls"
 }

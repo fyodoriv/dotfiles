@@ -97,7 +97,7 @@ SH
   [[ "$output" != *"local-ai.warmup_agent_loaded"* ]]
   [[ "$output" == *"local-ai.reserved_models_present"* ]]
   [[ "$output" == *"local-ai.no_unreserved_models"* ]]
-  [[ "$output" != *"local-ai.lmstudio_primary"* ]]
+  [[ "$output" == *"local-ai.model_families"* ]]
   [ ! -e "$PROBE_MARKER" ]
 }
 

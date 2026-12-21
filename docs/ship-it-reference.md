@@ -1112,7 +1112,7 @@ is behind.
 
 ### Bootstrap failure ladder (agent runs automatically)
 
-When `bin/dotfiles-reload-launchagents` reports bootstrap failure for CDP Chrome or `com.dotfiles.dotfiles-doctor`:
+When `bin/dotfiles-reload-launchagents` reports bootstrap failure for CDP Chrome:
 
 1. **First pass:** `bin/dotfiles-reload-launchagents` — the script auto-retries failed bootstraps (PR #256).
 2. **CDP still down:** `bin/dotfiles-reload-launchagents --kill-chrome`, then reload again.
@@ -1129,7 +1129,6 @@ When `bin/dotfiles-reload-launchagents` reports bootstrap failure for CDP Chrome
 The reload helper bootouts then bootstraps these labels (in order):
 
 - `com.dotfiles.gui-path` — `launchctl setenv PATH` for GUI apps and agents
-- `com.dotfiles.dotfiles-doctor`
 - `com.dotfiles.chrome-profile` — hourly Work profile + ChromeWork default-browser heal
 - `com.dotfiles.agent-browser-chrome` (CDP port 9223)
 

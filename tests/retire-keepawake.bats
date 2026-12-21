@@ -47,6 +47,9 @@ stub_launchctl_and_osascript() {
   cat > "$TEST_DIR/bin/launchctl" <<EOF
 #!/bin/bash
 echo "launchctl \$*" >> "$CALL_LOG"
+case "\$1" in
+  print|print-disabled) exit 1 ;;
+esac
 exit 0
 EOF
   cat > "$TEST_DIR/bin/osascript" <<EOF
@@ -87,18 +90,17 @@ EOF
   stub_launchctl_and_osascript false
   printf '%s\t777\t/usr/bin/caffeinate\n' "$$" > "$STATE_DIR/agent-keepawake-caffeinate.tsv"
 
-  run bash -c '
-    kill() {
-      if [ "${1:-}" = -0 ]; then
-        builtin kill -0 "${2:-}" 2>/dev/null
-        return $?
-      fi
-      echo "kill $*" >> "$CALL_LOG"
-      return 0
-    }
-    export -f kill
-    source "'"$RETIRE"'"
-  '
+  cat > "$TEST_DIR/kill-env.sh" <<'EOF'
+kill() {
+  if [ "${1:-}" = -0 ]; then
+    builtin kill -0 "${2:-}" 2>/dev/null
+    return $?
+  fi
+  echo "kill $*" >> "$CALL_LOG"
+  return 0
+}
+EOF
+  BASH_ENV="$TEST_DIR/kill-env.sh" run bash "$RETIRE"
   [ "$status" -eq 0 ]
   grep -qx "kill $$" "$CALL_LOG"
   [ "$(grep -c '^kill ' "$CALL_LOG")" -eq 1 ]

@@ -113,7 +113,7 @@ EOF
 @test "boot daemon template runs as the primary user, never root, with telemetry disabled" {
   local tmpl="$REPO_ROOT/data/netdata/com.dotfiles.netdata.plist.tmpl"
   grep -A1 '<key>UserName</key>' "$tmpl" | grep -q '<string>{{ .chezmoi.username }}</string>'
-  grep -q '<string>DISABLE_TELEMETRY</string>' "$tmpl"
+  grep -q '<key>DISABLE_TELEMETRY</key>' "$tmpl"
   grep -q '<string>-c</string>' "$tmpl"
   ! grep -q 'AbandonProcessGroup' "$tmpl"
 }
@@ -147,6 +147,7 @@ EOF
 }
 
 @test "--check rejects a wildcard bind, a cloud claim, or a root boot plist" {
+  bash "$SETUP" >/dev/null
   run bash "$SETUP" --check
   [ "$status" -eq 0 ]
 
@@ -215,6 +216,6 @@ EOF
 
 @test "lifecycle hook runs dotfiles-netdata-setup on macOS only" {
   local hook="$REPO_ROOT/.chezmoiscripts/run_after_netdata-setup.sh.tmpl"
-  grep -q '{{ if eq .chezmoi.os "darwin" }}' "$hook"
+  grep -q '{{ if eq .chezmoi.os "darwin" -}}' "$hook"
   grep -q 'bin/dotfiles-netdata-setup' "$hook"
 }

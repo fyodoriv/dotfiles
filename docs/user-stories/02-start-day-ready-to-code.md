@@ -63,11 +63,9 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 
 | LaunchAgent | What | Frequency |
 |-------------|------|-----------|
-| `dotfiles-sync` | Git commit + push + pull (never commits deletions) | Every 30 min |
-| `tooling-sync` | Fetch agentbrew and fast-forward only a clean checkout. Leave local edits and the remote unchanged. | Every hour |
-| `dotfiles-doctor` | Health check + auto-fix | Weekly |
-| `app-priority` | Lift listed apps and agents out of the macOS background band | Every 60s |
-| `morning` | Morning startup routine | 8:30 AM daily |
+| `dotfiles-sync` | Git commit + push + pull (never commits deletions) | Every 30 min when opted in |
+| `tooling-sync` | Fetch agentbrew and fast-forward only a clean checkout. Leave local edits and the remote unchanged. | Every hour when opted in |
+| `morning` | Morning startup routine | 8:30 AM daily when opted in |
 | `capslock-control` | Caps Lock → Control remapping | At login |
 | `gui-path` | Sync shell PATH to GUI apps | At login |
 | `pmset-drift-watch` | Log who changed power settings (read-only) | On power-plist write + every 5 min |
@@ -77,30 +75,18 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `agent-browser-chrome` | The one agents Chrome CDP for browser automation; manual close respected | At login, not kept alive |
 | `chrome-dock-guard` | Hands a Chrome Dock click from an agent Chrome back to your own Chrome | At login, restarted only after a crash |
 | `chrome-profile` | Heal Chrome Work profile + reassert ChromeWork as default browser (Slack/Outlook links); enterprise Macs only | At login + every 1 hour |
-| `claude-remote-control` | Keep this Mac reachable from Claude mobile and claude.ai/code (opt-in: `claude_remote_control: true`) | At login, kept alive |
 | `atuin-daemon` | Atuin shell history sync daemon | At login |
 | `opencode-serve` | Run OpenCode IDE server on localhost:4096 | At login |
 | `endpoint-bootstrap` | Sign uv Pythons and core tools, link shims, and publish the ready sentinel before other agents start | At login |
 | `dotfiles-upgrade` | Upgrade all installed software through topgrade (opt-in: `auto_upgrade: true`) | Sundays 9:00 AM |
-| `memory-sync-projects` | Ingest Claude project memory into AgentBrew shared memory | 5:30 AM daily |
 | `adhoc-sign-bottles` | Ad-hoc sign Homebrew bottles and uv Pythons so endpoint security does not flag unsigned binaries | At login + daily |
 | `load-sampler` | Append one system-load row to `~/.local/state/dotfiles/load-samples.tsv`, so a freeze leaves evidence | At login + every 30s |
 | `agent-scratch-prune` | Prune idle agent build output, clean pushed worktrees, and old scratch folders | At login + every 6 hours |
 | `telemetry` | Send anonymous performance numbers at most once a day; installed only while the telemetry answer is yes | At login + every hour |
 
-Git repository maintenance runs through Git's own `org.git-scm.git.{hourly,daily,weekly}` LaunchAgents, registered and loaded by `bin/dotfiles-git-maintenance` (`git maintenance register` + `git maintenance start`) instead of a `com.dotfiles.*` agent.
+When enabled, Git repository maintenance runs through Git's own `org.git-scm.git.{hourly,daily,weekly}` LaunchAgents, registered and loaded by `bin/dotfiles-git-maintenance` (`git maintenance register` + `git maintenance start`) instead of a `com.dotfiles.*` agent.
 
 ### Scheduling acceptance
-
-App Priority lifts listed apps and agents out of the macOS background band.
-Agents launched by Orca, a terminal, or launchd get the same lift. A custom
-list replaces the default list. The unit tests in
-[`rust/app-priority/src/main.rs`](../../rust/app-priority/src/main.rs)
-cover these scheduling rules.
-
-`tests/app-priority-isolation.bats` runs the config test with a different
-inherited app list. The native fixture must read the list from the test's
-private config directory and leave the inherited file unchanged.
 
 Heavy commands share the `heavy-run` slots at absolute nice 15. Nested commands
 use the same priority contract. An inherited level above the configured target

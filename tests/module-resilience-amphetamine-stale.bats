@@ -118,12 +118,6 @@ EOF
   ' "$doctor_sh")"
   [ -n "$fix_src" ] || { echo "policy fix helper not found in doctor.sh"; return 1; }
   eval "$fix_src"
-
-  # The stale-session helper recognizes a valid manager-owned session through
-  # this library API. Keep it false by default to exercise manual detection.
-  dotfiles_agent_amphetamine_session_is_owned() {
-    [ "${AMPHETAMINE_MANAGER_OWNS_SESSION:-0}" = "1" ]
-  }
 }
 
 teardown() {
@@ -263,18 +257,6 @@ Listed by owning process:
 EOF
   run _amphetamine_no_stale_single_use_assertion
   [ "$status" -ne 0 ]
-}
-
-@test "amphetamine-stale: accepts a valid manager-owned long-running session" {
-  export AMPHETAMINE_MANAGER_OWNS_SESSION=1
-  cat > "$PMSET_STUB_OUTPUT_FILE" <<'EOF'
-Assertion status system-wide:
-   PreventUserIdleSystemSleep    1
-Listed by owning process:
-   pid 1033(Amphetamine): [0x0000003d0001833e] 99:00:00 PreventUserIdleSystemSleep named: "Amphetamine (Single-Use - System)"
-EOF
-  run _amphetamine_no_stale_single_use_assertion
-  [ "$status" -eq 0 ]
 }
 
 @test "amphetamine-stale: handles minutes-and-seconds precision correctly" {

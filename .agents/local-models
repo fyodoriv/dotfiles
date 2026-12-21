@@ -1,4 +1,3 @@
-# Ollama models dotfiles needs (bin/local-ai-agent, opencode defaults).
-# bin/local-models never removes a model listed here.
-qwen3:14b
-qwen3:0.6b
+# Ollama model used by the dotfiles local-AI tools.
+# Keep this reservation in step with config/local-model-families.tsv.
+qwen3:32b

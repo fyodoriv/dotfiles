@@ -26,3 +26,10 @@
   ! grep -qE 'api/generate|chat/completions|ollama run|ollama serve|lms.*(load|server start)' bin/local-ai-warmup
   grep -q 'model generation disabled' bin/local-ai-warmup
 }
+
+@test "warmup only probes Ollama and OpenCode" {
+  grep -Fq '/api/tags' bin/local-ai-warmup
+  grep -Fq 'no inference engine reachable' bin/local-ai-warmup
+  grep -Fq '127.0.0.1:4096' bin/local-ai-warmup
+  ! grep -Eq ':1234|/v1/models' bin/local-ai-warmup
+}

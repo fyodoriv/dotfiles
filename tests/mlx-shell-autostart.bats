@@ -227,7 +227,7 @@ source_interactive_startup() {
   [ "$(cat "$MLX_FIXTURE_CALLS")" = curl ]
 }
 
-@test "MLX shell settings render default and explicitly disabled values" {
+@test "MLX shell settings render default off and explicit opt-in" {
   local config="$BATS_TEST_TMPDIR/chezmoi.yaml"
   printf 'data:\n  repos_dir: apps\n  dotfiles_dir: apps/tooling/dotfiles\n' > "$config"
   run chezmoi --config "$config" --source "$DOTFILES_DIR" --destination "$HOME" execute-template \
@@ -239,12 +239,12 @@ source_interactive_startup() {
   run chezmoi --config "$config" --source "$DOTFILES_DIR" --destination "$HOME" execute-template \
     < "$DOTFILES_DIR/dot_config/dotfiles/env.sh.tmpl"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"DOTFILES_SHELL_MLX_AUTOSTART=1"* ]]
-  printf '  shell_mlx_autostart: false\n  endpoint_hardening: true\n' >> "$config"
+  [[ "$output" == *"DOTFILES_SHELL_MLX_AUTOSTART=0"* ]]
+  printf '  shell_mlx_autostart: true\n  endpoint_hardening: true\n' >> "$config"
   run chezmoi --config "$config" --source "$DOTFILES_DIR" --destination "$HOME" execute-template \
     < "$DOTFILES_DIR/dot_config/dotfiles/env.sh.tmpl"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"DOTFILES_SHELL_MLX_AUTOSTART=0"* ]]
+  [[ "$output" == *"DOTFILES_SHELL_MLX_AUTOSTART=1"* ]]
   [[ "$output" == *"DOTFILES_SHELL_MLX_ENDPOINT_HARDENING=1"* ]]
 }
 

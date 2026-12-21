@@ -164,8 +164,8 @@ PY
   [[ "$output" == *"Fix 2, no app: sudo pmset -a disablesleep 1"* ]]
   [[ "$output" == *"drains the battery and heats a closed bag"* ]]
   [[ "$output" == *"Install Amphetamine"* ]]
-  # Read-only: only `pmset -g` ran; no sudo, AppleScript, installer, or open.
-  [ "$(cat "$CALL_LOG")" = "pmset -g" ]
+  # Read-only: only `pmset -g` and `pmset -g assertions` ran; no sudo, AppleScript, installer, or open.
+  [ "$(cat "$CALL_LOG")" = $'pmset -g\npmset -g assertions' ]
 }
 
 @test "resilience-setup: --lid-close reports pmset disablesleep and its cost" {

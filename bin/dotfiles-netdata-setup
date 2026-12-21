@@ -86,21 +86,25 @@ write_brew_fallback() {
   rm -f "$BREW_ETC/claim.conf"
 }
 
+# Render the scalar chezmoi placeholders directly so setup never reads the
+# operator's chezmoi config or prompts when HOME has no chezmoi.yaml.
+render_scalars() {
+  local prefix="$1" tmpl="$2" esc_user esc_home
+  esc_user="$(printf '%s' "$JOBS_USER" | sed 's/[&|\\]/\\&/g')"
+  esc_home="$(printf '%s' "$HOME" | sed 's/[&|\\]/\\&/g')"
+  sed -e "s|{{ .chezmoi.username }}|$esc_user|g" \
+    -e "s|{{ .chezmoi.homeDir }}|$esc_home|g" \
+    -e "s|{{ if eq .chezmoi.arch \"arm64\" }}/opt/homebrew{{ else }}/usr/local{{ end }}|$prefix|g" "$tmpl"
+}
+
 render_plist() {
-  local bin="$1" tmpl="$DOTFILES_DIR/data/netdata/com.dotfiles.netdata.plist.tmpl" tmp
+  local bin="$1" tmpl="$DOTFILES_DIR/data/netdata/com.dotfiles.netdata.plist.tmpl" tmp prefix
   [ -f "$tmpl" ] || { printf 'missing %s\n' "$tmpl" >&2; return 1; }
   tmp="$RENDERED_PLIST.tmp.$$"
-  if command -v chezmoi >/dev/null 2>&1; then
-    chezmoi execute-template --source "$DOTFILES_DIR" < "$tmpl" > "$tmp"
-  else
-    sed -e "s|{{ .chezmoi.username }}|$JOBS_USER|g" \
-      -e "s|{{ .chezmoi.homeDir }}|$HOME|g" \
-      -e "s|{{ if eq .chezmoi.arch \"arm64\" }}/opt/homebrew{{ else }}/usr/local{{ end }}|$(dirname "$(dirname "$bin")")|g" "$tmpl" > "$tmp"
-  fi
+  prefix="$(dirname "$(dirname "$bin")")"
+  render_scalars "$prefix" "$tmpl" > "$tmp"
   # Use the resolved Homebrew binary even when brew lives in a custom prefix.
-  local default_prefix
-  default_prefix="$(dirname "$(dirname "$bin")")"
-  case "$default_prefix" in
+  case "$prefix" in
     /opt/homebrew|/usr/local) ;;
     *) sed -i.bak "s|/opt/homebrew/sbin/netdata|$bin|g" "$tmp" && rm -f "$tmp.bak" ;;
   esac
@@ -333,20 +337,18 @@ case "$mode" in
       exit 0
     fi
     ensure_dirs
-    if [ ! -f "$CONFIG_FILE" ] || ! grep -q '^    bind to = 127.0.0.1=dashboard$' "$CONFIG_FILE"; then
-      if command -v chezmoi >/dev/null 2>&1; then
-        chezmoi execute-template --source "$DOTFILES_DIR" < "$DOTFILES_DIR/dot_config/netdata/netdata.conf.tmpl" > "$CONFIG_FILE.tmp"
-      else
-        sed -e "s|{{ .chezmoi.username }}|$JOBS_USER|g" \
-          -e "s|{{ .chezmoi.homeDir }}|$HOME|g" "$DOTFILES_DIR/dot_config/netdata/netdata.conf.tmpl" > "$CONFIG_FILE.tmp"
-      fi
+    render_scalars "" "$DOTFILES_DIR/dot_config/netdata/netdata.conf.tmpl" > "$CONFIG_FILE.tmp"
+    if [ ! -f "$CONFIG_FILE" ] || ! cmp -s "$CONFIG_FILE.tmp" "$CONFIG_FILE"; then
       chmod 644 "$CONFIG_FILE.tmp"
       mv "$CONFIG_FILE.tmp" "$CONFIG_FILE"
+    else
+      rm -f "$CONFIG_FILE.tmp"
     fi
     write_brew_fallback
     if bin="$(netdata_bin)"; then
       render_plist "$bin"
     else
+      rm -f "$RENDERED_PLIST"
       info_line "⚠ netdata binary not installed yet — run dotfiles apply (brew bundle) first"
     fi
     retire_brew_service

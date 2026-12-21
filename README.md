@@ -1164,6 +1164,14 @@ jobs by name, then exits with status 1.
 `launchagents.no_duplicate_jobs`, and warns about other agents that only share
 a managed agent's name (`launchagents.no_same_name_twins`).
 
+Apply keeps eligible loaded jobs with unchanged plists in place, including
+telemetry. Unchanged `RunAtLoad` jobs do not run again during apply. Apply
+loads missing jobs and polls for up to 20 seconds for a changed job to
+unload. It retries bootstrap error 5 after waits of 1, 3, and 6 seconds.
+If unloading times out or a job stays off, apply reports the label and prints
+a recovery command. Apply retries failed loads on the next run, even when
+launchd still lists the label.
+
 **Persistent daemons (always running)**
 
 | Agent | What it does |

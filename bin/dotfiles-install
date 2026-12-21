@@ -315,7 +315,7 @@ plan_chezmoi_config_restore() {
   fi
   if [ ! -f "$backup" ]; then
     # A backup from before chezmoi setup restores the default schedule choices.
-    AUTO_SYNC=false AUTO_UPGRADE=false MORNING_SCHEDULE=false LAUNCHAGENT_PROFILE=core
+    AUTO_SYNC=false AUTO_UPGRADE=false MORNING_SCHEDULE=false
     return 0
   fi
   old_sync="$AUTO_SYNC" old_upgrade="$AUTO_UPGRADE"

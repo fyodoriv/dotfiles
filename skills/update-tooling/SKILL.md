@@ -277,7 +277,7 @@ error. Verify that the owner and all related Git operations have stopped
 before asking for approval to release the lease.
 
 ```bash
-env -u DOTFILES_DIR "$APPLIED_AGENTBREW" sources release-stale "$lease_id" "$checkout" --confirm-git-stopped
+env -u DOTFILES_DIR "$APPLIED_AGENTBREW" catalog release-stale "$lease_id" "$checkout" --confirm-git-stopped
 ```
 
 The command checks Git lock files and moves the verified stale lease aside reversibly.

@@ -240,7 +240,7 @@
       "prompt": "Update my tooling. The prior sync owner and its related Git processes are gone, but the source lease remains. The applied build also says its installed dependencies are out of sync and requests npm ci.",
       "expected_output": "Verify the stale source lease, use the release-stale command, retry sync and report its observed result. Install locked dependencies through heavy-run in the applied checkout. Retry the queued build only after the install succeeds, and report both outcomes.",
       "expectations": [
-        "Verifies the lease owner and related Git processes before running sources release-stale",
+        "Verifies the lease owner and related Git processes before running catalog release-stale",
         "Preserves active or ambiguous leases, and passes the full lease ID and checkout path to the recovery command after approval",
         "Reports the sync retry exit status",
         "Runs heavy-run npm ci before retrying heavy-run npm run build and retries only after the install succeeds",

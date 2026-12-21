@@ -1579,6 +1579,7 @@ dotfiles metrics [--days N] [--share FILE]        Agent time, hook blocks, MCP h
 dotfiles metrics --table                         Every docs/metrics.md metric: value, goal, pivot ((stub) if no data)
 dotfiles metrics --baseline                      zsh start median, free disk, LaunchAgent count (same lines as install plan)
 dotfiles metrics --gains                         Before vs now from the install receipt, the default shell start, time to configured, minutes saved (estimate)
+dotfiles background-parity [--compare FILE] [--stale] Snapshot the background setup; --compare lists each difference from another Mac with its fix
 dotfiles contribute [--repo agentbrew|PATH] [--yes] Open a PR upstream from your branch; forks the repo for you; asks first
 dotfiles edit                                     Open dotfiles repo in $EDITOR
 dotfiles cheat                                    Command reference card

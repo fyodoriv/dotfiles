@@ -162,10 +162,11 @@ PLIST
   cp "$REPO/modules/workflow/doctor.sh" "$dotfiles/modules/workflow/"
   cp -R "$REPO/lib/." "$dotfiles/lib/"
   cp "$SRC/launchagents/com.dotfiles.gui-path.plist.tmpl" "$dotfiles/launchagents/"
-  # The installer in this fixture only writes the plist this test checks.
+  # The installer in this fixture only writes the plist this test checks. The
+  # chezmoi stub renders @HOME@ in the installer too, so the token is split.
   cat > "$dotfiles/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" <<'INSTALLER'
 #!/bin/bash
-sed "s|@HOME@|$HOME|g" "$DOTFILES_DIR/launchagents/com.dotfiles.gui-path.plist.tmpl" > "$HOME/Library/LaunchAgents/com.dotfiles.gui-path.plist"
+sed "s|@H""OME@|$HOME|g" "$DOTFILES_DIR/launchagents/com.dotfiles.gui-path.plist.tmpl" > "$HOME/Library/LaunchAgents/com.dotfiles.gui-path.plist"
 INSTALLER
   cp "$TEST_DIR/bin/chezmoi" "$TEST_DIR/bin/launchctl" "$fake/"
   old_plist com.dotfiles.gui-path

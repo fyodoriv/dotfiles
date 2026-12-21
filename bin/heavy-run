@@ -804,7 +804,7 @@ exec perl -e "$common_code"'
       put("$queue/$t.why", "$why{$t}\n", "$queue/$t");
     }
 
-    # Real-time and memory holds both apply to running jobs.
+    # Pause marks: real-time and memory holds both apply to running jobs.
     my @runs = @{$s->{runs}};
     push @runs, { id => "exclusive", start => 0, mark => "$dir/exclusive.paused", excl => 1 }
       if $s->{excl} && !@{$s->{runs}} && -e $owner;

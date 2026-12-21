@@ -411,10 +411,10 @@
     },
     {
       "path": "modules/local-ai/doctor.sh",
-      "source_object": "f4652fb2be62979d2f533ceb26f919726a6a8ba9",
+      "source_object": "1c887f96b7685eebc941491e667eb38eaacabcee",
       "language": "python",
-      "start": 7940,
-      "end": 8226,
+      "start": 8677,
+      "end": 8963,
       "owner": "dotfiles",
       "caller": "dotfiles doctor module discovery",
       "state": "exception",

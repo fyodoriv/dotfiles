@@ -332,15 +332,15 @@ doctor check_for_unlinked_but_not_keg_only" ]
 
 @test "upgrade: finds an interrupted formula pour with its older keg still linked" {
   export AUTO_UPGRADE=false
-  local cellar="$TEST_DIR/Cellar"
-  mkdir -p "$cellar/ca-certificates/"{1.0,2.0} "$cellar/healthy/1.0"
-  touch "$cellar/ca-certificates/1.0/INSTALL_RECEIPT.json" "$cellar/healthy/1.0/INSTALL_RECEIPT.json"
+  local fixture_cellar="$TEST_DIR/Cellar"
+  mkdir -p "$fixture_cellar/ca-certificates/"{1.0,2.0} "$fixture_cellar/healthy/1.0"
+  touch "$fixture_cellar/ca-certificates/1.0/INSTALL_RECEIPT.json" "$fixture_cellar/healthy/1.0/INSTALL_RECEIPT.json"
   brew() {
-    if [ "$1" = --cellar ]; then printf '%s\n' "$cellar"; fi
+    if [ "$1" = --cellar ]; then printf '%s\n' "$fixture_cellar"; fi
   }
   fail() { printf '%s\n' "$1"; }
 
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
-  [[ "$output" == *"missing install receipts: ca-certificates (2.0)"* ]]
+  [[ "$output" == *"missing install receipts: ca-certificates (2.0)"* ]] || { printf '%s\n' "$output"; return 1; }
   [[ "$output" != *"healthy"* ]]
 }

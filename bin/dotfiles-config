@@ -336,7 +336,7 @@ _load_values
 
 case "${1:-}" in
   "" | list) cmd_list ;;
-  get) shift; cmd_get "${1:-}" ;;
-  set) shift; cmd_set "$@" ;;
+  get) shift; [ "${1:-}" = "--" ] && shift; cmd_get "${1:-}" ;;
+  set) shift; [ "${1:-}" = "--" ] && shift; cmd_set "$@" ;;
   *) cmd_show "$1" ;;
 esac

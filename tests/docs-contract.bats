@@ -6,6 +6,13 @@
 DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
 AGENT_GUIDE_MAX_BYTES=10000
 
+@test "docs contract: VISION.md lists Ollama alone for local text models" {
+  local vision="$DOTFILES_DIR/VISION.md"
+  grep -E 'Ollama for local (text )?models' "$vision"
+  run grep -Ei 'LM[[:space:]-]*Studio' "$vision"
+  [ "$status" -eq 1 ]
+}
+
 @test "docs contract: AGENTS.md has the required H2 sections in order" {
   local expected actual
   expected=$'## Start here\n## Commands\n## Where to change what\n## Rules\n## Gotchas\n## Delivery\n## Docs upkeep'

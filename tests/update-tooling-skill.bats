@@ -155,6 +155,7 @@ AGENTFILE="$ROOT/Agentfile.yaml"
 @test "update-tooling verifies the sync lease and keeps recovery reversible" {
   grep -F -q 'docs/source-lease-recovery.md' "$SKILL"
   grep -F -q 'related Git operations' "$SKILL"
+  grep -F -q 'sources release-stale "$lease_id" "$checkout" --confirm-git-stopped' "$SKILL"
   grep -F -q 'stale lease aside reversibly' "$SKILL"
   grep -F -q 'Record its actual exit status' "$SKILL"
   run jq -e '.evals | any(.expectations | any(contains("active or ambiguous leases")))' "$EVALS"

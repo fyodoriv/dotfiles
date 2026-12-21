@@ -56,17 +56,24 @@ You can print these steps any time with `dotfiles-netdata-setup --boot-steps`.
        printf 'Saved Homebrew plist to %s\n' "$backup"
    fi
    ```
-4. Start Netdata in the system context now (it also starts at every boot):
+4. On updates, unload the existing daemon if it is loaded. If bootout fails,
+   resolve the error before continuing.
+   ```bash
+   if sudo launchctl print system/com.dotfiles.netdata >/dev/null 2>&1; then
+     sudo launchctl bootout system/com.dotfiles.netdata
+   fi
+   ```
+5. Start Netdata in the system context now (it also starts at every boot):
    ```bash
    sudo launchctl bootstrap system /Library/LaunchDaemons/com.dotfiles.netdata.plist
    ```
-5. Verify loopback listeners, unprivileged runtime, charts API, freshness,
+6. Verify loopback listeners, unprivileged runtime, charts API, freshness,
    and overhead:
    ```bash
    dotfiles-netdata-setup --verify
    dotfiles doctor --module resilience
    ```
-6. After your next reboot (and again after 24 hours), confirm history survived
+7. After your next reboot (and again after 24 hours), confirm history survived
    and covers at least 24 hours:
    ```bash
    dotfiles-netdata-setup --verify

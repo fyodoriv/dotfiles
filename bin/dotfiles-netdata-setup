@@ -385,11 +385,15 @@ Run these numbered steps in your own Terminal:
            sudo mv /Library/LaunchDaemons/homebrew.mxcl.netdata.plist "\$backup/" &&
            printf 'Saved Homebrew plist to %s\n' "\$backup"
        fi
-  4. Start Netdata at system context now (it will also start at every boot):
+  4. On updates, unload the existing system daemon if it is loaded:
+       if sudo launchctl print system/com.dotfiles.netdata >/dev/null 2>&1; then
+         sudo launchctl bootout system/com.dotfiles.netdata
+       fi
+  5. Start Netdata at system context now (it will also start at every boot):
        sudo launchctl bootstrap system "$DAEMON_PLIST"
-  5. Validate loopback listeners, charts, freshness, history, and overhead:
+  6. Validate loopback listeners, charts, freshness, history, and overhead:
        dotfiles-netdata-setup --verify
-  6. After the next reboot, confirm history survived:
+  7. After the next reboot, confirm history survived:
        dotfiles-netdata-setup --verify
 EOF
 }

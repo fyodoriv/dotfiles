@@ -68,17 +68,29 @@ backup_job_plists() {
 
 bootout_jobs() {
   $CHECK_ONLY && return 0
-  local label
+  local label unloaded
   for label in "${retired_labels[@]}"; do
     if $DRY_RUN; then
       printf 'dry-run: would bootout %s\n' "$label"
       continue
     fi
-    "$LAUNCHCTL" bootout "$domain/$label" >/dev/null 2>&1 \
-      || "$LAUNCHCTL" unload "$HOME/Library/LaunchAgents/$label.plist" >/dev/null 2>&1 || true
+    unloaded=false
+    if "$LAUNCHCTL" bootout "$domain/$label" >/dev/null 2>&1 ||
+      "$LAUNCHCTL" unload "$HOME/Library/LaunchAgents/$label.plist" >/dev/null 2>&1; then
+      unloaded=true
+    fi
     if "$LAUNCHCTL" print "$domain/$label" >/dev/null 2>&1; then
       printf 'Cannot unload %s. Deferring retirement.\n' "$label" >&2
       return 1
+    fi
+    if [ "$label" = com.dotfiles.agent-keepawake ] && $may_end_amphetamine &&
+      [ -f "$AMPHETAMINE_MARKER" ]; then
+      if ! $unloaded; then
+        printf 'Cannot confirm bootout of %s. Deferring Amphetamine retirement.\n' "$label" >&2
+        return 1
+      fi
+      # Keep ownership evidence if a later reconciliation step fails.
+      : > "$AMPHETAMINE_PENDING" || return 1
     fi
   done
 }
@@ -240,9 +252,6 @@ if manager_was_live; then
 fi
 if ! $CHECK_ONLY && ! $DRY_RUN; then
   backup_job_plists
-  if $may_end_amphetamine && [ -f "$AMPHETAMINE_MARKER" ]; then
-    : > "$AMPHETAMINE_PENDING"
-  fi
 fi
 bootout_jobs
 

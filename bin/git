@@ -191,7 +191,9 @@ _git_load_remote_key() {
 # Prints the host of a URL, as the shared normalizer sees it.
 _git_remote_host() {
   local key
-  _git_load_remote_key || return 1
+  # Self-contained: tests/public-push-allowlist.bats extracts this function.
+  declare -F oss_readiness_remote_key >/dev/null ||
+    source "$SCRIPT_DIR/../lib/oss-readiness.sh" 2>/dev/null || return 1
   case "$1" in *://*|*@*:*|*:*) ;; *) return 1 ;; esac
   key="$(oss_readiness_remote_key "$1")"
   printf '%s\n' "${key%%/*}"
@@ -200,7 +202,9 @@ _git_remote_host() {
 # Prints "host/owner/name", or fails when the URL has no owner/name path.
 _git_public_repository_key() {
   local key path owner name
-  _git_load_remote_key || return 1
+  # Self-contained: tests/public-push-allowlist.bats extracts this function.
+  declare -F oss_readiness_remote_key >/dev/null ||
+    source "$SCRIPT_DIR/../lib/oss-readiness.sh" 2>/dev/null || return 1
   case "$1" in *://*|*@*:*|*:*) ;; *) return 1 ;; esac
   key="$(oss_readiness_remote_key "$1")"
   path="${key#*/}"

@@ -3,7 +3,9 @@
 
 # shellcheck source=../../lib/launchagent-preferences.sh
 source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
-export -f launchagent_retired
+# shellcheck source=../../lib/self-reload.sh
+source "$DOTFILES_DIR/lib/self-reload.sh"
+export -f launchagent_retired _self_reload_dir self_reload_is_self self_reload_defer self_reload_claim
 
 # ── One LaunchAgent per job ───────────────────────────────────────────
 # A legacy or hand-installed copy of a managed agent runs the job twice.

@@ -89,6 +89,11 @@ launchagent_remove_retired() {
   local ctl="$1" domain="$2" label="$3" plist="$HOME/Library/LaunchAgents/$3.plist"
   local jobs
   launchagent_retired "$label" || return 1
+  if self_reload_is_self "$label"; then
+    self_reload_defer "$label" || return 1
+    echo "Deferred removal of $label. Run dotfiles-launchagent-drift --fix after the job exits."
+    return 0
+  fi
   if [ -f "$plist" ] && ! launchagent_backup_retired_plist "$plist" "$label"; then
     echo "Cannot back up $label. Preserving its plist." >&2
     return 1
@@ -99,8 +104,9 @@ launchagent_remove_retired() {
       return 1
     fi
     if ! awk -v label="$label" '$3 == label { found=1 } END { exit !found }' <<< "$jobs"; then
-      rm -f "$plist"
-      return $?
+      rm -f "$plist" || return 1
+      self_reload_claim "$label" || true
+      return 0
     fi
   fi
   if ! "$ctl" bootout "$domain/$label" >/dev/null 2>&1 ||
@@ -108,5 +114,6 @@ launchagent_remove_retired() {
     echo "Cannot unload $label. Preserving its plist." >&2
     return 1
   fi
-  rm -f "$plist"
+  rm -f "$plist" || return 1
+  self_reload_claim "$label" || true
 }

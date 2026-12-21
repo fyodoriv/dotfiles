@@ -259,7 +259,7 @@ STUB
 @test "deferred reload consumes retired and opted-out markers without bootstrapping" {
   mkdir -p "$DOTFILES_RELOAD_MARKER_DIR"
   local label
-  for label in "$SYNC_LABEL" com.dotfiles.claude-remote-control; do
+  for label in "$SYNC_LABEL" dev.mise.dotfiles-sync; do
     : > "$DOTFILES_RELOAD_MARKER_DIR/$label"
     : > "$HOME/Library/LaunchAgents/$label.plist"
   done
@@ -271,9 +271,21 @@ case "\${1:-}" in
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
+  cat > "$TEST_DIR/stubs/launchctl" <<STUB
+#!/bin/bash
+echo "\$*" >> "$TEST_DIR/launchctl.log"
+label="\${2##*/}"
+case "\$1" in
+  print) [ ! -f "$TEST_DIR/\$label.stopped" ] ;;
+  bootout) touch "$TEST_DIR/\$label.stopped" ;;
+esac
+STUB
   run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
   [ "$status" -eq 0 ]
   [ "$(count_log '^bootstrap')" -eq 0 ]
   [ "$(count_log '^bootout')" -eq 2 ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
+  [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/dev.mise.dotfiles-sync" ]
+  [ ! -e "$HOME/Library/LaunchAgents/dev.mise.dotfiles-sync.plist" ]
+  [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/dev.mise.dotfiles-sync.*/dev.mise.dotfiles-sync.plist ]
 }

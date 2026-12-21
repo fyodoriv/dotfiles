@@ -17,7 +17,7 @@ prepare_retirement() {
     echo "$label" > "$jobs/$label.plist"
   done
   {
-    printf 'source %q\n' "$PWD/lib/launchagent-preferences.sh"
+    printf 'source %q\n' "$PWD/lib/launchagent-preferences.sh" "$PWD/lib/self-reload.sh"
     sed -n '/^for retired_label in com.dotfiles.mcp-memory /,/^done$/p' .chezmoiscripts/run_onchange_launchagents.sh.tmpl
   } > "$TEST_DIR/retire"
   cat > "$TEST_DIR/launchctl" <<'SH'

@@ -44,6 +44,8 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 source "$repo_root/lib/launchagent-args.sh"
 # shellcheck source=/dev/null
 source "$repo_root/lib/launchagent-preferences.sh"
+# shellcheck source=../lib/self-reload.sh
+source "$repo_root/lib/self-reload.sh"
 problems=0
 if ! launchagent_read_preferences; then
   echo "preferences-unreadable chezmoi: cannot read schedule settings; skipping preference-gated jobs. Next: run chezmoi doctor"
@@ -158,7 +160,7 @@ for label in $retired_labels; do
     continue
   fi
   if launchagent_remove_retired "$LAUNCHCTL" "$domain" "$label"; then
-    echo "removed retired $label"
+    self_reload_is_self "$label" || echo "removed retired $label"
   else
     problems=$((problems + 1))
   fi

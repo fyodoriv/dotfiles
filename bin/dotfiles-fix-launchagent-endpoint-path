@@ -27,7 +27,7 @@ LA_AGENTS_DIR="${HOME}/Library/LaunchAgents"
 # Home LaunchAgents belong to chezmoi's applied source checkout. A dev checkout
 # and every linked worktree may audit their state, but must never change it.
 applied_root="$(dotfiles_applied_root)" || applied_root=""
-if [ -n "$applied_root" ] && [ "$applied_root" != "$DOTFILES_DIR" ]; then
+if [ "$applied_root" != "$DOTFILES_DIR" ]; then
   echo "○ LaunchAgent PATH repair is report-only outside the applied checkout ($DOTFILES_LINK_DIR)" >&2
   exit 0
 fi
@@ -35,10 +35,6 @@ preferences_rc=0
 if ! launchagent_read_preferences; then
   warn "Could not read chezmoi schedule settings; skipping preference-gated jobs (run: chezmoi doctor)"
   preferences_rc=1
-fi
-if [ -z "$applied_root" ]; then
-  echo "○ LaunchAgent PATH repair is report-only outside the applied checkout ($DOTFILES_LINK_DIR)" >&2
-  exit "$preferences_rc"
 fi
 
 if [ ! -d "$LA_AGENTS_DIR" ]; then

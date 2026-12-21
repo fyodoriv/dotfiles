@@ -74,7 +74,7 @@ tool_checkout() {
   TOOL_CHECKOUT="$TEST_DIR/checkout"
   mkdir -p "$TOOL_CHECKOUT/bin" "$TOOL_CHECKOUT/lib" "$TEST_DIR/job-bin"
   cp "$SCRIPT" "$TOOL_CHECKOUT/bin/dotfiles-launchagent-drift"
-  cp "$BATS_TEST_DIRNAME/../lib/"{launchagent-args,launchagent-preferences}.sh "$TOOL_CHECKOUT/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/"{launchagent-args,launchagent-preferences,self-reload}.sh "$TOOL_CHECKOUT/lib/"
 }
 
 sync_fixture() {

@@ -16,7 +16,7 @@ setup() {
   export HOME="$TEST_HOME"
   export DOTFILES_DIR="$TEST_DOTFILES"
   mkdir -p "$TEST_DOTFILES/lib"
-  cp "$BATS_TEST_DIRNAME/../lib/"{repo-worktrees,launchagent-preferences}.sh "$TEST_DOTFILES/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/"{repo-worktrees,launchagent-preferences,self-reload}.sh "$TEST_DOTFILES/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/spotlight-probe.sh" "$TEST_DOTFILES/lib/"
   # Stub mdls: report an item as indexed when its path is listed in
   # $MDLS_INDEXED_FILE, else "(null)" (not in the Spotlight index).
@@ -450,6 +450,7 @@ STUB
 @test "doctor --fix reports a failed retired bootout and keeps the plist" {
   local plist="$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist"
   printf 'retired fixture\n' > "$plist"
+  printf 'telemetry fixture\n' > "$HOME/Library/LaunchAgents/com.dotfiles.telemetry.plist"
   rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
   mkdir -p "$TEST_DOTFILES/bin" "$TEST_DOTFILES/modules/workflow" "$TEST_HOME/fakebin"
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$TEST_DOTFILES/bin/"
@@ -466,7 +467,7 @@ STUB
   cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
 #!/bin/bash
 case "$1" in
-  list) printf 'PID\tStatus\tLabel\n-\t0\tcom.dotfiles.app-priority\n' ;;
+  list) printf 'PID\tStatus\tLabel\n-\t0\tcom.dotfiles.app-priority\n-\t0\tcom.dotfiles.telemetry\n' ;;
   print) exit 0 ;;
   bootout|unload) printf '%s\n' "$*" >> "$LAUNCHCTL_STUB_LOG"; exit 5 ;;
 esac
@@ -480,4 +481,15 @@ STUB
   printf '%s\n' "$output" | jq -e '.[] | select(.id == "launchagents.no_retired_jobs" and .status == "fail")' >/dev/null
   grep -q '^bootout gui/.*/com.dotfiles.app-priority$' "$LAUNCHCTL_STUB_LOG"
   [ "$(cat "$plist")" = "retired fixture" ]
+  [ "$(cat "$HOME/Library/LaunchAgents/com.dotfiles.telemetry.plist")" = "telemetry fixture" ]
+  ! grep -q 'com.dotfiles.telemetry' "$LAUNCHCTL_STUB_LOG"
+
+  : > "$LAUNCHCTL_STUB_LOG"
+  export DOTFILES_RELOAD_MARKER_DIR="$TEST_DIR/pending"
+  DOTFILES_RELOAD_SELF_LABEL=com.dotfiles.app-priority PATH="$TEST_HOME/fakebin:$PATH" \
+    run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module workflow
+  [ "$status" -eq 1 ]
+  [ -f "$DOTFILES_RELOAD_MARKER_DIR/com.dotfiles.app-priority" ]
+  [ "$(cat "$plist")" = "retired fixture" ]
+  [ ! -s "$LAUNCHCTL_STUB_LOG" ]
 }

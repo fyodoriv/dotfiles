@@ -102,7 +102,7 @@ and [the doctor reference](module-reference.md) for the exact gates.
 
 | Feature | U/A | Benefit | Activation and attention | Source |
 |---|---|---|---|---|
-| Claude remote access and Kimi workflows | 2/3 | Access a Claude session from the mobile app or monitor and batch Kimi Code work. | Remote Control is opt-in and needs a working Claude runtime. Kimi needs its own service credentials or plan. Verify quotas and session access before relying on either. | [Remote Control job](../launchagents/com.dotfiles.claude-remote-control.plist.tmpl), [Kimi goal](../bin/kimi-goal), [Kimi usage](../bin/kimi-usage) |
+| Claude remote access and Kimi workflows | 2/3 | Access a Claude session from the mobile app or monitor and batch Kimi Code work. | Start Remote Control by hand with `claude remote-control`. Kimi needs its own service credentials or plan. Verify quotas and session access before relying on either. | [Remote Control retirement](what-gets-changed.md#4-launchagents), [Kimi goal](../bin/kimi-goal), [Kimi usage](../bin/kimi-usage) |
 | Native status guard trial | 1/2 | Route an eligible local status shortcut through a verified native helper. | Use the explicit install or rollback workflow. Review its proof and supported routes when evaluating it. | [Native guard](../bin/hook-status-native), [agent hooks](agent-hooks.md) |
 
 ## When your ranking changes

@@ -1638,6 +1638,7 @@ _render_aws_gcloud_template() {
 
   SOURCE_DIR="$TEST_DOTFILES"
   source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  source "$TEST_DOTFILES/lib/self-reload.sh"
   failed=0
   eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
 
@@ -1660,6 +1661,7 @@ _render_aws_gcloud_template() {
 
   SOURCE_DIR="$TEST_DOTFILES"
   source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  source "$TEST_DOTFILES/lib/self-reload.sh"
   failed=0
   eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
 
@@ -1744,4 +1746,27 @@ _render_aws_gcloud_template() {
   run remove_skipped_agent morning com.dotfiles.morning.plist
   [ "$status" -eq 0 ]
   [ ! -e "$agents/com.dotfiles.morning.plist" ]
+}
+
+@test "apply leaves a running retired job in place until it finishes" {
+  local label=dev.mise.dotfiles-sync
+  local agents="$HOME/Library/LaunchAgents"
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  mkdir -p "$agents"
+  printf 'retired job\n' > "$agents/$label.plist"
+  export DOTFILES_RELOAD_SELF_LABEL="$label"
+  export DOTFILES_RELOAD_MARKER_DIR="$TEST_DIR/pending"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  source "$TEST_DOTFILES/lib/self-reload.sh"
+  launchctl() {
+    echo "$*" >> "$TEST_DIR/launchctl.log"
+    [ "$1" != list ] || printf 'PID Status Label\n100 0 %s\n' "$label"
+  }
+
+  failed=0
+  eval "$(sed -n '/^# ── Orphan unload/,/^# ── Git.s own maintenance scheduler/p' "$script")"
+  [ "$failed" -eq 0 ]
+  [ -f "$agents/$label.plist" ]
+  [ -f "$DOTFILES_RELOAD_MARKER_DIR/$label" ]
+  ! grep -q '^bootout ' "$TEST_DIR/launchctl.log"
 }

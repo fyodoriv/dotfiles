@@ -113,6 +113,15 @@ agent() {
   grep -qx "install run --yes" "$CALLS"
 }
 
+@test "with a saved config and no chezmoi, start --yes runs the installer" {
+  installed
+  rm "$TEST_DIR/fakebin/chezmoi"
+  ! PATH="$TEST_DIR/fakebin:/usr/bin:/bin" command -v chezmoi
+  PATH="$TEST_DIR/fakebin:/usr/bin:/bin" start --yes
+  [ "$status" -eq 0 ]
+  [ "$(grep -cx 'install run --yes' "$CALLS")" -eq 1 ]
+}
+
 @test "waiting changes are listed; nothing is applied without a yes" {
   installed
   FAKE_STATUS=" M .zshrc" start

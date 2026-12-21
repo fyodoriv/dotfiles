@@ -259,13 +259,16 @@ finish() {
   exit "$rc"
 }
 
-# Applying while the settings are unreadable can change preference-gated jobs.
-[ "${LAUNCHAGENT_PREFERENCES_READABLE:-true}" != false ] || finish 1
 [ "${#NEEDS[@]}" -gt 0 ] || finish 0
 next="${NEEDS[0]#*|}"
 case "$next" in
   "dotfiles install run --yes") run=(bash "$DOTFILES_DIR/bin/dotfiles-install" run --yes) ;;
   "dotfiles apply --if-changed")
+    # Applying with unreadable settings can change preference-gated jobs.
+    if [ "${LAUNCHAGENT_PREFERENCES_READABLE:-true}" = false ]; then
+      echo "Apply skipped because chezmoi schedule settings could not be read."
+      finish 1
+    fi
     if [ -n "$other_checkout" ]; then
       [ "$yes" -eq 1 ] && echo "Not applying from this checkout. Run it from the applied one: $(short "$other_checkout")/bin/dotfiles --yes"
       finish 0

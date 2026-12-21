@@ -308,3 +308,12 @@ STUB
   [ -f "$marker" ]
   ! grep -Eq 'bootout|bootstrap' "$TEST_DIR/launchctl.log"
 }
+
+@test "reload with no usable applied checkout is report-only" {
+  _deploy_core_plists
+  printf '#!/bin/bash\nexit 127\n' > "$STUB_DIR/chezmoi"
+  run bash "$RELOAD_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"report-only outside the applied checkout"* ]]
+  [ ! -e "$TEST_DIR/launchctl.log" ]
+}

@@ -957,6 +957,20 @@ FAKE
   ! /usr/bin/grep -qE '^(bootout|unload|bootstrap|load)' "$TEST_DIR/launchctl.log"
 }
 
+@test "security: LaunchAgent PATH repair with no usable checkout is report-only" {
+  local label=com.dotfiles.dotfiles-sync
+  write_path_repair_plist "$label"
+  install_launchagent_path_repair
+  write_launchctl_reload_stub
+  cp "$HOME/Library/LaunchAgents/$label.plist" "$TEST_DIR/before.plist"
+  printf '#!/bin/bash\nexit 127\n' > "$TEST_DIR/fakebin/chezmoi"
+  run_path_repair_with_launchctl_stub 1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"report-only outside the applied checkout"* ]]
+  [ ! -e "$TEST_DIR/launchctl.log" ]
+  cmp "$TEST_DIR/before.plist" "$HOME/Library/LaunchAgents/$label.plist"
+}
+
 @test "security: LaunchAgent PATH repair from a dev checkout is report-only" {
   setup_distinct_dotfiles_checkouts "$TEST_DOTFILES" "$TEST_DIR/applied"
   mkdir -p "$TEST_HOME/Library/LaunchAgents" "$TEST_DIR/stub-bin" "$TEST_APPLIED_DOTFILES/bin"

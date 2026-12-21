@@ -13,6 +13,7 @@ setup() {
   cp "$BATS_TEST_DIRNAME/../lib/agent-keepawake.sh" "$TEST_DOTFILES/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/run-with-timeout.sh" "$TEST_DOTFILES/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/dotfiles-arch.sh" "$TEST_DOTFILES/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/launchagent-preferences.sh" "$TEST_DOTFILES/lib/"
   export HOME="$TEST_HOME"
   export DOTFILES_DIR="$TEST_DOTFILES"
 
@@ -556,9 +557,9 @@ EOF
 @test "network real doctor fix shows both steps without launches" {
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$TEST_DOTFILES/bin/"
   cp -R "$BATS_TEST_DIRNAME/../lib/." "$TEST_DOTFILES/lib/"
-  awk '/^check "resilience\.network_watchdog_(clean|loaded)"/ { print; getline; print; getline; print }' \
+  awk '/^[[:space:]]*check "resilience\.network_watchdog_(clean|loaded)"/ { print; getline; print; getline; print }' \
     "$BATS_TEST_DIRNAME/../modules/resilience/doctor.sh" > "$TEST_DOTFILES/modules/resilience/doctor.sh"
-  [ "$(grep -c '^check "resilience\.network_watchdog_' "$TEST_DOTFILES/modules/resilience/doctor.sh")" -eq 2 ]
+  [ "$(grep -c '^[[:space:]]*check "resilience\.network_watchdog_' "$TEST_DOTFILES/modules/resilience/doctor.sh")" -eq 2 ]
   printf 'check "test.fix_mode" "fix mode control" "[ -e %s/fix-ran ]" "touch %s/fix-ran"\n' "$TEST_DIR" "$TEST_DIR" >> "$TEST_DOTFILES/modules/resilience/doctor.sh"
   printf '#!/bin/sh\n[ "$1" = source-path ] && printf "%%s\n" "%s"\nexit 0\n' "$TEST_DOTFILES" > "$TEST_DOTFILES/bin/chezmoi"
   chmod +x "$TEST_DOTFILES/bin/chezmoi"
@@ -576,4 +577,36 @@ EOF
   printf '%s\n' "$output" | jq -e '[.[] | select(.id == "resilience.network_watchdog_loaded")] | length == 1 and .[0].status == "fail" and (.[0].message | contains("You:") and contains("dotfiles apply") and contains("launchctl bootstrap")) and ((.[0].fix // "") == "")' >/dev/null
   [ -e "$TEST_DIR/fix-ran" ]
   [ ! -e "$TEST_DIR/network-launched" ]
+}
+
+@test "network off by setting: no check, no bootstrap hint, one skip" {
+  KEEP_AWAKE_TOOLS=false
+  # A fixture preference file where the owner setting keeps the job off.
+  cat >"$TEST_DOTFILES/lib/launchagent-preferences.sh" <<'PREFS'
+launchagent_read_preferences() { :; }
+launchagent_preference_off() { [ "$1" = com.dotfiles.network-resilience ]; }
+PREFS
+  launchctl() { printf '%s\n' "$*" >> "$TEST_DIR/launchctl.log"; }
+  check() {
+    case "$1" in resilience.network_watchdog_clean|resilience.network_watchdog_loaded) printf '%s|%s\n' "$1" "${5:-}" >> "$TEST_DIR/network-checks" ;; esac
+  }
+  skipped() { printf '%s\n' "$1" >> "$TEST_DIR/network-skips"; }
+  source "$TEST_DOTFILES/modules/resilience/doctor.sh"
+  [ ! -e "$TEST_DIR/network-checks" ]
+  [ ! -e "$TEST_DIR/launchctl.log" ]
+  grep -qx 'network-resilience LaunchAgent is off by setting' "$TEST_DIR/network-skips"
+}
+
+@test "network on by setting: both checks and their hints stay" {
+  KEEP_AWAKE_TOOLS=false
+  cat >"$TEST_DOTFILES/lib/launchagent-preferences.sh" <<'PREFS'
+launchagent_read_preferences() { :; }
+launchagent_preference_off() { return 1; }
+PREFS
+  check() {
+    case "$1" in resilience.network_watchdog_clean|resilience.network_watchdog_loaded) printf '%s|%s\n' "$1" "${5:-}" >> "$TEST_DIR/network-checks" ;; esac
+  }
+  source "$TEST_DOTFILES/modules/resilience/doctor.sh"
+  grep -q '^resilience.network_watchdog_clean|You:.*launchctl bootstrap' "$TEST_DIR/network-checks"
+  grep -q '^resilience.network_watchdog_loaded|You:.*launchctl bootstrap' "$TEST_DIR/network-checks"
 }

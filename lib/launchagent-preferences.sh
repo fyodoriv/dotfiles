@@ -4,7 +4,7 @@
 # LAUNCHAGENT_PREFERENCES_READABLE=false means chezmoi could not render the
 # config: that is unknown, never an opt-out.
 launchagent_read_preferences() {
-  local values rc=0
+  local values opt rc=0
   values="$(chezmoi execute-template "$@" '{{ dig "auto_sync" false . }} {{ dig "auto_upgrade" false . }} {{ dig "morning_schedule" false . }} {{ dig "profile" "core" . }} {{ dig "git_maintenance" true . }}' 2>/dev/null)" || rc=$?
   # The installer also uses the Git choice when it restores a backup.
   # shellcheck disable=SC2034
@@ -16,6 +16,11 @@ launchagent_read_preferences() {
     AUTO_SYNC="" AUTO_UPGRADE="" MORNING_SCHEDULE="" LAUNCHAGENT_PROFILE="" LAUNCHAGENT_GIT_MAINTENANCE=""
     return 1
   fi
+  # launchagents_off (#1208): short names the user unchecked in the install
+  # checklist. A failed read means no opt-out, never a guess.
+  LAUNCHAGENT_OPTOUT=""
+  opt="$(chezmoi execute-template "$@" '{{ $v := dig "launchagents_off" (list) . }}{{ if kindIs "slice" $v }}{{ join "," $v }}{{ end }}' 2>/dev/null)" || opt=""
+  [[ "$opt" =~ ^[A-Za-z0-9,.-]*$ ]] && LAUNCHAGENT_OPTOUT="$opt"
   return 0
 }
 
@@ -66,6 +71,9 @@ launchagent_preference_unknown() {
 # 0 is off, 1 has no opt-out, and 2 is an unreadable gated choice.
 launchagent_preference_off() {
   launchagent_retired "$1" && return 0
+  case "$1" in
+    com.dotfiles.*) case ",${LAUNCHAGENT_OPTOUT:-}," in *",${1#com.dotfiles.},"*) return 0 ;; esac ;;
+  esac
   launchagent_preference_unknown "$1" && return 2
   case "$1" in
     com.dotfiles.dotfiles-sync|com.dotfiles.tooling-sync) [ "${AUTO_SYNC:-false}" != true ] ;;

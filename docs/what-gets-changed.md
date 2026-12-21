@@ -73,6 +73,12 @@ Applied via `defaults write` in chezmoi lifecycle scripts. All settings are defi
 
 **Opt-in.** Every tier below, plus power (`sudo pmset`), login items, and trackpad gestures, runs only when the `macos_preferences` setting is on. It is off on a new user's Mac (default `owner_machine`), so a default install changes none of them, and `dotfiles doctor --fix` skips the `macos` module. Opt in with `dotfiles-install run --with-preferences` or `dotfiles config set macos_preferences true`, then `dotfiles apply`. The choice is saved in `~/.config/chezmoi/chezmoi.yaml` and in the script's change hash, so turning it on re-runs the script on the next apply.
 
+**Choose item by item.** On a terminal, `dotfiles-install run` shows a checklist (`data/install-choices.json` is its one source). Each preference group (core defaults, power, visual, app preferences, login items, trackpad), each permission, and each optional background job is a checkbox. An unchecked item prints what you lose, at once. The choices save as settings: `macos_preferences`, `macos_groups_off`, `launchagents_off`, and the existing `auto_sync`, `auto_upgrade`, `morning_schedule`, `capslock_control`, `keep_awake_tools`. With no terminal, use flags (`--with-preferences`, `--with-launchagents`) or `--checklist` to answer on stdin. `dotfiles-install plan --with-preferences` prints each defaults key as `current → new` and skips keys that already match.
+
+**Permissions are explained first.** Before macOS asks, dotfiles prints a "Why macOS asks next" line: the Mac password for power settings (`macos.sh`, every run), Automation for login items (`macos-apps.sh`), and Full Disk Access for the Amphetamine sync (`dotfiles-amphetamine-sync`). The last two show once per Mac (a marker in `~/.local/state/dotfiles/permission-explained/`). Unchecking the item removes the prompt.
+
+**Undo one group.** `dotfiles-install restore --group macos-defaults [BACKUP_ID]` puts back only the macOS defaults from a backup. Files, LaunchAgents, and the chezmoi config stay as they are. Power settings and login items are not in the backup, so this cannot restore them.
+
 To keep one of your own settings, list it in `~/.config/dotfiles/macos-defaults-skip`, one `domain key` per line (for example `com.apple.screencapture show-thumbnail`; the key may contain spaces). Applies never write a listed key. Run `defaults delete <domain> <key>` once to get the macOS default back. If `dotfiles doctor` checks that key, also add its check ID to the doctor overrides.
 
 ### Major macOS upgrades

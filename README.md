@@ -31,6 +31,10 @@ and installs agentbrew. It is safe to run again. A critical error restores the
 backup by itself; optional steps (agentbrew, a failing doctor check) only warn.
 It changes no macOS preference (defaults keys, Dock, power, login items) unless
 you add `--with-preferences`; `dotfiles-install plan` lists each permission first.
+On a terminal, `run` shows an item-by-item checklist: each preference group,
+permission, and optional background job is a checkbox, and an unchecked item
+shows what you lose. A new Mac starts with the optional background jobs off.
+`plan --with-preferences` prints each defaults key as `current → new`.
 
 Preview first with
 `bin/dotfiles-install plan`; undo with `bin/dotfiles-install restore` (it asks first). The
@@ -162,6 +166,8 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `uv_python_downloads_never` | `false` | Keep unattended uv operations on installed Python versions. See [the uv download policy](docs/what-gets-changed.md#python-downloads-with-uv). |
 | *(not prompted)* | `shell_mlx_autostart` | `false` | Legacy unsupported MLX text server and bootstrap. See [shell startup](docs/local-llm.md#shell-startup). |
 | *(not prompted)* | `macos_preferences` | `owner_machine` | Lets `dotfiles apply` run `macos.sh` (and `macos-visual.sh`, `macos-apps.sh` on full, plus `macos-trackpad.sh`), and lets `dotfiles doctor --fix` repair the `macos` checks. Off on a new user's Mac: an install changes no `defaults` key, Dock item, login item, or `pmset` value. Opt in with `dotfiles-install run --with-preferences`, or `dotfiles config set macos_preferences true`, then `dotfiles apply`. Preview each key first: `dotfiles defaults-preview --changed`. |
+| *(not prompted)* | `macos_groups_off` | *(none)* | macOS preference groups to leave alone while `macos_preferences` is on (`defaults-core`, `power`, `defaults-visual`, `defaults-apps`, `login-items`, `trackpad`). The install checklist saves it; `dotfiles config set macos_groups_off power,trackpad`, then `dotfiles apply`. Items and their "you lose" lines: `data/install-choices.json`. |
+| *(not prompted)* | `launchagents_off` | *(none)* | Optional `com.dotfiles.*` LaunchAgents to leave off, by short name (`load-sampler`, `agent-scratch-prune`, `pmset-drift-watch`, `chrome-dock-guard`, `agent-browser-chrome`, `atuin-daemon`, `rancher-desktop`). The install checklist saves it, and a fresh install on a new Mac starts with all of them off (`--with-launchagents` keeps them on). `apply` unloads a listed job; `dotfiles doctor` and `launchagent-drift` skip it. |
 | *(not prompted)* | `capslock_control` | `owner_machine` | Maps Caps Lock to Control through the `com.dotfiles.capslock-control` LaunchAgent (and `macos-visual.sh` on full). Off on a new user's Mac, so Caps Lock stays Caps Lock. Set `true` in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`, to opt in; set `false` to opt out. The apply unloads the agent and clears the live Caps Lock → Control mapping (only when it is the sole key remap). |
 | *(not prompted)* | `gh_admin_scopes` | `false` | Makes the git doctor require the `workflow`, `admin:public_key` and `delete_repo` scopes when enabled. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
 | *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` LaunchAgent (`~/.sleep` + `~/.wakeup` → one quiet network recovery run per wake) and makes the doctor check it and Amphetamine. Set `true` on a core Mac to opt in, then run `chezmoi init` and `dotfiles apply`. |

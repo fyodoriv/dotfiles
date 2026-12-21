@@ -18,6 +18,8 @@ set -euo pipefail
 DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/colors.sh
 source "$DOTFILES_DIR/lib/colors.sh"
+# shellcheck source=lib/install-choices.sh
+source "$DOTFILES_DIR/lib/install-choices.sh"
 
 # ── Auto-snapshot guard (safety net for direct invocation) ───────────
 # install.sh sets DOTFILES_SNAPSHOT_DONE=1 before calling modules, so this
@@ -31,6 +33,10 @@ fi
 info "Applying macOS defaults (no-brainer only)..."
 
 # ── Apply all core defaults from data file ────────────────────────────
+# The install checklist (#1208) can leave this group out: macos_groups_off.
+if choices_group_off defaults-core; then
+  echo "→ Skipping core macOS defaults (unchecked in the install checklist)"
+else
 "$DOTFILES_DIR/bin/dotfiles-defaults-reapply" --tier core
 
 # ── Transparency note ────────────────────────────────────────────────
@@ -91,8 +97,13 @@ defaults write com.apple.Spotlight orderedItems -array \
   '{"enabled" = 0;"name" = "FONTS";}' \
   '{"enabled" = 0;"name" = "MENU_WEBSEARCH";}' 2>/dev/null || true
 
+fi  # defaults-core
+
 # ── Power management ─────────────────────────────────────────────────
-if grep -qw admin < <(id -Gn 2>/dev/null); then
+if choices_group_off power; then
+  echo "→ Skipping power management (unchecked in the install checklist)"
+elif grep -qw admin < <(id -Gn 2>/dev/null); then
+  choices_explain sudo-power
   echo "→ Power management settings require sudo (complete your SSO/MFA prompt now)..."
   if ! sudo -v 2>/dev/null; then
     echo "⚠ sudo unavailable (no TTY) — skipping power management. Run 'chezmoi apply' in an interactive terminal to apply pmset settings."

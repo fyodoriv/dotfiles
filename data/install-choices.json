@@ -1,0 +1,184 @@
+{
+  "_comment": "The install checklist (#1208). One source for `dotfiles-install run` (interactive checklist), `plan`, and the permission explanations. tests/install-choices.bats checks it against data/macos-defaults.json (script groups) and launchagents/ (every plist). Each item: id, kind (preference | launchagent | permission), label, you_lose (shown when the item is unchecked), save (where a choice goes). Item fields: script = a data/macos-defaults.json script group; agents = com.dotfiles.<name> LaunchAgents the item covers; profile = full means the item only applies to the full profile. save is {list, token} (the token joins the list setting when the item is unchecked) or {bool} (the setting is true when checked). Items with the same save target move together. permission items hold the `why` text that shows before macOS asks.",
+  "items": [
+    {
+      "id": "defaults-core",
+      "kind": "preference",
+      "label": "Core macOS defaults (key repeat, Finder, animations, Spotlight exclusions)",
+      "you_lose": "You lose faster key repeat, quiet animations, a tidier Finder and no Spotlight indexing of dev folders. macOS keeps its own values.",
+      "script": "core",
+      "save": { "list": "macos_groups_off", "token": "defaults-core" }
+    },
+    {
+      "id": "power",
+      "kind": "preference",
+      "label": "Power settings (sleep, disk sleep, Power Nap; needs your Mac password)",
+      "you_lose": "You lose the tuned sleep, disk sleep and Power Nap values. Your power settings stay as they are, and no password prompt appears.",
+      "save": { "list": "macos_groups_off", "token": "power" }
+    },
+    {
+      "id": "defaults-visual",
+      "kind": "preference",
+      "label": "Visual and input preferences (Dock, three-finger drag, Caps Lock; full profile)",
+      "you_lose": "You lose the Dock folders, the Dock look and the input tweaks. Your Dock and keyboard stay as they are.",
+      "script": "visual",
+      "profile": "full",
+      "save": { "list": "macos_groups_off", "token": "defaults-visual" }
+    },
+    {
+      "id": "defaults-apps",
+      "kind": "preference",
+      "label": "App preferences (App Nap off for work apps; full profile)",
+      "you_lose": "You lose App Nap changes for Slack, Chrome, Outlook, Ghostty, WebStorm and Terminal. Those apps may slow down when in the background.",
+      "script": "apps",
+      "profile": "full",
+      "save": { "list": "macos_groups_off", "token": "defaults-apps" }
+    },
+    {
+      "id": "login-items",
+      "kind": "preference",
+      "label": "Login items (the login_apps setting; default Ghostty; full profile)",
+      "you_lose": "You lose apps that start by themselves at login. You start them yourself.",
+      "profile": "full",
+      "save": { "list": "macos_groups_off", "token": "login-items" }
+    },
+    {
+      "id": "trackpad",
+      "kind": "preference",
+      "label": "Trackpad swipe gestures (the trackpad_swipe_fingers setting)",
+      "you_lose": "You lose the 3-finger or 4-finger swipe choice. Your trackpad gestures stay as they are.",
+      "save": { "list": "macos_groups_off", "token": "trackpad" }
+    },
+    {
+      "id": "sudo-power",
+      "kind": "permission",
+      "label": "Permission: Mac password (sudo) for power settings",
+      "you_lose": "You lose nothing more: power settings stay as they are, and no password prompt appears.",
+      "why": "Power settings (sleep, disk sleep, Power Nap) are system-wide, so macOS asks for your Mac password. Dotfiles uses it only for 'pmset'. It does not keep it.",
+      "save": { "list": "macos_groups_off", "token": "power" }
+    },
+    {
+      "id": "tcc-automation",
+      "kind": "permission",
+      "label": "Permission: Automation (System Events) for login items",
+      "you_lose": "You lose login items. macOS never shows the Automation prompt, and you start those apps yourself.",
+      "why": "Login items are managed through System Events. macOS will ask whether your terminal may control System Events (Automation). Dotfiles uses it only to add or remove login items.",
+      "save": { "list": "macos_groups_off", "token": "login-items" }
+    },
+    {
+      "id": "tcc-full-disk-access",
+      "kind": "permission",
+      "label": "Permission: Full Disk Access for Amphetamine preference sync",
+      "you_lose": "You lose Amphetamine preference sync and its doctor check. You set those preferences by hand.",
+      "why": "Amphetamine keeps its preferences in a protected app container. macOS blocks reads there until you give your terminal Full Disk Access (System Settings, Privacy & Security). Dotfiles reads only the Amphetamine preferences.",
+      "save": { "bool": "keep_awake_tools" }
+    },
+    {
+      "id": "keep-awake",
+      "kind": "launchagent",
+      "label": "Keep-awake helper (sleepwatcher) and Amphetamine checks",
+      "you_lose": "You lose lid-close persistence helpers. The Mac sleeps by the normal macOS rules.",
+      "agents": ["sleepwatcher"],
+      "save": { "bool": "keep_awake_tools" }
+    },
+    {
+      "id": "auto-sync",
+      "kind": "launchagent",
+      "label": "Auto sync (commit this checkout every 30 minutes; tooling sync hourly)",
+      "you_lose": "You lose background commits of your dotfiles checkout and hourly tooling updates. You run dotfiles sync yourself.",
+      "agents": ["dotfiles-sync", "tooling-sync"],
+      "save": { "bool": "auto_sync" }
+    },
+    {
+      "id": "auto-upgrade",
+      "kind": "launchagent",
+      "label": "Weekly software upgrade (Topgrade, Sunday 3am)",
+      "you_lose": "You lose the weekly upgrade of Homebrew packages and tools. You upgrade by hand.",
+      "agents": ["dotfiles-upgrade"],
+      "save": { "bool": "auto_upgrade" }
+    },
+    {
+      "id": "morning",
+      "kind": "launchagent",
+      "label": "Morning schedule (full profile)",
+      "you_lose": "You lose the daily morning job that readies your tools. You run it yourself.",
+      "agents": ["morning"],
+      "profile": "full",
+      "save": { "bool": "morning_schedule" }
+    },
+    {
+      "id": "capslock-control",
+      "kind": "launchagent",
+      "label": "Caps Lock as Control",
+      "you_lose": "You lose Caps Lock acting as Control. The key keeps its macOS meaning.",
+      "agents": ["capslock-control"],
+      "save": { "bool": "capslock_control" }
+    },
+    {
+      "id": "load-sampler",
+      "kind": "launchagent",
+      "label": "Load sampler (one system-load row every 30 seconds)",
+      "you_lose": "You lose the local load log, so a freeze leaves no evidence to read.",
+      "agents": ["load-sampler"],
+      "save": { "list": "launchagents_off", "token": "load-sampler" }
+    },
+    {
+      "id": "agent-scratch-prune",
+      "kind": "launchagent",
+      "label": "Agent scratch prune (idle build output and old scratch folders, every 6 hours)",
+      "you_lose": "You lose automatic cleanup of idle agent build output. Disk use grows until you clean it.",
+      "agents": ["agent-scratch-prune"],
+      "save": { "list": "launchagents_off", "token": "agent-scratch-prune" }
+    },
+    {
+      "id": "pmset-drift-watch",
+      "kind": "launchagent",
+      "label": "Power-setting watch (logs who changes power settings; read-only)",
+      "you_lose": "You lose the log of who changed your power settings.",
+      "agents": ["pmset-drift-watch"],
+      "save": { "list": "launchagents_off", "token": "pmset-drift-watch" }
+    },
+    {
+      "id": "chrome-dock-guard",
+      "kind": "launchagent",
+      "label": "Chrome Dock guard (keeps the agent Chrome out of your Dock)",
+      "you_lose": "You lose the guard. An agent Chrome window can show a Dock icon.",
+      "agents": ["chrome-dock-guard"],
+      "save": { "list": "launchagents_off", "token": "chrome-dock-guard" }
+    },
+    {
+      "id": "agent-browser-chrome",
+      "kind": "launchagent",
+      "label": "Agent Chrome (a Chrome with a local debug port for agents; full profile)",
+      "you_lose": "You lose the shared agent Chrome. Browser agents start their own temporary browser.",
+      "agents": ["agent-browser-chrome"],
+      "profile": "full",
+      "save": { "list": "launchagents_off", "token": "agent-browser-chrome" }
+    },
+    {
+      "id": "atuin-daemon",
+      "kind": "launchagent",
+      "label": "Atuin daemon (shell history sync; only when atuin is installed)",
+      "you_lose": "You lose the background history daemon. Shell history still works.",
+      "agents": ["atuin-daemon"],
+      "save": { "list": "launchagents_off", "token": "atuin-daemon" }
+    },
+    {
+      "id": "rancher-desktop",
+      "kind": "launchagent",
+      "label": "Rancher Desktop start at login (only when the app is installed)",
+      "you_lose": "You lose the auto-start of Rancher Desktop. You open the app yourself.",
+      "agents": ["rancher-desktop"],
+      "save": { "list": "launchagents_off", "token": "rancher-desktop" }
+    }
+  ],
+  "not_optional": [
+    { "agent": "gui-path", "reason": "Gives GUI apps the shell PATH. Core to the install." },
+    { "agent": "endpoint-bootstrap", "reason": "Gated by the endpoint_hardening setting." },
+    { "agent": "adhoc-sign-bottles", "reason": "Gated by the endpoint_hardening setting." },
+    { "agent": "telemetry", "reason": "Gated by the telemetry consent question." },
+    { "agent": "chrome-profile", "reason": "Loads only on an enterprise Mac (is_enterprise)." },
+    { "agent": "opencode-serve", "reason": "Gated by the local_ai_agents setting." },
+    { "agent": "podman-idle-stop", "reason": "Gated by the podman_idle_machine setting." }
+  ]
+}

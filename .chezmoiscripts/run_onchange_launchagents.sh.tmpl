@@ -10,6 +10,7 @@
 # podman settings: {{ $settings := (fromYaml (include "config/settings.yaml")).settings }}{{ dig "podman_idle_machine" $settings.podman_idle_machine.default . | toString | sha256sum }} {{ dig "podman_idle_minutes" $settings.podman_idle_minutes.default . | int }}
 # OpenCode version: {{ $ocbin := joinPath .chezmoi.homeDir ".opencode" "bin" "opencode" }}{{ if stat $ocbin }}{{ output "/bin/sh" "-c" "\"$1\" --version 2>/dev/null | tr -cd '[:alnum:]._-' || true" "sh" $ocbin | trim }}{{ end }}
 # endpoint_hardening: {{ dig "endpoint_hardening" true . }}
+# launchagents_off: {{ dig "launchagents_off" (list) . | toJson }}
 # capslock_control: {{ dig "capslock_control" (dig "owner_machine" false .) . }}
 # duplicate rules: {{ include "lib/launchagent-duplicates.sh" | sha256sum }}
 # self-reload rules: {{ include "lib/self-reload.sh" | sha256sum }}
@@ -39,6 +40,8 @@ ENDPOINT_HARDENING="{{ dig "endpoint_hardening" true . }}"
 # capslock_control: owner_machine unless set (see .chezmoi.yaml.tmpl).
 CAPSLOCK_CONTROL="{{ dig "capslock_control" (dig "owner_machine" false .) . }}"
 GIT_MAINTENANCE="{{ dig "git_maintenance" true . }}"
+# launchagents_off (#1208): short names unchecked in the install checklist.
+LAUNCHAGENT_OPTOUT="{{ dig "launchagents_off" (list) . | join "," }}"
 
 # Prints a core option value (config/plugin-options.yaml + plugins), or
 # false when the plugin libs or yq are missing.

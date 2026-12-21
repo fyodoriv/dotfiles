@@ -2,7 +2,7 @@
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
   "unparsed_shell_files": 412,
-  "unresolved_findings": 17061,
+  "unresolved_findings": 17064,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -1161,7 +1161,7 @@
     },
     {
       "path": "bin/dotfiles-netdata-setup",
-      "source_object": "ddf2213966aedac192cfe5636fc1ee60c4e9d22b",
+      "source_object": "0f3e2e21be4ec7e1351dae2a1ab399856246e40e",
       "language": "jq",
       "start": 12844,
       "end": 12903,
@@ -1172,7 +1172,7 @@
     },
     {
       "path": "bin/dotfiles-netdata-setup",
-      "source_object": "ddf2213966aedac192cfe5636fc1ee60c4e9d22b",
+      "source_object": "0f3e2e21be4ec7e1351dae2a1ab399856246e40e",
       "language": "jq",
       "start": 13130,
       "end": 13139,
@@ -1183,7 +1183,7 @@
     },
     {
       "path": "bin/dotfiles-netdata-setup",
-      "source_object": "ddf2213966aedac192cfe5636fc1ee60c4e9d22b",
+      "source_object": "0f3e2e21be4ec7e1351dae2a1ab399856246e40e",
       "language": "jq",
       "start": 13212,
       "end": 13251,
@@ -1194,7 +1194,7 @@
     },
     {
       "path": "bin/dotfiles-netdata-setup",
-      "source_object": "ddf2213966aedac192cfe5636fc1ee60c4e9d22b",
+      "source_object": "0f3e2e21be4ec7e1351dae2a1ab399856246e40e",
       "language": "jq",
       "start": 13317,
       "end": 13399,
@@ -1205,7 +1205,7 @@
     },
     {
       "path": "bin/dotfiles-netdata-setup",
-      "source_object": "ddf2213966aedac192cfe5636fc1ee60c4e9d22b",
+      "source_object": "0f3e2e21be4ec7e1351dae2a1ab399856246e40e",
       "language": "jq",
       "start": 13789,
       "end": 13822,
@@ -1216,7 +1216,7 @@
     },
     {
       "path": "bin/dotfiles-netdata-setup",
-      "source_object": "ddf2213966aedac192cfe5636fc1ee60c4e9d22b",
+      "source_object": "0f3e2e21be4ec7e1351dae2a1ab399856246e40e",
       "language": "jq",
       "start": 13862,
       "end": 13896,

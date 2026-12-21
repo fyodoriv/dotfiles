@@ -190,7 +190,7 @@ review	bin/dotfiles-memory	915a95cf787a29a8e73fad431c9ce9fbde060151	rule-classif
 review	bin/dotfiles-memory-sync-projects	4179617c8cbfe2d04543ac921a5da00f68ff5a07	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-metrics	59776d5efea5a5e2669ef804b38c3bc7733973dd	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-mise	462c46e801ce319baace99190af0b0ac37abe11c	rule-classification	docs/plans/rust-source-classification.md
-review	bin/dotfiles-netdata-setup	ddf2213966aedac192cfe5636fc1ee60c4e9d22b	rule-classification	docs/plans/rust-source-classification.md
+review	bin/dotfiles-netdata-setup	0f3e2e21be4ec7e1351dae2a1ab399856246e40e	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-new-module	ac80f5a9f837fe8d1eebc875141f9eb18e9d856f	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-node-upgrade	8c27d32b33f8613c9e4a0cf635d25a68795cad0b	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-npm-global-scripts	3a04d6155791fc7b2ca406dcbb27e8d9b0ba7a71	rule-classification	docs/plans/rust-source-classification.md
@@ -207,7 +207,7 @@ review	bin/dotfiles-reload-launchagents	105d33f6618850d126ca54e7f24358e8fabfb46f
 review	bin/dotfiles-remove-framework-python	e660b072509b5d972f0b2e0b6cee1410b0576306	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-resilience-setup	2c128abfbe8503a608fbe1bfdf2280d23e9cfbbc	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-restore-focus-after-chrome	b20b9e2f6d8d72c82f6e7d193936cca770508712	rule-classification	docs/plans/rust-source-classification.md
-review	bin/dotfiles-retire-keepawake	25370e6fa45e838f137bfcf63ea06bf7626b1fed	rule-classification	docs/plans/rust-source-classification.md
+review	bin/dotfiles-retire-keepawake	c41edb9b69322d76eeb604d445ec00a6fca97013	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-set-persistent-chrome-themes	a73d3eac5b3c2657c86ae06d05487ceb26bb51d8	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-start	2abcfd772b9669231ba34a6875f80f39d84e0d8b	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-stats	3ba0070542e3cc5c2d009a0992c61865f470b73b	rule-classification	docs/plans/rust-source-classification.md
@@ -325,7 +325,7 @@ review	docs/faq.md	445c66f5267558e6a0c0091d8dd46d42544a3795	documentation-scope-
 review	docs/feature-guide.md	c28a46df40d711a3cc1735bbcfbff214577f5c53	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/forking-guide.md	a926d7f6f1255739bd2b4d3f9073789dd96c2602	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/home-theater.md	90e668bd137dab425189ad94e66e04c25f71323a	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
-review	docs/human-blocked-actions/netdata-boot-start.md	e8f74839ba684920877e7e7b57b542e4b776bd5b	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
+review	docs/human-blocked-actions/netdata-boot-start.md	a4a33426684eb99c008a1980cd4e25fff9388799	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/human-blocked-actions/pmset-ac-disk-sleep-2026-09-27.md	0176b6be58e61c9f88d29921c69cc301ea2019de	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/key-rotation.md	bebdbc36673948e4b1a173dd26054d938c323812	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/learn-repos-reference.md	de855aa0d945f8dc887eebd502d40dc05718973d	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
@@ -1829,7 +1829,7 @@ review	tests/fixtures/migration-receipts/non-test-source-classification.json	838
 review	tests/fixtures/migration-receipts/non-test-source-classification.py	0b7c6a4c6d7e1267f7072ca09ba71da4958bef54	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-bin-source-inventory-evidence.json	1aeaf83b309b3c2ea06f26197d4bfb435eb20cd4	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-current-bin-source-receipt.json	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	rule-classification	docs/plans/rust-source-classification.md
-review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	eecf7501374300c60974985721656a02da55a9ae	rule-classification	docs/plans/rust-source-classification.md
+review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	e7bd7bee7acb5952242c831f3424bd2c04842ef7	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-git-hook-source-receipt.json	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-caller-receipt.json	22cdcc342d9264c89a20327b5625512793f8b41d	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-source-receipt.json	f115b19545822da6d8a9888d77d9d59054e80bc6	rule-classification	docs/plans/rust-source-classification.md
@@ -2323,12 +2323,12 @@ observation	embedded	bin/dotfiles-memory-sync-projects	bytes:3016-3044:perl	4179
 observation	embedded	bin/dotfiles-memory-sync-projects	bytes:3636-8513:perl	4179617c8cbfe2d04543ac921a5da00f68ff5a07
 observation	embedded	bin/dotfiles-memory-sync-projects	bytes:8879-8939:perl	4179617c8cbfe2d04543ac921a5da00f68ff5a07
 observation	embedded	bin/dotfiles-memory-sync-projects	bytes:9983-10007:perl	4179617c8cbfe2d04543ac921a5da00f68ff5a07
-observation	embedded	bin/dotfiles-netdata-setup	bytes:12844-12903:jq	ddf2213966aedac192cfe5636fc1ee60c4e9d22b
-observation	embedded	bin/dotfiles-netdata-setup	bytes:13130-13139:jq	ddf2213966aedac192cfe5636fc1ee60c4e9d22b
-observation	embedded	bin/dotfiles-netdata-setup	bytes:13212-13251:jq	ddf2213966aedac192cfe5636fc1ee60c4e9d22b
-observation	embedded	bin/dotfiles-netdata-setup	bytes:13317-13399:jq	ddf2213966aedac192cfe5636fc1ee60c4e9d22b
-observation	embedded	bin/dotfiles-netdata-setup	bytes:13789-13822:jq	ddf2213966aedac192cfe5636fc1ee60c4e9d22b
-observation	embedded	bin/dotfiles-netdata-setup	bytes:13862-13896:jq	ddf2213966aedac192cfe5636fc1ee60c4e9d22b
+observation	embedded	bin/dotfiles-netdata-setup	bytes:12844-12903:jq	0f3e2e21be4ec7e1351dae2a1ab399856246e40e
+observation	embedded	bin/dotfiles-netdata-setup	bytes:13130-13139:jq	0f3e2e21be4ec7e1351dae2a1ab399856246e40e
+observation	embedded	bin/dotfiles-netdata-setup	bytes:13212-13251:jq	0f3e2e21be4ec7e1351dae2a1ab399856246e40e
+observation	embedded	bin/dotfiles-netdata-setup	bytes:13317-13399:jq	0f3e2e21be4ec7e1351dae2a1ab399856246e40e
+observation	embedded	bin/dotfiles-netdata-setup	bytes:13789-13822:jq	0f3e2e21be4ec7e1351dae2a1ab399856246e40e
+observation	embedded	bin/dotfiles-netdata-setup	bytes:13862-13896:jq	0f3e2e21be4ec7e1351dae2a1ab399856246e40e
 observation	embedded	bin/dotfiles-npm-global-scripts	bytes:1912-1931:jq	3a04d6155791fc7b2ca406dcbb27e8d9b0ba7a71
 observation	embedded	bin/dotfiles-npm-global-scripts	bytes:2091-2100:jq	3a04d6155791fc7b2ca406dcbb27e8d9b0ba7a71
 observation	embedded	bin/dotfiles-npm-global-scripts	bytes:2743-2774:jq	3a04d6155791fc7b2ca406dcbb27e8d9b0ba7a71

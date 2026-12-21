@@ -74,9 +74,12 @@ Keep both job maps in `.github/scripts/release.py` aligned with the workflows.
 
 | Job | Checks |
 |-----|--------|
-| lint | Ubuntu runner labels and matrices, PR cancellation, ShellCheck and task source |
+| lint | Ubuntu runner labels and matrices, PR cancellation, ShellCheck, task source, then the repo audit (tracked secrets and environment files) |
 | test | Affected or full Bats suite, OpenCode error categories and affected Rust crates |
-| audit | Tracked secrets and environment files |
+
+The repo audit is the last group of `lint` steps (#1386). It runs even after a
+lint step fails, so one run reports both. The release gate in
+`.github/scripts/release.py` requires the `lint` and `test` jobs.
 
 Path filters select additional Linux jobs for the selector, guard, hook,
 app priority and migration inventory. The App Priority Linux workflow tests
@@ -84,8 +87,20 @@ and builds the lift-only Rust command. Main CI runs the process-throttling
 [guard](../tests/no-process-throttling.bats) on every PR. The nightly macOS suite tests the priority transition
 on owned child processes. Runner lint accepts literal `ubuntu-*` labels and
 matrix axes with only Ubuntu labels, including explicit include rows.
-Unresolved runner expressions fail lint. PRs group by workflow and PR number.
-Pushes use a unique run ID so even a pending run cannot be replaced.
+Unresolved runner expressions fail lint. PRs group by workflow and PR number
+and cancel stale runs. Pushes to `feat/chezmoi` share one group with
+`cancel-in-progress: false` (#1386): one run goes, one waits, and a newer push
+replaces the waiting run. Frequent merges therefore never leave more than one
+queued push run, and the running one is never cancelled. Release on need
+publishes the tip only, so a replaced run needs no release. Manual runs keep a
+unique group.
+
+A PR that changes only `README.md` or top-level `docs/*.md` (not `docs/*/`) is
+docs-only, as `.github/scripts/ci-docs-only.sh` decides. Its `test` job still
+runs and reports, so no check goes missing. It skips Gitleaks, the affected
+Bats selection, the OpenCode categories and the Rust step. It runs
+`tests/docs-links.bats` and `tests/docs-contract.bats` instead. Pushes always
+run the full suite.
 
 Migration inventory uses the same path filter for PRs and pushes to
 `feat/chezmoi`. A change to Bats tests alone skips both runs. The daily
@@ -493,7 +508,7 @@ Add new jobs or steps to the workflow for your team's needs:
 Common additions:
 - **Custom doctor modules**: The `doctor` job already runs all modules. Add your module to `modules/<name>/doctor.sh` and it's automatically included.
 - **Additional linters**: Add a step to the `lint` job (e.g., `shfmt -d` for format checking).
-- **Branch protection**: Settings > Branches > Add rule > Require status checks > Select `lint`, `test`, `audit` and the OSS Readiness leak check. Keep `doctor` and all other native jobs optional.
+- **Branch protection**: Settings > Branches > Add rule > Require status checks > Select `lint`, `test` and the OSS Readiness leak check. Keep `doctor` and all other native jobs optional.
 
 ---
 

@@ -9,7 +9,7 @@ import sys
 
 
 REQUIRED = {
-    ".github/workflows/ci.yml": {"lint", "test", "audit"},
+    ".github/workflows/ci.yml": {"lint", "test"},
     ".github/workflows/oss-readiness.yml": {"No private identity / content / secret leaks"},
 }
 

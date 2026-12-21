@@ -11,8 +11,11 @@ on:
 permissions:
   contents: read
 
+# PRs cancel their own stale runs. Pushes to the default branch share one
+# group with no cancellation: one run goes, one waits, and a newer push
+# replaces the waiting run. Manual runs get a unique group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -38,6 +41,18 @@ jobs:
       - name: Audit tasks-lint pin freshness
         run: make lint-tasks-freshness
         continue-on-error: true
+      # The repo-content audit (secrets in tracked files, tracked .env files)
+      # shares this job. It reads only tracked files; the checks of an
+      # installed machine are skipped and shown. It runs even after a lint
+      # failure, so one run reports both.
+      - name: Install pinned Gitleaks
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/install-gitleaks.sh
+      - name: Security audit
+        if: ${{ !cancelled() }}
+        env:
+          DOTFILES_AUDIT_REPO_ONLY: "1"
+        run: ./bin/dotfiles-audit
 
   test:
     runs-on: ubuntu-latest
@@ -47,7 +62,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Classify the change (docs-only PR skips the heavy steps)
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          docs_only=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            docs_only="$(bash .github/scripts/ci-docs-only.sh "$BASE_SHA")"
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
       - name: Install pinned Gitleaks
+        if: steps.scope.outputs.docs_only != 'true'
         run: bash .github/scripts/install-gitleaks.sh
       - name: Install Linux test dependencies
         run: |
@@ -58,11 +84,14 @@ jobs:
           bash .github/scripts/linux-test-tools.sh
       - name: Configure chezmoi
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
+      - name: Run the docs checks (docs-only PR)
+        if: steps.scope.outputs.docs_only == 'true'
+        run: ./bin/heavy-run bats tests/docs-links.bats tests/docs-contract.bats
       - name: Check that production code does not throttle processes
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         run: ./bin/heavy-run bats tests/no-process-throttling.bats
       - name: Run affected Bats files via bin/bats-affected
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         env:
           BATS_AFFECTED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -72,26 +101,10 @@ jobs:
         if: github.event_name != 'pull_request'
         run: make test-force e2e
       - name: Check OpenCode diagnostic categories
+        if: steps.scope.outputs.docs_only != 'true'
         run: python3 tests/test_opencode_error_category.py
       - name: Test affected Rust crates
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           BATS_AFFECTED_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/feat/chezmoi' }}
         run: bash scripts/rust-affected.sh
-
-  audit:
-    # The repo-content checks only (secrets in tracked files, tracked .env
-    # files). The checks of an installed machine are skipped and shown. It runs
-    # on Linux: it reads only tracked files, and a macOS slot was lost to
-    # runner capacity three times on 2026-11-16.
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install pinned Gitleaks
-        run: bash .github/scripts/install-gitleaks.sh
-      - name: Security audit
-        env:
-          DOTFILES_AUDIT_REPO_ONLY: "1"
-        run: ./bin/dotfiles-audit

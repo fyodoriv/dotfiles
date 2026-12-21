@@ -71,7 +71,7 @@ _enabled_calendar_launchagents() {
 
 # Read-only: never runs sudo, never changes pmset, never sends AppleScript.
 report_lid_close() {
-  local calendar_jobs calendar_count
+  local calendar_jobs calendar_count ampy_awake=false
 
   section "Lid close (does closing the lid sleep this Mac?)"
   if _lid_sleep_disabled; then
@@ -81,10 +81,11 @@ report_lid_close() {
     return 0
   fi
 
-  if _amphetamine_holds_system_awake && _amphetamine_closed_display_enabled; then
+  if _amphetamine_holds_system_awake; then ampy_awake=true; fi
+  if $ampy_awake && _amphetamine_closed_display_enabled; then
     ok "Lid close will not sleep this Mac while your active Amphetamine Closed-Display session runs"
   else
-    if _amphetamine_holds_system_awake; then
+    if $ampy_awake; then
       warn "Amphetamine holds an idle-sleep assertion, but lid close stays awake only with Closed-Display Mode enabled"
     fi
     warn "Lid close will sleep this Mac. pmset sleep 0 does not stop lid-close sleep."

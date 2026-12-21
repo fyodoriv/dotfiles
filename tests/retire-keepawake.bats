@@ -127,6 +127,7 @@ EOF
 }
 
 @test "SF1: retirement boots out the manager before reconciling its children" {
+  stub_ps_with_pids
   stub_launchctl_and_osascript true
   printf '%s\t777\t/usr/bin/caffeinate\n' "$$" > "$STATE_DIR/agent-keepawake-caffeinate.tsv"
   printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"

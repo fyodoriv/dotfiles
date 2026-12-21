@@ -1,0 +1,71 @@
+#!/bin/bash
+# Show how this Mac's background setup differs from another Mac (read-only).
+#
+# Prints a snapshot of the background setup: each expected LaunchAgent with its
+# state (loaded, unloaded, disabled, missing or off), the hash of its plist with
+# home paths written as ~, the launcher name that macOS shows in Background App
+# Activity, retired jobs that are still installed, unexpected com.dotfiles.* and
+# com.agentbrew.* jobs, the power settings dotfiles manages, and the settings
+# that decide which jobs run. It holds no secret, no environment value and no
+# host name. It changes nothing.
+#
+# Usage: dotfiles background-parity [--compare <snapshot file>] [--stale]
+#   (no flag)             Print this Mac's snapshot. Save it from the main Mac.
+#   --compare <file>      List each difference from a snapshot, one line each:
+#                           drift <what>: <detail>. Fix: <the one command>
+#                           intended <what>: <detail>
+#                         "intended" means a setting or a missing tool on this
+#                         Mac turns the job on or off. Exit 1 when any line says
+#                         drift, so the count of drift lines is the measure.
+#   --stale               List each installed job that is older than its
+#                         template. Exit 1 when one is. The doctor check
+#                         launchagents.no_stale_plists runs this.
+#
+# Next, on the other Mac: dotfiles apply, then agentbrew sync, then
+# dotfiles background-parity --compare <file> again.
+
+set -euo pipefail
+{ [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
+
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+# shellcheck source=../lib/background-parity.sh
+source "$root/lib/background-parity.sh"
+
+die() { echo "✗ $1" >&2; exit "${2:-1}"; }
+
+mode=snapshot file=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --compare)
+      mode=compare
+      [ $# -ge 2 ] || die "--compare needs a snapshot file. Run: dotfiles background-parity --help" 2
+      file="$2"; shift ;;
+    --stale) mode=stale ;;
+    *) die "unknown argument: $1. Run: dotfiles background-parity --help" 2 ;;
+  esac
+  shift
+done
+
+case "$mode" in
+  snapshot) bgp_snapshot "$root" ;;
+  stale)
+    stale="$(bgp_stale_jobs "$root")"
+    [ -z "$stale" ] && exit 0
+    while IFS= read -r label; do
+      echo "stale $label: older than its template. Fix: dotfiles apply (or run dotfiles doctor --fix --module workflow)"
+    done <<< "$stale"
+    exit 1 ;;
+  compare)
+    [ -f "$file" ] || die "cannot read the snapshot: $file" 2
+    [ "$(head -n 1 "$file")" = "# dotfiles background-parity v1" ] ||
+      die "$file is not a background-parity v1 snapshot. Make one on the other Mac: dotfiles background-parity > <file>" 2
+    current="$(mktemp "${TMPDIR:-/tmp}/dotfiles-parity.XXXXXX")"
+    trap 'rm -f "$current"' EXIT
+    bgp_snapshot "$root" > "$current"
+    diff_lines="$(bgp_compare "$file" "$current")"
+    [ -z "$diff_lines" ] || printf '%s\n' "$diff_lines"
+    drift="$(printf '%s\n' "$diff_lines" | grep -c '^drift ' || true)"
+    intended="$(printf '%s\n' "$diff_lines" | grep -c '^intended ' || true)"
+    echo "summary: $drift drift, $intended intended"
+    [ "$drift" -eq 0 ] ;;
+esac

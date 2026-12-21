@@ -64,6 +64,17 @@ check "launchagents.no_retired_jobs" \
   "[ -z \"\$(_wf_retired_jobs)\" ]" \
   "_wf_remove_retired_jobs"
 
+# An installed plist that differs from what its template renders now was
+# written by an older version, and the apply that just ran did not upgrade it
+# (#1424). The fix runs the LaunchAgent installer again, from the applied
+# checkout only.
+if [ -x "$DOTFILES_DIR/bin/dotfiles-background-parity" ]; then
+  check "launchagents.no_stale_plists" \
+    "no installed LaunchAgent is older than its template (next: dotfiles doctor --fix --module workflow)" \
+    "bash '$DOTFILES_DIR/bin/dotfiles-background-parity' --stale" \
+    "source '$DOTFILES_DIR/lib/dotfiles-source-dir.sh' && dotfiles_is_applied_checkout '$DOTFILES_DIR' && chezmoi execute-template < '$DOTFILES_DIR/.chezmoiscripts/run_onchange_launchagents.sh.tmpl' | bash"
+fi
+
 for plist in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do
   [ ! -f "$plist" ] && continue
   name="$(basename "$plist" .plist)"

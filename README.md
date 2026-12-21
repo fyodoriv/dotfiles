@@ -1579,6 +1579,7 @@ dotfiles metrics [--days N] [--share FILE]        Agent time, hook blocks, MCP h
 dotfiles metrics --table                         Every docs/metrics.md metric: value, goal, pivot ((stub) if no data)
 dotfiles metrics --baseline                      zsh start median, free disk, LaunchAgent count (same lines as install plan)
 dotfiles metrics --gains                         Before vs now from the install receipt, the default shell start, time to configured, minutes saved (estimate)
+dotfiles background-parity [--compare FILE] [--stale] Snapshot the background setup; --compare lists each difference from another Mac with its fix
 dotfiles contribute [--repo agentbrew|PATH] [--yes] Open a PR upstream from your branch; forks the repo for you; asks first
 dotfiles edit                                     Open dotfiles repo in $EDITOR
 dotfiles cheat                                    Command reference card
@@ -1653,6 +1654,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `dotfiles-pmset-drift-watch` | Log who changed power settings (read-only) | On power-plist write + every 5 min |
 | `dotfiles-updates-landed` | Say once a day that background updates landed (tooling-sync, dotfiles-upgrade record them) and the checkup should run; `--ack` marks them seen (#301) | An agent session-start hook; the checkup runs `--ack` |
 | `dotfiles-launchagent-drift` | Check loaded arguments, KeepAlive jobs, rendered log paths, and [required tools in a clean Bash environment](docs/module-reference.md#workflow-dynamic) for registered jobs. `--fix` repairs jobs after the safety checks pass. | After `dotfiles apply` (update-tooling) |
+| `dotfiles-background-parity` | Print a machine-independent snapshot of the background setup (each LaunchAgent with its state, plist hash and launcher name, retired and unexpected jobs, power settings). `--compare FILE` lists each difference from another Mac's snapshot with its one fix command and marks setting-driven differences "intended"; `--stale` lists installed jobs older than their template. Read-only (`dotfiles background-parity`, [#1424](https://github.com/fyodoriv/dotfiles/issues/1424)) | On a second Mac, after `dotfiles apply` and `agentbrew sync` |
 | `dotfiles-agentfile-resync` | Rewrite `~/.config/agentbrew/Agentfile.yaml` from the merge apply writes, then the apply-time sync script in the background (the fix of `agentbrew.global_agentfile_in_sync`) | `dotfiles doctor --fix --module agentbrew` |
 | `dotfiles-load-sampler` | Keep a 7-day load history on disk; `--report [hours]` shows peaks and gaps | Every 30 seconds |
 

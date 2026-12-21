@@ -197,10 +197,11 @@ EOF
 @test "--boot-steps prints a conditional update bootout before bootstrap" {
   run bash "$SETUP" --boot-steps
   [ "$status" -eq 0 ]
-  local service='system/com.dotfiles.netdata'
-  [[ "$output" == *"if sudo launchctl print $service >/dev/null 2>&1; then"*\
-    "sudo launchctl bootout $service"*\
-    "sudo launchctl bootstrap system \"$DOTFILES_NETDATA_PLIST_DEST\""* ]]
+  local service='system/com.dotfiles.netdata' guard bootout bootstrap
+  guard="if sudo launchctl print $service >/dev/null 2>&1; then"
+  bootout="sudo launchctl bootout $service"
+  bootstrap="sudo launchctl bootstrap system \"$DOTFILES_NETDATA_PLIST_DEST\""
+  [[ "$output" == *"$guard"*"$bootout"*"$bootstrap"* ]]
 }
 
 @test "--apply preserves the old Homebrew config and avoids redundant backups" {

@@ -1669,7 +1669,7 @@ _render_aws_gcloud_template() {
 
   for label in chrome-debug debug-chrome tooling-chrome; do
     [ ! -e "$agents/com.dotfiles.$label.plist" ]
-    grep -q "unload $agents/com.dotfiles.$label.plist" "$TEST_DIR/launchctl.log"
+    grep -q "bootout gui/$UID/com.dotfiles.$label" "$TEST_DIR/launchctl.log"
   done
   [ -e "$agents/com.dotfiles.agent-browser-chrome.plist" ]
 }

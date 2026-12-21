@@ -921,10 +921,10 @@ EOF
   write_path_repair_plist "com.dotfiles.dotfiles-sync"
   install_launchagent_path_repair
   write_launchctl_reload_stub
-  cat > "$TEST_DIR/fakebin/chezmoi" <<'FAKE'
+  cat > "$TEST_DIR/fakebin/chezmoi" <<FAKE
 #!/bin/bash
-[ "${1:-}" = "source-path" ] && printf '%s\n' "$TEST_DOTFILES"
-[ "${1:-}" = "execute-template" ] && { echo "chezmoi: invalid config" >&2; exit 1; }
+[ "\${1:-}" = "source-path" ] && printf '%s\n' "$TEST_DOTFILES"
+[ "\${1:-}" = "execute-template" ] && { echo "chezmoi: invalid config" >&2; exit 1; }
 FAKE
   chmod +x "$TEST_DIR/fakebin/chezmoi"
   run_path_repair_with_launchctl_stub 1

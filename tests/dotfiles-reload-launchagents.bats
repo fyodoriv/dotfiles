@@ -32,7 +32,7 @@ case "\${1:-}" in
   execute-template)
     case "\$2" in
       *git_maintenance*) echo "false false false full true" ;;
-      *keep_awake_tools*) echo "\${TEST_KEEP_AWAKE:-}" ;;
+      *keep_awake_tools*) [ -n "\${TEST_KEEP_AWAKE:-}" ] && echo "\$TEST_KEEP_AWAKE" || exit 1 ;;
       *is_enterprise*) echo "\${DOTFILES_IS_ENTERPRISE:-false}" ;;
       *profile*) echo "\${DOTFILES_PROFILE:-full}" ;;
     esac ;;

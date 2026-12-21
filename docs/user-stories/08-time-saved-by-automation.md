@@ -42,6 +42,9 @@ dotfiles stats --oneliner    # single line (embedded in morning/status)
 | `sync` | LaunchAgent (every 30 min, when `auto_sync: true`) or manual | 3s / cycle | — |
 | `doctor` | Manual and after `dotfiles apply` | 2s / config check | Module checks evaluated |
 | `audit` | Manual (security audit) | 2s / run | — |
+| `cleanup` | On demand or after Topgrade | 10s / cache | Cache locations cleaned |
+| `git-maintain` | Historical logs (retired LaunchAgent, replaced by Git's own scheduler in #1214) | 5s / repo | Repos in `~/apps` |
+| `app-priority` | Manual or your own scheduler (periodic LaunchAgent retired) | 0s (background) | Flat |
 | `morning` | Manual, or daily LaunchAgent when `morning_schedule: true` | 15s / repo | Repos pulled |
 
 Estimates are conservative — minimum manual time you'd spend doing the same task by hand.

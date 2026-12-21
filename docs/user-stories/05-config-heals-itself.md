@@ -12,9 +12,9 @@ Follow the [agent workflow acceptance](README.md#agent-workflow-acceptance) befo
 
 ## Three Layers of Automation
 
-### 1. Auto-sync (every 30 minutes, opt-in)
+### 1. Auto-sync (every 30 minutes)
 
-When `auto_sync` is on (off by default), the `dotfiles-sync` LaunchAgent pulls remote changes and commits local modifications.
+Opt-in with `auto_sync: true` (off by default). The `dotfiles-sync` LaunchAgent pulls remote changes and commits local modifications.
 It pushes only to [approved private remotes](../../SECURITY.md#approved-private-repos).
 It records other remotes in `~/.local/state/dotfiles/sync-needs-review`.
 

@@ -32,7 +32,7 @@ import release
 ci = dict(id=1, path=".github/workflows/ci.yml", head_sha="tip", conclusion="success")
 oss = dict(id=2, path=".github/workflows/oss-readiness.yml", head_sha="tip", conclusion="success")
 runs = [ci, oss]
-jobs = {1: ["lint", "test", "audit"], 2: ["No private identity / content / secret leaks"]}
+jobs = {1: ["lint", "test"], 2: ["No private identity / content / secret leaks"]}
 branch = "tip"
 result = "success"
 

@@ -3,6 +3,9 @@ require "yaml"
 
 PR_GROUP = { "group" => "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}",
              "cancel-in-progress" => "${{ github.event_name == 'pull_request' }}" }
+# ci.yml also queues default-branch pushes in one group that never cancels.
+CI_GROUP = { "group" => "${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}",
+             "cancel-in-progress" => "${{ github.event_name == 'pull_request' }}" }
 REF_GROUP = { "group" => "${{ github.workflow }}-${{ github.ref }}", "cancel-in-progress" => true }
 CRON_GROUP = REF_GROUP.merge("group" => "${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}")
 
@@ -72,7 +75,7 @@ Dir[".github/workflows/*.{yaml,yml}"].sort.each do |path|
   next if (events & %w[pull_request push merge_group]).empty?
 
   if events.include?("pull_request")
-    errors << "#{path}: stale PR runs must cancel" unless workflow["concurrency"] == PR_GROUP
+    errors << "#{path}: stale PR runs must cancel" unless [PR_GROUP, CI_GROUP].include?(workflow["concurrency"])
     types = triggers.is_a?(Hash) && (triggers["pull_request"] || {})["types"]
     errors << "#{path}: missing ready_for_review" unless Array(types).include?("ready_for_review")
   end

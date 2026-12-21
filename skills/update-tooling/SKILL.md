@@ -271,12 +271,18 @@ cd "$HOME" && env -u DOTFILES_DIR "$APPLIED_AGENTBREW" sync --pull --no-recommen
 ```
 
 If sync reports a busy or unverified source checkout, follow the applied
-AgentBrew checkout's `docs/source-lease-recovery.md`. Resolve the checkout ID
-to one lease and verify its owner and related Git operations. A missing PID
-alone is insufficient. Only after establishing that neither the owner nor
-related work remains active, move the verified stale lease aside reversibly
-and retry the same sync command. Record its actual exit status. Leave an
-active or ambiguous lease in place.
+AgentBrew checkout's `docs/source-lease-recovery.md`. Leave an active or
+ambiguous lease in place. Use the full lease ID and checkout path from the
+error. Verify that the owner and all related Git operations have stopped
+before asking for approval to release the lease.
+
+```bash
+env -u DOTFILES_DIR "$APPLIED_AGENTBREW" catalog release-stale "$lease_id" "$checkout" --confirm-git-stopped
+```
+
+The command checks Git lock files and moves the verified stale lease aside reversibly.
+After it reports a release, retry the same sync command. Record its actual exit status.
+If the applied CLI does not have the recovery command yet, report that and keep the lease in place.
 
 Always pass `--no-recommended --agentfile`, as the dotfiles lifecycle does. A
 bare `agentbrew sync` also installs every catalog skill marked `recommended`,

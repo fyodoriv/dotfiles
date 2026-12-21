@@ -21,6 +21,7 @@ setup() {
   # No real-time app holds the tests, even while one runs on this Mac.
   export HEAVY_RUN_PAUSE_APPS=""
   unset XDG_CONFIG_HOME HEAVY_RUN_MAX_LOAD HEAVY_RUN_EXCLUSIVE_WAIT HEAVY_RUN_LOAD_FLOOR HEAVY_RUN_LOAD_PROBE
+  unset HEAVY_RUN_REALTIME_SLOTS
   unset HEAVY_RUN_HELD HEAVY_RUN_TOKEN FIFO_RELEASE orphan_pids
   unset BATS_RT_PROBE_ROOT BATS_RT_PROBE_CHILDREN
 }
@@ -1158,6 +1159,108 @@ wait_for_realtime_status() {
     sleep 0.1
   done
   return 1
+}
+
+spawn_realtime_holder() {
+  local name="$1" root="$BATS_RT_PROBE_ROOT"
+  "$SCRIPT" perl -e '
+    open my $ready, ">", $ARGV[0] or die $!;
+    close $ready;
+    until (-e $ARGV[1] || -e $ARGV[2]) { select undef, undef, undef, 0.05 }
+  ' "$root/$name-ready" "$root/release-workload" "$root/release-$name" 2> "$root/$name.log" &
+  REALTIME_HOLDER_PID=$!
+  BATS_RT_PROBE_CHILDREN="$BATS_RT_PROBE_CHILDREN $REALTIME_HOLDER_PID"
+}
+
+start_realtime_holder() {
+  spawn_realtime_holder "$1"
+  rt_probe_wait_path "$BATS_RT_PROBE_ROOT/$1-ready"
+}
+
+wait_for_realtime_log() {
+  local name="$1" line="$2" i
+  for i in $(seq 100); do
+    grep -Fxq "$line" "$BATS_RT_PROBE_ROOT/$name.log" && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+@test "heavy-run: realtime slots: default zero pauses all runs and holds the queue" {
+  rt_probe_setup
+  start_realtime_holder first
+  start_realtime_holder second
+  rt_probe_mode present
+  wait_for_realtime_log first 'heavy-run: paused: queue-probe-fixture is running (a real-time app)'
+  wait_for_realtime_log second 'heavy-run: paused: queue-probe-fixture is running (a real-time app)'
+  rt_probe_spawn normal
+  wait_for_realtime_status 'queue-probe-fixture is running (a real-time app)'
+  [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]
+}
+
+@test "heavy-run: realtime slots: one keeps the oldest run active after slot reuse" {
+  rt_probe_setup
+  export HEAVY_RUN_REALTIME_SLOTS=1
+  start_realtime_holder filler
+  local filler="$REALTIME_HOLDER_PID"
+  start_realtime_holder oldest
+  : > "$BATS_RT_PROBE_ROOT/release-filler"
+  wait "$filler"
+  start_realtime_holder newest
+  rt_probe_mode present
+  wait_for_realtime_log newest 'heavy-run: paused: queue-probe-fixture is running (a real-time app)'
+  run "$SCRIPT" --status
+  [ "$status" -eq 0 ]
+  grep -Eq '^slot 1: .* \(paused: queue-probe-fixture is running \(a real-time app\)\)$' <<< "$output"
+  [ "$(grep -c '(paused:' <<< "$output")" -eq 1 ]
+  ! grep -q 'heavy-run: paused:' "$BATS_RT_PROBE_ROOT/oldest.log"
+}
+
+@test "heavy-run: realtime slots: admission follows the live cap below the regular slot count" {
+  rt_probe_setup
+  export HEAVY_RUN_SLOTS=3 HEAVY_RUN_PROJECT_SLOTS=3
+  local cfg="$HOME/.config/chezmoi/chezmoi.yaml"
+  mkdir -p "$(dirname "$cfg")"
+  printf 'data:\n  heavy_run_realtime_slots: 1\n' > "$cfg"
+  rt_probe_mode present
+  start_realtime_holder first
+  spawn_realtime_holder second
+  wait_for_realtime_status 'real-time app: 1 of 1 real-time slots in use'
+  [ ! -e "$BATS_RT_PROBE_ROOT/second-ready" ]
+  printf 'data:\n  heavy_run_realtime_slots: 2\n' > "$cfg.next"
+  mv "$cfg.next" "$cfg"
+  rt_probe_wait_path "$BATS_RT_PROBE_ROOT/second-ready"
+  rt_probe_spawn normal
+  wait_for_realtime_status 'real-time app: 2 of 2 real-time slots in use'
+  [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]
+}
+
+@test "heavy-run: realtime slots: all paused runs resume when the app quits" {
+  rt_probe_setup
+  export HEAVY_RUN_REALTIME_SLOTS=1 HEAVY_RUN_SLOTS=3 HEAVY_RUN_PROJECT_SLOTS=3
+  start_realtime_holder first
+  start_realtime_holder second
+  start_realtime_holder third
+  rt_probe_mode present
+  wait_for_realtime_log second 'heavy-run: paused: queue-probe-fixture is running (a real-time app)'
+  wait_for_realtime_log third 'heavy-run: paused: queue-probe-fixture is running (a real-time app)'
+  rt_probe_mode clear
+  wait_for_realtime_log second 'heavy-run: resumed'
+  wait_for_realtime_log third 'heavy-run: resumed'
+}
+
+@test "heavy-run: realtime slots: an invalid override falls back to zero" {
+  rt_probe_setup
+  local cfg="$HOME/.config/chezmoi/chezmoi.yaml"
+  mkdir -p "$(dirname "$cfg")"
+  printf 'data:\n  heavy_run_realtime_slots: 2\n' > "$cfg"
+  export HEAVY_RUN_REALTIME_SLOTS=9
+  start_realtime_holder first
+  rt_probe_mode present
+  wait_for_realtime_log first 'heavy-run: paused: queue-probe-fixture is running (a real-time app)'
+  rt_probe_spawn normal
+  wait_for_realtime_status 'queue-probe-fixture is running (a real-time app)'
+  [ ! -e "$BATS_RT_PROBE_ROOT/admitted" ]
 }
 
 @test "heavy-run: realtime: a listed app in front holds runs until focus changes" {

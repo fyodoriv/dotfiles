@@ -88,9 +88,9 @@ run_chained_hooks() {
 # Any other repo defers to its own gates.
 CURRENT_REPO="$(git rev-parse --show-toplevel 2>/dev/null || echo "")"
 gated_repo=0
-case "$remote_url" in
-  *github.com[:/]fyodoriv/dotfiles | *github.com[:/]fyodoriv/dotfiles.git | *github.com[:/]fyodoriv/dotfiles/) gated_repo=1 ;;
-  *github.com[:/]fyodoriv/agentbrew | *github.com[:/]fyodoriv/agentbrew.git | *github.com[:/]fyodoriv/agentbrew/) gated_repo=1 ;;
+remote_key="$(oss_readiness_remote_key "$remote_url")"
+case "$remote_key" in
+  github.com/fyodoriv/dotfiles | github.com/fyodoriv/agentbrew) gated_repo=1 ;;
 esac
 if [ -n "$CURRENT_REPO" ] && [ -f "$CURRENT_REPO/lib/oss-readiness.sh" ]; then
   gated_repo=1
@@ -100,7 +100,6 @@ fi
 # the public-history root check (1c) does not apply. A repo in the committed
 # public list is never treated as private, whatever this list says.
 PRIVATE_REPO_ALLOWLIST="${DOTFILES_PRIVATE_PUSH_ALLOWLIST:-${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/private-push-remotes.txt}"
-remote_key="$(printf '%s' "$remote_url" | sed -E 's#^[a-z+]+://##; s#^[^@/]+@##; s#:#/#; s#/$##; s#\.git$##')"
 # Decide once per push. A Bats fixture may supply a single-read pipe.
 owner_public=0
 is_private_repo=0

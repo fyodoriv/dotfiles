@@ -980,6 +980,52 @@ EOF
   [[ "$output" == *"stub-git-ran"* ]]
 }
 
+# ── URL forms of one listed repo (#1148) ───────────────────────────────
+
+@test "#1148 pre-push gates every URL form of a listed public repo" {
+  local url repo sha
+  _pattern_env 'zz-urlform-fixture'
+  for url in \
+    "ssh://git@github.com:22/fyodoriv/careerbrew.git" \
+    "ssh://git@ssh.github.com:443/fyodoriv/careerbrew.git" \
+    "https://github.com:443/fyodoriv/careerbrew" \
+    "https://github.com//fyodoriv/careerbrew" \
+    "git@github.com:/fyodoriv/careerbrew.git" \
+    "https://GitHub.com/FyodorIV/CareerBrew.git"; do
+    repo="$TEST_DIR/repo-$RANDOM"
+    _make_repo "$repo" "public@example.test"
+    _commit_file "$repo" notes.md "zz-urlform-fixture"
+    sha="$(git -C "$repo" rev-parse HEAD)"
+    run env -u BATS_TEST_FILENAME -u OSS_READINESS_ENV_FILE -u DOTFILES_PUBLIC_PUSH_ALLOWLIST \
+      bash -c 'cd "$1" && "$2" origin "$4" <<EOF
+refs/heads/topic $3 refs/heads/topic 0000000000000000000000000000000000000000
+EOF
+' _ "$repo" "$HOOK" "$sha" "$url"
+    [ "$status" -eq 1 ] || { echo "not blocked: $url" >&2; return 1; }
+    [[ "$output" == *"notes.md"* ]] || { echo "no scan: $url" >&2; return 1; }
+  done
+}
+
+@test "#1148 git wrapper maps ssh.github.com and a port to the listed repo" {
+  local gitwrap="$BATS_TEST_DIRNAME/../bin/git" stub="$TEST_DIR/real-git" url
+  printf '#!/bin/bash\necho stub-git-ran\n' > "$stub"
+  chmod +x "$stub"
+  export AGENT_PUBLIC_WRITE_GUARD=1 DOTFILES_REAL_GIT="$stub"
+  for url in \
+    "ssh://git@ssh.github.com:443/fyodoriv/careerbrew.git" \
+    "ssh://git@github.com:22/fyodoriv/careerbrew.git"; do
+    run env -u BATS_TEST_FILENAME "$gitwrap" push "$url"
+    [ "$status" -eq 0 ] || { echo "blocked listed repo: $url" >&2; return 1; }
+  done
+  for url in \
+    "ssh://git@ssh.github.com:443/fyodoriv/zz-unlisted-example.git" \
+    "ssh://git@github.com:22/fyodoriv/zz-unlisted-example.git"; do
+    run env -u BATS_TEST_FILENAME "$gitwrap" push "$url"
+    [ "$status" -ne 0 ] || { echo "not blocked: $url" >&2; return 1; }
+    [[ "$output" == *"unapproved public repository"* ]]
+  done
+}
+
 # ── Secret scan (#1152) ───────────────────────────────────────────────
 
 _secret_token() { printf 'github_pat_%s' "$(printf 'A%.0s' $(seq 1 82))"; }

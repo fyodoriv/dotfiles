@@ -179,68 +179,40 @@ _git_commit_skips_hooks() {
   $skips
 }
 
-_git_remote_host() {
-  local url="$1" rest host
-  url="$(printf '%s' "$url" | tr '[:upper:]' '[:lower:]')"
-  case "$url" in
-    *://*)
-      rest="${url#*://}"
-      rest="${rest#*@}"
-      case "$rest" in
-        */*) host="${rest%%/*}" ;;
-        *) host="$rest" ;;
-      esac
-      ;;
-    *@*:*)
-      rest="${url#*@}"
-      host="${rest%%:*}"
-      ;;
-    *)
-      return 1
-      ;;
-  esac
-  host="${host%%:*}"
-  printf '%s\n' "$host"
+# Loads the shared remote-URL normalizer, once. Fails closed: callers treat a
+# missing library as an unresolved destination and block the push.
+_git_load_remote_key() {
+  declare -F oss_readiness_remote_key >/dev/null && return 0
+  # shellcheck source=../lib/oss-readiness.sh
+  source "$SCRIPT_DIR/../lib/oss-readiness.sh" 2>/dev/null || return 1
+  declare -F oss_readiness_remote_key >/dev/null
 }
 
+# Prints the host of a URL, as the shared normalizer sees it.
+_git_remote_host() {
+  local key
+  _git_load_remote_key || return 1
+  case "$1" in *://*|*@*:*|*:*) ;; *) return 1 ;; esac
+  key="$(oss_readiness_remote_key "$1")"
+  printf '%s\n' "${key%%/*}"
+}
+
+# Prints "host/owner/name", or fails when the URL has no owner/name path.
 _git_public_repository_key() {
-  local url="$1" rest host remote_path owner name
-  url="$(printf '%s' "$url" | tr '[:upper:]' '[:lower:]')"
-  case "$url" in
-    *://*)
-      rest="${url#*://}"
-      rest="${rest#*@}"
-      case "$rest" in
-        */*) host="${rest%%/*}"; remote_path="${rest#*/}" ;;
-        *) return 1 ;;
-      esac
-      ;;
-    *@*:*)
-      rest="${url#*@}"
-      host="${rest%%:*}"
-      remote_path="${rest#*:}"
-      ;;
-    *)
-      return 1
-      ;;
-  esac
-
-  host="${host%%:*}"
-  remote_path="${remote_path%%\?*}"
-  remote_path="${remote_path%%#*}"
-  remote_path="${remote_path#/}"
-  remote_path="${remote_path%/}"
-  remote_path="${remote_path%.git}"
-
-  case "$remote_path" in
-    */*) owner="${remote_path%%/*}"; name="${remote_path#*/}" ;;
+  local key path owner name
+  _git_load_remote_key || return 1
+  case "$1" in *://*|*@*:*|*:*) ;; *) return 1 ;; esac
+  key="$(oss_readiness_remote_key "$1")"
+  path="${key#*/}"
+  case "$path" in
+    */*) owner="${path%%/*}"; name="${path#*/}" ;;
     *) return 1 ;;
   esac
   case "$name" in
     ''|*/*) return 1 ;;
   esac
   [ -n "$owner" ] || return 1
-  printf '%s/%s/%s\n' "$host" "$owner" "$name"
+  printf '%s\n' "$key"
 }
 
 _git_public_repository_allowed() {
@@ -313,6 +285,10 @@ _git_push_urls() {
 _check_agent_public_push_target() {
   local target url host saw_url=0
   target="$(_git_push_target)"
+  if ! _git_load_remote_key; then
+    echo "git wrapper: blocked agent-authored push because lib/oss-readiness.sh could not be loaded." >&2
+    exit 1
+  fi
   while IFS= read -r url; do
     [ -n "$url" ] || continue
     saw_url=1

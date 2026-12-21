@@ -3,14 +3,10 @@
 # runs it from a fresh clone; INSTALL.md is the playbook that tells it how.
 #
 # Usage:
-#   dotfiles-install plan [--profile core|full] [--with-preferences]
-#                                                 Explain what will change; change nothing.
-#                                                 With --with-preferences: each defaults key
-#                                                 as current -> new (matching keys are left out)
+#   dotfiles-install plan [--profile core|full] [--with-preferences]  Explain what will change; change nothing
 #   dotfiles-install run --yes [flags]            Back up, apply, heal, verify (+ agentbrew)
 #   dotfiles-install restore [BACKUP_ID] [--yes]  Put the backed-up files and macOS settings back
-#   dotfiles-install restore --group macos-defaults [BACKUP_ID] [--yes]
-#                                                 Put back only the macOS defaults (not files or LaunchAgents)
+#   dotfiles-install restore --group <name> [BACKUP_ID] [--yes]  Put back one group (name: macos-defaults)
 #   dotfiles-install backups                      List backups
 #
 # Flags for `run` (the answers to the INSTALL.md questions):
@@ -68,7 +64,7 @@ install_event() { log_run install 1 "$1" "$((SECONDS * 1000))" "${2:-}"; }
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
-usage() { sed -n '2,37p' "$0" | sed -E 's/^# ?//'; }
+usage() { sed -n '2,34p' "$0" | sed -E 's/^# ?//'; }
 
 # A fresh Homebrew install may not be on PATH until the next login.
 find_homebrew() {
@@ -603,7 +599,8 @@ cmd_run() {
   # Save the checklist after init, so init cannot overwrite it. Each choice is
   # one settings key (dotfiles config).
   if [ -n "${CHOICES_GROUPS_OFF+x}${CHOICES_LAUNCHAGENTS_OFF+x}${CHOICES_BOOLS+x}" ]; then
-    choices_save "$CONFIG_BIN" || critical "saving your install choices"
+    # A failed save leaves the old behavior on, so it warns and goes on.
+    choices_save "$CONFIG_BIN" || say "  ! Could not save your install choices. Set them later with: dotfiles config set <key> <value>"
   fi
   # Without --profile, the saved profile can differ from the first-install default.
   if [ -z "$profile" ]; then

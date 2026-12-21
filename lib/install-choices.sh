@@ -125,6 +125,8 @@ choices_checklist() {
     printf '\nSwitch (numbers, a, n, Enter to continue): '
     line=""
     IFS= read -r line || line=""
+    # Piped answers are not echoed, so end the prompt line ourselves.
+    [ -t 0 ] || printf '\n'
     [ -n "$line" ] || break
     case "$line" in
       a|A) for ((i = 0; i < n; i++)); do on[$i]=1; done ;;

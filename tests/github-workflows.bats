@@ -52,12 +52,60 @@ WORKFLOWS=(
   # Pin the existing job names so removing the validation job doesn't
   # accidentally take the real CI jobs with it.
   local file="$REPO_ROOT/.github/workflows/ci.yml"
-  for job in lint test audit; do
+  for job in lint test; do
     grep -qE "^[[:space:]]*${job}:[[:space:]]*$" "$file" || {
       echo "ci.yml is missing the '$job' job"
       return 1
     }
   done
+  # The repo-content audit runs as steps of lint (one job slot, #1386).
+  ! grep -qE '^[[:space:]]*audit:[[:space:]]*$' "$file"
+  grep -qF 'run: ./bin/dotfiles-audit' "$file"
+  [ "$(sed -n '/^jobs:/,$p' "$file" | grep -cE '^  [a-z]+:[[:space:]]*$')" -eq 2 ]
+}
+
+@test "workflow files: default-branch pushes queue in one group and never cancel" {
+  local file="$REPO_ROOT/.github/workflows/ci.yml"
+  grep -qF "(github.event_name == 'push' && github.ref)" "$file"
+  grep -qF "cancel-in-progress: \${{ github.event_name == 'pull_request' }}" "$file"
+  cd "$REPO_ROOT" || return 1
+  run ruby scripts/lint-workflow-runners.rb
+  [ "$status" -eq 0 ]
+}
+
+@test "ci docs-only classifier: only prose docs skip the heavy steps" {
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  git init -q -b base "$BATS_TEST_TMPDIR/repo"
+  cd "$BATS_TEST_TMPDIR/repo" || return 1
+  git config user.email t@example.com
+  git config user.name t
+  mkdir -p docs/sub bin
+  : > README.md
+  git add README.md
+  git commit -q -m base
+  local base
+  base="$(git rev-parse HEAD)"
+  classify() { bash "$REPO_ROOT/.github/scripts/ci-docs-only.sh" "$base"; }
+
+  [ "$(classify)" = false ]
+  echo x > docs/a.md
+  git add docs/a.md
+  git commit -q -m docs
+  [ "$(classify)" = true ]
+  echo y > README.md
+  git commit -q -am readme
+  [ "$(classify)" = true ]
+  echo z > docs/sub/b.md
+  git add docs/sub/b.md
+  git commit -q -m nested
+  [ "$(classify)" = false ]
+  git rm -q docs/sub/b.md
+  git commit -q -m unnest
+  [ "$(classify)" = true ]
+  echo c > bin/tool
+  git add bin/tool
+  git commit -q -m code
+  [ "$(classify)" = false ]
 }
 
 @test "workflow files: release.yml release job is still defined" {
@@ -196,7 +244,7 @@ workflow_code() {
     return 1
   }
   grep -qF "cancel-in-progress: \${{ github.event_name == 'pull_request' }}" "$file"
-  grep -qF 'github.event.pull_request.number || github.run_id' "$file"
+  grep -qF 'github.event.pull_request.number || (github.event_name' "$file"
   for file in "$file" "$REPO_ROOT/.github/workflows/macos.yml"; do
     ! workflow_code "$file" | grep -qE ':[[:space:]]*write' || return 1
     [ "$(grep -c 'persist-credentials: false' "$file")" -eq "$(workflow_code "$file" | grep -c 'uses: actions/checkout@')" ]

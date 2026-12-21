@@ -89,3 +89,8 @@ vscode
 {{- if not (dig "use_encryption" false .) }}
 .ssh/config.enterprise
 {{- end }}
+
+# Owner workflow rules (target path): only the owner's merged Agentfile points at it
+{{- if not (dig "owner_machine" false .) }}
+.config/agentbrew/owner-rules
+{{- end }}

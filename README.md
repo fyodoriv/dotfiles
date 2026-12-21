@@ -552,6 +552,12 @@ sets Homebrew's `HOMEBREW_NO_SUDO=1`. A cask that needs sudo then keeps its
 old version, and the run names it with a "Skipped cask" line. Run
 `dotfiles update` in a terminal to upgrade it.
 
+Unattended upgrades also skip Microsoft Office. After five minutes without
+output, the package watchdog logs the active Topgrade step and stops its
+child processes. Topgrade can continue with later steps, and the update
+reports the timeout as a failure. Run `dotfiles doctor --full --module upgrade`
+after an interrupted Homebrew upgrade to check for incomplete or unlinked formulae.
+
 Commands such as `dotfiles --help` check for updates (fetching at most once per
 hour). When behind:
 ```
@@ -1726,6 +1732,7 @@ User-configurable variables that customize dotfiles behavior. Set them in `~/.zs
 | `DOTFILES_DOCTOR_NOTIFY` | `0` | Set to `1` to enable macOS notification banners after `dotfiles-doctor` runs (failures and `--fix` successes). Default off; logs and exit codes unchanged. |
 | `DOTFILES_NETWORK_TARGETS` | Anthropic, GitHub URLs | Space-separated URLs for network watchdog connectivity checks |
 | `TERMINAL_LOG` | (unset) | Set to `1` to enable terminal session logging to `~/.local/share/terminal-logs/` |
+| `DOTFILES_UPGRADE_IDLE_SECONDS` | `300` | Seconds without Topgrade output before interrupting an unattended upgrade step. Accepts 1 to 3600. |
 | `FIX_TIMEOUT` | `30` | Seconds to wait for each auto-fix command in `dotfiles doctor --fix` |
 | `EDITOR` | `vim` | Default editor for git commits and `dotfiles edit` |
 | `GIT_SAFE_BYPASS` | (unset) | Set to `1` to bypass git-safe guards: `GIT_SAFE_BYPASS=1 git reset --hard` |

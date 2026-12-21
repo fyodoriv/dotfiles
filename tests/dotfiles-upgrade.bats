@@ -23,8 +23,13 @@ setup_file() {
   # just emits a sentinel line so output assertions can grep for it.
   cat > "$stub_bin/topgrade" <<'STUB'
 #!/bin/bash
+if [ "${1:-}" = --help ]; then
+  printf '%s\n' "${TOPGRADE_STUB_HELP---disable microsoft_office --no-ask-retry}"
+  exit 0
+fi
 echo "[topgrade-stub] would run upgrades"
 echo "[topgrade-stub] skip breaking changes: ${TOPGRADE_SKIP_BRKC_NOTIFY:-unset}"
+printf "[topgrade-stub] args: %s\n" "$*"
 case " $* " in
   *" --dry-run "*) echo "[topgrade-stub] --dry-run passed" ;;
 esac
@@ -109,7 +114,7 @@ teardown() {
   # Catching a regression where someone replaces the wrapper with a
   # hand-rolled version (the 239-line predecessor) would be a "GET don't
   # IMPLEMENT" violation. Pin the dependency.
-  grep -q '^if topgrade ' "$SCRIPT"
+  grep -q '^_runner=(topgrade)' "$SCRIPT"
 }
 
 # ── Help ─────────────────────────────────────────────────────────────
@@ -375,6 +380,7 @@ exit 0
 EOF2
   cat > "$TEST_BIN/topgrade" <<EOF2
 #!/bin/bash
+[ "\${1:-}" != --help ] || exit 0
 [ -z "\${MOVE_VERSION:-}" ] || printf 'foo 1.1\nbar 2.0\nnew 0.1\n' > "$TEST_DIR/formulae"
 exit 0
 EOF2
@@ -446,4 +452,59 @@ STUB
   [ "$status" -eq 0 ]
   [[ "$output" == *"[topgrade-stub] HOMEBREW_NO_SUDO=unset"* ]]
   [[ "$output" != *"Skipped cask"* ]]
+}
+
+@test "headless dry run previews the Office skip" {
+  run "$SCRIPT" --dry-run </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Skipping Microsoft Office"* ]]
+  [[ "$output" == *"--disable microsoft_office"* ]]
+}
+
+@test "headless upgrade kills a silent step and continues to the next step" {
+  export DOTFILES_UPGRADE_IDLE_SECONDS=1
+  export STALLED_CHILD="$TEST_DIR/stalled-child"
+  cat > "$TEST_BIN/topgrade" <<'STUB'
+#!/bin/bash
+[ "${1:-}" != --help ] || exit 0
+printf '―― 10:15:44 - Brew - Formula ――\n'
+bash -c 'trap "" TERM; echo "$$" > "$STALLED_CHILD"; exec sleep 12' &
+wait "$!" || true
+printf '―― 10:16:00 - Next step ――\n'
+printf 'later upgrade ran\n'
+STUB
+  run "$SCRIPT" --yes </dev/null
+  [ "$status" -eq 124 ]
+  [[ "$output" == *"Brew - Formula stalled after 1s without output"* ]]
+  [[ "$output" == *"later upgrade ran"* ]]
+  [ "$(grep -Fc 'Brew - Formula stalled after 1s without output' "$TEST_HOME/.local/share/dotfiles/logs/dotfiles-upgrade.log")" -eq 1 ]
+  ! kill -0 "$(cat "$STALLED_CHILD")" 2>/dev/null
+  [ ! -f "$TEST_HOME/.local/share/dotfiles/last-upgrade" ]
+}
+
+@test "headless upgrade counts progress without a newline as output" {
+  export DOTFILES_UPGRADE_IDLE_SECONDS=2
+  cat > "$TEST_BIN/topgrade" <<'STUB'
+#!/bin/bash
+[ "${1:-}" != --help ] || exit 0
+printf '―― 10:15:44 - Brew - Formula ――\n'
+for tick in 1 2 3 4 5; do
+  printf '.'
+  sleep 0.5
+done
+printf '\ncompleted\n'
+STUB
+  run "$SCRIPT" --yes </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"....."* ]]
+  [[ "$output" == *"completed"* ]]
+  [[ "$output" != *"stalled"* ]]
+}
+
+@test "headless upgrade works with Topgrade versions without the Office step" {
+  export TOPGRADE_STUB_HELP='--disable brew_formula'
+  run "$SCRIPT" --dry-run </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Skipping Microsoft Office"* ]]
+  [[ "$output" != *"--disable microsoft_office"* ]]
 }

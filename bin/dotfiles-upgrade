@@ -198,11 +198,28 @@ _args=(--no-tmux --yes)
 if $DRY_RUN; then
   _args+=(--dry-run)
 fi
+_runner=(topgrade)
+if [ ! -t 0 ]; then
+  # Older Topgrade releases do not recognize the Office step or retry flag.
+  _topgrade_help="$(topgrade --help 2>/dev/null || true)"
+  if [[ "$_topgrade_help" == *microsoft_office* ]]; then
+    _args+=(--disable microsoft_office)
+    echo '○ Skipping Microsoft Office without a terminal. Run `dotfiles update` in a terminal to upgrade it.' \
+      | tee -a "$UPGRADE_LOG"
+  fi
+  if [[ "$_topgrade_help" == *--no-ask-retry* ]]; then
+    _args+=(--no-ask-retry)
+  fi
+  if ! $DRY_RUN; then
+    # The scheduled job uses the system interpreter.
+    _runner=(/usr/bin/python3 -B "$DOTFILES_DIR/lib/topgrade-watchdog.py" topgrade)
+  fi
+fi
 
 # Versions before the run, so the updates-landed record names what moved.
 _versions_before="$(updates_brew_versions 2>/dev/null || true)"
 _plugins_updated=""
-if topgrade "${_args[@]}" 2>&1 | tee -a "$UPGRADE_LOG"; then
+if "${_runner[@]}" "${_args[@]}" 2>&1 | tee -a "$UPGRADE_LOG"; then
   rc=0
 else
   rc=$?

@@ -60,6 +60,13 @@ _render_home() {
   git config --file "$TEST_DIR/out/.gitconfig" --bool dotfiles.agentPolicy | grep -qx false
 }
 
+@test "rendered new-user home has no owner-rules folder" {
+  _init_config alex@example.com
+  _render_home
+  [ ! -e "$TEST_DIR/out/.config/agentbrew/owner-rules" ] \
+    || { echo "guest home has: $(find "$TEST_DIR/out/.config/agentbrew/owner-rules" -type f)"; return 1; }
+}
+
 @test "owner render keeps the owner's agent policy on" {
   _init_config fyodor@sent.com
   _render_home

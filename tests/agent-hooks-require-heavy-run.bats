@@ -257,8 +257,7 @@ run_hook() {
   [ "$failures" -eq 0 ]
 }
 
-# #877: the hook keeps refusing (#883 shows earlier guards read the original
-# command, not a rewritten one), but it now prints the exact wrapped command.
+# #877: the refusal can print the exact wrapped command.
 run_hook_in() {
   local json
   json="$(jq -cn --arg c "$2" --arg d "$1" '{tool_input:{command:$c},cwd:$d}')"
@@ -302,6 +301,45 @@ CASES
     run_hook_in "$d" "$c"
     [ "$status" -eq 0 ] || { echo "blocked: $c ($output)"; return 1; }
     [ -z "$output" ] || { echo "output for $c: $output"; return 1; }
+  done
+}
+
+@test "#1206: native hook input keeps refusals on stderr and emits no update" {
+  local plain="$BATS_TEST_TMPDIR/plain" checkout="$BATS_TEST_TMPDIR/checkout"
+  local err="$BATS_TEST_TMPDIR/stderr" host cwd command envelope json
+  mkdir -p "$plain" "$checkout/agent-hooks" "$checkout/bin"
+  touch "$checkout/agent-hooks/require-heavy-run.sh" "$checkout/bin/dotfiles-doctor"
+
+  for host in claude-default claude-auto codex checkout; do
+    cwd="$plain"
+    command="cargo test"
+    case "$host" in
+      claude-auto) envelope='{"permission_mode":"auto","transcript_path":"/tmp/fixture.jsonl"}' ;;
+      codex) envelope='{"turn_id":"fixture-turn"}' ;;
+      *) envelope='{"permission_mode":"default","transcript_path":"/tmp/fixture.jsonl"}' ;;
+    esac
+    if [ "$host" = checkout ]; then
+      cwd="$checkout"
+      command="bats tests/"
+    fi
+    json="$(jq -cn --argjson envelope "$envelope" --arg cwd "$cwd" --arg command "$command" \
+      '$envelope + {hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$cwd,tool_input:{command:$command}}')"
+    run env -u DOTFILES_ALLOW_LOCAL_TESTS -u HEAVY_RUN_HOOK bash -c \
+      'printf "%s" "$1" | "$2" 2>"$3"' _ "$json" "$HOOK" "$err"
+    [ "$status" -eq 2 ] && [ -z "$output" ] || {
+      echo "$host: expected exit 2 and empty stdout, got $status ($output)"
+      return 1
+    }
+    grep -Fq 'must queue on the Mac-wide lock' "$err"
+    if [ "$host" = checkout ]; then
+      if grep -Fq 'Run this exact command instead:' "$err"; then
+        echo "checkout: got a retry for a forbidden local suite"
+        return 1
+      fi
+    else
+      grep -Fxq 'heavy-run cargo test' "$err"
+      grep -Fq 'set run_in_background: true' "$err"
+    fi
   done
 }
 

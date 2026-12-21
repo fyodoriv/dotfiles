@@ -239,7 +239,7 @@ check_options() {
       metrics:--days|metrics:--share|metrics:--table|metrics:--baseline|metrics:--gains) continue ;;
       brew-add:--cask|brew-add:--full-only|brew-add:--enterprise|new-module:--severity) continue ;;
       defaults-add:--module|defaults-add:--script|defaults-add:--section) continue ;;
-      defaults-add:-[0-9]*|config:-[0-9]*) [[ "$arg" =~ ^-[0-9]+([.][0-9]+)?$ ]] && continue ;;
+      defaults-add:-[0-9]*) [[ "$arg" =~ ^-[0-9]+([.][0-9]+)?$ ]] && continue ;;
       contribute:--repo|contribute:--repo=*|contribute:--yes|contribute:--dry-run|contribute:--draft) continue ;;
       contribute:--title|contribute:--body-file|contribute:--base) continue ;;
       # chezmoi and agentbrew own the options for these pass-through commands.
@@ -260,7 +260,40 @@ check_options() {
   done
 }
 
-check_options "${@:2}"
+# `config` has no options besides --help: after `config set <key>` the next
+# argument is the value even when it starts with `-` (for example -Ghostty),
+# and `--` ends options without being passed on to dotfiles-config.
+# Sets CONFIG_ARGS to the config arguments with `--` removed.
+normalize_config_args() {
+  local arg pos=0 end_opts=0
+  CONFIG_ARGS=()
+  for arg in "$@"; do
+    if [ "$end_opts" -eq 0 ]; then
+      case "$arg" in
+        --) end_opts=1; continue ;;
+        -*)
+          if [ "$pos" -ne 2 ] || [ "${CONFIG_ARGS[0]:-}" != "set" ]; then
+            if [ "$arg" = "-h" ] || [ "$arg" = "--help" ]; then
+              show_command_help
+              exit 0
+            fi
+            echo "Unknown option for dotfiles config: $arg. Run 'dotfiles config --help'." >&2
+            exit 2
+          fi
+          ;;
+      esac
+    fi
+    CONFIG_ARGS+=("$arg")
+    pos=$((pos + 1))
+  done
+}
+
+if [ "$cmd" = "config" ]; then
+  normalize_config_args "${@:2}"
+  set -- config ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"}
+else
+  check_options "${@:2}"
+fi
 
 # Check for updates (skip for commands that already update or need clean stdout;
 # the start screen prints its own Update line)

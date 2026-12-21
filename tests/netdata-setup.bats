@@ -140,13 +140,11 @@ EOF
   [ -f "$HOME/.config/netdata/.opt-out-from-anonymous-statistics" ]
 }
 
-@test "SF2/SF3: config disables registry and cloud explicitly and checks toggles per section" {
+@test "config disables the registry and checks toggles per section" {
   bash "$SETUP" >/dev/null
   local tmpl="$HOME/.config/netdata/netdata.conf"
   grep -A3 '^\[registry\]' "$tmpl" | grep -q '^    enabled = no$'
   grep -A3 '^\[registry\]' "$tmpl" | grep -q '^    registry to announce = *$'
-  [ -f "$HOME/.config/netdata/cloud.d/cloud.conf" ]
-  grep -A1 '^\[global\]' "$HOME/.config/netdata/cloud.d/cloud.conf" | grep -q '^    enabled = no$'
   run bash "$SETUP" --check
   [ "$status" -eq 0 ]
 
@@ -178,12 +176,13 @@ PY
     "$DOTFILES_NETDATA_RENDERED_PLIST" "$HOME/.config/netdata/netdata.conf"
 }
 
-@test "--apply retires a user-level homebrew.mxcl.netdata without touching system daemons" {
+@test "--apply backs up and retires the user-level Netdata plist" {
   local brew_agent="$HOME/Library/LaunchAgents/homebrew.mxcl.netdata.plist"
   printf '<plist/>\n' > "$brew_agent"
   cat > "$TEST_DIR/bin/launchctl" <<'EOF'
 #!/bin/bash
 echo "$*" >> "$LAUNCHCTL_LOG"
+[ "$1" != print ]
 EOF
   chmod +x "$TEST_DIR/bin/launchctl"
   export LAUNCHCTL_LOG="$TEST_DIR/launchctl.log"
@@ -191,6 +190,45 @@ EOF
   [ "$status" -eq 0 ]
   [ ! -e "$brew_agent" ]
   grep -q 'bootout gui/'"$UID"'/homebrew.mxcl.netdata' "$LAUNCHCTL_LOG"
+  grep -qx '<plist/>' \
+    "$HOME/.local/share/dotfiles/retired-launchagents"/homebrew.mxcl.netdata.*/homebrew.mxcl.netdata.plist
+}
+
+@test "--apply preserves the old Homebrew config and avoids redundant backups" {
+  printf '[global]\n    run as user = example\n' > "$TEST_DIR/original.conf"
+  cp "$TEST_DIR/original.conf" "$DOTFILES_NETDATA_BREW_ETC/netdata.conf"
+  run bash "$SETUP"
+  [ "$status" -eq 0 ]
+  run bash "$SETUP"
+  [ "$status" -eq 0 ]
+  local backups=("$DOTFILES_NETDATA_BREW_ETC"/netdata.conf.backup.*/netdata.conf)
+  [ "${#backups[@]}" -eq 1 ]
+  cmp "$TEST_DIR/original.conf" "${backups[0]}"
+  cmp "$HOME/.config/netdata/netdata.conf" "$DOTFILES_NETDATA_BREW_ETC/netdata.conf"
+}
+
+@test "--check detects persisted claim state even with the legacy enabled key" {
+  bash "$SETUP" >/dev/null
+  local cloud="$HOME/.local/state/netdata/lib/cloud.d"
+  mkdir -p "$cloud"
+  printf '[global]\n    enabled = no\n    claimed_id = test-claim\n' > "$cloud/cloud.conf"
+  run bash "$SETUP" --check
+  [ "$status" -eq 1 ]
+  run bash "$SETUP"
+  [ "$status" -eq 1 ]
+  grep -q 'claimed_id = test-claim' "$cloud/cloud.conf"
+}
+
+@test "--check reports an installed boot plist that differs from the rendered plist" {
+  bash "$SETUP" >/dev/null
+  mkdir -p "$(dirname "$DOTFILES_NETDATA_PLIST_DEST")"
+  cp "$DOTFILES_NETDATA_RENDERED_PLIST" "$DOTFILES_NETDATA_PLIST_DEST"
+  run bash "$SETUP" --check
+  [ "$status" -eq 0 ]
+  printf '\n' >> "$DOTFILES_NETDATA_PLIST_DEST"
+  run bash "$SETUP" --check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"differs from the rendered plist"* ]]
 }
 
 @test "--check rejects a wildcard bind, a cloud claim, or a root boot plist" {

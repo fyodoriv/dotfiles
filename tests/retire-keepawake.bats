@@ -48,7 +48,9 @@ stub_launchctl_and_osascript() {
 #!/bin/bash
 echo "launchctl \$*" >> "$CALL_LOG"
 case "\$1" in
-  print|print-disabled) exit 1 ;;
+  print) [ "\${2##*/}" = com.dotfiles.agent-keepawake ] && [ -f "$TEST_DIR/manager-loaded" ]; exit \$? ;;
+  print-disabled) exit 1 ;;
+  bootout) [ "\${2##*/}" != com.dotfiles.agent-keepawake ] || rm -f "$TEST_DIR/manager-loaded" ;;
 esac
 exit 0
 EOF
@@ -98,9 +100,9 @@ kill() {
 EOF
 }
 
-@test "B2: a stale marker without a live manager job never ends a user session" {
+@test "B2: an installed but unloaded manager with a stale marker leaves the user session alone" {
   stub_launchctl_and_osascript true
-  # Neither the plist nor a loaded launchd job exists (stub print exits 1).
+  plist com.dotfiles.agent-keepawake
   printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
   run bash "$RETIRE"
   [ "$status" -eq 0 ]
@@ -109,9 +111,10 @@ EOF
   [ "$status" -eq 1 ]
 }
 
-@test "B2: a failed Amphetamine session query never sends end session" {
+@test "a failed Amphetamine session query stays pending across retries without ending a session" {
   stub_launchctl_and_osascript true
   plist com.dotfiles.agent-keepawake
+  touch "$TEST_DIR/manager-loaded"
   cat > "$TEST_DIR/bin/osascript" <<'EOF'
 #!/bin/bash
 echo "osascript $*" >> "$CALL_LOG"
@@ -122,8 +125,21 @@ EOF
   run bash "$RETIRE"
   [ "$status" -eq 1 ]
   [ -f "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
+  [ -f "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
+  [ ! -e "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
+
+  stub_launchctl_and_osascript true
+  run bash "$RETIRE"
+  [ "$status" -eq 1 ]
+  [ -f "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
   run grep -q 'end session' "$CALL_LOG"
   [ "$status" -eq 1 ]
+
+  stub_launchctl_and_osascript false
+  run bash "$RETIRE"
+  [ "$status" -eq 0 ]
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
 }
 
 @test "SF1: retirement boots out the manager before reconciling its children" {
@@ -188,12 +204,15 @@ EOF
   [ "$status" -eq 1 ]
 }
 
-@test "retirement ends the manager-owned Amphetamine session and unloads retired jobs" {
+@test "retirement ends the manager-owned session and backs up both retired plists" {
   stub_launchctl_and_osascript true
   printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
   printf 'stale\n' > "$STATE_DIR/agent-keepawake-amphetamine-error"
   plist com.dotfiles.agent-keepawake
   plist com.dotfiles.cascade-caffeinate
+  touch "$TEST_DIR/manager-loaded"
+  cp "$AGENTS/com.dotfiles.agent-keepawake.plist" "$TEST_DIR/manager.plist"
+  cp "$AGENTS/com.dotfiles.cascade-caffeinate.plist" "$TEST_DIR/cascade.plist"
 
   run bash "$RETIRE"
   [ "$status" -eq 0 ]
@@ -203,6 +222,9 @@ EOF
   grep -q 'launchctl bootout gui/'"$UID"'/com.dotfiles.cascade-caffeinate' "$CALL_LOG"
   [ ! -e "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
   [ ! -e "$AGENTS/com.dotfiles.cascade-caffeinate.plist" ]
+  local backups="$HOME/.local/share/dotfiles/retired-launchagents"
+  cmp "$TEST_DIR/manager.plist" "$backups"/com.dotfiles.agent-keepawake.*/com.dotfiles.agent-keepawake.plist
+  cmp "$TEST_DIR/cascade.plist" "$backups"/com.dotfiles.cascade-caffeinate.*/com.dotfiles.cascade-caffeinate.plist
   [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
   [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-error" ]
 
@@ -213,6 +235,7 @@ EOF
 @test "retirement never launches Amphetamine when it is not running" {
   stub_launchctl_and_osascript true
   plist com.dotfiles.agent-keepawake
+  touch "$TEST_DIR/manager-loaded"
   printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/bin/pgrep"
   chmod +x "$TEST_DIR/bin/pgrep"
   printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"

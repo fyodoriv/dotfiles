@@ -500,17 +500,17 @@ EOF
 }
 
 @test "wake-only network check fails when the periodic network job is still loaded (#1389)" {
-  KEEP_AWAKE_TOOLS=false
+  KEEP_AWAKE_TOOLS=true
   printf '#!/bin/bash\nnetwork-watchdog --quiet &\n' > "$HOME/.wakeup"
   printf '#!/bin/bash\n:\n' > "$TEST_DOTFILES/bin/dotfiles-agent-wake-recover"
   launchctl() { [ "${1:-}" != list ] || printf '123 0 com.dotfiles.network-resilience\n'; }
   check() {
     [ "$1" = resilience.network_watchdog_wake_only ] || return 0
     if eval "$3"; then printf 'pass\n' > "$TEST_DIR/network-result"
-    else printf 'fail|%s\n' "$4" > "$TEST_DIR/network-result"; fi
+    else printf 'fail|%s|%s\n' "$4" "$5" > "$TEST_DIR/network-result"; fi
   }
   source "$TEST_DOTFILES/modules/resilience/doctor.sh"
-  grep -qx 'fail|dotfiles config set keep_awake_tools true && dotfiles apply' "$TEST_DIR/network-result"
+  grep -qx 'fail||You: run dotfiles apply to repair the wake hook and retire the old network job.' "$TEST_DIR/network-result"
 }
 
 @test "wake-only network check passes with sleepwatcher loaded and no periodic job" {
@@ -526,17 +526,17 @@ EOF
   grep -qx pass "$TEST_DIR/network-result"
 }
 
-@test "wake-only network check reports the core-profile gap when sleepwatcher is not loaded" {
+@test "wake-only doctor skips recovery when the owner opts out of sleepwatcher" {
   KEEP_AWAKE_TOOLS=false
   printf '#!/bin/bash\nnetwork-watchdog --quiet &\n' > "$HOME/.wakeup"
   printf '#!/bin/bash\n:\n' > "$TEST_DOTFILES/bin/dotfiles-agent-wake-recover"
   launchctl() { [ "${1:-}" != list ] || printf '123 0 com.dotfiles.gui-path\n'; }
   check() {
     [ "$1" = resilience.network_watchdog_wake_only ] || return 0
-    if eval "$3"; then printf 'pass\n' > "$TEST_DIR/network-result"; else printf 'fail|%s\n' "$4" > "$TEST_DIR/network-result"; fi
+    printf '%s\n' "$4" > "$TEST_DIR/network-result"
   }
   source "$TEST_DOTFILES/modules/resilience/doctor.sh"
-  grep -qx 'fail|dotfiles config set keep_awake_tools true && dotfiles apply' "$TEST_DIR/network-result"
+  [ ! -e "$TEST_DIR/network-result" ]
 }
 
 @test "retired keep-awake, netdata config, and netdata loopback checks delegate to their CLIs" {

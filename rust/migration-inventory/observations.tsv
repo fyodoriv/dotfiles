@@ -1839,7 +1839,7 @@ review	tests/fixtures/migration-receipts/rust-safety-boundary-review.json	fb8f8a
 review	tests/fixtures/migration-receipts/rust-scripts-source-receipt.json	295c49d7e226103341b7bb5b34cba21bd23b53b3	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-setup-service-boundary-review.json	e9d7c097fcce2be8a4ed3eb88f47fb939c87bdd7	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-shared-core-ownership-review.json	2795725125057b95a361b1000ebea4f16c46c1af	rule-classification	docs/plans/rust-source-classification.md
-review	tests/fixtures/migration-receipts/rust-shell-cold-boundary-review.json	f10429b6c9a0f33bbc63cd6fffca10d7c1292dd6	rule-classification	docs/plans/rust-source-classification.md
+review	tests/fixtures/migration-receipts/rust-shell-cold-boundary-review.json	146e23ce87f30feb03c2d9fa3757f4968941d910	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-shell-embedded-review.json	61ee63beaed03ca5ba6463f6b890eeeeeda15357	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-shell-tooling-boundary-review.json	c9c81fe0531485915e324a84d32cd2a1c27392a8	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-source-inventory-evidence.json	7e9cda89f49d276d4c92edeafadca27757181329	rule-classification	docs/plans/rust-source-classification.md

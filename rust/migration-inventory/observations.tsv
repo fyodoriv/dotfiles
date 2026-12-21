@@ -1688,7 +1688,7 @@ review	tests/check-all.bats	7505d2ea42ac0586e7be28a11961683ade57cbd3	rule-classi
 review	tests/checkout-split.bats	99e6df407e4d74ffc14ac413da0b2c86324e5306	rule-classification	docs/plans/rust-source-classification.md
 review	tests/chezmoi-enrollment.bats	05565e8fc400a87558af4acf8153a360e2307b14	rule-classification	docs/plans/rust-source-classification.md
 review	tests/chezmoi.bats	c14352ec9230ea7fa08119ac2a873828a7698999	rule-classification	docs/plans/rust-source-classification.md
-review	tests/chezmoiscripts.bats	e71d8f4656e5b552b60cdf987609ae8ef5cf19e1	rule-classification	docs/plans/rust-source-classification.md
+review	tests/chezmoiscripts.bats	c7e1097da8b4fcce3cbae954185b35faffc51363	rule-classification	docs/plans/rust-source-classification.md
 review	tests/chrome-dock-guard.bats	f071a1cfe61b79c5ffea86bfe936fde874ce8aa9	rule-classification	docs/plans/rust-source-classification.md
 review	tests/chrome-enforce-profile.bats	5e41eae4095ab7a39107c7dd66445835145757e4	rule-classification	docs/plans/rust-source-classification.md
 review	tests/chrome-heal.bats	80491bf3a98b92c1b377d7db4f3b6f8eb341e8ca	rule-classification	docs/plans/rust-source-classification.md
@@ -2037,7 +2037,7 @@ review	tests/module-obsidian.bats	a3df6d4cda1090a0a280bdb77f5a88286a83f30c	rule-
 review	tests/module-personal-machine.bats	07eab14c0e5944fff3889810c32c347dc61dea6f	rule-classification	docs/plans/rust-source-classification.md
 review	tests/module-prompt.bats	6250db31b93c1320aaaee800819be804a7bb46d7	rule-classification	docs/plans/rust-source-classification.md
 review	tests/module-resilience-amphetamine-stale.bats	75bb33e3e11349a7d4281d02eb00da8e65f05081	rule-classification	docs/plans/rust-source-classification.md
-review	tests/module-resilience.bats	7d79116e69440b687e7ad7ecf1fdbcd6673b7cfb	rule-classification	docs/plans/rust-source-classification.md
+review	tests/module-resilience.bats	8001313eece4b70463cf177e8b0e7c14fc0b613a	rule-classification	docs/plans/rust-source-classification.md
 review	tests/module-security.bats	dbaeacfd151a553a67fecf3d20accb389dc9754b	rule-classification	docs/plans/rust-source-classification.md
 review	tests/module-shell.bats	f7dc216d1bf6934dc10fc639b7794901cc38608c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/module-ssh.bats	b3a30bccaa96fa986952d2db77c26097aea0f7e0	rule-classification	docs/plans/rust-source-classification.md
@@ -2049,7 +2049,7 @@ review	tests/module-vscode.bats	2a529784ba32780b57c68b58e45a1000759589a3	rule-cl
 review	tests/module-workflow.bats	2082c9f81056d4753aa24353bec77c35d17bb1f5	rule-classification	docs/plans/rust-source-classification.md
 review	tests/modules.bats	34585e7b8280f234cd1497ddd7e359ae9e176b8a	rule-classification	docs/plans/rust-source-classification.md
 review	tests/morning.bats	24af50b7cb99f69e94f80457b828f78730aa4e32	rule-classification	docs/plans/rust-source-classification.md
-review	tests/netdata-setup.bats	0f7cc58de5009eb7e7cadd0ab8601e8232514123	rule-classification	docs/plans/rust-source-classification.md
+review	tests/netdata-setup.bats	e3179faddd7ff2a820404322dba3dfd107d1eb54	rule-classification	docs/plans/rust-source-classification.md
 review	tests/network-watchdog.bats	bec40fab6dfce8f28013daf869863a3e5b3f4fcb	rule-classification	docs/plans/rust-source-classification.md
 review	tests/new-project.bats	dcf79598c23ea3e0f183c0b89155a6d597131bc6	rule-classification	docs/plans/rust-source-classification.md
 review	tests/no-cursor-grok.bats	4ce5d84e6cf5e8752f0e60f887895812765d073c	rule-classification	docs/plans/rust-source-classification.md
@@ -2097,7 +2097,7 @@ review	tests/release.bats	31e2291bb567672b54e0a5efa403a3f06a8e7078	rule-classifi
 review	tests/remove-framework-python.bats	81e4207fb8504fd2f792762b407e5c87cc685f66	rule-classification	docs/plans/rust-source-classification.md
 review	tests/report-problems-upstream.bats	372b298888a3f7765adb7b29ddca3a60cf1c782c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/resilience-setup.bats	05bb50c4d73f6ede49400ab536eb7d330c0e29d8	rule-classification	docs/plans/rust-source-classification.md
-review	tests/retire-keepawake.bats	9c82f1c4fd2c99b07d329fd8feebc40fc6dbf90a	rule-classification	docs/plans/rust-source-classification.md
+review	tests/retire-keepawake.bats	430fcf3e1e1e266fb96f0a565b6584fa51c7e1ea	rule-classification	docs/plans/rust-source-classification.md
 review	tests/review.bats	a526a460e48370661599bad346731b44b40ed5da	rule-classification	docs/plans/rust-source-classification.md
 review	tests/run-with-timeout.bats	318d1e0b0b633ad687200ed15b8ce4073213ee3e	rule-classification	docs/plans/rust-source-classification.md
 review	tests/rust-bats-discovery-receipt.bats	b1d448a76d94965828de6a914a06432c5317378c	rule-classification	docs/plans/rust-source-classification.md

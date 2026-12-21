@@ -1974,7 +1974,7 @@ file	tests/check-all.bats	tracked-file	7505d2ea42ac0586e7be28a11961683ade57cbd3	
 file	tests/checkout-split.bats	tracked-file	99e6df407e4d74ffc14ac413da0b2c86324e5306	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/chezmoi-enrollment.bats	tracked-file	05565e8fc400a87558af4acf8153a360e2307b14	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/chezmoi.bats	tracked-file	c14352ec9230ea7fa08119ac2a873828a7698999	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/chezmoiscripts.bats	tracked-file	e71d8f4656e5b552b60cdf987609ae8ef5cf19e1	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/chezmoiscripts.bats	tracked-file	c7e1097da8b4fcce3cbae954185b35faffc51363	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/chrome-dock-guard.bats	tracked-file	f071a1cfe61b79c5ffea86bfe936fde874ce8aa9	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/chrome-enforce-profile.bats	tracked-file	5e41eae4095ab7a39107c7dd66445835145757e4	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/chrome-heal.bats	tracked-file	80491bf3a98b92c1b377d7db4f3b6f8eb341e8ca	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2323,7 +2323,7 @@ file	tests/module-obsidian.bats	tracked-file	a3df6d4cda1090a0a280bdb77f5a88286a8
 file	tests/module-personal-machine.bats	tracked-file	07eab14c0e5944fff3889810c32c347dc61dea6f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/module-prompt.bats	tracked-file	6250db31b93c1320aaaee800819be804a7bb46d7	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/module-resilience-amphetamine-stale.bats	tracked-file	75bb33e3e11349a7d4281d02eb00da8e65f05081	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/module-resilience.bats	tracked-file	7d79116e69440b687e7ad7ecf1fdbcd6673b7cfb	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/module-resilience.bats	tracked-file	8001313eece4b70463cf177e8b0e7c14fc0b613a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/module-security.bats	tracked-file	dbaeacfd151a553a67fecf3d20accb389dc9754b	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/module-shell.bats	tracked-file	f7dc216d1bf6934dc10fc639b7794901cc38608c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/module-ssh.bats	tracked-file	b3a30bccaa96fa986952d2db77c26097aea0f7e0	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2335,7 +2335,7 @@ file	tests/module-vscode.bats	tracked-file	2a529784ba32780b57c68b58e45a100075958
 file	tests/module-workflow.bats	tracked-file	2082c9f81056d4753aa24353bec77c35d17bb1f5	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/modules.bats	tracked-file	34585e7b8280f234cd1497ddd7e359ae9e176b8a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/morning.bats	tracked-file	24af50b7cb99f69e94f80457b828f78730aa4e32	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/netdata-setup.bats	tracked-file	0f7cc58de5009eb7e7cadd0ab8601e8232514123	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/netdata-setup.bats	tracked-file	e3179faddd7ff2a820404322dba3dfd107d1eb54	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/network-watchdog.bats	tracked-file	bec40fab6dfce8f28013daf869863a3e5b3f4fcb	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/new-project.bats	tracked-file	dcf79598c23ea3e0f183c0b89155a6d597131bc6	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/no-cursor-grok.bats	tracked-file	4ce5d84e6cf5e8752f0e60f887895812765d073c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
@@ -2383,7 +2383,7 @@ file	tests/release.bats	tracked-file	31e2291bb567672b54e0a5efa403a3f06a8e7078	do
 file	tests/remove-framework-python.bats	tracked-file	81e4207fb8504fd2f792762b407e5c87cc685f66	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/report-problems-upstream.bats	tracked-file	372b298888a3f7765adb7b29ddca3a60cf1c782c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/resilience-setup.bats	tracked-file	05bb50c4d73f6ede49400ab536eb7d330c0e29d8	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/retire-keepawake.bats	tracked-file	9c82f1c4fd2c99b07d329fd8feebc40fc6dbf90a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/retire-keepawake.bats	tracked-file	430fcf3e1e1e266fb96f0a565b6584fa51c7e1ea	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/review.bats	tracked-file	a526a460e48370661599bad346731b44b40ed5da	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/run-with-timeout.bats	tracked-file	318d1e0b0b633ad687200ed15b8ce4073213ee3e	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/rust-bats-discovery-receipt.bats	tracked-file	b1d448a76d94965828de6a914a06432c5317378c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.

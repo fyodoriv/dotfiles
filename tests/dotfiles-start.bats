@@ -41,6 +41,9 @@ echo "chezmoi \$*" >> "$CALLS"
 case "\$1" in
   source-path) echo "\${FAKE_SOURCE:-$REPO}" ;;
   status) [ -n "\${FAKE_STATUS:-}" ] && printf '%s\n' "\$FAKE_STATUS"; exit 0 ;;
+  execute-template)
+    [ "\${FAKE_PREFS_UNREADABLE:-0}" != 1 ] || { echo "chezmoi: invalid config" >&2; exit 1; }
+    printf '%s\n' "\${FAKE_PREFS:-false false false full true}" ;;
 esac
 exit 0
 FAKE
@@ -192,10 +195,45 @@ agent() {
   agent gui-path
   FAKE_LOADED="com.dotfiles.sync" start --yes
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Background jobs: 1 of 2 loaded; not loaded: gui-path"* ]]
+  [[ "$output" == *"Background jobs: 1 of 2 loaded; not loaded: gui-path. Next: dotfiles-launchagent-drift --fix"* ]]
+  [[ "$output" == *"Load the missing background jobs (gui-path): dotfiles-launchagent-drift --fix"* ]]
   [[ "$output" != *"dotfiles-reload-launchagents"* ]]
   [[ "$output" != *"not loaded: morning"* ]]
   ! grep -E '^launchctl (load|bootstrap|kickstart)' "$CALLS"
+}
+
+@test "a planted retired plist exits 1 and names the apply next step" {
+  installed
+  recorded
+  doctor_ran 0
+  agent app-priority
+  start
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"retired LaunchAgent(s) present or loaded: com.dotfiles.app-priority. Next: dotfiles apply"* ]]
+  [[ "$output" == *"Remove retired LaunchAgents: dotfiles apply"* ]]
+  ! grep -E '^launchctl (load|bootstrap|kickstart)' "$CALLS"
+}
+
+@test "a loaded retired job without a plist exits 1 and names the apply next step" {
+  installed
+  recorded
+  doctor_ran 0
+  FAKE_LOADED="com.dotfiles.memory-sync-projects" start
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"retired LaunchAgent(s) present or loaded: com.dotfiles.memory-sync-projects"* ]]
+  [[ "$output" == *"Next: dotfiles apply"* ]]
+}
+
+@test "unreadable chezmoi settings are reported and never count as opted out" {
+  installed
+  recorded
+  doctor_ran 0
+  agent dotfiles-sync
+  FAKE_PREFS_UNREADABLE=1 FAKE_LOADED="com.dotfiles.dotfiles-sync" start
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"cannot read chezmoi schedule settings; treating preference-gated jobs as enabled"* ]]
+  [[ "$output" == *"Background jobs: 1 of 1 dotfiles LaunchAgents loaded"* ]]
+  [[ "$output" == *"Fix the unreadable chezmoi settings: dotfiles doctor --module workflow"* ]]
 }
 
 @test "run from another checkout: shows the applied one and never applies from here" {

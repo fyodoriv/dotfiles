@@ -28,6 +28,7 @@ STUB
   cat > "$STUB_DIR/chezmoi" <<STUB
 #!/bin/bash
 [ "\${1:-}" = "source-path" ] && printf '%s\n' "$REPO_ROOT"
+[ "\${1:-}" = "execute-template" ] && echo "false false false full true"
 STUB
   chmod +x "$STUB_DIR/chezmoi"
 
@@ -210,7 +211,8 @@ STUB
 #!/bin/bash
 case "\$1" in
   source-path) echo "$REPO_ROOT" ;;
-  execute-template) [[ "\$2" == *keep_awake_tools* ]] && echo "\$TEST_KEEP_AWAKE" ;;
+  execute-template)
+    if [[ "\$2" == *keep_awake_tools* ]]; then echo "\$TEST_KEEP_AWAKE"; else echo "false false false full true"; fi ;;
 esac
 STUB
 

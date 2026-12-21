@@ -144,7 +144,7 @@ bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist" ]
 #!/bin/bash
 case "\${1:-}" in
   source-path) printf '%s\n' "$REPO_ROOT" ;;
-  execute-template) echo "true false false full" ;;
+  execute-template) echo "true false false full true" ;;
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
@@ -165,7 +165,7 @@ STUB
 #!/bin/bash
 case "\${1:-}" in
   source-path) printf '%s\n' "$REPO_ROOT" ;;
-  execute-template) echo "true false false full" ;;
+  execute-template) echo "true false false full true" ;;
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
@@ -267,7 +267,7 @@ STUB
 #!/bin/bash
 case "\${1:-}" in
   source-path) echo "$REPO_ROOT" ;;
-  execute-template) echo "false false false full" ;;
+  execute-template) echo "false false false full false" ;;
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"

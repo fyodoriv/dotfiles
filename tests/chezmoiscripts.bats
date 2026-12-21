@@ -1709,3 +1709,21 @@ _render_aws_gcloud_template() {
   [ "$(grep -c '^bootstrap .*com.dotfiles.telemetry.plist$' "$HOME/launchctl.log")" -eq 2 ]
   [ "$(grep -c '^bootstrap ' "$HOME/launchctl.log")" -eq 2 ]
 }
+
+@test "remove_skipped_agent warning names the real label when a job survives bootout" {
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  local agents="$HOME/Library/LaunchAgents"
+  mkdir -p "$agents"
+  : > "$agents/com.dotfiles.dotfiles-doctor.plist"
+  SOURCE_DIR="$TEST_DOTFILES"
+  source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
+  eval "$(sed -n '/^remove_skipped_agent()/,/^}/p' "$script")"
+  self_reload_should_defer() { return 1; }
+  launchctl() { [ "$1" = print ]; }
+
+  run remove_skipped_agent dotfiles-doctor com.dotfiles.dotfiles-doctor.plist
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"dotfiles-doctor (com.dotfiles.dotfiles-doctor) is still loaded after bootout; preserving its plist"* ]]
+  [[ "$output" != *"OpenCode"* ]]
+  [ -e "$agents/com.dotfiles.dotfiles-doctor.plist" ]
+}

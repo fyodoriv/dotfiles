@@ -79,6 +79,7 @@ EOF
   cat > "$TEST_DIR/fakebin/chezmoi" <<FAKE
 #!/bin/bash
 [ "\${1:-}" = "source-path" ] && printf '%s\n' "$TEST_DOTFILES"
+[ "\${1:-}" = "execute-template" ] && echo "false false false full true"
 FAKE
   chmod +x "$TEST_DIR/fakebin/chezmoi"
   # Keep /usr/bin/grep ahead of dotfiles shims so doctor.sh uses real grep.
@@ -916,6 +917,23 @@ EOF
   ! /usr/bin/grep -qE '^(bootout|unload|bootstrap|load)' "$TEST_DIR/launchctl.log"
 }
 
+@test "security: LaunchAgent PATH repair reports unreadable chezmoi config and still reloads an opted-in job" {
+  write_path_repair_plist "com.dotfiles.dotfiles-sync"
+  install_launchagent_path_repair
+  write_launchctl_reload_stub
+  cat > "$TEST_DIR/fakebin/chezmoi" <<'FAKE'
+#!/bin/bash
+[ "${1:-}" = "source-path" ] && printf '%s\n' "$TEST_DOTFILES"
+[ "${1:-}" = "execute-template" ] && { echo "chezmoi: invalid config" >&2; exit 1; }
+FAKE
+  chmod +x "$TEST_DIR/fakebin/chezmoi"
+  run_path_repair_with_launchctl_stub 1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Could not read chezmoi schedule settings"* ]]
+  [[ "$output" == *"Fixed and reloaded PATH"* ]]
+  /usr/bin/grep -q '^bootstrap gui/' "$TEST_DIR/launchctl.log"
+}
+
 @test "security: LaunchAgent PATH repair never loads blocked Node jobs" {
   write_path_repair_plist "com.agentbrew.competitor-watch"
   install_launchagent_path_repair
@@ -949,6 +967,7 @@ EOF
   cat > "$TEST_DIR/stub-bin/chezmoi" <<FAKE
 #!/bin/bash
 [ "\$1" = "source-path" ] && printf '%s\n' "$TEST_DIR/applied"
+[ "\$1" = "execute-template" ] && echo "false false false full true"
 FAKE
   chmod +x "$TEST_DIR/stub-bin/launchctl" "$TEST_DIR/stub-bin/chezmoi"
   cat > "$TEST_HOME/Library/LaunchAgents/com.example.applied-bin-test.plist" <<EOF

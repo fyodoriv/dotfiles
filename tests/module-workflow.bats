@@ -340,4 +340,100 @@ fake_df() {
   FIX_MODE=true
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   ! grep -Eq '^(load|bootstrap|kickstart) ' "$TEST_DIR/launchctl.log"
+  for job in app-priority cursor-priority dotfiles-doctor memory-sync-projects claude-remote-control; do
+    [ ! -e "$HOME/Library/LaunchAgents/com.dotfiles.$job.plist" ]
+  done
+  for job in dotfiles-sync tooling-sync dotfiles-upgrade morning; do
+    [ -e "$HOME/Library/LaunchAgents/com.dotfiles.$job.plist" ]
+  done
+}
+
+@test "workflow: a planted retired plist fails with a next step and --fix removes it" {
+  rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  : > "$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist"
+  : > "$HOME/Library/LaunchAgents/dev.mise.dotfiles-doctor.plist"
+  mkdir -p "$TEST_HOME/fakebin"
+  cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
+#!/bin/bash
+echo "false false false full false"
+STUB
+  cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$LAUNCHCTL_STUB_LOG"
+[ "$1" != print ]
+STUB
+  chmod +x "$TEST_HOME/fakebin/"{chezmoi,launchctl}
+  export LAUNCHCTL_STUB_LOG="$TEST_DIR/launchctl.log"
+  failed_descs=()
+  fail() { fail_count=$((fail_count + 1)); failed_descs+=("$1"); }
+
+  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  [ "$fail_count" -ge 1 ]
+  [[ " ${failed_descs[*]} " == *"no retired LaunchAgent is installed or loaded"* ]]
+  [[ " ${failed_descs[*]} " == *"dotfiles apply"* ]]
+  [ -e "$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist" ]
+
+  # dotfiles-doctor runs repairs in a fresh bash process.
+  : > "$LAUNCHCTL_STUB_LOG"
+  PATH="$TEST_HOME/fakebin:$PATH" bash -c "_wf_remove_retired_jobs"
+  [ ! -e "$HOME/Library/LaunchAgents/com.dotfiles.app-priority.plist" ]
+  [ ! -e "$HOME/Library/LaunchAgents/dev.mise.dotfiles-doctor.plist" ]
+  grep -q '^bootout gui/' "$LAUNCHCTL_STUB_LOG"
+}
+
+@test "workflow: a loaded retired job without a plist fails and --fix boots it out" {
+  rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  mkdir -p "$TEST_HOME/fakebin"
+  cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
+#!/bin/bash
+echo "false false false full false"
+STUB
+  cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$LAUNCHCTL_STUB_LOG"
+if [ "$1" = list ]; then
+  printf 'PID\tStatus\tLabel\n-\t0\tcom.dotfiles.memory-sync-projects\n'
+fi
+[ "$1" != print ]
+STUB
+  chmod +x "$TEST_HOME/fakebin/"{chezmoi,launchctl}
+  export LAUNCHCTL_STUB_LOG="$TEST_DIR/launchctl.log"
+  failed_descs=()
+  fail() { fail_count=$((fail_count + 1)); failed_descs+=("$1"); }
+
+  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  [[ " ${failed_descs[*]} " == *"no retired LaunchAgent is installed or loaded"* ]]
+  FIX_MODE=true
+  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  grep -q '^bootout gui/.*/com.dotfiles.memory-sync-projects$' "$LAUNCHCTL_STUB_LOG"
+}
+
+@test "workflow: unreadable chezmoi settings fail and never count as opted out" {
+  rm "$HOME/Library/LaunchAgents/com.dotfiles.test-agent.plist"
+  : > "$HOME/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist"
+  mkdir -p "$TEST_HOME/fakebin"
+  cat > "$TEST_HOME/fakebin/chezmoi" <<'STUB'
+#!/bin/bash
+echo "chezmoi: invalid config" >&2
+exit 1
+STUB
+  cat > "$TEST_HOME/fakebin/launchctl" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+  chmod +x "$TEST_HOME/fakebin/"{chezmoi,launchctl}
+  checked=()
+  failed_descs=()
+  check() {
+    checked+=("$1")
+    if ! eval "$3" >/dev/null 2>&1; then
+      fail_count=$((fail_count + 1))
+      failed_descs+=("$2")
+    fi
+  }
+
+  PATH="$TEST_HOME/fakebin:$PATH" source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  [[ " ${checked[*]} " == *" launchagents.preferences_readable "* ]]
+  [[ " ${checked[*]} " == *" agent.dotfiles-sync "* ]]
+  [[ " ${failed_descs[*]} " == *"chezmoi schedule settings can be read"* ]]
 }

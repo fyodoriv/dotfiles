@@ -25,6 +25,7 @@ case "\$1" in
     [ -f "\$f" ] || exit 113
     cat "\$f" ;;
   print-disabled) cat "$TEST_DIR/disabled" 2>/dev/null ;;
+  list) cat "$TEST_DIR/list" 2>/dev/null ;;
   asuser)
     [ "\$3" = /bin/launchctl ] && [ "\$4" = getenv ] || exit 2
     [ ! -e "$TEST_DIR/domain-env-offline" ] || exit 2
@@ -38,7 +39,8 @@ exit 0
 EOF2
   cat > "$TEST_DIR/bin/chezmoi" <<'STUB'
 #!/bin/bash
-printf '%s\n' "${FIXTURE_SCHEDULES:-true true true full}"
+[ "${FIXTURE_PREFS_UNREADABLE:-0}" = 1 ] && exit 1
+printf '%s\n' "${FIXTURE_SCHEDULES:-true true true full true}"
 STUB
   chmod +x "$TEST_DIR/bin/launchctl" "$TEST_DIR/bin/chezmoi"
   export PATH="$TEST_DIR/bin:$PATH"
@@ -722,14 +724,67 @@ JOBS
   [ ! -e "$TEST_DIR/executed" ]
 }
 
-@test "repair leaves retired schedules and explicitly disabled jobs off" {
+@test "repair removes retired schedules and leaves opted-out and disabled jobs off" {
   local label
   for label in app-priority cursor-priority claude-remote-control dotfiles-doctor \
     dotfiles-sync tooling-sync dotfiles-upgrade memory-sync-projects morning chrome-dock-guard; do
     plist "com.dotfiles.$label" true /bin/bash /fixture/job
   done
   printf '  "com.dotfiles.chrome-dock-guard" => disabled\n' > "$TEST_DIR/disabled"
-  FIXTURE_SCHEDULES="false false false full" run "$SCRIPT" --fix
+  FIXTURE_SCHEDULES="false false false full false" run "$SCRIPT" --fix
   [ "$status" -eq 0 ]
-  ! grep -Eq '^(bootstrap|kickstart|bootout) ' "$TEST_DIR/calls"
+  for label in app-priority cursor-priority claude-remote-control dotfiles-doctor memory-sync-projects; do
+    [[ "$output" == *"removed retired com.dotfiles.$label"* ]]
+    [ ! -e "$AGENTS/com.dotfiles.$label.plist" ]
+  done
+  for label in dotfiles-sync tooling-sync dotfiles-upgrade morning chrome-dock-guard; do
+    [ -e "$AGENTS/com.dotfiles.$label.plist" ]
+    [[ "$output" != *"$label"* ]]
+  done
+  ! grep -Eq '^(bootstrap|kickstart) ' "$TEST_DIR/calls"
+  for label in app-priority cursor-priority claude-remote-control dotfiles-doctor memory-sync-projects; do
+    grep -q "^bootout gui/[0-9]*/com.dotfiles.$label$" "$TEST_DIR/calls"
+  done
+  [ "$(grep -c '^bootout ' "$TEST_DIR/calls")" -eq 5 ]
+}
+
+@test "a planted retired plist fails with a next step and --fix removes it" {
+  plist com.dotfiles.app-priority true /bin/bash /fixture/job
+  plist dev.mise.memory-sync-projects true /bin/bash /fixture/job
+
+  run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"retired com.dotfiles.app-priority: retired LaunchAgent is installed or loaded. Next: dotfiles apply"* ]]
+  [[ "$output" == *"retired dev.mise.memory-sync-projects:"* ]]
+  [ -e "$AGENTS/com.dotfiles.app-priority.plist" ]
+
+  run "$SCRIPT" --fix
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"removed retired com.dotfiles.app-priority"* ]]
+  [[ "$output" == *"removed retired dev.mise.memory-sync-projects"* ]]
+  [ ! -e "$AGENTS/com.dotfiles.app-priority.plist" ]
+  [ ! -e "$AGENTS/dev.mise.memory-sync-projects.plist" ]
+}
+
+@test "a loaded retired job without a plist fails and --fix boots it out" {
+  printf 'PID\tStatus\tLabel\n-\t0\tcom.dotfiles.dotfiles-doctor\n' > "$TEST_DIR/list"
+
+  run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"retired com.dotfiles.dotfiles-doctor:"* ]]
+
+  run "$SCRIPT" --fix
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"removed retired com.dotfiles.dotfiles-doctor"* ]]
+  grep -q '^bootout gui/[0-9]*/com.dotfiles.dotfiles-doctor$' "$TEST_DIR/calls"
+}
+
+@test "unreadable chezmoi settings are reported and never hide an enabled job" {
+  plist com.dotfiles.gui-path false /bin/bash /fixture/job
+  loaded com.dotfiles.gui-path running /bin/bash /fixture/job
+
+  FIXTURE_PREFS_UNREADABLE=1 run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"preferences-unreadable chezmoi: cannot read schedule settings"* ]]
+  [[ "$output" == *"ok com.dotfiles.gui-path"* ]]
 }

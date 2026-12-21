@@ -445,3 +445,32 @@ security_agent_node_check() {
   run security_agent_node_check
   [ -z "$output" ]
 }
+
+# A fixture copy of the helper with a preference file where one label is off.
+agent_node_off_fixture() {
+  export FIXLIB="$BATS_TEST_TMPDIR/fixlib"
+  mkdir -p "$FIXLIB"
+  cp lib/dotfiles-agent-node.sh "$FIXLIB/"
+  cat >"$FIXLIB/launchagent-preferences.sh" <<'PREFS'
+launchagent_read_preferences() { :; }
+launchagent_preference_off() { [ "$1" = com.agentbrew.off ]; }
+PREFS
+}
+
+@test "a disabled job the owner setting keeps off is not enabled or listed" {
+  agent_node_off_fixture
+  write_job com.agentbrew.off "$AGENT_NODE_DIR/node" "$AGENT_NODE_DIR:/usr/bin:/bin"
+  write_job com.agentbrew.on "$AGENT_NODE_DIR/node" "$AGENT_NODE_DIR:/usr/bin:/bin"
+  printf '%s\n' com.agentbrew.off com.agentbrew.on >"$LAUNCHD_DISABLED"
+
+  run env HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" \
+    DOTFILES_AGENT_NODE_BIN="$AGENT_NODE_DIR/node" \
+    bash -c 'source "$FIXLIB/dotfiles-agent-node.sh"; dotfiles_agent_node_disabled_jobs; dotfiles_enable_agent_node_jobs'
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Re-enabled com.agentbrew.on"* ]]
+  [[ "$output" != *"Re-enabled com.agentbrew.off"* ]]
+  grep -q 'enable gui/.*/com.agentbrew.on' "$LAUNCHCTL_LOG"
+  [ "$(grep -c 'enable gui/.*/com.agentbrew.off' "$LAUNCHCTL_LOG")" -eq 0 ]
+  grep -qx com.agentbrew.off "$LAUNCHD_DISABLED"
+}

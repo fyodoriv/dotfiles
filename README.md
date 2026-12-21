@@ -142,7 +142,7 @@ Plain chezmoi works too (`chezmoi init --source ~/apps/dotfiles --apply`), witho
 
 ### Configuration
 
-During `chezmoi init`, you'll be prompted for these values. They're stored in `~/.config/chezmoi/chezmoi.yaml`. To change one later, run `dotfiles config set <key> <value>` (it checks the value first), then `dotfiles apply`.
+During `chezmoi init`, you'll be prompted for these values. They're stored in `~/.config/chezmoi/chezmoi.yaml`. To change one later, run `dotfiles config set <key> <value>` (it checks the value first), then `dotfiles apply`. The argument after `<key>` is taken literally as the value even when it starts with `-` (as in `dotfiles config set login_apps -Ghostty`), and `--` ends options (`dotfiles config set login_apps -- -Ghostty`).
 
 `dotfiles config` lists every setting with its value and source (`default` or `chezmoi.yaml`). Every default is in one table, [`config/settings.yaml`](config/settings.yaml); a test keeps it equal to `.chezmoi.yaml.tmpl`.
 
@@ -190,7 +190,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Split git identity | `git_personal_enabled` | `false` | Enable a separate personal identity for any `github.com` remote. Work identity stays default for enterprise remotes. |
 | Git personal name | `git_personal_name` | _(empty, only if split enabled)_ | Commit author name used for `github.com` remotes |
 | Git personal email | `git_personal_email` | _(empty, only if split enabled)_ | Commit email for `github.com` remotes — consider `<username>@users.noreply.github.com` for privacy |
-| *(not prompted)* | `login_apps` | `Ghostty` | Single-word app names in `/Applications` (no spaces) that `macos-apps.sh` (full profile) adds as login items: `dotfiles config set login_apps Ghostty,Claude`. A leading `-` removes an app from login items: `dotfiles config set login_apps -Ghostty,Claude`. Other login items stay untouched. Empty = manage none. The `DOTFILES_LOGIN_APPS` env var (comma list) wins. |
+| *(not prompted)* | `login_apps` | `Ghostty` | Single-word app names in `/Applications` (no spaces) that `macos-apps.sh` (full profile) adds as login items: `dotfiles config set login_apps Ghostty,Claude`. A leading `-` removes an app from login items: `dotfiles config set login_apps -Ghostty,Claude` (or `-- -Ghostty,Claude`). Other login items stay untouched. Empty = manage none. The `DOTFILES_LOGIN_APPS` env var (comma list) wins. |
 | *(not prompted)* | `brew_skip` | `[]` | List of Homebrew package names to skip during install: `dotfiles config set brew_skip watchman,rancher`, or edit the file (example below). |
 | *(not prompted)* | `browser_connect_port` | `9223` | Local debug port that the browser helper reads when it connects. |
 | *(not prompted)* | `browser_connect_attempts` | `3` | Maximum readiness probes for a browser connection. |
@@ -1496,7 +1496,9 @@ command, checking for updates, or recording a run. For example,
 `dotfiles apply --pull --help` shows the options without pulling or applying.
 An unknown option stops the command. Pass file targets after `dotfiles apply`.
 Use `dotfiles apply --dry-run` to preview them without running doctor.
-Leave out `--pull` for a preview.
+Leave out `--pull` for a preview. For `dotfiles config set <key> <value>`,
+the value after `<key>` is taken literally even when it starts with `-`,
+and `--` ends options.
 
 ```
 dotfiles [--yes] [--health]                       Start screen: set up, applied, jobs, health, updates, Next

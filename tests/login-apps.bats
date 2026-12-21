@@ -57,11 +57,17 @@ setup() {
 @test "dotfiles config set accepts a removal entry" {
   [ -n "$YQ" ] || skip "yq not installed"
   export PATH="$(dirname "$YQ"):/usr/bin:/bin"
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export DOTFILES_STATS_LOG=0
   export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/cfg"
-  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  mkdir -p "$HOME" "$XDG_CONFIG_HOME/chezmoi"
   printf 'data: {}\n' > "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
-  run bash "$REPO_ROOT/bin/dotfiles-config" set login_apps -Ghostty,Claude
+  run bash "$REPO_ROOT/bin/dotfiles" config set login_apps -Ghostty,Claude
   [ "$status" -eq 0 ]
   run "$YQ" -r '.data.login_apps | join(",")' "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
   [ "$output" = "-Ghostty,Claude" ]
+  run bash "$REPO_ROOT/bin/dotfiles" config set login_apps -- -Ghostty
+  [ "$status" -eq 0 ]
+  run "$YQ" -r '.data.login_apps | join(",")' "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  [ "$output" = "-Ghostty" ]
 }

@@ -70,6 +70,7 @@ EOF
 @test "--check reports remaining manager state without changing anything" {
   stub_ps_with_pids
   stub_launchctl_and_osascript true
+  touch "$TEST_DIR/manager-loaded"
   printf '%s\t777\t/usr/bin/caffeinate\n' "$$" > "$STATE_DIR/agent-keepawake-caffeinate.tsv"
   printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
   plist com.dotfiles.agent-keepawake

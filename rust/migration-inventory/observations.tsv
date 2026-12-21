@@ -2049,7 +2049,7 @@ review	tests/module-vscode.bats	2a529784ba32780b57c68b58e45a1000759589a3	rule-cl
 review	tests/module-workflow.bats	2082c9f81056d4753aa24353bec77c35d17bb1f5	rule-classification	docs/plans/rust-source-classification.md
 review	tests/modules.bats	34585e7b8280f234cd1497ddd7e359ae9e176b8a	rule-classification	docs/plans/rust-source-classification.md
 review	tests/morning.bats	24af50b7cb99f69e94f80457b828f78730aa4e32	rule-classification	docs/plans/rust-source-classification.md
-review	tests/netdata-setup.bats	b5276dde9a83cbca84ce4e29baaf9d87924adf9f	rule-classification	docs/plans/rust-source-classification.md
+review	tests/netdata-setup.bats	c5bfa5e9c3dab4d2510b890f1b28d5ef301002be	rule-classification	docs/plans/rust-source-classification.md
 review	tests/network-watchdog.bats	bec40fab6dfce8f28013daf869863a3e5b3f4fcb	rule-classification	docs/plans/rust-source-classification.md
 review	tests/new-project.bats	dcf79598c23ea3e0f183c0b89155a6d597131bc6	rule-classification	docs/plans/rust-source-classification.md
 review	tests/no-cursor-grok.bats	4ce5d84e6cf5e8752f0e60f887895812765d073c	rule-classification	docs/plans/rust-source-classification.md

@@ -2335,7 +2335,7 @@ file	tests/module-vscode.bats	tracked-file	2a529784ba32780b57c68b58e45a100075958
 file	tests/module-workflow.bats	tracked-file	2082c9f81056d4753aa24353bec77c35d17bb1f5	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/modules.bats	tracked-file	34585e7b8280f234cd1497ddd7e359ae9e176b8a	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/morning.bats	tracked-file	24af50b7cb99f69e94f80457b828f78730aa4e32	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/netdata-setup.bats	tracked-file	b5276dde9a83cbca84ce4e29baaf9d87924adf9f	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/netdata-setup.bats	tracked-file	c5bfa5e9c3dab4d2510b890f1b28d5ef301002be	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/network-watchdog.bats	tracked-file	bec40fab6dfce8f28013daf869863a3e5b3f4fcb	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/new-project.bats	tracked-file	dcf79598c23ea3e0f183c0b89155a6d597131bc6	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/no-cursor-grok.bats	tracked-file	4ce5d84e6cf5e8752f0e60f887895812765d073c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.

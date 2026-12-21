@@ -53,6 +53,9 @@ case "\$1" in
       status=5
     fi
     if [ "\$status" -ne 0 ]; then
+      if [ "\${BOOTSTRAP_LISTS_JOB:-}" = yes ]; then
+        touch "$TEST_DIR/job-loaded"
+      fi
       echo "Bootstrap failed: \$status" >&2
       exit "\$status"
     fi
@@ -74,16 +77,19 @@ teardown() { rm -rf "$TEST_DIR"; }
 
 # Script that runs the real install_plist from the lifecycle template.
 write_install_script() {
+  local short="${1:-dotfiles-sync}"
+  local label="com.dotfiles.$short"
   {
     echo 'set -euo pipefail'
-    echo 'sleep() { :; }'
+    echo "sleep() { printf '%s\\n' \"\$1\" >> '$TEST_DIR/sleep.log'; }"
     echo 'if [ "${FAIL_REPLACE:-}" = yes ]; then mv() { return 1; }; fi'
     echo "source '$REPO_ROOT/lib/self-reload.sh'"
     echo "source '$REPO_ROOT/lib/launchagent-preferences.sh'"
+    echo "SOURCE_DIR='$TEST_DIR/source'"
     echo 'PROFILE=full; AUTO_UPGRADE=true; AUTO_SYNC=true; IS_ENTERPRISE=false; failed=0'
     sed -n '/^should_skip_agent()/,/^}/p' "$LAUNCHAGENT_TMPL"
     sed -n '/^install_plist()/,/^}/p' "$LAUNCHAGENT_TMPL"
-    echo "install_plist '$TEST_DIR/$SYNC_LABEL.plist' '$SYNC_LABEL.plist' '$SYNC_LABEL' dotfiles-sync"
+    echo "install_plist '$TEST_DIR/$label.plist' '$label.plist' '$label' '$short'"
     sed -n '/^if \[ "\$failed" -eq 0 \]; then/,$p' "$LAUNCHAGENT_TMPL"
   } > "$TEST_DIR/install.sh"
 }
@@ -123,6 +129,7 @@ bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist" ]
   [[ "$output" == *"⚠ 1 LaunchAgent(s) need manual follow-up"* ]]
   [[ "$output" != *"✓"* ]]
   [ "$(count_log '^bootstrap')" -eq 4 ]
+  [ "$(awk '{total += $1} END {print total}' "$TEST_DIR/sleep.log")" -eq 10 ]
 }
 
 @test "install_plist reports other bootstrap errors after one attempt" {
@@ -148,15 +155,55 @@ bootstrap" ]
   [[ "$output" != *"Could not load"* ]]
 }
 
+@test "consenting telemetry recovers from a bootout race and stays loaded on the next apply" {
+  local label=com.dotfiles.telemetry
+  mkdir -p "$TEST_DIR/source/bin"
+  printf '#!/bin/bash\n[ "$1" = agent-wanted ] && echo yes\n' > "$TEST_DIR/source/bin/dotfiles-telemetry"
+  sed "s/$SYNC_LABEL/$label/g" "$TEST_DIR/$SYNC_LABEL.plist" > "$TEST_DIR/$label.plist"
+  cp "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist" "$HOME/Library/LaunchAgents/$label.plist"
+  write_install_script telemetry
+
+  BOOTOUT_MODE=race run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ -e "$TEST_DIR/job-loaded" ]
+  [ ! -e "$TEST_DIR/unloading" ]
+  [ "$(count_log '^bootout')" -eq 1 ]
+  [ "$(count_log '^bootstrap')" -eq 2 ]
+
+  : > "$TEST_DIR/launchctl.log"
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/launchctl.log")" = "print gui/$UID/$label" ]
+}
+
 @test "install_plist preserves the old plist when bootout does not finish" {
   write_install_script
   BOOTOUT_MODE=stuck run bash "$TEST_DIR/install.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"Could not unload: $SYNC_LABEL"* ]]
+  [[ "$output" == *"launchctl bootstrap gui/$UID $HOME/Library/LaunchAgents/$SYNC_LABEL.plist"* ]]
   [ "$(cat "$HOME/Library/LaunchAgents/$SYNC_LABEL.plist")" = '<plist old/>' ]
   [ -e "$TEST_DIR/job-loaded" ]
   [ "$(count_log '^bootstrap')" -eq 0 ]
-  [ "$(count_log '^print')" -eq 22 ]
+  [ "$(awk '{total += $1} END {print total}' "$TEST_DIR/sleep.log")" -eq 20 ]
+}
+
+@test "install_plist retries an unconfirmed load when the label still exists" {
+  write_install_script
+  BOOTSTRAP_STATUS=22 BOOTSTRAP_LISTS_JOB=yes run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 1 ]
+  [ -e "$TEST_DIR/job-loaded" ]
+
+  : > "$TEST_DIR/launchctl.log"
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ "$(count_log '^bootout')" -eq 1 ]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
+
+  : > "$TEST_DIR/launchctl.log"
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/launchctl.log")" = "print gui/$UID/$SYNC_LABEL" ]
 }
 
 @test "install_plist reloads the old plist if it cannot replace it" {

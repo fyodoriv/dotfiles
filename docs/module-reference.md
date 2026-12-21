@@ -673,19 +673,20 @@ Organization-specific Claude checks (e.g. cloned-MCP-repo verifications) live in
 
 ### local-ai (conditional)
 
-Local inference stack: Ollama (`:11434`) is the one engine, plus `opencode serve` on `:4096`. Apps reserve the models they need in `.agents/local-models`; [`local-models`](../README.md#local-ai-models) installs them on demand and removes the rest. The module runs only when `local_ai_agents` is on (default: `use_local_ai` or `owner_machine`).
+Local inference stack: Ollama (`:11434`) serves local text models. OpenCode 1 uses `opencode serve` on `:4096`. Apps reserve models in `.agents/local-models`. [`local-models`](../README.md#local-ai-models) reports stale reservations and handles model cleanup. In-process MLX for image models in other apps is outside this text-engine policy. The module runs only when `local_ai_agents` is on (default: `use_local_ai` or `owner_machine`).
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `local-ai.engine_installed` | Ollama installed | `local-models ensure` |
-| `local-ai.single_engine` | No LM Studio next to Ollama (advisory; it keeps a second copy of models) | None (hint: `brew uninstall --cask lm-studio`) |
+| `local-ai.single_engine` | Advisory for an extra unsupported text engine | None. The owner chooses whether to remove it. |
 | `local-ai.opencode_installed` | `opencode` binary present | opencode install script |
 | `local-ai.opencode_signature_valid` | `opencode` code signature is valid | `codesign --force --sign -` |
 | `local-ai.opencode_serve_agent_loaded` | `com.dotfiles.opencode-serve` LaunchAgent registered | `launchctl bootstrap` |
 | `local-ai.inference_api_responding` | Ollama API responds on `:11434` | None (check the Ollama app login item) |
 | `local-ai.opencode_serve_api` | `opencode serve` responds on `:4096` | `launchctl kickstart -k` |
 | `local-ai.reserved_models_present` | Every model an app reserves is on disk | `local-models ensure` |
-| `local-ai.no_unreserved_models` | No unreserved Ollama model on disk (advisory) | `local-models prune --yes` |
+| `local-ai.model_families` | No duplicate families or stale model references | Review `local-models status` and follow the [migration steps](../README.md#change-a-managed-model). |
+| `local-ai.no_unreserved_models` | No unreserved model outside managed families qualifies for pruning (advisory) | `local-models prune --yes` |
 | `local-ai.oc_alias` | Managed `oc` executable is available on the doctor's PATH | None (hint: `dotfiles apply`) |
 | `local-ai.oc_legacy_alias` | Shell files contain no possible legacy attach alias (advisory; a later definition or condition may override it) | None (hint: check the effective alias) |
 | `local-ai.opencode_tools_enabled` | `opencode.json` has an Ollama model with `tools: true` | None (hint: edit `~/.config/opencode/opencode.json`) |
@@ -694,7 +695,7 @@ Local inference stack: Ollama (`:11434`) is the one engine, plus `opencode serve
 
 ### local-llm
 
-Optional local LLM via `mlx-lm` on Apple Silicon. When `use_local_ai` is `false`, doctor skips the whole module with one ⊘ line instead of warning about tools you chose not to install. See [docs/local-llm.md](local-llm.md).
+Checks pipx and aider when `use_local_ai` is on. The remaining checks belong to the legacy MLX text server. That path is off by default and unsupported. See [docs/local-llm.md](local-llm.md).
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|

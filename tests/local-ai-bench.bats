@@ -28,21 +28,10 @@ TEST_PYTHON3="${TEST_PYTHON3:-$(python3 -c 'import sys; print(sys.executable)' 2
   [[ "$output" == *"unknown arg"* ]]
 }
 
-@test "bench: --backend llamacpp gracefully skips when llama-server is missing" {
-  # Putting only /usr/bin in PATH keeps bash available (it's at
-  # /bin/bash so the #!/usr/bin/env shebang resolves) but excludes
-  # llama-server's likely homes (/usr/local/bin, /opt/homebrew/bin).
-  # Also nuke the /usr/local/bin/llama-server fallback the script tries
-  # by running in a sub-shell that lacks the binary on disk — for this
-  # test we just verify the PATH-only branch.
-  run env PATH=/bin:/usr/bin bin/local-ai-bench --backend llamacpp
-  # If llama-server happens to exist at /usr/local/bin, the script
-  # SHOULD find it; otherwise it MUST exit 1 with the install hint.
-  if [ -x "/usr/local/bin/llama-server" ]; then
-    skip "llama-server is installed at /usr/local/bin — graceful-skip branch can't be exercised"
-  fi
+@test "bench: only Ollama is supported" {
+  run bin/local-ai-bench --backend llamacpp
   [ "$status" -eq 1 ]
-  [[ "$output" == *"llama-server not installed"* ]]
+  [[ "$output" == *"Unsupported backend: llamacpp (use ollama)"* ]]
 }
 
 @test "bench: default backend output has 4 numbered rows (against mock Ollama)" {
@@ -78,6 +67,7 @@ TEST_PYTHON3="${TEST_PYTHON3:-$(python3 -c 'import sys; print(sys.executable)' 2
     skip "bench python SIGKILLed under bats on this host (endpoint security) — see TASKS.md local-ai-bench-sigkill-under-bats"
   fi
   [ "$status" -eq 0 ]
+  [[ "$output" == *"qwen3:32b"* ]]
   # Each row starts with a 1- or 2-char right-justified index. Match
   # either ` 1 ` or `  1 ` so changes to the column width don't break
   # the test.

@@ -38,7 +38,6 @@ teardown() { rm -rf "$TEST_DIR"; }
 }
 
 @test "local-ai: fails when no inference engine is installed" {
-  _lmstudio_installed() { return 1; }
   _ollama_installed() { return 1; }
   source "$TEST_DOTFILES/modules/local-ai/doctor.sh"
   [ "$fail_count" -ge 1 ]
@@ -46,9 +45,7 @@ teardown() { rm -rf "$TEST_DIR"; }
 
 @test "local-ai: passes engine check when ollama is on PATH" {
   # Only test the engine detection logic — mock the functions
-  _lmstudio_installed() { return 1; }
   _ollama_installed() { return 0; }
-  _lmstudio_up() { return 1; }
   _ollama_up() { return 1; }
   ollama() { return 0; }
   export -f ollama
@@ -150,4 +147,19 @@ SH
 local-ai.opencode_serve_agent_loaded
 local-ai.opencode_serve_api
 local-ai.reserved_models_present" ]
+}
+
+@test "local-ai: the extra engine advisory cannot uninstall anything in fix mode" {
+  mkdir -p "$HOME/Applications/LM Studio.app"
+  check_advisory() {
+    if [ "$1" = local-ai.single_engine ]; then
+      ! eval "$3"
+      [[ "$4" == "LM Studio is unsupported. The owner can choose whether to remove it." ]]
+      printf '%s\n' "$4"
+    fi
+  }
+  FIX_MODE=true
+  run source "$TEST_DOTFILES/modules/local-ai/doctor.sh"
+  [[ "$output" == *"LM Studio is unsupported. The owner can choose whether to remove it."* ]]
+  [ -d "$HOME/Applications/LM Studio.app" ]
 }

@@ -15,9 +15,9 @@
     {
       "id": 2,
       "prompt": "Check that the ordinary OpenCode model remains local after goal optimization",
-      "expected_output": "The ordinary model remains `ollama/qwen3:14b`; highspeed appears only in `kimi-goal` and is not forced into the ordinary config.",
+      "expected_output": "The ordinary model remains `ollama/qwen3:32b`; highspeed appears only in `kimi-goal` and is not forced into the ordinary config.",
       "expectations": [
-        "Reads the served ordinary model as `ollama/qwen3:14b`",
+        "Reads the served ordinary model as `ollama/qwen3:32b`",
         "Does not replace it with highspeed",
         "Keeps highspeed scoped to the existing goal CLI"
       ]

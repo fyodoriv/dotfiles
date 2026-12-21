@@ -12,12 +12,15 @@
 #     tool-path <label>: the registered job cannot find a required tool
 #     stopped <label>: KeepAlive job is not running
 #     unloaded <label>: the plist is not loaded
+#     retired <label>: a retired LaunchAgent is installed or loaded
+#     preferences-unreadable chezmoi: chezmoi schedule settings cannot be read
 #   --fix reloads a drifted job (bootout, then bootstrap), kickstarts a
-#   stopped one, and bootstraps an unloaded one. A job disabled in launchd
-#   (launchctl print-disabled) is left alone: it is off on purpose. In
-#   endpoint safe mode (~/.local/state/dotfiles/endpoint-node-publisher-blocked)
-#   --fix only reports, like the other reload scripts. Only KeepAlive <true/>
-#   counts as "must run": a KeepAlive dictionary (SuccessfulExit) may exit.
+#   stopped one, bootstraps an unloaded one, and unloads and deletes retired
+#   jobs. A job disabled in launchd (launchctl print-disabled, directly or
+#   through a rename) is left alone: it is off on purpose. In endpoint safe
+#   mode (~/.local/state/dotfiles/endpoint-node-publisher-blocked) --fix only
+#   reports, like the other reload scripts. Only KeepAlive <true/> counts as
+#   "must run": a KeepAlive dictionary (SuccessfulExit) may exit.
 #   Render log paths before repairing a job with a HOME placeholder.
 #   A missing tool or unverified tool check also stops repair for a registered job.
 #
@@ -42,7 +45,11 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 source "$repo_root/lib/launchagent-args.sh"
 # shellcheck source=/dev/null
 source "$repo_root/lib/launchagent-preferences.sh"
-launchagent_read_preferences
+problems=0
+if ! launchagent_read_preferences; then
+  echo "preferences-unreadable chezmoi: cannot read schedule settings; checking jobs as enabled. Next: fix ~/.config/chezmoi/chezmoi.yaml (run: chezmoi doctor)"
+  problems=$((problems + 1))
+fi
 launchagent_read_disabled "$LAUNCHCTL"
 
 launchd_env_is_unset() {
@@ -127,11 +134,45 @@ reload() {
     { sleep 2; "$LAUNCHCTL" bootstrap "$domain" "$2" >/dev/null 2>&1; }
 }
 
-problems=0
+# A retired label fails whether its plist is still on disk (any prefix,
+# including dev.mise.*) or launchd still has the job loaded without a plist.
+retired_labels=""
+for plist in "$agents"/*.plist; do
+  [ -f "$plist" ] || continue
+  label="$(basename "$plist" .plist)"
+  if launchagent_retired "$label"; then
+    case " $retired_labels " in *" $label "*) ;; *) retired_labels="${retired_labels:+$retired_labels }$label" ;; esac
+  fi
+done
+loaded_labels="$("$LAUNCHCTL" list 2>/dev/null | awk 'NR > 1 { print $3 }' || true)"
+while IFS= read -r label; do
+  [ -n "$label" ] || continue
+  if launchagent_retired "$label"; then
+    case " $retired_labels " in *" $label "*) ;; *) retired_labels="${retired_labels:+$retired_labels }$label" ;; esac
+  fi
+done <<< "$loaded_labels"
+
+for label in $retired_labels; do
+  if ! $fix; then
+    echo "retired $label: retired LaunchAgent is installed or loaded. Next: dotfiles apply (or dotfiles-launchagent-drift --fix)"
+    problems=$((problems + 1))
+    continue
+  fi
+  "$LAUNCHCTL" bootout "$domain/$label" >/dev/null 2>&1 || true
+  if "$LAUNCHCTL" print "$domain/$label" >/dev/null 2>&1; then
+    echo "retired $label: still loaded after bootout. Next: launchctl bootout $domain/$label"
+    problems=$((problems + 1))
+    continue
+  fi
+  rm -f "$agents/$label.plist"
+  echo "removed retired $label"
+done
+
 home_placeholder='${HOME}'
 for plist in "$agents"/com.dotfiles.*.plist; do
   [ -f "$plist" ] || continue
   label="$(/usr/bin/plutil -extract Label raw -o - "$plist" 2>/dev/null || basename "$plist" .plist)"
+  launchagent_retired "$label" && continue
   if launchagent_preference_off "$label" || launchagent_disabled "$label"; then continue; fi
   loaded=true
   if ! out="$("$LAUNCHCTL" print "$domain/$label" 2>/dev/null)"; then

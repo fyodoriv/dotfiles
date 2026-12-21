@@ -235,7 +235,7 @@ The stats dashboard shows how much time automation has saved:
 dotfiles stats
 ```
 
-This tracks runs of sync, doctor, cleanup, and morning scripts (plus historical `git-maintain` runs from before Git's own scheduler took over). Share the one-liner version in standups:
+This tracks runs of sync, doctor, morning, and scratch-prune scripts (plus historical `cleanup`, `git-maintain`, and `app-priority` runs from before those schedules were retired). Share the one-liner version in standups:
 
 ```bash
 dotfiles stats --oneliner

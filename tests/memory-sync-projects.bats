@@ -518,6 +518,7 @@ synced_stores() {
   printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$AGENTBREW_LOG" > "$scratch_cli"
   chmod +x "$scratch_cli"
   ln -sf "$REPO_ROOT/bin/agentbrew" "$STUB_BIN/agentbrew"
+  export PATH="$STUB_BIN:$PATH"
 
   run "$SCRIPT" --check
 

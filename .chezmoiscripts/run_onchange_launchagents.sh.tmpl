@@ -143,7 +143,7 @@ remove_skipped_agent() {
   fi
   launchctl bootout "gui/$UID/${dst_name%.plist}" 2>/dev/null || true
   if launchctl print "gui/$UID/${dst_name%.plist}" >/dev/null 2>&1; then
-    echo "⚠ OpenCode's legacy job is still loaded; preserving its plist" >&2
+    echo "⚠ $short (${dst_name%.plist}) is still loaded after bootout; preserving its plist" >&2
     return 2
   fi
   rm -f "$dst"
@@ -224,6 +224,10 @@ install_plist() {
   fi
 
   if launchagent_disabled "$name"; then
+    # Carry a rename's launchd disable onto the live label once.
+    if ! launchagent_label_disabled "$name"; then
+      launchctl disable "gui/$UID/$name" 2>/dev/null || true
+    fi
     echo "⊘ Skipping $short (disabled in launchd)"
     return 0
   fi
@@ -343,6 +347,15 @@ for active in "$HOME"/Library/LaunchAgents/*.plist; do
   launchctl unload "$active" 2>/dev/null || true
   rm -f "$active"
 done
+
+# A retired job whose plist is already gone can still be loaded in launchd.
+while IFS= read -r loaded_label; do
+  [ -n "$loaded_label" ] || continue
+  if launchagent_retired "$loaded_label" && [ ! -f "$HOME/Library/LaunchAgents/$loaded_label.plist" ]; then
+    echo "⊘ Unloading loaded retired job: $loaded_label"
+    launchctl bootout "gui/$UID/$loaded_label" 2>/dev/null || true
+  fi
+done < <(launchctl list 2>/dev/null | awk 'NR > 1 { print $3 }')
 
 # ── Git's own maintenance scheduler (X01, #1214) ────────────────────
 # bin/git-maintain and com.dotfiles.git-maintain are retired; the orphan

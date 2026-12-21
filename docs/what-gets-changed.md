@@ -275,7 +275,7 @@ If Claude Code is present and `keep_awake_tools` is enabled, `dotfiles-reload-la
 | `chrome-profile` | At load and hourly | enterprise | Check and heal Chrome’s work-profile setup. |
 | `opencode-serve` | At load | `local_ai_agents` and OpenCode 1 | Start the legacy OpenCode 1 server for local attach. |
 
-Scheduled doctor repairs, the daily project memory fallback, periodic App Priority, and the Remote Control background service retired. Apply removes their plists, including the old App Priority label and the mise copies. Run doctor, project memory sync, and Remote Control by hand.
+Scheduled doctor repairs, the daily project memory fallback, periodic App Priority, and the Remote Control background service retired. Apply removes their plists, including the old App Priority label and the mise copies, and unloads any retired job still held by launchd. Run doctor, project memory sync, and Remote Control by hand. If a retired label is still installed or loaded, `dotfiles doctor` (`launchagents.no_retired_jobs`), `dotfiles-launchagent-drift`, and `dotfiles start` fail with a next step (`dotfiles apply` or `dotfiles doctor --fix --module workflow` removes it). When a job is renamed, its old label in `lib/launchagent-preferences.sh` retires the old plist and carries a launchd disable over to the new label. If chezmoi cannot read its config, these commands report it instead of treating schedules as opted out.
 
 The Ollama app owns startup. Apply [backs up and removes the retired
 Ollama and warmup jobs](../README.md#local-ai-models).

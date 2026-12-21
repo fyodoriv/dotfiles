@@ -27,8 +27,16 @@ STUB
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)"
   cat > "$STUB_DIR/chezmoi" <<STUB
 #!/bin/bash
-[ "\${1:-}" = "source-path" ] && printf '%s\n' "$REPO_ROOT"
-[ "\${1:-}" = "execute-template" ] && echo "false false false full true"
+case "\${1:-}" in
+  source-path) printf '%s\n' "$REPO_ROOT" ;;
+  execute-template)
+    case "\$2" in
+      *git_maintenance*) echo "false false false full true" ;;
+      *keep_awake_tools*) echo "\${TEST_KEEP_AWAKE:-}" ;;
+      *is_enterprise*) echo "\${DOTFILES_IS_ENTERPRISE:-false}" ;;
+      *profile*) echo "\${DOTFILES_PROFILE:-full}" ;;
+    esac ;;
+esac
 STUB
   chmod +x "$STUB_DIR/chezmoi"
 

@@ -20,7 +20,7 @@ No. The dotfiles only manage `~/.ssh/config` (connection settings). Your private
 |-----------|--------|--------|
 | Brew packages | essentials set — run `make count` on `core` | full profile set — run `make count` on `full` |
 | macOS defaults | 90 (system) | 149 (+visual, +app prefs) |
-| LaunchAgents | 7 (sync, doctor, cleanup, etc.) | All 15 (+morning, upgrade, etc.) |
+| LaunchAgents | Essentials (gui-path, network-resilience, load-sampler, scratch-prune; sync and telemetry when opted in) | Essentials + agent Chrome, keep-awake, morning and weekly upgrade when opted in |
 | Config files | zshrc, zshenv, gitconfig, starship, ssh | +tmux, Ghostty, lazygit, JetBrains |
 | Best for | Team-wide baseline | Power users |
 
@@ -134,7 +134,7 @@ entries and rejects unknown IDs; verify both files with
 
 ### Where are doctor logs?
 
-`~/Library/Logs/dotfiles-doctor.log` (from the weekly LaunchAgent). For interactive runs, output goes to your terminal.
+`~/Library/Logs/dotfiles-doctor.log` (from the heal step of `dotfiles apply` and any scheduled runs). For interactive runs, output goes to your terminal.
 
 ---
 

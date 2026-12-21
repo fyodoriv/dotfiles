@@ -21,11 +21,53 @@ fi
 # LaunchAgents — check the jobs enabled in chezmoi and launchd.
 # shellcheck source=/dev/null
 source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
-launchagent_read_preferences
+launchagent_read_preferences || true
 launchagent_read_disabled
+
+if command -v chezmoi >/dev/null 2>&1; then
+  check "launchagents.preferences_readable" \
+    "chezmoi schedule settings can be read (if unreadable, fix ~/.config/chezmoi/chezmoi.yaml and rerun dotfiles doctor)" \
+    "[ '${LAUNCHAGENT_PREFERENCES_READABLE:-true}' != false ]"
+fi
+
+# A retired label must never come back, as a plist on disk or a loaded job.
+_wf_retired_jobs() {
+  local plist name loaded=""
+  for plist in "$HOME"/Library/LaunchAgents/*.plist; do
+    [ -f "$plist" ] || continue
+    name="$(basename "$plist" .plist)"
+    launchagent_retired "$name" && printf '%s\n' "$name"
+  done
+  loaded="$(launchctl list 2>/dev/null | awk 'NR > 1 { print $3 }' || true)"
+  while IFS= read -r name; do
+    [ -n "$name" ] && launchagent_retired "$name" && printf '%s\n' "$name"
+  done <<< "$loaded"
+  return 0
+}
+
+_wf_remove_retired_jobs() {
+  local name uid
+  uid="$(id -u)"
+  launchagent_read_disabled
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    launchctl bootout "gui/$uid/$name" 2>/dev/null || \
+      launchctl unload "$HOME/Library/LaunchAgents/$name.plist" 2>/dev/null || true
+    rm -f "$HOME/Library/LaunchAgents/$name.plist"
+  done < <(_wf_retired_jobs)
+}
+
+export -f launchagent_read_disabled launchagent_rename_target launchagent_resolve_rename \
+  launchagent_retired _wf_retired_jobs _wf_remove_retired_jobs
+check "launchagents.no_retired_jobs" \
+  "no retired LaunchAgent is installed or loaded (next: dotfiles apply or dotfiles doctor --fix --module workflow)" \
+  "[ -z \"\$(_wf_retired_jobs)\" ]" \
+  "_wf_remove_retired_jobs"
+
 for plist in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do
   [ ! -f "$plist" ] && continue
   name="$(basename "$plist" .plist)"
+  launchagent_retired "$name" && continue
   if launchagent_preference_off "$name" || launchagent_disabled "$name"; then
     $LIST_MODE || skipped "$name is off on purpose"
     continue

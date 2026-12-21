@@ -31,10 +31,7 @@ dotfiles stats --oneliner    # single line (embedded in morning/status)
 
   By task:
     sync                  412 runs   ~2h 45m saved
-    app-priority       280 runs   ~1h 10m saved
     doctor                 52 runs   ~8m saved
-    cleanup                48 runs   ~48m saved
-    git-maintain           35 runs   ~11m saved
     morning                20 runs   ~5m saved
 ```
 
@@ -42,13 +39,10 @@ dotfiles stats --oneliner    # single line (embedded in morning/status)
 
 | Task | Runs via | Per-unit estimate | What scales it |
 |------|----------|-------------------|----------------|
-| `sync` | LaunchAgent (every 30 min) | 3s / cycle | — |
-| `doctor` | LaunchAgent (weekly) | 2s / config check | Module checks evaluated |
+| `sync` | LaunchAgent (every 30 min, when `auto_sync: true`) or manual | 3s / cycle | — |
+| `doctor` | Manual and after `dotfiles apply` | 2s / config check | Module checks evaluated |
 | `audit` | Manual (security audit) | 2s / run | — |
-| `cleanup` | LaunchAgent (weekly) | 10s / cache | Cache locations cleaned |
-| `git-maintain` | Historical logs (retired LaunchAgent, replaced by Git's own scheduler in #1214) | 5s / repo | Repos in `~/apps` |
-| `app-priority` | LaunchAgent (every 60s) | 0s (background) | Flat |
-| `morning` | Manual (daily) | 15s / repo | Repos pulled |
+| `morning` | Manual, or daily LaunchAgent when `morning_schedule: true` | 15s / repo | Repos pulled |
 
 Estimates are conservative — minimum manual time you'd spend doing the same task by hand.
 

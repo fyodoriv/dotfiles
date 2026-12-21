@@ -82,12 +82,12 @@ A new Mac ships with conservative defaults — slow key repeat, Spotlight crawli
 
 Settings drift. Scripts break. Nobody notices until something is slow again.
 
-**This repo fixes it.** One command deploys macOS defaults, per-module health checks, and LaunchAgents for continuous automation. A weekly doctor catches drift and auto-repairs it.
+**This repo fixes it.** One command deploys macOS defaults, per-module health checks, and LaunchAgents for continuous automation. Every apply runs the doctor to catch drift and auto-repair it.
 
 ## Highlights
 
 - **One command setup** — `bin/dotfiles-install run --yes` goes from stock macOS to fully configured, with a backup and automatic restore.
-- **Self-healing** — `dotfiles doctor --fix` auto-discovers every module's checks and repairs drift. Only the configured chezmoi source checkout can apply fixes or reload Home LaunchAgents; other checkouts audit without mutating the machine. Runs weekly via LaunchAgent.
+- **Self-healing** — `dotfiles doctor --fix` auto-discovers every module's checks and repairs drift. Only the configured chezmoi source checkout can apply fixes or reload Home LaunchAgents; other checkouts audit without mutating the machine. Runs after `dotfiles apply` and on demand.
 - **Durable local agent memory** — one loopback-only `mcp-memory-service`
   daemon serves every agent; `agentbrew memory` provides status, repair,
   transaction-safe backup verification, scheduled maintenance, and an
@@ -97,7 +97,7 @@ Settings drift. Scripts break. Nobody notices until something is slow again.
 - **Opt-in macOS defaults** applied via lifecycle scripts when `macos_preferences` is on — key repeat, Spotlight pruning/exclusions, 15-minute idle lock, Finder, animations, analytics, power management. See [notable changes](docs/onboarding.md#step-2-initialize-chezmoi).
 - **298 ms median shell startup** across seven daily samples on one Mac. The CI budget is 200 ms.
 - **bats tests** + shellcheck on every script. Linux CI runs portable checks on each pull request; see [Where tests run](#where-tests-run).
-- **LaunchAgents** — doctor, Git maintenance, and eligible jobs such as sync, App Priority, and morning.
+- **LaunchAgents** — Git maintenance, load sampling, and network resilience, plus opt-in jobs such as sync, morning, and weekly upgrades.
 - **Time tracking** — `dotfiles stats` shows runs, time saved, and streak.
 - **Anonymous performance telemetry, with your yes** — asked at install; on only after you say yes (Enter counts as yes). `dotfiles telemetry off` or `DO_NOT_TRACK=1` stops it ([what is sent](#telemetry)).
 - **Metrics and contributing back** — `dotfiles metrics` shows agent time, hook blocks, MCP health, and machine load on your Mac. `--share FILE` writes a privacy-safe snapshot. `--table` prints every [outcome metric](docs/metrics.md) with its goal and pivot. `--baseline` prints the zsh start, free disk, and LaunchAgent lines that `dotfiles-install plan` showed before the install. `dotfiles contribute` opens a PR to `fyodoriv/dotfiles` (or `--repo agentbrew`) from your branch, forking it for you; it asks first (`--yes` skips the question).
@@ -538,7 +538,7 @@ INT, HUP or ALRM, it writes the completed times and the elapsed time of the
 current phase to stderr, then exits. The final doctor check warns if the
 checkout has uncommitted changes. Other failures keep their exit code.
 
-An update without a terminal (an agent, or the weekly LaunchAgent) never
+An update without a terminal (an agent, or a scheduled job) never
 waits for a sudo password. When `sudo -n true` fails, the package upgrade
 sets Homebrew's `HOMEBREW_NO_SUDO=1`. A cask that needs sudo then keeps its
 old version, and the run names it with a "Skipped cask" line. Run
@@ -674,7 +674,7 @@ canonical source-document fingerprint all match. See
 - **Fail**: checks that failed (red when > 0)
 - **Fixed**: checks auto-repaired by `--fix`
 
-Data comes from `~/.dotfiles-stats.jsonl` — the same file used by `dotfiles stats`. Each `dotfiles doctor` run appends a record. The weekly LaunchAgent ensures continuous data collection.
+Data comes from `~/.dotfiles-stats.jsonl` — the same file used by `dotfiles stats`. Each `dotfiles doctor` run appends a record, whether run by hand, after `dotfiles apply`, or from a schedule you set up.
 
 ### Security audit
 
@@ -1128,9 +1128,8 @@ fails, apply shows the error and counts the job in the follow-up summary. See th
 
 When they run, `dotfiles-doctor`, `morning`, and `dotfiles-sync` keep the last
 500 log lines per job in `~/.local/share/dotfiles/logs/`. They trim
-the file in place so launchd can append the current run’s output.
-`cleanup` uses the same rule for `cleanup.log`. `dotfiles-sync --dry-run`
-leaves its log untouched.
+the file in place so a scheduled run can append to the same log.
+`dotfiles-sync --dry-run` leaves its log untouched.
 
 If a template fails to render, the installer leaves the existing plist and
 running job in place. It finishes the other jobs and cleanup, lists the failed
@@ -1160,7 +1159,11 @@ jobs by name, then exits with status 1.
 
 `dotfiles doctor --module workflow` reports these as
 `launchagents.no_duplicate_jobs`, and warns about other agents that only share
-a managed agent's name (`launchagents.no_same_name_twins`).
+a managed agent's name (`launchagents.no_same_name_twins`). It also fails when
+a retired or renamed-away label is still installed or loaded
+(`launchagents.no_retired_jobs`); `dotfiles apply` or `dotfiles doctor --fix
+--module workflow` unloads and deletes it. Disabling an old label in launchd
+carries over to its renamed label.
 
 **Persistent daemons (always running)**
 
@@ -1372,8 +1375,8 @@ remove`) asks y/N on the terminal and refuses without one unless you pass
 `remove`, and `trust`; `plugin update` asks only when the capabilities
 changed). The gate lives in each script, so `dotfiles-update` and `dotfiles
 update` ask the same way. Only `apply` and `sync` run without a yes, and
-their `unattended` note says why (skills run `apply`; the
-`com.dotfiles.dotfiles-sync` LaunchAgent runs the same sync script every 30
+their `unattended` note says why (skills run `apply`; when `auto_sync` is on,
+the `com.dotfiles.dotfiles-sync` LaunchAgent runs the same sync script every 30
 minutes).
 
 `gated` means a `confirm_*` call is on the form's code path; a

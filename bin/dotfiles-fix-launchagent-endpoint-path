@@ -34,7 +34,7 @@ fi
 if [ ! -d "$LA_AGENTS_DIR" ]; then
   exit 0
 fi
-launchagent_read_preferences
+launchagent_read_preferences || warn "Could not read chezmoi schedule settings; treating preference-gated jobs as enabled (next: chezmoi doctor)"
 launchagent_read_disabled
 
 _path_has_dir() {

@@ -62,7 +62,7 @@ IS_ENTERPRISE="${DOTFILES_IS_ENTERPRISE:-$(_chezmoi_value is_enterprise false)}"
 # shellcheck source=/dev/null
 source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
 export KEEP_AWAKE_TOOLS IS_ENTERPRISE
-launchagent_read_preferences
+launchagent_read_preferences || warn "Could not read chezmoi schedule settings; treating preference-gated jobs as enabled (next: chezmoi doctor)"
 launchagent_read_disabled
 _skip_rules_src="$DOTFILES_DIR/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 if [ -f "$_skip_rules_src" ]; then

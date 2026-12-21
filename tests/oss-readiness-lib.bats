@@ -110,6 +110,117 @@ _mk_pem_header() { printf -- '-----BEGIN %s-----' 'OPENSSH PRIVATE KEY'; }
   [ "$status" -ne 0 ]
 }
 
+# Fake tokens of each format, built from pieces so no literal token sits in
+# this file.
+_rep() { local i out=''; for ((i = 0; i < $1; i++)); do out+="$2"; done; printf '%s' "$out"; }
+_mk_github_pat() { printf 'github_pat_%s' "$(_rep 82 A)"; }
+_mk_google_key() { printf 'AIza%s' "$(_rep 35 b)"; }
+_mk_gitlab_pat() { printf 'glpat-%s' "$(_rep 20 c)"; }
+_mk_hf_token() { printf 'hf_%s' "$(_rep 34 d)"; }
+
+@test "scan_secrets: catches fine-grained GitHub, Google, GitLab and Hugging Face tokens" {
+  local make
+  for make in _mk_github_pat _mk_google_key _mk_gitlab_pat _mk_hf_token; do
+    printf 'TOKEN=%s\n' "$("$make")" > "$TMP_FILE"
+    run oss_readiness_scan_secrets "$TMP_FILE"
+    [ "$status" -eq 0 ] || { echo "no hit for $make"; return 1; }
+  done
+}
+
+@test "scan_secrets: a short hf_ or glpat- word is not a token" {
+  printf 'hf_hub_download glpat-short\n' > "$TMP_FILE"
+  run oss_readiness_scan_secrets "$TMP_FILE"
+  [ "$status" -ne 0 ]
+}
+
+@test "secret_path_skipped: skips listed fixtures, relative or absolute" {
+  oss_readiness_secret_path_skipped "tests/audit.bats"
+  oss_readiness_secret_path_skipped "/repo/tests/audit.bats"
+  oss_readiness_secret_path_skipped "tests/data-fixture.txt"
+  oss_readiness_secret_path_skipped "src/core/secret-detector.test.ts"
+  oss_readiness_secret_path_skipped "home/zshenv.secrets.example"
+}
+
+@test "secret_path_skipped: other test files are scanned" {
+  run oss_readiness_secret_path_skipped "src/client.test.ts"
+  [ "$status" -ne 0 ]
+  run oss_readiness_secret_path_skipped "pkg/client_test.go"
+  [ "$status" -ne 0 ]
+  run oss_readiness_secret_path_skipped "web/app.test.js"
+  [ "$status" -ne 0 ]
+}
+
+@test "scan_secrets: a token in an unlisted *.test.ts file hits" {
+  local dir="$BATS_TEST_TMPDIR/src"
+  mkdir -p "$dir"
+  printf 'const t = "%s";\n' "$(_mk_ghp)" > "$dir/client.test.ts"
+  run oss_readiness_scan_secrets "$dir/client.test.ts"
+  [ "$status" -eq 0 ]
+}
+
+_secret_repo() {
+  REPO="$BATS_TEST_TMPDIR/repo"
+  git init --quiet "$REPO"
+  git -C "$REPO" config user.name "Secret Test"
+  git -C "$REPO" config user.email "public@example.test"
+  git -C "$REPO" config commit.gpgsign false
+  git -C "$REPO" config core.hooksPath "$BATS_TEST_TMPDIR/no-hooks"
+}
+
+@test "scan_secrets_index: reads the staged copy, not the working tree" {
+  _secret_repo
+  printf 'TOKEN=%s\n' "$(_mk_github_pat)" > "$REPO/s.sh"
+  git -C "$REPO" add -- s.sh
+  printf 'TOKEN=removed\n' > "$REPO/s.sh"
+  cd "$REPO"
+  run oss_readiness_scan_secrets_index s.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"s.sh: matches"* ]]
+  [[ "$output" != *"github_pat_AAAA"* ]]
+  # The same file as it sits on disk is clean.
+  run oss_readiness_scan_secrets s.sh
+  [ "$status" -ne 0 ]
+}
+
+@test "scan_secrets_index: clean staged copy and a path not in the index return 1" {
+  _secret_repo
+  printf 'echo ok\n' > "$REPO/ok.sh"
+  git -C "$REPO" add -- ok.sh
+  cd "$REPO"
+  run oss_readiness_scan_secrets_index ok.sh
+  [ "$status" -eq 1 ]
+  run oss_readiness_scan_secrets_index not-in-index.sh
+  [ "$status" -eq 1 ]
+}
+
+@test "scan_secrets_commits: finds a token that a later commit removed" {
+  _secret_repo
+  printf 'base\n' > "$REPO/README.md"
+  git -C "$REPO" add -- README.md
+  git -C "$REPO" commit --quiet -m "test: base"
+  printf 'TOKEN=%s\n' "$(_mk_hf_token)" > "$REPO/cfg.txt"
+  git -C "$REPO" add -- cfg.txt
+  git -C "$REPO" commit --quiet -m "test: add"
+  printf 'TOKEN=removed\n' > "$REPO/cfg.txt"
+  git -C "$REPO" add -- cfg.txt
+  git -C "$REPO" commit --quiet -m "test: remove"
+  git -C "$REPO" rev-list HEAD~2..HEAD > "$BATS_TEST_TMPDIR/commits"
+  run oss_readiness_scan_secrets_commits "$REPO" "$BATS_TEST_TMPDIR/commits"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"cfg.txt: matches"* ]]
+  [[ "$output" != *"hf_dddd"* ]]
+}
+
+@test "scan_secrets_commits: clean commits and allowlisted lines return 1" {
+  _secret_repo
+  printf 'TOKEN=%s  # dotfiles-secret-allowlist: fixture\n' "$(_mk_gitlab_pat)" > "$REPO/cfg.txt"
+  git -C "$REPO" add -- cfg.txt
+  git -C "$REPO" commit --quiet -m "test: add"
+  git -C "$REPO" rev-list HEAD > "$BATS_TEST_TMPDIR/commits"
+  run oss_readiness_scan_secrets_commits "$REPO" "$BATS_TEST_TMPDIR/commits"
+  [ "$status" -eq 1 ]
+}
+
 @test "parse_env_file: reads values as data and supports the append idiom" {
   local marker="$TMP_FILE.ran"
   cat > "$TMP_FILE" <<EOF

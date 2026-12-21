@@ -141,7 +141,7 @@ _allowed() {
 
 # _validate <key> <value>: set NEW to the normalized value, or set WHY and return 1.
 _validate() {
-  local I t v="$2" lo hi item items choice choices ok=0 out="" re
+  local I t v="$2" lo hi item items choice choices ok=0 out="" re item_type
   _row "$1"
   t="${TYPES[$I]}"
   WHY=""
@@ -200,12 +200,22 @@ _validate() {
       [[ "$v" =~ $re ]] || WHY="use letters, digits, dots, underscores, or hyphens, starting with a letter or digit"
       ;;
     list)
-      re='^[A-Za-z0-9@._+/-]{1,100}$'
+      re='^[A-Za-z0-9@._+/-]+$'
+      item_type='package name'
+      if [ "$1" = login_apps ]; then
+        # shellcheck source=../lib/login-apps.sh
+        source "$DOTFILES_DIR/lib/login-apps.sh"
+        re="$DOTFILES_LOGIN_APP_PATTERN"
+        item_type='login app name'
+      fi
       IFS=',' read -r -a items <<< "$v"
       for item in "${items[@]+"${items[@]}"}"; do
         item="$(printf '%s' "$item" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
         [ -n "$item" ] || continue
-        if ! [[ "$item" =~ $re ]]; then WHY="'$item' is not a package name"; break; fi
+        if [ "${#item}" -gt 100 ] || ! [[ "$item" =~ $re ]]; then
+          WHY="'$item' is not a $item_type"
+          break
+        fi
         out="${out:+$out,}$item"
       done
       v="$out"
@@ -274,8 +284,8 @@ cmd_set() {
   _row "$key"
   _allowed "$key"
   [ "$#" -ge 2 ] || die "give a value: dotfiles config set $key <value> ($ALLOWED)" 2
-  [ "$#" -le 2 ] || die "give one value; quote it if it has spaces: dotfiles config set $key \"<value>\"" 2
   _validate "$key" "$raw" || die "$key: '$raw' is not allowed: $WHY. What it does: ${DESCS[$I]}" 2
+  [ "$#" -le 2 ] || die "give one value; quote it if it has spaces: dotfiles config set $key \"<value>\"" 2
   [ -f "$CONFIG" ] || die "$CONFIG_SHOWN does not exist yet, so there is nothing to change. Install first: dotfiles install plan"
 
   _value "$key"

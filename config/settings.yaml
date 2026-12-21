@@ -54,7 +54,7 @@ settings:
   login_apps:
     type: list
     default: Ghostty
-    description: Single-word app names in /Applications that dotfiles apply adds as login items, comma-separated. A leading - removes one (dotfiles config set login_apps -Ghostty, or -- -Ghostty). Empty = none.
+    description: Single-word app names in /Applications that dotfiles apply adds as login items, comma-separated. Use letters, digits, or @._+ in each name. One leading - removes an app (dotfiles config set login_apps -Ghostty, or -- -Ghostty). Empty = none.
   obsidian:
     type: bool
     default: false

@@ -368,6 +368,31 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     scan_failed=1
   fi
 
+  # 1e. Secret scan: every file version that a pushed commit adds or
+  # changes is read from git (never the working tree) and checked for token
+  # and key formats (OSS_READINESS_SECRET_PATTERNS). A token that a later
+  # commit removes is still public after the push, so each commit counts.
+  # Print paths and patterns only, never the match. A push of commits that
+  # are already public has nothing new to expose, so it skips this scan.
+  if [ "$scan_whole_tree" -eq 0 ]; then
+    secret_status=0
+    secret_report="$(oss_readiness_scan_secrets_commits "$CURRENT_REPO" "$marker_dir/commits" 2>/dev/null)" || secret_status=$?
+    case "$secret_status" in
+      0)
+        printf '%s✗ The push adds hardcoded secrets (token or key formats):%s\n' "$RED" "$RST" >&2
+        printf '%s\n' "$secret_report" | sed 's/^/   /' >&2
+        printf '\n%sRemove the secret, rotate it, and rewrite the commits that added it.%s\n' "$YEL" "$RST" >&2
+        printf '%sFor a fixture: add `# dotfiles-secret-allowlist: <reason>` to the line, or use a path under tests/*fixture* or *.example.%s\n' "$YEL" "$RST" >&2
+        scan_failed=1
+        ;;
+      1) ;;
+      *)
+        echo "Push blocked: secret scan failed." >&2
+        exit 1
+        ;;
+    esac
+  fi
+
   # 2. Author/committer scan: no commit in the range may carry a private
   # email. Nothing rewrites history after the push, so a private email
   # would reach GitHub.com as-is. Run against CURRENT_REPO (the repo being

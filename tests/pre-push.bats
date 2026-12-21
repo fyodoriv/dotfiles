@@ -979,3 +979,64 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"stub-git-ran"* ]]
 }
+
+# ── Secret scan (#1152) ───────────────────────────────────────────────
+
+_secret_token() { printf 'github_pat_%s' "$(printf 'A%.0s' $(seq 1 82))"; }
+
+@test "pre-push blocks a token that a later pushed commit removed" {
+  local repo="$TEST_DIR/secret-history"
+  _make_repo "$repo" "public@example.test"
+  printf 'TOKEN=%s\n' "$(_secret_token)" > "$repo/cfg.txt"
+  git -C "$repo" add -- cfg.txt
+  git -C "$repo" commit --quiet -m "test: add"
+  printf 'TOKEN=removed\n' > "$repo/cfg.txt"
+  git -C "$repo" add -- cfg.txt
+  git -C "$repo" commit --quiet -m "test: remove"
+
+  run _run_pre_push "$repo" origin "https://github.com/fyodoriv/agentbrew.git"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"hardcoded secrets"* ]]
+  [[ "$output" == *"cfg.txt: matches"* ]]
+  [[ "$output" != *"github_pat_AAAA"* ]]
+}
+
+@test "pre-push blocks a token in a *.test.ts file" {
+  local repo="$TEST_DIR/secret-test-ts"
+  _make_repo "$repo" "public@example.test"
+  mkdir -p "$repo/src"
+  printf 'const t = "%s";\n' "$(_secret_token)" > "$repo/src/client.test.ts"
+  git -C "$repo" add -- src/client.test.ts
+  git -C "$repo" commit --quiet -m "test: add"
+
+  run _run_pre_push "$repo" origin "git@github.com:fyodoriv/dotfiles.git"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/client.test.ts: matches"* ]]
+}
+
+@test "pre-push allows an allowlisted fixture line and a clean push" {
+  local repo="$TEST_DIR/secret-allowed"
+  _make_repo "$repo" "public@example.test"
+  printf 'TOKEN=%s  # dotfiles-secret-allowlist: fixture\n' "$(_secret_token)" > "$repo/cfg.txt"
+  git -C "$repo" add -- cfg.txt
+  git -C "$repo" commit --quiet -m "test: add"
+
+  run _run_pre_push "$repo" origin "https://github.com/fyodoriv/agentbrew.git"
+
+  [ "$status" -eq 0 ]
+}
+
+@test "pre-push scans an owner public repo that is not dotfiles or agentbrew" {
+  local repo="$TEST_DIR/secret-minsky"
+  _make_repo "$repo" "public@example.test"
+  printf 'TOKEN=%s\n' "$(_secret_token)" > "$repo/cfg.txt"
+  git -C "$repo" add -- cfg.txt
+  git -C "$repo" commit --quiet -m "test: add"
+
+  run _run_pre_push "$repo" origin "https://github.com/fyodoriv/minsky.git"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cfg.txt: matches"* ]]
+}

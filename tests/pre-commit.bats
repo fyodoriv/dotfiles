@@ -345,7 +345,7 @@ SCRIPT
 oss_readiness_load_private_env() { return 0; }
 oss_readiness_check_overlay_patterns() { return 0; }
 oss_readiness_email_is_safe() { return 0; }
-oss_readiness_scan_secrets() { echo "Synthetic scan match in README.md"; }
+oss_readiness_scan_secrets_index() { echo "Synthetic scan match in README.md"; }
 STUB
   echo "synthetic scan fixture" >> README.md
   git add README.md

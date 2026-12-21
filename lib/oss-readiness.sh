@@ -19,6 +19,10 @@ OSS_READINESS_SECRET_PATTERNS=(
   'npm_[A-Za-z0-9]{36}'
   'sk-ant-[A-Za-z0-9_-]{90,}'
   'sk-(proj-)?[A-Za-z0-9_-]{40,}'
+  'github_pat_[A-Za-z0-9_]{80,}'
+  'AIza[0-9A-Za-z_-]{35}'
+  'glpat-[A-Za-z0-9_-]{20}'
+  'hf_[A-Za-z0-9]{34}'
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
 )
 
@@ -236,34 +240,113 @@ oss_readiness_scan_internal_refs() {
   return "$hit"
 }
 
+# Succeeds when the secret scan skips path "$1": a listed fixture, where a
+# fake token is the point. Any other test file must carry the inline
+# `# dotfiles-secret-allowlist: <reason>` comment on the line. The path may be
+# absolute or relative to the repo root.
+oss_readiness_secret_path_skipped() {
+  case "/$1" in
+    */home/zshenv.secrets.example) return 0 ;;
+    *.example) return 0 ;;
+    */tests/*fixture*) return 0 ;;
+    */tests/audit.bats) return 0 ;;
+    */tests/module-security.bats) return 0 ;;
+    */src/core/secret-detector.test.ts) return 0 ;;
+    */src/core/telemetry.test.ts) return 0 ;;
+    */src/lint.test.ts) return 0 ;;
+    */src/mcp/env-vars.test.ts) return 0 ;;
+    */src/mcp/mcp-wizard.test.ts) return 0 ;;
+    */src/sync/mcp-sync-pure.test.ts) return 0 ;;
+    */src/sync/mcp-sync.test.ts) return 0 ;;
+  esac
+  return 1
+}
+
+# Reads the file "$1" (a copy of the content to check) and prints
+# "<label>: matches /<pattern>/" for the first secret pattern that hits a
+# line without the inline allowlist comment. It never prints the match.
+# Returns 0 on a hit and 1 when the content is clean.
+_oss_readiness_secret_hit() {
+  local content="$1" label="$2" pattern hits
+  local -a args=()
+  for pattern in "${OSS_READINESS_SECRET_PATTERNS[@]}"; do
+    args+=(-e "$pattern")
+  done
+  # One pass first; most content is clean. Read the whole stream, so an early
+  # exit of the second grep cannot fail the first one under pipefail.
+  hits=$(grep -nIE "${args[@]}" -- "$content" 2>/dev/null \
+    | grep -v '# dotfiles-secret-allowlist:' \
+    | head -1)
+  [ -n "$hits" ] || return 1
+  for pattern in "${OSS_READINESS_SECRET_PATTERNS[@]}"; do
+    hits=$(grep -nIE -- "$pattern" "$content" 2>/dev/null \
+      | grep -v '# dotfiles-secret-allowlist:' \
+      | head -1)
+    if [ -n "$hits" ]; then
+      printf '%s: matches /%s/\n' "$label" "$pattern"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Scans files as they are on disk. Returns 0 when any file hits.
 oss_readiness_scan_secrets() {
-  local hit=1 file pattern hits
+  local hit=1 file
   for file in "$@"; do
     [ -f "$file" ] || continue
-    case "$file" in
-      */home/zshenv.secrets.example) continue ;;
-      *.example) continue ;;
-      */tests/*fixture*) continue ;;
-      */tests/audit.bats) continue ;;
-      */tests/module-security.bats) continue ;;
-      */src/core/secret-detector.test.ts) continue ;;
-      */src/lint.test.ts) continue ;;
-      */src/mcp/env-vars.test.ts) continue ;;
-      */src/mcp/mcp-wizard.test.ts) continue ;;
-      */src/sync/mcp-sync-pure.test.ts) continue ;;
-      */src/sync/mcp-sync.test.ts) continue ;;
-      *.test.ts|*.test.js|*_test.go) continue ;;
-    esac
-    for pattern in "${OSS_READINESS_SECRET_PATTERNS[@]}"; do
-      hits=$(grep -nIE -- "$pattern" "$file" 2>/dev/null \
-        | grep -v '# dotfiles-secret-allowlist:' \
-        | head -1)
-      if [ -n "$hits" ]; then
-        printf '%s: matches /%s/\n' "$file" "$pattern"
-        hit=0
-        break
-      fi
-    done
+    oss_readiness_secret_path_skipped "$file" && continue
+    if _oss_readiness_secret_hit "$file" "$file"; then
+      hit=0
+    fi
   done
+  return "$hit"
+}
+
+# Scans the STAGED copy of each path, not the working tree: a token that was
+# staged and then removed from the file still goes into the commit. Run it
+# inside the repo. Returns 0 on a hit, 1 when clean, 2 when git failed.
+oss_readiness_scan_secrets_index() {
+  local hit=1 file tmp
+  tmp="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-index.XXXXXX")" || return 2
+  for file in "$@"; do
+    oss_readiness_secret_path_skipped "$file" && continue
+    # A submodule entry is a commit, not a blob; there is nothing to read.
+    [ "$(git cat-file -t ":$file" 2>/dev/null)" = "blob" ] || continue
+    git cat-file blob ":$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 2; }
+    if _oss_readiness_secret_hit "$tmp" "$file"; then
+      hit=0
+    fi
+  done
+  rm -f "$tmp"
+  return "$hit"
+}
+
+# Scans every file version that the commits in file "$2" add or change
+# (one commit id per line), in repo "$1". A token that a later commit removes
+# is still public after the push, so each commit counts, not only the tip.
+# Prints paths and patterns, never the match. Returns 0 on a hit, 1 when
+# clean, 2 when git failed. Needs bash 4 for the dedupe table.
+oss_readiness_scan_secrets_commits() {
+  local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key
+  local -A seen=()
+  tmp="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-commit.XXXXXX")" || return 2
+  while IFS= read -r commit; do
+    [ -n "$commit" ] || continue
+    # -z record pairs: ":<old mode> <new mode> <old sha> <new sha> <status>", then the path.
+    while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+      read -r _ mode _ blob _ <<< "$meta"
+      case "$mode" in 160000 | 000000) continue ;; esac
+      key="$blob $path"
+      [ -z "${seen[$key]:-}" ] || continue
+      seen[$key]=1
+      oss_readiness_secret_path_skipped "$path" && continue
+      git -C "$repo" cat-file blob "$blob" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 2; }
+      if _oss_readiness_secret_hit "$tmp" "$path"; then
+        hit=0
+      fi
+    done < <(git -C "$repo" diff-tree -r -m --root --no-commit-id --diff-filter=ACMR -z "$commit" 2>/dev/null)
+  done < "$commits"
+  rm -f "$tmp"
   return "$hit"
 }

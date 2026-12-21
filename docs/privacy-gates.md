@@ -30,7 +30,10 @@ short version every contributor needs:
    rewrites history.
 
 2. **The pre-commit hook (`git-hooks/pre-commit`) blocks** hardcoded secret
-   patterns and unsafe committer email. It flags configured private identifiers
+   patterns (read from the staged copy, in every file except listed fixtures;
+   a fixture line needs `# dotfiles-secret-allowlist: <reason>`) and unsafe
+   committer email. The **pre-push hook** repeats the secret scan on every
+   commit it pushes, so a token that a later commit removed still blocks. It flags configured private identifiers
    for the allowlist check to verify. Follow the repair step in the rejection
    message, stage the corrected files, and retry the commit. In the dotfiles repo
    it also blocks a staged line in `home/` that adds a literal

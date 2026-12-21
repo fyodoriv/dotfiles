@@ -191,6 +191,74 @@ EOF
   [ "$(yq '.data.brew_skip | length' "$CFG")" = "0" ]
 }
 
+@test "config set accepts a leading-dash value for login_apps and reads it back" {
+  cfg set login_apps -Ghostty
+  [ "$status" -eq 0 ]
+  cfg get login_apps
+  [ "$status" -eq 0 ]
+  [ "$output" = "-Ghostty" ]
+  [ "$(yq '.data.login_apps | tag' "$CFG")" = '!!seq' ]
+  [ "$(yq '.data.login_apps | length' "$CFG")" = "1" ]
+  [ "$(yq '.data.login_apps[0]' "$CFG")" = "-Ghostty" ]
+}
+
+@test "config set accepts a mixed list value with a leading-dash entry" {
+  cfg set login_apps Maccy,-Ghostty
+  [ "$status" -eq 0 ]
+  cfg get login_apps
+  [ "$status" -eq 0 ]
+  [ "$output" = "Maccy,-Ghostty" ]
+  [ "$(yq '.data.login_apps | length' "$CFG")" = "2" ]
+  [ "$(yq '.data.login_apps[0]' "$CFG")" = "Maccy" ]
+  [ "$(yq '.data.login_apps[1]' "$CFG")" = "-Ghostty" ]
+}
+
+@test "config set accepts -- as the end of options and never treats it as a value" {
+  local before
+  cfg set login_apps -- -Ghostty
+  [ "$status" -eq 0 ]
+  cfg get -- login_apps
+  [ "$status" -eq 0 ]
+  [ "$output" = "-Ghostty" ]
+  cfg set -- login_apps Maccy,-Ghostty
+  [ "$status" -eq 0 ]
+  cfg get login_apps
+  [ "$output" = "Maccy,-Ghostty" ]
+  cfg -- login_apps
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Value:     Maccy,-Ghostty"* ]]
+  before="$(cfg_hash)"
+  cfg set login_apps --
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"give a value"* ]]
+  [ "$(cfg_hash)" = "$before" ]
+}
+
+@test "config set validates a leading-dash value and still rejects unknown options" {
+  local before
+  before="$(cfg_hash)"
+  cfg set morning_hour -1
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"morning_hour: '-1' is not allowed"* ]]
+  cfg set login_apps --unknown-option value
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"is not allowed"* ]]
+  cfg set --unknown-option value
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"Unknown option for dotfiles config: --unknown-option"* ]]
+  cfg set login_apps -Ghostty --unknown-option
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"Unknown option for dotfiles config: --unknown-option"* ]]
+  [ "$(cfg_hash)" = "$before" ]
+  cfg set git_work_name -h
+  [ "$status" -eq 0 ]
+  cfg get git_work_name
+  [ "$output" = "-h" ]
+  cfg set --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage:"* ]]
+}
+
 @test "a list setting with a scalar default shows it, and set writes a list" {
   cfg get claude_disabled_plugins
   [ "$status" -eq 0 ]

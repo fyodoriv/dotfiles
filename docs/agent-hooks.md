@@ -535,11 +535,14 @@ correct and safe to echo. It skips the suggestion when:
 - `block-local-tests.sh`, installed next to this hook, would refuse it
   (for example, `bats` or `make e2e` in a dotfiles checkout).
 
-The hook refuses and does not rewrite the command (#877). Claude Code can
-rewrite a command with `updatedInput`. But
-[#883](https://github.com/fyodoriv/dotfiles/issues/883) found that the
-other before-tool guards read the original command, not the rewritten one.
-A rewrite would therefore run a command that no other guard checked.
+The hook refuses the call and prints any retry on stderr. The retry is a
+new Bash call, so the before-tool guards receive the wrapped command as
+input. This is the fallback in
+[#1206](https://github.com/fyodoriv/dotfiles/issues/1206).
+In the Claude Code and isolated Linux Codex controls, the before-tool
+observers saw the original command and the executor ran the replacement.
+The full guard matrix and the Mac Codex executor check remain open in
+[#883](https://github.com/fyodoriv/dotfiles/issues/883#issuecomment-7703292253).
 
 Set `HEAVY_RUN_HOOK=off` to turn it off. Tests:
 `tests/agent-hooks-require-heavy-run.bats` and

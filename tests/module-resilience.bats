@@ -350,7 +350,7 @@ SH
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$TEST_DOTFILES/bin/"
   cp -R "$BATS_TEST_DIRNAME/../lib/." "$TEST_DOTFILES/lib/"
   sed -n '/^# Soft drift check/,/^# .. Wake recovery/p' "$BATS_TEST_DIRNAME/../modules/resilience/doctor.sh" > "$TEST_DOTFILES/modules/resilience/doctor.sh"
-  [ "$(grep -c 'resilience.amphetamine_sync_in_sync' "$TEST_DOTFILES/modules/resilience/doctor.sh")" -eq 1 ]
+  [ "$(grep -c '^check "resilience\.amphetamine_sync_in_sync"' "$TEST_DOTFILES/modules/resilience/doctor.sh")" -eq 1 ]
   mkdir -p "$TEST_DOTFILES/data" "$TEST_DIR/installed.app"
   printf '{"setting":true}\n' > "$TEST_DOTFILES/data/amphetamine-prefs.json"
   printf '#!/bin/sh\necho "$DIFF_REASON"\n[ "$DIFF_REASON" = clean ]\n' > "$TEST_DOTFILES/bin/dotfiles-amphetamine-sync"

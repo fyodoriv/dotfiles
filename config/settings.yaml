@@ -295,3 +295,8 @@ settings:
     default: ""
     optional: true
     description: 1 (default) stops every heavy-run but the oldest while memory pressure is high, and goes on when it clears. 0 = off. HEAVY_RUN_MEMORY_GUARD wins.
+  heavy_run_free_model:
+    type: int:0-1
+    default: ""
+    optional: true
+    description: 1 (default) unloads idle models of a local Ollama server while memory pressure holds a heavy-run; a pinned model stays. 0 = off. HEAVY_RUN_FREE_MODEL wins.

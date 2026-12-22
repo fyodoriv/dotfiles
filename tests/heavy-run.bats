@@ -703,6 +703,7 @@ stays_queued() {
   : >"$BATS_TEST_TMPDIR/pressure"
   run timeout 30 "$SCRIPT" true
   [ "$status" -eq 0 ]
+  sleep 1.5  # the scheduler keeps a pressure reading for 1 s
   : >"$BATS_TEST_TMPDIR/pressure"
   run timeout 14 "$SCRIPT" true
   [ "$status" -eq 124 ]

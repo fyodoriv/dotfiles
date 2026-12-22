@@ -24,6 +24,8 @@
 #   dotfiles-amphetamine-sync export   Capture local Amphetamine config → dotfiles
 #   dotfiles-amphetamine-sync apply    Write dotfiles config → local Amphetamine
 #   dotfiles-amphetamine-sync diff     Show drift between local and dotfiles
+#                                      (exit 1: drift or a failed read,
+#                                      exit 3: container blocked or timed out)
 #   dotfiles-amphetamine-sync status   Print summary (default)
 #   dotfiles-amphetamine-sync --help   Show this message
 #
@@ -118,7 +120,7 @@ managed_policy_is_safe() {
 capture_local_subset() {
   if container_blocked; then
     report_container_blocked
-    return 1
+    return 3
   fi
   local tmp_plist
   tmp_plist=$(mktemp -t amphetamine-export.XXXXXX.plist)
@@ -127,7 +129,11 @@ capture_local_subset() {
   run_with_timeout "$DEFAULTS_TIMEOUT_SEC" defaults export "$DOMAIN" "$tmp_plist" || export_rc=$?
   if [ "$export_rc" -ne 0 ]; then
     rm -f "$tmp_plist"
-    [ "$export_rc" -ne 124 ] || err "cannot read Amphetamine prefs (privacy prompt?): timed out after ${DEFAULTS_TIMEOUT_SEC}s"
+    if [ "$export_rc" -eq 124 ]; then
+      err "cannot read Amphetamine prefs (privacy prompt?): timed out after ${DEFAULTS_TIMEOUT_SEC}s"
+      return 124
+    fi
+    err "defaults export failed (exit $export_rc)"
     return 1
   fi
   plist_subset_json "$tmp_plist"
@@ -271,14 +277,29 @@ cmd_diff() {
   amphetamine_installed || { warn "Amphetamine.app not installed"; return 0; }
   [ -f "$PREFS_FILE" ] || { warn "$PREFS_FILE not found — run \`export\` first"; return 1; }
 
+  # Exit 3 = not checked: macOS blocks the container, or the read timed out.
+  # Exit 1 = drift, or a failure that a person can fix.
   if container_blocked; then
     report_container_blocked
-    return 1
+    return 3
   fi
+
+  command -v jq >/dev/null || { err "cannot compare: jq is not on PATH"; return 1; }
+  local subset capture_rc=0
+  subset=$(capture_local_subset) || capture_rc=$?
+  case "$capture_rc" in
+    0) ;;
+    3 | 124) return 3 ;;
+    *) err "cannot compare: reading the local preferences failed (exit $capture_rc)"; return 1 ;;
+  esac
 
   local local_tmp
   local_tmp=$(mktemp -t amphetamine-local.XXXXXX.json)
-  capture_local_subset | jq -S '.' > "$local_tmp"
+  if ! printf '%s\n' "$subset" | jq -S '.' > "$local_tmp"; then
+    err "cannot compare: jq could not read the local preferences"
+    rm -f "$local_tmp"
+    return 1
+  fi
 
   if diff -u "$PREFS_FILE" "$local_tmp" 2>/dev/null; then
     ok "no drift — local matches dotfiles"

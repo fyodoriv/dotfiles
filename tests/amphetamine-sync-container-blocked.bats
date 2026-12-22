@@ -80,7 +80,7 @@ teardown() {
 @test "diff reports a blocked container instead of false drift" {
   chmod 000 "$CONTAINER/Data/Library/Preferences"
   run "$FAKE_DOTFILES/bin/dotfiles-amphetamine-sync" diff
-  [ "$status" -ne 0 ]
+  [ "$status" -eq 3 ]
   [[ "$output" == *"cannot read Amphetamine preferences"* ]]
   [[ "$output" == *"Full Disk Access"* ]]
   [[ "$output" != *"drift detected"* ]]
@@ -105,7 +105,7 @@ teardown() {
 
 @test "diff still reports real drift when the container is readable" {
   run "$FAKE_DOTFILES/bin/dotfiles-amphetamine-sync" diff
-  [ "$status" -ne 0 ]
+  [ "$status" -eq 1 ]
   [[ "$output" == *"drift detected"* ]]
   [[ "$output" != *"cannot read Amphetamine preferences"* ]]
 }
@@ -114,7 +114,7 @@ teardown() {
   export DEFAULTS_HANG=1 AMPHETAMINE_DEFAULTS_TIMEOUT_SEC=1
   local start=$SECONDS
   run "$FAKE_DOTFILES/bin/dotfiles-amphetamine-sync" diff
-  [ "$status" -ne 0 ]
+  [ "$status" -eq 3 ]
   [ $((SECONDS - start)) -lt 10 ]
   [[ "$output" == *"cannot read Amphetamine prefs (privacy prompt?)"* ]]
 }
@@ -138,7 +138,7 @@ EOF
   export AMPHETAMINE_DEFAULTS_TIMEOUT_SEC=1
   local start=$SECONDS
   run "$FAKE_DOTFILES/bin/dotfiles-amphetamine-sync" diff
-  [ "$status" -ne 0 ]
+  [ "$status" -eq 3 ]
   [ $((SECONDS - start)) -lt 10 ]
   [[ "$output" == *"cannot read Amphetamine preferences"* ]]
   [[ "$output" == *"Full Disk Access"* ]]

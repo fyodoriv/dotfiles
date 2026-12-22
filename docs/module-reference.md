@@ -481,12 +481,12 @@ still gates `sleepwatcher`.
 | `resilience.amphetamine_stale_single_use` | advisory — no stale Amphetamine Single-Use assertion (12h+) | — (hint: end the Amphetamine session) |
 | `resilience.amphetamine_managed_session_policy` | Amphetamine has no generic trigger or automatic session | Applies the managed session policy |
 | `resilience.amphetamine_sync_tool` | `dotfiles-amphetamine-sync` executable | `chmod +x` |
-| `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. |
+| `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. A container that macOS blocks, or a read that times out, is reported as not checked, not as drift. |
 | `resilience.agent_wake_recover_script` | `dotfiles-agent-wake-recover` executable | `chmod +x` |
 | `resilience.wakeup_agent_recover` | `~/.wakeup` runs `dotfiles-agent-wake-recover` | `dotfiles apply` |
 | `resilience.ac_idle_timers_normal` | AC sleep equals [`ac_sleep_minutes`](home-theater.md) and AC disk sleep is 10 min | `sudo pmset -c ...` |
 | `resilience.pmset_tcpkeepalive` | advisory — TCP keepalive enabled | — (hint: `sudo pmset -a tcpkeepalive 1`) |
-| `resilience.ulimit_sufficient` | `ulimit -n` is at least 4096 | None (hint: raise `ulimit -n` in `~/.zshrc`) |
+| `resilience.ulimit_sufficient` | `ulimit -n` is at least 4096, here or in a fresh interactive shell (a `launchd` job starts at 256) | None (hint: raise `ulimit -n` in `~/.zshrc`) |
 | `resilience.launchd_maxfiles` | advisory — launchd maxfiles soft limit is at least 4096 | — (hint: `dotfiles-launchd-maxfiles` in a human terminal; needs sudo once) |
 | `resilience.native_arm64_shell` | advisory — shell runs natively, not under Rosetta, on Apple Silicon | — |
 | `resilience.node_native_arch` | advisory — active node is arm64-native on Apple Silicon | — |
@@ -739,7 +739,7 @@ Runs only when chezmoi data has `home_theater: true`. The TV check runs only whe
 | `tool.vlc` | VLC installed | None (hint: `brew install --cask vlc`) |
 | `home_theater.vlc_default_mkv` | `.mkv` opens in VLC | `duti` sets VLC for `.mkv`, `.avi`, `.webm` |
 | `home_theater.no_sleep_on_ac` | AC sleep equals `ac_sleep_minutes`, by default `0` = never (Plex stops when the Mac sleeps) | None (hint: `sudo pmset -c sleep 0`) |
-| `home_theater.tv_wired` | Samsung TV reports `networkType: wired` on `:8001/api/v2/` | None (plug in Ethernet) |
+| `home_theater.tv_wired` | Samsung TV reports `networkType: wired` on `:8001/api/v2/` (advisory: never a failure) | None (plug in Ethernet) |
 
 ### vscode (dynamic)
 

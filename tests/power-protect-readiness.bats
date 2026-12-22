@@ -18,6 +18,7 @@ setup() {
   PROTECT_RESULT=missing
   sysctl() { [ "$1 $2" = '-n hw.optional.arm64' ] && printf '%s\n' "$TEST_MACHINE_ARM64"; }
   check() { :; }
+  check_not_checked() { :; }
   audit_warn() { :; }
   check_advisory() {
     [ "$1" = resilience.amphetamine_power_protect ] || return 0

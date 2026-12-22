@@ -56,6 +56,7 @@ Creates `modules/mymodule/doctor.sh` with skeleton checks and registers severity
 |----------|-----------------|
 | `check` | Run a test command, optionally auto-fix |
 | `check_advisory` | Warning-only check (audit advisory, never fails the run) |
+| `check_not_checked` | A check that could not run: prints the reason and counts as skipped |
 | `check_symlink` | Symlink exists and points correctly |
 | `check_managed` | Chezmoi-managed file exists |
 | `check_defaults` | macOS default matches expected value |

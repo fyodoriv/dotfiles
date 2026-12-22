@@ -35,7 +35,11 @@ short version every contributor needs:
    committer email. The **pre-push hook** repeats the secret scan on every
    commit it pushes, so a token that a later commit removed still blocks. It flags configured private identifiers
    for the allowlist check to verify. Follow the repair step in the rejection
-   message, stage the corrected files, and retry the commit. In the dotfiles repo
+   message, stage the corrected files, and retry the commit. During a merge,
+   the secret scan skips a line that the same file holds at a merge parent
+   on a remote (any remote-tracking ref). A parent that no remote holds does
+   not count, and the pre-push hook still checks the destination remote.
+   In the dotfiles repo
    it also blocks a staged line in `home/` that adds a literal
    `/Users/<name>` path. `~/.zshrc` links to `home/zshrc`, so installers
    that append a `PATH` line edit a tracked file. `dotfiles-sync` and the
@@ -55,6 +59,15 @@ short version every contributor needs:
    line matches. Those messages give the ref kind and a short id, never the
    matched text. A tagger email gets the same private-email check as a
    commit author (#1149).
+   The per-commit scans skip what the remote reports for the pushed branch.
+   The destination's own default branch is the only other trusted tip: when
+   the range holds a merge, the hook asks the push URL with `git ls-remote`
+   (5-second limit), and no local ref is trusted for it (#1430). If the call
+   fails or the commit is not in this clone, nothing extra is skipped; run
+   `git fetch` and push again. A new branch also still skips what any tracking
+   ref of that remote holds. For a merge commit, the content, history, marker
+   and secret scans read only the lines that no parent holds in the same file,
+   counting a parent only when the run scans it or a trusted tip reaches it.
    When a pushed ref adds no commit the remote lacks (for example a new
    tag on a commit already on `origin`), the hook still scans the whole
    pushed tree, but it skips the per-commit history and marker scans:

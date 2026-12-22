@@ -361,17 +361,13 @@ oss_readiness_scan_secrets() {
   return "$hit"
 }
 
-# Writes the lines of file "$3" that no revision "$4"... holds in path "$2"
-# of repo "$1". Returns 2 when a revision cannot be read.
-oss_readiness_new_lines() {
-  local repo="$1" path="$2" content="$3" rev entry type sha known status=0
-  shift 3
+# Writes the lines of file "$2" that no blob "$3"... of repo "$1" holds.
+# Returns 2 when a blob cannot be read.
+oss_readiness_lines_not_in() {
+  local repo="$1" content="$2" sha known status=0
+  shift 2
   known="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-known.XXXXXX")" || return 2
-  for rev in "$@"; do
-    entry="$(git -C "$repo" ls-tree --full-tree "$rev" -- "$path" 2>/dev/null)" || { rm -f "$known"; return 2; }
-    # "<mode> <type> <sha><tab><path>", or nothing when the path is not there.
-    read -r _ type sha _ <<< "$entry"
-    [ "$type" = "blob" ] || continue
+  for sha in "$@"; do
     { git -C "$repo" cat-file blob "$sha" && echo; } >> "$known" 2>/dev/null || { rm -f "$known"; return 2; }
   done
   LC_ALL=C grep -a -v -x -F -f "$known" -- "$content" || status=$?
@@ -379,16 +375,36 @@ oss_readiness_new_lines() {
   [ "$status" -le 1 ] || return 2
 }
 
-# Plans the scan of merge "$2" in repo "$1". OSS_MERGE_KNOWN gets the parents
-# whose text is not read again, and file "$3" the paths to read, NUL-separated.
+# Writes the lines of file "$3" that no revision "$4"... holds in path "$2"
+# of repo "$1". Returns 2 when a revision cannot be read.
+oss_readiness_new_lines() {
+  local repo="$1" path="$2" content="$3" rev entry type sha
+  local -a blobs=()
+  shift 3
+  for rev in "$@"; do
+    entry="$(git -C "$repo" ls-tree --full-tree "$rev" -- "$path" 2>/dev/null)" || return 2
+    # "<mode> <type> <sha><tab><path>", or nothing when the path is not there.
+    read -r _ type sha _ <<< "$entry"
+    [ "$type" != "blob" ] || blobs+=("$sha")
+  done
+  oss_readiness_lines_not_in "$repo" "$content" "${blobs[@]}"
+}
+
+# Plans the scan of merge "$2" in repo "$1" into file "$3": one record for each
+# path to read, as five NUL-terminated fields: path, mode and blob id at the
+# merge, 1 when a known parent has an entry of that name, and the blob ids the
+# known parents hold there. A file that already exists is this merge's plan.
 # Every parent is known by default. With OSS_READINESS_SCAN_LIST set (a file of
 # the commit ids this run scans), a parent is known only when that list holds it
-# or a commit in OSS_READINESS_TRUSTED_TIPS reaches it. Returns 2 when git failed.
+# or a commit in OSS_READINESS_TRUSTED_TIPS reaches it. A path is read when it
+# differs from every known parent, or with none known, from any parent: one
+# diff-tree for each of those parents, so the cost does not grow with the files.
+# Returns 2 when git failed.
 oss_readiness_merge_plan() {
-  local repo="$1" commit="$2" out="$3" row parent tip path mine theirs known status
-  local -a parents=() tips=() refs=()
-  local -A seen=()
-  OSS_MERGE_KNOWN=()
+  local repo="$1" commit="$2" out="$3" row parent tip path meta old_mode new_mode old_sha new_sha kind dir known status every=""
+  local -a parents=() tips=() known_parents=() refs=() order=() gone=()
+  local -A hits=() modes=() shas=() held=() bases=() folders=()
+  [ ! -f "$out" ] || return 0
   row="$(git -C "$repo" rev-list --parents -n 1 "$commit" 2>/dev/null)" || return 2
   read -r -a parents <<< "$row"
   parents=("${parents[@]:1}")
@@ -408,29 +424,73 @@ oss_readiness_merge_plan() {
         [ "$status" -ne 0 ] || known=1
       done
     fi
-    [ "$known" -eq 0 ] || OSS_MERGE_KNOWN+=("$parent")
+    [ "$known" -eq 0 ] || known_parents+=("$parent")
   done
-  # Candidates differ from a known parent; with none, from any parent.
-  refs=("${OSS_MERGE_KNOWN[@]}")
+  refs=("${known_parents[@]}")
   [ "${#refs[@]}" -gt 0 ] || refs=("${parents[@]}")
-  : > "$out.all" || return 2
   for parent in "${refs[@]}"; do
-    git -C "$repo" diff-tree -r --no-commit-id --name-only -z "$parent" "$commit" >> "$out.all" 2>/dev/null || return 2
+    every+=x
+    git -C "$repo" diff-tree -r --no-commit-id --no-abbrev -z "$parent" "$commit" > "$out.raw" 2>/dev/null || return 2
+    # -z record pairs: ":<old mode> <new mode> <old sha> <new sha> <status>", then the path.
+    while IFS= read -r -d '' meta; do
+      IFS= read -r -d '' path || return 2
+      read -r old_mode new_mode old_sha new_sha kind <<< "${meta#:}"
+      if [ "$kind" = D ]; then
+        # The merge deleted it. Each folder above it is a name the parent has,
+        # which counts when the merge puts a file in its place.
+        dir="$path"
+        while [[ "$dir" == */* ]]; do
+          dir="${dir%/*}"
+          [ "${#known_parents[@]}" -eq 0 ] || held[$dir]=1
+        done
+        [ "${#known_parents[@]}" -gt 0 ] || gone+=("$path")
+        continue
+      fi
+      dir="$path"
+      while [ "${#known_parents[@]}" -eq 0 ] && [[ "$dir" == */* ]]; do
+        dir="${dir%/*}"
+        folders[$dir]=1
+      done
+      if [ -z "${modes[$path]:-}" ]; then
+        order+=("$path")
+        modes[$path]="$new_mode"
+        shas[$path]="$new_sha"
+      fi
+      hits[$path]+=x
+      [ "${#known_parents[@]}" -gt 0 ] || continue
+      [ "$kind" = A ] || held[$path]=1
+      case "$old_mode" in 100* | 120000) bases[$path]+=" $old_sha" ;; esac
+    done < "$out.raw"
   done
-  : > "$out" || return 2
-  while IFS= read -r -d '' path; do
-    [ -z "${seen[$path]:-}" ] || continue
-    seen[$path]=1
-    mine="$(git -C "$repo" ls-tree --full-tree "$commit" -- "$path" 2>/dev/null)" || return 2
-    [ -n "$mine" ] || continue # the merge deleted it
-    known=0
-    for parent in "${OSS_MERGE_KNOWN[@]}"; do
-      theirs="$(git -C "$repo" ls-tree --full-tree "$parent" -- "$path" 2>/dev/null)" || return 2
-      [ "$theirs" != "$mine" ] || known=1
-    done
-    [ "$known" -eq 1 ] || printf '%s\0' "$path" >> "$out"
-  done < "$out.all"
-  rm -f "$out.all"
+  # With no known parent, a file that the merge turns into a folder is a name
+  # to read too.
+  for path in "${gone[@]}"; do
+    [ -n "${folders[$path]:-}" ] && [ -z "${modes[$path]:-}" ] || continue
+    order+=("$path")
+    modes[$path]=040000
+  done
+  : > "$out.new" || return 2
+  for path in "${order[@]}"; do
+    [ "${#known_parents[@]}" -eq 0 ] || [ "${hits[$path]}" = "$every" ] || continue
+    printf '%s\0%s\0%s\0%s\0%s\0' \
+      "$path" "${modes[$path]}" "${shas[$path]:-}" "${held[$path]:-0}" "${bases[$path]:-}" >> "$out.new" || return 2
+  done
+  rm -f "$out.raw"
+  mv "$out.new" "$out" || return 2
+}
+
+# Writes to file "$2" the lines of blob "$3" in repo "$1" that no blob in the
+# space-separated list "$4" holds. A file that already exists is kept, so the
+# scans of one push read each blob once. Returns 2 when git failed.
+oss_readiness_merge_new() {
+  local repo="$1" out="$2" sha="$3"
+  local -a blobs=()
+  [ ! -f "$out" ] || return 0
+  read -r -a blobs <<< "$4"
+  git -C "$repo" cat-file blob "$sha" > "$out.blob" 2>/dev/null || return 2
+  oss_readiness_lines_not_in "$repo" "$out.blob" "${blobs[@]}" > "$out.new" || return 2
+  rm -f "$out.blob"
+  mv "$out.new" "$out" || return 2
 }
 
 # Prints what commit "$2" of repo "$1" adds: "+++ b/<path>" and "+<line>"
@@ -438,7 +498,7 @@ oss_readiness_merge_plan() {
 # none of its known parents holds (oss_readiness_merge_plan).
 # Returns 2 when git failed.
 oss_readiness_commit_adds() {
-  local repo="$1" commit="$2" want="${3:-lines}" row path tmp entry parent held status=0
+  local repo="$1" commit="$2" want="${3:-lines}" row path tmp plan mode sha held bases i=0 status=0
   local -a parents=()
   row="$(git -C "$repo" rev-list --parents -n 1 "$commit" 2>/dev/null)" || return 2
   read -r -a parents <<< "$row"
@@ -452,24 +512,22 @@ oss_readiness_commit_adds() {
     return 0
   fi
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/oss-readiness-merge.XXXXXX")" || return 2
-  oss_readiness_merge_plan "$repo" "$commit" "$tmp/paths" || status=2
-  while [ "$status" -eq 0 ] && IFS= read -r -d '' path; do
-    entry="$(git -C "$repo" ls-tree --full-tree "$commit" -- "$path" 2>/dev/null)" || { status=2; break; }
+  # pre-push keeps plans in OSS_READINESS_PLAN_DIR, so its scans share them.
+  plan="${OSS_READINESS_PLAN_DIR:-$tmp}/$commit"
+  oss_readiness_merge_plan "$repo" "$commit" "$plan" || status=2
+  while [ "$status" -eq 0 ] &&
+    IFS= read -r -d '' path && IFS= read -r -d '' mode && IFS= read -r -d '' sha &&
+    IFS= read -r -d '' held && IFS= read -r -d '' bases; do
+    i=$((i + 1))
     if [ "$want" = "names" ]; then
-      held=0
-      for parent in "${OSS_MERGE_KNOWN[@]}"; do
-        entry="$(git -C "$repo" ls-tree --full-tree "$parent" -- "$path" 2>/dev/null)" || { status=2; break; }
-        [ -z "$entry" ] || held=1
-      done
       [ "$held" -eq 1 ] || printf '%s\n' "$path"
       continue
     fi
-    case "$entry" in *" blob "*) ;; *) continue ;; esac
-    git -C "$repo" cat-file blob "$commit:$path" > "$tmp/blob" 2>/dev/null || { status=2; break; }
+    case "$mode" in 100* | 120000) ;; *) continue ;; esac # no file content
+    oss_readiness_merge_new "$repo" "$plan.$i" "$sha" "$bases" || { status=2; break; }
     printf '+++ b/%s\n' "$path"
-    oss_readiness_new_lines "$repo" "$path" "$tmp/blob" "${OSS_MERGE_KNOWN[@]}" > "$tmp/new" || { status=2; break; }
-    sed 's/^/+/' "$tmp/new" || status=2
-  done < "$tmp/paths"
+    sed 's/^/+/' "$plan.$i" || status=2
+  done < "$plan"
   rm -rf "$tmp"
   return "$status"
 }
@@ -526,7 +584,7 @@ oss_readiness_scan_secrets_index() {
 # Prints paths and patterns, never the match. Returns 0 on a hit, 1 when
 # clean, 2 when git failed. Needs bash 4 for the dedupe table.
 oss_readiness_scan_secrets_commits() {
-  local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key row
+  local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key row plan sha held bases i
   local -a parents=()
   local -A seen=()
   tmp="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-commit.XXXXXX")" || return 2
@@ -535,18 +593,22 @@ oss_readiness_scan_secrets_commits() {
     row="$(git -C "$repo" rev-list --parents -n 1 "$commit" 2>/dev/null)" || { rm -f "$tmp"; return 2; }
     read -r -a parents <<< "$row"
     if [ "${#parents[@]}" -gt 2 ]; then
-      oss_readiness_merge_plan "$repo" "$commit" "$tmp.paths" || { rm -f "$tmp"*; return 2; }
-      while IFS= read -r -d '' path; do
+      plan="${OSS_READINESS_PLAN_DIR:-}"
+      plan="${plan:+$plan/$commit}"
+      plan="${plan:-$tmp.plan}"
+      oss_readiness_merge_plan "$repo" "$commit" "$plan" || { rm -f "$tmp"*; return 2; }
+      i=0
+      while IFS= read -r -d '' path && IFS= read -r -d '' mode && IFS= read -r -d '' sha &&
+        IFS= read -r -d '' held && IFS= read -r -d '' bases; do
+        i=$((i + 1))
+        case "$mode" in 100* | 120000) ;; *) continue ;; esac # no file content
         oss_readiness_secret_path_skipped "$path" && continue
-        blob="$(git -C "$repo" ls-tree --full-tree "$commit" -- "$path" 2>/dev/null)" || { rm -f "$tmp"*; return 2; }
-        case "$blob" in *" blob "*) ;; *) continue ;; esac # a submodule
-        git -C "$repo" cat-file blob "$commit:$path" > "$tmp" 2>/dev/null || { rm -f "$tmp"*; return 2; }
-        oss_readiness_new_lines "$repo" "$path" "$tmp" "${OSS_MERGE_KNOWN[@]}" > "$tmp.new" || { rm -f "$tmp"*; return 2; }
-        if _oss_readiness_secret_hit "$tmp.new" "$path"; then
+        oss_readiness_merge_new "$repo" "$plan.$i" "$sha" "$bases" || { rm -f "$tmp"*; return 2; }
+        if _oss_readiness_secret_hit "$plan.$i" "$path"; then
           hit=0
         fi
-      done < "$tmp.paths"
-      rm -f "$tmp.new" "$tmp.paths"
+      done < "$plan"
+      rm -f "$tmp"*
       continue
     fi
     # -z record pairs: ":<old mode> <new mode> <old sha> <new sha> <status>", then the path.

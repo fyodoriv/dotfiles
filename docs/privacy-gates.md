@@ -69,6 +69,8 @@ short version every contributor needs:
    `git fetch` and push again. For a merge commit, the content, history, marker
    and secret scans read only the lines that no parent holds in the same file,
    counting a parent only when the run scans it or a trusted tip reaches it.
+   The hook plans each merge once per ref, from one `git diff-tree` per counted
+   parent, so files that a merge takes unchanged cost no extra Git call (#1445).
    When a pushed ref adds no commit the remote lacks (for example a new
    tag on a commit already on `origin`), the hook still scans the whole
    pushed tree, but it skips the per-commit history and marker scans:

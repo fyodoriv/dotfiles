@@ -308,6 +308,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   OSS_READINESS_TRUSTED_TIPS="$trusted_tips"
   # shellcheck disable=SC2034
   OSS_READINESS_SCAN_LIST="$marker_dir/commits"
+  # The scans of this ref share one plan for each merge. A new folder for each
+  # ref: the trusted commits, and so the plan, differ between refs.
+  # shellcheck disable=SC2034
+  OSS_READINESS_PLAN_DIR="$(mktemp -d "$marker_dir/plan.XXXXXX")" || private_scan_error
 
   # Check the walk before either per-commit scan reads it. A process
   # substitution would hide a failed or partial walk from the loop.

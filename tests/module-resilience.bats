@@ -569,3 +569,57 @@ EOF
   source "$TEST_DOTFILES/modules/resilience/doctor.sh"
   grep -q '^fail|You:.*dotfiles-netdata-setup --boot-steps' "$TEST_DIR/netdata-result"
 }
+
+# A launchd job starts with 256 open files. The check must judge the limit a
+# person's shell gets, not the limit of the doctor process (#1458).
+_fd_check_with_shell_limit() {
+  printf '#!/bin/sh\necho "%s"\n' "$1" > "$TEST_DOTFILES/bin/zsh"
+  chmod +x "$TEST_DOTFILES/bin/zsh"
+  export PATH="$TEST_DOTFILES/bin:$PATH" KEEP_AWAKE_TOOLS=false
+  check() {
+    [ "$1" = resilience.ulimit_sufficient ] || return 0
+    if eval "$3"; then echo pass > "$TEST_DIR/fd"; else echo fail > "$TEST_DIR/fd"; fi
+  }
+  check_advisory() { :; }
+  ulimit -S -n 256
+  source "$TEST_DOTFILES/modules/resilience/doctor.sh"
+}
+
+@test "open files: a scheduled run passes when the shell raises the limit" {
+  _fd_check_with_shell_limit 65535
+  [ "$(cat "$TEST_DIR/fd")" = pass ]
+}
+
+@test "open files: a shell that keeps a low limit still fails" {
+  _fd_check_with_shell_limit 256
+  [ "$(cat "$TEST_DIR/fd")" = fail ]
+}
+
+# Exit 3 from the sync tool means the app container cannot be read (#1459).
+_amphetamine_doctor() {
+  cp "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$TEST_DOTFILES/bin/"
+  cp -R "$BATS_TEST_DIRNAME/../lib/." "$TEST_DOTFILES/lib/"
+  sed -n '/^# Soft drift check/,/^# .. Wake recovery/p' "$BATS_TEST_DIRNAME/../modules/resilience/doctor.sh" > "$TEST_DOTFILES/modules/resilience/doctor.sh"
+  mkdir -p "$TEST_DOTFILES/data" "$TEST_DIR/installed.app"
+  printf '{"setting":true}\n' > "$TEST_DOTFILES/data/amphetamine-prefs.json"
+  printf '#!/bin/sh\nexit %s\n' "$1" > "$TEST_DOTFILES/bin/dotfiles-amphetamine-sync"
+  printf '#!/bin/sh\n[ "$1" = source-path ] && printf "%%s\\n" "%s"\nexit 0\n' "$TEST_DOTFILES" > "$TEST_DOTFILES/bin/chezmoi"
+  chmod +x "$TEST_DOTFILES/bin/dotfiles-amphetamine-sync" "$TEST_DOTFILES/bin/chezmoi"
+  run env AMPHETAMINE_APP_PATH="$TEST_DIR/installed.app" DOTFILES_LOCAL_OVERRIDES="$TEST_DIR/overrides" \
+    XDG_STATE_HOME="$TEST_HOME/.local/state" DOTFILES_DOCTOR_NOTIFY=0 PATH="$TEST_DOTFILES/bin:$PATH" \
+    bash "$TEST_DOTFILES/bin/dotfiles-doctor" --json --module resilience
+}
+
+@test "amphetamine: an unreadable container is not checked, never drift" {
+  _amphetamine_doctor 3
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | jq -e '[.[] | select(.id == "resilience.amphetamine_sync_in_sync")]
+    | length == 1 and .[0].status == "skip" and (.[0].message | contains("not checked"))' >/dev/null
+}
+
+@test "amphetamine: real drift still fails" {
+  _amphetamine_doctor 1
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | jq -e '[.[] | select(.id == "resilience.amphetamine_sync_in_sync")]
+    | length == 1 and .[0].status == "fail"' >/dev/null
+}

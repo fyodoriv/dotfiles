@@ -46,11 +46,11 @@ The repo is feature-stable for the documented user stories. Current operating mo
 
 ## Road to June 2027
 
-Scored safety limits for coding agents ([VISION.md](VISION.md#strategy-the-floor-first-then-scored-agent-limits), [#1455](https://github.com/fyodoriv/dotfiles/issues/1455)). The floor comes first.
+Scored safety limits for coding agents ([VISION.md](VISION.md#strategy-the-floor-first-then-scored-agent-limits), [#1455](https://github.com/fyodoriv/dotfiles/issues/1455)). The blocking floor rows come first.
 
 | By | Number | What a visitor can see or run |
 |---|---|---|
-| 2027-05-15 | 100 commands labelled by the owner | `scripts/guard-score.sh` on a small public example set |
+| 2027-05-15 | The owner has labelled the set of 100 | `scripts/guard-score.sh` on a small public example set |
 | 2027-05-31 | Baseline and result: wrong decisions of 100 | The counts in `docs/agent-hooks.md`; missed commands only after their fix |
 | 2027-06-30 | At most 1 wrong of 100 | The labelled set, and the score on every change to the guard |
 

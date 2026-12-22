@@ -59,27 +59,32 @@ are measured. dotfiles adds no AI features.
 **The floor, always first.** State on 2026-12-22, on the owner's Mac.
 `dotfiles metrics --table` prints rows 1 to 3.
 
-| Must hold | Check | Today |
-|---|---|---|
-| Shell starts in under 200 ms | [shell startup row](docs/metrics.md#metrics) | No: 230 ms, Mac under load |
-| At least 95% of the last 30 doctor runs have no failure | [doctor row](docs/metrics.md#metrics) | No: 13% |
-| One typed command sets up a fresh Mac | [fresh Mac row](docs/metrics.md#metrics) | Yes: 1. Real installs are not counted yet ([#894](https://github.com/fyodoriv/dotfiles/issues/894)) |
-| No leak: 0 private matches and no open P0 or P1 leak-gate bug | private-reference row and `gh issue list --label priority/P1` | No: 0 matches, open [#1452](https://github.com/fyodoriv/dotfiles/issues/1452) and [#1453](https://github.com/fyodoriv/dotfiles/issues/1453) |
-| The default branch is green | `gh run list -w ci.yml -b feat/chezmoi -e push -L 5` | Yes: last 5 runs passed |
+| Must hold | Kind | Check | Today |
+|---|---|---|---|
+| Shell starts in under 200 ms | watched | [shell startup row](docs/metrics.md#metrics) | No: 240 ms on a loaded Mac, idle not measured ([#1462](https://github.com/fyodoriv/dotfiles/issues/1462)) |
+| At least 95% of the last 30 doctor runs have no failure, by 2027-03-31 | watched | [doctor row](docs/metrics.md#metrics) | No: 13% ([#1458](https://github.com/fyodoriv/dotfiles/issues/1458), [#1459](https://github.com/fyodoriv/dotfiles/issues/1459), [#1460](https://github.com/fyodoriv/dotfiles/issues/1460), [#1461](https://github.com/fyodoriv/dotfiles/issues/1461), [#1432](https://github.com/fyodoriv/dotfiles/issues/1432)) |
+| One typed command sets up a fresh Mac | watched | [fresh Mac row](docs/metrics.md#metrics) | Yes: 1. Real installs are not counted yet ([#894](https://github.com/fyodoriv/dotfiles/issues/894)) |
+| No leak: 0 private matches and no open P0 or P1 leak-gate bug | blocks | private-reference row and `gh issue list --label priority/P1` | No: 0 matches, open [#1452](https://github.com/fyodoriv/dotfiles/issues/1452) and [#1453](https://github.com/fyodoriv/dotfiles/issues/1453) |
+| The default branch is green | blocks | `gh run list -w ci.yml -b feat/chezmoi -e push -L 5` | Yes: last 5 runs passed |
+
+Only the rows marked `blocks`, and anything broken that a user meets today,
+hold the track; tasks for `watched` rows come first in the queue but do not
+hold it.
 
 **The AI quality track, next in line.** Prove that the git guard stops
 dangerous commands and lets safe ones pass
-([#1455](https://github.com/fyodoriv/dotfiles/issues/1455)). When the floor
-holds, this track comes before every other improvement.
+([#1455](https://github.com/fyodoriv/dotfiles/issues/1455)). When nothing
+holds it, this track comes before every other improvement.
 
-- Number: wrong decisions out of 100 commands (50 to block, 50 to allow), labelled by the owner.
+- Number: wrong decisions out of 100, on a command set that the owner labels (half to block, half to allow).
 - Baseline: not measured. Target: at most 1 wrong by 2027-05-31.
 - Stop: under 3 wrong at baseline means publish the number and change nothing. Over 5 wrong after one round of fixes means stop adding word patterns and compare a parser-based upstream guard.
 - A missed dangerous command is published only after it is fixed.
 
 **What stops.** Work that serves neither the floor nor the track waits at P3:
 new Orca integration, mise preparation, and growth of the local agent loop.
-Kill criteria and their dates do not change.
+Kill criteria and their dates do not change. [#1463](https://github.com/fyodoriv/dotfiles/issues/1463) answers the
+`dotfiles apply` rule; the mise and consolidation tasks do not move its number.
 
 ## Strategy: self-healing > documented manual steps
 

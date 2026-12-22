@@ -179,24 +179,45 @@ private_pattern_match() {
   esac
 }
 
-# Asks the push destination for its default branch tip. Local refs can be set
-# to anything, so none of them is trusted for this. Prints the commit id, and
-# fails when the call fails or times out, or this clone lacks the commit.
-destination_default_tip() {
-  local out value name sha=""
-  out="$(GIT_TERMINAL_PROMPT=0 run_with_timeout 5 \
-    git -C "$CURRENT_REPO" ls-remote --symref -- "$remote_url" HEAD < /dev/null)" || return 1
-  # The "ref: refs/heads/<name>" row comes first; the other HEAD row has the id.
-  while IFS=$'\t' read -r value name; do
-    [ "$name" != "HEAD" ] || sha="$value"
-  done <<< "$out"
-  [[ "$sha" =~ ^[0-9a-f]{40,64}$ ]] || return 1
-  git -C "$CURRENT_REPO" cat-file -e "$sha^{commit}" 2>/dev/null || return 1
-  printf '%s\n' "$sha"
-}
-tip_asked=0
+# Asks the push destination, once per push, for its default branch and branch
+# heads. Local refs can be set to anything, or be left over from an earlier URL,
+# so none of them says what the destination holds. Sets remote_heads and
+# remote_tip to the commits it named that this clone has; a failed or timed-out
+# call leaves both empty.
+destination_asked=0
+destination_answered=0
+heads_missing=0
 tip_unknown=0
+new_ref_unbounded=0
 remote_tip=""
+remote_heads=()
+ask_destination() {
+  local out value name type head=""
+  local -a ids=()
+  [ "$destination_asked" -eq 0 ] || return 0
+  destination_asked=1
+  out="$(GIT_TERMINAL_PROMPT=0 run_with_timeout 5 \
+    git -C "$CURRENT_REPO" ls-remote -- "$remote_url" HEAD 'refs/heads/*' < /dev/null)" || return 0
+  destination_answered=1
+  while IFS=$'\t' read -r value name; do
+    case "$name" in HEAD | refs/heads/*) ;; *) continue ;; esac
+    [[ "$value" =~ ^[0-9a-f]{40,64}$ ]] || continue
+    ids+=("$value")
+    [ "$name" != "HEAD" ] || head="$value"
+  done <<< "$out"
+  [ "${#ids[@]}" -gt 0 ] || return 0
+  # One process tells which of the commits are here.
+  printf '%s^{commit}\n' "${ids[@]}" |
+    git -C "$CURRENT_REPO" cat-file --batch-check > "$marker_dir/heads" 2>/dev/null || private_scan_error
+  while read -r value type _; do
+    if [ "$type" = "commit" ]; then
+      remote_heads+=("$value")
+      [ "$value" != "$head" ] || remote_tip="$value"
+    else
+      heads_missing=1
+    fi
+  done < "$marker_dir/heads"
+}
 
 scan_failed=0
 # Stdin payload format: <local ref> <local sha> <remote ref> <remote sha>
@@ -251,32 +272,34 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
   # Commits the destination already has are public, so no scan reads them
   # again: a merge of the default branch must not bring its text into the
-  # range (#1430). Only the destination says what it has: the commit it reports
-  # for this branch (remote_sha) and, when the range holds a merge, its default
-  # branch tip. A new branch, or a remote_sha this clone has never fetched, also
-  # skips what the remote-tracking refs of this remote hold.
+  # range (#1430). Only the destination says what it has (#1439): for a known
+  # branch the commit it reports (remote_sha) and, when the range holds a
+  # merge, its default branch tip; for a new branch, or a remote_sha this clone
+  # has never fetched, its branch heads. With no answer the whole branch is
+  # scanned.
   zero_sha=0000000000000000000000000000000000000000
-  use_remote_tracking=0
-  trusted_tips=""
+  new_ref=0
   if [ "$remote_sha" = "$zero_sha" ] ||
     ! git -C "$CURRENT_REPO" cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    range_args=("$local_sha" --not "--remotes=$remote_name")
-    use_remote_tracking=1
+    new_ref=1
+    ask_destination
+    range_args=("$local_sha" --not "${remote_heads[@]}")
+    trusted_tips="${remote_heads[*]}"
+    if [ "$destination_answered" -eq 0 ] || [ "$heads_missing" -eq 1 ]; then
+      new_ref_unbounded=1
+    fi
   else
     range_args=("$local_sha" --not "$remote_sha")
     trusted_tips="$remote_sha"
-  fi
-  merges="$(git -C "$CURRENT_REPO" rev-list --merges --max-count=1 "${range_args[@]}" 2>/dev/null)" || private_scan_error
-  if [ -n "$merges" ]; then
-    if [ "$tip_asked" -eq 0 ]; then
-      tip_asked=1
-      remote_tip="$(destination_default_tip)" || remote_tip=""
-    fi
-    if [ -n "$remote_tip" ]; then
-      range_args+=("$remote_tip")
-      trusted_tips+=" $remote_tip"
-    else
-      tip_unknown=1
+    merges="$(git -C "$CURRENT_REPO" rev-list --merges --max-count=1 "${range_args[@]}" 2>/dev/null)" || private_scan_error
+    if [ -n "$merges" ]; then
+      ask_destination
+      if [ -n "$remote_tip" ]; then
+        range_args+=("$remote_tip")
+        trusted_tips+=" $remote_tip"
+      else
+        tip_unknown=1
+      fi
     fi
   fi
   # oss_readiness_merge_plan reads these: a merge skips a parent's text only
@@ -290,7 +313,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # substitution would hide a failed or partial walk from the loop.
   git -C "$CURRENT_REPO" rev-list "${range_args[@]}" > "$marker_dir/commits" 2>/dev/null || private_scan_error
   scan_whole_tree=0
-  if [ "$use_remote_tracking" -eq 1 ] && [ ! -s "$marker_dir/commits" ]; then
+  if [ "$new_ref" -eq 1 ] && [ ! -s "$marker_dir/commits" ]; then
     # Already public: keep the tree and email checks, skip history and markers.
     scan_whole_tree=1
     range_args=("$local_sha")
@@ -485,6 +508,8 @@ fi
 if [ "$scan_failed" -ne 0 ]; then
   [ "$tip_unknown" -eq 0 ] ||
     printf '\n%sRun git fetch, then push again: the merged default branch is newer than your copy.%s\n' "$YEL" "$RST" >&2
+  [ "$new_ref_unbounded" -eq 0 ] ||
+    printf '\n%sRun git fetch, then push again: the destination did not answer, or has commits your copy lacks.%s\n' "$YEL" "$RST" >&2
   printf '\n%spush blocked by dotfiles pre-push hook%s\n' "$RED" "$RST" >&2
   printf '%sIf a person checked it: dotfiles leak allow --once <commit sha>, in a terminal.%s\n' "$YEL" "$RST" >&2
   exit 1

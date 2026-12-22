@@ -24,6 +24,8 @@ EOF
   : > "$EMPTY_ENV_FILE"
   # Keep the runner's gh hosts out of the marker scan.
   export GH_CONFIG_DIR="$TEST_DIR/gh-config"
+  # The hook asks the destination for its heads. No test may reach a network.
+  export GIT_ALLOW_PROTOCOL=file
 }
 
 teardown() {
@@ -166,6 +168,17 @@ _push_range() {
 refs/heads/topic $5 refs/heads/topic $6
 EOF
 ' _ "$1" "$HOOK" "$2" "https://github.com/fyodoriv/dotfiles.git" "$3" "$4"
+}
+
+# Makes "$1"'s HEAD the main branch of a local stand-in for the GitHub.com URL
+# that _push_range pushes to.
+_destination_has() {
+  local dest="$TEST_DIR/dest.git"
+  git init --quiet --bare --initial-branch=main "$dest"
+  git -C "$1" push --quiet "$dest" HEAD:refs/heads/main
+  export GIT_CONFIG_COUNT=1
+  export GIT_CONFIG_KEY_0="url.$dest.insteadOf"
+  export GIT_CONFIG_VALUE_0="https://github.com/fyodoriv/dotfiles.git"
 }
 
 _commit_file() {
@@ -370,7 +383,7 @@ SH
   local repo="$TEST_DIR/repo" unknown=1111111111111111111111111111111111111111
   _make_repo "$repo" "public@example.test"
   _commit_file "$repo" old.md "company-private old"
-  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  _destination_has "$repo"
   _pattern_env 'company-private'
 
   _commit_file "$repo" notes.md "clean"
@@ -407,11 +420,11 @@ SH
   [[ "$output" == *"private pattern scan failed"* ]]
 }
 
-@test "pre-push new-branch push scans only commits no remote ref has" {
+@test "pre-push new-branch push scans only commits the destination lacks" {
   local repo="$TEST_DIR/repo"
   _make_repo "$repo" "public@example.test"
   _commit_file "$repo" old.md "company-private old"
-  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  _destination_has "$repo"
   _commit_file "$repo" bad.md "bad company-private"
   _pattern_env 'company-private'
 
@@ -426,7 +439,7 @@ SH
   local repo="$TEST_DIR/repo"
   _make_repo "$repo" "public@example.test"
   _commit_file "$repo" tracked.md "company-private here"
-  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  _destination_has "$repo"
   _pattern_env 'company-private'
 
   _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" 0000000000000000000000000000000000000000
@@ -442,7 +455,7 @@ _public_history_repo() {
   _make_repo "$repo" "public@example.test"
   _commit_file "$repo" notes.md "see company-private wiki at /Users/$user/x"
   _commit_file "$repo" notes.md "nothing to see"
-  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  _destination_has "$repo"
   _pattern_env 'company-private'
 }
 

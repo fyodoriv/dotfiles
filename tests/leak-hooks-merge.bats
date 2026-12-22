@@ -263,6 +263,39 @@ _run_pre_commit() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
+@test "pre-push refuses a new branch on top of a stray tracking ref" {
+  _foreign_commit
+  printf 'more\n' > "$REPO/more.txt"
+  _commit "test: later"
+
+  _push_topic "" "$ZERO_SHA"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"foreign.txt: matches"* ]]
+}
+
+@test "pre-push allows a normal new branch from the public default branch" {
+  git -C "$REPO" checkout --quiet -b fresh main
+  printf 'clean\n' > "$REPO/clean.txt"
+  _commit "feat: clean"
+
+  _push_topic "" "$ZERO_SHA"
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "pre-push scans a whole new branch when the destination cannot be asked" {
+  git -C "$REPO" checkout --quiet -b fresh main
+  printf 'clean\n' > "$REPO/clean.txt"
+  _commit "feat: clean"
+
+  _push_topic "$TEST_DIR/missing.git" "$ZERO_SHA"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"public.txt: matches"* ]]
+  [[ "$output" == *"Run git fetch, then push again"* ]]
+}
+
 @test "pre-commit allows a conflicted merge of flagged text that is public" {
   _merge_and_resolve main
 

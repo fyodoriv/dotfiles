@@ -103,6 +103,9 @@
 #   HEAVY_RUN_DISK_PROBE  a command that prints the free disk in GB; replaces df (tests)
 #   HEAVY_RUN_MEMORY_GUARD  1 = under memory pressure stop every run but the
 #                       oldest until it clears; 0 = off (setting heavy_run_memory_guard)
+#   HEAVY_RUN_FREE_MODEL  1 = while memory pressure holds a run, unload the Ollama
+#                       models not kept "Forever"; 0 = off (setting
+#                       heavy_run_free_model; default 1)
 #   HEAVY_RUN_PAUSE_APPS  real-time apps (process names, comma-separated) that
 #                       limit runs until the hold clears (default GeForceNOW; empty = off)
 #   HEAVY_RUN_PAUSE_FOCUS  1 = a listed app holds runs only while it is the app
@@ -178,6 +181,11 @@ check_num HEAVY_RUN_RAMP "$ramp"
 case "${HEAVY_RUN_KEEP_ORPHAN:-0}" in
   0 | 1) ;;
   *) echo "heavy-run: HEAVY_RUN_KEEP_ORPHAN must be 0 or 1, got '$HEAVY_RUN_KEEP_ORPHAN'" >&2; exit 2 ;;
+esac
+
+case "${HEAVY_RUN_FREE_MODEL:-1}" in
+  0 | 1) ;;
+  *) echo "heavy-run: HEAVY_RUN_FREE_MODEL must be 0 or 1, got '$HEAVY_RUN_FREE_MODEL'" >&2; exit 2 ;;
 esac
 
 # Shared by the run and --status: slot files, owner files, wait reasons.
@@ -591,6 +599,70 @@ exec perl -e "$common_code"'
   sub memo { my ($k, $f) = @_; my $now = Time::HiRes::time(); my $m = $memo{$k};
     return $m->[1] if $m && $now - $m->[0] < 1; $memo{$k} = [$now, my $v = $f->()]; return $v; }
 
+  # An idle local model holds 6 to 9 GB for minutes after a call, and the queue
+  # then runs one at a time (#1449). While memory pressure holds a run, the
+  # scheduler unloads each Ollama model once; Ollama loads it again on its next call.
+  sub output_within {
+    my ($secs, @c) = @_;
+    my $pid = open(my $h, "-|") // return;
+    if (!$pid) {
+      open(STDERR, ">", "/dev/null");
+      $SIG{ALRM} = "DEFAULT"; alarm $secs;
+      { exec { $c[0] } @c; }
+      POSIX::_exit(127);
+    }
+    my @out = <$h>;
+    return close($h) ? \@out : undef;
+  }
+  # Start a command and do not wait for it: the scheduler must not stall.
+  sub start_detached {
+    my (@c) = @_;
+    my $pid = fork() // return 0;
+    if (!$pid) {
+      my $child = fork();
+      if (defined $child && !$child) {
+        open(STDIN, "<", "/dev/null"); open(STDOUT, ">", "/dev/null"); open(STDERR, ">", "/dev/null");
+        $SIG{ALRM} = "DEFAULT"; alarm 60;
+        exec { $c[0] } @c;
+      }
+      POSIX::_exit(0);
+    }
+    waitpid($pid, 0);
+    return 1;
+  }
+  my $free_checked = 0;
+  sub free_models {
+    my ($why) = @_;
+    return if time - $free_checked < 5;
+    $free_checked = time;
+    return unless setting("HEAVY_RUN_FREE_MODEL", "heavy_run_free_model", 1, $is_bit);
+    my $url = $ENV{OLLAMA_HOST} || "127.0.0.1:11434";
+    $url = "http://$url" unless $url =~ m{://};
+    $url =~ s{/+\z}{};
+    $url =~ s{//0\.0\.0\.0(?=:|\z)}{//127.0.0.1};
+    $url =~ s{//(?=:|\z)}{//127.0.0.1};
+    $url .= ":11434" unless $url =~ m{:\d+\z};
+    # Ask the server first: a bare `ollama ps` can start the Ollama app.
+    return unless output_within(3, "curl", "-fsS", "-m", "2", "$url/api/version");
+    my $ps = output_within(2, "ollama", "ps") or return;
+    # One unload per model until pressure clears, or 5 minutes pass.
+    my %done;
+    if (open(my $f, "<", "$dir/freed-models")) {
+      while (<$f>) { $done{$2} = $1 if /^(\d+)\t(\S+)$/ && time - $1 < 300; }
+    }
+    for (@$ps) {
+      # NAME ID ... UNTIL. "Forever" is a keep-alive the user chose.
+      next unless /^(\S+)\s+[0-9a-f]{12}\s/;
+      my $model = $1;
+      next if $done{$model} || /(?:Forever|Stopping\.\.\.)\s*$/;
+      next unless start_detached("ollama", "stop", $model);
+      $done{$model} = time;
+      print STDERR "heavy-run: $why: unloading idle model $model\n";
+      if (open(my $wl, ">>", $waitlog)) { print $wl stamp(), " unload model=$model pid=$$\n"; close $wl; }
+    }
+    put("$dir/freed-models", join("", map { "$done{$_}\t$_\n" } sort keys %done)) if %done;
+  }
+
   # Write a file whole (a reader sees the old or the new text), only while
   # $alive exists, so nothing is left behind for a ticket that just went away.
   sub put {
@@ -828,6 +900,10 @@ exec perl -e "$common_code"'
     my @marks = ("$dir/exclusive.paused");
     if (opendir(my $sd, $slotdir)) { push @marks, map { "$slotdir/$_" } grep { /^s\d+\.paused$/ } readdir $sd; }
     for my $m (@marks) { next if $pause{$m}; unlink $m if -e $m; }
+
+    my ($held) = map { /^(memory pressure[^(]*?)(?: \(older runs go first\))?\z/ ? $1 : () } values %why, values %pause;
+    if (defined $held) { free_models($held); }
+    elsif (-e "$dir/freed-models" && memo("pressure", \&pressure) eq "") { unlink "$dir/freed-models"; }
   }
 
   # --- The gate: while every new process holds it shared, an older waiter is never first.

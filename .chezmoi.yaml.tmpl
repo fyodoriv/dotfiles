@@ -90,6 +90,10 @@
 {{- if hasKey . "heavy_run_memory_guard" -}}
 {{-   $heavyRunMemoryGuard = .heavy_run_memory_guard -}}
 {{- end -}}
+{{- $heavyRunFreeModel := "" -}}
+{{- if hasKey . "heavy_run_free_model" -}}
+{{-   $heavyRunFreeModel = .heavy_run_free_model -}}
+{{- end -}}
 {{/* claude_permissions: manage (default) pins bypassPermissions in Claude
      Code and the ~/bin/claude wrapper; keep leaves the person's prompts on. */ -}}
 {{- $claudePermissions := "manage" -}}
@@ -366,6 +370,9 @@ data:
 {{- end }}
 {{- if ne (toString $heavyRunMemoryGuard) "" }}
   heavy_run_memory_guard: {{ $heavyRunMemoryGuard }}
+{{- end }}
+{{- if ne (toString $heavyRunFreeModel) "" }}
+  heavy_run_free_model: {{ $heavyRunFreeModel }}
 {{- end }}
 {{- if ne $claudePermissions "manage" }}
   claude_permissions: {{ $claudePermissions | quote }}

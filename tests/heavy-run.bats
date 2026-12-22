@@ -20,7 +20,9 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/home" HEAVY_RUN_SLOTS=1 HEAVY_RUN_RAMP=0 HEAVY_RUN_PROBE=true
   # No real-time app holds the tests, even while one runs on this Mac.
   export HEAVY_RUN_PAUSE_APPS=""
-  unset XDG_CONFIG_HOME HEAVY_RUN_MAX_LOAD HEAVY_RUN_EXCLUSIVE_WAIT HEAVY_RUN_LOAD_FLOOR HEAVY_RUN_LOAD_PROBE
+  # A test with a pressure probe must not unload a real model on this Mac.
+  export HEAVY_RUN_FREE_MODEL=0
+  unset XDG_CONFIG_HOME OLLAMA_HOST HEAVY_RUN_MAX_LOAD HEAVY_RUN_EXCLUSIVE_WAIT HEAVY_RUN_LOAD_FLOOR HEAVY_RUN_LOAD_PROBE
   unset HEAVY_RUN_REALTIME_SLOTS
   unset HEAVY_RUN_HELD HEAVY_RUN_TOKEN FIFO_RELEASE orphan_pids
   unset BATS_RT_PROBE_ROOT BATS_RT_PROBE_CHILDREN
@@ -648,6 +650,86 @@ start_holder() {
 release_all() {
   : > "$RELEASE_ALL"
   wait
+}
+
+# Stubs for the idle-model unload (#1449): a server that answers, one idle model
+# and one kept "Forever". `ollama stop` clears the pressure.
+fake_ollama() {
+  local bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\necho "$*" >> "%s/curl.log"\n[ ! -e "%s/server-down" ]\n' \
+    "$BATS_TEST_TMPDIR" "$BATS_TEST_TMPDIR" > "$bin/curl"
+  cat > "$bin/ollama" <<SH
+#!/bin/sh
+echo "\$*" >> "$BATS_TEST_TMPDIR/ollama.log"
+if [ "\$1" = ps ]; then
+  echo "NAME           ID              SIZE      PROCESSOR    CONTEXT    UNTIL"
+  echo "llama3.1:8b    46e0c10c039e    9.1 GB    100% GPU     32768      4 minutes from now"
+  echo "pinned:1b      baf6a787fdff    1.0 GB    100% GPU     4096       Forever"
+else
+  rm -f "$BATS_TEST_TMPDIR/pressure"
+fi
+SH
+  chmod +x "$bin/curl" "$bin/ollama"
+  export PATH="$bin:$PATH" HEAVY_RUN_SLOTS=2 HEAVY_RUN_MEMORY_GUARD=0
+  export HEAVY_RUN_PROBE="test -e '$BATS_TEST_TMPDIR/pressure' && echo memory pressure warn"
+  unset HEAVY_RUN_FREE_MODEL
+}
+
+@test "heavy-run: free model: memory pressure unloads the idle model and the next run starts" {
+  fake_ollama
+  start_holder
+  wait_held 1
+  : >"$BATS_TEST_TMPDIR/pressure"
+  run timeout 30 "$SCRIPT" echo second
+  [ "$status" -eq 0 ]
+  [[ "$output" == *second* ]]
+  [ "$(grep -c '^stop llama3.1:8b$' "$BATS_TEST_TMPDIR/ollama.log")" -eq 1 ]
+  ! grep -q 'stop pinned' "$BATS_TEST_TMPDIR/ollama.log"
+  grep -q 'unload model=llama3.1:8b' "$HEAVY_RUN_DIR/waits.log"
+  grep -q 'http://127.0.0.1:11434/api/version' "$BATS_TEST_TMPDIR/curl.log"
+  release_all
+}
+
+@test "heavy-run: free model: one unload while pressure lasts" {
+  fake_ollama
+  export HEAVY_RUN_PROBE="echo memory pressure warn"
+  start_holder
+  wait_held 1
+  "$SCRIPT" true 2>"$BATS_TEST_TMPDIR/err" &
+  local waiter=$!
+  sleep 7  # the scheduler asks again every 5 s
+  [ "$(grep -c '^stop ' "$BATS_TEST_TMPDIR/ollama.log")" -eq 1 ]
+  release_all
+  wait "$waiter" 2>/dev/null || true
+}
+
+@test "heavy-run: free model: an unreachable server runs no ollama" {
+  fake_ollama
+  : >"$BATS_TEST_TMPDIR/server-down"
+  : >"$BATS_TEST_TMPDIR/pressure"
+  start_holder
+  wait_held 1
+  run timeout 3 "$SCRIPT" true
+  [ "$status" -eq 124 ]
+  [ -s "$BATS_TEST_TMPDIR/curl.log" ]
+  [ ! -e "$BATS_TEST_TMPDIR/ollama.log" ]
+  release_all
+}
+
+@test "heavy-run: free model: HEAVY_RUN_FREE_MODEL=0 leaves the model loaded" {
+  fake_ollama
+  export HEAVY_RUN_FREE_MODEL=0
+  : >"$BATS_TEST_TMPDIR/pressure"
+  start_holder
+  wait_held 1
+  run timeout 3 "$SCRIPT" true
+  [ "$status" -eq 124 ]
+  [ ! -e "$BATS_TEST_TMPDIR/curl.log" ]
+  [ ! -e "$BATS_TEST_TMPDIR/ollama.log" ]
+  release_all
+  HEAVY_RUN_FREE_MODEL=yes run "$SCRIPT" true
+  [ "$status" -eq 2 ]
 }
 
 @test "heavy-run: bare status reads an idle queue without creating state" {

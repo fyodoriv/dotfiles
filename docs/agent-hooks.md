@@ -789,6 +789,23 @@ memory pressure, free memory, and free disk checks still apply.
   `<n>` is the CPU use of the running process trees. When it is much smaller
   than the load, waiting will not lower the load.
 
+### Idle model unload
+
+On 2026-12-22, 10 runs waited on `memory pressure warn` while one ran and an idle
+`llama3.1:8b` held its memory. After `ollama stop`, pressure cleared in 5 seconds
+and four runs went together (#1449). So while memory pressure holds or pauses a
+run, `heavy-run` unloads the models that `ollama ps` lists. Ollama finishes a
+running request first and loads the model again on the next call.
+
+- One unload per model until pressure clears, or once in 5 minutes.
+- A model with keep-alive `Forever` stays loaded.
+- Nothing happens when `ollama` is not installed or its server does not answer in
+  2 seconds. `heavy-run` asks `OLLAMA_HOST` first and never starts the server.
+- Each unload prints one line and adds `unload model=<name>` to the wait log
+  (`~/.local/state/dotfiles/heavy-run-waits.log`). More than 10 an hour for one
+  model means a caller keeps loading it: fix the caller.
+- `dotfiles config set heavy_run_free_model 0` or `HEAVY_RUN_FREE_MODEL=0` turns it off.
+
 ### Auto load cap
 
 `heavy_run_max_load: auto` lets heavy-run own the load cap. Goal: run as much

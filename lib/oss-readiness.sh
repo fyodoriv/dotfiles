@@ -34,9 +34,9 @@ OSS_READINESS_ENV_KEYS=" OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EM
 # export prefix and surrounding whitespace. Quoted values keep their spaces.
 # A value in single quotes is literal. A value in double
 # quotes may start with ${KEY:-} or $KEY of the same key, to append to it.
-# Every other line, including comments, is ignored.
+# An unterminated quoted value fails parsing. Other lines are ignored.
 oss_readiness_parse_env_file() {
-  local file="$1" line key value
+  local file="$1" line key value prefix previous
   [ -f "$file" ] && [ -r "$file" ] || return 1
   while IFS= read -r line || [ -n "$line" ]; do
     line="${line%"${line##*[![:space:]]}"}"
@@ -50,10 +50,19 @@ oss_readiness_parse_env_file() {
     elif [[ "$value" =~ ^\"(.*)\"$ ]]; then
       value="${BASH_REMATCH[1]}"
       case "$value" in
-        "\${$key:-}"*) value="${!key:-}${value#"\${$key:-}"}" ;;
-        "\${$key}"*) value="${!key:-}${value#"\${$key}"}" ;;
-        "\$$key"*) value="${!key:-}${value#"\$$key"}" ;;
+        "\${$key:-}"*) prefix="\${$key:-}" ;;
+        "\${$key}"*) prefix="\${$key}" ;;
+        "\$$key"*) prefix="\$$key" ;;
+        *) prefix='' ;;
       esac
+      if [ -n "$prefix" ]; then
+        value="${value#"$prefix"}"
+        previous="${!key:-}"
+        [ -n "$previous" ] || value="${value#|}"
+        value="$previous$value"
+      fi
+    elif [[ "$value" == \'* || "$value" == \"* ]]; then
+      return 1
     fi
     printf -v "$key" '%s' "$value"
     export "${key?}"
@@ -74,6 +83,7 @@ oss_readiness_overlay_root() {
 # if the selected file cannot supply a private reference pattern.
 oss_readiness_load_private_env() {
   local candidate overlay_root
+  local previous_email_pattern="${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}"
 
   OSS_READINESS_INTERNAL_PATTERN=''
   OSS_READINESS_PATTERN_VERSION=''
@@ -87,7 +97,12 @@ oss_readiness_load_private_env() {
   fi
 
   [ -e "$candidate" ] || [ -L "$candidate" ] || return 1
-  oss_readiness_parse_env_file "$candidate" || return 2
+  if ! oss_readiness_parse_env_file "$candidate"; then
+    OSS_READINESS_INTERNAL_PATTERN=''
+    OSS_READINESS_PATTERN_VERSION=''
+    OSS_READINESS_PRIVATE_EMAIL_PATTERN="$previous_email_pattern"
+    return 2
+  fi
   [ -n "$OSS_READINESS_INTERNAL_PATTERN" ] || return 2
 }
 

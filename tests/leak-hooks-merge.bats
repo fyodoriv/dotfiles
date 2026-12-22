@@ -323,3 +323,167 @@ _run_pre_commit() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"public.txt: matches"* ]]
 }
+
+# ── Content that is already public (#1435) ─────────────────────────────
+
+# Pushes HEAD to the destination's "$1", which holds commit "$2" there.
+_push_branch() {
+  run bash -c 'cd "$1" && printf "refs/heads/%s %s refs/heads/%s %s\n" "$2" "$3" "$2" "$4" |
+    "$5" origin "$6"' \
+    _ "$REPO" "$1" "$(git -C "$REPO" rev-parse HEAD)" "$2" "$PRE_PUSH" "$DEST" 3>&-
+}
+
+# Checks out main, which holds public.txt with a flagged line, and adds "$1".
+_edit_public_file() {
+  git -C "$REPO" checkout --quiet main
+  printf '%s\n' "$1" >> "$REPO/public.txt"
+  git -C "$REPO" add -- public.txt
+}
+
+@test "pre-commit allows an edit of a file whose flagged line is public" {
+  _edit_public_file "plain"
+
+  _run_pre_commit
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "pre-commit allows the same edit on top of an unpushed commit" {
+  git -C "$REPO" checkout --quiet main
+  printf 'own\n' > "$REPO/own.txt"
+  _commit "test: not pushed yet"
+  _edit_public_file "plain"
+
+  _run_pre_commit
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "pre-commit refuses a new flagged line in a file that already has a public one" {
+  _edit_public_file "$(_flagged B)"
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"public.txt: matches"* ]]
+}
+
+@test "pre-commit refuses an edit of a file whose flagged line is only in an unpushed commit" {
+  git -C "$REPO" checkout --quiet main
+  _flagged B > "$REPO/own.txt"
+  _commit "test: not pushed yet"
+  printf 'plain\n' >> "$REPO/own.txt"
+  git -C "$REPO" add -- own.txt
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"own.txt: matches"* ]]
+}
+
+@test "pre-push allows an edit of a file whose flagged line is public" {
+  local base
+  base="$(git -C "$REPO" rev-parse main)"
+  _edit_public_file "plain"
+  git -C "$REPO" commit --quiet -m "docs: edit"
+
+  _push_branch main "$base"
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "pre-push refuses a new flagged line in a file that already has a public one" {
+  local base
+  base="$(git -C "$REPO" rev-parse main)"
+  _edit_public_file "$(_flagged B)"
+  git -C "$REPO" commit --quiet -m "docs: edit"
+
+  _push_branch main "$base"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"public.txt: matches"* ]]
+  [[ "$output" == *"match the private-reference pattern"* ]]
+}
+
+@test "pre-push refuses a public flagged line copied into another file" {
+  local base
+  base="$(git -C "$REPO" rev-parse main)"
+  git -C "$REPO" checkout --quiet main
+  cp "$REPO/public.txt" "$REPO/copy.txt"
+  _commit "docs: copy"
+
+  _push_branch main "$base"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"copy.txt: matches"* ]]
+}
+
+# main becomes a dotfiles repo with 60 files under lib/, pushed. "work" branches
+# from it and gets its own commit. Then main deletes them and adds a home path.
+_dotfiles_merge() {
+  local n
+  git -C "$REPO" checkout --quiet main
+  mkdir -p "$REPO/bin" "$REPO/home" "$REPO/lib"
+  : > "$REPO/bin/dotfiles-doctor"
+  printf 'plain\n' > "$REPO/home/zshrc"
+  for n in $(seq 1 60); do printf '%s\n' "$n" > "$REPO/lib/old-$n.sh"; done
+  printf 'keep\n' > "$REPO/lib/mine.sh"
+  _commit "test: dotfiles layout"
+  git -C "$REPO" push --quiet origin main
+  git -C "$REPO" checkout --quiet -b work
+  printf 'own\n' > "$REPO/own.txt"
+  _commit "test: own work"
+  git -C "$REPO" checkout --quiet main
+  git -C "$REPO" rm --quiet 'lib/old-*.sh'
+  printf 'export P=%s\n' "$(_home_path public)" >> "$REPO/home/zshrc"
+  _commit "test: main deletes and adds a home path"
+  git -C "$REPO" push --quiet origin main
+  git -C "$REPO" checkout --quiet work
+  git -C "$REPO" merge --quiet --no-ff --no-commit main
+}
+
+# Built from parts, so this file holds no home path.
+_home_path() {
+  printf '/%s/fixture/%s' Users "$1"
+}
+
+@test "pre-commit allows a merge that brings public deletions and home paths" {
+  _dotfiles_merge
+
+  _run_pre_commit
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "pre-commit refuses a protected deletion that the merge itself adds" {
+  _dotfiles_merge
+  git -C "$REPO" rm --quiet lib/mine.sh
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"1 protected file(s)"* ]]
+  [[ "$output" == *"lib/mine.sh"* ]]
+}
+
+@test "pre-commit refuses a home path that the merge itself adds" {
+  _dotfiles_merge
+  printf 'export Q=%s\n' "$(_home_path new)" >> "$REPO/home/zshrc"
+  git -C "$REPO" add -- home/zshrc
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"add a home path"* ]]
+  [[ "$output" != *"export P="* ]]
+}
+
+@test "pre-commit refuses those merge changes when no remote holds the other side" {
+  _dotfiles_merge
+  git -C "$REPO" update-ref -d refs/remotes/origin/main
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"file deletions staged"* ]]
+}

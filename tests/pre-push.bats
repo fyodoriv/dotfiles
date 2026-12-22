@@ -303,6 +303,27 @@ _history_pipe_case() {
   [[ "$output" != *zorbcorp* && "$output" != *unclosed* ]]
 }
 
+@test "pre-push blocks when the generic marker scan fails" {
+  local repo="$TEST_DIR/repo" base
+  _make_repo "$repo" "public@example.test"
+  base="$(git -C "$repo" rev-parse HEAD)"
+  _commit_file "$repo" notes.md "plain text"
+  _pattern_env 'fixture-marker'
+  export FIXTURE_AWK
+  FIXTURE_AWK="$(command -v awk)"
+  cat > "$TEST_DIR/awk" <<'SH'
+#!/bin/bash
+for arg in "$@"; do
+  case "$arg" in */private-ref-markers.awk) echo "synthetic matcher diagnostic" >&2; exit 2 ;; esac
+done
+exec "$FIXTURE_AWK" "$@"
+SH
+  chmod +x "$TEST_DIR/awk"
+  PATH="$TEST_DIR:$PATH" _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern scan failed"* && "$output" != *"synthetic matcher diagnostic"* ]]
+}
+
 @test "pre-push stops on git grep and history grep errors after validation" {
   local repo="$TEST_DIR/repo" base tip
   _make_repo "$repo" "public@example.test"

@@ -184,13 +184,23 @@ MD
   [ "$status" -eq 0 ]
   [ "$output" = 0 ]
 
+  local blob
+  blob="$(git rev-parse HEAD:sample.txt)"
+  rm -- ".git/objects/${blob:0:2}/${blob:2}"
+  run --separate-stderr bash -o pipefail -c "$cmd"
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+
   export REAL_GIT
   REAL_GIT="$(command -v git)"
   cat > "$TEST_DIR/bin/git" <<'STUB'
 #!/bin/bash
 if [ "$1" = grep ]; then
   printf 'sample.txt:1\n'
-  exit 2
+  if [ "${FIXTURE_GIT_GREP_STATUS:-2}" -eq 1 ]; then
+    printf 'synthetic object lookup diagnostic\n' >&2
+  fi
+  exit "${FIXTURE_GIT_GREP_STATUS:-2}"
 fi
 exec "$REAL_GIT" "$@"
 STUB
@@ -198,4 +208,9 @@ STUB
   run env PATH="$TEST_DIR/bin:$PATH" bash -o pipefail -c "$cmd"
   [ "$status" -ne 0 ]
   [ -z "$output" ]
+
+  run --separate-stderr env FIXTURE_GIT_GREP_STATUS=1 PATH="$TEST_DIR/bin:$PATH" bash -o pipefail -c "$cmd"
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+  [[ "$stderr" != *"synthetic object lookup diagnostic"* ]]
 }

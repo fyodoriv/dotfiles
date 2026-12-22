@@ -194,6 +194,41 @@ _secret_repo() {
   git -C "$REPO" config core.hooksPath "$BATS_TEST_TMPDIR/no-hooks"
 }
 
+@test "secret matcher errors reach the file, index and commit scanners" {
+  _secret_repo
+  cd "$REPO"
+  printf 'ordinary text\n' > safe.txt
+  git add -- safe.txt
+  git commit --quiet -m 'test: plain content'
+  git rev-list HEAD > "$BATS_TEST_TMPDIR/commits"
+
+  grep() {
+    if [ "$1" = -nIE ]; then
+      echo "synthetic matcher diagnostic" >&2
+      return 2
+    fi
+    command grep "$@"
+  }
+
+  local failed=0
+  run oss_readiness_scan_secrets safe.txt
+  if [ "$status" -ne 2 ] || [ -n "$output" ]; then
+    printf 'file scanner: expected status 2 with no diagnostic, got %s\n' "$status"
+    failed=1
+  fi
+  run oss_readiness_scan_secrets_index safe.txt
+  if [ "$status" -ne 2 ] || [ -n "$output" ]; then
+    printf 'index scanner: expected status 2 with no diagnostic, got %s\n' "$status"
+    failed=1
+  fi
+  run oss_readiness_scan_secrets_commits "$REPO" "$BATS_TEST_TMPDIR/commits"
+  if [ "$status" -ne 2 ] || [ -n "$output" ]; then
+    printf 'commit scanner: expected status 2 with no diagnostic, got %s\n' "$status"
+    failed=1
+  fi
+  [ "$failed" -eq 0 ]
+}
+
 @test "scan_secrets_index: reads the staged copy, not the working tree" {
   _secret_repo
   printf 'TOKEN=%s\n' "$(_mk_github_pat)" > "$REPO/s.sh"

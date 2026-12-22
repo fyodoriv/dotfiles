@@ -8,6 +8,8 @@
 # macos_preferences: {{ dig "macos_preferences" (dig "owner_machine" false .) . }}
 # macos_groups_off: {{ dig "macos_groups_off" (list) . | toJson }}
 # data/macos-defaults.json hash: {{ include "data/macos-defaults.json" | sha256sum }}
+# lib/ac-sleep.sh hash: {{ include "lib/ac-sleep.sh" | sha256sum }}
+# ac sleep inputs: {{ dig "profile" "core" . }} {{ dig "home_theater" false . }} {{ dig "ac_sleep_minutes" "" . }}
 set -euo pipefail
 
 # macOS settings are preferences, so they are opt-in (#922): a new user's
@@ -31,6 +33,11 @@ fi
 # also skipped whole when every group they hold is unchecked.
 {{- $off := dig "macos_groups_off" (list) . }}
 export DOTFILES_MACOS_GROUPS_OFF="{{ $off | join "," }}"
+
+# lib/ac-sleep.sh turns these into the sleep time on the power adapter.
+export DOTFILES_AC_SLEEP_SETTING="{{ dig "ac_sleep_minutes" "" . }}"
+export DOTFILES_PROFILE="{{ dig "profile" "core" . }}"
+export DOTFILES_HOME_THEATER="{{ dig "home_theater" false . }}"
 
 echo "→ Applying macOS defaults..."
 bash "{{ .chezmoi.sourceDir }}/macos.sh"

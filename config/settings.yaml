@@ -63,6 +63,11 @@ settings:
     type: bool
     default: false
     description: Install Plex Media Server, VLC and duti (full profile) and run the home-theater doctor checks.
+  ac_sleep_minutes:
+    type: int:0-180
+    default: derived
+    optional: true
+    description: Minutes before system sleep on the power adapter (0 = never). Default is 0 when home_theater is on (full profile), else 1. Needs macos_preferences to be applied; battery timers do not change.
   samsung_tv_host:
     type: text
     default: ""

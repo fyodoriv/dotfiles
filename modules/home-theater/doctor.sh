@@ -38,10 +38,16 @@ check "home_theater.vlc_default_mkv" \
   "duti -s org.videolan.vlc .mkv all && duti -s org.videolan.vlc .avi all && duti -s org.videolan.vlc .webm all"
 
 # A sleeping Mac stops Plex mid-movie. Display sleep is fine; system sleep on
-# power adapter is not. Needs sudo, so no auto-fix.
+# power adapter is not, so the value is 0 unless you set ac_sleep_minutes
+# (lib/ac-sleep.sh). Needs sudo, so no auto-fix.
+# shellcheck source=../../lib/ac-sleep.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/ac-sleep.sh"
+ac_sleep_resolve
+ac_sleep_desc="Mac sleeps after $AC_SLEEP_MINUTES min on power adapter"
+if [ "$AC_SLEEP_MINUTES" = 0 ]; then ac_sleep_desc="Mac never sleeps on power adapter"; fi
 check "home_theater.no_sleep_on_ac" \
-  "Mac does not sleep on power adapter (fix: sudo pmset -c sleep 0)" \
-  "[ \"\$(pmset -g custom 2>/dev/null | awk '/AC Power/{f=1} f && \$1==\"sleep\"{print \$2; exit}')\" = 0 ]" \
+  "$ac_sleep_desc: $AC_SLEEP_REASON (fix: sudo pmset -c sleep $AC_SLEEP_MINUTES)" \
+  "[ \"\$(pmset -g custom 2>/dev/null | awk '/AC Power/{f=1} f && \$1==\"sleep\"{print \$2; exit}')\" = $AC_SLEEP_MINUTES ]" \
   ""
 
 # Samsung Tizen TVs answer GET :8001/api/v2/ on the LAN with device info. The

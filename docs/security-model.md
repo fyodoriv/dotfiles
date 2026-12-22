@@ -13,7 +13,7 @@ All configuration runs as the current user. The repo makes no system-level chang
 | Command | Script | When | Purpose |
 |---------|--------|------|---------|
 | `sudo pmset -c powermode 2` | `macos.sh` | `chezmoi apply` (onchange) | High-performance mode on AC power |
-| `sudo pmset -c sleep 1` | `macos.sh` | `chezmoi apply` (onchange) | Normal AC idle sleep timer outside tracked agent work |
+| `sudo pmset -c sleep <ac_sleep_minutes>` | `macos.sh` | `chezmoi apply` (onchange) | AC idle sleep timer: 1 min, or never (0) with `home_theater` |
 | `sudo pmset -c disksleep 10` | `macos.sh` | `chezmoi apply` (onchange) | Normal AC disk-sleep timer outside tracked agent work |
 | `sudo pmset -c womp 0` | `macos.sh` | `chezmoi apply` (onchange) | Disable Wake-on-LAN |
 | `sudo pmset -a tcpkeepalive 1` | `macos.sh` | `chezmoi apply` (onchange) | Keep network alive during sleep |

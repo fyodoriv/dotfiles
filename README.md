@@ -216,6 +216,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `obsidian` | `false` | Install Obsidian (full profile) and run the `obsidian` doctor checks. Opt-in. |
 | *(not prompted)* | `home_theater` | `false` | Install Plex Media Server, VLC and `duti` (full profile) and run the `home-theater` checks for 4K movies from the Mac on a TV. Opt-in. See [home-theater.md](docs/home-theater.md). |
 | *(not prompted)* | `samsung_tv_host` | _(empty)_ | Samsung TV IP or hostname. The `home-theater` doctor checks the TV is on wired Ethernet. |
+| *(not prompted)* | `ac_sleep_minutes` | `0` with `home_theater`, else `1` | Minutes before system sleep on the power adapter (`0` = never). One owner for `macos.sh` and the doctor checks; `dotfiles config ac_sleep_minutes` shows the value and why. Battery timers do not change. |
 
 With a waiting run, check its reason with `heavy-run --status | grep -E 'GeForceNOW is (running|in front)'`.
 A focus match says `GeForceNOW is in front`. Presence-only mode and unreadable focus say `GeForceNOW is running`.

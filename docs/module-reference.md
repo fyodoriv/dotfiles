@@ -484,7 +484,7 @@ still gates `sleepwatcher`.
 | `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. |
 | `resilience.agent_wake_recover_script` | `dotfiles-agent-wake-recover` executable | `chmod +x` |
 | `resilience.wakeup_agent_recover` | `~/.wakeup` runs `dotfiles-agent-wake-recover` | `dotfiles apply` |
-| `resilience.ac_idle_timers_normal` | AC idle timers are normal outside agent work | `sudo pmset -c ...` |
+| `resilience.ac_idle_timers_normal` | AC sleep equals [`ac_sleep_minutes`](home-theater.md) and AC disk sleep is 10 min | `sudo pmset -c ...` |
 | `resilience.pmset_tcpkeepalive` | advisory — TCP keepalive enabled | — (hint: `sudo pmset -a tcpkeepalive 1`) |
 | `resilience.ulimit_sufficient` | `ulimit -n` is at least 4096 | None (hint: raise `ulimit -n` in `~/.zshrc`) |
 | `resilience.launchd_maxfiles` | advisory — launchd maxfiles soft limit is at least 4096 | — (hint: `dotfiles-launchd-maxfiles` in a human terminal; needs sudo once) |
@@ -738,7 +738,7 @@ Runs only when chezmoi data has `home_theater: true`. The TV check runs only whe
 | `home_theater.plex_running` | Plex answers on `127.0.0.1:32400/identity` (`PLEX_URL` overrides) | `open -a 'Plex Media Server'` |
 | `tool.vlc` | VLC installed | None (hint: `brew install --cask vlc`) |
 | `home_theater.vlc_default_mkv` | `.mkv` opens in VLC | `duti` sets VLC for `.mkv`, `.avi`, `.webm` |
-| `home_theater.no_sleep_on_ac` | No system sleep on power adapter (Plex stops when the Mac sleeps) | None (hint: `sudo pmset -c sleep 0`) |
+| `home_theater.no_sleep_on_ac` | AC sleep equals `ac_sleep_minutes`, by default `0` = never (Plex stops when the Mac sleeps) | None (hint: `sudo pmset -c sleep 0`) |
 | `home_theater.tv_wired` | Samsung TV reports `networkType: wired` on `:8001/api/v2/` | None (plug in Ethernet) |
 
 ### vscode (dynamic)

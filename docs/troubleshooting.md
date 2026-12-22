@@ -824,7 +824,8 @@ Dotfiles cannot override that kernel behavior.
 **Current policy (owner decision 2026-12-20, #1389):**
 
 1. **Normal idle timers** — AC uses `sleep 1` and `disksleep 10`. Dotfiles does
-   not set global `disablesleep` or permanent `sleep 0`.
+   not set global `disablesleep`. It sets `sleep 0` only when `home_theater` is
+   on, or when you set `ac_sleep_minutes` to 0 (#1433).
 2. **No automatic keep-awake manager** — `com.dotfiles.agent-keepawake` and
    `bin/cascade-caffeinate` were removed. `dotfiles apply` and
    `dotfiles doctor --fix` run `bin/dotfiles-retire-keepawake`, which stops

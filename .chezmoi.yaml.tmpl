@@ -280,6 +280,9 @@ data:
   obsidian: {{ $obsidian }}
   home_theater: {{ $homeTheater }}
   samsung_tv_host: {{ $samsungTvHost | quote }}
+{{- if hasKey . "ac_sleep_minutes" }}
+  ac_sleep_minutes: {{ .ac_sleep_minutes | int }}
+{{- end }}
   auto_upgrade: {{ $autoUpgrade }}
   auto_sync: {{ $autoSync }}
   browser_connect_port: {{ dig "browser_connect_port" $browserSettings.browser_connect_port.default . | int }}

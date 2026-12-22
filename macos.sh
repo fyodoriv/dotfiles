@@ -20,6 +20,8 @@ DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$DOTFILES_DIR/lib/colors.sh"
 # shellcheck source=lib/install-choices.sh
 source "$DOTFILES_DIR/lib/install-choices.sh"
+# shellcheck source=lib/ac-sleep.sh
+source "$DOTFILES_DIR/lib/ac-sleep.sh"
 
 # ── Auto-snapshot guard (safety net for direct invocation) ───────────
 # install.sh sets DOTFILES_SNAPSHOT_DONE=1 before calling modules, so this
@@ -111,10 +113,12 @@ elif grep -qw admin < <(id -Gn 2>/dev/null); then
   if [ "${IS_ENTERPRISE:-false}" = "true" ] && grep -q . < <(profiles list 2>/dev/null); then
     echo -e "${YELLOW}⚠${NC} MDM profiles detected — power management settings below may be overridden by your IT department"
   fi
-  # AC: normal idle timers. Lid-close persistence is manual (Amphetamine or
+  # AC: idle timers. lib/ac-sleep.sh owns the sleep time. Lid-close persistence is manual (Amphetamine or
   # `pmset disablesleep`); the automatic keep-awake manager was removed (#1389).
   sudo pmset -c powermode 2 2>/dev/null || true
-  sudo pmset -c sleep 1 2>/dev/null || true
+  ac_sleep_resolve
+  echo "→ Sleep on power adapter: ${AC_SLEEP_MINUTES} min (${AC_SLEEP_REASON})"
+  sudo pmset -c sleep "$AC_SLEEP_MINUTES" 2>/dev/null || true
   sudo pmset -c disksleep 10 2>/dev/null || true
   # Wake on LAN: off — dev workstations don't need remote wakeup
   sudo pmset -c womp 0 2>/dev/null || true

@@ -36,6 +36,8 @@ PMSET_BIN="${DOTFILES_PMSET_BIN:-pmset}"
 DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=../lib/run-with-timeout.sh
 source "$DOTFILES_DIR/lib/run-with-timeout.sh"
+# shellcheck source=../lib/ac-sleep.sh
+source "$DOTFILES_DIR/lib/ac-sleep.sh"
 
 _lid_sleep_disabled() {
   "$PMSET_BIN" -g 2>/dev/null \
@@ -224,11 +226,12 @@ fi
 section "Power settings"
 ac_sleep=$("$PMSET_BIN" -g | awk '/^ sleep/ {print $2; exit}')
 ac_disksleep=$("$PMSET_BIN" -g | awk '/^ disksleep/ {print $2; exit}')
-if [ "$ac_sleep" = "1" ] && [ "$ac_disksleep" = "10" ]; then
-  ok "AC idle timers are normal (sleep=1 min, disksleep=10 min)"
+ac_sleep_resolve
+if [ "$ac_sleep" = "$AC_SLEEP_MINUTES" ] && [ "$ac_disksleep" = "10" ]; then
+  ok "AC idle timers are normal (sleep=$AC_SLEEP_MINUTES min: $AC_SLEEP_REASON; disksleep=10 min)"
 else
-  warn "AC idle timers are sleep=${ac_sleep:-?}, disksleep=${ac_disksleep:-?} (expected 1 and 10)"
-  hint "set: sudo pmset -c sleep 1 disksleep 10"
+  warn "AC idle timers are sleep=${ac_sleep:-?}, disksleep=${ac_disksleep:-?} (expected $AC_SLEEP_MINUTES and 10)"
+  hint "set: sudo pmset -c sleep $AC_SLEEP_MINUTES disksleep 10"
 fi
 
 # ── 6b. Lid close ────────────────────────────────────────────────────

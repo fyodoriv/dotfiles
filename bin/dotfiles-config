@@ -18,6 +18,8 @@ set -euo pipefail
 DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=../lib/colors.sh
 source "$DOTFILES_DIR/lib/colors.sh"
+# shellcheck source=../lib/ac-sleep.sh
+source "$DOTFILES_DIR/lib/ac-sleep.sh"
 
 TABLE="$DOTFILES_DIR/config/settings.yaml"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
@@ -81,10 +83,22 @@ _saved() {
 # _value <key>: set VAL to the saved value, else the resolved default.
 _value() {
   if _saved "$1"; then VAL="$SAVED"; return 0; fi
+  if [ "$1" = ac_sleep_minutes ]; then _ac_sleep; VAL="$AC_SLEEP_MINUTES"; return 0; fi
   _default "$1"
   VAL="$DEF"
   if [ "$VAL" = "derived" ]; then VAL=""; fi
   return 0
+}
+
+# _ac_sleep: resolve ac_sleep_minutes and its reason (lib/ac-sleep.sh) from the
+# values read above, so config never calls chezmoi. It sets VAL and SAVED.
+_ac_sleep() {
+  local setting="" profile theater
+  if _saved ac_sleep_minutes; then setting="$SAVED"; fi
+  _value profile; profile="$VAL"
+  _value home_theater; theater="$VAL"
+  DOTFILES_AC_SLEEP_SETTING="$setting" DOTFILES_PROFILE="$profile" \
+    DOTFILES_HOME_THEATER="$theater" ac_sleep_resolve
 }
 
 # _default <key>: set DEF to the default; "@key" and "@a|b" read other settings.
@@ -248,6 +262,8 @@ cmd_list() {
     printf "%-${w}s  %-${vw}s  %-12s  %s\n" "${KEYS[$i]}" "${shown[$i]}" "${srcs[$i]}" "${allowed[$i]}"
   done
   echo ""
+  _ac_sleep
+  echo "Why ac_sleep_minutes is $AC_SLEEP_MINUTES: $AC_SLEEP_REASON"
   echo "One setting:  dotfiles config <key>"
   echo "Change one:   dotfiles config set <key> <value>, then dotfiles apply"
 }
@@ -269,6 +285,10 @@ cmd_show() {
   echo "  Default:   $d"
   echo "  Allowed:   $ALLOWED"
   echo "  What:      ${DESCS[$I]}"
+  if [ "$1" = ac_sleep_minutes ]; then
+    _ac_sleep
+    echo "  Why:       $AC_SLEEP_REASON"
+  fi
   echo "  Change it: dotfiles config set $1 <value>, then dotfiles apply"
 }
 

@@ -100,9 +100,11 @@ short version every contributor needs:
    Both patterns come from the local-only `oss-readiness.env`,
    which `lib/oss-readiness.sh` parses as data (never `source`). With an
    overlay installed and no pattern loaded, the hook blocks. For the owner's public repos the
-   hook fails closed: a missing or outdated pattern file (version below
+   hook fails closed: a missing, empty, unreadable, or outdated pattern file (version below
    `config/oss-readiness-min-version`) blocks the push. The hook also checks
    that the private reference and optional email expressions compile.
+   Inherited patterns cannot arm the gate. The GitHub write guard also blocks
+   public writes if a generic marker or secret scan fails.
    A matcher error stops the push without printing the expression. Fix the
    local file and run `dotfiles doctor --full --module git` before retrying.
    Generic markers
@@ -143,7 +145,8 @@ short version every contributor needs:
 4. **`bats tests/no-internal-refs.bats`** + **`bats tests/oss-readiness-lib.bats`**
    lock the private-reference scanner and secret patterns in place.
    Adding a configured private identifier to the base repo fails the
-   build.
+   build. A grep error fails the tracked-file check. A GitHub Actions runner
+   without a pattern file reports why it skips that check.
 
 5. **Adding tasks from any machine.** Tasks are GitHub issues with the
    label `tasks.md`. Two valid paths: (a) open an issue in the github.com

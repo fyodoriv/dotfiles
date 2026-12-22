@@ -744,26 +744,25 @@ _ghpl_scan() {
     done <<< "$matches"
   fi
   awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="${_ghpl_auth//$'\n'/ }" -f "$_ghpl_dir/private-ref-markers.awk" \
-    "$_ghpl_tmp"/p* 2>/dev/null || true
+    "$_ghpl_tmp"/p* 2>/dev/null || return 2
   for pattern in ${OSS_READINESS_SECRET_PATTERNS[@]+"${OSS_READINESS_SECRET_PATTERNS[@]}"}; do
     secret_args+=(-e "$pattern")
   done
   if [ "${#secret_args[@]}" -gt 0 ]; then
+    matches="$(grep -laE "${secret_args[@]}" "$_ghpl_tmp"/p* 2>/dev/null)" ||
+      [ "$?" -eq 1 ] || return 2
     while IFS= read -r f; do
-      printf '%s\tsecret\n' "$f"
-    done < <(grep -laE "${secret_args[@]}" "$_ghpl_tmp"/p* 2>/dev/null || true)
+      [ -z "$f" ] || printf '%s\tsecret\n' "$f"
+    done <<< "$matches"
   fi
   return 0
 }
 
 _ghpl_load_patterns() {
-  local repo="${_ghpl_ts[0]:-}"
-  repo="${repo##*/}"
   [ -f "$_ghpl_dir/oss-readiness.sh" ] || return 0
   # shellcheck source=lib/oss-readiness.sh
   . "$_ghpl_dir/oss-readiness.sh"
-  { [ -n "$repo" ] && oss_readiness_load_private_env "$repo"; } >/dev/null 2>&1 ||
-    oss_readiness_load_private_env dotfiles >/dev/null 2>&1 || true
+  oss_readiness_load_private_env dotfiles >/dev/null 2>&1 || true
 }
 
 # Prints the github.com login from gh's hosts.yml in lower case, or nothing.

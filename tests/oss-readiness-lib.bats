@@ -316,6 +316,15 @@ _assert_inherited_patterns_cannot_arm_gate() {
   _assert_inherited_patterns_cannot_arm_gate
 }
 
+@test "a file with an internal pattern keeps the existing optional email fallback" {
+  _private_file_fixture
+  OSS_READINESS_PRIVATE_EMAIL_PATTERN='@fixture[.]test$'
+  printf 'OSS_READINESS_INTERNAL_PATTERN=fixture-file\n' > "$PATTERN_FILE"
+  oss_readiness_load_private_env dotfiles
+  run oss_readiness_email_is_safe 'reader@fixture.test'
+  [ "$status" -eq 1 ]
+}
+
 @test "unreadable pattern file cannot arm the gate with inherited values" {
   _private_file_fixture
   printf 'OSS_READINESS_INTERNAL_PATTERN=fixture-file\n' > "$PATTERN_FILE"
@@ -353,9 +362,13 @@ _tracked_refs_fixture() {
 
 @test "tracked reference check explains why a hosted scan skips a missing file" {
   _tracked_refs_fixture
-  run env GITHUB_ACTIONS=true bats --tap "$REF_REPO/tests/no-internal-refs.bats"
+  run env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bats --tap "$REF_REPO/tests/no-internal-refs.bats"
   [ "$status" -eq 0 ]
   [[ "$output" == *"# skip no private pattern file on this hosted runner"* ]]
+
+  run env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted bats --tap "$REF_REPO/tests/no-internal-refs.bats"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern file"* ]]
 }
 
 @test "tracked reference check fails when grep cannot scan a file" {

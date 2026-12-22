@@ -72,6 +72,12 @@ _run_with_inherited_patterns() {
   _run_with_inherited_patterns "$REPO_ROOT/git-hooks/pre-push" --self-test
 }
 
+@test "commit-msg removes inherited patterns before resolving its path" {
+  printf 'Merge branch fixture\n' > "$TEST_DIR/commit-message"
+  _run_with_inherited_patterns "$REPO_ROOT/git-hooks/commit-msg" "$TEST_DIR/commit-message"
+  "$REAL_GREP" -q '^git rev-parse ' "$PROCESS_LOG"
+}
+
 @test "gh removes inherited patterns before resolving the write guard path" {
   export DOTFILES_REAL_GH="$TEST_DIR/gh-stub"
   printf '#!/bin/bash\nexit 0\n' > "$DOTFILES_REAL_GH"

@@ -1,0 +1,114 @@
+#!/usr/bin/env bats
+# The leak gates never put a private pattern on a command line (#1438). Fake
+# grep and git record every argument, then run the real ones.
+
+load test_helper
+
+REPO_ROOT="$BATS_TEST_DIRNAME/.."
+# Made-up patterns. Real ones live only in the owner's local file.
+WORD='zzfixtureword'
+MAIL='zzfixturemail'
+
+setup() {
+  TEST_DIR="$(mktemp -d)"
+  export HOME="$TEST_DIR/home" XDG_CONFIG_HOME="$TEST_DIR/home/.config"
+  export GH_CONFIG_DIR="$TEST_DIR/gh-config" GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$TEST_DIR/no-hooks"
+  unset OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN OSS_READINESS_ALLOWED_ROOTS
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness" "$TEST_DIR/no-hooks" "$TEST_DIR/bin"
+  cat > "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env" <<EOF
+OSS_READINESS_INTERNAL_PATTERN='$WORD'
+OSS_READINESS_PRIVATE_EMAIL_PATTERN='$MAIL'
+OSS_READINESS_PATTERN_VERSION=$(cat "$REPO_ROOT/config/oss-readiness-min-version")
+EOF
+
+  REPO="$TEST_DIR/repo"
+  git init --quiet "$REPO"
+  git -C "$REPO" config user.name "Argv Test"
+  git -C "$REPO" config user.email "public@example.test"
+  git -C "$REPO" config commit.gpgsign false
+  mkdir -p "$REPO/lib"
+  : > "$REPO/lib/oss-readiness.sh"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit --quiet -m "chore: base"
+  BASE="$(git -C "$REPO" rev-parse HEAD)"
+
+  export ARGV_LOG="$TEST_DIR/argv.log" REAL_GIT REAL_GREP
+  REAL_GIT="$(command -v git)"
+  REAL_GREP="$(command -v grep)"
+  local tool
+  for tool in git grep; do
+    printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >> "$ARGV_LOG"\nexec "$REAL_%s" "$@"\n' \
+      "$tool" "$(printf '%s' "$tool" | tr '[:lower:]' '[:upper:]')" > "$TEST_DIR/bin/$tool"
+    chmod +x "$TEST_DIR/bin/$tool"
+  done
+  : > "$ARGV_LOG"
+}
+
+teardown() {
+  rm -rf "$TEST_DIR"
+}
+
+# The fakes ran, and none of them got a pattern as an argument.
+_assert_no_pattern_in_arguments() {
+  [ -s "$ARGV_LOG" ]
+  run "$REAL_GREP" -cE "$WORD|$MAIL" "$ARGV_LOG"
+  [ "$output" = "0" ]
+}
+
+@test "pre-push keeps both patterns off command lines and still refuses" {
+  printf '%s\n' "$WORD" > "$REPO/notes.txt"
+  git -C "$REPO" add -- notes.txt
+  git -C "$REPO" commit --quiet -m "docs: notes"
+
+  run bash -c 'cd "$1" && printf "refs/heads/main %s refs/heads/main %s\n" "$2" "$3" |
+    PATH="$4:$PATH" "$5" origin https://example.com/repo.git' \
+    _ "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "$BASE" "$TEST_DIR/bin" "$REPO_ROOT/git-hooks/pre-push"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"notes.txt"* ]]
+  [[ "$output" == *"commit(s) in the push add lines"* ]]
+  _assert_no_pattern_in_arguments
+}
+
+@test "pre-commit keeps both patterns off command lines and still notes the file" {
+  printf '%s\n' "$WORD" > "$REPO/notes.txt"
+  git -C "$REPO" add -- notes.txt
+
+  run bash -c 'cd "$1" && PATH="$2:$PATH" "$3"' _ "$REPO" "$TEST_DIR/bin" "$REPO_ROOT/git-hooks/pre-commit"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"mention private identifiers"* ]]
+  _assert_no_pattern_in_arguments
+}
+
+@test "the library and the gh matcher keep the patterns off command lines" {
+  printf '%s\n' "$WORD" > "$TEST_DIR/p1"
+  printf 'x@%s.example.com\n' "$MAIL" > "$TEST_DIR/p2"
+
+  run env PATH="$TEST_DIR/bin:$PATH" bash -c '
+    source "$1/lib/oss-readiness.sh"
+    source "$1/lib/gh-public-leak.sh"
+    oss_readiness_load_private_env dotfiles
+    oss_readiness_check_private_patterns || exit 3
+    oss_readiness_scan_internal_refs "$2/p1" || exit 4
+    ! oss_readiness_email_is_safe "x@$3.example.com" || exit 5
+    _ghpl_tmp="$2" _ghpl_auth=""
+    _ghpl_scan
+  ' _ "$REPO_ROOT" "$TEST_DIR" "$MAIL"
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"private-pattern match"* ]]
+  [[ "$output" == *"private email"* ]]
+  _assert_no_pattern_in_arguments
+}
+
+@test "a pattern with a newline fails closed" {
+  run bash -c 'source "$1/lib/oss-readiness.sh"
+    OSS_READINESS_INTERNAL_PATTERN=$'"'"'zzone\nzztwo'"'"'
+    ! oss_readiness_check_private_patterns || exit 3
+    oss_readiness_scan_internal_refs "$1/README.md"' _ "$REPO_ROOT"
+
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"does not compile"* ]]
+}

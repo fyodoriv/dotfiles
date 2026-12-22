@@ -152,16 +152,27 @@ short version every contributor needs:
    and runs `gh issue create` with the `tasks.md` and `priority/P<N>`
    labels.
 
-The regex source of truth is `lib/oss-readiness.sh::OSS_READINESS_INTERNAL_PATTERN`.
+The local `oss-readiness.env` supplies the patterns. The leak gates keep both
+patterns in the loading shell and pass them to the matcher through a pipe.
+A pattern with a newline fails closed. Overlay and repo hooks that need a
+pattern must load it from the local file.
 
-Never put the pattern on a command line: any process list shows it. The hooks
-use `oss_readiness_with_pattern`, and a pattern with a newline fails closed. To
-count matches in a diff by hand, pipe it:
+Count matches in a diff from the repo root:
 
 ```bash
-git diff | grep -icE -f <(printf '%s\n' "$OSS_READINESS_INTERNAL_PATTERN")
+bash -c '
+  set -o pipefail
+  source lib/oss-readiness.sh
+  oss_readiness_load_private_env dotfiles && oss_readiness_check_private_env &&
+    git diff | {
+      status=0
+      oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
+        grep -icE -f /dev/fd/3 2>/dev/null || status=$?
+      [ "$status" -le 1 ]
+    }
+'
 ```
-Adding a new identifier to scrub requires updating that file, running
+Adding a new identifier to scrub requires updating the local pattern file, running
 `bats tests/no-internal-refs.bats`, and either moving matches to the
 overlay or generalizing the base repo text.
 

@@ -349,17 +349,104 @@ oss_readiness_scan_secrets() {
   return "$hit"
 }
 
+# Writes the lines of file "$3" that no revision "$4"... holds in path "$2"
+# of repo "$1". Returns 2 when a revision cannot be read.
+oss_readiness_new_lines() {
+  local repo="$1" path="$2" content="$3" rev entry type sha known status=0
+  shift 3
+  known="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-known.XXXXXX")" || return 2
+  for rev in "$@"; do
+    entry="$(git -C "$repo" ls-tree --full-tree "$rev" -- "$path" 2>/dev/null)" || { rm -f "$known"; return 2; }
+    # "<mode> <type> <sha><tab><path>", or nothing when the path is not there.
+    read -r _ type sha _ <<< "$entry"
+    [ "$type" = "blob" ] || continue
+    { git -C "$repo" cat-file blob "$sha" && echo; } >> "$known" 2>/dev/null || { rm -f "$known"; return 2; }
+  done
+  LC_ALL=C grep -a -v -x -F -f "$known" -- "$content" || status=$?
+  rm -f "$known"
+  [ "$status" -le 1 ] || return 2
+}
+
+# Prints what commit "$2" of repo "$1" adds: "+++ b/<path>" and "+<line>"
+# rows, or the file names it adds when "$3" is "names". A merge adds only what
+# none of its parents holds. Text from a parent is not read again, because each
+# parent is on the remote or is a pushed commit that gets its own scan.
+# Returns 2 when git failed.
+oss_readiness_commit_adds() {
+  local repo="$1" commit="$2" want="${3:-lines}" row path tmp entry parent held status=0
+  local -a parents=()
+  row="$(git -C "$repo" rev-list --parents -n 1 "$commit" 2>/dev/null)" || return 2
+  read -r -a parents <<< "$row"
+  parents=("${parents[@]:1}")
+  if [ "${#parents[@]}" -lt 2 ]; then
+    if [ "$want" = "names" ]; then
+      git -C "$repo" show --format= --name-only --diff-filter=ACR "$commit" 2>/dev/null || return 2
+    else
+      git -C "$repo" show --format= --no-color --no-ext-diff --unified=0 "$commit" 2>/dev/null || return 2
+    fi
+    return 0
+  fi
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/oss-readiness-merge.XXXXXX")" || return 2
+  # -c lists only the paths that differ from every parent.
+  git -C "$repo" diff-tree -r -c --no-commit-id --name-only -z "$commit" > "$tmp/paths" 2>/dev/null || status=2
+  while [ "$status" -eq 0 ] && IFS= read -r -d '' path; do
+    entry="$(git -C "$repo" ls-tree --full-tree "$commit" -- "$path" 2>/dev/null)" || { status=2; break; }
+    [ -n "$entry" ] || continue # the merge deleted it
+    if [ "$want" = "names" ]; then
+      held=0
+      for parent in "${parents[@]}"; do
+        entry="$(git -C "$repo" ls-tree --full-tree "$parent" -- "$path" 2>/dev/null)" || { status=2; break; }
+        [ -z "$entry" ] || held=1
+      done
+      [ "$held" -eq 1 ] || printf '%s\n' "$path"
+      continue
+    fi
+    case "$entry" in *" blob "*) ;; *) continue ;; esac
+    git -C "$repo" cat-file blob "$commit:$path" > "$tmp/blob" 2>/dev/null || { status=2; break; }
+    printf '+++ b/%s\n' "$path"
+    oss_readiness_new_lines "$repo" "$path" "$tmp/blob" "${parents[@]}" > "$tmp/new" || { status=2; break; }
+    sed 's/^/+/' "$tmp/new" || status=2
+  done < "$tmp/paths"
+  rm -rf "$tmp"
+  return "$status"
+}
+
+# Prints the parents of the merge in progress that a remote-tracking ref
+# holds, one per line. Prints nothing outside a merge. Returns 2 when git
+# failed or a parent cannot be read.
+oss_readiness_public_merge_parents() {
+  local merge_head parent refs
+  local -a parents=()
+  merge_head="$(git rev-parse --git-path MERGE_HEAD)" || return 2
+  [ -f "$merge_head" ] || return 0
+  mapfile -t parents < "$merge_head" || return 2
+  for parent in HEAD "${parents[@]}"; do
+    git cat-file -e "$parent^{commit}" 2>/dev/null || return 2
+    refs="$(git for-each-ref --count=1 --format=x --contains "$parent" refs/remotes/)" || return 2
+    [ -z "$refs" ] || printf '%s\n' "$parent"
+  done
+}
+
 # Scans the STAGED copy of each path, not the working tree: a token that was
 # staged and then removed from the file still goes into the commit. Run it
-# inside the repo. Returns 0 on a hit, 1 when clean, 2 when git failed.
+# inside the repo. During a merge, a line that the same file holds at a merge
+# parent on a remote is public already, so it is not a hit.
+# Returns 0 on a hit, 1 when clean, 2 when git failed.
 oss_readiness_scan_secrets_index() {
-  local hit=1 file tmp
+  local hit=1 file tmp public
+  local -a parents=()
+  public="$(oss_readiness_public_merge_parents)" || return 2
+  [ -z "$public" ] || mapfile -t parents <<< "$public"
   tmp="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-index.XXXXXX")" || return 2
   for file in "$@"; do
     oss_readiness_secret_path_skipped "$file" && continue
     # A submodule entry is a commit, not a blob; there is nothing to read.
     [ "$(git cat-file -t ":$file" 2>/dev/null)" = "blob" ] || continue
-    git cat-file blob ":$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 2; }
+    git cat-file blob ":$file" > "$tmp" 2>/dev/null || { rm -f "$tmp" "$tmp.new"; return 2; }
+    if [ "${#parents[@]}" -gt 0 ]; then
+      oss_readiness_new_lines . "$file" "$tmp" "${parents[@]}" > "$tmp.new" || { rm -f "$tmp" "$tmp.new"; return 2; }
+      mv "$tmp.new" "$tmp"
+    fi
     if _oss_readiness_secret_hit "$tmp" "$file"; then
       hit=0
     fi
@@ -371,14 +458,34 @@ oss_readiness_scan_secrets_index() {
 # Scans every file version that the commits in file "$2" add or change
 # (one commit id per line), in repo "$1". A token that a later commit removes
 # is still public after the push, so each commit counts, not only the tip.
+# For a merge, only the lines that no parent holds are read.
 # Prints paths and patterns, never the match. Returns 0 on a hit, 1 when
 # clean, 2 when git failed. Needs bash 4 for the dedupe table.
 oss_readiness_scan_secrets_commits() {
-  local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key
+  local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key row
+  local -a parents=()
   local -A seen=()
   tmp="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-commit.XXXXXX")" || return 2
   while IFS= read -r commit; do
     [ -n "$commit" ] || continue
+    row="$(git -C "$repo" rev-list --parents -n 1 "$commit" 2>/dev/null)" || { rm -f "$tmp"; return 2; }
+    read -r -a parents <<< "$row"
+    if [ "${#parents[@]}" -gt 2 ]; then
+      parents=("${parents[@]:1}")
+      git -C "$repo" diff-tree -r -c --no-commit-id --name-only -z "$commit" > "$tmp.paths" 2>/dev/null || { rm -f "$tmp"*; return 2; }
+      while IFS= read -r -d '' path; do
+        oss_readiness_secret_path_skipped "$path" && continue
+        blob="$(git -C "$repo" ls-tree --full-tree "$commit" -- "$path" 2>/dev/null)" || { rm -f "$tmp"*; return 2; }
+        case "$blob" in *" blob "*) ;; *) continue ;; esac # deleted or a submodule
+        git -C "$repo" cat-file blob "$commit:$path" > "$tmp" 2>/dev/null || { rm -f "$tmp"*; return 2; }
+        oss_readiness_new_lines "$repo" "$path" "$tmp" "${parents[@]}" > "$tmp.new" || { rm -f "$tmp"*; return 2; }
+        if _oss_readiness_secret_hit "$tmp.new" "$path"; then
+          hit=0
+        fi
+      done < "$tmp.paths"
+      rm -f "$tmp.new" "$tmp.paths"
+      continue
+    fi
     # -z record pairs: ":<old mode> <new mode> <old sha> <new sha> <status>", then the path.
     while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
       read -r _ mode _ blob _ <<< "$meta"

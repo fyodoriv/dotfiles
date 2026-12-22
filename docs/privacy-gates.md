@@ -35,7 +35,11 @@ short version every contributor needs:
    committer email. The **pre-push hook** repeats the secret scan on every
    commit it pushes, so a token that a later commit removed still blocks. It flags configured private identifiers
    for the allowlist check to verify. Follow the repair step in the rejection
-   message, stage the corrected files, and retry the commit. In the dotfiles repo
+   message, stage the corrected files, and retry the commit. During a merge,
+   the secret scan skips a line that the same file holds at a merge parent
+   on a remote (any remote-tracking ref). A parent that no remote holds does
+   not count, and the pre-push hook still checks the destination remote.
+   In the dotfiles repo
    it also blocks a staged line in `home/` that adds a literal
    `/Users/<name>` path. `~/.zshrc` links to `home/zshrc`, so installers
    that append a `PATH` line edit a tracked file. `dotfiles-sync` and the
@@ -55,6 +59,12 @@ short version every contributor needs:
    line matches. Those messages give the ref kind and a short id, never the
    matched text. A tagger email gets the same private-email check as a
    commit author (#1149).
+   Every per-commit scan skips commits that a remote-tracking ref of the
+   destination remote already holds, on new and existing branches, so a
+   merge of the default branch does not re-read its public text. For a
+   merge commit, the content, history, marker and secret scans read only
+   the lines that no parent holds in the same file, such as a conflict
+   resolution (#1430).
    When a pushed ref adds no commit the remote lacks (for example a new
    tag on a commit already on `origin`), the hook still scans the whole
    pushed tree, but it skips the per-commit history and marker scans:

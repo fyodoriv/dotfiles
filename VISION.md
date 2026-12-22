@@ -1,7 +1,7 @@
 ---
 schema: vision-v1
 version: 1
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-22
 goals:
   - id: G1
     name: Self-healing > documented manual steps
@@ -15,6 +15,9 @@ goals:
   - id: G4
     name: Forkable for any org via overlay
     description: A signed, pinned company plugin (docs/plugins.md) lets a company layer its checks, packages, and settings without forking the core repo.
+  - id: G5
+    name: Scored safety limits for coding agents
+    description: The git guard's wrong decisions on an owner-labelled command set are counted and published. The floor comes first.
 non_goals:
   - id: NG1
     name: Not a generic dotfiles framework
@@ -22,6 +25,9 @@ non_goals:
   - id: NG2
     name: Not a secrets manager
     description: Secrets live in op (1Password CLI) and age. dotfiles fetches; never stores.
+  - id: NG3
+    name: No AI features
+    description: dotfiles sets up and limits coding agents. It adds no AI feature of its own.
 ---
 
 # Vision
@@ -44,6 +50,41 @@ steps, and keeps it there with doctor checks that find and fix drift.
 **Primary user: any macOS developer who wants their config to be reproducible and to heal itself.** Clone the repo, run `chezmoi init --source ~/apps/dotfiles --apply`, run `dotfiles doctor --fix`, and you have a fully-configured Mac — Homebrew + casks + tap, macOS defaults across Finder/Spotlight/keyboard, shell with starship + atuin + zoxide + fnm + uv, terminal (Ghostty), git, SSH, launch agents, AI agent tooling, and 21 self-healing module check sets that auto-detect and offer to fix drift.
 
 **Secondary user: any team that wants to fork these dotfiles for their company.** The privacy-and-secrets architecture (see `SECURITY.md`) cleanly separates public-safe content from organization-internal content. A signed, pinned company plugin ([`docs/plugins.md`](docs/plugins.md)) lets an org layer its own checks, packages, and settings without forking the core repo. The forking guide is in [`docs/forking-guide.md`](docs/forking-guide.md).
+
+## Strategy: the floor first, then scored agent limits
+
+Decision, 2026-12-22. People can only trust a coding agent's limits when they
+are measured. dotfiles adds no AI features.
+
+**The floor, always first.** State on 2026-12-22, on the owner's Mac.
+`dotfiles metrics --table` prints rows 1 to 3.
+
+| Must hold | Kind | Check | Today |
+|---|---|---|---|
+| Shell starts in under 200 ms | watched | [shell startup row](docs/metrics.md#metrics) | No: 240 ms on a loaded Mac, idle not measured ([#1462](https://github.com/fyodoriv/dotfiles/issues/1462)) |
+| At least 95% of the last 30 doctor runs have no failure, by 2027-03-31 | watched | [doctor row](docs/metrics.md#metrics) | No: 13% ([#1458](https://github.com/fyodoriv/dotfiles/issues/1458), [#1459](https://github.com/fyodoriv/dotfiles/issues/1459), [#1460](https://github.com/fyodoriv/dotfiles/issues/1460), [#1461](https://github.com/fyodoriv/dotfiles/issues/1461), [#1432](https://github.com/fyodoriv/dotfiles/issues/1432)) |
+| One typed command sets up a fresh Mac | watched | [fresh Mac row](docs/metrics.md#metrics) | Yes: 1. Real installs are not counted yet ([#894](https://github.com/fyodoriv/dotfiles/issues/894)) |
+| No leak: 0 private matches and no open P0 or P1 leak-gate bug | blocks | private-reference row and `gh issue list --label priority/P1` | No: 0 matches, open [#1452](https://github.com/fyodoriv/dotfiles/issues/1452) and [#1453](https://github.com/fyodoriv/dotfiles/issues/1453) |
+| The default branch is green | blocks | `gh run list -w ci.yml -b feat/chezmoi -e push -L 5` | Yes: last 5 runs passed |
+
+Only the rows marked `blocks`, and anything broken that a user meets today,
+hold the track; tasks for `watched` rows come first in the queue but do not
+hold it.
+
+**The AI quality track, next in line.** Prove that the git guard stops
+dangerous commands and lets safe ones pass
+([#1455](https://github.com/fyodoriv/dotfiles/issues/1455)). When nothing
+holds it, this track comes before every other improvement.
+
+- Number: wrong decisions out of 100, on a command set that the owner labels (half to block, half to allow).
+- Baseline: not measured. Target: at most 1 wrong by 2027-05-31.
+- Stop: under 3 wrong at baseline means publish the number and change nothing. Over 5 wrong after one round of fixes means stop adding word patterns and compare a parser-based upstream guard.
+- A missed dangerous command is published only after it is fixed.
+
+**What stops.** Work that serves neither the floor nor the track waits at P3:
+new Orca integration, mise preparation, and growth of the local agent loop.
+Kill criteria and their dates do not change. [#1463](https://github.com/fyodoriv/dotfiles/issues/1463) answers the
+`dotfiles apply` rule; the mise and consolidation tasks do not move its number.
 
 ## Strategy: self-healing > documented manual steps
 

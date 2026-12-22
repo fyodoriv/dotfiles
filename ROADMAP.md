@@ -44,11 +44,22 @@ The repo is feature-stable for the documented user stories. Current operating mo
 1. **Doctor-check coverage on recurring issues.** Every manually-fixed drift becomes a `modules/<name>/doctor.sh` check. The bar is "you should never fix the same thing twice." Tracked in [GitHub issues](https://github.com/fyodoriv/dotfiles/issues?q=is%3Aissue+is%3Aopen+label%3Atasks.md) (P2 unless the drift is user-visible regularly, then P1).
 2. **Local-LLM watch list.** [`docs/local-ai-roadmap.md`](docs/local-ai-roadmap.md) tracks upstream Ollama PRs that would unlock qwen3-coder MLX support and structured tool-call decoding. Reviewed monthly.
 
+## Road to June 2027
+
+Scored safety limits for coding agents ([VISION.md](VISION.md#strategy-the-floor-first-then-scored-agent-limits), [#1455](https://github.com/fyodoriv/dotfiles/issues/1455)). The blocking floor rows come first.
+
+| By | Number | What a visitor can see or run |
+|---|---|---|
+| 2027-05-15 | The owner has labelled the set of 100 | `scripts/guard-score.sh` on a small public example set |
+| 2027-05-31 | Baseline and result: wrong decisions of 100 | The counts in `docs/agent-hooks.md`; missed commands only after their fix |
+| 2027-06-30 | At most 1 wrong of 100 | The labelled set, and the score on every change to the guard |
+
 ## Out-of-scope (won't do)
 
 Per [`VISION.md` § "Non-goals"](VISION.md#non-goals):
 - Linux / non-macOS support (forks' problem)
 - Other shell ecosystems (fish, nu)
+- AI features of its own
 - Becoming a secrets manager (defer to 1Password / age)
 - Hosting org-internal tooling (overlay repos like `dotfiles-<org>/` do that)
 

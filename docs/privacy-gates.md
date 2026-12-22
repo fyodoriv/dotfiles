@@ -59,13 +59,14 @@ short version every contributor needs:
    line matches. Those messages give the ref kind and a short id, never the
    matched text. A tagger email gets the same private-email check as a
    commit author (#1149).
-   The per-commit scans skip what the remote reports for the pushed branch.
-   The destination's own default branch is the only other trusted tip: when
-   the range holds a merge, the hook asks the push URL with `git ls-remote`
-   (5-second limit), and no local ref is trusted for it (#1430). If the call
-   fails or the commit is not in this clone, nothing extra is skipped; run
-   `git fetch` and push again. A new branch also still skips what any tracking
-   ref of that remote holds. For a merge commit, the content, history, marker
+   The per-commit scans skip only what the destination itself says it has
+   (#1430, #1439); no local ref is trusted. For a known branch that is the
+   reported tip, plus the destination's default branch when the range holds a
+   merge. For a new branch it is the destination's branch heads that this
+   clone has. The hook asks with one `git ls-remote` on the push URL per push
+   (5-second limit); a plain push to a known branch asks nothing. With no
+   answer nothing extra is skipped, so a new branch is scanned whole: run
+   `git fetch` and push again. For a merge commit, the content, history, marker
    and secret scans read only the lines that no parent holds in the same file,
    counting a parent only when the run scans it or a trusted tip reaches it.
    When a pushed ref adds no commit the remote lacks (for example a new
@@ -74,8 +75,7 @@ short version every contributor needs:
    those commits are already public. A new branch or tag that adds
    unpublished commits gets every scan.
    If the remote tip is missing from this clone, the hook uses the same
-   checks as for a new branch. It scans commits outside the local tracking
-   refs for that remote. If Git cannot list commits, roots, changed paths
+   checks as for a new branch. If Git cannot list commits, roots, changed paths
    or email addresses, the hook blocks the push. Fetch the remote, check
    the local history and retry.
 

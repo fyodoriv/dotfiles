@@ -823,9 +823,11 @@ Dotfiles cannot override that kernel behavior.
 
 **Current policy (owner decision 2026-12-20, #1389):**
 
-1. **Normal idle timers** — AC uses `sleep 1` and `disksleep 10`. Dotfiles does
-   not set global `disablesleep`. It sets `sleep 0` only when `home_theater` is
-   on, or when you set `ac_sleep_minutes` to 0 (#1433).
+1. **Idle timers** — AC uses `sleep` from `ac_sleep_minutes` (1 by default, 0 =
+   never with `home_theater`) and `disksleep 10`. Dotfiles does not set global
+   `disablesleep`. If you want the Mac to never sleep on the power adapter, save it
+   with `dotfiles config set ac_sleep_minutes 0`, because a bare
+   `sudo pmset -c sleep 0` is overwritten by the next apply.
 2. **No automatic keep-awake manager** — `com.dotfiles.agent-keepawake` and
    `bin/cascade-caffeinate` were removed. `dotfiles apply` and
    `dotfiles doctor --fix` run `bin/dotfiles-retire-keepawake`, which stops

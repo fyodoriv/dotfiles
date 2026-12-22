@@ -117,8 +117,14 @@ elif grep -qw admin < <(id -Gn 2>/dev/null); then
   # `pmset disablesleep`); the automatic keep-awake manager was removed (#1389).
   sudo pmset -c powermode 2 2>/dev/null || true
   ac_sleep_resolve
-  echo "→ Sleep on power adapter: ${AC_SLEEP_MINUTES} min (${AC_SLEEP_REASON})"
   sudo pmset -c sleep "$AC_SLEEP_MINUTES" 2>/dev/null || true
+  # Read it back: report the value only when this Mac really took it.
+  ac_sleep_active="$(pmset -g custom 2>/dev/null | awk '/^AC Power:/{f=1} f && $1=="sleep"{print $2; exit}' || true)"
+  if [ "$ac_sleep_active" = "$AC_SLEEP_MINUTES" ]; then
+    echo "→ Sleep on power adapter: ${AC_SLEEP_MINUTES} min (${AC_SLEEP_REASON})"
+  else
+    warn "Could not set sleep on power adapter to ${AC_SLEEP_MINUTES} min; still active: ${ac_sleep_active:-unknown} min (see: pmset -g custom)"
+  fi
   sudo pmset -c disksleep 10 2>/dev/null || true
   # Wake on LAN: off — dev workstations don't need remote wakeup
   sudo pmset -c womp 0 2>/dev/null || true

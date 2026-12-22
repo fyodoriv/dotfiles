@@ -43,8 +43,10 @@ check "home_theater.vlc_default_mkv" \
 # shellcheck source=../../lib/ac-sleep.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/ac-sleep.sh"
 ac_sleep_resolve
+ac_sleep_desc="Mac sleeps after $AC_SLEEP_MINUTES min on power adapter"
+if [ "$AC_SLEEP_MINUTES" = 0 ]; then ac_sleep_desc="Mac never sleeps on power adapter"; fi
 check "home_theater.no_sleep_on_ac" \
-  "System sleep on power adapter = $AC_SLEEP_MINUTES min, 0 = never: $AC_SLEEP_REASON (fix: sudo pmset -c sleep $AC_SLEEP_MINUTES)" \
+  "$ac_sleep_desc: $AC_SLEEP_REASON (fix: sudo pmset -c sleep $AC_SLEEP_MINUTES)" \
   "[ \"\$(pmset -g custom 2>/dev/null | awk '/AC Power/{f=1} f && \$1==\"sleep\"{print \$2; exit}')\" = $AC_SLEEP_MINUTES ]" \
   ""
 

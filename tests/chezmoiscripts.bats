@@ -895,7 +895,9 @@ CONFIG
   grep -q 'sha256sum' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl"
   local hash_count
   hash_count=$(grep -c 'sha256sum' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl")
-  [ "$hash_count" -eq 5 ]
+  # 4 macos scripts, the defaults data, and lib/ac-sleep.sh. The "ac sleep
+  # inputs" line under them holds plain values, so a settings change re-runs too.
+  [ "$hash_count" -eq 6 ]
 }
 
 # ── run_onchange_launchagents.sh.tmpl ────────────────────────────

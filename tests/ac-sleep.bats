@@ -17,7 +17,15 @@ setup() {
   for tool in defaults killall fd mdutil chezmoi curl duti; do
     printf '#!/bin/bash\nexit 0\n' > "$stubs/$tool"
   done
-  printf '#!/bin/bash\necho "$*" >> "$SUDO_LOG"\n' > "$stubs/sudo"
+  # sudo "applies" the AC sleep value, unless SUDO_REFUSES_SLEEP is set.
+  cat > "$stubs/sudo" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$SUDO_LOG"
+if [ "$1 $2 $3" = "pmset -c sleep" ]; then
+  [ -z "${SUDO_REFUSES_SLEEP:-}" ] || exit 1
+  echo "$4" > "$PMSET_AC"
+fi
+STUB
   printf '#!/bin/bash\n[ "$1" = "-Gn" ] && { echo "staff admin"; exit 0; }\nexec /usr/bin/id "$@"\n' > "$stubs/id"
   # AC sleep comes from $PMSET_AC; the battery value never matches on purpose.
   cat > "$stubs/pmset" <<'STUB'
@@ -25,6 +33,7 @@ setup() {
 printf 'Battery Power:\n sleep                15\nAC Power:\n sleep                %s\n disksleep            10\n' "$(cat "$PMSET_AC")"
 STUB
   chmod +x "$stubs"/*
+  echo 10 > "$PMSET_AC"
   export PATH="$stubs:$PATH"
 }
 
@@ -40,9 +49,9 @@ applied_minutes() {
 # Source a doctor module and keep one check's test and fix commands.
 load_check() {
   local module="$1" wanted="$2"
-  T_CMD="" F_CMD=""
+  T_CMD="" F_CMD="" DESC=""
   DOTFILES_DIR="$REPO"
-  check() { if [ "$1" = "$wanted" ]; then T_CMD="$3" F_CMD="${4:-}"; fi; }
+  check() { if [ "$1" = "$wanted" ]; then DESC="$2" T_CMD="$3" F_CMD="${4:-}"; fi; }
   check_advisory() { :; }
   check_defaults() { :; }
   check_symlink() { :; }
@@ -83,6 +92,22 @@ assert_checks_agree() {
   [ "$(applied_minutes)" = 0 ]
   assert_checks_agree 0
   grep -q 'Sleep on power adapter: 0 min (home theater is on' "$TEST_DIR/macos.out"
+}
+
+@test "ac sleep: a refused value is not reported as set" {
+  export DOTFILES_PROFILE=full DOTFILES_HOME_THEATER=true SUDO_REFUSES_SLEEP=1
+  applied_minutes >/dev/null
+  if grep -q '→ Sleep on power adapter' "$TEST_DIR/macos.out"; then return 1; fi
+  grep -q 'Could not set sleep on power adapter to 0 min; still active: 10 min' "$TEST_DIR/macos.out"
+}
+
+@test "ac sleep: the home theater check names the real value" {
+  export DOTFILES_PROFILE=full HOME_THEATER_ENABLED=true DOTFILES_AC_SLEEP_SETTING=30
+  load_check home-theater home_theater.no_sleep_on_ac
+  [[ "$DESC" == "Mac sleeps after 30 min on power adapter: "* ]]
+  DOTFILES_AC_SLEEP_SETTING=""
+  load_check home-theater home_theater.no_sleep_on_ac
+  [[ "$DESC" == "Mac never sleeps on power adapter: "* ]]
 }
 
 @test "ac sleep: the home theater setting does nothing on the core profile" {

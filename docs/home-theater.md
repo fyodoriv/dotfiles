@@ -19,8 +19,10 @@ In short: both apps installed, Plex answering, VLC opens `.mkv`, the Mac never s
 power adapter, and the TV uses Ethernet.
 
 With `home_theater` on, `dotfiles apply` sets that sleep time to never (`0`) when
-`macos_preferences` is on. Without it, run `sudo pmset -c sleep 0` once. To choose
-another value: `dotfiles config set ac_sleep_minutes <minutes>`.
+`macos_preferences` is on. Without it, run `sudo pmset -c sleep 0` once. If you want
+the Mac to never sleep on the power adapter, save it with
+`dotfiles config set ac_sleep_minutes 0`, because a bare `sudo pmset -c sleep 0` is
+overwritten by the next apply.
 
 ## Why this module stays here (decision 2026-10-28)
 

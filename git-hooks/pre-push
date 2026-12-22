@@ -342,9 +342,20 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       matches="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
         git -C "$CURRENT_REPO" grep -I -i -E -l -f /dev/fd/3 \
         "$local_sha" -- "${pathspecs[@]}" 2>/dev/null)" || [ "$?" -eq 1 ] || private_scan_error
+      read -r -a public <<< "$trusted_tips"
       while IFS= read -r f; do
         # git grep prints <sha>:<path>; keep the path only.
-        [ -n "$f" ] && private_hits+=("${f#*:}")
+        [ -n "$f" ] || continue
+        f="${f#*:}"
+        # A line that the same file holds on the destination is public
+        # already. A file that cannot be read this way stays a hit.
+        if [ "$scan_whole_tree" -eq 0 ] && [ "${#public[@]}" -gt 0 ] &&
+          git -C "$CURRENT_REPO" cat-file blob "$local_sha:$f" > "$marker_dir/tip" 2>/dev/null; then
+          oss_readiness_new_lines "$CURRENT_REPO" "$f" "$marker_dir/tip" "${public[@]}" > "$marker_dir/new" ||
+            private_scan_error
+          private_pattern_match < "$marker_dir/new" || continue
+        fi
+        private_hits+=("$f")
       done <<< "$matches"
     fi
 

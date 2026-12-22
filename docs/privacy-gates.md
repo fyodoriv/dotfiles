@@ -35,10 +35,14 @@ short version every contributor needs:
    committer email. The **pre-push hook** repeats the secret scan on every
    commit it pushes, so a token that a later commit removed still blocks. It flags configured private identifiers
    for the allowlist check to verify. Follow the repair step in the rejection
-   message, stage the corrected files, and retry the commit. During a merge,
-   the secret scan skips a line that the same file holds at a merge parent
-   on a remote (any remote-tracking ref). A parent that no remote holds does
-   not count, and the pre-push hook still checks the destination remote.
+   message, stage the corrected files, and retry the commit. The secret scan
+   skips a line that the same file already holds in a public commit: HEAD (or
+   the newest commit under it that a remote holds) and, during a merge, a
+   merge parent on a remote (any remote-tracking ref) (#1435). A commit that
+   no remote holds does not count, and the pre-push hook still checks the
+   destination remote. A merge also excuses the deletions and `home/` lines
+   that a remote-held merge parent brought, in the mass-deletion, protected
+   folder and home path checks.
    In the dotfiles repo
    it also blocks a staged line in `home/` that adds a literal
    `/Users/<name>` path. `~/.zshrc` links to `home/zshrc`, so installers
@@ -52,7 +56,9 @@ short version every contributor needs:
    whose author or committer email matches the private-email pattern. It
    also blocks the push when a file changed in the pushed range (read at
    the pushed commit) matches the private-identifier pattern; the message
-   lists file paths only. It also blocks a pushed commit whose added lines,
+   lists file paths only. In that file check and in the secret scan, a line
+   that the same file holds on a commit the destination reports is public
+   already and does not block (#1435). It also blocks a pushed commit whose added lines,
    file names, or message match; that message lists commit ids only.
    It also blocks a pushed ref whose local or remote name matches, and an
    annotated tag (including a tag of a tag) whose message, name or tagger

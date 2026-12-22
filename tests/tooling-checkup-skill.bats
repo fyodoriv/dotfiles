@@ -1402,3 +1402,34 @@ SH
   grep -q '`git -C <absolute repo path> branch -D <branch>`' "$SKILL"
   ! grep -q "only the owner runs it" "$SKILL"
 }
+
+# Runs the dashboard exporter on one checkup run whose verdict holds the
+# made-up pattern, with a grep that records its arguments. "$1" is the pattern.
+export_dashboard() {
+  mkdir -p "$TEST_DIR/state" "$TEST_DIR/bin"
+  printf '{"time":"2026-01-02T03:04:05Z","verdict":"zzfixtureword seen","metrics":{}}\n' \
+    > "$TEST_DIR/state/history.jsonl"
+  printf "OSS_READINESS_INTERNAL_PATTERN='%s'\n" "$1" > "$TEST_DIR/pattern.env"
+  printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "$GREP_ARGS"\nexec "$REAL_GREP" "$@"\n' > "$TEST_DIR/bin/grep"
+  chmod +x "$TEST_DIR/bin/grep"
+  run env HOME="$TEST_DIR" PATH="$TEST_DIR/bin:$PATH" REAL_GREP="$(command -v grep)" GREP_ARGS="$TEST_DIR/grep-args" \
+    python3 "$SCRIPTS/dashboard_export.py" --state-dir "$TEST_DIR/state" --out "$TEST_DIR/out" \
+    --pattern-env "$TEST_DIR/pattern.env" --perf-dir "$TEST_DIR/perf" --gate-timings "$TEST_DIR/none" \
+    --doctor-stats "$TEST_DIR/none" --load-samples "$TEST_DIR/none"
+}
+
+@test "dashboard export keeps the private pattern off the grep command line" {
+  export_dashboard zzfixtureword
+  [ "$status" -eq 0 ]
+  grep -q -- '-oiE -f /dev/fd/' "$TEST_DIR/grep-args"
+  grep -q -- '-icE -f /dev/fd/' "$TEST_DIR/grep-args"
+  ! grep -q zzfixtureword "$TEST_DIR/grep-args"
+  ! grep -q zzfixtureword "$TEST_DIR/out/runs.json"
+}
+
+@test "dashboard export writes nothing when the pattern scan fails" {
+  export_dashboard 'zz(unclosed'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"refusing to export"* ]]
+  [ ! -e "$TEST_DIR/out" ]
+}

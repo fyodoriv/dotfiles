@@ -112,3 +112,74 @@ _assert_no_pattern_in_arguments() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"does not compile"* ]]
 }
+
+# Replaces the pattern in the private env file with "$1".
+_set_internal_pattern() {
+  printf "OSS_READINESS_INTERNAL_PATTERN='%s'\nOSS_READINESS_PATTERN_VERSION=%s\n" \
+    "$1" "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" \
+    > "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+}
+
+# Commits a file, then runs pre-push for the remote URL "$1".
+_push_notes() {
+  printf 'plain text\n' > "$REPO/notes.txt"
+  git -C "$REPO" add -- notes.txt
+  git -C "$REPO" commit --quiet -m "docs: notes"
+  run bash -c 'cd "$1" && printf "refs/heads/main %s refs/heads/main %s\n" "$2" "$3" |
+    PATH="$4:$PATH" "$5" origin "$6"' \
+    _ "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "$BASE" "$TEST_DIR/bin" "$REPO_ROOT/git-hooks/pre-push" "$1"
+}
+
+_stage_and_run_pre_commit() {
+  printf 'plain text\n' > "$REPO/staged.txt"
+  git -C "$REPO" add -- staged.txt
+  run bash -c 'cd "$1" && PATH="$2:$PATH" "$3"' _ "$REPO" "$TEST_DIR/bin" "$REPO_ROOT/git-hooks/pre-commit"
+}
+
+@test "an empty pattern blocks a public push and never reaches grep" {
+  _set_internal_pattern ''
+
+  _push_notes https://github.com/fyodoriv/dotfiles.git
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"blocked"* ]]
+  run bash -c 'source "$1/lib/oss-readiness.sh"; oss_readiness_with_pattern "" grep -f /dev/fd/3 </dev/null' _ "$REPO_ROOT"
+  [ "$status" -eq 2 ]
+}
+
+@test "a broken regular expression blocks the push and the commit" {
+  _set_internal_pattern 'zz(unclosed'
+
+  _push_notes https://github.com/fyodoriv/dotfiles.git
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"blocked"* ]]
+  [[ "$output" != *"zz(unclosed"* ]]
+
+  _stage_and_run_pre_commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"blocked"* ]]
+  [[ "$output" != *"zz(unclosed"* ]]
+}
+
+@test "an unreadable descriptor 3 blocks the push, the commit, and the gh matcher" {
+  # This grep closes descriptor 3 before it can read the pattern from it.
+  printf '#!/bin/bash\n[[ " $* " != *" /dev/fd/3 "* ]] || exec 3<&-\nexec "$REAL_GREP" "$@"\n' > "$TEST_DIR/bin/grep"
+
+  _push_notes https://example.com/repo.git
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern scan failed"* ]]
+
+  _stage_and_run_pre_commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern scan failed"* ]]
+
+  printf 'plain text\n' > "$TEST_DIR/p1"
+  run env PATH="$TEST_DIR/bin:$PATH" bash -c '
+    source "$1/lib/oss-readiness.sh"
+    source "$1/lib/gh-public-leak.sh"
+    oss_readiness_load_private_env dotfiles
+    _ghpl_tmp="$2" _ghpl_auth=""
+    _ghpl_scan
+  ' _ "$REPO_ROOT" "$TEST_DIR"
+  [ "$status" -eq 2 ]
+}

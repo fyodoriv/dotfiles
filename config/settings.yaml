@@ -299,4 +299,4 @@ settings:
     type: int:0-1
     default: ""
     optional: true
-    description: 1 (default) unloads idle Ollama models while memory pressure holds a heavy-run; a model kept Forever stays. 0 = off. HEAVY_RUN_FREE_MODEL wins.
+    description: 1 (default) unloads idle models of a local Ollama server while memory pressure holds a heavy-run; a pinned model stays. 0 = off. HEAVY_RUN_FREE_MODEL wins.

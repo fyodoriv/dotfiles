@@ -47,7 +47,7 @@ class Interoperability(unittest.TestCase):
             HEAVY_RUN_PROJECT_SLOTS="1", HEAVY_RUN_RAMP="0",
             HEAVY_RUN_MAX_LOAD="0", HEAVY_RUN_PROBE="true",
             HEAVY_RUN_PAUSE_APPS="", HEAVY_RUN_MEMORY_GUARD="0",
-            HEAVY_RUN_KEEP_ORPHAN="1",
+            HEAVY_RUN_KEEP_ORPHAN="1", HEAVY_RUN_FREE_MODEL="0",
         )
 
     def tearDown(self):

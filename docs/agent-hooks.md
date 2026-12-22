@@ -794,13 +794,23 @@ memory pressure, free memory, and free disk checks still apply.
 On 2026-12-22, 10 runs waited on `memory pressure warn` while one ran and an idle
 `llama3.1:8b` held its memory. After `ollama stop`, pressure cleared in 5 seconds
 and four runs went together (#1449). So while memory pressure holds or pauses a
-run, `heavy-run` unloads the models that `ollama ps` lists. Ollama finishes a
-running request first and loads the model again on the next call.
+run, `heavy-run` unloads idle models. Ollama loads a model again on its next call.
 
-- One unload per model until pressure clears, or once in 5 minutes.
-- A model with keep-alive `Forever` stays loaded.
-- Nothing happens when `ollama` is not installed or its server does not answer in
-  2 seconds. `heavy-run` asks `OLLAMA_HOST` first and never starts the server.
+- **Idle:** `heavy-run` reads `GET /api/ps` every 5 seconds. A request moves a
+  model's `expires_at`. The model is idle when that value stays the same for 60
+  seconds. So an unload comes about a minute after pressure starts to hold a run.
+- **Cannot tell:** the model stays. This covers an expiry in the past or one that
+  does not parse.
+- A request longer than 60 seconds can look idle. Ollama finishes a running
+  request before it unloads the model.
+- **Pinned:** a model that expires more than a day from now stays (keep-alive
+  `Forever` or `9999h`).
+- One unload per model in 5 minutes, also when pressure comes and goes.
+- **Local only:** nothing happens when `OLLAMA_HOST` names another machine, or
+  when `ollama` is not installed.
+- `heavy-run` asks the server with `curl` (2-second limit) and never starts it.
+  After a failed probe it waits 5 minutes, so a hung server costs the scheduler
+  2 seconds in 5 minutes.
 - Each unload prints one line and adds `unload model=<name>` to the wait log
   (`~/.local/state/dotfiles/heavy-run-waits.log`). More than 10 an hour for one
   model means a caller keeps loading it: fix the caller.

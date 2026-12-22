@@ -103,9 +103,11 @@
 #   HEAVY_RUN_DISK_PROBE  a command that prints the free disk in GB; replaces df (tests)
 #   HEAVY_RUN_MEMORY_GUARD  1 = under memory pressure stop every run but the
 #                       oldest until it clears; 0 = off (setting heavy_run_memory_guard)
-#   HEAVY_RUN_FREE_MODEL  1 = while memory pressure holds a run, unload the Ollama
-#                       models not kept "Forever"; 0 = off (setting
+#   HEAVY_RUN_FREE_MODEL  1 = while memory pressure holds a run, unload idle models
+#                       of a local Ollama server; 0 = off (setting
 #                       heavy_run_free_model; default 1)
+#   HEAVY_RUN_MODEL_IDLE_SECONDS  how long a model must go unused before that
+#                       (default 60; tests)
 #   HEAVY_RUN_PAUSE_APPS  real-time apps (process names, comma-separated) that
 #                       limit runs until the hold clears (default GeForceNOW; empty = off)
 #   HEAVY_RUN_PAUSE_FOCUS  1 = a listed app holds runs only while it is the app
@@ -601,7 +603,8 @@ exec perl -e "$common_code"'
 
   # An idle local model holds 6 to 9 GB for minutes after a call, and the queue
   # then runs one at a time (#1449). While memory pressure holds a run, the
-  # scheduler unloads each Ollama model once; Ollama loads it again on its next call.
+  # scheduler unloads models of a local Ollama server that nobody used lately.
+  # When it cannot tell, the model stays. Ollama loads it again on its next call.
   sub output_within {
     my ($secs, @c) = @_;
     my $pid = open(my $h, "-|") // return;
@@ -612,7 +615,7 @@ exec perl -e "$common_code"'
       POSIX::_exit(127);
     }
     my @out = <$h>;
-    return close($h) ? \@out : undef;
+    return close($h) ? join("", @out) : undef;
   }
   # Start a command and do not wait for it: the scheduler must not stall.
   sub start_detached {
@@ -630,36 +633,80 @@ exec perl -e "$common_code"'
     waitpid($pid, 0);
     return 1;
   }
+  # The URL of OLLAMA_HOST, or nothing when it names another machine: a stop
+  # there disturbs a shared server and frees no memory here.
+  sub local_ollama_url {
+    my $h = $ENV{OLLAMA_HOST} // "";
+    $h =~ s/^\s+|\s+$//g;
+    my $scheme = $h =~ s{^(https?)://}{}i ? lc $1 : "";
+    $h =~ s{/.*}{}s;
+    my ($host, $port) = $h =~ /^\[([^\]]*)\](?::(\d+))?$/ ? ($1, $2)
+      : $h =~ /^([^:]*):(\d+)$/ ? ($1, $2) : ($h, undef);
+    return unless $host =~ /^(?:|127\.0\.0\.1|localhost|::1|0\.0\.0\.0)$/i;
+    $host = "127.0.0.1" if $host eq "" || $host eq "0.0.0.0";
+    $host = "[$host]" if $host =~ /:/;
+    $port //= $scheme eq "https" ? 443 : $scheme eq "http" ? 80 : 11434;
+    return ($scheme || "http") . "://$host:$port";
+  }
+  # The time of an expires_at value from /api/ps, or nothing.
+  sub rfc3339 {
+    my ($s) = @_;
+    return unless ($s // "") =~ /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?(?:Z|([+-])(\d\d):(\d\d))$/;
+    my @d = ($6, $5, $4, $3, $2 - 1, $1);
+    my $off = defined $7 ? ($7 eq "+" ? 1 : -1) * ($8 * 3600 + $9 * 60) : 0;
+    require Time::Local;
+    my $t = eval { Time::Local::timegm(@d) };
+    return defined $t ? $t - $off : ();
+  }
+  # The models /api/ps lists, or nothing when the server gives no usable answer.
+  sub loaded_models {
+    my ($url) = @_;
+    my $out = output_within(3, "curl", "-fsS", "--noproxy", "*", "-m", "2", "$url/api/ps");
+    return unless defined $out;
+    require JSON::PP;
+    my $data = eval { JSON::PP::decode_json($out) };
+    return unless ref $data eq "HASH" && ref $data->{models} eq "ARRAY";
+    return [grep { ref $_ eq "HASH" && ($_->{name} // "") =~ m{^\w[\w.:/-]*\z} } @{$data->{models}}];
+  }
   my $free_checked = 0;
   sub free_models {
     my ($why) = @_;
     return if time - $free_checked < 5;
     $free_checked = time;
     return unless setting("HEAVY_RUN_FREE_MODEL", "heavy_run_free_model", 1, $is_bit);
-    my $url = $ENV{OLLAMA_HOST} || "127.0.0.1:11434";
-    $url = "http://$url" unless $url =~ m{://};
-    $url =~ s{/+\z}{};
-    $url =~ s{//0\.0\.0\.0(?=:|\z)}{//127.0.0.1};
-    $url =~ s{//(?=:|\z)}{//127.0.0.1};
-    $url .= ":11434" unless $url =~ m{:\d+\z};
-    # Ask the server first: a bare `ollama ps` can start the Ollama app.
-    return unless output_within(3, "curl", "-fsS", "-m", "2", "$url/api/version");
-    my $ps = output_within(2, "ollama", "ps") or return;
-    # One unload per model until pressure clears, or 5 minutes pass.
-    my %done;
+    my $url = local_ollama_url() // return;
+    return unless grep { -x "$_/ollama" } split /:/, $ENV{PATH} // "";
+    # A hung server costs the probe limit: after a failure, ask again in 5 minutes.
+    return if time - ((stat "$dir/model-probe-failed")[9] // 0) < 300;
+    my $models = loaded_models($url);
+    if (!$models) { put("$dir/model-probe-failed", "\n"); return; }
+    unlink "$dir/model-probe-failed";
+    my $idle = ($ENV{HEAVY_RUN_MODEL_IDLE_SECONDS} // "") =~ /^(\d+)$/ ? $1 : 60;
+    # One unload per model in 5 minutes, also when pressure comes and goes.
+    my (%done, %seen, %now);
     if (open(my $f, "<", "$dir/freed-models")) {
       while (<$f>) { $done{$2} = $1 if /^(\d+)\t(\S+)$/ && time - $1 < 300; }
     }
-    for (@$ps) {
-      # NAME ID ... UNTIL. "Forever" is a keep-alive the user chose.
-      next unless /^(\S+)\s+[0-9a-f]{12}\s/;
-      my $model = $1;
-      next if $done{$model} || /(?:Forever|Stopping\.\.\.)\s*$/;
+    if (open(my $f, "<", "$dir/model-seen")) {
+      while (<$f>) { $seen{$1} = [$2, $3] if /^(\S+)\t(\S+)\t(\d+)$/; }
+    }
+    for my $m (@$models) {
+      my ($model, $expires) = ($m->{name}, $m->{expires_at} // "");
+      my $t = rfc3339($expires) // next;
+      my $left = $t - time;
+      # Past: a request runs or Ollama unloads it already. Over a day: the
+      # user pinned it (keep-alive "Forever" or a very long one).
+      next if $left <= 0 || $left > 86400;
+      # A request moves expires_at, so an unchanged value means no use.
+      my $since = $seen{$model} && $seen{$model}[0] eq $expires ? $seen{$model}[1] : time;
+      $now{$model} = "$model\t$expires\t$since\n";
+      next if $done{$model} || time - $since < $idle;
       next unless start_detached("ollama", "stop", $model);
       $done{$model} = time;
       print STDERR "heavy-run: $why: unloading idle model $model\n";
       if (open(my $wl, ">>", $waitlog)) { print $wl stamp(), " unload model=$model pid=$$\n"; close $wl; }
     }
+    put("$dir/model-seen", join("", map { $now{$_} } sort keys %now));
     put("$dir/freed-models", join("", map { "$done{$_}\t$_\n" } sort keys %done)) if %done;
   }
 
@@ -902,8 +949,7 @@ exec perl -e "$common_code"'
     for my $m (@marks) { next if $pause{$m}; unlink $m if -e $m; }
 
     my ($held) = map { /^(memory pressure[^(]*?)(?: \(older runs go first\))?\z/ ? $1 : () } values %why, values %pause;
-    if (defined $held) { free_models($held); }
-    elsif (-e "$dir/freed-models" && memo("pressure", \&pressure) eq "") { unlink "$dir/freed-models"; }
+    free_models($held) if defined $held;
   }
 
   # --- The gate: while every new process holds it shared, an older waiter is never first.

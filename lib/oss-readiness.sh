@@ -3,8 +3,9 @@
 # scanning, and optional private-email checks used by git hooks, tests,
 # doctor modules, and CI.
 
-export OSS_READINESS_INTERNAL_PATTERN="${OSS_READINESS_INTERNAL_PATTERN:-}"
-export OSS_READINESS_PRIVATE_EMAIL_PATTERN="${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}"
+# Keep inherited pattern values in this shell and out of child environments.
+export -n OSS_READINESS_INTERNAL_PATTERN="${OSS_READINESS_INTERNAL_PATTERN:-}"
+export -n OSS_READINESS_PRIVATE_EMAIL_PATTERN="${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}"
 
 OSS_READINESS_SECRET_PATTERNS=(
   'ghp_[A-Za-z0-9]{36}'
@@ -65,7 +66,12 @@ oss_readiness_parse_env_file() {
       return 1
     fi
     printf -v "$key" '%s' "$value"
-    export "${key?}"
+    case "$key" in
+      OSS_READINESS_INTERNAL_PATTERN | OSS_READINESS_PRIVATE_EMAIL_PATTERN)
+        export -n "${key?}"
+        ;;
+      *) export "${key?}" ;;
+    esac
   done < "$file"
 }
 

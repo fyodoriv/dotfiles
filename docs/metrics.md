@@ -36,6 +36,7 @@ Rules:
 | Public forks of dotfiles | ≥ 3 by 2027-06-30 (baseline 0) | 0 on 2027-06-30 | `gh api repos/fyodoriv/dotfiles --jq .forks_count` | US10 |
 | Hosted CI time per pull request, median of the last 10 green PR runs (min) | ≤ 15 (baseline 13 on 2026-11-16) | > 30 | `gh run list --repo fyodoriv/dotfiles -w ci.yml -e pull_request -s success -L 10 --json startedAt,updatedAt --jq '[.[] \| ((.updatedAt\|fromdate)-(.startedAt\|fromdate))/60\|floor] \| if length==0 then error("no runs") else sort \| .[length/2\|floor] end'` | contributors |
 | Days since the last successful telemetry send | ≤ 1 (baseline 5 on 2026-11-16) | ≥ 2 | `echo $(( ($(date -u +%s) - $(date -u -j -f %F "$(jq -r .last_send ~/.local/state/dotfiles/telemetry.json)" +%s)) / 86400 ))` | contributors |
+| Git guard wrong decisions out of 100 labelled commands (not measured yet) | ≤ 1 by 2027-05-31 | > 5 after one round of fixes | `scripts/guard-score.sh` | US06 |
 
 ## Guards
 

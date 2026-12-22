@@ -3,6 +3,8 @@
 # Format: type(scope): description
 # Examples: feat(auth): add login flow, fix: resolve crash on startup
 
+# Keep inherited patterns out of children that start before the leak library.
+export -n OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN
 set -euo pipefail
 
 hook_dir="$(cd "$(dirname "$0")" && pwd)"

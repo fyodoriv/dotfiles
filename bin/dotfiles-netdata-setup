@@ -258,7 +258,8 @@ netdata_pids() {
   printf '%s\n' "$main_pid"
   # Collect direct plugin children (apps.plugin, otel-plugin, etc.).
   ps -A -o pid=,ppid= 2>/dev/null | while read -r pid ppid; do
-    [ "$ppid" = "$main_pid" ] && printf '%s\n' "$pid"
+    # Use `if`: an unrelated last process must not fail the pipeline under set -e.
+    if [ "$ppid" = "$main_pid" ]; then printf '%s\n' "$pid"; fi
   done
 }
 
@@ -319,17 +320,18 @@ cmd_verify() {
     fail_line "charts API did not answer on http://127.0.0.1:$PORT/api/v1/charts"
     return 1
   fi
-  if ! jq -e 'type == "object" and (.["system.cpu"] | type == "object")' "$tmp_charts" >/dev/null 2>&1; then
+  # Netdata wraps the chart map: {"hostname": ..., "charts": {"system.cpu": ...}}.
+  if ! jq -e '.charts | type == "object" and (.["system.cpu"] | type == "object")' "$tmp_charts" >/dev/null 2>&1; then
     rm -f "$tmp_charts"
     fail_line "charts API returned invalid JSON"
     return 1
   fi
   local missing="" ctx
   for ctx in system.cpu system.load system.ram; do
-    jq -e --arg c "$ctx" 'has($c)' "$tmp_charts" >/dev/null 2>&1 || missing="$missing $ctx"
+    jq -e --arg c "$ctx" '.charts | has($c)' "$tmp_charts" >/dev/null 2>&1 || missing="$missing $ctx"
   done
-  jq -e 'has("system.swap") or has("mem.swap")' "$tmp_charts" >/dev/null 2>&1 || missing="$missing swap"
-  jq -e '[keys[] | select(startswith("disk.") or startswith("disk_space."))] | length > 0' "$tmp_charts" >/dev/null 2>&1 || missing="$missing disk"
+  jq -e '.charts | has("system.swap") or has("mem.swap")' "$tmp_charts" >/dev/null 2>&1 || missing="$missing swap"
+  jq -e '[.charts | keys[] | select(startswith("disk.") or startswith("disk_space."))] | length > 0' "$tmp_charts" >/dev/null 2>&1 || missing="$missing disk"
   if [ -n "$missing" ]; then
     fail_line "charts API is missing expected charts:$missing"
   else
@@ -339,8 +341,8 @@ cmd_verify() {
   # 3. Freshness and 24h / reboot-surviving history.
   local now last_entry first_entry boot
   now="$(date +%s)"
-  last_entry="$(jq -r '.["system.cpu"].last_entry // 0' "$tmp_charts")"
-  first_entry="$(jq -r '.["system.cpu"].first_entry // 0' "$tmp_charts")"
+  last_entry="$(jq -r '.charts["system.cpu"].last_entry // 0' "$tmp_charts")"
+  first_entry="$(jq -r '.charts["system.cpu"].first_entry // 0' "$tmp_charts")"
   rm -f "$tmp_charts"
   if [[ "$last_entry" =~ ^[0-9]+$ ]] && [ "$last_entry" -gt 0 ] && [ $((now - last_entry)) -le 15 ]; then
     ok_line "history is fresh (latest CPU sample ${last_entry}, $((now - last_entry))s ago)"

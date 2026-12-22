@@ -625,6 +625,19 @@ check_advisory() {
   fi
 }
 
+# A check that could not run, for example because macOS blocks the data it
+# reads. It prints the reason and counts as skipped, never as a failure.
+check_not_checked() {
+  local id="$1" desc="$2"
+  if $LIST_MODE; then
+    printf "  %-45s %s\n" "$id" "$desc"
+    return
+  fi
+  is_overridden "$id" && desc="$id (overridden)"
+  $JSON_MODE && _json_add "$id" "skip" "$desc"
+  skipped "$desc"
+}
+
 check_symlink() {
   local id="$1" src="$2" dst="$3"
   local desc="$dst → dotfiles"

@@ -24,6 +24,7 @@
 #   dotfiles-amphetamine-sync export   Capture local Amphetamine config → dotfiles
 #   dotfiles-amphetamine-sync apply    Write dotfiles config → local Amphetamine
 #   dotfiles-amphetamine-sync diff     Show drift between local and dotfiles
+#                                      (exit 1: drift, exit 3: not checked)
 #   dotfiles-amphetamine-sync status   Print summary (default)
 #   dotfiles-amphetamine-sync --help   Show this message
 #
@@ -271,14 +272,18 @@ cmd_diff() {
   amphetamine_installed || { warn "Amphetamine.app not installed"; return 0; }
   [ -f "$PREFS_FILE" ] || { warn "$PREFS_FILE not found — run \`export\` first"; return 1; }
 
+  # Exit 3 = not checked. Exit 1 is kept for real drift.
   if container_blocked; then
     report_container_blocked
-    return 1
+    return 3
   fi
 
   local local_tmp
   local_tmp=$(mktemp -t amphetamine-local.XXXXXX.json)
-  capture_local_subset | jq -S '.' > "$local_tmp"
+  if ! capture_local_subset | jq -S '.' > "$local_tmp"; then
+    rm -f "$local_tmp"
+    return 3
+  fi
 
   if diff -u "$PREFS_FILE" "$local_tmp" 2>/dev/null; then
     ok "no drift — local matches dotfiles"

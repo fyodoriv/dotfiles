@@ -324,6 +324,15 @@ _assert_inherited_patterns_cannot_arm_gate() {
   _assert_inherited_patterns_cannot_arm_gate
 }
 
+@test "pattern file reader accepts whitespace and CRLF outside quoted values" {
+  _private_file_fixture
+  printf '  export\tOSS_READINESS_INTERNAL_PATTERN =  " fixture word " \t\r\n OSS_READINESS_PRIVATE_EMAIL_PATTERN=\047@fixture[.]test$\047\r\n' \
+    > "$PATTERN_FILE"
+  oss_readiness_load_private_env dotfiles
+  [ "$OSS_READINESS_INTERNAL_PATTERN" = ' fixture word ' ]
+  [ "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" = '@fixture[.]test$' ]
+}
+
 _tracked_refs_fixture() {
   _private_file_fixture
   REF_REPO="$BATS_TEST_TMPDIR/checkout"

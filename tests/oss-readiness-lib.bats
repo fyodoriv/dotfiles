@@ -342,6 +342,32 @@ _assert_inherited_patterns_cannot_arm_gate() {
   [ "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" = '@fixture[.]test$' ]
 }
 
+@test "an unclosed quote rejects the pattern file and leaves the gate unarmed" {
+  _private_file_fixture
+  local opening
+  for opening in "'" '"'; do
+    printf 'OSS_READINESS_PATTERN_VERSION=%s\nOSS_READINESS_INTERNAL_PATTERN=fixture-file\nOSS_READINESS_PRIVATE_EMAIL_PATTERN=%sfixture-mail' \
+      "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" "$opening" > "$PATTERN_FILE"
+    run oss_readiness_parse_env_file "$PATTERN_FILE"
+    [ "$status" -eq 1 ]
+    run oss_readiness_load_private_env dotfiles
+    [ "$status" -eq 2 ]
+    oss_readiness_load_private_env dotfiles || :
+    run oss_readiness_check_private_env
+    [ "$status" -eq 1 ]
+  done
+}
+
+@test "an append to an empty pattern drops the leading alternation separator" {
+  _private_file_fixture
+  local append
+  for append in '${OSS_READINESS_INTERNAL_PATTERN:-}' '${OSS_READINESS_INTERNAL_PATTERN}' '$OSS_READINESS_INTERNAL_PATTERN'; do
+    printf 'OSS_READINESS_INTERNAL_PATTERN="%s|fixture-extra"\n' "$append" > "$PATTERN_FILE"
+    oss_readiness_load_private_env dotfiles
+    [ "$OSS_READINESS_INTERNAL_PATTERN" = fixture-extra ]
+  done
+}
+
 _tracked_refs_fixture() {
   _private_file_fixture
   REF_REPO="$BATS_TEST_TMPDIR/checkout"

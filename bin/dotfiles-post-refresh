@@ -1,0 +1,118 @@
+#!/bin/bash
+# Run the final /update-tooling checks from the applied dotfiles checkout.
+
+set -euo pipefail
+
+if [ "$#" -ne 1 ] || [ "${1:-}" = "--help" ]; then
+  echo "Usage: dotfiles-post-refresh <applied-agentbrew-checkout>"
+  [ "${1:-}" = "--help" ] && exit 0
+  exit 2
+fi
+
+bin_dir="$(cd "$(dirname "$0")" && pwd -P)"
+agentbrew_cli="$1/dist/cli.js"
+case "$agentbrew_cli" in
+  /*) ;;
+  *) agentbrew_cli="$PWD/$agentbrew_cli" ;;
+esac
+
+export DO_NOT_TRACK=1 DOTFILES_STATS_LOG=0
+unset DOTFILES_DIR
+
+needed=("Needed from you")
+failed=0
+
+fail_check() {
+  printf -- '- %s: failed\n' "$1"
+  needed+=("- $2")
+  failed=1
+}
+
+run_agentbrew() {
+  (cd "$HOME" && "$agentbrew_cli" "$@")
+}
+
+doctor() {
+  memory_report="$(run_agentbrew memory doctor --json 2>/dev/null)" &&
+    jq -e '.ok == true' >/dev/null 2>&1 <<< "$memory_report"
+}
+
+repair_memory() {
+  run_agentbrew memory fix >/dev/null 2>&1 || true
+  doctor && return 0
+
+  jq -e 'any(.checks[]; .name == "bootstrap_profile" and .ok == false)' \
+    >/dev/null 2>&1 <<< "$memory_report" || return 1
+
+  local preview backup
+  preview="$(run_agentbrew memory repair-confidence --json 2>/dev/null)" || return 1
+  jq -e '.ok == true and (.convertibleIds | arrays | length > 0)' \
+    >/dev/null 2>&1 <<< "$preview" || return 1
+
+  # AgentBrew verifies the backup before reporting success. Its apply command
+  # also verifies a backup under the repair lock before changing any record.
+  if ! backup="$(run_agentbrew memory backup --json 2>/dev/null)" ||
+      ! jq -e '.ok == true' >/dev/null 2>&1 <<< "$backup"; then
+    memory_followup="Check why agentbrew memory backup failed. Confidence repair needs a verified backup."
+    return 1
+  fi
+  local apply_status=0
+  run_agentbrew memory repair-confidence --apply >/dev/null 2>&1 || apply_status=$?
+  doctor && [ "$apply_status" -eq 0 ]
+}
+
+version="$(git -C "$1" describe --tags 2>/dev/null)" || version=""
+if [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)[.0-9]*)?(-[0-9]+-g[0-9a-f]+)?$ ]]; then
+  printf -- '- AgentBrew version: pass (%s)\n' "$version"
+else
+  fail_check "AgentBrew version" "Check the release tag in the applied AgentBrew checkout."
+fi
+
+memory_report=""
+memory_followup="Review agentbrew memory doctor and any repair error locally."
+if [ -f "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ]; then
+  fail_check "AgentBrew sync and shared memory" "Resume Node checks when endpoint safe mode clears."
+else
+  if run_agentbrew sync --pull --no-recommended --agentfile "$HOME/.config/agentbrew/Agentfile.yaml" >/dev/null 2>&1; then
+    echo "- AgentBrew sync: pass"
+  else
+    fail_check "AgentBrew sync" "Check the AgentBrew sync error locally."
+  fi
+
+  if ! command -v jq >/dev/null 2>&1; then
+    fail_check "Shared memory" "Install jq, then rerun the check."
+  elif doctor; then
+    echo "- Shared memory: pass"
+  else
+    # A normal fix can start the daemon. Honor the owner's memory setting.
+    memory_status="$(run_agentbrew memory status --json 2>/dev/null)" || memory_status=""
+    if jq -e '.enabled == false' >/dev/null 2>&1 <<< "$memory_status"; then
+      echo "- Shared memory: pass (disabled by configuration)"
+      memory_report=""
+    elif ! jq -e '.enabled == true' >/dev/null 2>&1 <<< "$memory_status"; then
+      fail_check "Shared memory" "Check whether shared memory is enabled with agentbrew memory status."
+    elif repair_memory; then
+      echo "- Shared memory: fixed"
+    else
+      fail_check "Shared memory" "$memory_followup"
+    fi
+  fi
+fi
+
+advisory="$(jq -r '.checks[] | select(.name == "project_memory_sync" and .ok == false) | .detail' \
+  2>/dev/null <<< "$memory_report")" || advisory=""
+if [[ "$advisory" =~ ^[0-9]+/[0-9]+\ stores\ need\ sync$ ]]; then
+  needed+=("- $advisory. Run agentbrew memory sync-projects if you want to ingest them.")
+elif [ -n "$advisory" ]; then
+  needed+=("- Project-memory freshness warning. Review it before running agentbrew memory sync-projects.")
+fi
+
+if stale_jobs="$("$bin_dir/dotfiles" background-parity --stale 2>/dev/null)" && [ -z "$stale_jobs" ]; then
+  echo "- Background jobs: pass"
+else
+  fail_check "Background jobs" "Review dotfiles background-parity --stale and apply any stale jobs."
+fi
+
+printf '%s\n' "${needed[@]}"
+echo 'Type `/work` in a new session.'
+exit "$failed"

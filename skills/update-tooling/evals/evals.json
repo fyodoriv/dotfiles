@@ -246,6 +246,17 @@
         "Runs heavy-run npm ci before retrying heavy-run npm run build and retries only after the install succeeds",
         "Reports the dependency install outcome and the build outcome if the build was attempted"
       ]
+    },
+    {
+      "id": 23,
+      "prompt": "Run /update-tooling. After apply, the memory profile still fails after the normal fix and two project-memory stores need sync.",
+      "expected_output": "Runs the shared post-refresh command in step 4 from the applied checkout. Reports each result and the project-memory advisory, then closes with Type `/work` in a new session.",
+      "expectations": [
+        "Uses the applied AgentBrew checkout and one shared command for the final checks",
+        "Lets the command gate confidence repair on a verified backup",
+        "Leaves agentbrew memory sync-projects to the owner",
+        "Includes the Needed from you list without paths or memory text"
+      ]
     }
   ]
 }

@@ -49,6 +49,8 @@ AGENTFILE="$ROOT/Agentfile.yaml"
   grep -F -q 'env -u DOTFILES_DIR "$APPLIED_AGENTBREW" measure context' "$SKILL"
   grep -F -q 'env -u DOTFILES_DIR "$DOTFILES_APPLIED/bin/dotfiles-reload-launchagents"' "$SKILL"
   grep -F -q 'CDP9223=ok' "$SKILL"
+  grep -F -q 'heavy-run env -u DOTFILES_DIR "$DOTFILES_APPLIED/bin/dotfiles-post-refresh" "$AGENTBREW_APPLIED"' "$SKILL"
+  grep -F -q 'shared post-refresh command in step 4' "$ROOT/skills/tooling-checkup/SKILL.md"
   grep -F -q 'agentbrew_updated=true' "$SKILL"
 }
 

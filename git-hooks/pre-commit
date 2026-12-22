@@ -118,7 +118,7 @@ repo_pushes_to_owner_public() {
   while IFS= read -r remote; do
     [ -n "$remote" ] || continue
     url="$(git remote get-url "$remote" 2>/dev/null || true)"
-    key="$(printf '%s' "$url" | sed -E 's#^[a-z+]+://##; s#^[^@/]+@##; s#:#/#; s#/$##; s#\.git$##')"
+    key="$(oss_readiness_remote_key "$url")"
     oss_readiness_is_owner_public "$key" && return 0
   done < <(git remote 2>/dev/null)
   return 1

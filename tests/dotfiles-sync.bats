@@ -45,6 +45,7 @@ setup_file() {
   cp "$BATS_TEST_DIRNAME/../lib/apply-state.sh" "$tmpl/dotfiles/lib/apply-state.sh"
   cp "$BATS_TEST_DIRNAME/../lib/realtime-hold.sh" "$tmpl/dotfiles/lib/realtime-hold.sh"
   cp "$BATS_TEST_DIRNAME/../lib/agentbrew-locate.sh" "$tmpl/dotfiles/lib/agentbrew-locate.sh"
+  cp "$BATS_TEST_DIRNAME/../lib/oss-readiness.sh" "$tmpl/dotfiles/lib/oss-readiness.sh"
   mkdir -p "$tmpl/dotfiles/config"
   printf '# none\n' > "$tmpl/dotfiles/config/public-push-remotes.txt"
 

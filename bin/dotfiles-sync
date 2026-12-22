@@ -117,13 +117,18 @@ fi
 # Require private approval for all of them. As in pre-push, public wins ties.
 _sync_remote_is_private() {
   local urls url key private_list private public
+  # Fail closed (not private) when the shared normalizer is missing.
+  if ! declare -F oss_readiness_remote_key >/dev/null; then
+    # shellcheck source=../lib/oss-readiness.sh
+    source "$DOTFILES_DIR/lib/oss-readiness.sh" 2>/dev/null || return 1
+  fi
   private_list="${DOTFILES_PRIVATE_PUSH_ALLOWLIST:-${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/private-push-remotes.txt}"
   [ -f "$private_list" ] || return 1
   private="$(sed 's/#.*//; s/[[:space:]]//g' "$private_list")" || return 1
   public="$(sed 's/#.*//; s/[[:space:]]//g' "$DOTFILES_DIR/config/public-push-remotes.txt")" || return 1
   urls="$(git remote get-url --push --all "$1" 2>/dev/null)" || return 1
   while IFS= read -r url; do
-    key="$(printf '%s' "$url" | sed -E 's#^[a-z+]+://##; s#^[^@/]+@##; s#:#/#; s#/$##; s#\.git$##')" || return 1
+    key="$(oss_readiness_remote_key "$url")" || return 1
     [ -n "$key" ] || return 1
     grep -qixF -- "$key" <<< "$private" || return 1
     if grep -qixF -- "$key" <<< "$public"; then

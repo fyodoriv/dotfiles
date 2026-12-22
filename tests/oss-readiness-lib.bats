@@ -249,3 +249,38 @@ EOF
   oss_readiness_is_owner_public github.com/example/fixture
   oss_readiness_is_owner_public github.com/fyodoriv/careerbrew
 }
+
+# ── remote key (#1148) ────────────────────────────────────────────────
+
+@test "remote_key: eight URL forms of one repo give one key" {
+  local url key
+  for url in \
+    "https://github.com/fyodoriv/careerbrew.git" \
+    "https://github.com:443/fyodoriv/careerbrew" \
+    "ssh://git@github.com:22/fyodoriv/careerbrew.git" \
+    "ssh://git@ssh.github.com:443/fyodoriv/careerbrew.git" \
+    "git@github.com:fyodoriv/careerbrew.git" \
+    "git@github.com:/fyodoriv/careerbrew.git" \
+    "https://github.com//fyodoriv//careerbrew/" \
+    "HTTPS://GitHub.com/FyodorIV/CareerBrew.GIT"; do
+    key="$(oss_readiness_remote_key "$url")"
+    [ "$key" = "github.com/fyodoriv/careerbrew" ] || {
+      echo "wrong key for $url: $key" >&2
+      return 1
+    }
+    oss_readiness_is_owner_public "$key"
+  done
+}
+
+@test "remote_key: another repo keeps its own key" {
+  [ "$(oss_readiness_remote_key "ssh://git@ssh.github.com:443/someone/else.git")" = "github.com/someone/else" ]
+  [ "$(oss_readiness_remote_key "git@git.example.corp:team/repo.git")" = "git.example.corp/team/repo" ]
+  run oss_readiness_is_owner_public "$(oss_readiness_remote_key "https://github.com:443/someone/else")"
+  [ "$status" -ne 0 ]
+}
+
+@test "remote_key: a local path keeps its leading slash" {
+  [ "$(oss_readiness_remote_key "/tmp/fixture/remote.git")" = "/tmp/fixture/remote" ]
+  [ "$(oss_readiness_remote_key "file:///tmp/fixture/remote.git")" = "/tmp/fixture/remote" ]
+  [ "$(oss_readiness_remote_key "../sibling/repo.git")" = "../sibling/repo" ]
+}

@@ -66,6 +66,16 @@ short version every contributor needs:
    or email addresses, the hook blocks the push. Fetch the remote, check
    the local history and retry.
 
+   One normalizer, `oss_readiness_remote_key` in `lib/oss-readiness.sh`,
+   turns a remote URL into the `host/owner/repo` key that every list is
+   matched against. The pre-push and pre-commit hooks, `bin/git` and
+   `dotfiles-sync` all call it. It drops the scheme, user and `:port`,
+   maps `ssh.github.com` to `github.com`, collapses repeated slashes,
+   strips a leading `/`, `.git` and a trailing `/`, and lowercases. So
+   `ssh://git@ssh.github.com:443/o/r.git` and `https://github.com//o/r`
+   give the same key as `https://github.com/o/r` (#1148). `bin/git`
+   blocks an agent push when it cannot load the library.
+
    Both patterns come from the local-only `oss-readiness.env`,
    which `lib/oss-readiness.sh` parses as data (never `source`). With an
    overlay installed and no pattern loaded, the hook blocks. For the owner's public repos the

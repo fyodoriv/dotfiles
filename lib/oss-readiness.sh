@@ -135,6 +135,52 @@ _oss_readiness_repo_keys() {
   sed 's/#.*//; s/[[:space:]]//g; /^$/d' "$1" | tr '[:upper:]' '[:lower:]'
 }
 
+# Prints the lower-case "host/path" key of a git remote URL, the one form
+# every public-repo list is matched against (issue #1148). One owner, so the
+# pre-push hook, the pre-commit hook, bin/git and dotfiles-sync agree. It:
+#   - drops the scheme, the user and a ":port" (ssh://git@github.com:22/...)
+#   - maps ssh.github.com (SSH over the HTTPS port) to github.com
+#   - collapses repeated slashes and strips a leading "/" (git@host:/o/r)
+#   - strips a query, a fragment, a trailing "/" and a ".git" suffix
+# A value with no host (a local path, file://) keeps its path, with its
+# leading "/", as the key.
+oss_readiness_remote_key() {
+  local url auth host path keep_lead=0
+  url="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
+  url="${url%%[?#]*}"
+  case "$url" in
+    *://*)
+      url="${url#*://}"
+      auth="${url%%/*}"
+      case "$url" in */*) path="${url#*/}" ;; *) path="" ;; esac
+      host="${auth##*@}"
+      host="${host%%:*}"
+      # file:///abs/path has no host: keep it absolute, like a local path.
+      [ -n "$host" ] || { path="/$path"; keep_lead=1; }
+      ;;
+    *:*)
+      auth="${url%%:*}"
+      path="${url#*:}"
+      host="${auth##*@}"
+      ;;
+    *)
+      # A local path has no host. Its leading "/" is part of the key.
+      host=""
+      path="$url"
+      keep_lead=1
+      ;;
+  esac
+  host="${host%.}"
+  [ "$host" != "ssh.github.com" ] || host="github.com"
+  path="$(printf '%s' "$path" | sed -E 's#/+#/#g; s#/$##; s#\.git$##; s#/$##')"
+  [ "$keep_lead" -eq 1 ] || path="${path#/}"
+  if [ -n "$host" ]; then
+    printf '%s/%s\n' "$host" "$path"
+  else
+    printf '%s\n' "$path"
+  fi
+}
+
 # Prints the owner's committed repos as lower-case "host/owner/repo" lines.
 oss_readiness_owner_public_repos() {
   _oss_readiness_repo_keys "$(_oss_readiness_config_dir)/public-push-remotes.txt"

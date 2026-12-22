@@ -44,13 +44,13 @@ write_charts() {
   first="${first:-$now}"
   last="${last:-$now}"
   cat > "$TEST_DIR/charts.json" <<EOF
-{
+{"hostname": "test", "charts_count": 5, "charts": {
   "system.cpu": {"first_entry": $first, "last_entry": $last},
   "system.load": {"first_entry": $first, "last_entry": $last},
   "system.ram": {"first_entry": $first, "last_entry": $last},
   "$swap_chart": {"first_entry": $first, "last_entry": $last},
   "disk.disk0": {"first_entry": $first, "last_entry": $last}
-}
+}}
 EOF
 }
 
@@ -66,7 +66,8 @@ case "\$*" in
   "-A -o pid=,user=,comm=")
     printf '  400 %s /opt/homebrew/sbin/netdata\n  401 %s /opt/homebrew/libexec/netdata/plugins.d/apps.plugin\n' "$user" "$user" ;;
   "-A -o pid=,ppid=")
-    printf '  400 1\n  401 400\n' ;;
+    # The last process is unrelated, as on a real Mac.
+    printf '  400 1\n  401 400\n  402 1\n' ;;
   "-A -o pid=,ppid=,%cpu=,rss=")
     printf '  400 1 1.5 102400\n  401 400 0.5 51200\n' ;;
   *) printf '' ;;
@@ -101,6 +102,9 @@ EOF
 @test "config template is loopback read-only, telemetry off, and keeps 2d of 1s history" {
   local tmpl="$REPO_ROOT/dot_config/netdata/netdata.conf.tmpl"
   grep -qx '    bind to = 127.0.0.1=dashboard' "$tmpl"
+  # Netdata reports a 127.0.0.1 client as "localhost"; an IP here refuses everyone.
+  grep -qx '    allow connections from = localhost' "$tmpl"
+  grep -qx '    allow dashboard from = localhost' "$tmpl"
   grep -qx '    crash reports = off' "$tmpl"
   grep -qx '    dbengine tier 0 retention time = 2d' "$tmpl"
   grep -qx '    otel = no' "$tmpl"
@@ -174,6 +178,11 @@ PY
   [ ! -e "$DOTFILES_NETDATA_PLIST_DEST" ]
   python3 -c 'import plistlib,sys; d=plistlib.load(open(sys.argv[1],"rb")); assert d["UserName"] != "root"; assert d["ProgramArguments"][2:] == ["-c", sys.argv[2]]' \
     "$DOTFILES_NETDATA_RENDERED_PLIST" "$HOME/.config/netdata/netdata.conf"
+  # No template text may survive, and PATH must hold the plain system folders.
+  run grep -F '{{' "$DOTFILES_NETDATA_RENDERED_PLIST"
+  [ "$status" -eq 1 ]
+  python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1],"rb"))["EnvironmentVariables"]["PATH"].split(":"); assert p[1:] == ["/usr/bin","/bin","/usr/sbin","/sbin"], p; assert p[0].endswith("/bin"), p' \
+    "$DOTFILES_NETDATA_RENDERED_PLIST"
 }
 
 @test "--apply backs up and retires the user-level Netdata plist" {

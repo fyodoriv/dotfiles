@@ -63,6 +63,8 @@
 #   which repos to grant agent blanket PR authority on. Override path
 #   with $AGENT_GH_ALLOWLIST_FILE.
 
+# Keep inherited patterns out of children that start before the leak library.
+export -n OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN
 set -euo pipefail
 
 # Resolve the real `gh`: skip any `gh` shim that lives earlier in

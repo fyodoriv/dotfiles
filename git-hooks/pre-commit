@@ -20,6 +20,8 @@
 # Performance budget: <500ms on a typical 5-file commit. We only scan
 # staged files, never the whole tree.
 
+# Keep inherited patterns out of children that start before the leak library.
+export -n OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN
 set -o errexit -o nounset -o pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

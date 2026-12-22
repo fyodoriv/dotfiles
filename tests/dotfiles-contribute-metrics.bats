@@ -135,3 +135,45 @@ MD
   run env HOME="$TEST_DIR/home" bash -o pipefail -c "$cmd"
   [ "$status" -ne 0 ]
 }
+
+@test "US06 prints a count only when the ref exists and git grep succeeds or finds no matches" {
+  local cmd
+  cmd="$(awk -F'`' '/^\| Private-reference matches on the public branch/{print $2; exit}' "$REPO/docs/metrics.md" | sed 's/\\|/|/g')"
+  [ -n "$cmd" ]
+
+  export HOME="$TEST_DIR/home" XDG_CONFIG_HOME="$TEST_DIR/home/.config" GIT_CONFIG_GLOBAL=/dev/null
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness" "$TEST_DIR/bin"
+  printf 'OSS_READINESS_INTERNAL_PATTERN=fixture-marker\nOSS_READINESS_PATTERN_VERSION=%s\n' \
+    "$(cat "$REPO/config/oss-readiness-min-version")" > "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+  ln -s "$REPO/lib" "$REPO/config" "$TEST_DIR"
+  cd "$TEST_DIR"
+  git init --quiet
+  printf 'ordinary text\n' > sample.txt
+  git add -- sample.txt
+  git -c core.hooksPath="$TEST_DIR/no-hooks" -c user.name=Fixture -c user.email=public@example.test \
+    commit --quiet --no-gpg-sign -m 'test: fixture content'
+
+  run bash -o pipefail -c "$cmd"
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+
+  git update-ref refs/remotes/origin/feat/chezmoi HEAD
+  run bash -o pipefail -c "$cmd"
+  [ "$status" -eq 0 ]
+  [ "$output" = 0 ]
+
+  export REAL_GIT
+  REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/bin/git" <<'STUB'
+#!/bin/bash
+if [ "$1" = grep ]; then
+  printf 'sample.txt:1\n'
+  exit 2
+fi
+exec "$REAL_GIT" "$@"
+STUB
+  chmod +x "$TEST_DIR/bin/git"
+  run env PATH="$TEST_DIR/bin:$PATH" bash -o pipefail -c "$cmd"
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+}

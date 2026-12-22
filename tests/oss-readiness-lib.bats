@@ -67,6 +67,33 @@ teardown() {
   [ "$output" = "xdg-marker" ]
 }
 
+@test "private patterns stay out of child environments" {
+  printf "%s\n" \
+    "OSS_READINESS_INTERNAL_PATTERN='fixture-word'" \
+    "OSS_READINESS_PRIVATE_EMAIL_PATTERN='fixture-mail'" \
+    "OSS_READINESS_PATTERN_VERSION=1" > "$TMP_FILE"
+
+  run bash -c '
+    export OSS_READINESS_INTERNAL_PATTERN=inherited-word
+    export OSS_READINESS_PRIVATE_EMAIL_PATTERN=inherited-mail
+    source "$1"
+    [ "$OSS_READINESS_INTERNAL_PATTERN" = inherited-word ] || exit 3
+    [ "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" = inherited-mail ] || exit 3
+    check_child() {
+      bash -c '\''[ -z "${OSS_READINESS_INTERNAL_PATTERN+x}${OSS_READINESS_PRIVATE_EMAIL_PATTERN+x}" ]'\''
+    }
+    check_child || { echo "inherited pattern reached child"; exit 4; }
+    unset OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN
+    oss_readiness_parse_env_file "$2" || exit 5
+    [ "$OSS_READINESS_INTERNAL_PATTERN" = fixture-word ] || exit 5
+    [ "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" = fixture-mail ] || exit 5
+    check_child || { echo "loaded pattern reached child"; exit 6; }
+    bash -c '\''[ "$OSS_READINESS_PATTERN_VERSION" = 1 ]'\''
+  ' _ "$REPO_ROOT/lib/oss-readiness.sh" "$TMP_FILE"
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
 _mk_ghp() { printf '%s_%s' 'ghp' 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123'; }
 _mk_akia() { printf '%s%s' 'AKIA' 'IOSFODNN7EXAMPLE'; }
 _mk_pem_header() { printf -- '-----BEGIN %s-----' 'OPENSSH PRIVATE KEY'; }

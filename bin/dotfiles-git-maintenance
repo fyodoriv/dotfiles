@@ -3,25 +3,55 @@
 # Replaces bin/git-maintain and com.dotfiles.git-maintain with Git's built-in
 # `git maintenance register` + `git maintenance start` (org.git-scm.git.*).
 #
-# Usage: dotfiles-git-maintenance [--check]
+# Usage: dotfiles-git-maintenance [--check|--migrate]
 #   (no flag)  Register unregistered primary checkouts under $DOTFILES_REPOS_DIR
 #              and its tooling/ folder, then start Git's scheduler when the
 #              hourly job is missing, unloaded, or running stale arguments.
 #   --check    Read-only. Exit 0 when every discovered repo is registered and
 #              (when launchctl exists) the hourly scheduler is loaded and runs
 #              its plist's arguments; exit 1 with the missing pieces otherwise.
+#   --migrate  Only move maintenance.repo lines from ~/.gitconfig to
+#              ~/.gitconfig.local. `dotfiles apply` runs it before it renders
+#              ~/.gitconfig, which would otherwise drop them.
 #
+# Registrations live in ~/.gitconfig.local, which ~/.gitconfig includes and
+# apply never writes.
 # Opt out with DOTFILES_GIT_MAINTENANCE=0 (or git_maintenance: false in
 # chezmoi data). Opting out stops Git's scheduled jobs and keeps registrations.
 set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
 
 check_only=false
+migrate_only=false
 case "${1:-}" in
   "") ;;
   --check) check_only=true ;;
-  *) echo "Usage: dotfiles-git-maintenance [--check]" >&2; exit 2 ;;
+  --migrate) migrate_only=true ;;
+  *) echo "Usage: dotfiles-git-maintenance [--check|--migrate]" >&2; exit 2 ;;
 esac
+
+LOCAL_CONFIG="$HOME/.gitconfig.local"
+
+# Moves registrations out of the rendered file. Each is added to the local file
+# before any is removed, so a failure keeps them all.
+migrate_registrations() {
+  command -v git >/dev/null 2>&1 || return 0
+  local direct repo
+  direct="$(git config --global --no-includes --get-all maintenance.repo 2>/dev/null)" || return 0
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    git config --file "$LOCAL_CONFIG" --get-all maintenance.repo 2>/dev/null |
+      grep -xF -- "$repo" >/dev/null ||
+      git config --file "$LOCAL_CONFIG" --add maintenance.repo "$repo" || return 1
+  done <<<"$direct"
+  git config --global --unset-all maintenance.repo
+}
+
+if ! $check_only; then
+  migrate_registrations ||
+    echo "⚠ Could not move maintenance.repo lines to $LOCAL_CONFIG" >&2
+fi
+$migrate_only && exit 0
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 setting="$(chezmoi execute-template '{{ dig "git_maintenance" true . }}' 2>/dev/null || true)"
@@ -78,7 +108,7 @@ registered_repos() {
   while IFS= read -r r; do
     [ -n "$r" ] || continue
     (cd "$r" 2>/dev/null && pwd -P) || printf '%s\n' "$r"
-  done < <(git config --global --get-all maintenance.repo 2>/dev/null || true)
+  done < <(git config --global --includes --get-all maintenance.repo 2>/dev/null || true)
 }
 
 unregistered_repos() {
@@ -153,7 +183,7 @@ if [ -n "$unregistered" ]; then
     [ -n "$repo" ] || continue
     # Subshell cd, not `git -C`: Apple Git 2.54's `git -C <repo> maintenance
     # register` also registers the caller's $PWD in maintenance.repo.
-    (cd "$repo" && git maintenance register)
+    (cd "$repo" && git maintenance register --config-file "$LOCAL_CONFIG")
     echo "✓ Registered $repo for git maintenance"
   done <<<"$unregistered"
 fi

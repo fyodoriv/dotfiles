@@ -183,11 +183,35 @@ if [ "$total_staged_count" -eq 0 ]; then
   exit 0
 fi
 
+# During a merge of a public branch, what that branch already did is public
+# (#1435). public_parents: the merge parents that a remote-tracking ref holds.
+# public_deleted: the paths they deleted. Any failure leaves both empty, so
+# every change is judged as new.
+public_parents=()
+declare -A public_deleted=()
+if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && [ -f "$DOTFILES_DIR/lib/oss-readiness.sh" ]; then
+  # shellcheck source=../lib/oss-readiness.sh
+  source "$DOTFILES_DIR/lib/oss-readiness.sh"
+  if parent_list="$(oss_readiness_public_merge_parents)"; then
+    while IFS= read -r parent; do
+      [ -n "$parent" ] && [ "$parent" != HEAD ] || continue
+      public_parents+=("$parent")
+      base="$(git merge-base HEAD "$parent")" || continue
+      while IFS= read -r -d '' f; do
+        public_deleted[$f]=1
+      done < <(git diff-tree -r --no-renames --name-only --diff-filter=D -z "$base" "$parent" 2>/dev/null)
+    done <<< "$parent_list"
+  fi
+fi
+
 # ── 0. Mass deletions and forbidden file types ─────────────────────────
 # Worktree index corruption can stage hundreds of unrelated deletions, and
 # key or certificate files must never reach history in these repos.
 MAX_DELETES=50
-deleted_count=$(git diff --cached --diff-filter=D --name-only 2>/dev/null | wc -l | tr -d ' ')
+deleted_count=0
+while IFS= read -r -d '' f; do
+  [ -n "${public_deleted[$f]:-}" ] || deleted_count=$((deleted_count + 1))
+done < <(git diff --cached --diff-filter=D --name-only -z 2>/dev/null)
 if [ "$deleted_count" -gt "$MAX_DELETES" ]; then
   printf '%s✗ %d file deletions staged (limit: %d).%s\n' "$RED" "$deleted_count" "$MAX_DELETES" "$RST" >&2
   printf '%sThis usually means git add picked up changes from another worktree.%s\n' "$YEL" "$RST" >&2
@@ -327,7 +351,8 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
     return 1
   }
   for f in "${DELETED[@]}"; do
-    if [[ "$f" =~ $PROTECTED_DIRS ]] && ! is_verified_retired_memory_library_delete "$f" \
+    if [[ "$f" =~ $PROTECTED_DIRS ]] && [ -z "${public_deleted[$f]:-}" ] \
+        && ! is_verified_retired_memory_library_delete "$f" \
         && ! is_untracked_ignored_path "$f" && ! is_intended_deletion "$f"; then
       protected_deletions+=("$f")
     fi
@@ -355,7 +380,20 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
   # belongs in ~/.zshrc.local (dotfiles-sync moves pure appends there).
   home_path_hits="$(git diff --cached --unified=0 --no-color -- home/ 2>/dev/null |
     awk '/^\+\+\+ b\// { file = substr($0, 7); next }
-         /^\+/ && /\/Users\/[A-Za-z0-9._-]+/ { print "  " file ": " substr($0, 2) }')"
+         /^\+/ && /\/Users\/[A-Za-z0-9._-]+/ { print file "\t" substr($0, 2) }')"
+  # Drop a line that the same file holds at a public merge parent.
+  new_hits=""
+  while IFS=$'\t' read -r file line; do
+    [ -n "$file" ] || continue
+    held=0
+    for parent in "${public_parents[@]}"; do
+      if git cat-file blob "$parent:$file" 2>/dev/null | grep -xF -- "$line" >/dev/null; then
+        held=1
+      fi
+    done
+    [ "$held" -eq 1 ] || new_hits+="  $file: $line"$'\n'
+  done <<< "$home_path_hits"
+  home_path_hits="${new_hits%$'\n'}"
   if [ -n "$home_path_hits" ]; then
     printf '%s✗ Staged lines in home/ add a home path (/Users/<name>):%s\n' "$RED" "$RST" >&2
     printf '%s%s%s\n' "$DIM" "$home_path_hits" "$RST" >&2

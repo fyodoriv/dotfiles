@@ -548,15 +548,32 @@ oss_readiness_public_merge_parents() {
   done
 }
 
+# Prints the commits under HEAD whose text is public: HEAD when a
+# remote-tracking ref holds it, else the newest commits under it that one
+# holds. Prints nothing when there are none. Returns 2 when git failed.
+oss_readiness_public_head() {
+  local refs boundary
+  git rev-parse --quiet --verify 'HEAD^{commit}' >/dev/null || return 0
+  refs="$(git for-each-ref --count=1 --format=x --contains HEAD refs/remotes/)" || return 2
+  if [ -n "$refs" ]; then
+    git rev-parse HEAD || return 2
+    return 0
+  fi
+  boundary="$(git rev-list --boundary HEAD --not --remotes)" || return 2
+  sed -n 's/^-//p' <<< "$boundary"
+}
+
 # Scans the STAGED copy of each path, not the working tree: a token that was
 # staged and then removed from the file still goes into the commit. Run it
-# inside the repo. During a merge, a line that the same file holds at a merge
-# parent on a remote is public already, so it is not a hit.
+# inside the repo. A line that the same file holds in a public commit, under
+# HEAD or at a merge parent, is public already, so it is not a hit.
 # Returns 0 on a hit, 1 when clean, 2 when git failed.
 oss_readiness_scan_secrets_index() {
-  local hit=1 file tmp public
+  local hit=1 file tmp public head
   local -a parents=()
   public="$(oss_readiness_public_merge_parents)" || return 2
+  head="$(oss_readiness_public_head)" || return 2
+  public="$(printf '%s\n%s\n' "$head" "$public" | sed '/^$/d; /^HEAD$/d')" || return 2
   [ -z "$public" ] || mapfile -t parents <<< "$public"
   tmp="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-index.XXXXXX")" || return 2
   for file in "$@"; do
@@ -564,6 +581,7 @@ oss_readiness_scan_secrets_index() {
     # A submodule entry is a commit, not a blob; there is nothing to read.
     [ "$(git cat-file -t ":$file" 2>/dev/null)" = "blob" ] || continue
     git cat-file blob ":$file" > "$tmp" 2>/dev/null || { rm -f "$tmp" "$tmp.new"; return 2; }
+    _oss_readiness_secret_hit "$tmp" "$file" >/dev/null || continue
     if [ "${#parents[@]}" -gt 0 ]; then
       oss_readiness_new_lines . "$file" "$tmp" "${parents[@]}" > "$tmp.new" || { rm -f "$tmp" "$tmp.new"; return 2; }
       mv "$tmp.new" "$tmp"
@@ -585,8 +603,10 @@ oss_readiness_scan_secrets_index() {
 # clean, 2 when git failed. Needs bash 4 for the dedupe table.
 oss_readiness_scan_secrets_commits() {
   local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key row plan sha held bases i
-  local -a parents=()
+  local -a parents=() public=()
   local -A seen=()
+  # What the destination already holds (pre-push sets it); empty reads all.
+  read -r -a public <<< "${OSS_READINESS_TRUSTED_TIPS:-}"
   tmp="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-commit.XXXXXX")" || return 2
   while IFS= read -r commit; do
     [ -n "$commit" ] || continue
@@ -620,6 +640,12 @@ oss_readiness_scan_secrets_commits() {
       seen[$key]=1
       oss_readiness_secret_path_skipped "$path" && continue
       git -C "$repo" cat-file blob "$blob" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 2; }
+      _oss_readiness_secret_hit "$tmp" "$path" >/dev/null || continue
+      # A line that the same file holds on the destination is public already.
+      if [ "${#public[@]}" -gt 0 ]; then
+        oss_readiness_new_lines "$repo" "$path" "$tmp" "${public[@]}" > "$tmp.new" || { rm -f "$tmp"*; return 2; }
+        mv "$tmp.new" "$tmp" || return 2
+      fi
       if _oss_readiness_secret_hit "$tmp" "$path"; then
         hit=0
       fi

@@ -13,19 +13,29 @@ setup() {
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home"
   export DOTFILES_DIR="$REPO_ROOT"
-  export GIT_CONFIG_GLOBAL="$TEST_DIR/gitconfig"
+  export GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
   export GIT_CONFIG_NOSYSTEM=1
   export DOTFILES_REPOS_DIR="$HOME/apps"
   unset BASH_ENV ENV DOTFILES_GIT_MAINTENANCE
   # Default to no launchd even on macOS (where /bin/launchctl always exists);
   # make_launchctl_stub opts a test into the stubbed scheduler.
   export DOTFILES_LAUNCHCTL="$TEST_DIR/no-launchctl"
-  : > "$GIT_CONFIG_GLOBAL"
   mkdir -p "$HOME/Library/LaunchAgents" "$DOTFILES_REPOS_DIR/tooling" "$TEST_DIR/bin"
+  render_gitconfig
 }
 
 teardown() {
   rm -rf "$TEST_DIR"
+}
+
+# What `dotfiles apply` does to ~/.gitconfig, as far as this script cares: the
+# whole file is written again, and it includes ~/.gitconfig.local.
+render_gitconfig() {
+  printf '[include]\n\tpath = ~/.gitconfig.local\n' > "$GIT_CONFIG_GLOBAL"
+}
+
+registrations() {
+  git config --global --includes --get-all maintenance.repo
 }
 
 init_repo() {
@@ -153,7 +163,7 @@ seed_loaded_scheduler() {
   grep -q '^set -euo pipefail' "$SCRIPT"
   run "$SCRIPT" --help
   [ "$status" -eq 0 ]
-  [[ "$output" == *"dotfiles-git-maintenance [--check]"* ]]
+  [[ "$output" == *"dotfiles-git-maintenance [--check|--migrate]"* ]]
   run "$SCRIPT" --bogus
   [ "$status" -eq 2 ]
 }
@@ -171,7 +181,7 @@ seed_loaded_scheduler() {
   local want_alpha want_beta regs
   want_alpha="$(cd "$DOTFILES_REPOS_DIR/alpha" && pwd -P)"
   want_beta="$(cd "$DOTFILES_REPOS_DIR/tooling/beta" && pwd -P)"
-  regs="$(git config --global --get-all maintenance.repo)"
+  regs="$(registrations)"
   [ "$regs" = "$want_alpha"$'\n'"$want_beta" ]
   [ "$(git -C "$want_alpha" config maintenance.strategy)" = "incremental" ]
   [ "$(git -C "$want_beta" config maintenance.strategy)" = "incremental" ]
@@ -179,7 +189,7 @@ seed_loaded_scheduler() {
   # Idempotent: a second run adds no duplicate maintenance.repo entries.
   run "$SCRIPT"
   [ "$status" -eq 0 ]
-  [ "$(git config --global --get-all maintenance.repo)" = "$regs" ]
+  [ "$(registrations)" = "$regs" ]
 }
 
 @test "registration never adds the caller's working directory" {
@@ -195,7 +205,7 @@ seed_loaded_scheduler() {
   (cd "$caller" && "$SCRIPT" >/dev/null)
 
   local regs
-  regs="$(git config --global --get-all maintenance.repo)"
+  regs="$(registrations)"
   [ "$regs" = "$want" ]
 }
 
@@ -211,7 +221,7 @@ seed_loaded_scheduler() {
   (cd "$caller" && "$SCRIPT" >/dev/null)
 
   local regs
-  regs="$(git config --global --get-all maintenance.repo)"
+  regs="$(registrations)"
   [ "$regs" = "$want" ]
   assert_file "$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist"
 }
@@ -301,13 +311,48 @@ seed_loaded_scheduler() {
   fi
 }
 
+@test "registrations survive a new ~/.gitconfig, with the timer on or off" {
+  grep -qF 'path = ~/.gitconfig.local' "$REPO_ROOT/dot_gitconfig.tmpl"
+  make_launchctl_stub
+  seed_hourly_plist
+  seed_loaded_scheduler
+  init_repo "$DOTFILES_REPOS_DIR/alpha"
+  init_repo "$DOTFILES_REPOS_DIR/tooling/beta"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+
+  render_gitconfig
+  [ "$(registrations | wc -l | tr -d ' ')" -eq 2 ]
+
+  rm -f "$HOME/Library/LaunchAgents/"org.git-scm.git.*.plist
+  DOTFILES_GIT_MAINTENANCE=0 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  render_gitconfig
+  [ "$(registrations | wc -l | tr -d ' ')" -eq 2 ]
+  [ -z "$(compgen -G "$HOME/Library/LaunchAgents/org.git-scm.git.*.plist")" ]
+}
+
+@test "the pre-render script moves old lines out of ~/.gitconfig once" {
+  git config --global --add maintenance.repo "$DOTFILES_REPOS_DIR/alpha"
+  git config --global --add maintenance.repo "$DOTFILES_REPOS_DIR/beta"
+  local script="$REPO_ROOT/.chezmoiscripts/run_before_20-git-maintenance-repos.sh"
+
+  CHEZMOI_SOURCE_DIR="$REPO_ROOT" DOTFILES_GIT_MAINTENANCE=0 run bash "$script"
+  [ "$status" -eq 0 ]
+  CHEZMOI_SOURCE_DIR="$REPO_ROOT" run bash "$script"
+  [ "$status" -eq 0 ]
+  render_gitconfig
+
+  [ "$(registrations)" = "$DOTFILES_REPOS_DIR/alpha"$'\n'"$DOTFILES_REPOS_DIR/beta" ]
+}
+
 @test "DOTFILES_GIT_MAINTENANCE=0 opts out without touching git config or launchd" {
   make_launchctl_stub
   init_repo "$DOTFILES_REPOS_DIR/alpha"
   DOTFILES_GIT_MAINTENANCE=0 run "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" == *"disabled"* ]]
-  run git config --global --get-all maintenance.repo
+  run registrations
   [ "$status" -eq 1 ]
   [ ! -e "$TEST_DIR/launchctl.calls" ]
 }
@@ -376,7 +421,7 @@ doctor_env() {
   source "$REPO_ROOT/modules/git/doctor.sh"
   [ "$fix_count" -ge 1 ]
   [[ " ${fail_messages[*]} " != *" git.maintenance_scheduler "* ]]
-  [ "$(git config --global --get-all maintenance.repo)" = "$(cd "$DOTFILES_REPOS_DIR/tooling/dotfiles" && pwd -P)" ]
+  [ "$(registrations)" = "$(cd "$DOTFILES_REPOS_DIR/tooling/dotfiles" && pwd -P)" ]
 }
 
 @test "git doctor: --fix starts a missing scheduler on macOS" {
@@ -398,7 +443,7 @@ doctor_env() {
   source "$REPO_ROOT/modules/git/doctor.sh"
   [ "$skip_count" -ge 1 ]
   [[ " ${fail_messages[*]} " != *" git.maintenance_scheduler "* ]]
-  run git config --global --get-all maintenance.repo
+  run registrations
   [ "$status" -eq 1 ]
   assert_no_scheduler_writes
 }
@@ -449,7 +494,7 @@ STUB
   [ "$status" -eq 0 ]
   [ "$(cat "$TEST_DIR/git.calls")" = stop ]
   [ ! -e "$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist" ]
-  [ "$(git config --global --get-all maintenance.repo)" = "$DOTFILES_REPOS_DIR/alpha" ]
+  [ "$(registrations)" = "$DOTFILES_REPOS_DIR/alpha" ]
   assert_no_scheduler_writes
 }
 

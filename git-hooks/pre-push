@@ -177,6 +177,16 @@ private_pattern_match() {
   esac
 }
 
+# The destination's default branch, as this clone tracks it. It is trusted only
+# when the remote fetches from the URL this push goes to: a tracking ref filled
+# from another URL says nothing about what the destination holds.
+default_tip=""
+if [ -n "$remote_key" ] &&
+  fetch_url="$(git -C "$CURRENT_REPO" remote get-url "$remote_name" 2>/dev/null)" &&
+  [ "$(oss_readiness_remote_key "$fetch_url")" = "$remote_key" ]; then
+  default_tip="$(git -C "$CURRENT_REPO" rev-parse -q --verify "refs/remotes/$remote_name/HEAD^{commit}")" || default_tip=""
+fi
+
 scan_failed=0
 # Stdin payload format: <local ref> <local sha> <remote ref> <remote sha>
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -228,19 +238,30 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     [ -n "$tag_obj" ] || private_scan_error
   done
 
-  # Commits the remote already has are public, so no scan reads them again:
-  # a merge of the default branch must not bring its text into the range
-  # (#1430). The remote may advertise a commit this clone has never fetched;
-  # then only the remote-tracking refs bound the range, as for a new branch.
+  # Commits the destination already has are public, so no scan reads them
+  # again: a merge of the default branch must not bring its text into the
+  # range (#1430). For an existing branch those are only what the destination
+  # reports (remote_sha) and its default branch: another tracking ref may hold
+  # commits that never reached it. The remote may also advertise a commit this
+  # clone has never fetched; then use the same range as for a new branch.
+  # oss_readiness_merge_plan reads the two OSS_READINESS_ variables below.
   zero_sha=0000000000000000000000000000000000000000
   use_remote_tracking=0
+  # shellcheck disable=SC2034
+  OSS_READINESS_TRUSTED_TIPS="$default_tip"
   if [ "$remote_sha" = "$zero_sha" ] ||
     ! git -C "$CURRENT_REPO" cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     range_args=("$local_sha" --not "--remotes=$remote_name")
     use_remote_tracking=1
   else
-    range_args=("$remote_sha..$local_sha" --not "--remotes=$remote_name")
+    range_args=("$local_sha" --not "$remote_sha" ${default_tip:+"$default_tip"})
+    # shellcheck disable=SC2034
+    OSS_READINESS_TRUSTED_TIPS="$remote_sha $default_tip"
   fi
+  # A merge skips a parent's text only when this run scans that parent or a
+  # trusted tip reaches it.
+  # shellcheck disable=SC2034
+  OSS_READINESS_SCAN_LIST="$marker_dir/commits"
 
   # Check the walk before either per-commit scan reads it. A process
   # substitution would hide a failed or partial walk from the loop.
@@ -350,9 +371,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         ALLOW_RE="$allow_re" awk '
           BEGIN { allow = ENVIRON["ALLOW_RE"] }  # -v would eat the regex backslashes
           /^\+\+\+ / { p = substr($0, 5); sub(/^b\//, "", p); skip = (allow != "" && p ~ allow); next }
-          /^\+/ && !skip { print substr($0, 2) }'
-      git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
-    } > "$marker_dir/c.$commit"
+          /^\+/ && !skip { print substr($0, 2) }' &&
+        git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
+    } > "$marker_dir/c.$commit" || private_scan_error
   done < "$marker_dir/commits"
   marker_hits=()
   while IFS=$'\t' read -r f class; do

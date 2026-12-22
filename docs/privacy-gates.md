@@ -59,12 +59,16 @@ short version every contributor needs:
    line matches. Those messages give the ref kind and a short id, never the
    matched text. A tagger email gets the same private-email check as a
    commit author (#1149).
-   Every per-commit scan skips commits that a remote-tracking ref of the
-   destination remote already holds, on new and existing branches, so a
-   merge of the default branch does not re-read its public text. For a
-   merge commit, the content, history, marker and secret scans read only
-   the lines that no parent holds in the same file, such as a conflict
-   resolution (#1430).
+   For an existing branch, the per-commit scans skip only what the remote
+   reports for that branch and the destination's default branch
+   (`refs/remotes/<name>/HEAD`); a new branch skips what any tracking ref of
+   that remote holds. For a merge commit, the content, history, marker and
+   secret scans read only the lines that no parent holds in the same file,
+   counting a parent only when the run scans it or one of those trusted tips
+   reaches it (#1430).
+   Trust limit: the hook believes the local default-branch tracking ref, and
+   only when the remote's fetch URL and the push URL name the same repo, so a
+   ref written by hand or left over from an earlier URL can still hide a commit.
    When a pushed ref adds no commit the remote lacks (for example a new
    tag on a commit already on `origin`), the hook still scans the whole
    pushed tree, but it skips the per-commit history and marker scans:

@@ -31,6 +31,8 @@ EOF
   : > "$REPO/lib/oss-readiness.sh"
   printf 'top\nmiddle\nbottom\n' > "$REPO/shared.txt"
   _commit "chore: base"
+  git -C "$REPO" remote add origin https://example.com/repo.git
+  git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 
   # "topic" is on origin. Its edit conflicts with the one "main" gets next.
   git -C "$REPO" checkout --quiet -b topic
@@ -83,10 +85,20 @@ _commit_merge() {
   git -C "$REPO" commit --quiet --no-edit
 }
 
+# Pushes HEAD to "$1" (the push URL). "$2" is what the remote reports for the
+# branch: the topic tip on origin, or zeros for a new branch.
 _push_topic() {
   run bash -c 'cd "$1" && printf "refs/heads/topic %s refs/heads/topic %s\n" "$2" "$3" |
-    "$4" origin https://example.com/repo.git' \
-    _ "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "$TOPIC_ON_ORIGIN" "$PRE_PUSH"
+    "$4" origin "$5"' \
+    _ "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "${2:-$TOPIC_ON_ORIGIN}" "$PRE_PUSH" \
+    "${1:-https://example.com/repo.git}"
+}
+
+# A commit with flagged text that only a stray tracking ref holds.
+_foreign_commit() {
+  _flagged A > "$REPO/foreign.txt"
+  _commit "test: never pushed"
+  git -C "$REPO" update-ref refs/remotes/origin/other HEAD
 }
 
 _run_pre_commit() {
@@ -135,6 +147,49 @@ _run_pre_commit() {
 
   [ "$status" -ne 0 ]
   [[ "$output" == *"Private author or committer emails"* ]]
+}
+
+@test "pre-push refuses an unpushed commit that only a stray tracking ref holds" {
+  _foreign_commit
+  printf 'more\n' > "$REPO/more.txt"
+  _commit "test: later"
+
+  _push_topic
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"foreign.txt: matches"* ]]
+}
+
+@test "pre-push refuses a new branch that merges a commit only a stray tracking ref holds" {
+  git -C "$REPO" checkout --quiet -b side
+  _foreign_commit
+  git -C "$REPO" checkout --quiet topic
+  git -C "$REPO" merge --quiet --no-ff --no-edit side
+
+  _push_topic "" 0000000000000000000000000000000000000000
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"foreign.txt: matches"* ]]
+}
+
+@test "pre-push does not trust tracking refs when the push URL differs from the fetch URL" {
+  _merge_and_resolve main
+  _commit_merge
+  git -C "$REPO" remote set-url --push origin https://example.com/other.git
+
+  _push_topic https://example.com/other.git
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"public.txt: matches"* ]]
+}
+
+@test "pre-push allows a new branch that merges the public default branch" {
+  _merge_and_resolve main
+  _commit_merge
+
+  _push_topic "" 0000000000000000000000000000000000000000
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
 @test "pre-commit allows a conflicted merge of flagged text that is public" {

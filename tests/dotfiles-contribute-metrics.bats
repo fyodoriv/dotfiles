@@ -135,3 +135,25 @@ MD
   run env HOME="$TEST_DIR/home" bash -o pipefail -c "$cmd"
   [ "$status" -ne 0 ]
 }
+
+@test "US06 does not count with an empty file and an inherited pattern" {
+  local cmd
+  cmd="$(awk -F'`' '/^\| Private-reference matches on the public branch/{print $2; exit}' "$REPO/docs/metrics.md" | sed 's/\\|/|/g')"
+  [ -n "$cmd" ]
+
+  export HOME="$TEST_DIR/home" XDG_CONFIG_HOME="$TEST_DIR/home/.config" GIT_CONFIG_GLOBAL=/dev/null
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  : > "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+  ln -s "$REPO/lib" "$REPO/config" "$TEST_DIR"
+  cd "$TEST_DIR"
+  git init --quiet
+  git -c core.hooksPath="$TEST_DIR/no-hooks" -c user.name=Fixture -c user.email=public@example.test \
+    commit --quiet --no-gpg-sign --allow-empty -m 'test: fixture ref'
+  git update-ref refs/remotes/origin/feat/chezmoi HEAD
+
+  run --separate-stderr env OSS_READINESS_INTERNAL_PATTERN=fixture-inherited \
+    OSS_READINESS_PATTERN_VERSION="$(cat "$REPO/config/oss-readiness-min-version")" \
+    bash -o pipefail -c "$cmd"
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+}

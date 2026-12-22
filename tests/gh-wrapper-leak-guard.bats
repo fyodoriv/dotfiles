@@ -374,6 +374,36 @@ SH
   assert_blocked "private pattern scan failed"
 }
 
+@test "a public write stops when the generic marker matcher fails" {
+  export FIXTURE_AWK
+  FIXTURE_AWK="$(command -v awk)"
+  cat > "$TEST_DIR/awk" <<'SH'
+#!/bin/bash
+for arg in "$@"; do
+  case "$arg" in */private-ref-markers.awk) exit 2 ;; esac
+done
+exec "$FIXTURE_AWK" "$@"
+SH
+  chmod +x "$TEST_DIR/awk"
+
+  PATH="$TEST_DIR:$PATH" run "$GH_WRAPPER" pr comment 8 -R octo/tool --body "plain text"
+  assert_blocked "pattern scan failed"
+}
+
+@test "a public write stops when the generic secret matcher fails" {
+  export FIXTURE_GREP
+  FIXTURE_GREP="$(command -v grep)"
+  cat > "$TEST_DIR/grep" <<'SH'
+#!/bin/bash
+if [[ "$1" == -laE && "$2" = -e ]]; then exit 2; fi
+exec "$FIXTURE_GREP" "$@"
+SH
+  chmod +x "$TEST_DIR/grep"
+
+  PATH="$TEST_DIR:$PATH" run "$GH_WRAPPER" pr comment 8 -R octo/tool --body "plain text"
+  assert_blocked "pattern scan failed"
+}
+
 @test "owner post to an owner public repo goes through with a current pattern file" {
   _sign_in_as_owner
   printf 'OSS_READINESS_PATTERN_VERSION=%s\n' "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" >> "$PATTERN_FILE"

@@ -481,7 +481,7 @@ still gates `sleepwatcher`.
 | `resilience.amphetamine_stale_single_use` | advisory — no stale Amphetamine Single-Use assertion (12h+) | — (hint: end the Amphetamine session) |
 | `resilience.amphetamine_managed_session_policy` | Amphetamine has no generic trigger or automatic session | Applies the managed session policy |
 | `resilience.amphetamine_sync_tool` | `dotfiles-amphetamine-sync` executable | `chmod +x` |
-| `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. An app container that cannot be read is reported as not checked, not as drift. |
+| `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. A container that macOS blocks, or a read that times out, is reported as not checked, not as drift. |
 | `resilience.agent_wake_recover_script` | `dotfiles-agent-wake-recover` executable | `chmod +x` |
 | `resilience.wakeup_agent_recover` | `~/.wakeup` runs `dotfiles-agent-wake-recover` | `dotfiles apply` |
 | `resilience.ac_idle_timers_normal` | AC sleep equals [`ac_sleep_minutes`](home-theater.md) and AC disk sleep is 10 min | `sudo pmset -c ...` |

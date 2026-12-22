@@ -268,18 +268,21 @@ check "resilience.amphetamine_sync_tool" "dotfiles-amphetamine-sync executable" 
 # Soft drift check — no-op when Amphetamine isn't installed OR when the
 # repo's synced JSON is empty (initial state before first export).
 # Returns 0 when local == repo, non-zero when they drift.
-# Exit 3 from the sync tool means macOS blocks the app container, which a
-# background run often hits. That is "not checked", never drift (#1459).
+# The sync tool runs once, and only when the check is on. Exit 3 means macOS
+# blocks the app container or the read timed out, which a background run often
+# hits. That is "not checked", never drift (#1459).
 _amphetamine_sync_rc=0
-if [ "${LIST_MODE:-false}" != true ] && [ -d "${AMPHETAMINE_APP_PATH:-/Applications/Amphetamine.app}" ] \
-    && [ -s "$DOTFILES_DIR/data/amphetamine-prefs.json" ]; then
+if [ "${LIST_MODE:-false}" != true ] && ! is_overridden "resilience.amphetamine_sync_in_sync" \
+    && [ -d "${AMPHETAMINE_APP_PATH:-/Applications/Amphetamine.app}" ] \
+    && [ -s "$DOTFILES_DIR/data/amphetamine-prefs.json" ] \
+    && [ "$(jq 'keys | length' "$DOTFILES_DIR/data/amphetamine-prefs.json")" != 0 ]; then
   "$DOTFILES_DIR/bin/dotfiles-amphetamine-sync" diff >/dev/null 2>&1 || _amphetamine_sync_rc=$?
 fi
 if [ "$_amphetamine_sync_rc" -eq 3 ]; then
-  check_not_checked "resilience.amphetamine_sync_in_sync" "Amphetamine preferences not checked: macOS blocks the app container"
+  check_not_checked "resilience.amphetamine_sync_in_sync" "Amphetamine preferences not checked: macOS blocks the app container, or the read timed out"
 else
 check "resilience.amphetamine_sync_in_sync" "Amphetamine preferences match dotfiles/data/amphetamine-prefs.json" \
-  "! [ -d \"\${AMPHETAMINE_APP_PATH:-/Applications/Amphetamine.app}\" ] || ! [ -s \"\$DOTFILES_DIR/data/amphetamine-prefs.json\" ] || [ \"\$(jq 'keys | length' \"\$DOTFILES_DIR/data/amphetamine-prefs.json\")\" = '0' ] || \"\$DOTFILES_DIR/bin/dotfiles-amphetamine-sync\" diff >/dev/null 2>&1" \
+  "[ $_amphetamine_sync_rc -eq 0 ]" \
   "echo 'Run dotfiles-amphetamine-sync diff to see the cause: drift, or macOS blocking the app container. To capture local -> dotfiles: dotfiles-amphetamine-sync export. To restore dotfiles -> local: dotfiles-amphetamine-sync apply'" \
   "Amphetamine preferences could not be verified. Run dotfiles-amphetamine-sync diff to see the cause. If access is blocked, you can grant Full Disk Access to the app running this command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift: dotfiles-amphetamine-sync export captures local settings; dotfiles-amphetamine-sync apply restores the saved settings."
 fi

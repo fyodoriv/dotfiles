@@ -197,6 +197,7 @@ collect_known_check_ids() {
   check_managed()  { _collect_id "$1"; }
   check_defaults() { _collect_id "$1"; }
   check_advisory() { _collect_id "$1"; }
+  check_not_checked() { _collect_id "$1"; }
 
   for parent in "${MODULE_DIRS[@]}"; do
     for module_dir in "$parent"/*/; do

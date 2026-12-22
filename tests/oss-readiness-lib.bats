@@ -311,3 +311,132 @@ EOF
   [ "$(oss_readiness_remote_key "file:///tmp/fixture/remote.git")" = "/tmp/fixture/remote" ]
   [ "$(oss_readiness_remote_key "../sibling/repo.git")" = "../sibling/repo" ]
 }
+
+_private_file_fixture() {
+  export HOME="$BATS_TEST_TMPDIR/home" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/home/.config"
+  export DOTFILES_REPOS_DIR="$HOME/apps" GIT_CONFIG_GLOBAL=/dev/null
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  PATTERN_FILE="$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+}
+
+_assert_inherited_patterns_cannot_arm_gate() {
+  run env OSS_READINESS_INTERNAL_PATTERN=fixture-inherited \
+    OSS_READINESS_PRIVATE_EMAIL_PATTERN=fixture-mail \
+    OSS_READINESS_PATTERN_VERSION="$(cat "$REPO_ROOT/config/oss-readiness-min-version")" \
+    bash -c '
+      source "$1"
+      oss_readiness_load_private_env dotfiles >/dev/null 2>&1 || :
+      oss_readiness_check_private_env
+    ' _ "$REPO_ROOT/lib/oss-readiness.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern file"* ]]
+}
+
+@test "missing pattern file cannot arm the gate with inherited values" {
+  _private_file_fixture
+  _assert_inherited_patterns_cannot_arm_gate
+}
+
+@test "empty pattern file cannot arm the gate with inherited values" {
+  _private_file_fixture
+  : > "$PATTERN_FILE"
+  _assert_inherited_patterns_cannot_arm_gate
+}
+
+@test "a file with an internal pattern keeps the existing optional email fallback" {
+  _private_file_fixture
+  OSS_READINESS_PRIVATE_EMAIL_PATTERN='@fixture[.]test$'
+  printf 'OSS_READINESS_INTERNAL_PATTERN=fixture-file\n' > "$PATTERN_FILE"
+  oss_readiness_load_private_env dotfiles
+  run oss_readiness_email_is_safe 'reader@fixture.test'
+  [ "$status" -eq 1 ]
+}
+
+@test "unreadable pattern file cannot arm the gate with inherited values" {
+  _private_file_fixture
+  printf 'OSS_READINESS_INTERNAL_PATTERN=fixture-file\n' > "$PATTERN_FILE"
+  chmod 000 "$PATTERN_FILE"
+  [ ! -r "$PATTERN_FILE" ] || skip "runner can read a mode 000 file"
+  _assert_inherited_patterns_cannot_arm_gate
+}
+
+@test "pattern file reader accepts whitespace and CRLF outside quoted values" {
+  _private_file_fixture
+  printf '  export\tOSS_READINESS_INTERNAL_PATTERN =  " fixture word " \t\r\n OSS_READINESS_PRIVATE_EMAIL_PATTERN=\047@fixture[.]test$\047\r\n' \
+    > "$PATTERN_FILE"
+  oss_readiness_load_private_env dotfiles
+  [ "$OSS_READINESS_INTERNAL_PATTERN" = ' fixture word ' ]
+  [ "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" = '@fixture[.]test$' ]
+}
+
+@test "an unclosed quote rejects the pattern file and leaves the gate unarmed" {
+  _private_file_fixture
+  local opening
+  for opening in "'" '"'; do
+    printf 'OSS_READINESS_PATTERN_VERSION=%s\nOSS_READINESS_INTERNAL_PATTERN=fixture-file\nOSS_READINESS_PRIVATE_EMAIL_PATTERN=%sfixture-mail' \
+      "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" "$opening" > "$PATTERN_FILE"
+    run oss_readiness_parse_env_file "$PATTERN_FILE"
+    [ "$status" -eq 1 ]
+    run oss_readiness_load_private_env dotfiles
+    [ "$status" -eq 2 ]
+    oss_readiness_load_private_env dotfiles || :
+    run oss_readiness_check_private_env
+    [ "$status" -eq 1 ]
+  done
+}
+
+@test "an append to an empty pattern drops the leading alternation separator" {
+  _private_file_fixture
+  local append
+  for append in '${OSS_READINESS_INTERNAL_PATTERN:-}' '${OSS_READINESS_INTERNAL_PATTERN}' '$OSS_READINESS_INTERNAL_PATTERN'; do
+    printf 'OSS_READINESS_INTERNAL_PATTERN="%s|fixture-extra"\n' "$append" > "$PATTERN_FILE"
+    oss_readiness_load_private_env dotfiles
+    [ "$OSS_READINESS_INTERNAL_PATTERN" = fixture-extra ]
+  done
+}
+
+_tracked_refs_fixture() {
+  _private_file_fixture
+  REF_REPO="$BATS_TEST_TMPDIR/checkout"
+  git init --quiet "$REF_REPO"
+  mkdir -p "$REF_REPO/tests"
+  cp "$REPO_ROOT/tests/no-internal-refs.bats" "$REF_REPO/tests/"
+  ln -s "$REPO_ROOT/lib" "$REF_REPO/lib"
+  printf 'ordinary fixture text\n' > "$REF_REPO/notes.txt"
+  git -C "$REF_REPO" add -- notes.txt
+}
+
+@test "tracked reference check fails when the local pattern file is missing" {
+  _tracked_refs_fixture
+  run env GITHUB_ACTIONS=false bats --tap "$REF_REPO/tests/no-internal-refs.bats"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern file"* ]]
+}
+
+@test "tracked reference check explains why a hosted scan skips a missing file" {
+  _tracked_refs_fixture
+  run env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bats --tap "$REF_REPO/tests/no-internal-refs.bats"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"# skip no private pattern file on this hosted runner"* ]]
+
+  run env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted bats --tap "$REF_REPO/tests/no-internal-refs.bats"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern file"* ]]
+}
+
+@test "tracked reference check fails when grep cannot scan a file" {
+  _tracked_refs_fixture
+  printf 'OSS_READINESS_INTERNAL_PATTERN=fixture-marker\n' > "$PATTERN_FILE"
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  export FIXTURE_GREP
+  FIXTURE_GREP="$(command -v grep)"
+  cat > "$BATS_TEST_TMPDIR/bin/grep" <<'SH'
+#!/bin/bash
+case "$1" in -qiE|-lIiE) exit 2 ;; esac
+exec "$FIXTURE_GREP" "$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/bin/grep"
+  run env PATH="$BATS_TEST_TMPDIR/bin:$PATH" bats --tap "$REF_REPO/tests/no-internal-refs.bats"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"scan failed for notes.txt"* ]]
+}

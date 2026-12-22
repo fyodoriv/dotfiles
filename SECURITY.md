@@ -221,6 +221,12 @@ the `OSS_READINESS_*` keys only; it never runs the file. A value in double
 quotes may start with `${KEY:-}` to append to the same key. Folders found by
 glob are never read.
 
+The reader accepts CRLF line endings and spaces around assignments. Quoted
+values keep their spaces. An unterminated quote blocks the load. An append
+to an empty value drops a leading `|` separator. A gate that requires a
+pattern reads it from the file. The owner's public gates also require a
+current version from that file.
+
 With no overlay, both patterns are empty and those checks have nothing to
 match. That is allowed only for other people's pushes and posts, such as a
 contributor pushing to a fork. With an overlay installed and no pattern

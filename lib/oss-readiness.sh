@@ -32,27 +32,38 @@ OSS_READINESS_ENV_KEYS=" OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EM
 
 # Reads a pattern file as DATA. It never runs the file (issue #145 gap S2).
 # Each line is KEY=VALUE for a key in OSS_READINESS_ENV_KEYS, with an optional
-# "export " prefix. A value in single quotes is literal. A value in double
+# export prefix and surrounding whitespace. Quoted values keep their spaces.
+# A value in single quotes is literal. A value in double
 # quotes may start with ${KEY:-} or $KEY of the same key, to append to it.
-# Every other line, including comments, is ignored.
+# An unterminated quoted value fails parsing. Other lines are ignored.
 oss_readiness_parse_env_file() {
-  local file="$1" line key value
-  [ -f "$file" ] || return 1
+  local file="$1" line key value prefix previous
+  [ -f "$file" ] && [ -r "$file" ] || return 1
   while IFS= read -r line || [ -n "$line" ]; do
-    line="${line#export }"
-    [[ "$line" =~ ^([A-Z_]+)=(.*)$ ]] || continue
-    key="${BASH_REMATCH[1]}"
-    value="${BASH_REMATCH[2]}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [[ "$line" =~ ^[[:blank:]]*(export[[:blank:]]+)?([A-Z_]+)[[:blank:]]*=(.*)$ ]] || continue
+    key="${BASH_REMATCH[2]}"
+    value="${BASH_REMATCH[3]}"
+    value="${value#"${value%%[![:blank:]]*}"}"
     case "$OSS_READINESS_ENV_KEYS" in *" $key "*) ;; *) continue ;; esac
     if [[ "$value" =~ ^\'(.*)\'$ ]]; then
       value="${BASH_REMATCH[1]}"
     elif [[ "$value" =~ ^\"(.*)\"$ ]]; then
       value="${BASH_REMATCH[1]}"
       case "$value" in
-        "\${$key:-}"*) value="${!key:-}${value#"\${$key:-}"}" ;;
-        "\${$key}"*) value="${!key:-}${value#"\${$key}"}" ;;
-        "\$$key"*) value="${!key:-}${value#"\$$key"}" ;;
+        "\${$key:-}"*) prefix="\${$key:-}" ;;
+        "\${$key}"*) prefix="\${$key}" ;;
+        "\$$key"*) prefix="\$$key" ;;
+        *) prefix='' ;;
       esac
+      if [ -n "$prefix" ]; then
+        value="${value#"$prefix"}"
+        previous="${!key:-}"
+        [ -n "$previous" ] || value="${value#|}"
+        value="$previous$value"
+      fi
+    elif [[ "$value" == \'* || "$value" == \"* ]]; then
+      return 1
     fi
     printf -v "$key" '%s' "$value"
     case "$key" in
@@ -62,7 +73,6 @@ oss_readiness_parse_env_file() {
       *) export "${key?}" ;;
     esac
   done < "$file"
-  return 0
 }
 
 # Prints the overlay root when one is configured or found, else nothing.
@@ -75,23 +85,31 @@ oss_readiness_overlay_root() {
   plugin_overlay_root 2>/dev/null
 }
 
-# Parse the local file first, then fall back to the overlay (issue #145 gap S2).
+# Prefer the local file over the overlay. Return 1 if both are absent or 2
+# if the selected file cannot supply a private reference pattern.
 oss_readiness_load_private_env() {
   local candidate overlay_root
+  local previous_email_pattern="${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}"
+
+  OSS_READINESS_INTERNAL_PATTERN=''
+  OSS_READINESS_PATTERN_VERSION=''
 
   # Well-known local-only candidate. Never committed; not part of any repo.
   candidate="${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/oss-readiness.env"
-  if [ -f "$candidate" ]; then
-    oss_readiness_parse_env_file "$candidate"
-    return 0
+  if [ ! -e "$candidate" ] && [ ! -L "$candidate" ]; then
+    overlay_root="$(oss_readiness_overlay_root || true)"
+    [ -n "$overlay_root" ] || return 1
+    candidate="$overlay_root/oss-readiness.env"
   fi
 
-  overlay_root="$(oss_readiness_overlay_root || true)"
-  if [ -n "$overlay_root" ] && [ -f "$overlay_root/oss-readiness.env" ]; then
-    oss_readiness_parse_env_file "$overlay_root/oss-readiness.env"
-    return 0
+  [ -e "$candidate" ] || [ -L "$candidate" ] || return 1
+  if ! oss_readiness_parse_env_file "$candidate"; then
+    OSS_READINESS_INTERNAL_PATTERN=''
+    OSS_READINESS_PATTERN_VERSION=''
+    OSS_READINESS_PRIVATE_EMAIL_PATTERN="$previous_email_pattern"
+    return 2
   fi
-  return 1
+  [ -n "$OSS_READINESS_INTERNAL_PATTERN" ] || return 2
 }
 
 # Fails, and prints the reason, when an overlay is installed but no private

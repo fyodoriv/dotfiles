@@ -163,7 +163,7 @@ seed_loaded_scheduler() {
   grep -q '^set -euo pipefail' "$SCRIPT"
   run "$SCRIPT" --help
   [ "$status" -eq 0 ]
-  [[ "$output" == *"dotfiles-git-maintenance [--check]"* ]]
+  [[ "$output" == *"dotfiles-git-maintenance [--check|--migrate]"* ]]
   run "$SCRIPT" --bogus
   [ "$status" -eq 2 ]
 }

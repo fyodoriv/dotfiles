@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Fake grep and git record arguments and private pattern variables (#1438).
+# The command shims record arguments and private pattern variables (#1438).
 
 load test_helper
 
@@ -32,11 +32,12 @@ EOF
   git -C "$REPO" commit --quiet -m "chore: base"
   BASE="$(git -C "$REPO" rev-parse HEAD)"
 
-  export PROCESS_LOG="$TEST_DIR/process.log" REAL_GIT REAL_GREP
+  export PROCESS_LOG="$TEST_DIR/process.log" REAL_GIT REAL_GREP REAL_DIRNAME
   REAL_GIT="$(command -v git)"
   REAL_GREP="$(command -v grep)"
+  REAL_DIRNAME="$(command -v dirname)"
   local tool
-  for tool in git grep; do
+  for tool in git grep dirname; do
     printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" "${OSS_READINESS_INTERNAL_PATTERN:-}" "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" >> "$PROCESS_LOG"\nexec "$REAL_%s" "$@"\n' \
       "$tool" "$(printf '%s' "$tool" | tr '[:lower:]' '[:upper:]')" > "$TEST_DIR/bin/$tool"
     chmod +x "$TEST_DIR/bin/$tool"
@@ -53,6 +54,29 @@ _assert_no_pattern_in_process_log() {
   [ -s "$PROCESS_LOG" ]
   run "$REAL_GREP" -cE "$WORD|$MAIL" "$PROCESS_LOG"
   [ "$output" = "0" ]
+}
+
+_run_with_inherited_patterns() {
+  run env PATH="$TEST_DIR/bin:$PATH" OSS_READINESS_INTERNAL_PATTERN="$WORD" \
+    OSS_READINESS_PRIVATE_EMAIL_PATTERN="$MAIL" bash "$@"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  "$REAL_GREP" -q '^dirname ' "$PROCESS_LOG"
+  _assert_no_pattern_in_process_log
+}
+
+@test "pre-commit removes inherited patterns before resolving its path" {
+  _run_with_inherited_patterns "$REPO_ROOT/git-hooks/pre-commit" --self-test
+}
+
+@test "pre-push removes inherited patterns before resolving its path" {
+  _run_with_inherited_patterns "$REPO_ROOT/git-hooks/pre-push" --self-test
+}
+
+@test "gh removes inherited patterns before resolving the write guard path" {
+  export DOTFILES_REAL_GH="$TEST_DIR/gh-stub"
+  printf '#!/bin/bash\nexit 0\n' > "$DOTFILES_REAL_GH"
+  chmod +x "$DOTFILES_REAL_GH"
+  _run_with_inherited_patterns "$REPO_ROOT/bin/gh" pr edit 1 -R github.com/fyodoriv/dotfiles --body 'Safe fixture body'
 }
 
 @test "pre-push keeps both patterns off command lines and still refuses" {

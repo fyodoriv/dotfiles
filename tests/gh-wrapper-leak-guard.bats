@@ -366,7 +366,7 @@ YML
   FIXTURE_GREP="$(command -v grep)"
   cat > "$TEST_DIR/grep" <<'SH'
 #!/bin/bash
-if [[ "$3" == *zzwidgetcorp* && -f "$4" ]]; then echo "$3" >&2; exit 2; fi
+if [[ "$1" == -laiE && "$3" == /dev/fd/3 ]]; then cat <&3 >&2; exit 2; fi
 exec "$FIXTURE_GREP" "$@"
 SH
   chmod +x "$TEST_DIR/grep"

@@ -154,8 +154,9 @@ short version every contributor needs:
 
 The local `oss-readiness.env` supplies the patterns. The leak gates keep both
 patterns in the loading shell and pass them to the matcher through a pipe.
-A pattern with a newline fails closed. Overlay and repo hooks that need a
-pattern must load it from the local file.
+A pattern with a newline fails closed. Chained repo hooks and overlay hooks
+no longer inherit either pattern. Each hook that needs a pattern must load it
+from the local file itself.
 
 Count matches in a diff from the repo root:
 

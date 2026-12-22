@@ -145,6 +145,14 @@ short version every contributor needs:
    labels.
 
 The regex source of truth is `lib/oss-readiness.sh::OSS_READINESS_INTERNAL_PATTERN`.
+
+Never put the pattern on a command line: any process list shows it. The hooks
+use `oss_readiness_with_pattern`, and a pattern with a newline fails closed. To
+count matches in a diff by hand, pipe it:
+
+```bash
+git diff | grep -icE -f <(printf '%s\n' "$OSS_READINESS_INTERNAL_PATTERN")
+```
 Adding a new identifier to scrub requires updating that file, running
 `bats tests/no-internal-refs.bats`, and either moving matches to the
 overlay or generalizing the base repo text.

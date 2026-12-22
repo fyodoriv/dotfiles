@@ -171,7 +171,7 @@ private_scan_error() {
 # pipe: a pipe runs it in a subshell, where the stop would not end the hook.
 private_pattern_match() {
   local rc=0
-  grep -iE -- "$OSS_READINESS_INTERNAL_PATTERN" >/dev/null 2>&1 || rc=$?
+  oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -iE -f /dev/fd/3 >/dev/null 2>&1 || rc=$?
   case "$rc" in
     0) return 0 ;;
     1) return 1 ;;
@@ -335,7 +335,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       done < "$marker_dir/paths"
     fi
     if [ "$scan_whole_tree" -eq 1 ] || [ "${#pathspecs[@]}" -gt 0 ]; then
-      matches="$(git -C "$CURRENT_REPO" grep -I -i -E -l -e "$OSS_READINESS_INTERNAL_PATTERN" \
+      matches="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
+        git -C "$CURRENT_REPO" grep -I -i -E -l -f /dev/fd/3 \
         "$local_sha" -- "${pathspecs[@]}" 2>/dev/null)" || [ "$?" -eq 1 ] || private_scan_error
       while IFS= read -r f; do
         # git grep prints <sha>:<path>; keep the path only.
@@ -364,7 +365,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
           awk '/^\+/ && !/^\+\+\+ /' &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
           git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
-      } | grep -iE -- "$OSS_READINESS_INTERNAL_PATTERN" >/dev/null 2>&1; then
+      } | oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -iE -f /dev/fd/3 >/dev/null 2>&1; then
         history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
         [ "${#history_hits[@]}" -ge 20 ] && break
       elif [ "${PIPESTATUS[*]}" != "0 1" ]; then

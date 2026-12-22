@@ -33,6 +33,7 @@ import re
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -89,18 +90,39 @@ def load_private_pattern(env_file: Path) -> str:
     return result.stdout
 
 
+def pattern_grep(flags: str, pattern: str, text: str) -> subprocess.CompletedProcess:
+    """Run grep with the private pattern on a pipe, never on its command line."""
+    if "\n" in pattern:
+        raise PrivatePatternMissing("the private pattern has a newline")
+    read_end, write_end = os.pipe()
+
+    def feed() -> None:
+        with os.fdopen(write_end, "w") as pipe:
+            pipe.write(pattern + "\n")
+
+    writer = threading.Thread(target=feed)
+    writer.start()
+    try:
+        return subprocess.run(
+            ["grep", flags, "-f", f"/dev/fd/{read_end}"], input=text, capture_output=True, text=True, pass_fds=(read_end,)
+        )
+    finally:
+        os.close(read_end)
+        writer.join()
+
+
 def grep_matches(pattern: str, lines: list) -> set:
     """Substrings that `grep -oiE` finds (POSIX ERE, as the leak gates use)."""
     if not lines:
         return set()
-    result = subprocess.run(["grep", "-oiE", "--", pattern], input="\n".join(lines) + "\n", capture_output=True, text=True)
+    result = pattern_grep("-oiE", pattern, "\n".join(lines) + "\n")
     if result.returncode > 1:
         raise PrivatePatternMissing(f"grep rejected the pattern: {result.stderr.strip()}")
     return {match for match in result.stdout.splitlines() if match}
 
 
 def grep_count(pattern: str, text: str) -> int:
-    result = subprocess.run(["grep", "-icE", "--", pattern], input=text, capture_output=True, text=True)
+    result = pattern_grep("-icE", pattern, text)
     if result.returncode > 1:
         raise PrivatePatternMissing(f"grep rejected the pattern: {result.stderr.strip()}")
     return int(result.stdout.strip() or 0)

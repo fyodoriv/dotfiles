@@ -231,9 +231,16 @@ private_hits=()
 if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ]; then
   for f in "${STAGED[@]}"; do
     [ -f "$f" ] || continue
-    if grep -lIiE -- "$OSS_READINESS_INTERNAL_PATTERN" "$f" >/dev/null 2>&1; then
-      private_hits+=("$f")
-    fi
+    scan_status=0
+    oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -lIiE -f /dev/fd/3 -- "$f" >/dev/null 2>&1 || scan_status=$?
+    case "$scan_status" in
+      0) private_hits+=("$f") ;;
+      1) ;;
+      *)
+        printf '%s✗ Commit blocked: private pattern scan failed.%s\n' "$RED" "$RST" >&2
+        exit 1
+        ;;
+    esac
   done
 fi
 

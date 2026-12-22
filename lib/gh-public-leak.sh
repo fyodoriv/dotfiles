@@ -722,7 +722,7 @@ _ghpl_scan() {
   local email_re='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]+'
   compgen -G "$_ghpl_tmp/p*" >/dev/null || return 0
   if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ]; then
-    matches="$(grep -laiE -- "$OSS_READINESS_INTERNAL_PATTERN" "$_ghpl_tmp"/p* 2>/dev/null)" ||
+    matches="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -laiE -f /dev/fd/3 -- "$_ghpl_tmp"/p* 2>/dev/null)" ||
       [ "$?" -eq 1 ] || return 2
     while IFS= read -r f; do
       [ -n "$f" ] && printf '%s\tprivate-pattern match\n' "$f"

@@ -207,13 +207,24 @@ oss_readiness_min_version() {
   printf '%s\n' "${v:-1}"
 }
 
+# Runs a grep or git grep with pattern "$1" on a pipe, never on a command line,
+# where every process list would show it. The command names it with
+# "-f /dev/fd/3". Returns 2 for an empty or multi-line pattern, so the caller
+# fails closed: -f reads each line as its own pattern.
+oss_readiness_with_pattern() {
+  local pattern="$1"
+  shift
+  case "$pattern" in "" | *$'\n'*) return 2 ;; esac
+  "$@" 3< <(printf '%s\n' "$pattern")
+}
+
 # Empty input gives grep nothing to match. A valid expression returns 1.
 # Some matchers include the expression in their diagnostics.
 oss_readiness_check_private_patterns() {
   local pattern
   for pattern in "$OSS_READINESS_INTERNAL_PATTERN" "$OSS_READINESS_PRIVATE_EMAIL_PATTERN"; do
     [ -n "$pattern" ] || continue
-    grep -E -- "$pattern" </dev/null >/dev/null 2>&1 || [ "$?" -eq 1 ] || {
+    oss_readiness_with_pattern "$pattern" grep -E -f /dev/fd/3 </dev/null >/dev/null 2>&1 || [ "$?" -eq 1 ] || {
       echo "the private pattern does not compile"
       return 1
     }
@@ -267,7 +278,7 @@ oss_readiness_allow_regex() {
 oss_readiness_email_is_safe() {
   local email="$1"
   [ -n "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" ] || return 0
-  if grep -E -- "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" <<< "$email" >/dev/null 2>&1; then
+  if oss_readiness_with_pattern "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" grep -E -f /dev/fd/3 <<< "$email" >/dev/null 2>&1; then
     return 1
   else
     [ "$?" -eq 1 ] || return 2
@@ -275,13 +286,14 @@ oss_readiness_email_is_safe() {
 }
 
 oss_readiness_scan_internal_refs() {
-  local hit=1 file
+  local hit=1 file status
   [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ] || return 1
   for file in "$@"; do
     [ -f "$file" ] || continue
-    if grep -lIiE -- "$OSS_READINESS_INTERNAL_PATTERN" "$file" 2>/dev/null; then
-      hit=0
-    fi
+    status=0
+    oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -lIiE -f /dev/fd/3 -- "$file" 2>/dev/null || status=$?
+    [ "$status" -le 1 ] || return 2
+    [ "$status" -ne 0 ] || hit=0
   done
   return "$hit"
 }

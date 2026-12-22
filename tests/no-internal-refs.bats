@@ -14,7 +14,7 @@ oss_readiness_load_private_env dotfiles >/dev/null 2>&1 || true
     [ -z "$rel" ] && continue
     [ -f "$rel" ] || continue
     grep -Iq . "$rel" 2>/dev/null || continue
-    if ! grep -qiE -- "$OSS_READINESS_INTERNAL_PATTERN" "$rel" 2>/dev/null; then
+    if ! grep -qiE -f <(printf '%s\n' "$OSS_READINESS_INTERNAL_PATTERN") -- "$rel" 2>/dev/null; then
       continue
     fi
     hits+=("$rel")

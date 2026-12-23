@@ -344,35 +344,54 @@ oss_readiness_secret_path_skipped() {
   return 1
 }
 
-# Reads the file "$1" (a copy of the content to check) and prints
-# "<label>: matches /<pattern>/" for the first secret pattern that hits a
-# line without the inline allowlist comment. It never prints the match.
-# Returns 0 on a hit and 1 when the content is clean.
-_oss_readiness_secret_hit() {
-  local content="$1" label="$2" pattern hits
-  local -a args=()
-  for pattern in "${OSS_READINESS_SECRET_PATTERNS[@]}"; do
-    args+=(-e "$pattern")
-  done
-  # One pass first; most content is clean. Read the whole stream, so an early
-  # exit of the second grep cannot fail the first one under pipefail.
-  hits=$(grep -nIE "${args[@]}" -- "$content" 2>/dev/null \
-    | grep -v '# dotfiles-secret-allowlist:' \
-    | head -1)
-  [ -n "$hits" ] || return 1
-  for pattern in "${OSS_READINESS_SECRET_PATTERNS[@]}"; do
-    hits=$(grep -nIE -- "$pattern" "$content" 2>/dev/null \
-      | grep -v '# dotfiles-secret-allowlist:' \
-      | head -1)
-    if [ -n "$hits" ]; then
-      printf '%s: matches /%s/\n' "$label" "$pattern"
-      return 0
-    fi
-  done
-  return 1
+# Count private-reference matches in a Git tree. A status of 1 from Git grep
+# can mean an unreadable object when stderr also contains a diagnostic.
+oss_readiness_count_tree_refs() {
+  local ref="$1" diagnostics counts status=0
+  git rev-parse -q --verify "$ref" >/dev/null 2>&1 || return 2
+  diagnostics="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-count.XXXXXX")" || return 2
+  counts="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
+    git grep -icE -f /dev/fd/3 "$ref" -- . 2>"$diagnostics")" || status=$?
+  if [ "$status" -gt 1 ] || [ -s "$diagnostics" ]; then
+    rm -f "$diagnostics"
+    return 2
+  fi
+  rm -f "$diagnostics"
+  awk -F: '{s+=$NF} END{print s+0}' <<< "$counts"
 }
 
-# Scans files as they are on disk. Returns 0 when any file hits.
+# Read the complete matcher output, ignoring allowlisted lines. Return 2 if
+# either process fails. Only the result flag leaves the pipeline.
+_oss_readiness_secret_match() {
+  local match
+  match="$(
+    grep -nIE -f /dev/fd/3 -- "$1" 2>/dev/null |
+      awk '!index($0, "# dotfiles-secret-allowlist:") { found=1 } END { print found+0 }' 2>/dev/null
+    scan_status=("${PIPESTATUS[@]}")
+    [ "${scan_status[0]}" -le 1 ] && [ "${scan_status[1]}" -eq 0 ]
+  )" || return 2
+  [ "$match" = 1 ]
+}
+
+# Prints the file label and the public secret rule that matched, never the
+# matching text. Returns 0 for a hit, 1 for a clean scan, or 2 on error.
+_oss_readiness_secret_hit() {
+  local content="$1" label="$2" pattern
+  _oss_readiness_secret_match "$content" \
+    3< <(printf '%s\n' "${OSS_READINESS_SECRET_PATTERNS[@]}") || return "$?"
+  for pattern in "${OSS_READINESS_SECRET_PATTERNS[@]}"; do
+    if oss_readiness_with_pattern "$pattern" _oss_readiness_secret_match "$content"; then
+      printf '%s: matches /%s/\n' "$label" "$pattern"
+      return 0
+    elif [ "$?" -ne 1 ]; then
+      return 2
+    fi
+  done
+  return 2
+}
+
+# Scans files as they are on disk. Returns 0 for a hit, 1 for a clean scan,
+# or 2 if any file could not be scanned.
 oss_readiness_scan_secrets() {
   local hit=1 file
   for file in "$@"; do
@@ -380,6 +399,8 @@ oss_readiness_scan_secrets() {
     oss_readiness_secret_path_skipped "$file" && continue
     if _oss_readiness_secret_hit "$file" "$file"; then
       hit=0
+    elif [ "$?" -ne 1 ]; then
+      return 2
     fi
   done
   return "$hit"
@@ -591,9 +612,9 @@ oss_readiness_public_head() {
 # staged and then removed from the file still goes into the commit. Run it
 # inside the repo. A line that the same file holds in a public commit, under
 # HEAD or at a merge parent, is public already, so it is not a hit.
-# Returns 0 on a hit, 1 when clean, 2 when git failed.
+# Returns 0 on a hit, 1 when clean, and 2 on a read or matcher error.
 oss_readiness_scan_secrets_index() {
-  local hit=1 file tmp public head
+  local hit=1 file tmp public head match_status
   local -a parents=()
   public="$(oss_readiness_public_merge_parents)" || return 2
   head="$(oss_readiness_public_head)" || return 2
@@ -605,13 +626,22 @@ oss_readiness_scan_secrets_index() {
     # A submodule entry is a commit, not a blob; there is nothing to read.
     [ "$(git cat-file -t ":$file" 2>/dev/null)" = "blob" ] || continue
     git cat-file blob ":$file" > "$tmp" 2>/dev/null || { rm -f "$tmp" "$tmp.new"; return 2; }
-    _oss_readiness_secret_hit "$tmp" "$file" >/dev/null || continue
+    match_status=0
+    _oss_readiness_secret_hit "$tmp" "$file" >/dev/null || match_status=$?
+    case "$match_status" in
+      0) ;;
+      1) continue ;;
+      *) rm -f "$tmp" "$tmp.new"; return 2 ;;
+    esac
     if [ "${#parents[@]}" -gt 0 ]; then
       oss_readiness_new_lines . "$file" "$tmp" "${parents[@]}" > "$tmp.new" || { rm -f "$tmp" "$tmp.new"; return 2; }
       mv "$tmp.new" "$tmp"
     fi
     if _oss_readiness_secret_hit "$tmp" "$file"; then
       hit=0
+    elif [ "$?" -ne 1 ]; then
+      rm -f "$tmp" "$tmp.new"
+      return 2
     fi
   done
   rm -f "$tmp"
@@ -624,9 +654,9 @@ oss_readiness_scan_secrets_index() {
 # For a merge, only the lines that no known parent holds are read
 # (oss_readiness_merge_plan).
 # Prints paths and patterns, never the match. Returns 0 on a hit, 1 when
-# clean, 2 when git failed. Needs bash 4 for the dedupe table.
+# clean, and 2 on a read or matcher error. Needs bash 4 for the dedupe table.
 oss_readiness_scan_secrets_commits() {
-  local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key row plan sha held bases i
+  local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key row plan sha held bases i match_status
   local -a parents=() public=()
   local -A seen=()
   # What the destination already holds (pre-push sets it); empty reads all.
@@ -650,6 +680,9 @@ oss_readiness_scan_secrets_commits() {
         oss_readiness_merge_new "$repo" "$plan.$i" "$sha" "$bases" || { rm -f "$tmp"*; return 2; }
         if _oss_readiness_secret_hit "$plan.$i" "$path"; then
           hit=0
+        elif [ "$?" -ne 1 ]; then
+          rm -f "$tmp"*
+          return 2
         fi
       done < "$plan"
       rm -f "$tmp"*
@@ -664,7 +697,13 @@ oss_readiness_scan_secrets_commits() {
       seen[$key]=1
       oss_readiness_secret_path_skipped "$path" && continue
       git -C "$repo" cat-file blob "$blob" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 2; }
-      _oss_readiness_secret_hit "$tmp" "$path" >/dev/null || continue
+      match_status=0
+      _oss_readiness_secret_hit "$tmp" "$path" >/dev/null || match_status=$?
+      case "$match_status" in
+        0) ;;
+        1) continue ;;
+        *) rm -f "$tmp" "$tmp.new"; return 2 ;;
+      esac
       # A line that the same file holds on the destination is public already.
       if [ "${#public[@]}" -gt 0 ]; then
         oss_readiness_new_lines "$repo" "$path" "$tmp" "${public[@]}" > "$tmp.new" || { rm -f "$tmp"*; return 2; }
@@ -672,6 +711,9 @@ oss_readiness_scan_secrets_commits() {
       fi
       if _oss_readiness_secret_hit "$tmp" "$path"; then
         hit=0
+      elif [ "$?" -ne 1 ]; then
+        rm -f "$tmp" "$tmp.new"
+        return 2
       fi
     done < <(git -C "$repo" diff-tree -r -m --root --no-commit-id --diff-filter=ACMR -z "$commit" 2>/dev/null)
   done < "$commits"

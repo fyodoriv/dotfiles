@@ -762,7 +762,7 @@ _ghpl_load_patterns() {
   [ -f "$_ghpl_dir/oss-readiness.sh" ] || return 0
   # shellcheck source=lib/oss-readiness.sh
   . "$_ghpl_dir/oss-readiness.sh"
-  oss_readiness_load_private_env dotfiles >/dev/null 2>&1 || true
+  oss_readiness_load_private_env dotfiles >/dev/null 2>&1
 }
 
 # Prints the github.com login from gh's hosts.yml in lower case, or nothing.
@@ -834,7 +834,7 @@ _ghpl_hint_repo_host() {
 }
 
 gh_public_leak_guard() {
-  local hits f class idx line report=""
+  local hits f class idx line report="" probe_status=0 pattern_load_status=0
   _ghpl_load_hosts
   _ghpl_parse "$@"
   _ghpl_resolve_targets
@@ -844,13 +844,30 @@ gh_public_leak_guard() {
   _ghpl_tmp="$(mktemp -d "${TMPDIR:-/tmp}/gh-leak.XXXXXX")"
   trap _ghpl_cleanup EXIT
   _ghpl_collect
-  # A graphql call writes only through a mutation.
-  if [ "${_ghpl_endpoint#/}" = graphql ] &&
-     ! grep -qsE '(^|[^A-Za-z0-9_])mutation([^A-Za-z0-9_]|$)' "$_ghpl_tmp"/p*; then
-    _ghpl_cleanup; trap - EXIT
-    return 0
+  # A graphql call writes only through a mutation. A failed probe
+  # cannot establish that the collected payload is read-only.
+  if [ "${_ghpl_endpoint#/}" = graphql ]; then
+    if ! compgen -G "$_ghpl_tmp/p*" >/dev/null; then
+      _ghpl_cleanup; trap - EXIT
+      return 0
+    fi
+    grep -sE '(^|[^A-Za-z0-9_])mutation([^A-Za-z0-9_]|$)' "$_ghpl_tmp"/p* \
+      >/dev/null 2>&1 || probe_status=$?
+    case "$probe_status" in
+      1) _ghpl_cleanup; trap - EXIT; return 0 ;;
+      0) ;;
+      *)
+        if _ghpl_confirm_public; then
+          echo "gh wrapper: blocked a write to public $_ghpl_target: private pattern scan failed during the GraphQL probe." >&2
+          _ghpl_cleanup
+          exit 1
+        fi
+        _ghpl_cleanup; trap - EXIT
+        return 0
+        ;;
+    esac
   fi
-  _ghpl_load_patterns
+  _ghpl_load_patterns || pattern_load_status=$?
   # The owner's own public repos need an armed pattern file. A missing or
   # outdated file blocks the write instead of skipping the pattern scan.
   if compgen -G "$_ghpl_tmp/p*" >/dev/null && _ghpl_owner_public_write &&
@@ -869,6 +886,11 @@ gh_public_leak_guard() {
      ! _ghpl_env_problem="$(oss_readiness_check_overlay_patterns 2>/dev/null)" &&
      _ghpl_confirm_public; then
     echo "gh wrapper: blocked a write to public $_ghpl_target: $_ghpl_env_problem." >&2
+    _ghpl_cleanup
+    exit 1
+  fi
+  if [ "$pattern_load_status" -gt 1 ] && _ghpl_confirm_public; then
+    echo "gh wrapper: blocked a write to public $_ghpl_target: the private pattern file is unreadable or invalid." >&2
     _ghpl_cleanup
     exit 1
   fi

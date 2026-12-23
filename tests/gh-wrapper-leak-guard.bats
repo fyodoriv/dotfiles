@@ -255,6 +255,28 @@ make_checkout() {
   assert_blocked "field query: private-pattern match"
 }
 
+@test "a failed probe blocks a file-backed public GraphQL mutation" {
+  export FIXTURE_GREP
+  FIXTURE_GREP="$(command -v grep)"
+  cat > "$TEST_DIR/grep" <<'SH'
+#!/bin/bash
+if [[ "$*" == *'mutation('* && "$*" == *gh-leak.* ]]; then exit 2; fi
+exec "$FIXTURE_GREP" "$@"
+SH
+  chmod +x "$TEST_DIR/grep"
+  printf 'mutation { addComment(input: {subjectId: "X", body: "plain"}) { clientMutationId } }\n' > "$TEST_DIR/query.txt"
+
+  PATH="$TEST_DIR:$PATH" run "$GH_WRAPPER" api graphql -F "query=@$TEST_DIR/query.txt"
+  assert_blocked "private pattern scan failed"
+}
+
+@test "an unusable selected pattern file blocks a public write without an overlay" {
+  rm -- "$PATTERN_FILE"
+  ln -s "$TEST_DIR/missing.env" "$PATTERN_FILE"
+  run "$GH_WRAPPER" pr comment 8 -R octo/tool --body "plain text"
+  assert_blocked "private pattern file"
+}
+
 # ── Generic markers (no private pattern needed) ──────────────────────
 
 @test "blocks another user's home path" {

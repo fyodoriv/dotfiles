@@ -337,6 +337,19 @@ SCRIPT
   [ "$status" -eq 0 ]
 }
 
+@test "pre-commit refuses an unusable selected pattern file without an overlay" {
+  cd "$TEST_REPO"
+  export HOME="$TEST_DIR/home" XDG_CONFIG_HOME="$TEST_DIR/home/.config"
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  ln -s "$TEST_DIR/missing.env" "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+  touch lib/oss-readiness.sh
+  printf 'safe change\n' >> README.md
+  git add -- README.md
+  run "$HOOK"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"private pattern file"* ]]
+}
+
 @test "pre-commit leak gate blocks and gives a repair step" {
   cd "$TEST_REPO"
   mkdir -p .git/lib

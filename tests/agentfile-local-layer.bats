@@ -165,6 +165,24 @@ assert_fixture_model() {
   assert_fixture_model
 }
 
+@test "repeat resync leaves the model unset without a machine choice" {
+  stub_agentbrew_model_sync
+  local base_model
+  base_model="$(yq -r .defaultModel "$REPO_ROOT/Agentfile.yaml")"
+  mkdir -p "$HOME/.config/agentbrew" "$HOME/.claude"
+  printf 'defaultModel: %s\n' "$base_model" > "$HOME/.config/agentbrew/Agentfile.yaml"
+  printf '{}\n' > "$HOME/.config/agentbrew/state.yaml"
+  printf '{}\n' > "$HOME/.claude/settings.json"
+  run env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
+    bash -c 'cd "$1" && bash bin/dotfiles-agentfile-resync' _ "$REPO_ROOT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.local/state/dotfiles/agentbrew-sync-fix.lock" ]
+  [ ! -e "$HOME/.local/share/dotfiles/logs/agentbrew-sync-fix.log" ]
+  [ "$(yq -r .defaultModel "$HOME/.config/agentbrew/Agentfile.yaml")" = "$base_model" ]
+  [ "$(yq -r .defaultModel "$HOME/.config/agentbrew/state.yaml")" = null ]
+  [ "$(yq -r .model "$HOME/.claude/settings.json")" = null ]
+}
+
 @test "the last-apply fingerprint changes when the local Agentfile changes" {
   repo="$TEST_DIR/repo"
   git init -q "$repo"

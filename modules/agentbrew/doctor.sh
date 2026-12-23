@@ -113,10 +113,10 @@ _agentbrew_plugin_layers_once() {
 
 # _agentbrew_global_agentfile_in_sync [--write]: succeeds when the global
 # Agentfile equals the merge apply would write. With --write (the --fix),
-# a drifted file is replaced by that merge (#299), and the apply-time sync
-# script (with its endpoint safe mode, mcpm, and hooks guards) then runs in
-# the background, one at a time (logs/agentbrew-sync-fix.log): a full sync
-# can take longer than the doctor's fix timeout.
+# a drifted file is replaced by that merge (#299). Sync also runs when this
+# Mac has an explicit Claude model override, so a matching Agentfile can
+# still repair downstream settings (#1429). The sync runs in the background
+# (logs/agentbrew-sync-fix.log).
 _agentbrew_global_agentfile_in_sync() (
   local write=false
   [ "${1:-}" = --write ] && write=true
@@ -161,13 +161,19 @@ _agentbrew_global_agentfile_in_sync() (
   fi
   [ "${#paths[@]}" -gt 0 ] || return 0
 
-  local expected status layer=""
+  local expected status layer="" model_override=false
   # Match run_after_agentbrew-sync.sh: this Mac's Claude model/effort goes last.
   if [ -f "$DOTFILES_DIR/lib/claude-model-layer.sh" ]; then
     # shellcheck source=../lib/claude-model-layer.sh
     source "$DOTFILES_DIR/lib/claude-model-layer.sh"
     layer="$(mktemp "${TMPDIR:-/tmp}/dotfiles-claude-model.XXXXXX")" || return 1
-    if claude_model_layer_write "$layer"; then paths+=("$layer"); else rm -f "$layer"; layer=""; fi
+    if claude_model_layer_write "$layer"; then
+      paths+=("$layer")
+      if $write && grep -q '^defaultModel: ' "$layer"; then model_override=true; fi
+    else
+      rm -f "$layer"
+      layer=""
+    fi
   fi
   expected="$(mktemp "${TMPDIR:-/tmp}/agentbrew-agentfile.XXXXXX")" || return 1
   if ! agentbrew agentfile merge "${paths[@]}" --output "$expected" >/dev/null 2>&1; then
@@ -177,15 +183,17 @@ _agentbrew_global_agentfile_in_sync() (
   cmp -s "$expected" "$global_agentfile"
   status=$?
   rm -f "$layer"
-  if [ "$status" -ne 0 ] && $write; then
+  if $write && { [ "$status" -ne 0 ] || "$model_override"; }; then
     local log="$HOME/.local/share/dotfiles/logs/agentbrew-sync-fix.log" next
     local lock="$HOME/.local/state/dotfiles/agentbrew-sync-fix.lock"
-    # Written next to the target, so the rename cannot leave half a file.
-    next="$(mktemp "$(dirname "$global_agentfile")/.Agentfile.yaml.XXXXXX")" &&
-      cat "$expected" > "$next" && chmod 644 "$next" && mv -f "$next" "$global_agentfile" || {
-      rm -f "$expected" "${next:-}"
-      return 1
-    }
+    if [ "$status" -ne 0 ]; then
+      # Write next to the target so a rename cannot leave half a file.
+      next="$(mktemp "$(dirname "$global_agentfile")/.Agentfile.yaml.XXXXXX")" &&
+        cat "$expected" > "$next" && chmod 644 "$next" && mv -f "$next" "$global_agentfile" || {
+        rm -f "$expected" "${next:-}"
+        return 1
+      }
+    fi
     rm -f "$expected"
     mkdir -p "$(dirname "$log")" "$(dirname "$lock")"
     # A lock left by a killed run is freed after an hour.

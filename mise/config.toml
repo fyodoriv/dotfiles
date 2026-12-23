@@ -69,7 +69,6 @@
 "SortDirection" = 0
 "UpdatePeriod" = 1
 "IconType" = 5
-"OpenMainWindow" = true
 
 [bootstrap.settings.macos.defaults."com.apple.DiskUtility"]
 "SidebarShowAllDevices" = true

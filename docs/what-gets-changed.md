@@ -71,6 +71,8 @@ aside before retrying. After installation, edit the local files for Git and SSH.
 
 Applied via `defaults write` in chezmoi lifecycle scripts. All settings are defined in `data/macos-defaults.json` and split into three tiers.
 
+Leave app-written window state out of the managed list. Activity Monitor stores `false` in `OpenMainWindow` when you close its main window. Dotfiles leaves that value to the app. [S13 drift report](https://github.com/fyodoriv/dotfiles/issues/1492)
+
 **Opt-in.** Every tier below, plus power (`sudo pmset`), login items, and trackpad gestures, runs only when the `macos_preferences` setting is on. It is off on a new user's Mac (default `owner_machine`), so a default install changes none of them, and `dotfiles doctor --fix` skips the `macos` module. Opt in with `dotfiles-install run --with-preferences` or `dotfiles config set macos_preferences true`, then `dotfiles apply`. The choice is saved in `~/.config/chezmoi/chezmoi.yaml` and in the script's change hash, so turning it on re-runs the script on the next apply.
 
 **Choose item by item.** On a terminal, `dotfiles-install run` shows a checklist (`data/install-choices.json` is its one source). Each preference group (core defaults, power, visual, app preferences, login items, trackpad), each permission, and each optional background job is a checkbox. An unchecked item prints what you lose, at once. The choices save as settings: `macos_preferences`, `macos_groups_off`, `launchagents_off`, and the existing `auto_sync`, `auto_upgrade`, `morning_schedule`, `capslock_control`, `keep_awake_tools`. With no terminal, use flags (`--with-preferences`, `--with-launchagents`) or `--checklist` to answer on stdin. `dotfiles-install plan --with-preferences` prints each defaults key as `current → new` and skips keys that already match.
@@ -112,7 +114,7 @@ replaces the snapshot. This snapshot does not cover initial setup.
 | Finder | 12 | Show hidden files, path bar, status bar, all extensions; column view; folders first |
 | Dock performance | 10 | Zero autohide delay, fast animations, scale minimize, disable launch bounce and automatic Space switching |
 | Dialogs & app behavior | 7 | Save to disk (not iCloud), expanded Save/Print dialogs, quit closes windows |
-| Activity Monitor | 6 | Show all processes, sort by CPU, 1s refresh, CPU history icon |
+| Activity Monitor | 5 | Show all processes, sort by CPU, 1s refresh, CPU history icon |
 | Screenshots | 4 | Save to Desktop as PNG, no shadow, no thumbnail |
 | Window management | 4 | Sequoia native tiling (edge drag, top drag, Option accelerator) |
 | Safari dev tools | 4 | Enable Develop menu, WebKit developer extras |

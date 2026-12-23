@@ -85,7 +85,7 @@ for line in open(sys.argv[2]):
     assert (dom, key) not in declared, f"duplicate {dom} {key}"
     declared[(dom, key)] = (val, host)
 
-assert len(rows) == 150
+assert len(rows) == 149
 for row in rows:
     pair = (row["domain"], row["key"])
     if pair in hook:

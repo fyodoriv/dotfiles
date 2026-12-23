@@ -5,7 +5,7 @@
 
 load test_helper
 
-GH_WRAPPER="$BATS_TEST_DIRNAME/../bin/gh"
+GH_WRAPPER="${GH_FIFO_FIXTURE_WRAPPER:-$BATS_TEST_DIRNAME/../bin/gh}"
 REPO_ROOT="$BATS_TEST_DIRNAME/.."
 
 setup() {
@@ -308,6 +308,25 @@ api_with_fifo() {
 
   api_with_fifo "$fifo" --input "$fifo"
   assert_posted
+  [ "$(jq -r .body "$GH_STDIN")" = 'Fixture reply.' ]
+}
+
+@test "the private FIFO fixture detects an input dropped by the wrapper" {
+  local sandbox="$TEST_DIR/wrapper"
+  mkdir -p "$sandbox/bin"
+  ln -s "$REPO_ROOT/lib" "$REPO_ROOT/config" "$sandbox/"
+  awk '
+    /^[[:space:]]*new_args\+=\("--input" "\$tmp"\)/ { print "          :"; next }
+    { print }
+  ' "$GH_WRAPPER" > "$sandbox/bin/gh"
+  chmod +x "$sandbox/bin/gh"
+
+  run env GH_FIFO_FIXTURE_WRAPPER="$sandbox/bin/gh" bats --tap \
+    --filter '^keeps nonregular gh api input paths for confirmed private writes$' "$BATS_TEST_FILENAME"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'not ok 1 keeps nonregular gh api input paths for confirmed private writes'* ]]
+  [[ "$output" == *'Fixture reply.'* ]]
+  printf '# Private FIFO input-drop mutation detected\n' >&3
 }
 
 @test "blocks a private term in base64 content for the contents API" {

@@ -602,14 +602,19 @@ _ghpl_buffer_stdin() {
   _ghpl_stdin="$buffer"
 }
 
-# Adds the contents of file "$2" ("-" is stdin) under label "$1".
+# Adds file "$2" ("-" is stdin) under label "$1". The wrapper handles
+# nonregular PR body files later. Typed API fields must be checked here.
 _ghpl_file() {
   local path="$2"
   if [ "$path" = "-" ]; then
     _ghpl_buffer_stdin || return 1
     path="$_ghpl_stdin"
   fi
-  [ -f "$path" ] && [ -r "$path" ] || return 1
+  if [ ! -f "$path" ]; then
+    [ "${3:-}" != --require-regular ] || return 1
+    return 0
+  fi
+  [ -r "$path" ] || return 1
   _ghpl_new_piece "$1" || return 1
   cat "$path" > "$_ghpl_pf" 2>/dev/null
 }
@@ -661,7 +666,7 @@ _ghpl_field() {
   esac
   before="${#_ghpl_pl[@]}"
   if [ "$typed" = 1 ] && [ "${val#@}" != "$val" ]; then
-    _ghpl_file "$label" "${val#@}" || return 1
+    _ghpl_file "$label" "${val#@}" --require-regular || return 1
   else
     _ghpl_text "$label" "$kv" || return 1
   fi

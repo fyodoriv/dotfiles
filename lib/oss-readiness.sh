@@ -287,18 +287,17 @@ oss_readiness_check_private_env() {
 }
 
 # Prints one extended regex for the path globs in .oss-readiness-allow at
-# revision "$2" of repo "$1" (one glob per line, # comments). Paths that
-# match skip the generic marker scan; list only leak-guard test fixtures.
+# revision "$2" of repo "$1" (one glob per line, # comments). Only globs
+# under tests/ without ** can exempt paths from the generic marker scan.
 # Prints nothing when the file is missing or empty.
 oss_readiness_allow_regex() {
   git -C "$1" show "$2:.oss-readiness-allow" 2>/dev/null |
     sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' |
-    awk '{
+    awk '/^tests\/.+/ && !/\*\*/ {
       g = $0; r = ""
       for (i = 1; i <= length(g); i++) {
         c = substr(g, i, 1)
-        if (c == "*" && substr(g, i + 1, 1) == "*") { r = r ".*"; i++ }
-        else if (c == "*") r = r "[^/]*"
+        if (c == "*") r = r "[^/]*"
         else if (c == "?") r = r "[^/]"
         else if (index(".+()|[]{}^$\\", c)) r = r "\\" c
         else r = r c

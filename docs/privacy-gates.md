@@ -130,7 +130,11 @@ short version every contributor needs:
    local file and run `dotfiles doctor --full --module git` before retrying.
    Generic markers
    (home paths, enterprise hosts, `git@` remotes) run on pushed lines and
-   messages with no pattern file. The SSH marker treats an escaped dot inside a
+   messages with no pattern file. The scan reads `.oss-readiness-allow` from
+   the destination's current branch tip, or its advertised default branch
+   for a new branch. The base commit must be available locally. Only globs
+   under `tests/` without `**` can exempt a fixture. If the base cannot be
+   read, the scan skips no paths. The SSH marker treats an escaped dot inside a
    host like a plain dot before applying the same public host list. See `SECURITY.md` § "Private pattern
    file". The hook then runs the overlay's `hooks/pre-push`, then the
    repo's own `.git/hooks/pre-push`; each gets the per-ref payload on stdin.

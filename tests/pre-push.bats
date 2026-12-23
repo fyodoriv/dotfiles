@@ -693,15 +693,111 @@ EOF
 @test "pre-push allows placeholders and skips allow-listed fixture paths" {
   local repo="$TEST_DIR/repo" base
   _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" .oss-readiness-allow 'tests/*leak*.bats'
   base="$(git -C "$repo" rev-parse HEAD)"
   _commit_file "$repo" notes.md "clone git@github.example.com:org/repo into /Users/alice/src; bundle com.github.facebook.watchman"
   mkdir -p "$repo/tests"
-  _commit_file "$repo" .oss-readiness-allow 'tests/*leak*.bats'
   local user="zz""corpuser"
   _commit_file "$repo" tests/fake-leak.bats "/Users/$user/x"
   _pattern_env 'zz-fixture'
 
   _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
+
+  [ "$status" -eq 0 ]
+}
+
+@test "pre-push ignores a fixture allowlist entry introduced by the push" {
+  local repo="$TEST_DIR/repo" base home_path
+  _make_repo "$repo" 'public@example.test'
+  base="$(git -C "$repo" rev-parse HEAD)"
+  mkdir -p "$repo/tests"
+  printf -v home_path '/%s/%s/x' Users zzfixtureaccount
+  _commit_file "$repo" .oss-readiness-allow 'tests/*leak*.bats'
+  _commit_file "$repo" tests/fake-leak.bats "$home_path"
+  _pattern_env 'zz-fixture'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'user home path'* ]]
+  [[ "$output" != *"$home_path"* ]]
+}
+
+@test "pre-push ignores allowlist entries outside tests" {
+  local repo="$TEST_DIR/repo" base home_path
+  _make_repo "$repo" 'public@example.test'
+  _commit_file "$repo" .oss-readiness-allow $'**\nnotes.md'
+  base="$(git -C "$repo" rev-parse HEAD)"
+  printf -v home_path '/%s/%s/x' Users zzfixtureaccount
+  _commit_file "$repo" notes.md "$home_path"
+  _pattern_env 'zz-fixture'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'user home path'* ]]
+  [[ "$output" != *"$home_path"* ]]
+}
+
+@test "pre-push ignores double-star allowlist globs under tests" {
+  local repo="$TEST_DIR/repo" base home_path
+  _make_repo "$repo" 'public@example.test'
+  _commit_file "$repo" .oss-readiness-allow 'tests/**'
+  base="$(git -C "$repo" rev-parse HEAD)"
+  mkdir -p "$repo/tests"
+  printf -v home_path '/%s/%s/x' Users zzfixtureaccount
+  _commit_file "$repo" tests/fake-leak.bats "$home_path"
+  _pattern_env 'zz-fixture'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
+
+  [ "$status" -eq 1 ] || { printf 'Expected exit 1, got %s.\n' "$status"; return 1; }
+  [[ "$output" == *'user home path'* ]]
+  [[ "$output" != *"$home_path"* ]]
+}
+
+@test "the double-star fixture catches removal of the double-star guard" {
+  local fake_bin="$TEST_DIR/fake-bin" real_awk
+  real_awk="$(command -v awk)"
+  mkdir -p "$fake_bin"
+  cat > "$fake_bin/awk" <<'SH'
+#!/bin/bash
+args=("$@")
+guard=' && !/\*\*/'
+for i in "${!args[@]}"; do
+  if [[ "${args[$i]}" == *"$guard"* ]]; then
+    args[$i]="${args[$i]/"$guard"/}"
+    : > "$FIXTURE_MUTATION_HIT"
+  fi
+done
+exec "$FIXTURE_REAL_AWK" "${args[@]}"
+SH
+  chmod +x "$fake_bin/awk"
+
+  run env PATH="$fake_bin:$PATH" FIXTURE_REAL_AWK="$real_awk" FIXTURE_MUTATION_HIT="$TEST_DIR/mutated" \
+    bats --tap --filter '^pre-push ignores double-star allowlist globs under tests$' "$BATS_TEST_FILENAME"
+  [ "$status" -eq 1 ]
+  [ -e "$TEST_DIR/mutated" ]
+  [[ "$output" == *'not ok 1 pre-push ignores double-star allowlist globs under tests'* ]]
+  [[ "$output" == *'Expected exit 1, got 0.'* ]]
+  printf '# Removing only the double-star guard made its fixture fail\n' >&3
+}
+
+@test "pre-push uses the advertised default branch allowlist for a new branch" {
+  local repo="$TEST_DIR/repo" home_path
+  _make_repo "$repo" 'public@example.test'
+  _commit_file "$repo" .oss-readiness-allow 'tests/*leak*.bats'
+  _destination_has "$repo"
+
+  git -C "$repo" switch --quiet -c topic
+  git -C "$repo" rm --quiet .oss-readiness-allow
+  git -C "$repo" commit --quiet -m 'test: remove fixture allowlist'
+  mkdir -p "$repo/tests"
+  printf -v home_path '/%s/%s/x' Users zzfixtureaccount
+  _commit_file "$repo" tests/fake-leak.bats "$home_path"
+  _pattern_env 'zz-fixture'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" 0000000000000000000000000000000000000000
 
   [ "$status" -eq 0 ]
 }

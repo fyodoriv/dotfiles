@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 695 776" width="695" role="img" aria-label="Read a file: before and after dotfiles" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14">
+<style>.t{font:600 15px system-ui,sans-serif;fill:#cdd6f4}</style>
+<rect width="695" height="776" rx="10" fill="#11111b"/>
+<text x="16" y="18" class="t">Before: factory settings</text>
+<rect x="10" y="28" width="675" height="339" rx="8" fill="#1e1e2e" stroke="#45475a"/>
+<text x="20.0" y="50" fill="#cdd6f4" textLength="218.4">you@mac shop % cat shop.py</text>
+<text x="20.0" y="69" fill="#cdd6f4" textLength="75.6">import os</text>
+<text x="20.0" y="126" fill="#cdd6f4" textLength="235.2">def total(prices, tax=0.13):</text>
+<text x="53.6" y="145" fill="#cdd6f4" textLength="84.0">result = 0</text>
+<text x="53.6" y="164" fill="#cdd6f4" textLength="168.0">for price in prices:</text>
+<text x="87.2" y="183" fill="#cdd6f4" textLength="126.0">result += price</text>
+<text x="53.6" y="202" fill="#cdd6f4" textLength="210.0">return result * (1 + tax)</text>
+<text x="20.0" y="259" fill="#cdd6f4" textLength="168.0">print(total([3, 4]))</text>
+<text x="20.0" y="278" fill="#cdd6f4" textLength="117.6">you@mac shop %</text>
+<text x="16" y="403" class="t">After: with dotfiles</text>
+<rect x="10" y="413" width="675" height="339" rx="8" fill="#1e1e2e" stroke="#45475a"/>
+<text x="20.0" y="454" fill="#94e2d5" textLength="33.6" font-weight="bold">shop</text>
+<text x="78.8" y="454" fill="#f5c2e7" textLength="33.6" font-weight="bold">main</text>
+<text x="120.8" y="454" fill="#f38ba8" textLength="42.0" font-weight="bold">!1 ?1</text>
+<text x="188.0" y="454" fill="#f9e2af" textLength="67.2" font-weight="bold">v3.13.18</text>
+<text x="20.0" y="473" fill="#a6e3a1" textLength="8.4" font-weight="bold">❯</text>
+<text x="36.8" y="473" fill="#a6e3a1" textLength="25.2">cat</text>
+<text x="70.4" y="473" fill="#f5c2e7" textLength="58.8">shop.py</text>
+<text x="20.0" y="492" fill="#ff79c6" textLength="50.4">import</text>
+<text x="78.8" y="492" fill="#f8f8f2" textLength="16.8">os</text>
+<text x="20.0" y="549" fill="#ff79c6" textLength="25.2">def</text>
+<text x="53.6" y="549" fill="#50fa7b" textLength="42.0">total</text>
+<text x="95.6" y="549" fill="#f8f8f2" textLength="8.4">(</text>
+<text x="104.0" y="549" fill="#ffb86c" textLength="50.4">prices</text>
+<text x="154.4" y="549" fill="#f8f8f2" textLength="8.4">,</text>
+<text x="171.2" y="549" fill="#ffb86c" textLength="25.2">tax</text>
+<text x="196.4" y="549" fill="#ff79c6" textLength="8.4">=</text>
+<text x="204.8" y="549" fill="#bd93f9" textLength="33.6">0.13</text>
+<text x="238.4" y="549" fill="#f8f8f2" textLength="16.8">):</text>
+<text x="53.6" y="568" fill="#f8f8f2" textLength="50.4">result</text>
+<text x="112.4" y="568" fill="#ff79c6" textLength="8.4">=</text>
+<text x="129.2" y="568" fill="#bd93f9" textLength="8.4">0</text>
+<text x="53.6" y="587" fill="#ff79c6" textLength="25.2">for</text>
+<text x="87.2" y="587" fill="#f8f8f2" textLength="42.0">price</text>
+<text x="137.6" y="587" fill="#ff79c6" textLength="16.8">in</text>
+<text x="162.8" y="587" fill="#f8f8f2" textLength="58.8">prices:</text>
+<text x="87.2" y="606" fill="#f8f8f2" textLength="50.4">result</text>
+<text x="146.0" y="606" fill="#ff79c6" textLength="16.8">+=</text>
+<text x="171.2" y="606" fill="#f8f8f2" textLength="42.0">price</text>
+<text x="53.6" y="625" fill="#ff79c6" textLength="50.4">return</text>
+<text x="112.4" y="625" fill="#f8f8f2" textLength="50.4">result</text>
+<text x="171.2" y="625" fill="#ff79c6" textLength="8.4">*</text>
+<text x="188.0" y="625" fill="#f8f8f2" textLength="8.4">(</text>
+<text x="196.4" y="625" fill="#bd93f9" textLength="8.4">1</text>
+<text x="213.2" y="625" fill="#ff79c6" textLength="8.4">+</text>
+<text x="230.0" y="625" fill="#f8f8f2" textLength="33.6">tax)</text>
+<text x="20.0" y="682" fill="#8be9fd" textLength="42.0">print</text>
+<text x="62.0" y="682" fill="#f8f8f2" textLength="8.4">(</text>
+<text x="70.4" y="682" fill="#50fa7b" textLength="42.0">total</text>
+<text x="112.4" y="682" fill="#f8f8f2" textLength="16.8">([</text>
+<text x="129.2" y="682" fill="#bd93f9" textLength="8.4">3</text>
+<text x="137.6" y="682" fill="#f8f8f2" textLength="8.4">,</text>
+<text x="154.4" y="682" fill="#bd93f9" textLength="8.4">4</text>
+<text x="162.8" y="682" fill="#f8f8f2" textLength="25.2">]))</text>
+<text x="20.0" y="720" fill="#94e2d5" textLength="33.6" font-weight="bold">shop</text>
+<text x="78.8" y="720" fill="#f5c2e7" textLength="33.6" font-weight="bold">main</text>
+<text x="120.8" y="720" fill="#f38ba8" textLength="42.0" font-weight="bold">!1 ?1</text>
+<text x="188.0" y="720" fill="#f9e2af" textLength="67.2" font-weight="bold">v3.13.18</text>
+<text x="20.0" y="739" fill="#a6e3a1" textLength="8.4" font-weight="bold">❯</text>
+</svg>

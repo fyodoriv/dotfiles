@@ -11,6 +11,11 @@ Install or update dotfiles on this machine by following https://github.com/fyodo
 macOS developer dotfiles with self-healing health checks. Powered by [chezmoi](https://chezmoi.io).
 One command sets up a Mac; a weekly doctor finds drift and repairs it.
 
+![git diff before and after dotfiles: one column of plain lines, then old and new code side by side with the changed words marked](docs/images/diff-before-after.svg)
+
+The same `git diff`, before and after. [See all six pictures](docs/before-after.md):
+prompt, diff, file list, `cat`, tmux and vim.
+
 **Who it is for:** a developer who wants a fast, repeatable Mac setup, a team lead
 who rolls one setup out to a team, and AI coding agents (Claude Code,
 Codex) that work in this repo.

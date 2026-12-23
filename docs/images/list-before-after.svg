@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 695 586" width="695" role="img" aria-label="A list of files: before and after dotfiles" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14">
+<style>.t{font:600 15px system-ui,sans-serif;fill:#cdd6f4}</style>
+<rect width="695" height="586" rx="10" fill="#11111b"/>
+<text x="16" y="18" class="t">Before: factory settings</text>
+<rect x="10" y="28" width="675" height="244" rx="8" fill="#1e1e2e" stroke="#45475a"/>
+<text x="20.0" y="50" fill="#cdd6f4" textLength="176.4">you@mac shop % ls -la</text>
+<text x="20.0" y="69" fill="#cdd6f4" textLength="67.2">total 24</text>
+<text x="20.0" y="88" fill="#cdd6f4" textLength="428.4">drwxr-xr-x@  7 you        staff  224 Dec 23 14:35 .</text>
+<text x="20.0" y="107" fill="#cdd6f4" textLength="436.8">drwxr-xr-x@  3 you        staff   96 Dec 23 14:35 ..</text>
+<text x="20.0" y="126" fill="#cdd6f4" textLength="453.6">drwxr-xr-x@ 12 you        staff  384 Dec 23 14:35 .git</text>
+<text x="20.0" y="145" fill="#cdd6f4" textLength="495.6">-rw-r--r--@  1 you        staff   14 Dec 23 14:35 notes.txt</text>
+<text x="20.0" y="164" fill="#cdd6f4" textLength="495.6">-rw-r--r--@  1 you        staff    7 Dec 23 14:35 README.md</text>
+<text x="20.0" y="183" fill="#cdd6f4" textLength="478.8">-rw-r--r--@  1 you        staff  158 Dec 23 14:35 shop.py</text>
+<text x="20.0" y="202" fill="#cdd6f4" textLength="445.2">drwxr-xr-x@  3 you        staff   96 Dec 23 14:35 src</text>
+<text x="20.0" y="221" fill="#cdd6f4" textLength="117.6">you@mac shop %</text>
+<text x="16" y="308" class="t">After: with dotfiles</text>
+<rect x="10" y="318" width="675" height="244" rx="8" fill="#1e1e2e" stroke="#45475a"/>
+<text x="20.0" y="359" fill="#94e2d5" textLength="33.6" font-weight="bold">shop</text>
+<text x="78.8" y="359" fill="#f5c2e7" textLength="33.6" font-weight="bold">main</text>
+<text x="120.8" y="359" fill="#f38ba8" textLength="42.0" font-weight="bold">!1 ?1</text>
+<text x="188.0" y="359" fill="#f9e2af" textLength="67.2" font-weight="bold">v3.13.18</text>
+<text x="20.0" y="378" fill="#a6e3a1" textLength="8.4" font-weight="bold">❯</text>
+<text x="36.8" y="378" fill="#a6e3a1" textLength="16.8">ll</text>
+<text x="20.0" y="397" fill="#89b4fa" textLength="8.4" font-weight="bold">d</text>
+<text x="28.4" y="397" fill="#f9e2af" textLength="8.4" font-weight="bold">r</text>
+<text x="36.8" y="397" fill="#f38ba8" textLength="8.4" font-weight="bold">w</text>
+<text x="45.2" y="397" fill="#a6e3a1" textLength="8.4" font-weight="bold">x</text>
+<text x="53.6" y="397" fill="#f9e2af" textLength="8.4">r</text>
+<text x="62.0" y="397" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="70.4" y="397" fill="#a6e3a1" textLength="8.4">x</text>
+<text x="78.8" y="397" fill="#f9e2af" textLength="8.4">r</text>
+<text x="87.2" y="397" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="95.6" y="397" fill="#a6e3a1" textLength="8.4">x</text>
+<text x="104.0" y="397" fill="#cdd6f4" textLength="8.4">@</text>
+<text x="137.6" y="397" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="154.4" y="397" fill="#f9e2af" textLength="25.2" font-weight="bold">you</text>
+<text x="238.4" y="397" fill="#89b4fa" textLength="100.8">23 Dec 14:35</text>
+<text x="347.6" y="397" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="356.0" y="397" fill="#cdd6f4" textLength="8.4">I</text>
+<text x="389.6" y="397" fill="#89b4fa" textLength="33.6" font-weight="bold">.git</text>
+<text x="20.0" y="416" fill="#89b4fa" textLength="8.4" font-weight="bold">d</text>
+<text x="28.4" y="416" fill="#f9e2af" textLength="8.4" font-weight="bold">r</text>
+<text x="36.8" y="416" fill="#f38ba8" textLength="8.4" font-weight="bold">w</text>
+<text x="45.2" y="416" fill="#a6e3a1" textLength="8.4" font-weight="bold">x</text>
+<text x="53.6" y="416" fill="#f9e2af" textLength="8.4">r</text>
+<text x="62.0" y="416" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="70.4" y="416" fill="#a6e3a1" textLength="8.4">x</text>
+<text x="78.8" y="416" fill="#f9e2af" textLength="8.4">r</text>
+<text x="87.2" y="416" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="95.6" y="416" fill="#a6e3a1" textLength="8.4">x</text>
+<text x="104.0" y="416" fill="#cdd6f4" textLength="8.4">@</text>
+<text x="137.6" y="416" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="154.4" y="416" fill="#f9e2af" textLength="25.2" font-weight="bold">you</text>
+<text x="238.4" y="416" fill="#89b4fa" textLength="100.8">23 Dec 14:35</text>
+<text x="347.6" y="416" fill="#585b70" textLength="16.8" font-weight="bold">--</text>
+<text x="389.6" y="416" fill="#89b4fa" textLength="25.2" font-weight="bold">src</text>
+<text x="20.0" y="435" fill="#cdd6f4" textLength="8.4">.</text>
+<text x="28.4" y="435" fill="#f9e2af" textLength="8.4" font-weight="bold">r</text>
+<text x="36.8" y="435" fill="#f38ba8" textLength="8.4" font-weight="bold">w</text>
+<text x="45.2" y="435" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="53.6" y="435" fill="#f9e2af" textLength="8.4">r</text>
+<text x="62.0" y="435" fill="#585b70" textLength="16.8" font-weight="bold">--</text>
+<text x="78.8" y="435" fill="#f9e2af" textLength="8.4">r</text>
+<text x="87.2" y="435" fill="#585b70" textLength="16.8" font-weight="bold">--</text>
+<text x="104.0" y="435" fill="#cdd6f4" textLength="8.4">@</text>
+<text x="129.2" y="435" fill="#a6e3a1" textLength="16.8">14</text>
+<text x="154.4" y="435" fill="#f9e2af" textLength="25.2" font-weight="bold">you</text>
+<text x="238.4" y="435" fill="#89b4fa" textLength="100.8">23 Dec 14:35</text>
+<text x="347.6" y="435" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="356.0" y="435" fill="#a6e3a1" textLength="8.4">N</text>
+<text x="389.6" y="435" fill="#cdd6f4" textLength="75.6">notes.txt</text>
+<text x="20.0" y="454" fill="#cdd6f4" textLength="8.4">.</text>
+<text x="28.4" y="454" fill="#f9e2af" textLength="8.4" font-weight="bold">r</text>
+<text x="36.8" y="454" fill="#f38ba8" textLength="8.4" font-weight="bold">w</text>
+<text x="45.2" y="454" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="53.6" y="454" fill="#f9e2af" textLength="8.4">r</text>
+<text x="62.0" y="454" fill="#585b70" textLength="16.8" font-weight="bold">--</text>
+<text x="78.8" y="454" fill="#f9e2af" textLength="8.4">r</text>
+<text x="87.2" y="454" fill="#585b70" textLength="16.8" font-weight="bold">--</text>
+<text x="104.0" y="454" fill="#cdd6f4" textLength="8.4">@</text>
+<text x="137.6" y="454" fill="#a6e3a1" textLength="8.4">7</text>
+<text x="154.4" y="454" fill="#f9e2af" textLength="25.2" font-weight="bold">you</text>
+<text x="238.4" y="454" fill="#89b4fa" textLength="100.8">23 Dec 14:35</text>
+<text x="347.6" y="454" fill="#585b70" textLength="16.8" font-weight="bold">--</text>
+<text x="389.6" y="454" fill="#f9e2af" textLength="75.6" font-weight="bold">README.md</text>
+<text x="20.0" y="473" fill="#cdd6f4" textLength="8.4">.</text>
+<text x="28.4" y="473" fill="#f9e2af" textLength="8.4" font-weight="bold">r</text>
+<text x="36.8" y="473" fill="#f38ba8" textLength="8.4" font-weight="bold">w</text>
+<text x="45.2" y="473" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="53.6" y="473" fill="#f9e2af" textLength="8.4">r</text>
+<text x="62.0" y="473" fill="#585b70" textLength="16.8" font-weight="bold">--</text>
+<text x="78.8" y="473" fill="#f9e2af" textLength="8.4">r</text>
+<text x="87.2" y="473" fill="#585b70" textLength="16.8" font-weight="bold">--</text>
+<text x="104.0" y="473" fill="#cdd6f4" textLength="8.4">@</text>
+<text x="120.8" y="473" fill="#a6e3a1" textLength="25.2">158</text>
+<text x="154.4" y="473" fill="#f9e2af" textLength="25.2" font-weight="bold">you</text>
+<text x="238.4" y="473" fill="#89b4fa" textLength="100.8">23 Dec 14:35</text>
+<text x="347.6" y="473" fill="#585b70" textLength="8.4" font-weight="bold">-</text>
+<text x="356.0" y="473" fill="#89b4fa" textLength="8.4">M</text>
+<text x="389.6" y="473" fill="#f9e2af" textLength="58.8" font-weight="bold">shop.py</text>
+<text x="20.0" y="511" fill="#94e2d5" textLength="33.6" font-weight="bold">shop</text>
+<text x="78.8" y="511" fill="#f5c2e7" textLength="33.6" font-weight="bold">main</text>
+<text x="120.8" y="511" fill="#f38ba8" textLength="42.0" font-weight="bold">!1 ?1</text>
+<text x="188.0" y="511" fill="#f9e2af" textLength="67.2" font-weight="bold">v3.13.18</text>
+<text x="20.0" y="530" fill="#a6e3a1" textLength="8.4" font-weight="bold">❯</text>
+</svg>

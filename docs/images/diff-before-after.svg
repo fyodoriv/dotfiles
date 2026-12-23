@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 914 1042" width="914" role="img" aria-label="git diff: before and after dotfiles" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14">
+<style>.t{font:600 15px system-ui,sans-serif;fill:#cdd6f4}</style>
+<rect width="914" height="1042" rx="10" fill="#11111b"/>
+<text x="16" y="18" class="t">Before: factory settings</text>
+<rect x="10" y="28" width="894" height="472" rx="8" fill="#1e1e2e" stroke="#45475a"/>
+<text x="20.0" y="50" fill="#cdd6f4" textLength="285.6">you@mac shop % git --no-pager diff</text>
+<text x="20.0" y="69" fill="#cdd6f4" textLength="252.0" font-weight="bold">diff --git a/shop.py b/shop.py</text>
+<text x="20.0" y="88" fill="#cdd6f4" textLength="243.6" font-weight="bold">index 9ce0184..1f926a1 100644</text>
+<text x="20.0" y="107" fill="#cdd6f4" textLength="109.2" font-weight="bold">--- a/shop.py</text>
+<text x="20.0" y="126" fill="#cdd6f4" textLength="109.2" font-weight="bold">+++ b/shop.py</text>
+<text x="20.0" y="145" fill="#94e2d5" textLength="134.4">@@ -1,8 +1,11 @@</text>
+<text x="20.0" y="164" fill="#f38ba8" textLength="159.6">-def total(prices):</text>
+<text x="20.0" y="183" fill="#a6e3a1" textLength="84.0">+import os</text>
+<text x="20.0" y="202" fill="#a6e3a1" textLength="8.4">+</text>
+<text x="20.0" y="221" fill="#a6e3a1" textLength="8.4">+</text>
+<text x="20.0" y="240" fill="#a6e3a1" textLength="243.6">+def total(prices, tax=0.13):</text>
+<text x="62.0" y="259" fill="#cdd6f4" textLength="84.0">result = 0</text>
+<text x="62.0" y="278" fill="#cdd6f4" textLength="168.0">for price in prices:</text>
+<text x="95.6" y="297" fill="#cdd6f4" textLength="126.0">result += price</text>
+<text x="20.0" y="316" fill="#f38ba8" textLength="151.2">-    return result</text>
+<text x="20.0" y="335" fill="#a6e3a1" textLength="252.0">+    return result * (1 + tax)</text>
+<text x="28.4" y="392" fill="#cdd6f4" textLength="168.0">print(total([3, 4]))</text>
+<text x="20.0" y="411" fill="#cdd6f4" textLength="117.6">you@mac shop %</text>
+<text x="16" y="536" class="t">After: with dotfiles</text>
+<rect x="10" y="546" width="894" height="472" rx="8" fill="#1e1e2e" stroke="#45475a"/>
+<text x="20.0" y="587" fill="#94e2d5" textLength="33.6" font-weight="bold">shop</text>
+<text x="78.8" y="587" fill="#f5c2e7" textLength="33.6" font-weight="bold">main</text>
+<text x="120.8" y="587" fill="#f38ba8" textLength="42.0" font-weight="bold">!1 ?1</text>
+<text x="188.0" y="587" fill="#f9e2af" textLength="67.2" font-weight="bold">v3.13.18</text>
+<text x="20.0" y="606" fill="#a6e3a1" textLength="8.4" font-weight="bold">❯</text>
+<text x="36.8" y="606" fill="#a6e3a1" textLength="25.2">git</text>
+<text x="70.4" y="606" fill="#f9e2af" textLength="33.6">diff</text>
+<text x="20.0" y="644" fill="#89b4fa" textLength="75.6">Δ shop.py</text>
+<text x="20.0" y="663" fill="#89b4fa" textLength="873.6">────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="20.0" y="701" fill="#89b4fa" textLength="50.4">─────┐</text>
+<text x="20.0" y="720" fill="#89b4fa" textLength="8.4">•</text>
+<text x="36.8" y="720" fill="#89b4fa" textLength="8.4">1</text>
+<text x="45.2" y="720" fill="#cdd6f4" textLength="8.4">:</text>
+<text x="62.0" y="720" fill="#89b4fa" textLength="8.4">│</text>
+<text x="20.0" y="739" fill="#89b4fa" textLength="50.4">─────┘</text>
+<text x="20.0" y="758" fill="#89b4fa" textLength="8.4">│</text>
+<text x="62.0" y="758" fill="#89b4fa" textLength="8.4">│</text>
+<text x="456.8" y="758" fill="#89b4fa" textLength="8.4">│</text>
+<text x="482.0" y="758" fill="#008700" textLength="8.4">1</text>
+<text x="498.8" y="758" fill="#89b4fa" textLength="8.4">│</text>
+<rect x="507.2" y="744" width="50.4" height="19" fill="#002800"/>
+<text x="507.2" y="758" fill="#ff79c6" textLength="50.4">import</text>
+<rect x="557.6" y="744" width="25.2" height="19" fill="#002800"/>
+<text x="566.0" y="758" fill="#f8f8f2" textLength="16.8">os</text>
+<text x="20.0" y="777" fill="#89b4fa" textLength="8.4">│</text>
+<text x="62.0" y="777" fill="#89b4fa" textLength="8.4">│</text>
+<text x="456.8" y="777" fill="#89b4fa" textLength="8.4">│</text>
+<text x="482.0" y="777" fill="#008700" textLength="8.4">2</text>
+<text x="498.8" y="777" fill="#89b4fa" textLength="8.4">│</text>
+<text x="20.0" y="796" fill="#89b4fa" textLength="8.4">│</text>
+<text x="62.0" y="796" fill="#89b4fa" textLength="8.4">│</text>
+<text x="456.8" y="796" fill="#89b4fa" textLength="8.4">│</text>
+<text x="482.0" y="796" fill="#008700" textLength="8.4">3</text>
+<text x="498.8" y="796" fill="#89b4fa" textLength="8.4">│</text>
+<text x="20.0" y="815" fill="#89b4fa" textLength="8.4">│</text>
+<text x="45.2" y="815" fill="#870000" textLength="8.4">1</text>
+<text x="62.0" y="815" fill="#89b4fa" textLength="8.4">│</text>
+<rect x="70.4" y="801" width="25.2" height="19" fill="#3f0001"/>
+<text x="70.4" y="815" fill="#ff79c6" textLength="25.2">def</text>
+<rect x="95.6" y="801" width="8.4" height="19" fill="#3f0001"/>
+<rect x="104.0" y="801" width="42.0" height="19" fill="#3f0001"/>
+<text x="104.0" y="815" fill="#50fa7b" textLength="42.0">total</text>
+<rect x="146.0" y="801" width="8.4" height="19" fill="#3f0001"/>
+<text x="146.0" y="815" fill="#f8f8f2" textLength="8.4">(</text>
+<rect x="154.4" y="801" width="50.4" height="19" fill="#3f0001"/>
+<text x="154.4" y="815" fill="#ffb86c" textLength="50.4">prices</text>
+<rect x="204.8" y="801" width="16.8" height="19" fill="#3f0001"/>
+<text x="204.8" y="815" fill="#f8f8f2" textLength="16.8">):</text>
+<rect x="221.6" y="801" width="235.2" height="19" fill="#3f0001"/>
+<text x="456.8" y="815" fill="#89b4fa" textLength="8.4">│</text>
+<text x="482.0" y="815" fill="#008700" textLength="8.4">4</text>
+<text x="498.8" y="815" fill="#89b4fa" textLength="8.4">│</text>
+<rect x="507.2" y="801" width="25.2" height="19" fill="#002800"/>
+<text x="507.2" y="815" fill="#ff79c6" textLength="25.2">def</text>
+<rect x="532.4" y="801" width="8.4" height="19" fill="#002800"/>
+<rect x="540.8" y="801" width="42.0" height="19" fill="#002800"/>
+<text x="540.8" y="815" fill="#50fa7b" textLength="42.0">total</text>
+<rect x="582.8" y="801" width="8.4" height="19" fill="#002800"/>
+<text x="582.8" y="815" fill="#f8f8f2" textLength="8.4">(</text>
+<rect x="591.2" y="801" width="50.4" height="19" fill="#002800"/>
+<text x="591.2" y="815" fill="#ffb86c" textLength="50.4">prices</text>
+<rect x="641.6" y="801" width="16.8" height="19" fill="#006000"/>
+<text x="641.6" y="815" fill="#f8f8f2" textLength="8.4">,</text>
+<rect x="658.4" y="801" width="25.2" height="19" fill="#006000"/>
+<text x="658.4" y="815" fill="#ffb86c" textLength="25.2">tax</text>
+<rect x="683.6" y="801" width="8.4" height="19" fill="#006000"/>
+<text x="683.6" y="815" fill="#ff79c6" textLength="8.4">=</text>
+<rect x="692.0" y="801" width="33.6" height="19" fill="#006000"/>
+<text x="692.0" y="815" fill="#bd93f9" textLength="33.6">0.13</text>
+<rect x="725.6" y="801" width="16.8" height="19" fill="#002800"/>
+<text x="725.6" y="815" fill="#f8f8f2" textLength="16.8">):</text>
+<text x="20.0" y="834" fill="#89b4fa" textLength="8.4">│</text>
+<text x="45.2" y="834" fill="#444444" textLength="8.4">2</text>
+<text x="62.0" y="834" fill="#89b4fa" textLength="8.4">│</text>
+<text x="104.0" y="834" fill="#f8f8f2" textLength="50.4">result</text>
+<text x="162.8" y="834" fill="#ff79c6" textLength="8.4">=</text>
+<text x="179.6" y="834" fill="#bd93f9" textLength="8.4">0</text>
+<text x="456.8" y="834" fill="#89b4fa" textLength="8.4">│</text>
+<text x="482.0" y="834" fill="#444444" textLength="8.4">5</text>
+<text x="498.8" y="834" fill="#89b4fa" textLength="8.4">│</text>
+<text x="540.8" y="834" fill="#f8f8f2" textLength="50.4">result</text>
+<text x="599.6" y="834" fill="#ff79c6" textLength="8.4">=</text>
+<text x="616.4" y="834" fill="#bd93f9" textLength="8.4">0</text>
+<text x="20.0" y="853" fill="#89b4fa" textLength="8.4">│</text>
+<text x="45.2" y="853" fill="#444444" textLength="8.4">3</text>
+<text x="62.0" y="853" fill="#89b4fa" textLength="8.4">│</text>
+<text x="104.0" y="853" fill="#ff79c6" textLength="25.2">for</text>
+<text x="137.6" y="853" fill="#f8f8f2" textLength="42.0">price</text>
+<text x="188.0" y="853" fill="#ff79c6" textLength="16.8">in</text>
+<text x="213.2" y="853" fill="#f8f8f2" textLength="58.8">prices:</text>
+<text x="456.8" y="853" fill="#89b4fa" textLength="8.4">│</text>
+<text x="482.0" y="853" fill="#444444" textLength="8.4">6</text>
+<text x="498.8" y="853" fill="#89b4fa" textLength="8.4">│</text>
+<text x="540.8" y="853" fill="#ff79c6" textLength="25.2">for</text>
+<text x="574.4" y="853" fill="#f8f8f2" textLength="42.0">price</text>
+<text x="624.8" y="853" fill="#ff79c6" textLength="16.8">in</text>
+<text x="650.0" y="853" fill="#f8f8f2" textLength="58.8">prices:</text>
+<text x="20.0" y="872" fill="#89b4fa" textLength="8.4">│</text>
+<text x="45.2" y="872" fill="#444444" textLength="8.4">4</text>
+<text x="62.0" y="872" fill="#89b4fa" textLength="8.4">│</text>
+<text x="137.6" y="872" fill="#f8f8f2" textLength="50.4">result</text>
+<text x="196.4" y="872" fill="#ff79c6" textLength="16.8">+=</text>
+<text x="221.6" y="872" fill="#f8f8f2" textLength="42.0">price</text>
+<text x="456.8" y="872" fill="#89b4fa" textLength="8.4">│</text>
+<text x="482.0" y="872" fill="#444444" textLength="8.4">7</text>
+<text x="498.8" y="872" fill="#89b4fa" textLength="8.4">│</text>
+<text x="574.4" y="872" fill="#f8f8f2" textLength="50.4">result</text>
+<text x="633.2" y="872" fill="#ff79c6" textLength="16.8">+=</text>
+<text x="658.4" y="872" fill="#f8f8f2" textLength="42.0">price</text>
+<text x="20.0" y="891" fill="#89b4fa" textLength="8.4">│</text>
+<text x="45.2" y="891" fill="#870000" textLength="8.4">5</text>
+<text x="62.0" y="891" fill="#89b4fa" textLength="8.4">│</text>
+<rect x="70.4" y="877" width="33.6" height="19" fill="#3f0001"/>
+<rect x="104.0" y="877" width="50.4" height="19" fill="#3f0001"/>
+<text x="104.0" y="891" fill="#ff79c6" textLength="50.4">return</text>
+<rect x="154.4" y="877" width="58.8" height="19" fill="#3f0001"/>
+<text x="162.8" y="891" fill="#f8f8f2" textLength="50.4">result</text>
+<rect x="213.2" y="877" width="243.6" height="19" fill="#3f0001"/>
+<text x="456.8" y="891" fill="#89b4fa" textLength="8.4">│</text>
+<text x="482.0" y="891" fill="#008700" textLength="8.4">8</text>
+<text x="498.8" y="891" fill="#89b4fa" textLength="8.4">│</text>
+<rect x="507.2" y="877" width="33.6" height="19" fill="#002800"/>
+<rect x="540.8" y="877" width="50.4" height="19" fill="#002800"/>
+<text x="540.8" y="891" fill="#ff79c6" textLength="50.4">return</text>
+<rect x="591.2" y="877" width="58.8" height="19" fill="#002800"/>
+<text x="599.6" y="891" fill="#f8f8f2" textLength="50.4">result</text>
+<rect x="650.0" y="877" width="8.4" height="19" fill="#006000"/>
+<rect x="658.4" y="877" width="8.4" height="19" fill="#006000"/>
+<text x="658.4" y="891" fill="#ff79c6" textLength="8.4">*</text>
+<rect x="666.8" y="877" width="16.8" height="19" fill="#006000"/>
+<text x="675.2" y="891" fill="#f8f8f2" textLength="8.4">(</text>
+<rect x="683.6" y="877" width="8.4" height="19" fill="#006000"/>
+<text x="683.6" y="891" fill="#bd93f9" textLength="8.4">1</text>
+<rect x="692.0" y="877" width="8.4" height="19" fill="#006000"/>
+<rect x="700.4" y="877" width="8.4" height="19" fill="#006000"/>
+<text x="700.4" y="891" fill="#ff79c6" textLength="8.4">+</text>
+<rect x="708.8" y="877" width="42.0" height="19" fill="#006000"/>
+<text x="717.2" y="891" fill="#f8f8f2" textLength="33.6">tax)</text>
+<text x="20.0" y="910" fill="#89b4fa" textLength="8.4">│</text>
+<text x="45.2" y="910" fill="#444444" textLength="8.4">6</text>
+<text x="62.0" y="910" fill="#89b4fa" textLength="8.4">│</text>
+<text x="456.8" y="910" fill="#89b4fa" textLength="8.4">│</text>
+<text x="482.0" y="910" fill="#444444" textLength="8.4">9</text>
+<text x="498.8" y="910" fill="#89b4fa" textLength="8.4">│</text>
+<text x="20.0" y="929" fill="#89b4fa" textLength="8.4">│</text>
+<text x="45.2" y="929" fill="#444444" textLength="8.4">7</text>
+<text x="62.0" y="929" fill="#89b4fa" textLength="8.4">│</text>
+<text x="456.8" y="929" fill="#89b4fa" textLength="8.4">│</text>
+<text x="473.6" y="929" fill="#444444" textLength="16.8">10</text>
+<text x="498.8" y="929" fill="#89b4fa" textLength="8.4">│</text>
+<text x="20.0" y="948" fill="#89b4fa" textLength="8.4">│</text>
+<text x="45.2" y="948" fill="#444444" textLength="8.4">8</text>
+<text x="62.0" y="948" fill="#89b4fa" textLength="8.4">│</text>
+<text x="70.4" y="948" fill="#8be9fd" textLength="42.0">print</text>
+<text x="112.4" y="948" fill="#f8f8f2" textLength="8.4">(</text>
+<text x="120.8" y="948" fill="#50fa7b" textLength="42.0">total</text>
+<text x="162.8" y="948" fill="#f8f8f2" textLength="16.8">([</text>
+<text x="179.6" y="948" fill="#bd93f9" textLength="8.4">3</text>
+<text x="188.0" y="948" fill="#f8f8f2" textLength="8.4">,</text>
+<text x="204.8" y="948" fill="#bd93f9" textLength="8.4">4</text>
+<text x="213.2" y="948" fill="#f8f8f2" textLength="25.2">]))</text>
+<text x="456.8" y="948" fill="#89b4fa" textLength="8.4">│</text>
+<text x="473.6" y="948" fill="#444444" textLength="16.8">11</text>
+<text x="498.8" y="948" fill="#89b4fa" textLength="8.4">│</text>
+<text x="507.2" y="948" fill="#8be9fd" textLength="42.0">print</text>
+<text x="549.2" y="948" fill="#f8f8f2" textLength="8.4">(</text>
+<text x="557.6" y="948" fill="#50fa7b" textLength="42.0">total</text>
+<text x="599.6" y="948" fill="#f8f8f2" textLength="16.8">([</text>
+<text x="616.4" y="948" fill="#bd93f9" textLength="8.4">3</text>
+<text x="624.8" y="948" fill="#f8f8f2" textLength="8.4">,</text>
+<text x="641.6" y="948" fill="#bd93f9" textLength="8.4">4</text>
+<text x="650.0" y="948" fill="#f8f8f2" textLength="25.2">]))</text>
+<text x="20.0" y="986" fill="#94e2d5" textLength="33.6" font-weight="bold">shop</text>
+<text x="78.8" y="986" fill="#f5c2e7" textLength="33.6" font-weight="bold">main</text>
+<text x="120.8" y="986" fill="#f38ba8" textLength="42.0" font-weight="bold">!1 ?1</text>
+<text x="188.0" y="986" fill="#f9e2af" textLength="67.2" font-weight="bold">v3.13.18</text>
+<text x="20.0" y="1005" fill="#a6e3a1" textLength="8.4" font-weight="bold">❯</text>
+</svg>

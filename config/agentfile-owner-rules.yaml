@@ -7,9 +7,7 @@ rules: |
   At session entry, read and follow ~/.config/agentbrew/owner-rules/workflow.md
   for the shared memory lifecycle, the required status footer and its judge,
   and the upstream feedback loop for every app or tool built to share.
-  Approved-family /ship-it delivery and org-overlay IRON LAW: see shared-rules.md sections "Git and delivery" and "Org-overlay routing" (full text in ship-it command + templates/AGENTS.md).
-  Broad sibling delivery remains limited to approved repo families.
-  Within those families, never bypass-merge someone else's PR.
-  Windsurf and Devin support was removed on 2026-10-08. Augment (Auggie) is deprecated and frozen in all tooling repos: keep its existing support, but never implement fixes or features for it, never file tasks for it, and ignore its failing checks.
+  Approved-family /ship-it delivery stays within approved repo families. Within those families, never bypass-merge someone else's PR. See shared-rules.md sections "Git and delivery" and "Org-overlay routing".
+  Windsurf and Devin support was removed on 2026-10-08. Augment (Auggie) is deprecated and frozen: preserve its support, skip fixes and tasks, and ignore its failing checks. Hook banned-items guards supported removal and freeze cases.
   When the queue is empty or I ask to keep going, run `/loop /watch-issues ~/apps/tooling/agentbrew ~/apps/tooling/dotfiles`
   (add ~/apps/careerbrew only when I ask): each pass fixes new issues, unblocked tasks, and red PRs right away.

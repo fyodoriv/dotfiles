@@ -6,7 +6,9 @@
 #
 # Usage:
 #   headless-chrome-unlocked            # print the count
-#   headless-chrome-unlocked --check    # exit 1 and say why when over the max
+#   headless-chrome-unlocked --check    # exit 1 and say why when over the max,
+#                                       naming the command, project, and git hook
+#                                       that started each unqueued browser
 #
 # Env:
 #   HEADLESS_UNLOCKED_MAX   allowed unlocked runs (default 3: one shared
@@ -16,7 +18,7 @@ set -euo pipefail
 
 max="${HEADLESS_UNLOCKED_MAX:-3}"
 
-count=$(ps -axo pid=,ppid=,command= | awk '
+out=$(ps -axo pid=,ppid=,command= | awk '
   { pid = $1; ppid[pid] = $2; $1 = ""; $2 = ""; cmd[pid] = $0 }
   # The lock holder: bin/heavy-run itself, or its perl lock process
   # (perl ... <dir>/lock <dir>/owner <nice> <command>). Text that only
@@ -29,6 +31,17 @@ count=$(ps -axo pid=,ppid=,command= | awk '
     if (b ~ /(^|\/)heavy-run$/) return 1
     if (t[1] ~ /(^|\/)perl$/ && c ~ / [^ ]*\/lock [^ ]*\/owner [0-9]+ /) return 1
     return 0
+  }
+  function is_chrome(c) { return c ~ /(chrome-headless-shell|MacOS\/(Google Chrome|Chromium)( for Testing)?)( |$)/ }
+  # A git hook in the parents (git push, husky, lefthook): the hook name.
+  function hook_of(q,   hops, h) {
+    for (hops = 0; q in cmd && hops < 30; hops++) {
+      if (match(cmd[q], /[\/ ](pre-push|pre-commit|commit-msg|post-commit|post-merge|post-checkout|pre-rebase|prepare-commit-msg|pre-merge-commit)( |$)/)) {
+        h = substr(cmd[q], RSTART + 1, RLENGTH - 1); sub(/ $/, "", h); return h
+      }
+      q = ppid[q]
+    }
+    return ""
   }
   END {
     n = 0
@@ -46,15 +59,46 @@ count=$(ps -axo pid=,ppid=,command= | awk '
         if (is_lock(cmd[q])) { locked = 1; break }
         q = ppid[q]; hops++
       }
-      if (!locked) n++
+      if (!locked) {
+        n++
+        # The starter: the first parent that is not Chrome itself.
+        q = ppid[p]; hops = 0
+        while (q in cmd && is_chrome(cmd[q]) && hops < 30) { q = ppid[q]; hops++ }
+        if (!(q in seen)) {
+          seen[q] = 1
+          c = (q in cmd) ? cmd[q] : "unknown"; sub(/^ +/, "", c)
+          if (length(c) > 100) c = substr(c, 1, 100) "..."
+          who[++w] = q "|" hook_of(ppid[p]) "|" c
+        }
+      }
     }
     print n
+    for (i = 1; i <= w; i++) print who[i]
   }')
+count=${out%%$'\n'*}
+starters=""
+[ "$out" = "$count" ] || starters=${out#*$'\n'}
+
+# "  - <command> (pid N, project P[, via git pre-push])" for each starter.
+describe_starters() {
+  local pid hook cmd cwd project
+  while IFS="|" read -r pid hook cmd; do
+    [ -n "$pid" ] || continue
+    cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1) || cwd=""
+    project=""
+    if [ -n "$cwd" ]; then
+      project=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || project="$cwd"
+      project=${project##*/}
+    fi
+    printf '  - %s (pid %s, project %s%s)\n' "$cmd" "$pid" "${project:-unknown}" "${hook:+, started by git hook $hook}"
+  done <<<"$starters"
+}
 
 case "${1:-}" in
   --check)
     if [ "$count" -gt "$max" ]; then
-      echo "$count headless Chrome runs are outside the heavy-run lock (max $max). Start browser test runs as: heavy-run <command>"
+      echo "$count headless Chrome runs are outside the heavy-run lock (max $max). Start browser test runs as: heavy-run --browser <command>"
+      describe_starters
       exit 1
     fi
     ;;

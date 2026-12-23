@@ -195,8 +195,8 @@ _adds() {
   : > "$OSS_READINESS_SCAN_LIST"
   _adds
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'+++ b/fresh.txt\n+merge only'* ]]
-  [[ "$output" == *$'+++ b/taken.txt\n+from side'* ]]
+  [[ "$output" == *$'+++ b/fresh.txt\n@@\n+merge only'* ]]
+  [[ "$output" == *$'+++ b/taken.txt\n@@\n+from side'* ]]
 }
 
 @test "a merge scan reports a matcher error" {

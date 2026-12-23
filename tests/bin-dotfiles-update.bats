@@ -298,6 +298,18 @@ STUB
   cmp "$MERGED" "$SELECTED"
 }
 
+@test "agents phase syncs from HOME when update starts in the checkout (#1429)" {
+  merged_refresh_fixture path
+  cat > "$STUB_BIN/agentbrew" <<'STUB'
+#!/bin/bash
+pwd -P > "$SELECTED"
+STUB
+  cd "$TEST_DOTFILES"
+  run env PATH="$STUB_BIN:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$SELECTED")" = "$(cd "$HOME" && pwd -P)" ]
+}
+
 @test "merged refresh dry-run selects merged input without invoking apply or changing owner files" {
   merged_refresh_fixture path
   mkdir -p "${MERGED%/*}"

@@ -175,6 +175,9 @@ These tables show representative packages. The [uv lifecycle script](../.chezmoi
 | Shell | `atuin`, `direnv`, `fnm`, `fzf`, `pyenv`, `uv`, `yarn`, `zoxide`, `zsh-autosuggestions`, `zsh-fast-syntax-highlighting`, `zsh-history-substring-search`, `zsh-syntax-highlighting` |
 | Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `jq`, `ripgrep`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
 | Prompt | `starship` |
+| Backups | `restic` for careerbrew backups |
+
+careerbrew manages the backup repository, password, and schedule.
 
 On Apple Silicon, every profile adds `fyodoriv/tap` and trusts only the
 `fyodoriv/tap/agentbrew-hook` formula from that tap. Installing the native

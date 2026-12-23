@@ -253,7 +253,7 @@ MOCK
 }
 
 @test "brew template: core packages are always included" {
-  for name in git-delta fzf starship ripgrep; do
+  for name in git-delta fzf starship ripgrep restic; do
     grep -qF "brew \"$name\"" "$TEST_DOTFILES/Brewfile.core"
   done
 }

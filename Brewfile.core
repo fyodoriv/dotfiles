@@ -50,6 +50,7 @@ brew "perl"              # user-dir perl — bin/perl shim routes here (endpoint
 brew "curl"              # keg-only patched curl — bin/curl shim + HOMEBREW_CURL_PATH (endpoint agent)
 brew "mas"               # App Store CLI — used by dotfiles-resilience-setup to install Amphetamine
 brew "defaultbrowser"    # CLI to set the macOS default browser — used by bin/chromework-install
+brew "restic"
 brew "ripgrep"
 brew "shellcheck"
 brew "shfmt"             # syntax tree for inert document writes in the git guard

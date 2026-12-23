@@ -5,8 +5,11 @@
 <dict>
     <key>Label</key>
     <string>com.dotfiles.podman-idle-stop</string>
+    <key>Program</key>
+    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-podman-idle-stop</string>
     <key>ProgramArguments</key>
     <array>
+        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-podman-idle-stop</string>
         <string>/bin/bash</string>
         <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/dotfiles-podman-idle-stop</string>
         <string>{{ dig "podman_idle_machine" $settings.podman_idle_machine.default . | html }}</string>

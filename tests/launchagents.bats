@@ -197,25 +197,10 @@ _check_morning_time() {
 
 @test "rendered LaunchAgents use named Programs or an explicit legacy exception" {
   local legacy_jobs=(
-    agent-browser-chrome
-    agent-scratch-prune
-    atuin-daemon
     capslock-control
-    chrome-dock-guard
-    chrome-profile
-    dotfiles-sync
-    dotfiles-upgrade
-    endpoint-bootstrap
-    gui-path
-    load-sampler
-    morning
     opencode-serve
-    pmset-drift-watch
-    podman-idle-stop
     rancher-desktop
     sleepwatcher
-    telemetry
-    tooling-sync
   )
   # Remove a job from this list when it switches to a named Program.
   local src label short program argv0 command rendered
@@ -228,6 +213,11 @@ _check_morning_time() {
     argv0="$(plutil -extract ProgramArguments.0 raw -o - "$rendered")"
     command="$(plutil -extract ProgramArguments.1 raw -o - "$rendered" 2>/dev/null || true)"
     rm -f "$rendered"
+    case "${program:-$argv0}" in
+      /bin/bash|/bin/sh)
+        echo "$label: replace the bare shell with a named Program"
+        return 1 ;;
+    esac
     if [[ " ${legacy_jobs[*]} " == *" $short "* ]]; then
       [ -z "$program" ] || {
         echo "$label: remove the legacy exception when setting Program"
@@ -253,6 +243,93 @@ _check_morning_time() {
       echo "$label: ProgramArguments[1] does not resolve to an executable: $command"
       return 1
     }
+  done
+}
+
+@test "two Macs upgrade shell-backed LaunchAgents once under the existing labels" {
+  local fixture machine src label
+  fixture="$BATS_TEST_TMPDIR"
+  sed -n '/^install_plist() {/,/^}/p' \
+    "$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$fixture/install.sh"
+  for machine in primary second; do
+    local home="$fixture/$machine" jobs="$fixture/$machine/rendered"
+    mkdir -p "$jobs" "$home/Library/LaunchAgents" "$home/loaded"
+    for src in "$LAUNCHAGENTS"/*.plist.tmpl; do
+      grep -Eq '<string>/bin/(bash|sh)</string>' "$src" || continue
+      label="${src##*/}"
+      label="${label%.plist.tmpl}"
+      [ "$label" != com.dotfiles.adhoc-sign-bottles ] || continue
+      HOME="$home" XDG_STATE_HOME="$home/state" chezmoi execute-template \
+        --config "$LAUNCHAGENT_TEST_CONFIG" --source "$REPO_ROOT" < "$src" > "$jobs/$label.plist"
+    done
+    # Seed launchd and the installed directory with the previous shell form.
+    python3 - "$jobs" "$home" <<'PY'
+import pathlib
+import plistlib
+import sys
+
+jobs, home = map(pathlib.Path, sys.argv[1:])
+plists = sorted(jobs.glob("*.plist"))
+assert len(plists) >= 15, plists
+for path in plists:
+    job = plistlib.loads(path.read_bytes())
+    label = job["Label"]
+    assert path.name == f"{label}.plist"
+    assert job.pop("Program") == job["ProgramArguments"].pop(0)
+    assert job["ProgramArguments"][0] in ("/bin/bash", "/bin/sh")
+    if label == "com.dotfiles.atuin-daemon":
+        assert job["RunAtLoad"] is True and job["KeepAlive"] is True
+    if label == "com.dotfiles.telemetry":
+        assert job["RunAtLoad"] is True and job["StartInterval"] == 900
+        assert not job.get("KeepAlive")
+    if label == "com.dotfiles.agent-browser-chrome":
+        assert job["RunAtLoad"] is True and job["KeepAlive"] is False
+    old = plistlib.dumps(job)
+    (home / "Library/LaunchAgents" / path.name).write_bytes(old)
+    (home / "loaded" / path.name).write_bytes(old)
+PY
+    run env HOME="$home" XDG_STATE_HOME="$home/state" SOURCE_DIR="$home" \
+      bash -euo pipefail -c '
+        source "$1"
+        shift
+        should_skip_agent() { return 1; }
+        launchagent_disabled() { return 1; }
+        self_reload_should_defer() { return 1; }
+        launchagent_wait_for_bootout() { ! "$1" print "$2"; }
+        launchctl() {
+          local label="${2##*/}"
+          case "$1" in
+            print) [ -f "$HOME/loaded/$label.plist" ] ;;
+            bootout) rm "$HOME/loaded/$label.plist" && echo "bootout $label" >> "$HOME/calls" ;;
+            bootstrap)
+              label="${3##*/}"
+              [ ! -e "$HOME/loaded/$label" ] && cp "$3" "$HOME/loaded/$label" &&
+                echo "bootstrap ${label%.plist}" >> "$HOME/calls" ;;
+            *) return 1 ;;
+          esac
+        }
+        failed=0
+        failed_names=()
+        for pass in 1 2; do
+          for src; do
+            name="${src##*/}"
+            label="${name%.plist}"
+            install_plist "$src" "$name" "$label" "${label#com.dotfiles.}"
+          done
+        done
+        [ "$failed" -eq 0 ]
+      ' _ "$fixture/install.sh" "$jobs"/*.plist
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+
+    for src in "$jobs"/*.plist; do
+      label="${src##*/}"
+      cmp "$src" "$home/Library/LaunchAgents/$label"
+      cmp "$src" "$home/loaded/$label"
+      printf 'bootout %s\nbootstrap %s\n' "${label%.plist}" "${label%.plist}"
+    done > "$home/expected-calls"
+    diff -u "$home/expected-calls" "$home/calls"
+    diff -r "$jobs" "$home/Library/LaunchAgents"
+    diff -r "$jobs" "$home/loaded"
   done
 }
 

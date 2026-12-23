@@ -408,8 +408,8 @@ render_chrome_plist() {
   ! grep -q -- '--headless=new' "$TEST_DIR/c.plist"
   [ "$(grep -c -- '--restore-last-session' "$TEST_DIR/c.plist")" -eq 1 ]
   plutil -lint "$TEST_DIR/c.plist"
-  # 0-2: /bin/bash, dotfiles-quit-relay (#298), the Chrome binary.
-  [ "$(plutil -extract ProgramArguments.3 raw -o - "$TEST_DIR/c.plist")" = --remote-debugging-port=9223 ]
+  # 0-3: named launcher, /bin/bash, dotfiles-quit-relay, the Chrome binary.
+  [ "$(plutil -extract ProgramArguments.4 raw -o - "$TEST_DIR/c.plist")" = --remote-debugging-port=9223 ]
 }
 
 @test "7b: the launchagents script applies the options to the purpose Chrome" {
@@ -434,7 +434,7 @@ apply_chrome_options() {
   done
 }
 
-@test "7c: with the #913 options off the plist keeps no launcher, no flags, KeepAlive false" {
+@test "7c: with the #913 options off the plist keeps the default launcher and KeepAlive false" {
   render_chrome_plist "$TEST_DIR/c.plist"
   cp "$TEST_DIR/c.plist" "$TEST_DIR/before.plist"
   run apply_chrome_options false false false
@@ -451,12 +451,13 @@ apply_chrome_options() {
   apply_chrome_options true false false
   plutil -lint "$TEST_DIR/c.plist"
   [ "$(grep -c 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist")" -eq 1 ]
-  # 0-1: /bin/bash dotfiles-quit-relay; 2-3: /bin/bash launcher; 4: Chrome.
-  [[ "$(plutil -extract ProgramArguments.1 raw -o - "$TEST_DIR/c.plist")" == */bin/dotfiles-quit-relay ]]
-  [ "$(plutil -extract ProgramArguments.2 raw -o - "$TEST_DIR/c.plist")" = /bin/bash ]
-  [[ "$(plutil -extract ProgramArguments.3 raw -o - "$TEST_DIR/c.plist")" == */bin/agent-browser-chrome-quiet ]]
-  [[ "$(plutil -extract ProgramArguments.4 raw -o - "$TEST_DIR/c.plist")" == */Contents/MacOS/Google\ Chrome ]]
-  [ "$(plutil -extract ProgramArguments.5 raw -o - "$TEST_DIR/c.plist")" = --remote-debugging-port=9223 ]
+  [[ "$(plutil -extract ProgramArguments.0 raw -o - "$TEST_DIR/c.plist")" == */launchagents/bin/dotfiles-agent-browser-chrome ]]
+  [ "$(plutil -extract ProgramArguments.1 raw -o - "$TEST_DIR/c.plist")" = /bin/bash ]
+  [[ "$(plutil -extract ProgramArguments.2 raw -o - "$TEST_DIR/c.plist")" == */bin/dotfiles-quit-relay ]]
+  [ "$(plutil -extract ProgramArguments.3 raw -o - "$TEST_DIR/c.plist")" = /bin/bash ]
+  [[ "$(plutil -extract ProgramArguments.4 raw -o - "$TEST_DIR/c.plist")" == */bin/agent-browser-chrome-quiet ]]
+  [[ "$(plutil -extract ProgramArguments.5 raw -o - "$TEST_DIR/c.plist")" == */Contents/MacOS/Google\ Chrome ]]
+  [ "$(plutil -extract ProgramArguments.6 raw -o - "$TEST_DIR/c.plist")" = --remote-debugging-port=9223 ]
   ! grep -q -- '--disable-renderer-backgrounding' "$TEST_DIR/c.plist"
   [ "$(plutil -extract KeepAlive raw -o - "$TEST_DIR/c.plist")" = false ]
 }

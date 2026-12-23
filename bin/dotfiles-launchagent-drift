@@ -65,26 +65,39 @@ launchd_env_is_unset() {
 # Empty output means all tools were found. Return 1 and name the first
 # missing tool, or return 2 if this plist does not match the contract.
 registered_job_tools() {
-  local file="$1" script_name="$2" expected_arg="$3" args arg launcher script script_dir
+  local file="$1" script_name="$2" expected_arg="$3" args arg program launcher script script_dir
+  local shell_index=0 short launcher_dir
   local env_type job_home job_path directory result
   local -a search_dirs
   shift 3
+  if /usr/bin/plutil -type Program "$file" >/dev/null 2>&1; then
+    program="$(/usr/bin/plutil -extract Program raw -expect string -o - "$file" 2>/dev/null)" || return 2
+    short="${file##*/com.dotfiles.}"
+    short="${short%.plist}"
+    # Repair only through the checked-in pass-through launcher.
+    [[ "$program" == /*/dotfiles-"${short#dotfiles-}" ]] &&
+      [ -x "$program" ] && [ ! -L "$program" ] || return 2
+    launcher_dir="$(cd -P -- "${program%/*}" 2>/dev/null && pwd -P)" || return 2
+    [ "$launcher_dir" = "$repo_root/launchagents/bin" ] &&
+      cmp -s "$program" <(printf '#!/bin/sh\nexec "%s"\n' '$@') || return 2
+    [ "$(/usr/bin/plutil -extract ProgramArguments.0 raw -expect string -o - "$file" 2>/dev/null)" = "$program" ] || return 2
+    shell_index=1
+  fi
   args="$(/usr/bin/plutil -extract ProgramArguments raw -expect array -o - "$file" 2>/dev/null)" || return 2
   if [ -n "$expected_arg" ]; then
-    [ "$args" = 3 ] || return 2
-    arg="$(/usr/bin/plutil -extract ProgramArguments.2 raw -expect string -o - "$file" 2>/dev/null)" || return 2
+    [ "$args" = "$((shell_index + 3))" ] || return 2
+    arg="$(/usr/bin/plutil -extract "ProgramArguments.$((shell_index + 2))" raw -expect string -o - "$file" 2>/dev/null)" || return 2
     [ "$arg" = "$expected_arg" ] || return 2
   else
-    [ "$args" = 2 ] || return 2
+    [ "$args" = "$((shell_index + 2))" ] || return 2
   fi
-  launcher="$(/usr/bin/plutil -extract ProgramArguments.0 raw -expect string -o - "$file" 2>/dev/null)" || return 2
-  script="$(/usr/bin/plutil -extract ProgramArguments.1 raw -expect string -o - "$file" 2>/dev/null)" || return 2
+  launcher="$(/usr/bin/plutil -extract "ProgramArguments.$shell_index" raw -expect string -o - "$file" 2>/dev/null)" || return 2
+  script="$(/usr/bin/plutil -extract "ProgramArguments.$((shell_index + 1))" raw -expect string -o - "$file" 2>/dev/null)" || return 2
   [ "$launcher" = /bin/bash ] && [[ "$script" == /*/"$script_name" ]] || return 2
   [ -f "$script" ] && [ ! -L "$script" ] || return 2
   script_dir="$(cd -P -- "${script%/*}" 2>/dev/null && pwd -P)" || return 2
   [ "$script_dir" = "$repo_root/bin" ] || return 2
-  if /usr/bin/plutil -type Program "$file" >/dev/null 2>&1 ||
-    /usr/bin/plutil -type EnvironmentVariables.BASH_ENV "$file" >/dev/null 2>&1; then
+  if /usr/bin/plutil -type EnvironmentVariables.BASH_ENV "$file" >/dev/null 2>&1; then
     return 2
   fi
   env_type="$(/usr/bin/plutil -type EnvironmentVariables "$file" 2>/dev/null)" || env_type=""

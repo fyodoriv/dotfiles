@@ -203,6 +203,34 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
   [ ! -f "$FAKE_LOG" ]
 }
 
+@test "active checkout audit skips other linked worktrees and still finds missing live models" {
+  local main="$HOME/apps/main" linked="$HOME/apps/linked" script
+  script="$(cd "$(dirname "$SCRIPT")" && pwd)/local-models"
+  export GIT_CONFIG_GLOBAL=/dev/null
+  git init -q "$main"
+  git -C "$main" -c user.name=Fixture -c user.email=fixture@example.test \
+    -c core.hooksPath=/dev/null commit -q --allow-empty -m fixture
+  git -C "$main" worktree add -q --detach "$linked"
+  reserve main llama3.2:3b
+  reserve linked fixture-missing:latest
+
+  run bash -c 'cd "$1" && "$2" check --active-checkouts' _ "$main" "$script"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'fixture-missing'* ]]
+  run bash -c 'cd "$1" && "$2" status --active-checkouts' _ "$main" "$script"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'1 linked worktree reservation skipped'* ]]
+
+  run bash -c 'cd "$1" && "$2" check --active-checkouts' _ "$linked" "$script"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'missing: fixture-missing:latest'* ]]
+
+  reserve main another-missing:latest
+  run bash -c 'cd "$1" && "$2" check --active-checkouts' _ "$main" "$script"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'missing: another-missing:latest'* ]]
+}
+
 @test "a symlinked root (like ~/apps/tooling/wt) is followed" {
   mkdir -p "$TEST_DIR/real/repo/.agents"
   printf '%s\n' qwen3:14b qwen3.6:27b llama3.2:3b > "$TEST_DIR/real/repo/.agents/local-models"

@@ -27,6 +27,7 @@ setup() {
   fail()    { fail_count=$((fail_count + 1)); }
   fixed()   { fix_count=$((fix_count + 1)); }
   skipped() { skip_count=$((skip_count + 1)); }
+  check_not_checked() { skipped "$2"; printf 'skip:%s %s\n' "$1" "$2"; }
 
   is_overridden() { grep -qx "$1" "$OVERRIDES_FILE" 2>/dev/null; }
 
@@ -131,4 +132,22 @@ teardown() {
   source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
   [ "$skip_count" -eq 3 ]
   [ "$fail_count" -eq 0 ]
+}
+
+@test "sync: launchd opt-out skips the loaded and recent checks" {
+  launchctl() {
+    [ "$1" = print-disabled ] || return 1
+    printf '"com.dotfiles.dotfiles-sync" => disabled\n'
+  }
+  fail() { printf 'fail:%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'skip:sync.launchagent'*'off on purpose'* ]]
+  [[ "$output" == *'skip:sync.recent'*'off on purpose'* ]]
+  [[ "$output" != *'fail:'* ]]
+}
+
+@test "sync: an enabled job that is unloaded and has no recent sync still fails" {
+  source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  [ "$fail_count" -eq 2 ]
 }

@@ -44,6 +44,7 @@ STUB
   fail()    { fail_count=$((fail_count + 1)); }
   fixed()   { fix_count=$((fix_count + 1)); }
   skipped() { skip_count=$((skip_count + 1)); }
+  check_not_checked() { skipped "$2"; printf 'skip:%s %s\n' "$1" "$2"; }
 
   is_overridden() { grep -qx "$1" "$OVERRIDES_FILE" 2>/dev/null; }
 
@@ -343,4 +344,49 @@ doctor check_for_unlinked_but_not_keg_only" ]
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   [[ "$output" == *"missing install receipts: ca-certificates (2.0)"* ]] || { printf '%s\n' "$output"; return 1; }
   [[ "$output" != *"healthy"* ]]
+}
+
+@test "upgrade: launchd opt-out skips loaded and recency checks" {
+  launchctl() {
+    [ "$1" = print-disabled ] || return 1
+    printf '"com.dotfiles.dotfiles-upgrade" => true\n'
+  }
+  fail() { printf 'fail:%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'skip:upgrade.launchagent'*'off on purpose'* ]]
+  [[ "$output" == *'skip:upgrade.recent'*'off on purpose'* ]]
+  [[ "$output" != *'fail:'* ]]
+}
+
+@test "upgrade: an enabled job that is unloaded and has no recent upgrade still fails" {
+  launchctl() { return 1; }
+  source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ "$fail_count" -eq 2 ]
+}
+
+@test "upgrade: formulae replaced by managed Python and source agentbrew are off on purpose" {
+  export AUTO_UPGRADE=false
+  export DOTFILES_REPOS_DIR="$HOME/apps"
+  local managed_python="$HOME/.local/share/uv/python/cpython-3.13-fixture/bin/python3.13"
+  mkdir -p "$(dirname "$managed_python")" "$HOME/.cache/dotfiles" \
+    "$DOTFILES_REPOS_DIR/agentbrew/dist" "$DOTFILES_DIR/bin"
+  printf '#!/bin/bash\nexit 0\n' > "$managed_python"
+  printf '#!/bin/bash\nexit 0\n' > "$DOTFILES_DIR/bin/agentbrew"
+  cp "$DOTFILES_DIR/bin/agentbrew" "$DOTFILES_REPOS_DIR/agentbrew/dist/cli.js"
+  chmod +x "$managed_python" "$DOTFILES_DIR/bin/agentbrew" "$DOTFILES_REPOS_DIR/agentbrew/dist/cli.js"
+  printf '%s\n' "$managed_python" > "$HOME/.cache/dotfiles/uv-python3-path"
+  export PATH="$DOTFILES_DIR/bin:$PATH"
+  brew() {
+    [ "$*" = 'doctor check_for_unlinked_but_not_keg_only' ] || return 0
+    printf 'Warning: You have unlinked kegs in your Cellar.\npython@3.14\npython@3.15\nagentbrew\n' >&2
+    return 1
+  }
+  fail() { printf 'fail:%s\n' "$1"; }
+  skipped() { printf 'skip:%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *'python@3.14'*'off on purpose'* ]]
+  [[ "$output" == *'python@3.15'*'off on purpose'* ]]
+  [[ "$output" == *'agentbrew'*'off on purpose'* ]]
+  [[ "$output" != *'fail:'* ]]
 }

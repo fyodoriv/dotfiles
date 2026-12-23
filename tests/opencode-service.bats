@@ -13,6 +13,7 @@ if [ "${1:-}" = '--version' ]; then
 fi
 if [ -n "${FAKE_OPENCODE_TRACE:-}" ]; then printf '%s\n' "$*" >> "$FAKE_OPENCODE_TRACE"; fi
 if [ "${1:-}" = service ] && [ "${2:-}" = status ]; then
+  if [ "${FAKE_SERVICE_STATUS_ERROR:-0}" = 1 ]; then exit 7; fi
   if [ "${FAKE_SERVICE_STOPPED:-0}" = 1 ] || [ "${FAKE_API_FAIL:-0}" = 1 ]; then printf 'stopped\n'; else printf 'http://127.0.0.1:49374\n'; fi
   exit 0
 fi
@@ -381,4 +382,40 @@ SH
   [[ "$output" == *'PASS:local-ai.opencode_serve_agent_loaded'* ]]
   [[ "$output" == *'PASS:local-ai.opencode_serve_api'* ]]
   [[ "$(cat "$FAKE_LEGACY_TRACE")" == *'http://127.0.0.1:4096/'* ]]
+}
+
+_doctor_managed_service() {
+  /bin/bash -c '
+    curl() { return 1; }
+    check() {
+      case "$1" in
+        local-ai.opencode_serve_agent_loaded|local-ai.opencode_serve_api)
+          if eval "$3"; then echo "pass:$1"; else echo "fail:$1"; fi ;;
+      esac
+    }
+    check_not_checked() { printf "skip:%s %s\n" "$1" "$2"; }
+    check_advisory() { :; }
+    source "$DOTFILES_DIR/modules/local-ai/doctor.sh"
+  '
+}
+
+@test "doctor skips both managed OpenCode checks when its on-demand service is stopped" {
+  export FAKE_OPENCODE_VERSION='opencode v2.2.6' FAKE_SERVICE_STOPPED=1
+  export DOTFILES_DIR="$repo" LOCAL_AI_AGENTS=true LIST_MODE=false
+  export FAKE_OPENCODE_TRACE="$BATS_TEST_TMPDIR/trace"
+  run _doctor_managed_service
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'skip:local-ai.opencode_serve_agent_loaded'*'off on purpose'* ]]
+  [[ "$output" == *'skip:local-ai.opencode_serve_api'*'off on purpose'* ]]
+  [[ "$output" != *'fail:local-ai.opencode_serve'* ]]
+  ! grep -Eq '^service start|^api ' "$FAKE_OPENCODE_TRACE"
+}
+
+@test "doctor fails both managed OpenCode checks when the status probe errors" {
+  export FAKE_OPENCODE_VERSION='opencode v2.2.6' FAKE_SERVICE_STATUS_ERROR=1
+  export DOTFILES_DIR="$repo" LOCAL_AI_AGENTS=true LIST_MODE=false
+  run _doctor_managed_service
+  [[ "$output" == *'fail:local-ai.opencode_serve_agent_loaded'* ]]
+  [[ "$output" == *'fail:local-ai.opencode_serve_api'* ]]
+  [[ "$output" != *'skip:local-ai.opencode_serve'* ]]
 }

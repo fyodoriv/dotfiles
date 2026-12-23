@@ -22,3 +22,35 @@
   grep -Fq '"$local_models" status' bin/local-ai-readiness-check
   ! grep -Eq ':1234|memsize|EXPECTED_SMALL' bin/local-ai-readiness-check
 }
+
+_readiness_fixture() {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export PATH="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin"
+  export LOCAL_MODELS_ROOTS="$HOME/apps" LOCAL_MODELS_OPENCODE="$HOME/opencode.json"
+  export LOCAL_MODELS_EXTRA="$HOME/reserved" LOCAL_MODELS_MANIFESTS="$HOME/manifests"
+  mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/bash\nprintf "NAME ID SIZE MODIFIED\\n"\n' > "$BATS_TEST_TMPDIR/bin/ollama"
+  printf '#!/bin/bash\necho 1.14.2\n' > "$BATS_TEST_TMPDIR/bin/opencode"
+  printf '#!/bin/bash\necho "$READY_LOCAL_AI_AGENTS"\n' > "$BATS_TEST_TMPDIR/bin/chezmoi"
+  printf '#!/bin/bash\nexit 1\n' > "$BATS_TEST_TMPDIR/bin/launchctl"
+  printf '#!/bin/bash\n[[ "$*" == *:11434/api/tags ]]\n' > "$BATS_TEST_TMPDIR/bin/curl"
+  printf '#!/bin/bash\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/oc"
+  chmod +x "$BATS_TEST_TMPDIR/bin/"*
+}
+
+@test "readiness skips the OpenCode launch agent, plist, and port when the profile turns them off" {
+  _readiness_fixture
+  export READY_LOCAL_AI_AGENTS=false
+  run /bin/bash bin/local-ai-readiness-check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'off on purpose'* ]]
+  [[ "$output" != *'NOT bootstrapped'* && "$output" != *'MISSING'* && "$output" != *'not reachable on :4096'* ]]
+}
+
+@test "readiness still fails on an enabled legacy job with no agent, plist, or listener" {
+  _readiness_fixture
+  export READY_LOCAL_AI_AGENTS=true
+  run /bin/bash bin/local-ai-readiness-check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'NOT bootstrapped'* && "$output" == *'MISSING'* && "$output" == *'not reachable on :4096'* ]]
+}

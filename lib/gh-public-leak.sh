@@ -592,9 +592,10 @@ _ghpl_text() {
 
 _ghpl_buffer_stdin() {
   [ -z "$_ghpl_stdin" ] || return 0
-  _ghpl_stdin="$_ghpl_tmp/stdin"
-  cat > "$_ghpl_stdin" || true
-  exec 0<"$_ghpl_stdin"
+  local buffer="$_ghpl_tmp/stdin"
+  cat > "$buffer" || return 1
+  exec 0<"$buffer" || return 1
+  _ghpl_stdin="$buffer"
 }
 
 # Adds the contents of file "$2" ("-" is stdin) under label "$1".
@@ -671,12 +672,13 @@ _ghpl_field() {
 _ghpl_input() {
   local path="$1"
   if [ "$path" = "-" ]; then
-    _ghpl_buffer_stdin
+    _ghpl_buffer_stdin || return 1
     path="$_ghpl_stdin"
   fi
-  [ -f "$path" ] || return 0
+  [ -f "$path" ] && [ -r "$path" ] || return 1
   _ghpl_new_piece "input"
-  cat "$path" > "$_ghpl_pf" 2>/dev/null || true
+  cat "$path" > "$_ghpl_pf" 2>/dev/null || return 1
+  path="$_ghpl_pf"
   command -v jq >/dev/null 2>&1 || return 0
   # Decoded strings catch JSON escapes such as \/ and /, and
   # decoded `content` catches base64 file bodies.
@@ -701,7 +703,7 @@ _ghpl_collect() {
       gistfile) _ghpl_gistfile "$val" ;;
       field-raw) _ghpl_field 0 "$val" ;;
       field-typed) _ghpl_field 1 "$val" ;;
-      input) _ghpl_input "$val" ;;
+      input) _ghpl_input "$val" || return 1 ;;
     esac
   done
   # gh gist create with no file operand reads stdin.
@@ -843,7 +845,15 @@ gh_public_leak_guard() {
   _ghpl_stdin=""
   _ghpl_tmp="$(mktemp -d "${TMPDIR:-/tmp}/gh-leak.XXXXXX")"
   trap _ghpl_cleanup EXIT
-  _ghpl_collect
+  if ! _ghpl_collect; then
+    if _ghpl_confirm_public; then
+      echo "gh wrapper: blocked a write to public $_ghpl_target: use a readable regular file or --input -." >&2
+      _ghpl_cleanup
+      exit 1
+    fi
+    _ghpl_cleanup; trap - EXIT
+    return 0
+  fi
   # A graphql call writes only through a mutation. A failed probe
   # cannot establish that the collected payload is read-only.
   if [ "${_ghpl_endpoint#/}" = graphql ]; then

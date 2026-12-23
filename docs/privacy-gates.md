@@ -108,6 +108,9 @@ short version every contributor needs:
    expressions from the selected file. Both expressions must compile.
    Inherited patterns cannot arm the gate. The GitHub write guard also
    blocks public writes if a generic marker or secret scan fails.
+   For public `gh api` writes, `--input` accepts a readable regular file
+   or `--input -` for standard input. The guard buffers standard input
+   so it can scan the request and pass it to GitHub CLI.
    A matcher or generic marker scan error stops the push without printing
    the expression. The staged and pushed secret scanners also stop on matcher
    errors. If a selected pattern file is unreadable or invalid, hooks and

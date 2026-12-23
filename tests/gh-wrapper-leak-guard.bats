@@ -276,7 +276,7 @@ api_with_fifo() {
   rm "$GH_POSTED"
   run bash -c 'printf "%s\n" "$1" | "$2" api -X POST repos/octo/tool/issues/3/comments --input -' _ "$body" "$GH_WRAPPER"
   assert_posted
-  [ "$(cat "$GH_STDIN")" = "$body" ]
+  [ "$(jq -r .body "$GH_STDIN")" = 'Safe fixture reply.' ]
 }
 
 @test "keeps nonregular gh api input paths for confirmed private writes" {

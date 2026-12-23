@@ -284,6 +284,7 @@ _ghpl_item() {
   _ghpl_ik+=("$1")
   _ghpl_il+=("$2")
   _ghpl_iv+=("$3")
+  _ghpl_ii+=("${4:-}")
 }
 
 # Records flag "$1" with value "$2" by its kind in _ghpl_k.
@@ -294,7 +295,7 @@ _ghpl_take() {
     hostname) _ghpl_hostname="$val" ;;
     method) _ghpl_method="$val" ;;
     skip) ;;
-    input) _ghpl_item input "input" "$val" ;;
+    input) _ghpl_item input "input" "$val" "${3:-}" ;;
     field-raw|field-typed)
       _ghpl_item "$_ghpl_k" "" "$val"
       # A repo created through the API is private only when asked.
@@ -365,7 +366,7 @@ _ghpl_parse() {
   local args=("$@") n="$#" i=1 arg flag val rest c end_opts=0
   _ghpl_cmd="${1:-}"
   _ghpl_sub=""
-  _ghpl_ik=(); _ghpl_il=(); _ghpl_iv=()
+  _ghpl_ik=(); _ghpl_il=(); _ghpl_iv=(); _ghpl_ii=()
   _ghpl_repo_flag=""; _ghpl_hostname=""; _ghpl_method=""; _ghpl_endpoint=""
   _ghpl_url_ref=""; _ghpl_pos_ref=""; _ghpl_newrepo_vis=""
   _ghpl_npos=0; _ghpl_gist_pos=0
@@ -392,7 +393,7 @@ _ghpl_parse() {
           public) [ "$val" = false ] || _ghpl_newrepo_vis=public ;;
           private) [ "$val" = false ] || _ghpl_newrepo_vis=private ;;
           bool) ;;
-          *) _ghpl_take "$flag" "$val" ;;
+          *) _ghpl_take "$flag" "$val" "$((i - 1))" ;;
         esac
         ;;
       --*)
@@ -404,7 +405,7 @@ _ghpl_parse() {
           *)
             val="${args[$i]:-}"
             i=$((i + 1))
-            _ghpl_take "$arg" "$val"
+            _ghpl_take "$arg" "$val" "$((i - 1))"
             ;;
         esac
         ;;
@@ -566,7 +567,10 @@ _ghpl_confirm_public() {
     if grep -qixF -- "github.com/$slug" "$_ghpl_dir/../config/public-push-remotes.txt" 2>/dev/null; then
       return 0
     fi
-    visibility="$("$REAL_GH" api --hostname github.com "repos/$slug" --jq .visibility </dev/null 2>/dev/null || true)"
+    if ! visibility="$("$REAL_GH" api --hostname github.com "repos/$slug" --jq .visibility </dev/null 2>/dev/null)"; then
+      _ghpl_unconfirmed=1
+      return 0
+    fi
     case "$visibility" in
       private|internal) continue ;;
       public) return 0 ;;
@@ -586,27 +590,33 @@ _ghpl_new_piece() {
 }
 
 _ghpl_text() {
-  _ghpl_new_piece "$1"
+  _ghpl_new_piece "$1" || return 1
   printf '%s\n' "$2" > "$_ghpl_pf"
 }
 
 _ghpl_buffer_stdin() {
   [ -z "$_ghpl_stdin" ] || return 0
-  _ghpl_stdin="$_ghpl_tmp/stdin"
-  cat > "$_ghpl_stdin" || true
-  exec 0<"$_ghpl_stdin"
+  local buffer="$_ghpl_tmp/stdin"
+  cat > "$buffer" || return 1
+  exec 0<"$buffer" || return 1
+  _ghpl_stdin="$buffer"
 }
 
-# Adds the contents of file "$2" ("-" is stdin) under label "$1".
+# Adds file "$2" ("-" is stdin) under label "$1". The wrapper handles
+# nonregular PR body files later. Typed API fields must be checked here.
 _ghpl_file() {
   local path="$2"
   if [ "$path" = "-" ]; then
-    _ghpl_buffer_stdin
+    _ghpl_buffer_stdin || return 1
     path="$_ghpl_stdin"
   fi
-  [ -f "$path" ] || return 0
-  _ghpl_new_piece "$1"
-  cat "$path" > "$_ghpl_pf" 2>/dev/null || true
+  if [ ! -f "$path" ]; then
+    [ "${3:-}" != --require-regular ] || return 1
+    return 0
+  fi
+  [ -r "$path" ] || return 1
+  _ghpl_new_piece "$1" || return 1
+  cat "$path" > "$_ghpl_pf" 2>/dev/null
 }
 
 # A release asset or attachment: "<path>#<label>". The file name and the
@@ -626,19 +636,19 @@ _ghpl_gistfile() {
   local val="$1" f matched=0
   if [ "$val" = "-" ]; then
     _ghpl_file "gist file" -
-    return 0
+    return $?
   fi
   if [ -f "$val" ]; then
-    _ghpl_file "gist file" "$val"
+    _ghpl_file "gist file" "$val" || return 1
     _ghpl_text "gist file name" "${val##*/}"
-    return 0
+    return $?
   fi
   # gh expands glob patterns itself.
   while IFS= read -r f; do
     [ -f "$f" ] || continue
     matched=1
-    _ghpl_file "gist file" "$f"
-    _ghpl_text "gist file name" "${f##*/}"
+    _ghpl_file "gist file" "$f" || return 1
+    _ghpl_text "gist file name" "${f##*/}" || return 1
   done < <(compgen -G "$val" 2>/dev/null || true)
   [ "$matched" = 1 ] || _ghpl_text "gist file name" "$val"
 }
@@ -656,33 +666,44 @@ _ghpl_field() {
   esac
   before="${#_ghpl_pl[@]}"
   if [ "$typed" = 1 ] && [ "${val#@}" != "$val" ]; then
-    _ghpl_file "$label" "${val#@}"
+    _ghpl_file "$label" "${val#@}" --require-regular || return 1
   else
-    _ghpl_text "$label" "$kv"
+    _ghpl_text "$label" "$kv" || return 1
   fi
   # The contents API takes base64. Scan the decoded file too.
   if [ "$key" = content ] && [ "${#_ghpl_pl[@]}" -gt "$before" ]; then
     src="$_ghpl_pf"
-    _ghpl_new_piece "$label (decoded)"
+    _ghpl_new_piece "$label (decoded)" || return 1
     sed 's/^content=//' "$src" | base64 --decode > "$_ghpl_pf" 2>/dev/null || true
   fi
 }
 
 _ghpl_input() {
-  local path="$1"
+  local path="$1" stream=0
   if [ "$path" = "-" ]; then
-    _ghpl_buffer_stdin
+    _ghpl_buffer_stdin || return 1
     path="$_ghpl_stdin"
+  elif [ ! -f "$path" ]; then
+    [ "${_ghpl_endpoint#/}" = graphql ] && [ -p "$path" ] && [ -z "$_ghpl_graphql_stream" ] || return 1
+    stream=1
   fi
-  [ -f "$path" ] || return 0
-  _ghpl_new_piece "input"
-  cat "$path" > "$_ghpl_pf" 2>/dev/null || true
+  [ -r "$path" ] || return 1
+  _ghpl_new_piece "input" || return 1
+  cat "$path" > "$_ghpl_pf" 2>/dev/null || return 1
+  path="$_ghpl_pf"
+  if [ "$stream" = 1 ]; then
+    _ghpl_graphql_stream="$path"
+    _ghpl_graphql_stream_index="$2"
+    _ghpl_new_piece "input query" || return 1
+    jq -er '.query | strings' < "$path" > "$_ghpl_pf" 2>/dev/null
+    return $?
+  fi
   command -v jq >/dev/null 2>&1 || return 0
   # Decoded strings catch JSON escapes such as \/ and /, and
   # decoded `content` catches base64 file bodies.
-  _ghpl_new_piece "input"
+  _ghpl_new_piece "input" || return 1
   jq -r '.. | strings' < "$path" > "$_ghpl_pf" 2>/dev/null || true
-  _ghpl_new_piece "input (decoded content)"
+  _ghpl_new_piece "input (decoded content)" || return 1
   { jq -r '.. | objects | .content? | strings' < "$path" 2>/dev/null || true; } \
     | base64 --decode > "$_ghpl_pf" 2>/dev/null || true
 }
@@ -701,12 +722,12 @@ _ghpl_collect() {
       gistfile) _ghpl_gistfile "$val" ;;
       field-raw) _ghpl_field 0 "$val" ;;
       field-typed) _ghpl_field 1 "$val" ;;
-      input) _ghpl_input "$val" ;;
-    esac
+      input) _ghpl_input "$val" "${_ghpl_ii[$idx]}" ;;
+    esac || return 1
   done
   # gh gist create with no file operand reads stdin.
   if [ "$_ghpl_cmd $_ghpl_sub" = "gist create" ] && [ "$_ghpl_gist_pos" = 0 ] && [ ! -t 0 ]; then
-    _ghpl_file "gist file" -
+    _ghpl_file "gist file" - || return 1
   fi
   return 0
 }
@@ -835,15 +856,26 @@ _ghpl_hint_repo_host() {
 
 gh_public_leak_guard() {
   local hits f class idx line report="" probe_status=0 pattern_load_status=0
+  _ghpl_replay_index=""
   _ghpl_load_hosts
   _ghpl_parse "$@"
   _ghpl_resolve_targets
   _ghpl_keep_github_targets || return 0
 
   _ghpl_stdin=""
+  _ghpl_graphql_stream=""
+  _ghpl_graphql_stream_index=""
   _ghpl_tmp="$(mktemp -d "${TMPDIR:-/tmp}/gh-leak.XXXXXX")"
   trap _ghpl_cleanup EXIT
-  _ghpl_collect
+  if ! _ghpl_collect; then
+    if _ghpl_confirm_public; then
+      echo "gh wrapper: blocked a write to public $_ghpl_target: could not collect request content. For API input, use a readable regular file or --input -." >&2
+      _ghpl_cleanup
+      exit 1
+    fi
+    _ghpl_cleanup; trap - EXIT
+    return 0
+  fi
   # A graphql call writes only through a mutation. A failed probe
   # cannot establish that the collected payload is read-only.
   if [ "${_ghpl_endpoint#/}" = graphql ]; then
@@ -854,8 +886,22 @@ gh_public_leak_guard() {
     grep -sE '(^|[^A-Za-z0-9_])mutation([^A-Za-z0-9_]|$)' "$_ghpl_tmp"/p* \
       >/dev/null 2>&1 || probe_status=$?
     case "$probe_status" in
-      1) _ghpl_cleanup; trap - EXIT; return 0 ;;
-      0) ;;
+      1)
+        if [ -n "$_ghpl_graphql_stream" ]; then
+          if [ -n "$_ghpl_stdin" ] || ! exec 0<"$_ghpl_graphql_stream"; then
+            echo "gh wrapper: could not replay the GraphQL stream. Use --input - or a regular file." >&2
+            exit 1
+          fi
+          _ghpl_replay_index="$_ghpl_graphql_stream_index"
+        fi
+        _ghpl_cleanup; trap - EXIT; return 0
+        ;;
+      0)
+        if [ -n "$_ghpl_graphql_stream" ]; then
+          echo "gh wrapper: GraphQL writes require a readable regular file or --input -." >&2
+          exit 1
+        fi
+        ;;
       *)
         if _ghpl_confirm_public; then
           echo "gh wrapper: blocked a write to public $_ghpl_target: private pattern scan failed during the GraphQL probe." >&2

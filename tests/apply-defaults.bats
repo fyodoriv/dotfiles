@@ -291,6 +291,16 @@ JSON
   [ "$status" -eq 1 ]
 }
 
+@test "managed defaults leave the clock text to macOS" {
+  cp "$REAL_DEFAULTS_JSON" "$TEST_DOTFILES/data/macos-defaults.json"
+
+  apply_defaults "core"
+
+  grep -Fx 'write com.apple.menuextra.clock ShowSeconds -bool true' "$MOCK_LOG"
+  run grep -F 'com.apple.menuextra.clock DateFormat' "$MOCK_LOG"
+  [ "$status" -eq 1 ]
+}
+
 @test "apply_defaults rejects invalid row shapes with actionable output" {
   cat > "$TEST_DOTFILES/data/macos-defaults.json" << 'JSON'
 [

@@ -130,7 +130,6 @@
 
 [bootstrap.settings.macos.defaults."com.apple.menuextra.clock"]
 "ShowSeconds" = true
-"DateFormat" = "EEE MMM d  h:mm:ss a"
 
 [bootstrap.settings.macos.defaults."com.apple.menuextra.battery"]
 "ShowPercent" = "YES"

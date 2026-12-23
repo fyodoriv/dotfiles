@@ -52,7 +52,7 @@ doctor --module mise` checks preset ownership and, once adopted, runs
 
 ## Why four hooks and workarounds exist
 
-All 149 rows in `data/macos-defaults.json` parse as mise defaults. 141 are
+All 148 rows in `data/macos-defaults.json` parse as mise defaults. 140 are
 declarative (`[bootstrap.settings.macos.defaults."<domain>"]` plus one
 `host = "current"` entry). The remaining 8 are written and verified by
 `mise/hooks/post-defaults.sh` through `/usr/bin/defaults`, the same path as

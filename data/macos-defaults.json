@@ -642,14 +642,6 @@
     "script": "core"
   },
   {
-    "domain": "com.apple.menuextra.clock",
-    "key": "DateFormat",
-    "type": "string",
-    "value": "EEE MMM d  h:mm:ss a",
-    "section": "Menu bar",
-    "script": "core"
-  },
-  {
     "domain": "com.apple.menuextra.battery",
     "key": "ShowPercent",
     "type": "string",

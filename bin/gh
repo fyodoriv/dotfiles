@@ -164,6 +164,15 @@ if _gh_is_write_shaped "$@"; then
   # shellcheck source=lib/gh-public-leak.sh
   . "$leak_lib"
   gh_public_leak_guard "$@"
+  if [ -n "$_ghpl_replay_index" ]; then
+    argv=("$@")
+    # The guard buffered a read-only GraphQL stream on stdin.
+    case "${argv[$_ghpl_replay_index]}" in
+      --input=*) argv[$_ghpl_replay_index]=--input=- ;;
+      *) argv[$_ghpl_replay_index]=- ;;
+    esac
+    set -- "${argv[@]}"
+  fi
 fi
 
 # Orchestrator pipelines preserve attribution — exec straight through.

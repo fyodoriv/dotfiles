@@ -85,7 +85,7 @@ for line in open(sys.argv[2]):
     assert (dom, key) not in declared, f"duplicate {dom} {key}"
     declared[(dom, key)] = (val, host)
 
-assert len(rows) == 149
+assert len(rows) == 148
 for row in rows:
     pair = (row["domain"], row["key"])
     if pair in hook:
@@ -105,6 +105,8 @@ for row in rows:
         want = json.dumps(v)
     assert val == want, f"{pair}: want {want}, got {val}"
     assert host == ("current" if row.get("currenthost") else ""), f"host mismatch {pair}"
+extra = set(declared) - {(r["domain"], r["key"]) for r in rows}
+assert not extra, f"declared but not in macos-defaults.json: {sorted(extra)}"
 print(f"checked {len(declared)} declarative + {len(hook)} hook-managed defaults")
 PY
 }

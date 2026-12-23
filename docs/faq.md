@@ -19,7 +19,7 @@ No. The dotfiles only manage `~/.ssh/config` (connection settings). Your private
 | Dimension | `core` | `full` |
 |-----------|--------|--------|
 | Brew packages | essentials set — run `make count` on `core` | full profile set — run `make count` on `full` |
-| macOS defaults | 90 (system) | 149 (+visual, +app prefs) |
+| macOS defaults | 89 (system) | 148 (+visual, +app prefs) |
 | LaunchAgents | Essentials (gui-path, network-resilience, load-sampler, scratch-prune; sync and telemetry when opted in) | Essentials + agent Chrome, keep-awake, morning and weekly upgrade when opted in |
 | Config files | zshrc, zshenv, gitconfig, starship, ssh | +tmux, Ghostty, lazygit, JetBrains |
 | Best for | Team-wide baseline | Power users |
@@ -161,7 +161,7 @@ See [security-model.md](security-model.md) for details.
 
 ### What macOS defaults does this change?
 
-90 system defaults (all profiles) plus 59 more on `full`. Categories: keyboard speed, Finder settings, Spotlight pruning/exclusions, 15-minute idle lock, animation removal, privacy/analytics opt-outs, power management. Review `macos.sh` for the full list. All changes are user-scoped except power management (`sudo pmset`).
+89 system defaults (all profiles) plus 59 more on `full`. Categories: keyboard speed, Finder settings, Spotlight pruning/exclusions, 15-minute idle lock, animation removal, privacy/analytics opt-outs, power management. Review `macos.sh` for the full list. All changes are user-scoped except power management (`sudo pmset`).
 
 ### Are git hooks blocking or advisory?
 

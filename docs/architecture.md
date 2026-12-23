@@ -145,7 +145,7 @@ Two profiles control what gets deployed:
                     ────                    ────
 Doctor:             baseline checks         full-profile checks, gated per feature
 Brew packages:      `make count` (core)     `make count` (full)
-macOS defaults:     90 (macos.sh)           90 + 30 + 29 = 149 (visual + apps)
+macOS defaults:     89 (macos.sh)           89 + 30 + 29 = 148 (visual + apps)
 LaunchAgents:       7                       13+
 ```
 

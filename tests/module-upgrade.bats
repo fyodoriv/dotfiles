@@ -384,6 +384,14 @@ doctor check_for_unlinked_but_not_keg_only" ]
   [[ "$output" != *'off on purpose'* ]]
 }
 
+@test "upgrade: the doctor accepts exactly the Python formulae that apply unlinks" {
+  local apply doctor
+  apply="$(grep -oE 'brew unlink python@3\.[0-9]+' "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_uv-python-setup.sh" | awk '{print $3}' | sort)"
+  doctor="$(grep -E '^ +python@3\.[0-9]+[|)]' "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh" | grep -oE 'python@3\.[0-9]+' | sort)"
+  [ -n "$apply" ]
+  [ "$apply" = "$doctor" ]
+}
+
 @test "upgrade: formulae replaced by managed Python and source agentbrew are off on purpose" {
   export AUTO_UPGRADE=false
   export DOTFILES_REPOS_DIR="$HOME/apps"
@@ -398,8 +406,8 @@ doctor check_for_unlinked_but_not_keg_only" ]
   export PATH="$DOTFILES_DIR/bin:$PATH"
   brew() {
     [ "$*" = 'doctor check_for_unlinked_but_not_keg_only' ] || return 0
-    printf 'Warning: You have unlinked kegs in your Cellar.\npython@3.13\npython@3.14\nagentbrew\n' >&2
-    if [ "${fixture_report_python315:-false}" = true ]; then printf 'python@3.15\n' >&2; fi
+    printf 'Warning: You have unlinked kegs in your Cellar.\npython@3.13\npython@3.14\npython@3.15\nagentbrew\n' >&2
+    if [ "${fixture_report_python316:-false}" = true ]; then printf 'python@3.16\n' >&2; fi
     return 1
   }
   fail() { printf 'fail:%s\n' "$1"; }
@@ -407,15 +415,16 @@ doctor check_for_unlinked_but_not_keg_only" ]
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   [[ "$output" == *'skip:python@3.13 links are off on purpose'* ]]
   [[ "$output" == *'skip:python@3.14 links are off on purpose'* ]]
+  [[ "$output" == *'skip:python@3.15 links are off on purpose'* ]]
   [[ "$output" == *'skip:agentbrew links are off on purpose'* ]]
   [[ "$output" != *'fail:'* ]]
 
-  fixture_report_python315=true
+  fixture_report_python316=true
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
-  [[ "$output" == *'fail:'*'Unlinked Homebrew formulae: python@3.15.'* ]]
+  [[ "$output" == *'fail:'*'Unlinked Homebrew formulae: python@3.16.'* ]]
 
   rm "$managed_python" "$DOTFILES_REPOS_DIR/agentbrew/dist/cli.js"
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
-  [[ "$output" == *'fail:'*'python@3.13, python@3.14, agentbrew, python@3.15'* ]]
+  [[ "$output" == *'fail:'*'python@3.13, python@3.14, python@3.15, agentbrew, python@3.16'* ]]
   [[ "$output" != *'links are off on purpose'* ]]
 }

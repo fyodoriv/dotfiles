@@ -145,6 +145,7 @@ if command -v uv &>/dev/null; then
     # Unlink Homebrew python so it can't recreate framework symlinks
     brew unlink python@3.13 2>/dev/null || true
     brew unlink python@3.14 2>/dev/null || true
+    brew unlink python@3.15 2>/dev/null || true
     # Replace bash python shims with symlinks to signed uv Mach-O (endpoint agent unsigned fix)
     _dotfiles_bin_dir="$(_helper_bin dotfiles-link-python-shim)"
     if [ -x "$_dotfiles_bin_dir/dotfiles-link-python-shim" ]; then

@@ -52,3 +52,36 @@ teardown() {
   merge_line="$(grep -n 'agentfile merge "\${AGENTFILE_PATHS\[@\]}"' "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_agentbrew-sync.sh" | cut -d: -f1)"
   [ "$layer_line" -lt "$merge_line" ]
 }
+
+@test "claude model layer: a sync from the dotfiles checkout keeps the override (#1429)" {
+  local repo="$BATS_TEST_DIRNAME/.."
+  mkdir -p "$TEST_DIR/bin" "$HOME/.config/agentbrew"
+  # Like agentbrew sync: apply --agentfile, then ./Agentfile.yaml over it.
+  cat > "$TEST_DIR/bin/agentbrew" <<'MOCK'
+#!/bin/bash
+case "$1 $2 $3" in
+  "agentfile merge --help") echo 'Usage: agentbrew agentfile merge' ;;
+  "agentfile merge "*)
+    shift 2
+    files=()
+    while [ "$1" != --output ]; do files+=("$1"); shift; done
+    grep -h '^defaultModel:' "${files[@]}" | tail -n 1 > "$2" ;;
+  sync\ *)
+    while [ "$1" != --agentfile ]; do shift; done
+    for file in "$2" ./Agentfile.yaml; do
+      [ ! -f "$file" ] || sed -n 's/^defaultModel: *//p' "$file" >> "$HOME/applied-models"
+    done ;;
+esac
+MOCK
+  chmod +x "$TEST_DIR/bin/agentbrew"
+  unset BASH_ENV CHEZMOI_SOURCE_DIR CHEZMOI_WORKING_TREE DOTFILES_REPOS_DIR
+
+  cd "$repo"
+  run env PATH="$TEST_DIR/bin:$PATH" DOTFILES_CLAUDE_MODEL=claude-sonnet-5 \
+    DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER=1 \
+    bash .chezmoiscripts/run_after_agentbrew-sync.sh
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'defaultModel: claude-sonnet-5' "$HOME/.config/agentbrew/Agentfile.yaml"
+  [ "$(cat "$HOME/applied-models")" = claude-sonnet-5 ] || { echo "$output"; cat "$HOME/applied-models"; return 1; }
+}

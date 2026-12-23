@@ -169,7 +169,9 @@ _agentbrew_supports_agentfile_merge() {
 _sync_from_agentfile() {
   local agentfile="$1"
   shift
-  if $AGENTBREW_CMD sync --no-recommended --agentfile "$agentfile" "$@" 2>&1; then
+  # agentbrew also applies ./Agentfile.yaml, after --agentfile. In this checkout
+  # that is the base file, so its defaultModel replaced this Mac's (#1429).
+  if (cd "$HOME" && $AGENTBREW_CMD sync --no-recommended --agentfile "$agentfile" "$@") 2>&1; then
     echo "✓ agentbrew synced from Agentfile"
   else
     echo "⚠ agentbrew sync failed (non-fatal)"

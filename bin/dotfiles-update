@@ -104,16 +104,22 @@ agentbrew_phase() {
     phase agents agentbrew sync --pull --agentfile "$agentfile"
     return 0
   fi
+  # agentbrew also applies ./Agentfile.yaml, after --agentfile, so sync from
+  # $HOME (#1429). A failed phase exits, so popd only runs after success.
+  pushd "$HOME" >/dev/null
   local agentbrew_path
   if agentbrew_locate >/dev/null 2>&1 && [ -x "$DOTFILES_DIR/bin/agentbrew" ]; then
     phase agents "$DOTFILES_DIR/bin/agentbrew" sync --pull --agentfile "$agentfile"
+    popd >/dev/null
     return 0
   fi
   agentbrew_path="$(command -v agentbrew 2>/dev/null || true)"
   if [ -n "$agentbrew_path" ] && [ "$agentbrew_path" != "$DOTFILES_DIR/bin/agentbrew" ]; then
     phase agents agentbrew sync --pull --agentfile "$agentfile"
+    popd >/dev/null
     return 0
   fi
+  popd >/dev/null
   printf '○ agentbrew not available — skipping agent config refresh\n'
 }
 

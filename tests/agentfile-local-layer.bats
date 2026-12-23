@@ -106,6 +106,77 @@ run_sync() {
   ! grep -q 'figma$' <(grep -v '^ *#' "$REPO_ROOT/Agentfile.yaml")
 }
 
+stub_agentbrew_model_sync() {
+  cat > "$TEST_DIR/bin/agentbrew" <<'STUB'
+#!/bin/bash
+set -eu
+case "$1 $2" in
+  'agentfile merge')
+    if [ "$3" = --help ]; then
+      echo 'Usage: agentbrew agentfile merge <agentfiles...>'
+      exit 0
+    fi
+    shift 2
+    model=''
+    while [ "$1" != --output ]; do
+      value="$(yq -r '.defaultModel // ""' "$1")"
+      [ -z "$value" ] || model="$value"
+      shift
+    done
+    mkdir -p "$(dirname "$2")"
+    printf 'defaultModel: %s\n' "$model" > "$2"
+    ;;
+  'sync --no-recommended')
+    [ "$3" = --agentfile ]
+    model="$(yq -r '.defaultModel' "$4")"
+    if [ -f Agentfile.yaml ]; then
+      value="$(yq -r '.defaultModel // ""' Agentfile.yaml)"
+      [ -z "$value" ] || model="$value"
+    fi
+    mkdir -p "$HOME/.claude"
+    printf '{"model":"%s"}\n' "$model" > "$HOME/.claude/settings.json"
+    printf 'defaultModel: %s\n' "$model" > "$HOME/.config/agentbrew/state.yaml"
+    ;;
+esac
+STUB
+  fixture_model=fixture-claude-model
+}
+
+assert_fixture_model() {
+  local global settings state value reverted=0
+  global="$(yq -r '.defaultModel' "$HOME/.config/agentbrew/Agentfile.yaml")"
+  settings="$(yq -r '.model' "$HOME/.claude/settings.json")"
+  state="$(yq -r '.defaultModel' "$HOME/.config/agentbrew/state.yaml")"
+  for value in "$global" "$settings" "$state"; do
+    if [ "$value" != "$fixture_model" ]; then reverted=$((reverted + 1)); fi
+  done
+  printf 'Reverted model values: %s of 3\n' "$reverted" >&3
+  [ "$reverted" -eq 0 ]
+}
+
+@test "agentbrew sync from the checkout keeps the machine model in all three files (#1429)" {
+  stub_agentbrew_model_sync
+  run env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
+    DOTFILES_CLAUDE_MODEL="$fixture_model" bash -c 'cd "$1" && bash .chezmoiscripts/run_after_agentbrew-sync.sh' _ "$REPO_ROOT"
+  [ "$status" -eq 0 ]
+  assert_fixture_model
+}
+
+@test "agentbrew resync repairs downstream drift when the global Agentfile already matches (#1429)" {
+  stub_agentbrew_model_sync
+  mkdir -p "$HOME/.config/agentbrew" "$HOME/.claude"
+  printf 'defaultModel: %s\n' "$fixture_model" > "$HOME/.config/agentbrew/Agentfile.yaml"
+  printf 'defaultModel: stale-model\n' > "$HOME/.config/agentbrew/state.yaml"
+  printf '{"model":"stale-model"}\n' > "$HOME/.claude/settings.json"
+  run env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
+    DOTFILES_CLAUDE_MODEL="$fixture_model" bash -c 'cd "$1" && bash bin/dotfiles-agentfile-resync' _ "$REPO_ROOT"
+  [ "$status" -eq 0 ]
+  lock="$HOME/.local/state/dotfiles/agentbrew-sync-fix.lock"
+  for _ in $(seq 50); do [ -d "$lock" ] || break; sleep 0.1; done
+  [ ! -d "$lock" ]
+  assert_fixture_model
+}
+
 @test "the last-apply fingerprint changes when the local Agentfile changes" {
   repo="$TEST_DIR/repo"
   git init -q "$repo"

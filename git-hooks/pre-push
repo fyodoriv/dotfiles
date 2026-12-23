@@ -386,7 +386,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       [ -n "$commit" ] || continue
       if {
         oss_readiness_commit_adds "$CURRENT_REPO" "$commit" |
-          awk '/^\+/ && !/^\+\+\+ /' &&
+          awk '/^diff --git( |$)/ { hunk = 0 }
+               /^@@( |$)/ { hunk = 1; next }
+               hunk && /^\+/ { print }' &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
           git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
       } | oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -aiE -f /dev/fd/3 >/dev/null 2>&1; then
@@ -441,8 +443,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       oss_readiness_commit_adds "$CURRENT_REPO" "$commit" |
         ALLOW_RE="$allow_re" awk '
           BEGIN { allow = ENVIRON["ALLOW_RE"] }  # -v would eat the regex backslashes
-          /^\+\+\+ / { p = substr($0, 5); sub(/^b\//, "", p); skip = (allow != "" && p ~ allow); next }
-          /^\+/ && !skip { print substr($0, 2) }' &&
+          /^diff --git( |$)/ { hunk = 0 }
+          /^@@( |$)/ { hunk = 1; next }
+          !hunk && /^\+\+\+ / { p = substr($0, 5); sub(/^b\//, "", p); skip = (allow != "" && p ~ allow); next }
+          hunk && /^\+/ && !skip { print substr($0, 2) }' &&
         git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
     } > "$marker_dir/c.$commit" || private_scan_error
   done < "$marker_dir/commits"

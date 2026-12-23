@@ -75,9 +75,9 @@ _adds() {
 
   _adds
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'+++ b/a.txt\n+merge only'* ]]
+  [[ "$output" == *$'+++ b/a.txt\n@@\n+merge only'* ]]
   [[ "$output" != *"+a1"* ]]
-  [[ "$output" == *$'+++ b/fresh.txt\n+new'* ]]
+  [[ "$output" == *$'+++ b/fresh.txt\n@@\n+new'* ]]
   _adds names
   [ "$output" = "fresh.txt" ]
 }
@@ -88,7 +88,7 @@ _adds() {
 
   _adds
   [ "$status" -eq 0 ]
-  [ "$output" = $'+++ b/conflict.txt\n+resolved' ]
+  [ "$output" = $'diff --git\n+++ b/conflict.txt\n@@\n+resolved' ]
 }
 
 @test "a merge scan skips a file taken unchanged from one parent" {
@@ -111,7 +111,7 @@ _adds() {
   _adds
   [ "$status" -eq 0 ]
   [[ "$output" != *"a.txt"* && "$output" != *"inside.txt"* ]]
-  [[ "$output" == *$'+++ b/folder\n+now a file'* ]]
+  [[ "$output" == *$'+++ b/folder\n@@\n+now a file'* ]]
   _adds names
   [ -z "$output" ]
 }
@@ -130,7 +130,7 @@ _adds() {
 
   _adds
   [ "$status" -eq 0 ]
-  [ "$output" = $'+++ b/a.txt\n+octopus only' ]
+  [ "$output" = $'diff --git\n+++ b/a.txt\n@@\n+octopus only' ]
 }
 
 @test "a merge scan reads a file that only an untrusted parent holds" {
@@ -142,7 +142,7 @@ _adds() {
 
   _adds
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'+++ b/taken.txt\n+from side'* ]]
+  [[ "$output" == *$'+++ b/taken.txt\n@@\n+from side'* ]]
   _adds names
   [ "$output" = "taken.txt" ]
 }
@@ -415,4 +415,30 @@ _assert_private_refusal() {
   _commit "test: remove binary fixture"
   _push_fixture "$TEST_DIR/unused.git" "$base"
   _assert_private_refusal
+}
+
+@test "pre-push scans binary files when there are no new commits to scan" {
+  local dest="$TEST_DIR/known.git"
+  printf 'data\0zz-fixture-private\n' > "$REPO/fixture.bin"
+  _commit "test: add binary fixture"
+  git init --quiet --bare --initial-branch=main "$dest"
+  git -C "$REPO" push --quiet "$dest" HEAD:refs/heads/main
+
+  _push_fixture "$dest"
+  _assert_private_refusal
+  [[ "$output" == *'file(s) in the push match the private-reference pattern'* ]]
+  [[ "$output" != *'commit(s) in the push'* ]]
+}
+
+@test "pre-push checks removed history when a line starts with two plus signs and a space" {
+  local base
+  base="$(git -C "$REPO" rev-parse HEAD)"
+  printf '++ zz-fixture-private\n' > "$REPO/fixture.txt"
+  _commit "test: add fixture line"
+  git -C "$REPO" rm --quiet fixture.txt
+  _commit "test: remove fixture line"
+
+  _push_fixture "$TEST_DIR/unused.git" "$base"
+  _assert_private_refusal
+  [[ "$output" == *'commit(s) in the push add lines'* ]]
 }

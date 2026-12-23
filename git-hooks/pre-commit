@@ -387,7 +387,7 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
   # staged line that adds a literal /Users/<name> path there; the line
   # belongs in ~/.zshrc.local (dotfiles-sync moves pure appends there).
   home_path_hits="$(git diff --cached --unified=0 --no-color -- home/ 2>/dev/null |
-    awk '/^\+\+\+ b\// { file = substr($0, 7); next }
+    awk '/^\+\+\+ b\// { file = substr($0, 7); sub(/\t$/, "", file); next }
          /^\+/ && /\/Users\/[A-Za-z0-9._-]+/ { print file "\t" substr($0, 2) }')"
   # Drop a line that the same file holds at a public merge parent.
   new_hits=""

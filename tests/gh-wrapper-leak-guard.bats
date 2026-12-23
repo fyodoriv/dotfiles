@@ -327,6 +327,18 @@ api_with_fifo() {
     '{"query":"query { viewer { login } }"}'
   assert_posted
   [ "$(jq -r .query "$GH_STDIN")" = 'query { viewer { login } }' ]
+
+  rm "$GH_POSTED" "$GH_STDIN"
+  run bash -c '"$1" api graphql --input=<(printf "%s\n" "${2}")' _ "$GH_WRAPPER" \
+    '{"query":"query { viewer { id } }"}'
+  assert_posted
+  [ "$(jq -r .query "$GH_STDIN")" = 'query { viewer { id } }' ]
+}
+
+@test "refuses an unchecked GraphQL mutation stream" {
+  run bash -c '"$1" api graphql --input <(printf "%s\n" "${2}")' _ "$GH_WRAPPER" \
+    '{"query":"mutation { fixture }"}'
+  assert_blocked 'GraphQL writes require a readable regular file or --input -'
 }
 
 @test "does not trust a private answer from a failed visibility probe" {

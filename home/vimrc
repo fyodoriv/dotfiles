@@ -129,6 +129,7 @@ endfunction
 
 function! s:PythonKeys() abort
   nnoremap <buffer> <F5> :call <SID>Run()<CR>
+  inoremap <buffer> <F5> <Esc>:call <SID>Run()<CR>
   nnoremap <buffer> <F6> :call <SID>Lint()<CR>
   nnoremap <buffer> <F7> :call <SID>Format()<CR>
   nmap <buffer> <leader>rr <F5>
@@ -251,6 +252,10 @@ function! s:Interview(file) abort
   endif
   setlocal autoread
   execute 'silent !vim -u' shellescape(s:interview, 1) (a:file ==# '' ? '' : shellescape(fnamemodify(a:file, ':p'), 1))
+  " checktime asks a question about a file that is new, so read that one first.
+  if !&modified && filereadable(expand('%:p'))
+    edit
+  endif
   checktime
   redraw!
 endfunction

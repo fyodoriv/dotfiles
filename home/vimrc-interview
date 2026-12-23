@@ -36,6 +36,7 @@ function! s:Run() abort
   execute '!' . s:runners[&filetype] . ' ' . shellescape(expand('%:p'), 1)
 endfunction
 nnoremap <F5> :call <SID>Run()<CR>
+inoremap <F5> <Esc>:call <SID>Run()<CR>
 
 " ── The clock ────────────────────────────────────────────────────────
 let g:interview_start = localtime()

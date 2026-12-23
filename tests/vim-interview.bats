@@ -52,6 +52,27 @@ run_vim() {
   [ "$(cat "$HOME/ran")" = yes ]
 }
 
+@test "interview vim: F5 also works while you type, in both vims" {
+  cd "$HOME"
+  for rc in vimrc vimrc-interview; do
+    rm -f ran
+    echo 'open("ran", "w").write("yes")' > a.py
+    run_vim "$rc" a.py -c 'execute "normal A\<F5>"' -c 'qall!'
+    [ "$(cat ran)" = yes ]
+    [ "$(cat a.py)" = 'open("ran", "w").write("yes")' ]
+  done
+}
+
+@test "interview vim: :Interview on a new file shows your answer when you come back" {
+  real="$(command -v vim)"
+  mkdir -p "$HOME/bin"
+  # A stand-in for the interview vim: it saves an answer in the last file named.
+  printf '#!/bin/sh\nfor f in "$@"; do :; done\necho "my answer" > "$f"\n' > "$HOME/bin/vim"
+  chmod +x "$HOME/bin/vim"
+  PATH="$HOME/bin:$PATH" run "$real" -es -u "$REPO_ROOT/home/vimrc" "$HOME/new.py" -c 'Interview %' -c 'call writefile([getline(1)], $VIM_TEST_OUT)' -c 'qall!' </dev/null
+  [ "$(cat "$VIM_TEST_OUT")" = "my answer" ]
+}
+
 @test "interview vim: :Interview refuses a file with unsaved changes" {
   echo 'x = 1' > "$HOME/a.py"
   run_vim vimrc "$HOME/a.py" -c 'call setline(1, "x = 2")' -c 'redir! > $VIM_TEST_OUT' -c 'Interview %' -c 'redir END' -c 'qall!'

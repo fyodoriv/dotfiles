@@ -248,5 +248,6 @@ if __name__ == "__main__":
         sys.exit(f"unknown scene {', '.join(unknown)}; choose from {', '.join(SCENES)}")
     with concurrent.futures.ThreadPoolExecutor() as pool:
         screens = {(name, side): pool.submit(screen, name, side) for name in names for side in (False, True)}
+    lines = {key: future.result() for key, future in screens.items()}  # one bad screen saves no picture
     for name in names:
-        draw(name, screens[name, False].result(), screens[name, True].result())
+        draw(name, lines[name, False], lines[name, True])

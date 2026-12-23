@@ -2,7 +2,9 @@
 
 Each picture shows the same task twice on the same Mac: first with macOS
 factory settings, then with dotfiles. A script runs both for real and draws
-what the terminal showed. The shop files are made up.
+what the terminal showed. The shop files are made up, and both sides use the
+same dark colors. tmux is not part of macOS, so its first picture shows tmux's
+own defaults.
 
 Want your own settings instead? Each part below names its file.
 [what-gets-changed.md](what-gets-changed.md) lists every file dotfiles

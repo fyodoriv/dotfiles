@@ -71,6 +71,47 @@ With the plugins installed, saving a Python file also formats it.
 `Space` `r` `r` (run), `Space` `c` `f` (format), `jk` to stop typing, `gcc` and
 the split keys do the same in JetBrains editors.
 
+## Practice for an interview
+
+You have two vims. Use the full one every day. Use the plain one to practice
+for a coding interview in a web editor.
+
+![Every day: full vim with warnings beside the lines and changed-line marks. Practice: interview vim with line numbers, colors and a minutes counter, and nothing else](images/interview-before-after.svg)
+
+| | Full vim | Interview vim |
+|---|---|---|
+| Open it | `vim file.py` | `vim-interview file.py`, or `:Interview` inside vim |
+| Warnings beside the line | Yes | No |
+| Format on save | Yes | No |
+| Closes brackets for you | Yes | No |
+| Autocomplete | `Ctrl-n` | No |
+| `jk`, `gcc`, `Space` keys, `F6`, `F7` | Yes | No |
+| Line numbers, colors, matching bracket | Yes | Yes |
+| `F5` runs the file | Yes | Yes, like the Run button |
+| Clock | No | Minutes since you started |
+
+1. Type `vim-interview`. It opens an empty Python file.
+2. Solve one problem. Look at the minutes at the bottom.
+3. Press `F5` to run it. Press `Esc`, then `:wq` to save and leave.
+4. Read your answer later in `~/interview-practice`.
+
+`:Interview %` opens the file you are in. When you leave, you are back in full
+vim with your changes.
+
+**In the real interview,** turn vim on in the editor's settings first:
+
+- **CoderPad:** Settings, lower right, then
+  [Key bindings](https://coderpad.io/resources/docs/interview/pads/settings).
+- **HackerRank:** Settings, upper right, then Editor preferences and
+  [Edit mode](https://hackerrank-knowledge-base.help.usepylon.com/articles/6563947154).
+
+Both also have a switch for autocomplete. Practice without it, because you may
+not get it. Web editors have no `:q` and no split windows. Save and run with
+their buttons.
+
+Interview vim reads none of your own vim files. It works when you
+[keep your own vim config](#you-already-have-a-vim-config) too.
+
 ## What gets installed
 
 - `~/.vimrc` links to [`home/vimrc`](../home/vimrc). It is linked only when vim

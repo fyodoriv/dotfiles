@@ -56,6 +56,14 @@ touches, and `~/.zshrc.local` holds your own shell lines.
 - Warnings show beside the line while you edit.
 - Already have a vim setup? Dotfiles keeps it. See [vim.md](vim.md).
 
+## Practice for an interview
+
+![Every day: full vim with warnings beside the lines and changed-line marks. Practice: interview vim with line numbers, colors and a minutes counter, and nothing else](images/interview-before-after.svg)
+
+- Here both screens use dotfiles. `vim` helps you, and `vim-interview` does not.
+- The plain one acts like the editor in a web interview. See [vim.md](vim.md#practice-for-an-interview).
+- Set in [vimrc-interview](../home/vimrc-interview).
+
 ## Draw the pictures again
 
 After you change one of these files, run:

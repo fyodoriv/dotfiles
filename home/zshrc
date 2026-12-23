@@ -326,6 +326,8 @@ fi
 # No alias needed — the wrapper covers interactive shells, scripts, and agents.
 
 # ── Aliases: navigation & utilities ──────────────────────────────────
+# Plain vim that acts like a web interview editor (docs/vim.md).
+alias vim-interview="vim -u ${(q)${(%):-%x}:A:h}/vimrc-interview"
 alias ..='cd ..'
 alias ...='cd ../..'
 alias ....='cd ../../..'

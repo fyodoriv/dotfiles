@@ -47,6 +47,7 @@ LEARN     :Practice     the next 5-minute lesson
           :Practice 3   lesson 3
           :Check        check your answers in a lesson
           :Settings     change this setup to your taste
+          :Interview    practice without any helpers
           vimtutor      vim's own 30-minute course (run it in the shell)
 
 On a Mac laptop, hold fn for F5, F6 and F7, or use the Space keys.

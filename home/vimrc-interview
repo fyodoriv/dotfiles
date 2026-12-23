@@ -1,0 +1,55 @@
+" Interview vim: like the vim mode in a web interview editor. No helpers.
+" Open:   vim-interview [file]  in the shell, or  :Interview [file]  in vim
+" Guide:  docs/vim.md, "Practice for an interview"
+" It reads none of your own vim files, so it is the same on every Mac.
+
+set runtimepath=$VIMRUNTIME packpath=$VIMRUNTIME
+set noloadplugins
+unlet! skip_defaults_vim
+source $VIMRUNTIME/defaults.vim
+runtime plugin/matchparen.vim " web editors mark the matching bracket too
+
+" ── What a web editor also gives you ─────────────────────────────────
+set number
+set autoindent expandtab shiftwidth=4 softtabstop=4 tabstop=4
+set incsearch hlsearch
+set laststatus=2
+set nomodeline
+autocmd FileType javascript,typescript,typescriptreact,javascriptreact,ruby,json,html,css setlocal shiftwidth=2 softtabstop=2 tabstop=2
+
+" ── Left out on purpose ──────────────────────────────────────────────
+" No autocomplete, and nothing is remembered after you leave.
+inoremap <C-n> <Nop>
+inoremap <C-p> <Nop>
+inoremap <C-x> <Nop>
+set noundofile noswapfile viminfo=
+
+" ── The Run button ───────────────────────────────────────────────────
+let s:runners = {'python': 'python3', 'javascript': 'node', 'typescript': 'node', 'ruby': 'ruby', 'sh': 'bash'}
+
+function! s:Run() abort
+  if !has_key(s:runners, &filetype)
+    echo 'F5 runs Python, JavaScript, TypeScript, Ruby and shell files.'
+    return
+  endif
+  update
+  execute '!' . s:runners[&filetype] . ' ' . shellescape(expand('%:p'), 1)
+endfunction
+nnoremap <F5> :call <SID>Run()<CR>
+
+" ── The clock ────────────────────────────────────────────────────────
+let g:interview_start = localtime()
+let &statusline = ' INTERVIEW  %{(localtime()-g:interview_start)/60} min  %t %m%=%l:%c '
+
+" With no file named, start an empty Python file that you can read again later.
+function! s:Start() abort
+  if argc() == 0 && line2byte('$') == -1
+    let l:folder = expand('~/interview-practice')
+    if !isdirectory(l:folder)
+      call mkdir(l:folder, 'p', 0700)
+    endif
+    execute 'edit' fnameescape(l:folder . strftime('/%Y-%m-%d-%H%M%S.py'))
+  endif
+  echo 'Interview vim: no helpers.   F5 = run   :wq = save and leave'
+endfunction
+autocmd VimEnter * ++nested call s:Start()

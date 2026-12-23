@@ -327,6 +327,15 @@ SH
   assert_blocked "body: private email"
 }
 
+@test "blocks a mixed-case private email in public GitHub text" {
+  local email='fixture@Corp-Mail.Test'
+  run "$GH_WRAPPER" issue comment 3 --repo octo/tool --body "Contact $email"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'body: private email'* ]]
+  [[ "$output" != *"$email"* ]]
+  [ ! -f "$GH_POSTED" ]
+}
+
 @test "blocks a token-shaped secret" {
   local fake_token
   fake_token="ghp_$(printf 'x%.0s' {1..36})"

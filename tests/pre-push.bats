@@ -122,6 +122,25 @@ EOF' _ "$repo" "$HOOK" "$sha"
   [[ "$output" == *"Private author or committer emails"* ]]
 }
 
+@test "pre-push blocks a mixed-case private email" {
+  local repo="$TEST_DIR/dotfiles"
+  _make_repo "$repo" 'fixture@Private.Example'
+
+  run _run_pre_push "$repo" origin 'git@github.com:fyodoriv/dotfiles.git'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'Private author or committer emails'* ]]
+}
+
+@test "pre-push does not print the email it blocks" {
+  local repo="$TEST_DIR/dotfiles" email='fixture@private.example'
+  _make_repo "$repo" "$email"
+
+  run _run_pre_push "$repo" origin 'git@github.com:fyodoriv/dotfiles.git'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'Private author or committer emails'* ]]
+  [[ "$output" != *"$email"* ]]
+}
+
 @test "pre-push gates every remote name that points at the GitHub.com repo" {
   local repo="$TEST_DIR/agentbrew"
   _make_repo "$repo" "author@private.example"
@@ -796,9 +815,9 @@ EOF
 }
 
 @test "#1149 pre-push blocks an annotated tag with a private tagger email" {
-  local repo="$TEST_DIR/repo"
+  local repo="$TEST_DIR/repo" email='fixture-tagger@private.example'
   _make_repo "$repo" "public@example.test"
-  GIT_COMMITTER_EMAIL="alex@private.example" git -C "$repo" tag -a -m "clean release" v1
+  GIT_COMMITTER_EMAIL="$email" git -C "$repo" tag -a -m "clean release" v1
   cp "$PRIVATE_ENV_FILE" "$PATTERN_FILE"
 
   _push_ref "$repo" refs/tags/v1 "$(git -C "$repo" rev-parse v1)" refs/tags/v1
@@ -806,6 +825,7 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"Private author or committer emails"* ]]
   [[ "$output" == *"(tagger)"* ]]
+  [[ "$output" != *"$email"* ]]
 }
 
 @test "#1149 pre-push allows a clean branch and a clean annotated tag" {

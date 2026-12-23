@@ -311,6 +311,28 @@ api_with_fifo() {
   [ "$(jq -r .body "$GH_STDIN")" = 'Fixture reply.' ]
 }
 
+@test "refuses a nonregular issue body path for a public write" {
+  run bash -c '"$1" issue comment 3 -R octo/tool --body-file <(printf "%s\n" zzwidgetcorp)' _ "$GH_WRAPPER"
+  assert_blocked 'could not collect request content'
+}
+
+@test "refuses a nonregular release notes path for a public write" {
+  run bash -c '"$1" release create v1 -R octo/tool --notes-file <(printf "%s\n" zzwidgetcorp)' _ "$GH_WRAPPER"
+  assert_blocked 'could not collect request content'
+}
+
+@test "refuses a nonregular file path for a public gist" {
+  run bash -c '"$1" gist create --public <(printf "%s\n" zzwidgetcorp)' _ "$GH_WRAPPER"
+  assert_blocked 'could not collect request content'
+}
+
+@test "keeps a nonregular release notes path for a confirmed private write" {
+  export STUB_VISIBILITY=private
+  run bash -c '"$1" release create v1 -R octo/tool --notes-file <(printf "%s\n" "Fixture notes.")' _ "$GH_WRAPPER"
+  assert_posted
+  [ "$(cat "$GH_BODY")" = 'Fixture notes.' ]
+}
+
 @test "the private FIFO fixture detects an input dropped by the wrapper" {
   local sandbox="$TEST_DIR/wrapper"
   mkdir -p "$sandbox/bin"

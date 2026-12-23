@@ -77,7 +77,7 @@ jobs:
         run: bash .github/scripts/install-gitleaks.sh
       - name: Install Linux test dependencies
         run: |
-          bash .github/scripts/ubuntu-apt.sh install expect fd-find jq libxml2-utils ripgrep shellcheck zsh
+          bash .github/scripts/ubuntu-apt.sh install expect fd-find jq libxml2-utils ripgrep shellcheck vim zsh
           git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats"
           git -C "$RUNNER_TEMP/bats" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
           sudo "$RUNNER_TEMP/bats/install.sh" /usr/local

@@ -1,0 +1,52 @@
+VIM KEYS                                              press q to close
+
+STUCK?    Esc Esc       back to normal mode, where keys are commands
+          u             undo          Ctrl-r  redo
+          :q!           leave and throw away changes
+
+FILE      :w            save          :wq     save and leave
+          :q            leave         :e name open a file
+
+MOVE      h j k l       left, down, up, right (arrow keys work too)
+          w  b          next word, previous word
+          0  $          start of line, end of line
+          gg  G         top of file, end of file
+          12G           go to line 12
+          Ctrl-d Ctrl-u half a page down, half a page up
+
+TYPE      i  a          type before the cursor, after the cursor
+          I  A          type at the start of the line, at the end
+          o  O          new line below, new line above
+          Esc or jk     stop typing
+
+CHANGE    x             delete one letter
+          dw  dd  D     delete a word, a line, the rest of the line
+          cw  cc  C     the same, and start typing
+          ci"  ci(      change what is inside "..." or (...)
+          .             do the last change again
+
+COPY      yy  p  P      copy a line, paste below, paste above
+          V             select lines, then y, d, > or <
+          i Cmd-V       paste text from the Mac
+          V Space y     copy the selected lines to the Mac
+
+FIND      /word         find; n = next, N = previous
+          *             find the word under the cursor
+          Space /       clear the marks
+          :%s/old/new/g replace everywhere in the file
+
+PYTHON    F5  Space rr  run this file
+          F6  Space ce  check it with ruff (:cclose hides the list)
+          F7  Space cf  format it with ruff
+          g[  g]        previous problem, next problem
+          gcc           turn a line into a comment, and back
+          >>  <<        indent, outdent
+          ]c  [c        next git change, previous git change
+
+LEARN     :Practice     the next 5-minute lesson
+          :Practice 3   lesson 3
+          :Check        check your answers in a lesson
+          :Settings     change this setup to your taste
+          vimtutor      vim's own 30-minute course (run it in the shell)
+
+On a Mac laptop, hold fn for F5, F6 and F7, or use the Space keys.

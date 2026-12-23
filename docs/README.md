@@ -16,6 +16,7 @@ choose which parts of dotfiles to use.
 |---|---|---|
 | [onboarding.md](onboarding.md) | How do I set up a new Mac from zero? | human |
 | [verify-setup.md](verify-setup.md) | How do I check that the setup worked? | human |
+| [vim.md](vim.md) | How do I learn vim with 5-minute lessons? | human |
 | [migration.md](migration.md) | How do I move from my old dotfiles? | human |
 
 ## How-to guides — solve one task

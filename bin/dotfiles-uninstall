@@ -73,9 +73,12 @@ done < <(chezmoi managed --source "$DOTFILES_DIR" 2>/dev/null)
 echo "  Removed $count symlink(s)"
 echo ""
 
+# A ~/.vimrc that dotfiles saved comes back.
+run bash "$DOTFILES_DIR/lib/vim-config.sh" prepare mine
+
 # ── 3. Preserved files ────────────────────────────────────────────
 echo "Preserved (not touched):"
-for f in ~/.zshrc.local ~/.gitconfig.local ~/.zshenv.secrets; do
+for f in ~/.zshrc.local ~/.gitconfig.local ~/.zshenv.secrets ~/.vimrc.local; do
   [ -f "$f" ] && echo "  $f"
 done
 echo ""

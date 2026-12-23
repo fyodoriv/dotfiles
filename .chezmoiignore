@@ -70,6 +70,17 @@ vscode
 .config/fastfetch
 {{- end }}
 
+# Yours first: a person's own vim config wins unless vim_config says otherwise
+# (target path; the rules are in lib/vim-config.sh)
+{{- $vimConfig := joinPath .chezmoi.sourceDir "lib/vim-config.sh" }}
+{{- $vimOwner := "keep" }}
+{{- if stat $vimConfig }}
+{{- $vimOwner = output "bash" $vimConfig "decide" (dig "vim_config" "auto" .) | trim }}
+{{- end }}
+{{- if ne $vimOwner "link" }}
+.vimrc
+{{- end }}
+
 # AI tooling (opt-in)
 {{- if not (dig "use_ai_tools" false .) }}
 .zshrc.ai-tools

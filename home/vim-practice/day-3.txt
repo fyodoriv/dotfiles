@@ -1,0 +1,35 @@
+DAY 3 OF 7: DELETE AND CHANGE                         about 5 minutes
+
+A command is often an action plus a move.
+  d = delete, w = word, so  dw = delete a word
+  dd = delete the line      D = delete to the end of the line
+  cw = delete a word and start typing
+
+Type  :Check  when you are done. Press u if something goes wrong.
+
+--- 1  Put the cursor on the "v" of "very". Press dw.
+This is a very short line.
+--- goal
+This is a short line.
+--- end
+
+--- 2  Put the cursor on the "remove me" line. Press dd.
+one = 1
+remove me
+two = 2
+--- goal
+one = 1
+two = 2
+--- end
+
+--- 3  Put the cursor on "x". Press cw, type total, press Esc.
+x = price + tax
+--- goal
+total = price + tax
+--- end
+
+--- 4  Put the cursor on the space before "#". Press D.
+count = 5 # old note
+--- goal
+count = 5
+--- end

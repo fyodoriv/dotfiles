@@ -1,0 +1,6 @@
+#!/bin/bash
+# Before ~/.vimrc is linked: save a person's own file, or bring it back.
+# The rules are in lib/vim-config.sh; the setting is vim_config.
+set -euo pipefail
+
+bash "${CHEZMOI_SOURCE_DIR:-{{ .chezmoi.sourceDir }}}/lib/vim-config.sh" prepare {{ dig "vim_config" "auto" . | quote }}

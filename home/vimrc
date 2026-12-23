@@ -1,0 +1,277 @@
+" Beginner vim setup. Works with the vim that macOS ships, with or without plugins.
+" Learn:  :Practice  a 5-minute lesson     :Keys  the cheat sheet
+" Guide:  docs/vim.md in the dotfiles repo
+" Your own settings go in ~/.vimrc.local (loaded last, never touched by dotfiles).
+
+unlet! skip_defaults_vim
+source $VIMRUNTIME/defaults.vim
+
+let s:lessons = fnamemodify(resolve(expand('<sfile>:p')), ':h') . '/vim-practice'
+let s:state = expand('~/.vim')
+let mapleader = ' '
+
+" ── Look ─────────────────────────────────────────────────────────────
+set number            " line numbers
+set cursorline        " mark the line you are on
+set colorcolumn=89    " ruff's line limit is 88
+set scrolloff=8       " keep some lines above and below the cursor
+set showcmd           " show the keys you have typed so far
+set laststatus=2
+set wildmenu
+if $COLORTERM =~# 'truecolor\|24bit'
+  set termguicolors
+endif
+
+" ── Text ─────────────────────────────────────────────────────────────
+set expandtab shiftwidth=4 softtabstop=4 tabstop=4
+set autoindent
+set ignorecase smartcase incsearch hlsearch
+set hidden            " switch files without saving first
+set nomodeline        " a file cannot change these settings
+set updatetime=300
+
+" ── Undo that survives closing the file ──────────────────────────────
+for s:dir in ['undo', 'swap']
+  if !isdirectory(s:state . '/' . s:dir)
+    silent! call mkdir(s:state . '/' . s:dir, 'p', 0700)
+  endif
+endfor
+let &undodir = s:state . '/undo//'
+let &directory = s:state . '/swap//,.'
+set undofile
+set viminfo='100,<0,s10,h " save no copied or deleted text to disk
+
+" ── Plugins (optional; `dotfiles apply` puts them in ~/.vim/pack/dotfiles) ──
+let g:ale_linters_explicit = 1
+let g:ale_linters = {'python': ['ruff']}
+let g:ale_fixers = {'python': ['ruff_format']}
+let g:ale_fix_on_save = 1
+let g:ale_virtualtext_prefix = '  <- ' " sets the message apart from your code
+let g:lightline = {'colorscheme': 'catppuccin_mocha'}
+for s:plugin in glob(s:state . '/pack/dotfiles/opt/*', 0, 1)
+  execute 'packadd!' fnamemodify(s:plugin, ':t')
+  if s:plugin =~# 'lightline'
+    set noshowmode    " the status line already shows the mode
+  endif
+endfor
+
+function! s:Colors() abort
+  " Same light and dark pair as Ghostty.
+  let l:light = has('mac') && system('defaults read -g AppleInterfaceStyle 2>/dev/null') !~# 'Dark'
+  let l:name = l:light ? 'catppuccin_latte' : 'catppuccin_mocha'
+  let &background = l:light ? 'light' : 'dark'
+  try
+    execute 'colorscheme' l:name
+    let g:lightline.colorscheme = l:name
+  catch
+    silent! colorscheme habamax
+    let &background = l:light ? 'light' : 'dark'
+  endtry
+endfunction
+call s:Colors()
+
+" ── Python: run, check, format ───────────────────────────────────────
+function! s:Python() abort
+  " The nearest .venv above this file, else the shell's python3.
+  let l:dir = expand('%:p:h')
+  while !executable(l:dir . '/.venv/bin/python')
+    if l:dir ==# fnamemodify(l:dir, ':h')
+      return 'python3'
+    endif
+    let l:dir = fnamemodify(l:dir, ':h')
+  endwhile
+  return l:dir . '/.venv/bin/python'
+endfunction
+
+function! s:Run() abort
+  update
+  execute '!' . shellescape(s:Python(), 1) . ' ' . shellescape(expand('%:p'), 1)
+endfunction
+
+function! s:HasRuff() abort
+  if executable('ruff')
+    return 1
+  endif
+  echo 'ruff is not installed. Run: brew install ruff'
+  return 0
+endfunction
+
+function! s:Lint() abort
+  if !s:HasRuff()
+    return
+  endif
+  update
+  let l:out = systemlist('ruff check --quiet --output-format=concise ' . shellescape(expand('%:p')))
+  if v:shell_error == 0
+    cclose
+    echo 'ruff: no problems'
+    return
+  endif
+  call setqflist([], 'r', {'title': 'ruff', 'lines': l:out, 'efm': '%f:%l:%c: %m'})
+  copen
+endfunction
+
+function! s:Format() abort
+  if !s:HasRuff()
+    return
+  endif
+  update
+  let l:out = system('ruff format --quiet ' . shellescape(expand('%:p')))
+  if v:shell_error
+    echo 'ruff could not format this file: ' . get(split(l:out, "\n"), 0, '')
+    return
+  endif
+  edit
+  echo 'ruff: formatted'
+endfunction
+
+function! s:PythonKeys() abort
+  nnoremap <buffer> <F5> :call <SID>Run()<CR>
+  nnoremap <buffer> <F6> :call <SID>Lint()<CR>
+  nnoremap <buffer> <F7> :call <SID>Format()<CR>
+  nmap <buffer> <leader>rr <F5>
+  nmap <buffer> <leader>ce <F6>
+  nmap <buffer> <leader>cf <F7>
+endfunction
+
+" ── Keys (the same ones as ~/.ideavimrc, so one habit works in both) ──
+inoremap jk <Esc>
+inoremap kj <Esc>
+nnoremap <leader>/ :nohlsearch<CR>
+nnoremap Y y$
+vnoremap > >gv
+vnoremap < <gv
+" Copy to the Mac only on request, so a deleted letter never replaces what you copied.
+vnoremap <leader>y "+y
+nnoremap <leader>y "+yy
+nnoremap <C-h> <C-w>h
+nnoremap <C-j> <C-w>j
+nnoremap <C-k> <C-w>k
+nnoremap <C-l> <C-w>l
+nmap g[ <Plug>(ale_previous_wrap)
+nmap g] <Plug>(ale_next_wrap)
+
+" ── Learn ────────────────────────────────────────────────────────────
+" A throwaway window: nothing in it is saved, and no open file is touched.
+function! s:Scratch(open, name, lines) abort
+  execute a:open
+  setlocal buftype=nofile bufhidden=wipe noswapfile noundofile colorcolumn=
+  execute 'silent! file' fnameescape(a:name)
+  let l:levels = &l:undolevels
+  setlocal undolevels=-1
+  call setline(1, a:lines)
+  let &l:undolevels = l:levels
+  setlocal nomodified
+endfunction
+
+function! s:Keys() abort
+  call s:Scratch('tabnew', '[Keys]', readfile(s:lessons . '/keys.txt'))
+  setlocal nomodifiable nonumber
+  nnoremap <buffer> <nowait> q :close<CR>
+endfunction
+
+function! s:LessonFile(day) abort
+  return s:lessons . '/day-' . a:day . '.txt'
+endfunction
+
+function! s:LastDone() abort
+  let l:file = s:state . '/practice-done'
+  return filereadable(l:file) ? str2nr(get(readfile(l:file), 0, '0')) : 0
+endfunction
+
+function! s:Practice(day) abort
+  let l:day = a:day ==# '' ? s:LastDone() + 1 : str2nr(a:day)
+  if a:day ==# '' && !filereadable(s:LessonFile(l:day))
+    let l:day = 1
+  endif
+  if !filereadable(s:LessonFile(l:day))
+    echo 'There is no day ' . a:day . '. Try :Practice 1'
+    return
+  endif
+  let l:empty = bufname('') ==# '' && !&modified && line('$') == 1 && getline(1) ==# ''
+  call s:Scratch(l:empty ? 'enew' : 'tabnew', '[Practice]', readfile(s:LessonFile(l:day)))
+  let b:practice_day = l:day
+  syntax match Title /^--- .*/
+  syntax region Comment start=/^--- goal/ms=e+1 end=/^--- end/me=s-1 contains=NONE
+endfunction
+
+" Returns one [try, goal] pair of line lists for each exercise.
+function! s:Exercises(lines) abort
+  let l:found = []
+  let l:part = -1
+  for l:line in a:lines
+    if l:line =~# '^--- \d'
+      call add(l:found, [[], []])
+      let l:part = 0
+    elseif l:line =~# '^--- goal'
+      let l:part = 1
+    elseif l:line =~# '^--- end'
+      let l:part = -1
+    elseif l:part >= 0 && !empty(l:found)
+      call add(l:found[-1][l:part], substitute(l:line, '\s\+$', '', ''))
+    endif
+  endfor
+  return l:found
+endfunction
+
+function! s:Check() abort
+  if !exists('b:practice_day')
+    echo 'Open a lesson first: :Practice'
+    return
+  endif
+  let l:file = readfile(s:LessonFile(b:practice_day))
+  let l:text = getline(1, '$')
+  if filter(copy(l:text), 'v:val =~# "^--- "') !=# filter(copy(l:file), 'v:val =~# "^--- "')
+    echo 'A line that starts with --- changed. Press u to undo.'
+    return
+  endif
+  let l:goals = s:Exercises(l:file)
+  let l:mine = s:Exercises(l:text)
+  let l:left = filter(range(len(l:goals)), 'l:mine[v:val][0] !=# l:goals[v:val][1]')
+  let l:score = (len(l:goals) - len(l:left)) . ' of ' . len(l:goals) . ' done. '
+  if !empty(l:left)
+    echo l:score . 'Next: exercise ' . (l:left[0] + 1) . '.'
+    return
+  endif
+  call writefile([b:practice_day], s:state . '/practice-done')
+  if filereadable(s:LessonFile(b:practice_day + 1))
+    echo l:score . 'Day ' . b:practice_day . ' finished. Tomorrow: :Practice'
+  else
+    echo l:score . 'That was the last day. Next: use vim for one real edit a day.'
+  endif
+endfunction
+
+" Opens your own settings, with ideas in a new file. They win over this file.
+function! s:Settings() abort
+  tabedit ~/.vimrc.local
+  if !filereadable(expand('%')) && line('$') == 1 && getline(1) ==# ''
+    call setline(1, [
+      \ '" Your vim settings. They win over the dotfiles ones.',
+      \ '" Remove the first " on a line to turn it on. Then :wq and open vim again.',
+      \ '',
+      \ '" let g:ale_fix_on_save = 0      " do not format when I save',
+      \ '" let g:AutoPairs = {}           " do not close brackets for me',
+      \ '" set relativenumber             " count lines from the cursor',
+      \ '" set clipboard=unnamed          " share copy and paste with the Mac',
+      \ '" set nonumber                   " hide line numbers'])
+  endif
+endfunction
+
+command! Settings call s:Settings()
+command! Keys call s:Keys()
+command! -nargs=? Practice call s:Practice(<q-args>)
+command! Check call s:Check()
+
+augroup dotfiles_vim
+  autocmd!
+  autocmd FileType python call s:PythonKeys()
+  autocmd FileType yaml,json,html,css,javascript,typescript,ruby,sh,zsh,lua setlocal shiftwidth=2 softtabstop=2 tabstop=2
+  autocmd FileType make setlocal noexpandtab
+  " Keep no undo or swap copy of secrets and temporary files.
+  autocmd BufReadPre,BufNewFile .env*,*.env,*.pem,*.key,id_*,*secret*,*credential*,/tmp/*,/private/tmp/*,/var/folders/*,/private/var/folders/* setlocal noundofile noswapfile
+  autocmd VimEnter * if argc() == 0 && line2byte('$') == -1 | echo 'New to vim?  :Practice = 5-minute lesson   :Keys = cheat sheet   :q = leave' | endif
+augroup END
+
+if filereadable(expand('~/.vimrc.local'))
+  source ~/.vimrc.local
+endif

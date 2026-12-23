@@ -1,0 +1,34 @@
+DAY 4 OF 7: COPY, PASTE, REPEAT                       about 5 minutes
+
+  yy = copy the line        p = paste below    P = paste above
+  A number repeats: 3dd = delete 3 lines
+  dd then p = move a line down
+
+Text from the Mac: press i, then Cmd-V.
+Text to the Mac: select lines with V, then Space y.
+
+--- 1  Copy the line with yy. Paste it with p.
+print("again")
+--- goal
+print("again")
+print("again")
+--- end
+
+--- 2  Swap the lines: on the first one, press dd, then p.
+second = 2
+first = 1
+--- goal
+first = 1
+second = 2
+--- end
+
+--- 3  On the first "old" line, press 3dd.
+keep = True
+old = 1
+old = 2
+old = 3
+done = True
+--- goal
+keep = True
+done = True
+--- end

@@ -1,0 +1,28 @@
+DAY 6 OF 7: FIND AND REPLACE                          about 5 minutes
+
+  /word then Enter = find    n = next    N = previous
+  * = find the word under the cursor     Space / = clear the marks
+  :s/old/new/g  = replace in this line
+  V selects lines; then type  :s/old/new/g  to replace in them
+
+--- 1  Type /mistke and Enter, then n until the cursor is below. Fix it.
+One small mistke is here.
+--- goal
+One small mistake is here.
+--- end
+
+--- 2  On this line, type  :s/cat/dog/g  and Enter.
+cat, cat and one more cat
+--- goal
+dog, dog and one more dog
+--- end
+
+--- 3  On the first line press V, then j. Then type  :s/get/fetch/g
+get_user()
+get_order()
+get_nothing()
+--- goal
+fetch_user()
+fetch_order()
+get_nothing()
+--- end

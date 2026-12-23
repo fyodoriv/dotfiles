@@ -1,0 +1,30 @@
+DAY 5 OF 7: CHANGE WHAT IS INSIDE                     about 5 minutes
+
+These keys save the most typing in code.
+  ci" = change inside the quotes     ci( = change inside the brackets
+  ciw = change the whole word, from anywhere in it
+  .   = do the last change again
+
+The cursor can be anywhere inside. Type  :Check  when you are done.
+
+--- 1  Go into the quotes. Press ci", type Ada, press Esc.
+name = "write a name here"
+--- goal
+name = "Ada"
+--- end
+
+--- 2  Go into the brackets. Press ci(, type a, b and press Esc.
+def add(first_number, second_number):
+--- goal
+def add(a, b):
+--- end
+
+--- 3  On the first "tmp": ciw, type user, Esc. On the other two: press .
+save(tmp)
+load(tmp)
+show(tmp)
+--- goal
+save(user)
+load(user)
+show(user)
+--- end

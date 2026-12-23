@@ -272,6 +272,7 @@ _cask_fixture() {
   touch "$backup/Contents/Info.plist"
   ln -s "$app" "$version/Editor.app"
   fail() { echo "$1"; }
+  check_not_checked() { :; }
 }
 
 @test "upgrade: empty cask app reports one working manual restore even under --fix" {
@@ -404,9 +405,9 @@ doctor check_for_unlinked_but_not_keg_only" ]
   fail() { printf 'fail:%s\n' "$1"; }
   skipped() { printf 'skip:%s\n' "$1"; }
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
-  [[ "$output" == *'python@3.13'*'off on purpose'* ]]
-  [[ "$output" == *'python@3.14'*'off on purpose'* ]]
-  [[ "$output" == *'agentbrew'*'off on purpose'* ]]
+  [[ "$output" == *'skip:python@3.13 links are off on purpose'* ]]
+  [[ "$output" == *'skip:python@3.14 links are off on purpose'* ]]
+  [[ "$output" == *'skip:agentbrew links are off on purpose'* ]]
   [[ "$output" != *'fail:'* ]]
 
   fixture_report_python315=true
@@ -416,5 +417,5 @@ doctor check_for_unlinked_but_not_keg_only" ]
   rm "$managed_python" "$DOTFILES_REPOS_DIR/agentbrew/dist/cli.js"
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   [[ "$output" == *'fail:'*'python@3.13, python@3.14, agentbrew, python@3.15'* ]]
-  [[ "$output" != *'off on purpose'* ]]
+  [[ "$output" != *'links are off on purpose'* ]]
 }

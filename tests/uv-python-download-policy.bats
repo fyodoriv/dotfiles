@@ -248,7 +248,6 @@ SH
 
   run env PATH="$(dirname "$poetry"):$PATH" DOTFILES_DIR="$BATS_TEST_DIRNAME/.." bash -c '
     brew() { return 0; }
-    chezmoi() { case "$*" in *auto_upgrade*) printf "false false false core true\n" ;; esac; }
     _timeout() { shift; "$@"; }
     is_overridden() { return 1; }
     check() { if [ "$1" = upgrade.poetry_runs ]; then printf "%s\nfix=%s\n" "$2" "$4"; fi; }

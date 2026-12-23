@@ -352,7 +352,7 @@ SH
   rm "$TEST_DIR/bin/git"
   cat > "$TEST_DIR/bin/grep" <<'SH'
 #!/bin/bash
-if [ "$1" = -iE ] && [ "$2" = -f ] && [ -p /dev/stdin ]; then
+if [ "$1" = -aiE ] && [ "$2" = -f ] && [ -p /dev/stdin ]; then
   echo "zz-scan-fixture" >&2
   exit 2
 fi

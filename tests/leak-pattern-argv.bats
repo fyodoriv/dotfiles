@@ -90,11 +90,16 @@ _run_with_inherited_patterns() {
   printf '#!/bin/bash\nexit 0\n' > "$DOTFILES_REAL_GH"
   chmod +x "$DOTFILES_REAL_GH"
   local entry
+  local -a args
   for entry in git-hooks/pre-commit git-hooks/pre-push bin/gh; do
     : > "$PROCESS_LOG"
+    args=(--self-test)
+    if [ "$entry" = bin/gh ]; then
+      args=(pr edit 1 -R github.com/fyodoriv/dotfiles --body 'Safe fixture body')
+    fi
     run env PATH="$TEST_DIR/bin:$PATH" OSS_READINESS_PLAN_DIR=fixture-scan-plan \
       OSS_READINESS_TRUSTED_TIPS=fixture-scan-plan OSS_READINESS_SCAN_LIST=fixture-scan-plan \
-      bash "$REPO_ROOT/$entry" --self-test
+      bash "$REPO_ROOT/$entry" "${args[@]}"
     [ "$status" -eq 0 ]
     "$REAL_GREP" -q '^dirname ' "$PROCESS_LOG"
     if "$REAL_GREP" -qF fixture-scan-plan "$PROCESS_LOG"; then

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Decides who owns the vim config on this Mac: dotfiles or the person.
-# Usage: vim-config.sh decide <auto|dotfiles|mine>    print "link" or "keep"
+# Usage: vim-config.sh decide <auto|dotfiles|mine>    may chezmoi write ~/.vimrc? "link" or "keep"
 #        vim-config.sh prepare <auto|dotfiles|mine>   save or restore ~/.vimrc
 #
 #   auto      a person's own vim config wins; dotfiles links ~/.vimrc only on
@@ -63,12 +63,24 @@ own_config() {
   fi
 }
 
-decide() {
+# Whose config should vim read: "link" for dotfiles, "keep" for the person.
+wanted() {
   case "$1" in
     mine) echo keep ;;
     dotfiles) echo link ;;
     *) if [ -n "$(own_config)" ]; then echo keep; else echo link; fi ;;
   esac
+}
+
+# chezmoi may write ~/.vimrc only when no file of the person is there. prepare
+# saves such a file and links by itself, so an apply that skips the scripts, or
+# names only ~/.vimrc, never overwrites it.
+decide() {
+  if [ "$(wanted "$1")" = link ] && { is_dotfiles_link || { [ ! -e "$vimrc" ] && [ ! -L "$vimrc" ]; }; }; then
+    echo link
+  else
+    echo keep
+  fi
 }
 
 # Tell a person with their own config about this one, once.
@@ -84,7 +96,7 @@ suggest() {
 
 prepare() {
   local back to
-  if [ "$(decide "$1")" = keep ]; then
+  if [ "$(wanted "$1")" = keep ]; then
     # Our link would hide a config the person added later, so it goes first.
     if is_dotfiles_link; then rm -f "$vimrc"; fi
     if [ "$1" != mine ]; then
@@ -92,6 +104,8 @@ prepare() {
       return 0
     fi
     back="$(last_saved)"
+    # A saved file with only comments would hide another config of the person.
+    if [ -n "$back" ] && [ ! -L "$back" ] && ! has_settings "$back" && [ -n "$(own_config)" ]; then return 0; fi
     if [ ! -e "$vimrc" ] && [ ! -L "$vimrc" ] && [ -n "$back" ]; then
       mv "$back" "$vimrc" && echo "✓ vim: your own ~/.vimrc is back"
     fi

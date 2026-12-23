@@ -15,9 +15,10 @@ vc() { bash "$REPO_ROOT/lib/vim-config.sh" "$@"; }
 @test "auto links on factory settings: no file, an empty file, only comments" {
   [ "$(vc decide auto)" = link ]
   : > "$HOME/.vimrc"
-  [ "$(vc decide auto)" = link ]
+  vc prepare auto
+  [ "$(readlink "$HOME/.vimrc")" = "$OURS" ]
+  rm "$HOME/.vimrc" "$HOME/.vimrc.before-dotfiles"
   printf '" my notes\n\n  " more\n' > "$HOME/.vimrc"
-  [ "$(vc decide auto)" = link ]
   # Even a file with only comments is saved, not lost.
   vc prepare auto
   [ "$(readlink "$HOME/.vimrc")" = "$OURS" ]
@@ -150,6 +151,25 @@ vc() { bash "$REPO_ROOT/lib/vim-config.sh" "$@"; }
   vc prepare dotfiles
   vc prepare mine
   [ "$(cat "$HOME/.vimrc")" = 'set number' ]
+}
+
+@test "chezmoi may never write over a person's file, also when the scripts are skipped" {
+  echo '" my notes' > "$HOME/.vimrc"
+  [ "$(vc decide auto)" = keep ]
+  [ "$(vc decide dotfiles)" = keep ]
+  vc prepare dotfiles
+  [ "$(vc decide auto)" = link ]
+  [ "$(vc decide dotfiles)" = link ]
+}
+
+@test "mine does not bring back a file with only comments over another config" {
+  echo '" old comment' > "$HOME/.vimrc"
+  vc prepare auto
+  mkdir -p "$HOME/.vim"
+  echo 'set number' > "$HOME/.vim/vimrc"
+  vc prepare mine
+  [ ! -e "$HOME/.vimrc" ]
+  grep -q 'old comment' "$HOME/.vimrc.before-dotfiles"
 }
 
 @test "the ignore rule and the before script both use the setting" {

@@ -295,8 +295,9 @@ disabled, and this check prints the difference. Dev links print a warning.
 
 ### sync
 
-If launchd disables scheduled sync, both schedule checks report it as off on
-purpose. The worktree check still runs.
+If the install checklist, `auto_sync`, or launchd turns off scheduled sync,
+both schedule checks report it as off on purpose. Unreadable preferences
+fail the schedule checks. The worktree check still runs.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
@@ -306,15 +307,16 @@ purpose. The worktree check still runs.
 
 ### upgrade — full-only
 
-If launchd disables scheduled upgrades, both schedule checks report it as off
-on purpose.
+If the install checklist, `auto_upgrade`, or launchd turns off scheduled
+upgrades, both schedule checks report it as off on purpose. Unreadable
+preferences fail the schedule checks.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `upgrade.launchagent` | Upgrade LaunchAgent loaded | None |
 | `upgrade.recent` | Last successful upgrade less than 14 days ago | None |
 | `upgrade.brew` | Homebrew installed | None |
-| `upgrade.brew_formulae` | Homebrew formula kegs have install receipts and expected links. Unlinked Python and agentbrew kegs are expected when their managed replacements are in use. | None. Review the reported formulae before running `brew reinstall`, `brew postinstall`, or `brew link` in Terminal. |
+| `upgrade.brew_formulae` | Homebrew formula kegs have install receipts and expected links. Unlinked `python@3.13`, `python@3.14`, and agentbrew kegs are expected when their managed replacements are in use. | None. Review the reported formulae before running `brew reinstall`, `brew postinstall`, or `brew link` in Terminal. |
 | `upgrade.empty_cask_app` | An empty app in `/Applications` has a matching Homebrew backup after an interrupted upgrade | None. Run the printed command in Terminal. |
 | `upgrade.poetry_runs` | A non-uv `poetry` (official installer) still runs `--version`; only checked when one is on PATH | Moves the binary and `~/Library/Application Support/pypoetry/venv` aside to `*.bak` (no delete), then runs `uv tool install poetry` (`lib/poetry-repair.sh`). Only for a binary under `$HOME`; no fix when `uv` is missing. A second run is a no-op. |
 

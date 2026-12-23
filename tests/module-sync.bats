@@ -45,7 +45,12 @@ setup() {
   }
 
   # Exercise checks for a machine that opted into scheduled sync.
-  chezmoi() { echo true; }
+  chezmoi() {
+    case "$*" in
+      *launchagents_off*) printf '%s\n' "${FIXTURE_LAUNCHAGENTS_OFF:-}" ;;
+      *auto_sync*) printf '%s\n' 'true false false full true' ;;
+    esac
+  }
 
   # Mock launchctl
   launchctl() { return 1; }
@@ -150,4 +155,20 @@ teardown() {
 @test "sync: an enabled job that is unloaded and has no recent sync still fails" {
   source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
   [ "$fail_count" -eq 2 ]
+}
+
+@test "sync: skips a checklist opt-out and fails on unreadable settings" {
+  FIXTURE_LAUNCHAGENTS_OFF=dotfiles-sync
+  fail() { printf 'fail:%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'skip:sync.launchagent'*'off on purpose'* ]]
+  [[ "$output" == *'skip:sync.recent'*'off on purpose'* ]]
+  [[ "$output" != *'fail:'* ]]
+
+  chezmoi() { return 2; }
+  run source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  [[ "$output" == *'fail:sync LaunchAgent preference could not be read'* ]]
+  [[ "$output" == *'fail:scheduled sync preference could not be read'* ]]
+  [[ "$output" != *'off on purpose'* ]]
 }

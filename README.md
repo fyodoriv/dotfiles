@@ -500,7 +500,8 @@ Run `local-models status` to list duplicate families, missing current models, an
 
 When several files reserve a missing model, `local-models status` shows the shortest source path.
 
-Doctor and the local AI readiness command pass `--active-checkouts` to
+Run `bin/local-ai-readiness-check` from the dotfiles checkout to check
+readiness before rebooting. It and doctor pass `--active-checkouts` to
 `local-models status` and `check`. This includes the current linked worktree
 and reports how many other linked reservations it skips. Cleanup commands
 still protect all reservations.

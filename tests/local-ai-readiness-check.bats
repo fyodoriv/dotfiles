@@ -23,6 +23,14 @@
   ! grep -Eq ':1234|memsize|EXPECTED_SMALL' bin/local-ai-readiness-check
 }
 
+@test "a standalone copy tells the user to run the readiness check from the checkout" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  cp bin/local-ai-readiness-check "$BATS_TEST_TMPDIR/bin/"
+  run /bin/bash "$BATS_TEST_TMPDIR/bin/local-ai-readiness-check"
+  [ "$status" -eq 1 ]
+  [ "$output" = 'Dotfiles helpers are missing. Run bin/local-ai-readiness-check from the dotfiles checkout.' ]
+}
+
 _readiness_fixture() {
   export HOME="$BATS_TEST_TMPDIR/home"
   export PATH="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin"

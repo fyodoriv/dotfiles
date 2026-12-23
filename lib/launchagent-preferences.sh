@@ -3,6 +3,7 @@
 # its rendered values instead, so staged or fixture configs work too.
 # LAUNCHAGENT_PREFERENCES_READABLE=false means chezmoi could not render the
 # config: that is unknown, never an opt-out.
+# shellcheck disable=SC2120 # dotfiles-install passes --config for a saved copy.
 launchagent_read_preferences() {
   local values opt rc=0
   values="$(chezmoi execute-template "$@" '{{ dig "auto_sync" false . }} {{ dig "auto_upgrade" false . }} {{ dig "morning_schedule" false . }} {{ dig "profile" "core" . }} {{ dig "git_maintenance" true . }}' 2>/dev/null)" || rc=$?
@@ -31,7 +32,7 @@ launchagent_read_disabled() {
 
 launchagent_read_disabled_once() {
   [ "${_launchagent_disabled_read:-false}" = true ] && return 0
-  launchagent_read_disabled "$@"
+  launchagent_read_disabled
   _launchagent_disabled_read=true
 }
 
@@ -87,6 +88,15 @@ launchagent_preference_off() {
     com.dotfiles.morning) [ "${LAUNCHAGENT_PROFILE:-core}" != full ] || [ "${MORNING_SCHEDULE:-false}" != true ] ;;
     *) return 1 ;;
   esac
+}
+
+# A schedule is off when its saved preference or launchd disables it.
+# Return 2 when the saved preference could not be read.
+launchagent_schedule_off() {
+  launchagent_read_preferences || return 2
+  if launchagent_preference_off "$1"; then return 0; fi
+  launchagent_read_disabled_once
+  launchagent_disabled "$1"
 }
 
 # Save and verify a copy before changing launchd state or removing a plist.

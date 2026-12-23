@@ -189,9 +189,10 @@ if [ "${3:-}" = status ]; then printf ' M fixture.txt\n'; fi
 STUB
   cat > "$stub_bin/dotfiles-doctor" <<'STUB'
 #!/bin/bash
-chezmoi() { printf 'false\n'; }
+chezmoi() { case "$*" in *auto_sync*) printf 'false false false core true\n' ;; esac; }
 check() { eval "$3" || { printf 'failure: %s\n' "$1"; return 1; }; }
 check_advisory() { eval "$3" || printf 'warning: %s\n' "$1"; }
+check_not_checked() { :; }
 source "$SYNC_DOCTOR_SOURCE"
 result=$?
 if [ "${FIXTURE_OTHER_FAILURE:-0}" = 1 ]; then

@@ -1,21 +1,17 @@
 #!/bin/bash
 # Doctor checks for dotfiles sync module
 
-# Skip the scheduled-sync checks when the operator turned them off with
-# chezmoi data `auto_sync: false`; the lifecycle script then removes both
-# sync LaunchAgents.
-_AUTO_SYNC_ENABLED="$(chezmoi execute-template '{{ dig "auto_sync" false . }}' 2>/dev/null || echo "false")"
-if [ "$_AUTO_SYNC_ENABLED" = "true" ]; then
-  # shellcheck source=../../lib/launchagent-preferences.sh
-  source "${BASH_SOURCE[0]%/*}/../../lib/launchagent-preferences.sh"
-  launchagent_read_disabled_once
-  if launchagent_disabled com.dotfiles.dotfiles-sync; then
-    check_not_checked "sync.launchagent" "sync LaunchAgent is off on purpose (disabled in launchd)"
-    check_not_checked "sync.recent" "scheduled sync is off on purpose (disabled in launchd)"
-    _AUTO_SYNC_ENABLED=false
-  fi
-fi
-if [ "$_AUTO_SYNC_ENABLED" = "true" ]; then
+# shellcheck source=../../lib/launchagent-preferences.sh
+source "${BASH_SOURCE[0]%/*}/../../lib/launchagent-preferences.sh"
+_sync_schedule_status=0
+launchagent_schedule_off com.dotfiles.dotfiles-sync || _sync_schedule_status=$?
+if [ "$_sync_schedule_status" -eq 0 ]; then
+  check_not_checked "sync.launchagent" "sync LaunchAgent is off on purpose"
+  check_not_checked "sync.recent" "scheduled sync is off on purpose"
+elif [ "$_sync_schedule_status" -eq 2 ]; then
+  check "sync.launchagent" "sync LaunchAgent preference could not be read" "false" ""
+  check "sync.recent" "scheduled sync preference could not be read" "false" ""
+else
   # ── LaunchAgent loaded ──────────────────────────────────────────────
   check "sync.launchagent" "sync launchagent loaded" \
     "launchctl list com.dotfiles.dotfiles-sync 2>/dev/null | grep -q Label" \

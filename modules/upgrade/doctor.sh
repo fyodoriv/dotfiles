@@ -4,24 +4,17 @@
 LAST_UPGRADE_FILE="$HOME/.local/share/dotfiles/last-upgrade"
 MAX_STALE_DAYS=14
 
-# Skip the auto-upgrade checks entirely when the operator opted out via
-# chezmoi data (`auto_upgrade: false`). The lifecycle script already
-# refuses to install the LaunchAgent in that case
-# (.chezmoiscripts/run_onchange_launchagents.sh.tmpl `should_skip_agent
-# dotfiles-upgrade` branch), so the doctor flagging both checks as failed is a
-# false negative.
-_AUTO_UPGRADE_ENABLED="$(chezmoi execute-template '{{ dig "auto_upgrade" "false" . }}' 2>/dev/null || echo "false")"
-if [ "$_AUTO_UPGRADE_ENABLED" = "true" ]; then
-  # shellcheck source=../../lib/launchagent-preferences.sh
-  source "${BASH_SOURCE[0]%/*}/../../lib/launchagent-preferences.sh"
-  launchagent_read_disabled_once
-  if launchagent_disabled com.dotfiles.dotfiles-upgrade; then
-    check_not_checked "upgrade.launchagent" "upgrade LaunchAgent is off on purpose (disabled in launchd)"
-    check_not_checked "upgrade.recent" "scheduled upgrades are off on purpose (disabled in launchd)"
-    _AUTO_UPGRADE_ENABLED=false
-  fi
-fi
-if [ "$_AUTO_UPGRADE_ENABLED" = "true" ]; then
+# shellcheck source=../../lib/launchagent-preferences.sh
+source "${BASH_SOURCE[0]%/*}/../../lib/launchagent-preferences.sh"
+_upgrade_schedule_status=0
+launchagent_schedule_off com.dotfiles.dotfiles-upgrade || _upgrade_schedule_status=$?
+if [ "$_upgrade_schedule_status" -eq 0 ]; then
+  check_not_checked "upgrade.launchagent" "upgrade LaunchAgent is off on purpose"
+  check_not_checked "upgrade.recent" "scheduled upgrades are off on purpose"
+elif [ "$_upgrade_schedule_status" -eq 2 ]; then
+  check "upgrade.launchagent" "upgrade LaunchAgent preference could not be read" "false" ""
+  check "upgrade.recent" "scheduled upgrade preference could not be read" "false" ""
+else
   # ── LaunchAgent loaded ──────────────────────────────────────────────
   check "upgrade.launchagent" "upgrade launchagent loaded" \
     "launchctl list com.dotfiles.dotfiles-upgrade 2>/dev/null | grep -q Label" \
@@ -45,7 +38,7 @@ check "upgrade.brew" "brew installed (fix: https://brew.sh)" "command -v brew" "
 _upgrade_formula_purposefully_unlinked() {
   local managed_python checkout path_cli
   case "$1" in
-    python@3.13|python@3.14|python@3.15)
+    python@3.13|python@3.14)
       [ -r "$HOME/.cache/dotfiles/uv-python3-path" ] || return 1
       IFS= read -r managed_python < "$HOME/.cache/dotfiles/uv-python3-path" || return 1
       [[ "$managed_python" = /* && -x "$managed_python" ]] ;;

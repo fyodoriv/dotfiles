@@ -1134,8 +1134,7 @@ MOCK
 }
 
 @test "sync doctor skips scheduled-sync checks when auto_sync=false" {
-  grep -q 'dig "auto_sync" false' "$TEST_DOTFILES/modules/sync/doctor.sh"
-  grep -q '_AUTO_SYNC_ENABLED" = "true"' "$TEST_DOTFILES/modules/sync/doctor.sh"
+  grep -Fq 'launchagent_schedule_off com.dotfiles.dotfiles-sync' "$TEST_DOTFILES/modules/sync/doctor.sh"
 }
 
 @test "launchagents: exactly one agent runs the weekly upgrade" {

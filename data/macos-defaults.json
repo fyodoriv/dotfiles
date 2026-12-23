@@ -288,14 +288,6 @@
     "script": "core"
   },
   {
-    "domain": "com.apple.ActivityMonitor",
-    "key": "OpenMainWindow",
-    "type": "bool",
-    "value": true,
-    "section": "Activity Monitor",
-    "script": "core"
-  },
-  {
     "domain": "com.apple.DiskUtility",
     "key": "SidebarShowAllDevices",
     "type": "bool",

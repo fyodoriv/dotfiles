@@ -281,6 +281,16 @@ JSON
   grep -Fq 'write com.google.Chrome BackgroundModeEnabled -bool false' "$MOCK_LOG"
 }
 
+@test "managed defaults ignore Activity Monitor window state" {
+  cp "$REAL_DEFAULTS_JSON" "$TEST_DOTFILES/data/macos-defaults.json"
+
+  apply_defaults "core"
+
+  grep -Fx 'write com.apple.ActivityMonitor UpdatePeriod -int 1' "$MOCK_LOG"
+  run grep -F 'com.apple.ActivityMonitor OpenMainWindow' "$MOCK_LOG"
+  [ "$status" -eq 1 ]
+}
+
 @test "apply_defaults rejects invalid row shapes with actionable output" {
   cat > "$TEST_DOTFILES/data/macos-defaults.json" << 'JSON'
 [

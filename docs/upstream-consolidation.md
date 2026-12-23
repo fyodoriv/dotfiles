@@ -105,7 +105,7 @@ breaks a gate is rejected.
 | 2 | Stable shell and CLI | Open a terminal and get PATH, runtimes, history, and prompt | Median startup stays under the 300 ms kill criterion in [VISION.md](../VISION.md#kill-criteria) |
 | 3 | Install with backup | Run one command on a new Mac; restore what it replaced | Every file the installer overwrites can be restored |
 | 4 | Overrides | Keep personal and machine settings over the shared base | Machine settings win over base and company settings |
-| 5 | System defaults | Get the chosen macOS defaults on apply | The 150 defaults in `data/macos-defaults.json` keep applying |
+| 5 | System defaults | Get the chosen macOS defaults on apply | The managed defaults in `data/macos-defaults.json` keep applying |
 | 6 | macOS performance for agents | Run many agents and builds without the Mac freezing | Heavy runs never exceed the slot count, also after a crash |
 | 7 | Stability | Jobs, network, and wake recover by themselves | No job is silently disabled |
 | 8 | Terminal | Ghostty and tmux open with the shared config | Config reloads without a manual copy |

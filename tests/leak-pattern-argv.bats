@@ -38,7 +38,7 @@ EOF
   REAL_DIRNAME="$(command -v dirname)"
   local tool
   for tool in git grep dirname; do
-    printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" "${OSS_READINESS_INTERNAL_PATTERN:-}" "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" >> "$PROCESS_LOG"\nexec "$REAL_%s" "$@"\n' \
+    printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" "${OSS_READINESS_INTERNAL_PATTERN:-}" "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" "${OSS_READINESS_PLAN_DIR:-}" "${OSS_READINESS_TRUSTED_TIPS:-}" "${OSS_READINESS_SCAN_LIST:-}" >> "$PROCESS_LOG"\nexec "$REAL_%s" "$@"\n' \
       "$tool" "$(printf '%s' "$tool" | tr '[:lower:]' '[:upper:]')" > "$TEST_DIR/bin/$tool"
     chmod +x "$TEST_DIR/bin/$tool"
   done
@@ -83,6 +83,25 @@ _run_with_inherited_patterns() {
   printf '#!/bin/bash\nexit 0\n' > "$DOTFILES_REAL_GH"
   chmod +x "$DOTFILES_REAL_GH"
   _run_with_inherited_patterns "$REPO_ROOT/bin/gh" pr edit 1 -R github.com/fyodoriv/dotfiles --body 'Safe fixture body'
+}
+
+@test "public write entry points clear inherited scan planning values before starting a process" {
+  export DOTFILES_REAL_GH="$TEST_DIR/gh-stub"
+  printf '#!/bin/bash\nexit 0\n' > "$DOTFILES_REAL_GH"
+  chmod +x "$DOTFILES_REAL_GH"
+  local entry
+  for entry in git-hooks/pre-commit git-hooks/pre-push bin/gh; do
+    : > "$PROCESS_LOG"
+    run env PATH="$TEST_DIR/bin:$PATH" OSS_READINESS_PLAN_DIR=fixture-scan-plan \
+      OSS_READINESS_TRUSTED_TIPS=fixture-scan-plan OSS_READINESS_SCAN_LIST=fixture-scan-plan \
+      bash "$REPO_ROOT/$entry" --self-test
+    [ "$status" -eq 0 ]
+    "$REAL_GREP" -q '^dirname ' "$PROCESS_LOG"
+    if "$REAL_GREP" -qF fixture-scan-plan "$PROCESS_LOG"; then
+      printf '%s passed an inherited scan setting to a child process\n' "$entry"
+      return 1
+    fi
+  done
 }
 
 @test "pre-push keeps both patterns off command lines and still refuses" {

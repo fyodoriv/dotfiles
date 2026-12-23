@@ -105,6 +105,8 @@ for row in rows:
         want = json.dumps(v)
     assert val == want, f"{pair}: want {want}, got {val}"
     assert host == ("current" if row.get("currenthost") else ""), f"host mismatch {pair}"
+extra = set(declared) - {(r["domain"], r["key"]) for r in rows}
+assert not extra, f"declared but not in macos-defaults.json: {sorted(extra)}"
 print(f"checked {len(declared)} declarative + {len(hook)} hook-managed defaults")
 PY
 }

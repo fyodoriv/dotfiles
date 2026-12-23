@@ -1460,7 +1460,7 @@ Files you should customize are kept separate and never overwritten:
 | Feature | This repo | Plain chezmoi | GNU Stow | Nix/home-manager |
 |---------|-----------|---------------|----------|-----------------|
 | **Self-healing** | Checks auto-discovered per module | No health checks | No health checks | Nix guarantees state |
-| **macOS defaults** | 149 `defaults write` via lifecycle scripts | Not included | Not included | Via nix-darwin (separate tool) |
+| **macOS defaults** | 148 `defaults write` via lifecycle scripts | Not included | Not included | Via nix-darwin (separate tool) |
 | **Profile picker** | Interactive prompt at init time | Manual `.chezmoiignore` editing | Manual stow/unstow | Declarative config file |
 | **Time tracking** | Automated stats (runs, time saved, streak) | Not included | Not included | Not included |
 | **LaunchAgents** | Doctor, sync, maintenance | Not included | Not included | Via launchd module |

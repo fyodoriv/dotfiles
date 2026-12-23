@@ -141,6 +141,70 @@ EOF' _ "$repo" "$HOOK" "$sha"
   [[ "$output" != *"$email"* ]]
 }
 
+_one_private_commit_identity() {
+  local role="$1" repo="$TEST_DIR/dotfiles" public='public@example.test'
+  local private='fixture@private.example' author="$public" committer="$public" short
+  _make_repo "$repo" "$public"
+  if [ "$role" = author ]; then author="$private"; else committer="$private"; fi
+  GIT_AUTHOR_EMAIL="$author" GIT_COMMITTER_EMAIL="$committer" \
+    git -C "$repo" commit --quiet --allow-empty -m 'test: identity fixture'
+  short="$(git -C "$repo" rev-parse --short HEAD)"
+
+  if [ -n "${FIXTURE_DROP_EMAIL_FIELD:-}" ]; then
+    export FIXTURE_REAL_GIT
+    FIXTURE_REAL_GIT="$(command -v git)"
+    mkdir -p "$TEST_DIR/git-bin"
+    cat > "$TEST_DIR/git-bin/git" <<'SH'
+#!/bin/bash
+args=("$@")
+separator='%n'
+for i in "${!args[@]}"; do
+  case "${args[$i]}" in
+    --format=%ae*%n%ce*)
+      format="${args[$i]#--format=}"
+      if [ "$FIXTURE_DROP_EMAIL_FIELD" = author ]; then
+        args[$i]="--format=${format#*"$separator"}"
+      else
+        args[$i]="--format=${format%%"$separator"*}"
+      fi
+      : > "$FIXTURE_MUTATION_HIT"
+      ;;
+  esac
+done
+exec "$FIXTURE_REAL_GIT" "${args[@]}"
+SH
+    chmod +x "$TEST_DIR/git-bin/git"
+    export PATH="$TEST_DIR/git-bin:$PATH"
+  fi
+
+  run _run_pre_push "$repo" origin 'git@github.com:fyodoriv/dotfiles.git'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"   $short"* ]]
+  [[ "$output" != *"$private"* ]]
+}
+
+@test "pre-push reports the commit for a private author only" {
+  _one_private_commit_identity author
+}
+
+@test "pre-push reports the commit for a private committer only" {
+  _one_private_commit_identity committer
+}
+
+@test "the private identity fixtures catch each removed git log field" {
+  local role hit
+  for role in author committer; do
+    hit="$TEST_DIR/mutated-$role"
+    run env FIXTURE_DROP_EMAIL_FIELD="$role" FIXTURE_MUTATION_HIT="$hit" bats --tap \
+      --filter "^pre-push reports the commit for a private $role only$" "$BATS_TEST_FILENAME"
+    [ "$status" -eq 1 ]
+    [ -e "$hit" ]
+    [[ "$output" == *"not ok 1 pre-push reports the commit for a private $role only"* ]]
+    [[ "$output" == *'[ "$status" -eq 1 ]'* ]]
+    printf '# Removing the %s field made its fixture fail\n' "$role" >&3
+  done
+}
+
 @test "pre-push gates every remote name that points at the GitHub.com repo" {
   local repo="$TEST_DIR/agentbrew"
   _make_repo "$repo" "author@private.example"
@@ -823,8 +887,8 @@ EOF
   _push_ref "$repo" refs/tags/v1 "$(git -C "$repo" rev-parse v1)" refs/tags/v1
 
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Private author or committer emails"* ]]
-  [[ "$output" == *"(tagger)"* ]]
+  [[ "$output" == *'tag v1'*'(tagger)'* ]]
+  [[ "$output" == *'create it again with a public identity'* ]]
   [[ "$output" != *"$email"* ]]
 }
 

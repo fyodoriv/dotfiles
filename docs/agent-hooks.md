@@ -550,9 +550,11 @@ Set `HEAVY_RUN_HOOK=off` to turn it off. Tests:
 
 The doctor check `resilience.headless_chrome_under_heavy_run` is the safety
 net for runs the hook cannot see (a plain `node script.js` that starts
-Chrome). `bin/headless-chrome-unlocked` counts headless Chrome main
+Chrome, or tests that a git hook starts inside `git push`). `bin/headless-chrome-unlocked` counts headless Chrome main
 processes with no `heavy-run` parent; the check warns above
-`HEADLESS_UNLOCKED_MAX` (default 3). Why: the 2026-10-27 checkup found
+`HEADLESS_UNLOCKED_MAX` (default 3). When it warns, it lists each starter:
+the command, its pid, the project (the git root of its working directory)
+and the git hook (`pre-push`, `pre-commit`, ...) that ran it, if any. Why: the 2026-10-27 checkup found
 `chrome-headless-shell` on top of the overload rows. A launcher that starts
 Chrome itself must also pass `--use-mock-keychain --password-store=basic`.
 
@@ -708,6 +710,25 @@ writes no temporary file (#921).
 apply. One project (a repo and its worktrees) holds at most `heavy_run_project_slots` (3).
 The memory guard stops every run but the oldest while memory pressure is high, so the
 oldest finishes and frees memory; the rest go on when pressure clears.
+
+### Browser runs (`heavy-run --browser`)
+
+Ten `git push` runs in one repo started browser tests from the pre-push hook
+on 2026-12-22 and took the load to 396 on 10 cores (#887). The agent hook
+sees only commands an agent types, not tests that start inside `git push`.
+`heavy-run --browser <command>` is a normal queued run that also counts toward
+`heavy_run_browser_slots` (default 1; env `HEAVY_RUN_BROWSER_SLOTS`): over all
+projects, at most that many browser runs go at once.
+
+- A browser run that waits only for this limit is skipped, like a project at
+  its cap. Later runs that need no browser start while it waits. `--status`
+  shows `browser limit: 1/1 browser runs`, and marks running ones `[browser]`.
+- Inside a slot (`HEAVY_RUN_HELD` set), a nested `heavy-run` of any kind runs
+  at once. It cannot wait for the limit while its parent holds a slot, which
+  would deadlock. Start the outer run with `--browser` to count it:
+  `heavy-run --browser make e2e` counts once, and the `heavy-run --browser`
+  calls inside it add nothing.
+- The limit does not change any other limit.
 
 A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the same day
 (WindowServer watchdog panic). By default, `heavy-run` pauses active runs and queues new runs

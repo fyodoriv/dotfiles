@@ -345,7 +345,7 @@ check_advisory "resilience.launchd_maxfiles" "launchd maxfiles soft limit >= 409
 # heavy-run lock tops the overload rows in machine_metrics (load1 over 20).
 check_advisory "resilience.headless_chrome_under_heavy_run" "Headless Chrome runs sit under the heavy-run lock" \
   "\"\$DOTFILES_DIR/bin/headless-chrome-unlocked\" --check" \
-  "Start browser test runs as: heavy-run <command> (see docs/agent-hooks.md#require-heavy-run-dotfiles-hook)"
+  "Start browser test runs as: heavy-run --browser <command> (see docs/agent-hooks.md#require-heavy-run-dotfiles-hook)"
 
 # ── Native arm64 shell (Apple Silicon) ────────────────────────────────
 # On Apple Silicon Macs, the shell must run natively as arm64. If it runs

@@ -290,6 +290,11 @@ settings:
     default: ""
     optional: true
     description: Most heavy-run slots one project (a repo and all its worktrees) may hold at once. Empty = 3. Matters only with more than 3 slots. HEAVY_RUN_PROJECT_SLOTS wins.
+  heavy_run_browser_slots:
+    type: int:1-64
+    default: ""
+    optional: true
+    description: Most `heavy-run --browser` runs at once over all projects. Empty = 1. A browser run past the limit waits and lets runs that need no browser go first. HEAVY_RUN_BROWSER_SLOTS wins.
   heavy_run_memory_guard:
     type: int:0-1
     default: ""

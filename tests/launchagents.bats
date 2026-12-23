@@ -267,12 +267,16 @@ _check_morning_time() {
 import pathlib
 import plistlib
 import sys
+from xml.parsers.expat import ExpatError
 
 jobs, home = map(pathlib.Path, sys.argv[1:])
 plists = sorted(jobs.glob("*.plist"))
 assert len(plists) >= 15, plists
 for path in plists:
-    job = plistlib.loads(path.read_bytes())
+    try:
+        job = plistlib.loads(path.read_bytes())
+    except (ExpatError, plistlib.InvalidFileException) as error:
+        raise SystemExit(f"{path.name}: {error}") from error
     label = job["Label"]
     assert path.name == f"{label}.plist"
     assert job.pop("Program") == job["ProgramArguments"].pop(0)

@@ -211,6 +211,7 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
   git -C "$main" -c user.name=Fixture -c user.email=fixture@example.test \
     -c core.hooksPath=/dev/null commit -q --allow-empty -m fixture
   git -C "$main" worktree add -q --detach "$linked"
+  printf '%s\n' 'llama3.2:3b abc 2.0 GB now' > "$FAKE_STATE"
   reserve main llama3.2:3b
   reserve linked fixture-missing:latest
 

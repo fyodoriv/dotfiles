@@ -26,7 +26,7 @@ fi
 
 # LaunchAgents — check the jobs enabled in chezmoi and launchd.
 launchagent_read_preferences || true
-launchagent_read_disabled_once
+launchagent_read_disabled
 
 check "launchagents.preferences_readable" \
   "chezmoi schedule settings can be read (run chezmoi doctor, then rerun dotfiles doctor)" \

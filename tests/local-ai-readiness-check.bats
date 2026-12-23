@@ -54,3 +54,24 @@ _readiness_fixture() {
   [ "$status" -eq 1 ]
   [[ "$output" == *'NOT bootstrapped'* && "$output" == *'MISSING'* && "$output" == *'not reachable on :4096'* ]]
 }
+
+@test "readiness distinguishes a stopped managed service from a failed status probe" {
+  _readiness_fixture
+  export READY_LOCAL_AI_AGENTS=true
+  cat > "$BATS_TEST_TMPDIR/bin/opencode" <<'SH'
+#!/bin/bash
+case "$*" in
+  --version) echo 2.2.6 ;;
+  'service status') [ "${READY_STATUS_ERROR:-0}" = 0 ] && echo stopped ;;
+  *) exit 7 ;;
+esac
+SH
+  run /bin/bash bin/local-ai-readiness-check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'off on purpose (starts on demand)'* ]]
+
+  export READY_STATUS_ERROR=1
+  run /bin/bash bin/local-ai-readiness-check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'OpenCode shared service status could not be read'* ]]
+}

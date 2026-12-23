@@ -389,4 +389,9 @@ doctor check_for_unlinked_but_not_keg_only" ]
   [[ "$output" == *'python@3.15'*'off on purpose'* ]]
   [[ "$output" == *'agentbrew'*'off on purpose'* ]]
   [[ "$output" != *'fail:'* ]]
+
+  rm "$managed_python" "$DOTFILES_REPOS_DIR/agentbrew/dist/cli.js"
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *'fail:'*'python@3.14, python@3.15, agentbrew'* ]]
+  [[ "$output" != *'off on purpose'* ]]
 }

@@ -17,6 +17,11 @@ warn() { printf "  ⚠ %s\n" "$*"; }
 sec()  { printf "\n── %s ──\n" "$*"; }
 
 UID_NUM=$(id -u)
+repo="$(cd "$(dirname "$0")/.." && pwd -P)"
+# shellcheck source=../lib/opencode-version.sh
+source "$repo/lib/opencode-version.sh"
+# shellcheck source=../lib/launchagent-preferences.sh
+source "$repo/lib/launchagent-preferences.sh"
 
 _ollama_installed() { command -v ollama >/dev/null 2>&1; }
 _ollama_up() { curl -sf -m 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; }
@@ -29,7 +34,7 @@ else
 fi
 
 sec "2. opencode binary"
-if command -v opencode >/dev/null 2>&1 || [ -x "$HOME/.opencode/bin/opencode" ]; then
+if opencode_binary="$(opencode_resolve_binary)"; then
   ok "opencode binary present"
 else
   fail "opencode missing — curl -fsSL https://opencode.ai/install | bash"
@@ -37,23 +42,45 @@ fi
 
 sec "3. LaunchAgents bootstrapped (will fire on next login)"
 label=com.dotfiles.opencode-serve
-if launchctl print "gui/$UID_NUM/$label" >/dev/null 2>&1; then
-  ok "$label is registered"
-else
-  fail "$label NOT bootstrapped"
+local_ai_agents="${DOTFILES_LOCAL_AI_AGENTS:-$(chezmoi execute-template '{{ dig "local_ai_agents" (or (dig "use_local_ai" false .) (dig "owner_machine" false .)) . }}' 2>/dev/null || echo true)}"
+opencode_major=""
+if [ -n "$opencode_binary" ] && [ "$local_ai_agents" != false ]; then
+  opencode_major="$(opencode_major_version "$opencode_binary" || true)"
+fi
+legacy_service=false
+if [ "$local_ai_agents" = false ]; then
+  warn "OpenCode service is off on purpose (profile setting)"
+elif [ "$opencode_major" = 1 ]; then
+  launchagent_read_disabled
+  if launchagent_disabled "$label"; then
+    warn "OpenCode service is off on purpose (disabled in launchd)"
+  else
+    legacy_service=true
+  fi
+elif [ "$opencode_major" != 2 ] && [ -n "$opencode_binary" ]; then
+  fail "OpenCode version is unsupported or could not be read"
+fi
+if $legacy_service; then
+  if launchctl print "gui/$UID_NUM/$label" >/dev/null 2>&1; then
+    ok "$label is registered"
+  else
+    fail "$label NOT bootstrapped"
+  fi
 fi
 if _ollama_installed && ! launchctl print "gui/$UID_NUM/com.ollama.ollama" >/dev/null 2>&1; then
   warn "Check that Ollama.app opens at login"
 fi
 
-sec "4. OpenCode plist exists and parses"
-plist="$HOME/Library/LaunchAgents/$label.plist"
-if [ ! -f "$plist" ]; then
-  fail "$plist MISSING"
-elif plutil -lint -s "$plist" 2>/dev/null; then
-  ok "$(basename "$plist") exists + valid"
-else
-  fail "$plist FAILS plutil -lint"
+if $legacy_service; then
+  sec "4. OpenCode plist exists and parses"
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  if [ ! -f "$plist" ]; then
+    fail "$plist MISSING"
+  elif plutil -lint -s "$plist" 2>/dev/null; then
+    ok "$(basename "$plist") exists + valid"
+  else
+    fail "$plist FAILS plutil -lint"
+  fi
 fi
 
 sec "5. live runtime state"
@@ -65,16 +92,24 @@ else
   fail "Ollama API unreachable — open Ollama.app or start Ollama"
 fi
 
-if curl -sf -m 2 http://127.0.0.1:4096/ >/dev/null 2>&1; then
-  ok "opencode-serve responding on :4096"
-else
-  fail "opencode-serve not reachable on :4096"
+if $legacy_service; then
+  if curl -sf -m 2 http://127.0.0.1:4096/ >/dev/null 2>&1; then
+    ok "opencode-serve responding on :4096"
+  else
+    fail "opencode-serve not reachable on :4096"
+  fi
+elif [ "$opencode_major" = 2 ]; then
+  case "$(opencode_managed_service_state "$opencode_binary" || true)" in
+    ready) ok "OpenCode shared service is ready" ;;
+    stopped) warn "OpenCode shared service is off on purpose (starts on demand)" ;;
+    *) fail "OpenCode shared service status could not be read" ;;
+  esac
 fi
 
 sec "6. Ollama models on disk"
 if $ollama_up; then
   local_models="$(dirname "$0")/local-models"
-  if "$local_models" status && "$local_models" check; then
+  if "$local_models" status --active-checkouts && "$local_models" check --active-checkouts; then
     ok "Ollama model families and reservations are ready"
   else
     fail "Review the model and reservation errors above (local-models status)"

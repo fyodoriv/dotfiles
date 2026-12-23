@@ -210,7 +210,7 @@ check "agentbrew.global_agentfile_in_sync" "global Agentfile matches dotfiles/ov
 # The problems are computed once here and reused by the check, and not at
 # all in --list mode or when the check is overridden (each check starts
 # agentbrew).
-_agentbrew_local_problems="" _agentbrew_local_note=""
+_agentbrew_local_problems="" _agentbrew_local_note="" _agentbrew_local_unused=""
 if [ -f "$DOTFILES_DIR/lib/agentfile-layers.sh" ]; then
   # shellcheck source=../../lib/agentfile-layers.sh
   source "$DOTFILES_DIR/lib/agentfile-layers.sh"
@@ -218,11 +218,14 @@ if [ -f "$DOTFILES_DIR/lib/agentfile-layers.sh" ]; then
     ! { declare -F is_overridden >/dev/null && is_overridden "agentbrew.local_agentfile_valid"; }; then
     _agentbrew_local_problems="$(agentfile_local_layer_problems 2>/dev/null)"
     _agentbrew_local_note="$(printf '%s\n' "$_agentbrew_local_problems" | grep -m1 '^note: ' | sed 's/^note: //')"
-    _agentbrew_local_problems="$(printf '%s\n' "$_agentbrew_local_problems" | grep -v '^note: ' || true)"
+    _agentbrew_unused_pattern="^warning: [^:]+: agentbrew's merge does not use this key; it is ignored$"
+    _agentbrew_local_unused="$(grep -m1 -E "$_agentbrew_unused_pattern" <<< "$_agentbrew_local_problems" || true)"
+    _agentbrew_local_problems="$(grep -vE "^note: |$_agentbrew_unused_pattern" <<< "$_agentbrew_local_problems" || true)"
+    unset _agentbrew_unused_pattern
   fi
 fi
 check "agentbrew.local_agentfile_valid" \
-  "local Agentfile layer is usable${_agentbrew_local_note:+ ($_agentbrew_local_note)}${_agentbrew_local_problems:+ ($(agentfile_local_layer_path): $(printf '%s\n' "$_agentbrew_local_problems" | head -1))}" \
+  "local Agentfile layer is usable${_agentbrew_local_note:+ ($_agentbrew_local_note)}${_agentbrew_local_unused:+ ($_agentbrew_local_unused)}${_agentbrew_local_problems:+ ($(agentfile_local_layer_path): $(printf '%s\n' "$_agentbrew_local_problems" | head -1))}" \
   "[ -z \"\$_agentbrew_local_problems\" ]" \
   ""
 

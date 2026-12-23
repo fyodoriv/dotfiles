@@ -28,8 +28,17 @@ opencode_legacy_service_required() {
   [ "$major" = 1 ]
 }
 
+# Classify the service without starting it or exposing its endpoint.
+opencode_managed_service_state() {
+  local status
+  status="$("$1" service status 2>/dev/null)" || return 1
+  case "$status" in
+    http://*|https://*) printf '%s\n' ready ;;
+    stopped) printf '%s\n' stopped ;;
+    *) return 1 ;;
+  esac
+}
+
 opencode_managed_service_healthy() {
-  local service_url
-  service_url="$("$1" service status 2>/dev/null)" || return 1
-  case "$service_url" in http://*|https://*) return 0 ;; *) return 1 ;; esac
+  [ "$(opencode_managed_service_state "$1")" = ready ]
 }

@@ -29,6 +29,12 @@ launchagent_read_disabled() {
   LAUNCHAGENT_DISABLED="$("$ctl" print-disabled "gui/$(id -u)" 2>/dev/null || true)"
 }
 
+launchagent_read_disabled_once() {
+  [ "${_launchagent_disabled_read:-false}" = true ] && return 0
+  launchagent_read_disabled "$@"
+  _launchagent_disabled_read=true
+}
+
 launchagent_disabled() {
   grep -Fq -e "\"$1\" => disabled" -e "\"$1\" => true" <<< "${LAUNCHAGENT_DISABLED:-}"
 }

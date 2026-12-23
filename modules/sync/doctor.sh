@@ -6,6 +6,16 @@
 # sync LaunchAgents.
 _AUTO_SYNC_ENABLED="$(chezmoi execute-template '{{ dig "auto_sync" false . }}' 2>/dev/null || echo "false")"
 if [ "$_AUTO_SYNC_ENABLED" = "true" ]; then
+  # shellcheck source=../../lib/launchagent-preferences.sh
+  source "${BASH_SOURCE[0]%/*}/../../lib/launchagent-preferences.sh"
+  launchagent_read_disabled_once
+  if launchagent_disabled com.dotfiles.dotfiles-sync; then
+    check_not_checked "sync.launchagent" "sync LaunchAgent is off on purpose (disabled in launchd)"
+    check_not_checked "sync.recent" "scheduled sync is off on purpose (disabled in launchd)"
+    _AUTO_SYNC_ENABLED=false
+  fi
+fi
+if [ "$_AUTO_SYNC_ENABLED" = "true" ]; then
   # ── LaunchAgent loaded ──────────────────────────────────────────────
   check "sync.launchagent" "sync launchagent loaded" \
     "launchctl list com.dotfiles.dotfiles-sync 2>/dev/null | grep -q Label" \

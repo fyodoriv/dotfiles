@@ -12,6 +12,16 @@ MAX_STALE_DAYS=14
 # false negative.
 _AUTO_UPGRADE_ENABLED="$(chezmoi execute-template '{{ dig "auto_upgrade" "false" . }}' 2>/dev/null || echo "false")"
 if [ "$_AUTO_UPGRADE_ENABLED" = "true" ]; then
+  # shellcheck source=../../lib/launchagent-preferences.sh
+  source "${BASH_SOURCE[0]%/*}/../../lib/launchagent-preferences.sh"
+  launchagent_read_disabled_once
+  if launchagent_disabled com.dotfiles.dotfiles-upgrade; then
+    check_not_checked "upgrade.launchagent" "upgrade LaunchAgent is off on purpose (disabled in launchd)"
+    check_not_checked "upgrade.recent" "scheduled upgrades are off on purpose (disabled in launchd)"
+    _AUTO_UPGRADE_ENABLED=false
+  fi
+fi
+if [ "$_AUTO_UPGRADE_ENABLED" = "true" ]; then
   # ── LaunchAgent loaded ──────────────────────────────────────────────
   check "upgrade.launchagent" "upgrade launchagent loaded" \
     "launchctl list com.dotfiles.dotfiles-upgrade 2>/dev/null | grep -q Label" \
@@ -32,6 +42,25 @@ fi
 # ── Homebrew installed ──────────────────────────────────────────────
 check "upgrade.brew" "brew installed (fix: https://brew.sh)" "command -v brew" ""
 
+_upgrade_formula_purposefully_unlinked() {
+  local managed_python checkout path_cli
+  case "$1" in
+    python@3.13|python@3.14|python@3.15)
+      [ -r "$HOME/.cache/dotfiles/uv-python3-path" ] || return 1
+      IFS= read -r managed_python < "$HOME/.cache/dotfiles/uv-python3-path" || return 1
+      [[ "$managed_python" = /* && -x "$managed_python" ]] ;;
+    agentbrew)
+      path_cli="$(command -v agentbrew)" || return 1
+      # shellcheck source=../../lib/agentbrew-locate.sh
+      source "${BASH_SOURCE[0]%/*}/../../lib/agentbrew-locate.sh"
+      checkout="$(agentbrew_locate)" || return 1
+      [[ "$path_cli" -ef "$checkout/dist/cli.js" ]] && return 0
+      [[ "$path_cli" -ef "$DOTFILES_DIR/bin/agentbrew" ]] || return 1
+      [[ -x "$checkout/dist/cli.js" || -x "$checkout/node_modules/.bin/tsx" ]] ;;
+    *) return 1 ;;
+  esac
+}
+
 # Homebrew's diagnostic excludes keg-only formulae. A pour can also stop
 # before writing its receipt, even when the previous keg stays linked.
 _upgrade_brew_formulae() {
@@ -46,7 +75,7 @@ _upgrade_brew_formulae() {
     return
   fi
 
-  local cellar keg formula diagnostics link_rc=0 unlinked="" incomplete="" details=""
+  local cellar keg formula diagnostics link_rc=0 unlinked="" incomplete="" details="" saw_formula=false
   cellar="$(HOMEBREW_NO_AUTO_UPDATE=1 _timeout 10 brew --cellar 2>/dev/null || true)"
   if [[ "$cellar" = /* && -d "$cellar" ]]; then
     for keg in "$cellar"/*/*; do
@@ -67,10 +96,18 @@ _upgrade_brew_formulae() {
     if [[ "$diagnostics" = *"You have unlinked kegs in your Cellar."* ]]; then
       while IFS= read -r formula; do
         if [[ "$formula" =~ ^[[:space:]]*([A-Za-z0-9][A-Za-z0-9._+@-]*)([[:space:]]+\(conflicts[[:space:]].*\))?[[:space:]]*$ ]]; then
-          unlinked="${unlinked:+$unlinked, }${BASH_REMATCH[1]}"
+          formula="${BASH_REMATCH[1]}"
+          saw_formula=true
+          if _upgrade_formula_purposefully_unlinked "$formula"; then
+            skipped "$formula links are off on purpose (managed replacement in use)"
+          else
+            unlinked="${unlinked:+$unlinked, }$formula"
+          fi
         fi
       done <<< "$diagnostics"
-      details="${details:+$details }Unlinked Homebrew formulae${unlinked:+: $unlinked}. Run brew doctor check_for_unlinked_but_not_keg_only for details. Review before running brew postinstall or brew link."
+      if [ -n "$unlinked" ] || ! "$saw_formula"; then
+        details="${details:+$details }Unlinked Homebrew formulae${unlinked:+: $unlinked}. Run brew doctor check_for_unlinked_but_not_keg_only for details. Review before running brew postinstall or brew link."
+      fi
     else
       details="${details:+$details }Homebrew link check failed (exit $link_rc). Run brew doctor check_for_unlinked_but_not_keg_only in a terminal."
     fi

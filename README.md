@@ -500,6 +500,11 @@ Run `local-models status` to list duplicate families, missing current models, an
 
 When several files reserve a missing model, `local-models status` shows the shortest source path.
 
+Doctor and the local AI readiness command pass `--active-checkouts` to
+`local-models status` and `check`. This includes the current linked worktree
+and reports how many other linked reservations it skips. Cleanup commands
+still protect all reservations.
+
 ### Change a managed model
 
 1. Change the declared tag and run `local-models ensure`. Check that the replacement answers a prompt.

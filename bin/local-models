@@ -19,6 +19,7 @@
 #   local-models status            installed and missing models, family errors
 #   local-models check             exit 1 when a reserved model is missing or
 #                                  a reservation pins an old family tag
+#   status/check --active-checkouts skip linked worktrees other than the caller's
 #   local-models ensure            install Ollama and pull missing reserved
 #                                  models (only when something reserves one)
 #   local-models prune [--yes] [--min-age-days N]
@@ -97,6 +98,41 @@ _reserved() {
     done <<< "$model_tags"
   fi
   return 0
+}
+
+# A linked worktree has a gitdir pointer to its registration. The single
+# final component excludes submodule paths inside linked worktrees.
+_linked_reservation() {
+  local gitdir registration
+  [ "$1" != "$EXTRA" ] && [[ "$1" = */.agents/local-models ]] || return 1
+  [ -f "${1%/.agents/local-models}/.git" ] || return 1
+  IFS= read -r gitdir < "${1%/.agents/local-models}/.git" || return 1
+  [[ "$gitdir" = "gitdir: "*"/worktrees/"* ]] || return 1
+  registration="${gitdir##*/worktrees/}"
+  [[ -n "$registration" && "$registration" != */* ]]
+}
+
+_audit_reservations() {
+  if [ "${1:-}" != --active-checkouts ]; then
+    _reserved
+    return
+  fi
+  local file files active selected="" omitted=0 suffix=s
+  files="$(_reservation_files | sort -u)" || return 1
+  active="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    if [[ ! "${file%/.agents/local-models}" -ef "$active" ]] && _linked_reservation "$file"; then
+      omitted=$((omitted + 1))
+    else
+      selected+="$file"$'\n'
+    fi
+  done <<< "$files"
+  if [ "${2:-}" = status ] && [ "$omitted" -gt 0 ]; then
+    [ "$omitted" -eq 1 ] && suffix=""
+    printf '%s linked worktree reservation%s skipped (outside this checkout)\n' "$omitted" "$suffix" >&2
+  fi
+  _reserved "$selected"
 }
 
 # Only named chat and code models can replace one another.
@@ -231,7 +267,7 @@ _size_gb() { # "9.3 GB" / "522 MB" -> GB with one decimal, as tenths
 
 cmd_status() {
   local refs reserved installed models tag size source unres=0 missing=0 bad=0
-  refs="$(_reserved)" || { echo "local-models: could not read all model reservations." >&2; return 1; }
+  refs="$(_audit_reservations "${1:-}" status)" || { echo "local-models: could not read all model reservations." >&2; return 1; }
   reserved="$(cut -f1 <<<"$refs" | sort -u)"
   models="$(_current_models)" || return 1
   if ! installed="$(_installed)"; then
@@ -277,7 +313,7 @@ _install_targets() {
 
 cmd_check() {
   local refs models targets installed tag bad=0
-  refs="$(_reserved)" || { echo "local-models: could not read all model reservations." >&2; return 1; }
+  refs="$(_audit_reservations "${1:-}")" || { echo "local-models: could not read all model reservations." >&2; return 1; }
   models="$(_current_models)" || return 1
   targets="$(_install_targets "$refs" "$models")" || return 1
   _stale_refs "$refs" "$models" || bad=1
@@ -510,8 +546,8 @@ main() {
   [ $# -gt 0 ] && shift
   case "$cmd" in
     current) cmd_current "$@" ;;
-    status) cmd_status ;;
-    check) cmd_check ;;
+    status) cmd_status "$@" ;;
+    check) cmd_check "$@" ;;
     ensure) cmd_ensure ;;
     prune) cmd_prune "$@" ;;
     migrate) cmd_migrate "$@" ;;

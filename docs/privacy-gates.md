@@ -101,10 +101,11 @@ short version every contributor needs:
    which `lib/oss-readiness.sh` parses as data (never `source`). With an
    overlay installed and no pattern loaded, the hook blocks. For the owner's public repos the
    hook fails closed: a missing, empty, unreadable, or outdated pattern file (version below
-   `config/oss-readiness-min-version`) blocks the push. The hook also checks
-   that the private reference and optional email expressions compile.
-   Inherited patterns cannot arm the gate. The GitHub write guard also blocks
-   public writes if a generic marker or secret scan fails.
+   `config/oss-readiness-min-version`) blocks the push. The owner's public
+   push and GitHub write gates both require private reference and email
+   expressions from the selected file. Both expressions must compile.
+   Inherited patterns cannot arm the gate. The GitHub write guard also
+   blocks public writes if a generic marker or secret scan fails.
    A matcher or generic marker scan error stops the push without printing
    the expression. The staged and pushed secret scanners also stop on matcher
    errors. If a selected pattern file is unreadable or invalid, hooks and

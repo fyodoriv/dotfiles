@@ -134,10 +134,10 @@ fi
 
 # ── Fail closed for the owner's public repos ───────────────────────────
 # Only the owner can push to these, so this is the owner's machine, and the
-# private pattern gate must be armed. A missing or outdated pattern file
-# blocks the push instead of skipping the scan.
+# private pattern gate must be armed. An incomplete or outdated pattern
+# file blocks the push.
 if [ "$owner_public" -eq 1 ]; then
-  if ! env_problem="$(oss_readiness_check_private_env)"; then
+  if ! env_problem="$(oss_readiness_check_private_env --require-email)"; then
     printf '%s✗ Push to public %s blocked: %s.%s\n' "$RED" "$remote_key" "$env_problem" "$RST" >&2
     printf '%sThe pattern file is local-only and never goes through a repo. See SECURITY.md "Private pattern file".%s\n' "$YEL" "$RST" >&2
     exit 1

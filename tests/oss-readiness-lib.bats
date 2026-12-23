@@ -378,13 +378,18 @@ _assert_inherited_patterns_cannot_arm_gate() {
   _assert_inherited_patterns_cannot_arm_gate
 }
 
-@test "a file with an internal pattern keeps the existing optional email fallback" {
+@test "an optional email fallback cannot arm the owner-public write gate" {
   _private_file_fixture
   OSS_READINESS_PRIVATE_EMAIL_PATTERN='@fixture[.]test$'
-  printf 'OSS_READINESS_INTERNAL_PATTERN=fixture-file\n' > "$PATTERN_FILE"
+  printf 'OSS_READINESS_INTERNAL_PATTERN=fixture-file\nOSS_READINESS_PATTERN_VERSION=%s\n' \
+    "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" > "$PATTERN_FILE"
   oss_readiness_load_private_env dotfiles
   run oss_readiness_email_is_safe 'reader@fixture.test'
   [ "$status" -eq 1 ]
+
+  run oss_readiness_check_private_env --require-email
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has no OSS_READINESS_PRIVATE_EMAIL_PATTERN"* ]]
 }
 
 @test "unreadable pattern file cannot arm the gate with inherited values" {

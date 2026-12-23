@@ -64,7 +64,7 @@ are measured. dotfiles adds no AI features.
 | Shell starts in under 200 ms | watched | [shell startup row](docs/metrics.md#metrics) | No: 240 ms on a loaded Mac, idle not measured ([#1462](https://github.com/fyodoriv/dotfiles/issues/1462)) |
 | At least 95% of the last 30 doctor runs have no failure, by 2027-03-31 | watched | [doctor row](docs/metrics.md#metrics) | No: 13% ([#1458](https://github.com/fyodoriv/dotfiles/issues/1458), [#1459](https://github.com/fyodoriv/dotfiles/issues/1459), [#1460](https://github.com/fyodoriv/dotfiles/issues/1460), [#1461](https://github.com/fyodoriv/dotfiles/issues/1461), [#1432](https://github.com/fyodoriv/dotfiles/issues/1432)) |
 | One typed command sets up a fresh Mac | watched | [fresh Mac row](docs/metrics.md#metrics) | Yes: 1. Real installs are not counted yet ([#894](https://github.com/fyodoriv/dotfiles/issues/894)) |
-| No leak: 0 private matches and no open P0 or P1 leak-gate bug | blocks | private-reference row and `gh issue list --label priority/P1` | No: 0 matches, open [#1452](https://github.com/fyodoriv/dotfiles/issues/1452) and [#1453](https://github.com/fyodoriv/dotfiles/issues/1453) |
+| No leak: 0 private matches and no open P0 or P1 leak-gate bug | blocks | private-reference row and `gh issue list --label priority/P1` | 0 matches. [#1452](https://github.com/fyodoriv/dotfiles/issues/1452) is open. [#1453](https://github.com/fyodoriv/dotfiles/issues/1453) and [#1457](https://github.com/fyodoriv/dotfiles/issues/1457) are closed. |
 | The default branch is green | blocks | `gh run list -w ci.yml -b feat/chezmoi -e push -L 5` | Yes: last 5 runs passed |
 
 Only the rows marked `blocks`, and anything broken that a user meets today,

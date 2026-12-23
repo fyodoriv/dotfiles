@@ -868,10 +868,9 @@ gh_public_leak_guard() {
     esac
   fi
   _ghpl_load_patterns || pattern_load_status=$?
-  # The owner's own public repos need an armed pattern file. A missing or
-  # outdated file blocks the write instead of skipping the pattern scan.
+  # The owner's public repos need both patterns from a current file.
   if compgen -G "$_ghpl_tmp/p*" >/dev/null && _ghpl_owner_public_write &&
-     ! _ghpl_env_problem="$(oss_readiness_check_private_env)"; then
+     ! _ghpl_env_problem="$(oss_readiness_check_private_env --require-email)"; then
     {
       echo "gh wrapper: blocked a write to public $_ghpl_target: $_ghpl_env_problem."
       echo "The pattern file is local-only and never goes through a repo. See SECURITY.md \"Private pattern file\"."

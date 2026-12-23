@@ -383,7 +383,7 @@ YML
 
 @test "owner post rejects an invalid private pattern without printing it" {
   _sign_in_as_owner
-  printf "OSS_READINESS_INTERNAL_PATTERN='zorbcorp|(unclosed'\nOSS_READINESS_PATTERN_VERSION=%s\n" \
+  printf "OSS_READINESS_INTERNAL_PATTERN='zorbcorp|(unclosed'\nOSS_READINESS_PRIVATE_EMAIL_PATTERN='@corp-mail[.]test$'\nOSS_READINESS_PATTERN_VERSION=%s\n" \
     "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" > "$PATTERN_FILE"
 
   run "$GH_WRAPPER" pr comment 8 -R fyodoriv/dotfiles --body "plain text"

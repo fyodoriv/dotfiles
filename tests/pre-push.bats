@@ -13,14 +13,14 @@ setup() {
   PRIVATE_ENV_FILE="$TEST_DIR/private-email.env"
   EMPTY_ENV_FILE="$TEST_DIR/empty.env"
   MIN_VERSION="$(cat "$BATS_TEST_DIRNAME/../config/oss-readiness-min-version")"
-  # Pushes to the owner's public repos need an armed pattern file: a
-  # private pattern and a current version. Fixture terms are fake.
-  ARMED_ENV="OSS_READINESS_INTERNAL_PATTERN='zz-fixture-never-matches'
+  # Owner-public pushes need both patterns and a current version.
+  # Fixture terms are fake.
+  EMAIL_PATTERN='@private\.example$'
+  INTERNAL_ONLY_ENV="OSS_READINESS_INTERNAL_PATTERN='zz-fixture-never-matches'
 OSS_READINESS_PATTERN_VERSION=$MIN_VERSION"
-  cat > "$PRIVATE_ENV_FILE" <<'EOF'
-OSS_READINESS_PRIVATE_EMAIL_PATTERN='@private\.example$'
-EOF
-  printf '%s\n' "$ARMED_ENV" >> "$PRIVATE_ENV_FILE"
+  ARMED_ENV="$INTERNAL_ONLY_ENV
+OSS_READINESS_PRIVATE_EMAIL_PATTERN='$EMAIL_PATTERN'"
+  printf '%s\n' "$ARMED_ENV" > "$PRIVATE_ENV_FILE"
   : > "$EMPTY_ENV_FILE"
   # Keep the runner's gh hosts out of the marker scan.
   export GH_CONFIG_DIR="$TEST_DIR/gh-config"
@@ -146,7 +146,7 @@ EOF' _ "$repo" "$HOOK" "$sha"
   _make_repo "$repo" "author@private.example"
   local sha
   sha="$(git -C "$repo" rev-parse HEAD)"
-  printf '%s\n' "$ARMED_ENV" > "$PATTERN_FILE"
+  printf '%s\n' "$INTERNAL_ONLY_ENV" > "$PATTERN_FILE"
 
   run env -u OSS_READINESS_PRIVATE_EMAIL_PATTERN bash -c 'cd "$1" && "$2" "$3" "$4" <<EOF
 refs/heads/main $5 refs/heads/main 0000000000000000000000000000000000000000
@@ -161,7 +161,8 @@ EOF
 # ── Private-reference content gate ─────────────────────────────────────
 
 _pattern_env() {
-  printf "OSS_READINESS_INTERNAL_PATTERN='%s'\nOSS_READINESS_PATTERN_VERSION=%s\n" "$1" "$MIN_VERSION" > "$PATTERN_FILE"
+  printf "OSS_READINESS_INTERNAL_PATTERN='%s'\nOSS_READINESS_PRIVATE_EMAIL_PATTERN='%s'\nOSS_READINESS_PATTERN_VERSION=%s\n" \
+    "$1" "$EMAIL_PATTERN" "$MIN_VERSION" > "$PATTERN_FILE"
 }
 
 _push_range() {

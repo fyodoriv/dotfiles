@@ -354,7 +354,6 @@ oss_readiness_count_tree_refs() {
     git grep -icE -f /dev/fd/3 "$ref" -- . 2>"$diagnostics")" || status=$?
   if [ "$status" -gt 1 ] || [ -s "$diagnostics" ]; then
     rm -f "$diagnostics"
-    echo "Private-reference scan could not finish reading the Git tree." >&2
     return 2
   fi
   rm -f "$diagnostics"

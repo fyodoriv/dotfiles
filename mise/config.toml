@@ -240,6 +240,7 @@ stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-scratch-prune.
 "brew:curl" = "latest"
 "brew:mas" = "latest"
 "brew:defaultbrowser" = "latest"
+"brew:restic" = "latest"
 "brew:ripgrep" = "latest"
 "brew:shellcheck" = "latest"
 "brew:shfmt" = "latest"

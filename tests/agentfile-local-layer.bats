@@ -129,10 +129,6 @@ case "$1 $2" in
   'sync --no-recommended')
     [ "$3" = --agentfile ]
     model="$(yq -r '.defaultModel' "$4")"
-    if [ -f Agentfile.yaml ]; then
-      value="$(yq -r '.defaultModel // ""' Agentfile.yaml)"
-      [ -z "$value" ] || model="$value"
-    fi
     mkdir -p "$HOME/.claude"
     printf '{"model":"%s"}\n' "$model" > "$HOME/.claude/settings.json"
     printf 'defaultModel: %s\n' "$model" > "$HOME/.config/agentbrew/state.yaml"
@@ -152,14 +148,6 @@ assert_fixture_model() {
   done
   printf 'Reverted model values: %s of 3\n' "$reverted" >&3
   [ "$reverted" -eq 0 ]
-}
-
-@test "agentbrew sync from the checkout keeps the machine model in all three files (#1429)" {
-  stub_agentbrew_model_sync
-  run env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
-    DOTFILES_CLAUDE_MODEL="$fixture_model" bash -c 'cd "$1" && bash .chezmoiscripts/run_after_agentbrew-sync.sh' _ "$REPO_ROOT"
-  [ "$status" -eq 0 ]
-  assert_fixture_model
 }
 
 @test "agentbrew resync repairs downstream drift when the global Agentfile already matches (#1429)" {

@@ -28,6 +28,10 @@ short version every contributor needs:
    email check for one commit, but the pre-push gate still blocks that
    commit. No mapping can make a private email safe, because nothing
    rewrites history.
+   Pre-commit, pre-push, and the GitHub write guard match private email
+   patterns case-insensitively. The Git hooks omit rejected addresses from
+   their diagnostics. Pre-push names the affected commits and tags. To fix
+   a tagger match, delete the tag and create it again with a public identity.
 
 2. **The pre-commit hook (`git-hooks/pre-commit`) runs the first check** on
    staged files. It blocks hardcoded secret

@@ -135,6 +135,27 @@ _run_with_inherited_patterns() {
   _assert_no_pattern_in_process_log
 }
 
+_precommit_with_email() {
+  git -C "$REPO" config user.email "$1"
+  printf 'fixture change\n' > "$REPO/notes.txt"
+  git -C "$REPO" add -- notes.txt
+  run bash -c 'cd "$1" && "$2"' _ "$REPO" "$REPO_ROOT/git-hooks/pre-commit"
+}
+
+@test "pre-commit blocks a mixed-case private email" {
+  _precommit_with_email 'ZZFixtureMail@example.test'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'Committer email'* ]]
+}
+
+@test "pre-commit does not print the email it blocks" {
+  local email='zzfixturemail@example.test'
+  _precommit_with_email "$email"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'Committer email'* ]]
+  [[ "$output" != *"$email"* ]]
+}
+
 @test "the library and the gh matcher keep the patterns off command lines" {
   printf '%s\n' "$WORD" > "$TEST_DIR/p1"
   printf 'x@%s.example.com\n' "$MAIL" > "$TEST_DIR/p2"

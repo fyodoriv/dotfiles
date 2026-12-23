@@ -178,7 +178,7 @@ SH
   fi
 
   run _run_pre_push "$repo" origin 'git@github.com:fyodoriv/dotfiles.git'
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 1 ] || { printf 'Expected exit 1, got %s.\n' "$status"; return 1; }
   [[ "$output" == *"   $short"* ]]
   [[ "$output" != *"$private"* ]]
 }
@@ -200,7 +200,7 @@ SH
     [ "$status" -eq 1 ]
     [ -e "$hit" ]
     [[ "$output" == *"not ok 1 pre-push reports the commit for a private $role only"* ]]
-    [[ "$output" == *'[ "$status" -eq 1 ]'* ]]
+    [[ "$output" == *'Expected exit 1, got 0.'* ]]
     printf '# Removing the %s field made its fixture fail\n' "$role" >&3
   done
 }

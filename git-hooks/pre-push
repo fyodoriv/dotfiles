@@ -241,9 +241,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # a tag's message shows on the releases page, so neither is covered by
   # the commit scans below. An annotated tag is an object of its own: the
   # commit walk never reads its message or tagger. Walk the tag chain (a tag
-  # may point at another tag). Print the ref kind and a short id only, never
-  # the matched text. Tagger emails join the email check (step 2).
-  tag_emails=()
+  # may point at another tag). Report object ids and safe tag names.
   case "$local_ref" in
     refs/tags/*) ref_kind="tag" ;;
     refs/heads/*) ref_kind="branch" ;;
@@ -267,14 +265,31 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     git -C "$CURRENT_REPO" cat-file tag "$tag_obj" > "$marker_dir/tag" 2>/dev/null || private_scan_error
     # Skip the "object" and "type" header lines: hex ids are not user text.
     sed '1,2d' "$marker_dir/tag" > "$marker_dir/tagbody" || private_scan_error
+    tag_name_safe=1
     if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ] &&
       private_pattern_match < "$marker_dir/tagbody"; then
       printf '%s✗ The annotated tag %s (at %s) has a message, name or tagger that matches the private-reference pattern.%s\n' "$RED" "${tag_obj:0:7}" "$ref_short" "$RST" >&2
       printf '%sDelete the tag and create it again with a clean message and a public identity.%s\n' "$YEL" "$RST" >&2
       scan_failed=1
+      tag_name_safe=0
     fi
     tagger_email="$(sed -n '/^$/q; s/^tagger .*<\(.*\)>.*$/\1/p' "$marker_dir/tag")"
-    [ -z "$tagger_email" ] || tag_emails+=("$tagger_email")
+    tagger_status=0
+    [ -z "$tagger_email" ] || oss_readiness_email_is_safe "$tagger_email" || tagger_status=$?
+    case "$tagger_status" in
+      0) ;;
+      1)
+        tag_label="${tag_obj:0:7}"
+        tag_name="$(sed -n '3s/^tag //p' "$marker_dir/tag")"
+        if [ "$tag_name_safe" -eq 1 ] && [[ "$tag_name" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+          tag_label="$tag_name ($tag_label)"
+        fi
+        printf '%s✗ Annotated tag %s matches the private-email pattern (tagger).%s\n' "$RED" "$tag_label" "$RST" >&2
+        printf '%sDelete the tag and create it again with a public identity.%s\n' "$YEL" "$RST" >&2
+        scan_failed=1
+        ;;
+      *) private_scan_error ;;
+    esac
     tag_obj="$(sed -n '1s/^object //p' "$marker_dir/tag")"
     [ -n "$tag_obj" ] || private_scan_error
   done
@@ -496,32 +511,29 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # email. Nothing rewrites history after the push, so a private email
   # would reach GitHub.com as-is. Run against CURRENT_REPO (the repo being
   # pushed FROM), not DOTFILES_DIR (where this hook lives).
-  bad_emails=0
-  bad_taggers=0
-  git -C "$CURRENT_REPO" log --format='%ae%n%ce' "${range_args[@]}" 2>/dev/null |
-    sort -u > "$marker_dir/emails" || private_scan_error
-  # Tagger emails of pushed annotated tags (step 0) get the same check.
-  for email in ${tag_emails[@]+"${tag_emails[@]}"}; do
-    printf '%s\ttagger\n' "$email" >> "$marker_dir/emails"
-  done
-  while IFS=$'\t' read -r email email_role; do
+  bad_commits=()
+  last_email=""
+  email_status=0
+  git -C "$CURRENT_REPO" log --format='%ae%x09%h%n%ce%x09%h' "${range_args[@]}" 2>/dev/null |
+    LC_ALL=C sort -u > "$marker_dir/emails" || private_scan_error
+  while IFS= read -r identity; do
+    email="${identity%%$'\t'*}"
     [ -z "$email" ] && continue
-    if oss_readiness_email_is_safe "$email"; then
-      continue
-    elif [ "$?" -eq 1 ]; then
-      bad_emails=$((bad_emails + 1))
-      if [ "$email_role" = tagger ]; then bad_taggers=$((bad_taggers + 1)); fi
-    else
-      private_scan_error
+    commit_id="${identity#*$'\t'}"
+    [[ "$commit_id" =~ ^[0-9a-f]{4,64}$ ]] || private_scan_error
+    # Records for the same address are adjacent. Match the address once.
+    if [ "$email" != "$last_email" ]; then
+      email_status=0
+      oss_readiness_email_is_safe "$email" || email_status=$?
+      [ "$email_status" -le 1 ] || private_scan_error
+      last_email="$email"
     fi
+    [ "$email_status" -eq 0 ] || bad_commits+=("$commit_id")
   done < "$marker_dir/emails"
 
-  if [ "$bad_emails" -gt 0 ]; then
+  if [ "${#bad_commits[@]}" -gt 0 ]; then
     printf '%s✗ Private author or committer emails cannot reach GitHub.com:%s\n' "$RED" "$RST" >&2
-    printf '   %d identity record(s) match the private-email pattern.\n' "$bad_emails" >&2
-    if [ "$bad_taggers" -gt 0 ]; then
-      printf '   %d match(es) came from annotated tags (tagger).\n' "$bad_taggers" >&2
-    fi
+    printf '%s\n' "${bad_commits[@]}" | LC_ALL=C sort -u | sed 's/^/   /' >&2
     printf '\n' >&2
     printf '%sUse a public identity, then amend the affected commits before pushing.%s\n' "$YEL" "$RST" >&2
     scan_failed=1

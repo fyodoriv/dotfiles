@@ -47,6 +47,7 @@ YML
 printf '%s\n' "$*" >> "$GH_CALLS"
 # Visibility lookups answer from the STUB_* variables.
 if [ "$1" = "api" ] && [ "$2" = "--hostname" ] && [[ "$*" == *"--jq .visibility"* ]]; then
+  if [ -n "${STUB_LOOKUP_FAIL_PRIVATE:-}" ]; then printf 'private\n'; exit 1; fi
   [ -z "${STUB_LOOKUP_FAIL:-}" ] || exit 1
   slug="${4#repos/}"
   case " ${STUB_PRIVATE_SLUGS:-} " in *" $slug "*) echo private; exit 0 ;; esac
@@ -68,7 +69,7 @@ STUB
   unset GH_HOST GH_REPO GH_TOKEN GITHUB_TOKEN MINSKY_PIPELINE \
     DOTFILES_ALLOW_GH_PRIVATE_REFS DOTFILES_GH_ALLOW_PRIVATE_REFS \
     DOTFILES_REPOS_DIR \
-    STUB_VISIBILITY STUB_PRIVATE_SLUGS STUB_LOOKUP_FAIL
+    STUB_VISIBILITY STUB_PRIVATE_SLUGS STUB_LOOKUP_FAIL STUB_LOOKUP_FAIL_PRIVATE
   # Human context: no footer or PR-create approval rules in the way.
   unset AGENT_PUBLIC_WRITE_GUARD DEVIN_MODEL DEVIN_SESSION_ID \
     CLAUDE_CODE_SSE_PORT CURSOR_AGENT WINDSURF_AGENT CODEX_AGENT
@@ -238,6 +239,26 @@ make_checkout() {
   assert_blocked "field body: private-pattern match"
 }
 
+@test "refuses a public typed field that reads a stream by path" {
+  run bash -c 'printf "%s\n" zzwidgetcorp | "$1" api -X POST repos/octo/tool/issues/3/comments -F body=@/dev/stdin' _ "$GH_WRAPPER"
+  assert_blocked 'could not collect request content'
+}
+
+@test "refuses a public write when collecting a typed file fails" {
+  export FIXTURE_CAT FIXTURE_FAILED_BODY="$TEST_DIR/fixture-body.txt"
+  FIXTURE_CAT="$(command -v cat)"
+  printf 'Fixture body\n' > "$FIXTURE_FAILED_BODY"
+  cat > "$TEST_DIR/cat" <<'SH'
+#!/bin/bash
+[ "${1:-}" != "$FIXTURE_FAILED_BODY" ] || exit 1
+exec "$FIXTURE_CAT" "$@"
+SH
+  chmod +x "$TEST_DIR/cat"
+
+  PATH="$TEST_DIR:$PATH" run "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments -F "body=@$FIXTURE_FAILED_BODY"
+  assert_blocked 'could not collect request content'
+}
+
 @test "blocks a nested private term in gh api --input JSON" {
   printf '{"event":"COMMENT","comments":[{"path":"a.sh","body":"zzwidgetcorp only"}]}\n' > "$TEST_DIR/in.json"
   run "$GH_WRAPPER" api -X POST repos/octo/tool/pulls/3/reviews --input "$TEST_DIR/in.json"
@@ -273,10 +294,11 @@ api_with_fifo() {
   run "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments --input "$TEST_DIR/in.json"
   assert_posted
 
-  rm "$GH_POSTED"
-  run bash -c 'printf "%s\n" "$1" | "$2" api -X POST repos/octo/tool/issues/3/comments --input -' _ "$body" "$GH_WRAPPER"
+  rm "$GH_POSTED" "$GH_STDIN"
+  run bash -c 'printf "%s\n" "$1" | "$2" api -X POST repos/octo/tool/issues/3/comments --input -' _ \
+    '{"body":"Safe stdin reply."}' "$GH_WRAPPER"
   assert_posted
-  [ "$(jq -r .body "$GH_STDIN")" = 'Safe fixture reply.' ]
+  [ "$(jq -r .body "$GH_STDIN")" = 'Safe stdin reply.' ]
 }
 
 @test "keeps nonregular gh api input paths for confirmed private writes" {
@@ -298,6 +320,19 @@ api_with_fifo() {
 @test "blocks a private term in a graphql mutation" {
   run "$GH_WRAPPER" api graphql -f 'query=mutation { addComment(input: {subjectId: "X", body: "zzwidgetcorp"}) { clientMutationId } }'
   assert_blocked "field query: private-pattern match"
+}
+
+@test "replays a streamed read-only GraphQL query" {
+  run bash -c '"$1" api graphql --input <(printf "%s\n" "${2}")' _ "$GH_WRAPPER" \
+    '{"query":"query { viewer { login } }"}'
+  assert_posted
+  [ "$(jq -r .query "$GH_STDIN")" = 'query { viewer { login } }' ]
+}
+
+@test "does not trust a private answer from a failed visibility probe" {
+  export STUB_LOOKUP_FAIL_PRIVATE=1
+  run "$GH_WRAPPER" issue comment 3 -R octo/tool --body 'Review the zzwidgetcorp fixture.'
+  assert_blocked 'body: private-pattern match'
 }
 
 @test "a failed probe blocks a file-backed public GraphQL mutation" {

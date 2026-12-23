@@ -640,7 +640,7 @@ EOF
   [[ "$output" != *"$home_path"* ]]
 }
 
-@test "pre-push ignores whole-tree and non-test allowlist entries" {
+@test "pre-push ignores allowlist entries outside tests" {
   local repo="$TEST_DIR/repo" base home_path
   _make_repo "$repo" 'public@example.test'
   _commit_file "$repo" .oss-readiness-allow $'**\nnotes.md'
@@ -654,6 +654,50 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *'user home path'* ]]
   [[ "$output" != *"$home_path"* ]]
+}
+
+@test "pre-push ignores double-star allowlist globs under tests" {
+  local repo="$TEST_DIR/repo" base home_path
+  _make_repo "$repo" 'public@example.test'
+  _commit_file "$repo" .oss-readiness-allow 'tests/**'
+  base="$(git -C "$repo" rev-parse HEAD)"
+  mkdir -p "$repo/tests"
+  printf -v home_path '/%s/%s/x' Users zzfixtureaccount
+  _commit_file "$repo" tests/fake-leak.bats "$home_path"
+  _pattern_env 'zz-fixture'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
+
+  [ "$status" -eq 1 ] || { printf 'Expected exit 1, got %s.\n' "$status"; return 1; }
+  [[ "$output" == *'user home path'* ]]
+  [[ "$output" != *"$home_path"* ]]
+}
+
+@test "the double-star fixture catches removal of the double-star guard" {
+  local fake_bin="$TEST_DIR/fake-bin" real_awk
+  real_awk="$(command -v awk)"
+  mkdir -p "$fake_bin"
+  cat > "$fake_bin/awk" <<'SH'
+#!/bin/bash
+args=("$@")
+guard=' && !/\*\*/'
+for i in "${!args[@]}"; do
+  if [[ "${args[$i]}" == *"$guard"* ]]; then
+    args[$i]="${args[$i]/"$guard"/}"
+    : > "$FIXTURE_MUTATION_HIT"
+  fi
+done
+exec "$FIXTURE_REAL_AWK" "${args[@]}"
+SH
+  chmod +x "$fake_bin/awk"
+
+  run env PATH="$fake_bin:$PATH" FIXTURE_REAL_AWK="$real_awk" FIXTURE_MUTATION_HIT="$TEST_DIR/mutated" \
+    bats --tap --filter '^pre-push ignores double-star allowlist globs under tests$' "$BATS_TEST_FILENAME"
+  [ "$status" -eq 1 ]
+  [ -e "$TEST_DIR/mutated" ]
+  [[ "$output" == *'not ok 1 pre-push ignores double-star allowlist globs under tests'* ]]
+  [[ "$output" == *'Expected exit 1, got 0.'* ]]
+  printf '# Removing only the double-star guard made its fixture fail\n' >&3
 }
 
 @test "pre-push uses the advertised default branch allowlist for a new branch" {

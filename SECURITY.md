@@ -290,8 +290,10 @@ When you add terms to the pattern file:
 The version is a plain counter. It says nothing about the terms.
 
 The generic markers in `lib/private-ref-markers.awk` need no pattern file.
-Paths listed in a repo's `.oss-readiness-allow` (one glob per line) skip
-the pre-push marker scan. List only leak-guard test fixtures there. Run `tests/no-internal-refs.bats` with that env loaded before you
+Pre-push reads `.oss-readiness-allow` from the destination tip or the
+advertised default branch for a new branch. Only globs under `tests/`
+without `**` can exempt fixtures. If the base cannot be read, every path
+gets checked. Run `tests/no-internal-refs.bats` with that env loaded before you
 push. If it finds a match, move the content to the overlay or generalize it
 in the base.
 

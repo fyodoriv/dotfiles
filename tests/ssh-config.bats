@@ -34,7 +34,6 @@ setup_headless_ssh_apply() {
   export HOME="$BATS_TEST_TMPDIR/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  unset BASH_ENV ENV
   mkdir -p "$XDG_CONFIG_HOME/chezmoi" "$APPLY_SOURCE/bin" "$APPLY_SOURCE/lib" "$APPLY_SOURCE/private_dot_ssh"
   printf 'destDir = "%s"\n[data]\nis_enterprise = false\n' "$HOME" > "$XDG_CONFIG_HOME/chezmoi/chezmoi.toml"
   cp "$repo/bin/dotfiles" "$APPLY_SOURCE/bin/"
@@ -42,18 +41,24 @@ setup_headless_ssh_apply() {
   cp "$repo/private_dot_ssh/private_config.tmpl" "$APPLY_SOURCE/private_dot_ssh/"
   printf 'bin\nlib\n' > "$APPLY_SOURCE/.chezmoiignore"
   printf 'before\n' > "$APPLY_SOURCE/dot_zz_apply_fixture"
-  "$APPLY_SOURCE/bin/dotfiles" apply --no-tty --no-fix
+  headless_ssh_apply
   SSH_CONFIG="$HOME/.ssh/config"
   printf 'Include config.fixture\n' > "$BATS_TEST_TMPDIR/with-include"
   cat "$SSH_CONFIG" >> "$BATS_TEST_TMPDIR/with-include"
   cat "$BATS_TEST_TMPDIR/with-include" > "$SSH_CONFIG"
 }
 
+headless_ssh_apply() {
+  env -i PATH="$PATH" HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
+    XDG_DATA_HOME="$XDG_DATA_HOME" XDG_STATE_HOME="$XDG_STATE_HOME" XDG_CACHE_HOME="$XDG_CACHE_HOME" \
+    "$APPLY_SOURCE/bin/dotfiles" apply --no-tty --no-fix
+}
+
 @test "headless dotfiles apply keeps an extra leading SSH Include and applies other files" {
   setup_headless_ssh_apply
   printf 'after\n' > "$APPLY_SOURCE/dot_zz_apply_fixture"
 
-  run "$APPLY_SOURCE/bin/dotfiles" apply --no-tty --no-fix
+  run headless_ssh_apply
 
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   cmp "$BATS_TEST_TMPDIR/with-include" "$SSH_CONFIG"
@@ -65,7 +70,7 @@ setup_headless_ssh_apply() {
   sed 's/ConnectTimeout 15/ConnectTimeout 99/' "$SSH_CONFIG" > "$BATS_TEST_TMPDIR/with-drift"
   cat "$BATS_TEST_TMPDIR/with-drift" > "$SSH_CONFIG"
 
-  run "$APPLY_SOURCE/bin/dotfiles" apply --no-tty --no-fix
+  run headless_ssh_apply
 
   [ "$status" -ne 0 ]
   [[ "$output" == *".ssh/config"* || "$output" == *TTY* ]]

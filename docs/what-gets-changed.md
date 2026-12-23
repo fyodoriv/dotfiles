@@ -388,6 +388,9 @@ The SSH config includes:
 - GitHub-specific host entry with ed25519/RSA identity files
 - `Include ~/.ssh/config.local` for user overrides
 
+A headless apply preserves one extra `Include` line at the top of the existing
+SSH config. Other edits still go through chezmoi's normal drift check.
+
 ---
 
 ## 8. Lifecycle Scripts

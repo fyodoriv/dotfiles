@@ -65,6 +65,7 @@
 
 # Keep inherited patterns out of children that start before the leak library.
 export -n OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN
+unset OSS_READINESS_PLAN_DIR OSS_READINESS_TRUSTED_TIPS OSS_READINESS_SCAN_LIST
 set -euo pipefail
 
 # Resolve the real `gh`: skip any `gh` shim that lives earlier in

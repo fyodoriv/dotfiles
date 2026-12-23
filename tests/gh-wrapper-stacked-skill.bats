@@ -13,6 +13,7 @@ setup() {
   mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
   PATTERN_FILE="$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
   printf '%s\n' "OSS_READINESS_INTERNAL_PATTERN='zzfixture-private-marker'" \
+    "OSS_READINESS_PRIVATE_EMAIL_PATTERN='zzfixture-email-marker'" \
     "OSS_READINESS_PATTERN_VERSION=$(cat "$BATS_TEST_DIRNAME/../config/oss-readiness-min-version")" \
     > "$PATTERN_FILE"
   GH_STUB="$TEST_DIR/real-gh"

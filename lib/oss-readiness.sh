@@ -561,7 +561,7 @@ oss_readiness_commit_adds() {
     if [ "$want" = "names" ]; then
       git -C "$repo" show --format= --name-only --diff-filter=ACR "$commit" 2>/dev/null || return 2
     else
-      git -C "$repo" show --format= --no-color --no-ext-diff --unified=0 "$commit" 2>/dev/null || return 2
+      git -C "$repo" show --format= --no-color --no-ext-diff --text --unified=0 "$commit" 2>/dev/null || return 2
     fi
     return 0
   fi
@@ -579,7 +579,8 @@ oss_readiness_commit_adds() {
     fi
     case "$mode" in 100* | 120000) ;; *) continue ;; esac # no file content
     oss_readiness_merge_new "$repo" "$plan.$i" "$sha" "$bases" || { status=2; break; }
-    printf '+++ b/%s\n' "$path"
+    # Use the same file and hunk boundaries as the regular commit diff.
+    printf 'diff --git\n+++ b/%s\n@@\n' "$path"
     sed 's/^/+/' "$plan.$i" || status=2
   done < "$plan"
   rm -rf "$tmp"

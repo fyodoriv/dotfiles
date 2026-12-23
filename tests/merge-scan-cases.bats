@@ -6,17 +6,20 @@ load test_helper
 
 REPO_ROOT="$BATS_TEST_DIRNAME/.."
 PRE_PUSH="$REPO_ROOT/git-hooks/pre-push"
+SCAN_LIB="${LEAK_MERGE_FIXTURE_LIB:-$REPO_ROOT/lib/oss-readiness.sh}"
 
 setup() {
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home" XDG_CONFIG_HOME="$TEST_DIR/home/.config"
   export GH_CONFIG_DIR="$TEST_DIR/gh-config" GIT_CONFIG_GLOBAL=/dev/null
+  export GIT_ALLOW_PROTOCOL=file
   export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$TEST_DIR/no-hooks"
   unset OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN OSS_READINESS_ALLOWED_ROOTS
   unset OSS_READINESS_SCAN_LIST OSS_READINESS_TRUSTED_TIPS OSS_READINESS_PLAN_DIR
   mkdir -p "$XDG_CONFIG_HOME/oss-readiness" "$TEST_DIR/no-hooks" "$TEST_DIR/bin"
   cat > "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env" <<EOF
 OSS_READINESS_INTERNAL_PATTERN='zz-fixture-private'
+OSS_READINESS_PRIVATE_EMAIL_PATTERN='@private\.example$'
 OSS_READINESS_PATTERN_VERSION=$(cat "$REPO_ROOT/config/oss-readiness-min-version")
 EOF
 
@@ -60,8 +63,8 @@ _start_merge() {
 
 # What the merge at HEAD adds, as "lines" (the default) or "names".
 _adds() {
-  run bash -c 'source "$1/lib/oss-readiness.sh"; oss_readiness_commit_adds "$2" "$3" "$4"' \
-    _ "$REPO_ROOT" "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "${1:-lines}"
+  run bash -c 'source "$1"; oss_readiness_commit_adds "$2" "$3" "$4"' \
+    _ "$SCAN_LIB" "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "${1:-lines}"
 }
 
 @test "a merge scan reads a line that only the merge adds" {
@@ -72,9 +75,9 @@ _adds() {
 
   _adds
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'+++ b/a.txt\n+merge only'* ]]
+  [[ "$output" == *$'+++ b/a.txt\n@@\n+merge only'* ]]
   [[ "$output" != *"+a1"* ]]
-  [[ "$output" == *$'+++ b/fresh.txt\n+new'* ]]
+  [[ "$output" == *$'+++ b/fresh.txt\n@@\n+new'* ]]
   _adds names
   [ "$output" = "fresh.txt" ]
 }
@@ -85,7 +88,7 @@ _adds() {
 
   _adds
   [ "$status" -eq 0 ]
-  [ "$output" = $'+++ b/conflict.txt\n+resolved' ]
+  [ "$output" = $'diff --git\n+++ b/conflict.txt\n@@\n+resolved' ]
 }
 
 @test "a merge scan skips a file taken unchanged from one parent" {
@@ -108,7 +111,7 @@ _adds() {
   _adds
   [ "$status" -eq 0 ]
   [[ "$output" != *"a.txt"* && "$output" != *"inside.txt"* ]]
-  [[ "$output" == *$'+++ b/folder\n+now a file'* ]]
+  [[ "$output" == *$'+++ b/folder\n@@\n+now a file'* ]]
   _adds names
   [ -z "$output" ]
 }
@@ -127,7 +130,7 @@ _adds() {
 
   _adds
   [ "$status" -eq 0 ]
-  [ "$output" = $'+++ b/a.txt\n+octopus only' ]
+  [ "$output" = $'diff --git\n+++ b/a.txt\n@@\n+octopus only' ]
 }
 
 @test "a merge scan reads a file that only an untrusted parent holds" {
@@ -139,7 +142,7 @@ _adds() {
 
   _adds
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'+++ b/taken.txt\n+from side'* ]]
+  [[ "$output" == *$'+++ b/taken.txt\n@@\n+from side'* ]]
   _adds names
   [ "$output" = "taken.txt" ]
 }
@@ -153,6 +156,107 @@ _adds() {
   PATH="$TEST_DIR/bin:$PATH" _adds
 
   [ "$status" -eq 2 ]
+}
+
+@test "a merge scan reuses an existing plan without reading Git again" {
+  _start_merge
+  _commit "merge: side"
+  run bash -c 'source "$1"
+    oss_readiness_merge_plan "$2" "$3" "$4" || exit 2
+    git() { return 128; }
+    oss_readiness_merge_plan "$2" "$3" "$4"
+  ' _ "$SCAN_LIB" "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "$TEST_DIR/plan"
+  [ "$status" -eq 0 ]
+}
+
+@test "a merge scan fails when its scan list cannot be read" {
+  _start_merge
+  _commit "merge: side"
+  export OSS_READINESS_SCAN_LIST="$TEST_DIR/missing-list"
+  _adds
+  [ "$status" -eq 2 ]
+}
+
+@test "a merge scan fails when a claimed destination tip is unreadable" {
+  _start_merge
+  _commit "merge: side"
+  export OSS_READINESS_SCAN_LIST="$TEST_DIR/scan-list"
+  : > "$OSS_READINESS_SCAN_LIST"
+  export OSS_READINESS_TRUSTED_TIPS=1111111111111111111111111111111111111111
+  _adds
+  [ "$status" -eq 2 ]
+}
+
+@test "a merge scan reads all changed paths when no parent is known" {
+  _start_merge
+  printf 'merge only\n' > "$REPO/fresh.txt"
+  _commit "merge: side"
+  export OSS_READINESS_SCAN_LIST="$TEST_DIR/scan-list"
+  : > "$OSS_READINESS_SCAN_LIST"
+  _adds
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'+++ b/fresh.txt\n@@\n+merge only'* ]]
+  [[ "$output" == *$'+++ b/taken.txt\n@@\n+from side'* ]]
+}
+
+@test "a merge scan reports a matcher error" {
+  _start_merge
+  _commit "merge: side"
+  printf '#!/bin/bash\n[ "$1" != -a ] || exit 2\nexec "%s" "$@"\n' "$(command -v grep)" > "$TEST_DIR/bin/grep"
+  chmod +x "$TEST_DIR/bin/grep"
+  PATH="$TEST_DIR/bin:$PATH" _adds
+  [ "$status" -eq 2 ]
+}
+
+# Delete one selected statement from a scratch copy. Never patch the gate
+# in the checkout. Every mutant must still parse before its fixture runs.
+_write_mutation_fixture() {
+  awk -v function_name="$1" -v occurrence="$2" -v target="$3" '
+    index($0, function_name "() {") == 1 { inside = 1 }
+    /^}/ && inside { inside = 0 }
+    {
+      statement = $0
+      sub(/^[[:space:]]+/, "", statement)
+      if (inside && statement == target && ++matched == occurrence) {
+        removed = 1
+        next
+      }
+      print
+    }
+    END { if (!removed) exit 2 }
+  ' "$SCAN_LIB"
+}
+
+@test "merge scan cases detect at least nine of ten removed safety statements" {
+  local func occurrence statement fixture detected=0 total=0 mutant="$TEST_DIR/mutant.sh"
+  while IFS=$'\t' read -r func occurrence statement fixture; do
+    total=$((total + 1))
+    _write_mutation_fixture "$func" "$occurrence" "$statement" > "$mutant"
+    bash -n "$mutant"
+    run env LEAK_MERGE_FIXTURE_LIB="$mutant" bats --tap --filter "^$fixture$" "$BATS_TEST_FILENAME"
+    case "$status" in
+      0) printf 'survived: %s/%s (%s)\n' "$func" "$occurrence" "$fixture" ;;
+      1)
+        [[ "$output" == *"not ok 1 $fixture"* ]] || { echo "$output"; return 1; }
+        detected=$((detected + 1))
+        ;;
+      *) echo "$output"; return 1 ;;
+    esac
+  done <<'MUTATIONS'
+oss_readiness_merge_plan	1	[ ! -f "$out" ] || return 0	a merge scan reuses an existing plan without reading Git again
+oss_readiness_merge_plan	1	[ "$status" -le 1 ] || return 2	a merge scan fails when its scan list cannot be read
+oss_readiness_merge_plan	2	[ "$status" -le 1 ] || return 2	a merge scan fails when a claimed destination tip is unreadable
+oss_readiness_merge_plan	1	[ "$status" -eq 0 ] || known=0	a merge scan reads a file that only an untrusted parent holds
+oss_readiness_merge_plan	1	[ "${#refs[@]}" -gt 0 ] || refs=("${parents[@]}")	a merge scan reads all changed paths when no parent is known
+oss_readiness_merge_plan	1	[ "${#known_parents[@]}" -eq 0 ] || [ "${hits[$path]}" = "$every" ] || continue	a merge scan skips a file taken unchanged from one parent
+oss_readiness_merge_plan	1	[ "$kind" = A ] || held[$path]=1	a merge scan reads a line that only the merge adds
+oss_readiness_merge_plan	1	case "$old_mode" in 100* | 120000) bases[$path]+=" $old_sha" ;; esac	a merge scan reads a line that only the merge adds
+oss_readiness_merge_plan	1	[ "${#known_parents[@]}" -eq 0 ] || held[$dir]=1	a merge scan reads nothing for deleted files, and a folder turned file is not a new name
+oss_readiness_lines_not_in	1	[ "$status" -le 1 ] || return 2	a merge scan reports a matcher error
+MUTATIONS
+  printf '# Mutation checks: %d of %d detected\n' "$detected" "$total" >&3
+  [ "$total" -eq 10 ]
+  [ "$detected" -ge 9 ]
 }
 
 @test "pre-push starts at most 20 git processes for each merge commit" {
@@ -192,4 +296,149 @@ _adds() {
   echo "git processes: $calls"
   [ "$calls" -gt 0 ]
   [ "$calls" -le 160 ]
+}
+
+_push_fixture() {
+  local remote="$1" old="${2:-0000000000000000000000000000000000000000}"
+  run bash -c 'cd "$1" && printf "refs/heads/main %s refs/heads/topic %s\n" "$2" "$3" |
+    "$4" public "$5"' _ "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "$old" "$PRE_PUSH" "$remote"
+}
+
+_private_commit() {
+  printf 'zz-fixture-private\n' > "$REPO/fixture.txt"
+  _commit "test: add private fixture"
+}
+
+_assert_private_refusal() {
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'match the private-reference pattern'* || "$output" == *'match the private pattern'* ]]
+  [[ "$output" != *zz-fixture-private* ]]
+}
+
+@test "pre-push scans private text when the destination query fails or returns no heads" {
+  _private_commit
+  _push_fixture "$TEST_DIR/missing.git"
+  _assert_private_refusal
+
+  git init --quiet --bare "$TEST_DIR/empty.git"
+  _push_fixture "$TEST_DIR/empty.git"
+  _assert_private_refusal
+}
+
+@test "pre-push scans private text when the destination names an unfetched commit" {
+  local other="$TEST_DIR/other" dest="$TEST_DIR/other.git"
+  _private_commit
+  git init --quiet --initial-branch=main "$other"
+  git -C "$other" -c user.name=Fixture -c user.email=fixture@example.test \
+    commit -q --allow-empty -m 'test: other fixture root'
+  git init --quiet --bare --initial-branch=main "$dest"
+  git -C "$other" push --quiet "$dest" main
+
+  _push_fixture "$dest" "$(git -C "$other" rev-parse HEAD)"
+  _assert_private_refusal
+}
+
+@test "pre-push scans private text held only by a local tracking ref" {
+  _private_commit
+  git -C "$REPO" update-ref refs/remotes/public/stale HEAD
+  git init --quiet --bare "$TEST_DIR/public.git"
+
+  _push_fixture "$TEST_DIR/public.git"
+  _assert_private_refusal
+}
+
+@test "pre-push does not trust a private remote when the public remote lacks the commit" {
+  local public="$TEST_DIR/public.git" private="$TEST_DIR/private.git"
+  local public_url="https://github.com/fyodoriv/dotfiles.git"
+  git init --quiet --bare "$public"
+  git init --quiet --bare "$private"
+  git -C "$REPO" config "url.file://$public.insteadOf" "$public_url"
+  git -C "$REPO" remote add public "$public_url"
+  git -C "$REPO" remote add private "$private"
+  _private_commit
+  git -C "$REPO" push --quiet private main
+
+  _push_fixture "$public_url"
+  _assert_private_refusal
+}
+
+@test "pre-push scans private text added with a rename or a mode change" {
+  local base
+  seq 1 25 > "$REPO/a.txt"
+  _commit "test: expand rename fixture"
+  base="$(git -C "$REPO" rev-parse HEAD)"
+  git -C "$REPO" mv a.txt renamed.txt
+  printf 'zz-fixture-private\n' >> "$REPO/renamed.txt"
+  _commit "test: rename fixture"
+  [[ "$(git -C "$REPO" diff-tree --no-commit-id -r -M --name-status HEAD)" == R*$'\ta.txt\trenamed.txt' ]]
+  _push_fixture "$TEST_DIR/unused.git" "$base"
+  _assert_private_refusal
+
+  base="$(git -C "$REPO" rev-parse HEAD)"
+  chmod +x "$REPO/conflict.txt"
+  printf 'zz-fixture-private\n' >> "$REPO/conflict.txt"
+  _commit "test: change fixture mode"
+  [[ "$(git -C "$REPO" ls-tree HEAD conflict.txt)" == '100755 '* ]]
+  _push_fixture "$TEST_DIR/unused.git" "$base"
+  _assert_private_refusal
+}
+
+@test "pre-push scans a private line that starts with a tab" {
+  local base
+  base="$(git -C "$REPO" rev-parse HEAD)"
+  printf '\tzz-fixture-private\n' > "$REPO/tab.txt"
+  _commit "test: add tab-prefixed fixture"
+
+  _push_fixture "$TEST_DIR/unused.git" "$base"
+  _assert_private_refusal
+}
+
+@test "pre-push scans private text in a shallow clone" {
+  _private_commit
+  git clone --quiet --depth=1 "file://$REPO" "$TEST_DIR/shallow"
+  REPO="$TEST_DIR/shallow"
+  [ "$(git -C "$REPO" rev-parse --is-shallow-repository)" = true ]
+
+  _push_fixture "$TEST_DIR/missing.git"
+  _assert_private_refusal
+}
+
+@test "pre-push scans binary files at the tip and in removed history" {
+  local base
+  base="$(git -C "$REPO" rev-parse HEAD)"
+  printf 'data\0zz-fixture-private\n' > "$REPO/fixture.bin"
+  _commit "test: add binary fixture"
+  _push_fixture "$TEST_DIR/unused.git" "$base"
+  _assert_private_refusal
+
+  git -C "$REPO" rm --quiet fixture.bin
+  _commit "test: remove binary fixture"
+  _push_fixture "$TEST_DIR/unused.git" "$base"
+  _assert_private_refusal
+}
+
+@test "pre-push scans binary files when there are no new commits to scan" {
+  local dest="$TEST_DIR/known.git"
+  printf 'data\0zz-fixture-private\n' > "$REPO/fixture.bin"
+  _commit "test: add binary fixture"
+  git init --quiet --bare --initial-branch=main "$dest"
+  git -C "$REPO" push --quiet "$dest" HEAD:refs/heads/main
+
+  _push_fixture "$dest"
+  _assert_private_refusal
+  [[ "$output" == *'file(s) in the push match the private-reference pattern'* ]]
+  [[ "$output" != *'commit(s) in the push'* ]]
+}
+
+@test "pre-push checks removed history when a line starts with two plus signs and a space" {
+  local base
+  base="$(git -C "$REPO" rev-parse HEAD)"
+  printf '++ zz-fixture-private\n' > "$REPO/fixture.txt"
+  _commit "test: add fixture line"
+  git -C "$REPO" rm --quiet fixture.txt
+  _commit "test: remove fixture line"
+
+  _push_fixture "$TEST_DIR/unused.git" "$base"
+  _assert_private_refusal
+  [[ "$output" == *'commit(s) in the push add lines'* ]]
 }

@@ -313,6 +313,41 @@ _run_pre_commit() {
   [[ "$output" == *"shared.txt: matches"* ]]
 }
 
+@test "pre-commit refuses a tab-prefixed home path that differs from a public parent line" {
+  local path='home/example.sh' home_path
+  printf -v home_path '/%s/%s/%s' Users fixture-account work
+  git -C "$REPO" checkout --quiet main
+  mkdir -p "$REPO/home" "$REPO/bin"
+  printf '%s\n' "$home_path" > "$REPO/$path"
+  : > "$REPO/bin/dotfiles-doctor"
+  _commit "test: public fixture path"
+  git -C "$REPO" push --quiet origin main
+  git -C "$REPO" checkout --quiet topic
+  _merge_and_resolve main
+  printf '\t%s\n' "$home_path" > "$REPO/$path"
+  git -C "$REPO" add -- "$path"
+
+  _run_pre_commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'Staged lines in home/ add a home path'* ]]
+}
+
+@test "pre-commit allows an existing public home path in a file name with spaces" {
+  local path='home/example shell.sh' home_path
+  printf -v home_path '/%s/%s/%s' Users fixture-account work
+  git -C "$REPO" checkout --quiet main
+  mkdir -p "$REPO/home" "$REPO/bin"
+  printf '%s\n' "$home_path" > "$REPO/$path"
+  : > "$REPO/bin/dotfiles-doctor"
+  _commit "test: public fixture path"
+  git -C "$REPO" push --quiet origin main
+  git -C "$REPO" checkout --quiet topic
+  _merge_and_resolve main
+
+  _run_pre_commit
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+}
+
 @test "pre-commit refuses a merge of a local branch that is not on the remote" {
   # The same commit as main, but no remote-tracking ref holds it.
   git -C "$REPO" update-ref -d refs/remotes/origin/main

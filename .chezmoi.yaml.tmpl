@@ -286,6 +286,7 @@ data:
     []
 {{- end }}
   obsidian: {{ $obsidian }}
+  vim_config: {{ dig "vim_config" "auto" . | quote }}
   home_theater: {{ $homeTheater }}
   samsung_tv_host: {{ $samsungTvHost | quote }}
 {{- if hasKey . "ac_sleep_minutes" }}

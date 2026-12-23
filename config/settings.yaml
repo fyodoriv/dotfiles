@@ -59,6 +59,10 @@ settings:
     type: bool
     default: false
     description: Install Obsidian (full profile) and run the obsidian doctor checks.
+  vim_config:
+    type: enum:auto,dotfiles,mine
+    default: auto
+    description: Who owns ~/.vimrc. auto = your own vim config wins, and dotfiles links its beginner setup only when you have none; dotfiles = use the dotfiles setup (yours is saved first); mine = dotfiles stays out and a saved ~/.vimrc comes back.
   home_theater:
     type: bool
     default: false

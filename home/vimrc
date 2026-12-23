@@ -46,9 +46,13 @@ let g:ale_linters_explicit = 1
 let g:ale_linters = {'python': ['ruff']}
 let g:ale_fixers = {'python': ['ruff_format']}
 let g:ale_fix_on_save = 1
+let g:ale_virtualtext_prefix = '  <- ' " sets the message apart from your code
 let g:lightline = {'colorscheme': 'catppuccin_mocha'}
 for s:plugin in glob(s:state . '/pack/dotfiles/opt/*', 0, 1)
   execute 'packadd!' fnamemodify(s:plugin, ':t')
+  if s:plugin =~# 'lightline'
+    set noshowmode    " the status line already shows the mode
+  endif
 endfor
 
 function! s:Colors() abort
@@ -68,9 +72,15 @@ call s:Colors()
 
 " ── Python: run, check, format ───────────────────────────────────────
 function! s:Python() abort
-  let l:venv = finddir('.venv', escape(expand('%:p:h'), ' ,;\') . ';')
-  let l:python = fnamemodify(l:venv, ':p') . 'bin/python'
-  return l:venv !=# '' && executable(l:python) ? l:python : 'python3'
+  " The nearest .venv above this file, else the shell's python3.
+  let l:dir = expand('%:p:h')
+  while !executable(l:dir . '/.venv/bin/python')
+    if l:dir ==# fnamemodify(l:dir, ':h')
+      return 'python3'
+    endif
+    let l:dir = fnamemodify(l:dir, ':h')
+  endwhile
+  return l:dir . '/.venv/bin/python'
 endfunction
 
 function! s:Run() abort
@@ -231,6 +241,23 @@ function! s:Check() abort
   endif
 endfunction
 
+" Opens your own settings, with ideas in a new file. They win over this file.
+function! s:Settings() abort
+  tabedit ~/.vimrc.local
+  if !filereadable(expand('%')) && line('$') == 1 && getline(1) ==# ''
+    call setline(1, [
+      \ '" Your vim settings. They win over the dotfiles ones.',
+      \ '" Remove the first " on a line to turn it on. Then :wq and open vim again.',
+      \ '',
+      \ '" let g:ale_fix_on_save = 0      " do not format when I save',
+      \ '" let g:AutoPairs = {}           " do not close brackets for me',
+      \ '" set relativenumber             " count lines from the cursor',
+      \ '" set clipboard=unnamed          " share copy and paste with the Mac',
+      \ '" set nonumber                   " hide line numbers'])
+  endif
+endfunction
+
+command! Settings call s:Settings()
 command! Keys call s:Keys()
 command! -nargs=? Practice call s:Practice(<q-args>)
 command! Check call s:Check()

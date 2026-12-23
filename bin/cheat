@@ -147,7 +147,7 @@ show_git() {
 show_vim() {
   section "Vim — learn it in 5 minutes a day"
   cmd ":Practice / :Check"   "Open the next lesson / check your answers"
-  cmd ":Keys"                "All the keys on one screen"
+  cmd ":Keys / :Settings"    "All the keys / change this setup"
   cmd "F5 / F6 / F7"         "Python: run / lint / format"
   cmd "Esc Esc, u, :q!"      "Stuck: normal mode, undo, leave"
   section "IdeaVim — Leader is Space"

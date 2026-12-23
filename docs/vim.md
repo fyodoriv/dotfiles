@@ -4,6 +4,23 @@ Five minutes a day for a week is enough for everyday edits. This page is for a
 person who has never used vim. Nothing here can break your files: lessons open
 in a throwaway window.
 
+## Before and after
+
+The same Python file in the vim that macOS ships, first with factory settings,
+then with this setup.
+
+![Before: plain text with no line numbers or colors. After: line numbers, colors, a ruff warning beside the line, a changed-line mark and the current mode](images/vim-before-after.svg)
+
+| | Factory vim | With dotfiles |
+|---|---|---|
+| Learn it | `vimtutor` | `:Practice`, 5 minutes a day, with answers checked |
+| Forgot a key | Search the web | `:Keys` |
+| See problems | Run a tool by hand | Shown beside the line |
+| Run the file | Leave vim, type the command | `F5` |
+| Format | Run a tool by hand | On save |
+| Undo after you reopen a file | No | Yes |
+| Which mode am I in? | `-- INSERT --` only while typing | Always in the status line |
+
 ## Start now
 
 1. Open a terminal and type `vim`.
@@ -54,9 +71,8 @@ the split keys do the same in JetBrains editors.
 
 ## What gets installed
 
-- `~/.vimrc` links to [`home/vimrc`](../home/vimrc). If you already have your
-  own vim config (a `~/.vimrc` file or link, `~/.vim/vimrc` or
-  `~/.config/vim/vimrc`), dotfiles leaves it alone and links nothing.
+- `~/.vimrc` links to [`home/vimrc`](../home/vimrc). It is linked only when vim
+  has factory settings; see [You already have a vim config](#you-already-have-a-vim-config).
 - `ruff` comes from Homebrew. Without it, `F6` and `F7` say how to install it.
 - Six plugins go to `~/.vim/pack/dotfiles`. Vim works without them.
 
@@ -73,15 +89,40 @@ Each plugin is fixed to one reviewed commit in the
 [plugin script](../.chezmoiscripts/run_after_vim-plugins.sh). Nothing updates
 by itself.
 
-## Change it
+## Make it yours
 
-Put your own settings in `~/.vimrc.local`. It loads last, and dotfiles never
-touches it.
+Type `:Settings`. It opens `~/.vimrc.local` with ideas you can turn on. Your
+file loads last, so it wins, and dotfiles never changes it.
 
 ```vim
 let g:ale_fix_on_save = 0      " do not format when I save
 let g:AutoPairs = {}           " do not close brackets for me
 ```
+
+## You already have a vim config
+
+Then dotfiles keeps yours. It looks at `~/.vimrc`, `~/.vim/vimrc` and
+`~/.config/vim/vimrc`.
+
+- **Try this one first.** Nothing changes: `vim -u ~/apps/dotfiles/home/vimrc`
+- **Switch to it.** Yours is saved as `~/.vimrc.before-dotfiles`:
+
+  ```bash
+  dotfiles config set vim_config dotfiles
+  dotfiles apply
+  ```
+
+- **Go back.** Your saved file returns:
+
+  ```bash
+  dotfiles config set vim_config mine
+  dotfiles apply
+  ```
+
+- **Use both.** Keep your file and add this as its first line:
+  `source ~/apps/dotfiles/home/vimrc`
+
+## Good to know
 
 To paste text from the Mac, press `i` and then `Cmd-V`. To copy to the Mac,
 select lines with `V` and press `Space` `y`.

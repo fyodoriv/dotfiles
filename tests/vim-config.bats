@@ -1,0 +1,114 @@
+#!/usr/bin/env bats
+# lib/vim-config.sh: a person's own vim config wins on `auto`, is saved before
+# `dotfiles` replaces it, and comes back on `mine`.
+
+setup() {
+  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  export HOME="$BATS_TEST_TMPDIR/home"
+  unset XDG_CONFIG_HOME XDG_STATE_HOME
+  mkdir -p "$HOME"
+  OURS="$REPO_ROOT/home/vimrc"
+}
+
+vc() { bash "$REPO_ROOT/lib/vim-config.sh" "$@"; }
+
+@test "auto links on factory settings: no file, an empty file, only comments" {
+  [ "$(vc decide auto)" = link ]
+  : > "$HOME/.vimrc"
+  [ "$(vc decide auto)" = link ]
+  printf '" my notes\n\n  " more\n' > "$HOME/.vimrc"
+  [ "$(vc decide auto)" = link ]
+  # Even a file with only comments is saved, not lost.
+  vc prepare auto
+  [ "$(readlink "$HOME/.vimrc")" = "$OURS" ]
+  grep -q 'my notes' "$HOME/.vimrc.before-dotfiles"
+}
+
+@test "auto keeps every kind of own config" {
+  echo 'set number' > "$HOME/.vimrc"
+  [ "$(vc decide auto)" = keep ]
+  mkdir -p "$HOME/dots/home" "$HOME/.vim" "$HOME/.config/vim"
+  mv "$HOME/.vimrc" "$HOME/dots/home/vimrc"
+  ln -s "$HOME/dots/home/vimrc" "$HOME/.vimrc"
+  [ "$(vc decide auto)" = keep ]
+  # A link whose target is away for now, such as an unmounted disk.
+  ln -sfn /Volumes/away/vimrc "$HOME/.vimrc"
+  [ "$(vc decide auto)" = keep ]
+  rm "$HOME/.vimrc"
+  echo 'set number' > "$HOME/.vim/vimrc"
+  [ "$(vc decide auto)" = keep ]
+  rm "$HOME/.vim/vimrc"
+  echo 'set number' > "$HOME/.config/vim/vimrc"
+  [ "$(vc decide auto)" = keep ]
+}
+
+@test "decide still answers when ~/.vim or ~/.config/vim is a file" {
+  mkdir -p "$HOME/.config"
+  : > "$HOME/.vim"
+  : > "$HOME/.config/vim"
+  run vc decide auto
+  [ "$status" -eq 0 ]
+  [ "$output" = link ]
+}
+
+@test "auto tells a person with their own config about this one, once, and changes nothing" {
+  echo 'set number' > "$HOME/.vimrc"
+  run vc prepare auto
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kept your own config"*"vim_config dotfiles"* ]]
+  [ "$(cat "$HOME/.vimrc")" = 'set number' ]
+  run vc prepare auto
+  [ -z "$output" ]
+}
+
+@test "dotfiles saves the person's file, mine brings it back" {
+  echo 'set number' > "$HOME/.vimrc"
+  run vc prepare dotfiles
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"saved as ~/.vimrc.before-dotfiles"* ]]
+  [ "$(readlink "$HOME/.vimrc")" = "$OURS" ]
+  # A second apply changes nothing.
+  run vc prepare dotfiles
+  [ -z "$output" ]
+  run vc prepare mine
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/.vimrc" ]
+  [ "$(cat "$HOME/.vimrc")" = 'set number' ]
+  [ ! -e "$HOME/.vimrc.before-dotfiles" ]
+  [ "$(vc decide mine)" = keep ]
+}
+
+@test "after mine, auto links again on factory settings" {
+  vc prepare auto
+  [ "$(readlink "$HOME/.vimrc")" = "$OURS" ]
+  vc prepare mine
+  [ ! -L "$HOME/.vimrc" ]
+  run vc prepare auto
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$HOME/.vimrc")" = "$OURS" ]
+}
+
+@test "an older saved file is never written over" {
+  echo old > "$HOME/.vimrc.before-dotfiles"
+  echo new > "$HOME/.vimrc"
+  vc prepare dotfiles
+  [ "$(cat "$HOME/.vimrc.before-dotfiles")" = old ]
+  [ "$(cat "$HOME"/.vimrc.before-dotfiles-*)" = new ]
+}
+
+@test "mine removes only the dotfiles link, and never the person's own file or link" {
+  ln -s "$OURS" "$HOME/.vimrc"
+  vc prepare mine
+  [ ! -e "$HOME/.vimrc" ]
+  mkdir "$HOME/dots"
+  echo 'set number' > "$HOME/dots/vimrc"
+  ln -s "$HOME/dots/vimrc" "$HOME/.vimrc"
+  vc prepare mine
+  [ "$(readlink "$HOME/.vimrc")" = "$HOME/dots/vimrc" ]
+}
+
+@test "the ignore rule and the before script both use the setting" {
+  grep -q 'vim-config.sh' "$REPO_ROOT/.chezmoiignore"
+  grep -q 'dig "vim_config" "auto"' "$REPO_ROOT/.chezmoiignore"
+  grep -q 'prepare {{ dig "vim_config" "auto"' "$REPO_ROOT/.chezmoiscripts/run_before_30-vim-config.sh.tmpl"
+}

@@ -39,7 +39,7 @@ These files in the repo's `home/` directory are symlinked into `~/`:
 | `home/gitignore_global` | `~/.gitignore_global` | Global gitignore: macOS, Node, Python, IDE artifacts |
 | `home/git-editor` | `~/.git-editor` | Smart git editor: detects VS Code/nano, skips in non-interactive |
 | `home/gitcommit_template` | `~/.gitcommit_template` | Conventional commit template |
-| `home/vimrc` | `~/.vimrc` | [Beginner vim](vim.md): lessons, Python keys, six pinned plugins. Skipped when you have your own `~/.vimrc` |
+| `home/vimrc` | `~/.vimrc` | [Beginner vim](vim.md): lessons, Python keys, six pinned plugins. [Yours first](#yours-first) |
 | `home/tmux.conf` | `~/.tmux.conf` | tmux config: Ctrl-A prefix, vim keys, Dracula theme (full only) |
 | `home/ideavimrc` | `~/.ideavimrc` | IdeaVim config: 275 keybindings for JetBrains IDEs (full only) |
 | `home/sleep` | `~/.sleep` | Sleepwatcher hook: logs sleep events when sleepwatcher runs |
@@ -47,6 +47,23 @@ These files in the repo's `home/` directory are symlinked into `~/`:
 | `home/zshrc.ai-tools` | `~/.zshrc.ai-tools` | AI agent tooling: tmux launchers, agent-browser tuning (opt-in) |
 
 Chezmoi renders [the Git template](../dot_gitconfig.tmpl) as `~/.gitconfig`. It includes your local identity file and can set `core.hooksPath` to the managed hooks.
+
+### Yours first
+
+Some tools are personal, so your own settings win. dotfiles sets these up only
+on factory settings: no config, or a config with only comments.
+
+| Tool | Setting | Your changes on top |
+|---|---|---|
+| vim | `vim_config` | `~/.vimrc.local` (type `:Settings` in vim) |
+
+- `auto` (default): your own config stays. Apply tells you once that there is
+  another one to try.
+- `dotfiles`: use the dotfiles config. Yours is saved as
+  `~/.vimrc.before-dotfiles`.
+- `mine`: dotfiles stays out, and your saved file comes back.
+
+Change it with `dotfiles config set vim_config dotfiles`, then `dotfiles apply`.
 
 ### First install on a Mac you already use
 
@@ -414,6 +431,8 @@ Standalone runs without that variable keep their existing search paths.
 | `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
 | `run_after_macos-upgrade.sh.tmpl` | Every apply with preferences enabled | Check for a major upgrade and restore the selected tiers once |
 | `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load enabled LaunchAgents and remove retired ones. |
+| `run_before_30-vim-config.sh.tmpl` | Every apply | Save or bring back your own `~/.vimrc`, by the `vim_config` setting |
+| `run_after_vim-plugins.sh` | Every apply where `~/.vimrc` is the dotfiles one | Install six vim plugins, each at a pinned commit (non-fatal) |
 | `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship, fnm init scripts to `~/.cache/zsh/` |
 | `run_after_endpoint-security.sh` | Every apply where `endpoint_hardening` is true (default: `owner_machine`) or `DOTFILES_MANAGED_ENDPOINT=1` | Re-sign Homebrew bottles, uv pythons, and dotfiles endpoint shims (managed-endpoint drift) |
 | `run_after_aws-gcloud.sh.tmpl` | Every apply (enterprise only) | Install AWS CLI v2 and the Google Cloud SDK into user dirs with `bin/dotfiles-install-aws-gcloud`; skips tools already installed |
@@ -463,6 +482,7 @@ The following files and data are explicitly preserved and never created, modifie
 | Path | Purpose |
 |---|---|
 | `~/.zshrc.local` | Personal shell overrides (sourced at end of `.zshrc`) |
+| `~/.vimrc.local` | Your vim settings, loaded after the dotfiles ones |
 | `~/.zshenv.secrets` | API keys, tokens, enterprise credentials |
 | `~/.ssh/id_ed25519`, `~/.ssh/id_rsa` | SSH private/public keys |
 | `~/.config/chezmoi/key.txt` | age encryption key |

@@ -49,13 +49,14 @@ Space keys.
 
 With the plugins installed, saving a Python file also formats it.
 
-The Space keys, `jk` to stop typing, `gcc` and the split keys match
-`~/.ideavimrc`. What you learn here works in JetBrains editors too.
+`Space` `r` `r` (run), `Space` `c` `f` (format), `jk` to stop typing, `gcc` and
+the split keys do the same in JetBrains editors.
 
 ## What gets installed
 
 - `~/.vimrc` links to [`home/vimrc`](../home/vimrc). If you already have your
-  own `~/.vimrc` file, dotfiles leaves it alone and installs none of this.
+  own vim config (a `~/.vimrc` file or link, `~/.vim/vimrc` or
+  `~/.config/vim/vimrc`), dotfiles leaves it alone and links nothing.
 - `ruff` comes from Homebrew. Without it, `F6` and `F7` say how to install it.
 - Six plugins go to `~/.vim/pack/dotfiles`. Vim works without them.
 
@@ -86,7 +87,7 @@ To paste text from the Mac, press `i` and then `Cmd-V`. To copy to the Mac,
 select lines with `V` and press `Space` `y`.
 
 Undo history stays in `~/.vim/undo`, so `u` works after you reopen a file.
-Files with `secret` in the name, `.env` files, keys and temporary files keep no
-history.
+These files keep no history: temporary files, `.env` files, `.pem` and `.key`
+files, `id_*` keys, and names with `secret` or `credential`.
 
 To remove the plugins, delete `~/.vim/pack/dotfiles`.

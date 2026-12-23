@@ -25,7 +25,7 @@ function! s:Do(day, steps) abort
 endfunction
 
 call s:Do(1, [[1, 't sat', 'x'], [2, 'f', "idef \<Esc>"], [3, 'run', 'x'], [3, 'n res', "ir\<Esc>"], [3, 'lt', "iu\<Esc>"]])
-call s:Do(2, [[1, '', "A:\<Esc>"], [2, '', "I# \<Esc>"], [3, '', "wwwwwwcwblue\<Esc>"], [4, '', '$x']])
+call s:Do(2, [[1, '', "A:\<Esc>"], [2, '', "I# \<Esc>"], [3, '', "wwwwwwllxlie\<Esc>"], [4, '', '$x']])
 call s:Do(3, [[1, 'very', 'dw'], [2, 'remove', 'dd'], [3, 'x', "cwtotal\<Esc>"], [4, ' #', 'D']])
 call s:Do(4, [[1, '', 'yyp'], [2, '', 'ddp'], [3, 'old', '3dd']])
 call s:Do(5, [[1, 'write', "ci\"Ada\<Esc>"], [2, 'first', "ci(a, b\<Esc>"], [3, 'tmp', "ciwuser\<Esc>"], [3, 'tmp', '.'], [3, 'tmp', '.']])

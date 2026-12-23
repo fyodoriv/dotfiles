@@ -107,6 +107,23 @@ chezmoi_verify() {
   [ "$(cat "$TEST_HOME/.vimrc")" = "set number" ]
 }
 
+@test "someone's own ~/.vimrc link is kept" {
+  mkdir -p "$TEST_HOME/mine"
+  echo 'set number' > "$TEST_HOME/mine/vimrc"
+  ln -s "$TEST_HOME/mine/vimrc" "$TEST_HOME/.vimrc"
+  run chezmoi_apply
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$TEST_HOME/.vimrc")" = "$TEST_HOME/mine/vimrc" ]
+}
+
+@test "someone's own ~/.vim/vimrc is not hidden by a new ~/.vimrc" {
+  mkdir -p "$TEST_HOME/.vim"
+  echo 'set number' > "$TEST_HOME/.vim/vimrc"
+  run chezmoi_apply
+  [ "$status" -eq 0 ]
+  [ ! -e "$TEST_HOME/.vimrc" ]
+}
+
 @test "full profile includes opinionated symlinks" {
   chezmoi_apply
 

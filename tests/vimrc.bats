@@ -52,12 +52,12 @@ run_vim() {
   need_vim
   # Bats works in a temporary folder, which never has undo history, so that
   # rule is dropped here to test the rule for names.
-  for f in .env my-secrets.txt notes.txt; do
+  for f in .env prod.env id_rsa credentials.json my-secrets.txt notes.txt; do
     echo one > "$HOME/$f"
     run_vim -c 'autocmd! dotfiles_vim BufReadPre /tmp/*,/private/tmp/*,/var/folders/*,/private/var/folders/*' \
       -c "edit $HOME/$f" -c 'call writefile([&l:undofile . &l:swapfile], $VIM_TEST_OUT, "a")' -c 'qall!'
   done
-  [ "$(tr '\n' ' ' < "$VIM_TEST_OUT")" = "00 00 11 " ]
+  [ "$(tr '\n' ' ' < "$VIM_TEST_OUT")" = "00 00 00 00 00 11 " ]
 }
 
 @test "vimrc: ~/.vimrc.local wins" {
@@ -65,6 +65,17 @@ run_vim() {
   echo 'set colorcolumn=100' > "$HOME/.vimrc.local"
   run_vim -c 'call writefile([&colorcolumn], $VIM_TEST_OUT)' -c 'qall!'
   [ "$(cat "$VIM_TEST_OUT")" = "100" ]
+}
+
+@test "vimrc: F5 runs with the nearest .venv, also in a folder with a space and a comma" {
+  need_vim
+  local dir="$BATS_TEST_TMPDIR/My Projects, new/app"
+  mkdir -p "$dir/.venv/bin" "$dir/src"
+  printf '#!/bin/bash\necho "venv $1" > "$VIM_TEST_OUT"\n' > "$dir/.venv/bin/python"
+  chmod +x "$dir/.venv/bin/python"
+  echo 'x = 1' > "$dir/src/a.py"
+  run_vim "$dir/src/a.py" -c 'call feedkeys("\<F5>", "xt")' -c 'qall!'
+  grep -q "^venv .*My Projects, new/app/src/a.py$" "$VIM_TEST_OUT"
 }
 
 @test "vimrc: the lint key lists what ruff finds" {

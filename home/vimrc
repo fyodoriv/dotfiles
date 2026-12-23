@@ -68,7 +68,7 @@ call s:Colors()
 
 " ── Python: run, check, format ───────────────────────────────────────
 function! s:Python() abort
-  let l:venv = finddir('.venv', expand('%:p:h') . ';')
+  let l:venv = finddir('.venv', escape(expand('%:p:h'), ' ,;\') . ';')
   let l:python = fnamemodify(l:venv, ':p') . 'bin/python'
   return l:venv !=# '' && executable(l:python) ? l:python : 'python3'
 endfunction
@@ -241,7 +241,7 @@ augroup dotfiles_vim
   autocmd FileType yaml,json,html,css,javascript,typescript,ruby,sh,zsh,lua setlocal shiftwidth=2 softtabstop=2 tabstop=2
   autocmd FileType make setlocal noexpandtab
   " Keep no undo or swap copy of secrets and temporary files.
-  autocmd BufReadPre,BufNewFile .env*,*.pem,*.key,*secret*,/tmp/*,/private/tmp/*,/var/folders/*,/private/var/folders/* setlocal noundofile noswapfile
+  autocmd BufReadPre,BufNewFile .env*,*.env,*.pem,*.key,id_*,*secret*,*credential*,/tmp/*,/private/tmp/*,/var/folders/*,/private/var/folders/* setlocal noundofile noswapfile
   autocmd VimEnter * if argc() == 0 && line2byte('$') == -1 | echo 'New to vim?  :Practice = 5-minute lesson   :Keys = cheat sheet   :q = leave' | endif
 augroup END
 

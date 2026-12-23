@@ -70,9 +70,18 @@ vscode
 .config/fastfetch
 {{- end }}
 
-# Someone's own ~/.vimrc file stays theirs (target path). Only a link is managed.
-{{- $vimrc := lstat (joinPath .chezmoi.homeDir ".vimrc") }}
-{{- if and $vimrc (ne $vimrc.type "symlink") }}
+# Someone's own vim config stays theirs (target path): a file, a link to another
+# place, or one of the other files vim reads when there is no ~/.vimrc.
+{{- $vimrc := joinPath .chezmoi.homeDir ".vimrc" }}
+{{- $vimrcStat := lstat $vimrc }}
+{{- $ownVimrc := or (stat (joinPath .chezmoi.homeDir ".vim/vimrc")) (stat (joinPath .chezmoi.homeDir ".config/vim/vimrc")) }}
+{{- if $vimrcStat }}
+{{- $ownVimrc = true }}
+{{- if eq $vimrcStat.type "symlink" }}
+{{- $ownVimrc = not (hasSuffix "/home/vimrc" (output "readlink" $vimrc | trim)) }}
+{{- end }}
+{{- end }}
+{{- if $ownVimrc }}
 .vimrc
 {{- end }}
 

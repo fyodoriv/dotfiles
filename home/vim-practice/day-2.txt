@@ -19,7 +19,7 @@ this is a comment
 # this is a comment
 --- end
 
---- 3  Press w until you reach "bleu". Fix it.
+--- 3  Press w until you reach "bleu". Fix it with x and i.
 colors = red, green, bleu, black
 --- goal
 colors = red, green, blue, black

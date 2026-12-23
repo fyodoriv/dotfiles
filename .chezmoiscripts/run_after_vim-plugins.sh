@@ -21,7 +21,10 @@ jiangmiao/auto-pairs        39f06b873a8449af8ff6a3eee716d3da14d63a76
 
 base="${DOTFILES_VIM_PLUGIN_URL:-https://github.com}"
 pack="$HOME/.vim/pack/dotfiles/opt"
-mkdir -p "$pack"
+if ! mkdir -p "$pack" 2>/dev/null; then
+  echo "⚠ vim plugins not installed: cannot create $pack. vim still works."
+  exit 0
+fi
 failed=""
 while read -r repo commit; do
   [ -n "$repo" ] || continue

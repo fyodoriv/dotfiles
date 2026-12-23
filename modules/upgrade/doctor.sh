@@ -38,7 +38,7 @@ check "upgrade.brew" "brew installed (fix: https://brew.sh)" "command -v brew" "
 _upgrade_formula_purposefully_unlinked() {
   local managed_python checkout path_cli
   case "$1" in
-    python@3.13|python@3.14)
+    python@3.13|python@3.14|python@3.15)
       [ -r "$HOME/.cache/dotfiles/uv-python3-path" ] || return 1
       IFS= read -r managed_python < "$HOME/.cache/dotfiles/uv-python3-path" || return 1
       [[ "$managed_python" = /* && -x "$managed_python" ]] ;;

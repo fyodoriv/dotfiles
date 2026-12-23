@@ -141,7 +141,7 @@ EOF' _ "$repo" "$HOOK" "$sha"
   [ "$status" -eq 0 ]
 }
 
-@test "pre-push permits pushes when no private-email pattern is configured" {
+@test "pre-push blocks an owner push when the file omits the private email pattern" {
   local repo="$TEST_DIR/agentbrew"
   _make_repo "$repo" "author@private.example"
   local sha
@@ -153,7 +153,9 @@ refs/heads/main $5 refs/heads/main 0000000000000000000000000000000000000000
 EOF
 ' _ "$repo" "$HOOK" origin "https://github.com/fyodoriv/agentbrew.git" "$sha"
 
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has no OSS_READINESS_PRIVATE_EMAIL_PATTERN"* ]]
+  [[ "$output" != *"author@private.example"* ]]
 }
 
 # ── Private-reference content gate ─────────────────────────────────────

@@ -370,6 +370,17 @@ YML
   assert_blocked "version $((min - 1))"
 }
 
+@test "owner post is blocked when the file omits the private email pattern" {
+  _sign_in_as_owner
+  printf "OSS_READINESS_INTERNAL_PATTERN='zzwidgetcorp'\nOSS_READINESS_PATTERN_VERSION=%s\n" \
+    "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" > "$PATTERN_FILE"
+
+  run env -u OSS_READINESS_PRIVATE_EMAIL_PATTERN "$GH_WRAPPER" \
+    pr comment 8 -R fyodoriv/dotfiles --body "Contact service@corp-mail.test"
+
+  assert_blocked "has no OSS_READINESS_PRIVATE_EMAIL_PATTERN"
+}
+
 @test "owner post rejects an invalid private pattern without printing it" {
   _sign_in_as_owner
   printf "OSS_READINESS_INTERNAL_PATTERN='zorbcorp|(unclosed'\nOSS_READINESS_PATTERN_VERSION=%s\n" \

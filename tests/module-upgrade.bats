@@ -333,6 +333,31 @@ _cask_fixture() {
 doctor check_for_unlinked_but_not_keg_only" ]
 }
 
+@test "upgrade: reads the unlinked formulae in the wording of Homebrew 7.0.22" {
+  export AUTO_UPGRADE=false
+  brew() {
+    [ "$*" = "doctor check_for_unlinked_but_not_keg_only" ] || return 0
+    printf 'If Homebrew is working, you can ignore them.\n\nWarning: Some kegs in your Cellar are not linked.\nFormulae that depend on them may fail to build or run.\n\nRun `brew link` on these:\n  ca-certificates\n' >&2
+    return 1
+  }
+  fail() { printf '%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *"Unlinked Homebrew formulae: ca-certificates."* ]]
+  [[ "$output" != *"link check failed"* ]]
+}
+
+@test "upgrade: a crash of brew doctor is still a failed link check" {
+  export AUTO_UPGRADE=false
+  brew() {
+    [ "$*" = "doctor check_for_unlinked_but_not_keg_only" ] || return 0
+    printf 'Error: undefined method for nil\n' >&2
+    return 1
+  }
+  fail() { printf '%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *"Homebrew link check failed (exit 1)"* ]]
+}
+
 @test "upgrade: finds an interrupted formula pour with its older keg still linked" {
   export AUTO_UPGRADE=false
   local fixture_cellar="$TEST_DIR/Cellar"

@@ -251,6 +251,7 @@ SH
     _timeout() { shift; "$@"; }
     is_overridden() { return 1; }
     check() { if [ "$1" = upgrade.poetry_runs ]; then printf "%s\nfix=%s\n" "$2" "$4"; fi; }
+    check_not_checked() { :; }
     source "$DOTFILES_DIR/modules/upgrade/doctor.sh"
   '
   [ "$status" -eq 0 ]

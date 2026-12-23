@@ -238,6 +238,14 @@ YAML
   ! grep -q 'later[^.]*layer adds entries' "$REPO_ROOT/docs/agentbrew-setup.md"
 }
 
+@test "doctor: an unused Agentfile key is reported without failing the check" {
+  printf 'aiderReadSkills: []\n' > "$LOCAL"
+  run doctor_local_check
+  [[ "$output" == *'aiderReadSkills'* ]]
+  [[ "$output" == *PASS* ]]
+  [[ "$output" != *FAIL* ]]
+}
+
 @test "the apply skip messages name the local Agentfile" {
   grep -q 'or the local Agentfile changed since the last apply' "$REPO_ROOT/bin/dotfiles"
   grep -q 'or the local Agentfile changed since the last full apply' "$REPO_ROOT/bin/dotfiles-start"

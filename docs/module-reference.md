@@ -295,6 +295,10 @@ disabled, and this check prints the difference. Dev links print a warning.
 
 ### sync
 
+If the install checklist, `auto_sync`, or launchd turns off scheduled sync,
+both schedule checks report it as off on purpose. Unreadable preferences
+fail the schedule checks. The worktree check still runs.
+
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `sync.launchagent` | Sync LaunchAgent loaded and running | None |
@@ -303,12 +307,16 @@ disabled, and this check prints the difference. Dev links print a warning.
 
 ### upgrade — full-only
 
+If the install checklist, `auto_upgrade`, or launchd turns off scheduled
+upgrades, both schedule checks report it as off on purpose. Unreadable
+preferences fail the schedule checks.
+
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `upgrade.launchagent` | Upgrade LaunchAgent loaded | None |
 | `upgrade.recent` | Last successful upgrade less than 14 days ago | None |
 | `upgrade.brew` | Homebrew installed | None |
-| `upgrade.brew_formulae` | Homebrew formula kegs have install receipts and expected links | None. Review the reported formulae before running `brew reinstall`, `brew postinstall`, or `brew link` in Terminal. |
+| `upgrade.brew_formulae` | Homebrew formula kegs have install receipts and expected links. Unlinked `python@3.13`, `python@3.14`, and agentbrew kegs are expected when their managed replacements are in use. | None. Review the reported formulae before running `brew reinstall`, `brew postinstall`, or `brew link` in Terminal. |
 | `upgrade.empty_cask_app` | An empty app in `/Applications` has a matching Homebrew backup after an interrupted upgrade | None. Run the printed command in Terminal. |
 | `upgrade.poetry_runs` | A non-uv `poetry` (official installer) still runs `--version`; only checked when one is on PATH | Moves the binary and `~/Library/Application Support/pypoetry/venv` aside to `*.bak` (no delete), then runs `uv tool install poetry` (`lib/poetry-repair.sh`). Only for a binary under `$HOME`; no fix when `uv` is missing. A second run is a no-op. |
 
@@ -342,7 +350,7 @@ Conditional MCP checks only run when the MCP server is present in `~/.config/age
 | `agentbrew.initialized` | agentbrew state initialized | `agentbrew init` |
 | `agentbrew.global_agentfile` | Global Agentfile exists | `agentbrew sync` |
 | `agentbrew.global_agentfile_in_sync` | `~/.config/agentbrew/Agentfile.yaml` equals the merge that apply writes (base, kept plugin layers, owner rules, local layer, model layer) | `dotfiles-agentfile-resync`: writes that merge, then runs the apply-time sync script in the background, one at a time (log `~/.local/share/dotfiles/logs/agentbrew-sync-fix.log`) |
-| `agentbrew.local_agentfile_valid` | `~/.config/dotfiles/Agentfile.local.yaml`, when present, is one document agentbrew can read, has no `hooks:` (also none through a YAML merge key), and uses lists for list keys; the description names the first problem ([agentbrew-setup.md](agentbrew-setup.md#add-an-mcp-server-on-one-mac)) | None (edit the file) |
+| `agentbrew.local_agentfile_valid` | `~/.config/dotfiles/Agentfile.local.yaml`, when present, is one document agentbrew can read, has no `hooks:` (also none through a YAML merge key), and uses lists for list keys. An unused key is a warning. [Local layers](agentbrew-setup.md#add-an-mcp-server-on-one-mac) | None (edit the file) |
 | `agentbrew.plugin_agentfile_shared` | No company plugin Agentfile takes from the shared layer: no hook that would drop, replace, or weaken a shared agent hook, no `excludeAgents:`, no MCP server re-defined under a shared name, no `recommended: true`, no command or agent file named like a shared one in any letter case, no local skill that a `skills:` entry asks for (checked with the real `agentbrew agentfile merge`); apply skips such an Agentfile, and the description names the plugin and what it would take ([plugins.md](plugins.md#extension-points)) | None (fix the plugin, release a new tag) |
 | `agentbrew.installed_agents_synced` | Every agent whose config folder exists (the parent of its skills folder, as agentbrew detects it) is synced, or the merged Agentfile lists it under `excludeAgents` on purpose. An old `excludeAgents:` entry leaves `detected: false` in `~/.config/agentbrew/state.yaml` until `agentbrew init` runs, so the agent silently misses the shared hooks and rules. The description names each such agent. | None: run `agentbrew init` to sync it, or ignore it on purpose by listing it under `excludeAgents:` in `~/.config/dotfiles/Agentfile.local.yaml` (the owner did this for `openhands`) |
 | `agentbrew.env_*` | Atlassian URL and username, plus Jenkins settings | Check server settings |
@@ -683,17 +691,23 @@ Organization-specific Claude checks (e.g. cloned-MCP-repo verifications) live in
 
 Local inference stack: Ollama (`:11434`) serves local text models. OpenCode 1 uses `opencode serve` on `:4096`. Apps reserve models in `.agents/local-models`. [`local-models`](../README.md#local-ai-models) reports stale reservations and handles model cleanup. In-process MLX for image models in other apps is outside this text-engine policy. The module runs only when `local_ai_agents` is on (default: `use_local_ai` or `owner_machine`).
 
+OpenCode 2 starts its shared service on demand. Doctor reports a stopped
+service as off on purpose and fails when the status probe reports an error.
+The readiness command uses the managed service for OpenCode 2. It checks the
+legacy LaunchAgent, plist, and port only for OpenCode 1 when the profile and
+launchd permit it. [OpenCode service docs](https://www.open-code.ai/en/errors)
+
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `local-ai.engine_installed` | Ollama installed | `local-models ensure` |
 | `local-ai.single_engine` | Advisory for an extra unsupported text engine | None. The owner chooses whether to remove it. |
 | `local-ai.opencode_installed` | `opencode` binary present | opencode install script |
 | `local-ai.opencode_signature_valid` | `opencode` code signature is valid | `codesign --force --sign -` |
-| `local-ai.opencode_serve_agent_loaded` | `com.dotfiles.opencode-serve` LaunchAgent registered | `launchctl bootstrap` |
+| `local-ai.opencode_serve_agent_loaded` | OpenCode 1 LaunchAgent registered or OpenCode 2 shared service discovered | `launchctl bootstrap` for OpenCode 1, `opencode service start` for OpenCode 2 after a probe failure |
 | `local-ai.inference_api_responding` | Ollama API responds on `:11434` | None (check the Ollama app login item) |
-| `local-ai.opencode_serve_api` | `opencode serve` responds on `:4096` | `launchctl kickstart -k` |
-| `local-ai.reserved_models_present` | Every model an app reserves is on disk and no reservation pins an old family tag | None (apply never starts a multi-GB pull that the 30 s fix timeout would kill). Run `local-models check` for the `ollama pull <tag>` command, or `local-models ensure`. |
-| `local-ai.model_families` | No duplicate chat families, missing current models, or stale model references; only official chat aliases group, so embedding, vision (`qwen2.5vl`, `qwen3-vl`, `llama3.2-vision`), guard, and fine-tunes stay outside chat families | Review `local-models status` (it names each stale file, including stale worktrees) and follow the [migration steps](../README.md#change-a-managed-model). |
+| `local-ai.opencode_serve_api` | OpenCode 1 responds on `:4096` or OpenCode 2 reports a ready service | `launchctl kickstart -k` for OpenCode 1, `opencode service start` for OpenCode 2 after a probe failure |
+| `local-ai.reserved_models_present` | Models in the health-check scope are installed and use current family tags | None. Run `local-models check --active-checkouts` for the pull command. |
+| `local-ai.model_families` | No duplicate chat families, missing current models, or stale references in the health-check scope. Embedding, vision, guard, and fine-tuned models stay outside chat families. | Review `local-models status --active-checkouts` and follow the [migration steps](../README.md#change-a-managed-model). |
 | `local-ai.no_unreserved_models` | No unreserved model qualifies for scheduled cleanup after `local_models_prune_days` (14 by default; skipped when `0`) (advisory) | `local-models prune --yes --min-age-days <local_models_prune_days>` |
 | `local-ai.oc_alias` | Managed `oc` executable is available on the doctor's PATH | None (hint: `dotfiles apply`) |
 | `local-ai.oc_legacy_alias` | Shell files contain no possible legacy attach alias (advisory; a later definition or condition may override it) | None (hint: check the effective alias) |

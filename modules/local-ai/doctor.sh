@@ -51,6 +51,18 @@ _opencode_bin() {
 }
 export -f _opencode_bin
 _local_ai_doctor_opencode_major="$(opencode_major_version "$(_opencode_bin)" 2>/dev/null || true)"
+_local_ai_doctor_opencode_state=""
+if [ "$_local_ai_doctor_opencode_major" = 2 ] && [ "${LIST_MODE:-false}" != true ]; then
+  _local_ai_doctor_opencode_state="$(opencode_managed_service_state "$(_opencode_bin)" || true)"
+fi
+
+_local_ai_doctor_opencode_ready() {
+  if [ "${FIX_MODE:-false}" = true ] || [ "${LIST_MODE:-false}" = true ]; then
+    opencode_managed_service_healthy "$(_opencode_bin)"
+  else
+    [ "$_local_ai_doctor_opencode_state" = ready ]
+  fi
+}
 check "local-ai.opencode_signature_valid" "opencode binary code signature is valid" \
   "[ ! -x \"\$(_opencode_bin)\" ] || ! command -v codesign >/dev/null || codesign --verify \"\$(_opencode_bin)\"" \
   "codesign --force --sign - \"\$(_opencode_bin)\""
@@ -58,9 +70,11 @@ check "local-ai.opencode_signature_valid" "opencode binary code signature is val
 # ── LaunchAgents ─────────────────────────────────────────────────────
 _launchagent_loaded() { launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1; }
 
-if [ "$_local_ai_doctor_opencode_major" = 2 ]; then
+if [ "$_local_ai_doctor_opencode_state" = stopped ]; then
+  check_not_checked "local-ai.opencode_serve_agent_loaded" "OpenCode shared service is off on purpose (starts on demand)"
+elif [ "$_local_ai_doctor_opencode_major" = 2 ]; then
   check "local-ai.opencode_serve_agent_loaded" "OpenCode shared service running" \
-    "opencode_managed_service_healthy \"\$(_opencode_bin)\"" \
+    "_local_ai_doctor_opencode_ready" \
     "\"\$(_opencode_bin)\" service start >/dev/null 2>&1"
 elif [ "$_local_ai_doctor_opencode_major" = 1 ]; then
   check "local-ai.opencode_serve_agent_loaded" "com.dotfiles.opencode-serve LaunchAgent registered" \
@@ -76,9 +90,11 @@ check "local-ai.inference_api_responding" "Ollama API responding on :11434" \
   ""  # The app owns startup. Never launch a model server from doctor.
 
 # ── opencode-serve daemon ───────────────────────────────────────────
-if [ "$_local_ai_doctor_opencode_major" = 2 ]; then
+if [ "$_local_ai_doctor_opencode_state" = stopped ]; then
+  check_not_checked "local-ai.opencode_serve_api" "OpenCode shared service API is off on purpose (starts on demand)"
+elif [ "$_local_ai_doctor_opencode_major" = 2 ]; then
   check "local-ai.opencode_serve_api" "OpenCode shared service API responds" \
-    "opencode_managed_service_healthy \"\$(_opencode_bin)\"" \
+    "_local_ai_doctor_opencode_ready" \
     "\"\$(_opencode_bin)\" service start >/dev/null 2>&1"
 elif [ "$_local_ai_doctor_opencode_major" = 1 ]; then
   check "local-ai.opencode_serve_api" "opencode-serve responding on :4096" \
@@ -87,7 +103,7 @@ elif [ "$_local_ai_doctor_opencode_major" = 1 ]; then
 else
   check "local-ai.opencode_serve_api" "OpenCode version is supported" "false" ""
 fi
-unset _local_ai_doctor_opencode_major
+unset _local_ai_doctor_opencode_major _local_ai_doctor_opencode_state
 
 # ── Models on disk: exactly what apps reserve ──────────────────────
 _local_models() {
@@ -99,11 +115,11 @@ if [ "${LIST_MODE:-false}" = true ] || _ollama_up; then
   # No auto-pull here: doctor kills repairs after FIX_TIMEOUT (30 s), which
   # would abort a multi-GB ollama pull on every apply. Print the pull step.
   check "local-ai.reserved_models_present" "every model an app reserves is on disk (local-models check)" \
-    "\"\$(_local_models)\" check >/dev/null" \
-    "" "Missing a reserved model — run local-models check for the ollama pull command, or local-models ensure"
+    "\"\$(_local_models)\" check --active-checkouts >/dev/null" \
+    "" "Missing a reserved model — run local-models check --active-checkouts for the ollama pull command, or local-models ensure"
   check "local-ai.model_families" "Ollama model families and reservations match policy (local-models status)" \
-    "\"\$(_local_models)\" status" \
-    "" "Run local-models status and update the configs it reports."
+    "\"\$(_local_models)\" status --active-checkouts" \
+    "" "Run local-models status --active-checkouts and update the configs it reports."
   _local_models_prune_days="$(chezmoi execute-template '{{ dig "local_models_prune_days" 14 . }}' 2>/dev/null || echo 14)"
   case "$_local_models_prune_days" in ''|*[!0-9]*) _local_models_prune_days=14 ;; esac
   _no_prunable_models() {

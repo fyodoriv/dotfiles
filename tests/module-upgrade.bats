@@ -24,7 +24,8 @@ setup() {
   cat > "$TEST_DIR/chezmoibin/chezmoi" <<'STUB'
 #!/bin/bash
 case "$*" in
-  *auto_upgrade*) echo "$AUTO_UPGRADE" ;;
+  *launchagents_off*) printf '%s\n' "${FIXTURE_LAUNCHAGENTS_OFF:-}" ;;
+  *auto_upgrade*) printf 'false %s false full true\n' "$AUTO_UPGRADE" ;;
   *) echo "false" ;;
 esac
 STUB
@@ -44,6 +45,7 @@ STUB
   fail()    { fail_count=$((fail_count + 1)); }
   fixed()   { fix_count=$((fix_count + 1)); }
   skipped() { skip_count=$((skip_count + 1)); }
+  check_not_checked() { skipped "$2"; printf 'skip:%s %s\n' "$1" "$2"; }
 
   is_overridden() { grep -qx "$1" "$OVERRIDES_FILE" 2>/dev/null; }
 
@@ -270,6 +272,7 @@ _cask_fixture() {
   touch "$backup/Contents/Info.plist"
   ln -s "$app" "$version/Editor.app"
   fail() { echo "$1"; }
+  check_not_checked() { :; }
 }
 
 @test "upgrade: empty cask app reports one working manual restore even under --fix" {
@@ -343,4 +346,76 @@ doctor check_for_unlinked_but_not_keg_only" ]
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   [[ "$output" == *"missing install receipts: ca-certificates (2.0)"* ]] || { printf '%s\n' "$output"; return 1; }
   [[ "$output" != *"healthy"* ]]
+}
+
+@test "upgrade: launchd opt-out skips loaded and recency checks" {
+  launchctl() {
+    [ "$1" = print-disabled ] || return 1
+    printf '"com.dotfiles.dotfiles-upgrade" => true\n'
+  }
+  fail() { printf 'fail:%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'skip:upgrade.launchagent'*'off on purpose'* ]]
+  [[ "$output" == *'skip:upgrade.recent'*'off on purpose'* ]]
+  [[ "$output" != *'fail:'* ]]
+}
+
+@test "upgrade: an enabled job that is unloaded and has no recent upgrade still fails" {
+  launchctl() { return 1; }
+  source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ "$fail_count" -eq 2 ]
+}
+
+@test "upgrade: skips a checklist opt-out and fails on unreadable settings" {
+  export FIXTURE_LAUNCHAGENTS_OFF=dotfiles-upgrade
+  launchctl() { return 1; }
+  fail() { printf 'fail:%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'skip:upgrade.launchagent'*'off on purpose'* ]]
+  [[ "$output" == *'skip:upgrade.recent'*'off on purpose'* ]]
+  [[ "$output" != *'fail:'* ]]
+
+  chezmoi() { return 2; }
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *'fail:upgrade LaunchAgent preference could not be read'* ]]
+  [[ "$output" == *'fail:scheduled upgrade preference could not be read'* ]]
+  [[ "$output" != *'off on purpose'* ]]
+}
+
+@test "upgrade: formulae replaced by managed Python and source agentbrew are off on purpose" {
+  export AUTO_UPGRADE=false
+  export DOTFILES_REPOS_DIR="$HOME/apps"
+  local managed_python="$HOME/.local/share/uv/python/cpython-3.13-fixture/bin/python3.13"
+  mkdir -p "$(dirname "$managed_python")" "$HOME/.cache/dotfiles" \
+    "$DOTFILES_REPOS_DIR/agentbrew/dist" "$DOTFILES_DIR/bin"
+  printf '#!/bin/bash\nexit 0\n' > "$managed_python"
+  printf '#!/bin/bash\nexit 0\n' > "$DOTFILES_DIR/bin/agentbrew"
+  cp "$DOTFILES_DIR/bin/agentbrew" "$DOTFILES_REPOS_DIR/agentbrew/dist/cli.js"
+  chmod +x "$managed_python" "$DOTFILES_DIR/bin/agentbrew" "$DOTFILES_REPOS_DIR/agentbrew/dist/cli.js"
+  printf '%s\n' "$managed_python" > "$HOME/.cache/dotfiles/uv-python3-path"
+  export PATH="$DOTFILES_DIR/bin:$PATH"
+  brew() {
+    [ "$*" = 'doctor check_for_unlinked_but_not_keg_only' ] || return 0
+    printf 'Warning: You have unlinked kegs in your Cellar.\npython@3.13\npython@3.14\nagentbrew\n' >&2
+    if [ "${fixture_report_python315:-false}" = true ]; then printf 'python@3.15\n' >&2; fi
+    return 1
+  }
+  fail() { printf 'fail:%s\n' "$1"; }
+  skipped() { printf 'skip:%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *'skip:python@3.13 links are off on purpose'* ]]
+  [[ "$output" == *'skip:python@3.14 links are off on purpose'* ]]
+  [[ "$output" == *'skip:agentbrew links are off on purpose'* ]]
+  [[ "$output" != *'fail:'* ]]
+
+  fixture_report_python315=true
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *'fail:'*'Unlinked Homebrew formulae: python@3.15.'* ]]
+
+  rm "$managed_python" "$DOTFILES_REPOS_DIR/agentbrew/dist/cli.js"
+  run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
+  [[ "$output" == *'fail:'*'python@3.13, python@3.14, agentbrew, python@3.15'* ]]
+  [[ "$output" != *'links are off on purpose'* ]]
 }

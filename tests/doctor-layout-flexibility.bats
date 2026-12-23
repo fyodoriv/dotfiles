@@ -60,9 +60,5 @@ DOCTOR_UPGRADE="$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   # When auto_upgrade is false (default), the lifecycle script refuses
   # to install the LaunchAgent; the doctor should likewise skip rather
   # than flag the missing agent as a failure.
-  grep -q 'auto_upgrade' "$DOCTOR_UPGRADE"
-  grep -q '_AUTO_UPGRADE_ENABLED' "$DOCTOR_UPGRADE"
-  # Sanity: both checks live inside the gate, not outside it.
-  awk '/_AUTO_UPGRADE_ENABLED.*=.*true/,/^fi$/' "$DOCTOR_UPGRADE" | grep -q 'upgrade.launchagent'
-  awk '/_AUTO_UPGRADE_ENABLED.*=.*true/,/^fi$/' "$DOCTOR_UPGRADE" | grep -q 'upgrade.recent'
+  grep -Fq 'launchagent_schedule_off com.dotfiles.dotfiles-upgrade' "$DOCTOR_UPGRADE"
 }

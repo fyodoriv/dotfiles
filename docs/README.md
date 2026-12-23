@@ -44,6 +44,7 @@ choose which parts of dotfiles to use.
 
 | Doc | What it answers | Audience |
 |---|---|---|
+| [before-after.md](before-after.md) | What does my terminal look like before and after dotfiles? | human |
 | [feature-guide.md](feature-guide.md) | Which features offer the most benefit for the attention they need? | both |
 | [changelog-archive.md](changelog-archive.md) | What changed before CHANGELOG.md became generated (2026-10-16)? | human |
 | [learnings.md](learnings.md) | What did we predict for each change, and what happened? | both |

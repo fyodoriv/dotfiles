@@ -11,6 +11,8 @@ then with this setup.
 
 ![Before: plain text with no line numbers or colors. After: line numbers, colors, a ruff warning beside the line, a changed-line mark and the current mode](images/vim-before-after.svg)
 
+More pictures like this: [before-after.md](before-after.md).
+
 | | Factory vim | With dotfiles |
 |---|---|---|
 | Learn it | `vimtutor` | `:Practice`, 5 minutes a day, with answers checked |

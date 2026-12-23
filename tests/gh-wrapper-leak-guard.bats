@@ -58,6 +58,7 @@ prev=""
 for a in "$@"; do
   case "$a" in *=@-|-) cat > "$GH_STDIN" ;; esac
   case "$prev" in --body-file|--notes-file) cat "$a" > "$GH_BODY" ;; esac
+  case "$prev" in --input) [ "$a" = - ] || cat "$a" > "$GH_STDIN" ;; esac
   prev="$a"
 done
 exit 0
@@ -243,14 +244,26 @@ make_checkout() {
   assert_blocked "input: private-pattern match"
 }
 
+api_with_fifo() {
+  local fifo="$1"
+  shift
+  run bash -c '
+    (printf "{\"body\":\"Fixture reply.\"}\n" > "$1") &
+    writer=$!
+    trap '\''kill "$writer" 2>/dev/null || true; wait "$writer" 2>/dev/null || true'\'' EXIT
+    shift
+    "$@"
+  ' _ "$fifo" "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments "$@"
+}
+
 @test "refuses nonregular gh api input paths for public writes" {
   local fifo="$TEST_DIR/request.fifo"
   mkfifo "$fifo"
 
-  run "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments --input "$fifo"
+  api_with_fifo "$fifo" --input "$fifo"
   assert_blocked 'use a readable regular file or --input -'
 
-  run "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments "--input=$fifo"
+  api_with_fifo "$fifo" "--input=$fifo"
   assert_blocked 'use a readable regular file or --input -'
 }
 
@@ -271,7 +284,7 @@ make_checkout() {
   mkfifo "$fifo"
   export STUB_VISIBILITY=private
 
-  run "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments --input "$fifo"
+  api_with_fifo "$fifo" --input "$fifo"
   assert_posted
 }
 

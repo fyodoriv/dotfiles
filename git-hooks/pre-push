@@ -25,6 +25,7 @@
 
 # Keep inherited patterns out of children that start before the leak library.
 export -n OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN
+unset OSS_READINESS_PLAN_DIR OSS_READINESS_TRUSTED_TIPS OSS_READINESS_SCAN_LIST
 set -o errexit -o nounset -o pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -179,7 +180,7 @@ private_scan_error() {
 # pipe: a pipe runs it in a subshell, where the stop would not end the hook.
 private_pattern_match() {
   local rc=0
-  oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -iE -f /dev/fd/3 >/dev/null 2>&1 || rc=$?
+  oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -aiE -f /dev/fd/3 >/dev/null 2>&1 || rc=$?
   case "$rc" in
     0) return 0 ;;
     1) return 1 ;;
@@ -348,7 +349,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     fi
     if [ "$scan_whole_tree" -eq 1 ] || [ "${#pathspecs[@]}" -gt 0 ]; then
       matches="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
-        git -C "$CURRENT_REPO" grep -I -i -E -l -f /dev/fd/3 \
+        git -C "$CURRENT_REPO" grep -a -i -E -l -f /dev/fd/3 \
         "$local_sha" -- "${pathspecs[@]}" 2>/dev/null)" || [ "$?" -eq 1 ] || private_scan_error
       read -r -a public <<< "$trusted_tips"
       while IFS= read -r f; do
@@ -388,7 +389,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
           awk '/^\+/ && !/^\+\+\+ /' &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
           git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
-      } | oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -iE -f /dev/fd/3 >/dev/null 2>&1; then
+      } | oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -aiE -f /dev/fd/3 >/dev/null 2>&1; then
         history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
         [ "${#history_hits[@]}" -ge 20 ] && break
       elif [ "${PIPESTATUS[*]}" != "0 1" ]; then

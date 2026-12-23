@@ -22,6 +22,7 @@
 
 # Keep inherited patterns out of children that start before the leak library.
 export -n OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN
+unset OSS_READINESS_PLAN_DIR OSS_READINESS_TRUSTED_TIPS OSS_READINESS_SCAN_LIST
 set -o errexit -o nounset -o pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -390,7 +391,9 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
          /^\+/ && /\/Users\/[A-Za-z0-9._-]+/ { print file "\t" substr($0, 2) }')"
   # Drop a line that the same file holds at a public merge parent.
   new_hits=""
-  while IFS=$'\t' read -r file line; do
+  while IFS= read -r hit; do
+    file="${hit%%$'\t'*}"
+    line="${hit#*$'\t'}"
     [ -n "$file" ] || continue
     held=0
     for parent in "${public_parents[@]}"; do

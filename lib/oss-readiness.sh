@@ -561,7 +561,7 @@ oss_readiness_commit_adds() {
     if [ "$want" = "names" ]; then
       git -C "$repo" show --format= --name-only --diff-filter=ACR "$commit" 2>/dev/null || return 2
     else
-      git -C "$repo" show --format= --no-color --no-ext-diff --unified=0 "$commit" 2>/dev/null || return 2
+      git -C "$repo" show --format= --no-color --no-ext-diff --text --unified=0 "$commit" 2>/dev/null || return 2
     fi
     return 0
   fi

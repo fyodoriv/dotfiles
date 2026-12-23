@@ -29,7 +29,8 @@ short version every contributor needs:
    commit. No mapping can make a private email safe, because nothing
    rewrites history.
 
-2. **The pre-commit hook (`git-hooks/pre-commit`) blocks** hardcoded secret
+2. **The pre-commit hook (`git-hooks/pre-commit`) runs the first check** on
+   staged files. It blocks hardcoded secret
    patterns (read from the staged copy, in every file except listed fixtures;
    a fixture line needs `# dotfiles-secret-allowlist: <reason>`) and unsafe
    committer email. The **pre-push hook** repeats the secret scan on every
@@ -50,12 +51,13 @@ short version every contributor needs:
    `shell.zshrc_no_appends` doctor fix move a pure append to
    `~/.zshrc.local` before anything is committed.
 
-3. **The pre-push hook (`git-hooks/pre-push`) applies a privacy gate** to
+3. **The pre-push hook (`git-hooks/pre-push`) runs the full privacy check** on
    pushes of dotfiles, agentbrew, and every repo in
    `config/public-push-remotes.txt` to github.com. It blocks any commit
    whose author or committer email matches the private-email pattern. It
    also blocks the push when a file changed in the pushed range (read at
-   the pushed commit) matches the private-identifier pattern; the message
+   the pushed commit) matches the private-identifier pattern, including in
+   binary files. The message
    lists file paths only. In that file check and in the secret scan, a line
    that the same file holds on a commit the destination reports is public
    already and does not block (#1435). It also blocks a pushed commit whose added lines,

@@ -174,8 +174,8 @@ teardown() {
     --override-data '{"dotfiles_dir":"apps/dotfiles","podman_idle_machine":"local-fixture","podman_idle_minutes":45}' \
     < "$REPO/launchagents/com.dotfiles.podman-idle-stop.plist.tmpl" > "$plist"
   plutil -lint "$plist"
-  [ "$(plutil -extract ProgramArguments.2 raw -o - "$plist")" = local-fixture ]
-  [ "$(plutil -extract ProgramArguments.3 raw -o - "$plist")" = 45 ]
+  [ "$(plutil -extract ProgramArguments.3 raw -o - "$plist")" = local-fixture ]
+  [ "$(plutil -extract ProgramArguments.4 raw -o - "$plist")" = 45 ]
   [ "$(plutil -extract StartInterval raw -o - "$plist")" = 600 ]
 }
 

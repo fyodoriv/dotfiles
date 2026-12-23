@@ -12,8 +12,11 @@
     <key>Label</key>
     <string>com.dotfiles.endpoint-bootstrap</string>
 
+    <key>Program</key>
+    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-endpoint-bootstrap</string>
     <key>ProgramArguments</key>
     <array>
+      <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-endpoint-bootstrap</string>
       <string>/bin/bash</string>
       <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/.chezmoiscripts/run_at_login_endpoint-bootstrap.sh</string>
     </array>

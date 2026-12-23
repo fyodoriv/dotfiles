@@ -4,8 +4,11 @@
 <dict>
   <key>Label</key>
   <string>com.dotfiles.agent-browser-chrome</string>
+  <key>Program</key>
+  <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agent-browser-chrome</string>
   <key>ProgramArguments</key>
   <array>
+    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agent-browser-chrome</string>
     <!-- The relay lets a macOS restart quit this Chrome (issue #298). -->
     <string>/bin/bash</string>
     <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/dotfiles-quit-relay</string>
@@ -14,10 +17,9 @@
     <string>--user-data-dir={{ .chezmoi.homeDir }}/.agent-browser/chrome-profile</string>
     <string>--no-first-run</string>
     <string>--no-default-browser-check</string>
-    <!-- Launch headless with NO window at login; the CDP remote-debugging port
-         stays live so agent-browser attaches and creates targets in-process.
-         Authenticated sessions persist in --user-data-dir. Use agent-browser
-         --headed when a visible browser is required (SSO/MFA). -->
+    <!-- Launch headless with no window at login. The CDP port stays open so
+         agent-browser can attach and create tabs. Sessions persist in the
+         profile directory. Use headed mode for sign-in prompts. -->
     <string>--silent-launch</string>
     <string>--headless=new</string>
     <string>--disable-sync</string>
@@ -32,10 +34,8 @@
   </array>
   <key>RunAtLoad</key>
   <true/>
-  <!-- RunAtLoad-only, deliberately NOT KeepAlive: Chrome must stay closed
-       when the user quits it for logout/shutdown. Agents still attach via
-       --cdp when the login-started browser is available, but launchd and
-       dotfiles-doctor must never reopen Chrome after a deliberate close. -->
+  <!-- Start Chrome at login. Agents attach over CDP while it runs.
+       Keep Chrome closed after a deliberate quit, including at logout. -->
   <key>KeepAlive</key>
   <false/>
   <key>StandardOutPath</key>

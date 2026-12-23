@@ -228,8 +228,11 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
    <dict>
        <key>Label</key>
        <string>com.dotfiles.my-task</string>
+       <key>Program</key>
+       <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-my-task</string>
        <key>ProgramArguments</key>
        <array>
+           <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-my-task</string>
            <string>/bin/bash</string>
            <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/my-task</string>
        </array>
@@ -300,6 +303,10 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
 ### Conventions
 
 - Label must match filename: `com.dotfiles.<name>` in both the plist `<Label>` and the filename
+- For shell-backed jobs, copy the executable `launchagents/bin/dotfiles-adhoc-sign-bottles`
+  to a name that matches the new job. Set `Program` and the first argument to
+  that path. Put the original command and its arguments after it. The launcher
+  uses `exec "$@"` so the command keeps the same process ID and exit status.
 - Always set `PATH` and `HOME` in `EnvironmentVariables` (LaunchAgents run with minimal env)
 - Always set `LANG=C.UTF-8` in `EnvironmentVariables`. launchd sets no locale, and without one the `bin/awk` shim (Homebrew gawk) fails every regex match that is not anchored at the start of the line. `tests/launchagents.bats` enforces this for every plist.
 - Log to `~/.local/share/dotfiles/logs/<name>.log` (stdout + stderr)

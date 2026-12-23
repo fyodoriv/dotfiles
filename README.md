@@ -1144,10 +1144,13 @@ Run `dotfiles apply` after changing a job setting. To schedule a 07:00 briefing,
 set `morning_schedule` to `true`, `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.
 The installer tracks changes to the shared LaunchAgent PATH and launcher files.
 
-`adhoc-sign-bottles` is the pilot for named executables in Background App Activity
-in System Settings → General → Login Items. The launcher forwards the job's
-command and arguments. Run `dotfiles-launchagent-drift` to check for a missing or
-invalid launcher.
+Shell-backed dotfiles jobs use named launchers in System Settings → General →
+Login Items → Background App Activity. The `adhoc-sign-bottles` pilot showed its
+name after restart on December 23, 2026. Each launcher uses `exec` to pass control
+to the original command with its original arguments. Run
+`dotfiles-launchagent-drift` to check for a missing or invalid launcher.
+Apply reloads changed jobs under their existing labels. Check the displayed
+names after the next login.
 
 Apply validates each core plist before replacing it in `~/Library/LaunchAgents/`.
 An invalid plist leaves the installed job untouched. If `launchctl bootstrap`

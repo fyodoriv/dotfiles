@@ -8,8 +8,11 @@
 <dict>
     <key>Label</key>
     <string>com.dotfiles.agent-scratch-prune</string>
+    <key>Program</key>
+    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agent-scratch-prune</string>
     <key>ProgramArguments</key>
     <array>
+        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agent-scratch-prune</string>
         <string>/bin/bash</string>
         <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/agent-scratch-prune</string>
         <string>--low-space</string>

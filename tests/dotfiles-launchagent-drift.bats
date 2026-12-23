@@ -95,6 +95,35 @@ sync_job_path() {
   /usr/bin/plutil -insert EnvironmentVariables.PATH -string "$1" "$SYNC_PLIST"
 }
 
+@test "doctor repairs a registered job through its named pass-through launcher" {
+  sync_fixture
+  local launcher="$TOOL_CHECKOUT/launchagents/bin/dotfiles-sync"
+  mkdir -p "${launcher%/*}"
+  cp "$BATS_TEST_DIRNAME/../launchagents/bin/dotfiles-sync" "$launcher"
+  plist "$SYNC_LABEL" true "$launcher" /bin/bash "$SYNC_SCRIPT"
+  /usr/bin/plutil -insert Program -string "$launcher" "$SYNC_PLIST"
+  sync_job_path "$TEST_DIR/job-bin"
+
+  run bash "$SYNC_PROBE" --fix
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"tool-path $SYNC_LABEL: chezmoi is missing"* ]]
+  ! grep -q '^bootstrap ' "$TEST_DIR/calls"
+
+  printf '#!/bin/sh\nexit 0\n' > "$launcher"
+  run bash "$SYNC_PROBE" --fix
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"tool-path-unverified $SYNC_LABEL:"* ]]
+  ! grep -q '^bootstrap ' "$TEST_DIR/calls"
+
+  cp "$BATS_TEST_DIRNAME/../launchagents/bin/dotfiles-sync" "$launcher"
+  cp "$TEST_DIR/job-chezmoi" "$TEST_DIR/job-bin/chezmoi"
+  run bash "$SYNC_PROBE" --fix
+  [ "$status" -eq 0 ]
+  grep -q '^bootstrap ' "$TEST_DIR/calls"
+  [ ! -e "$TEST_DIR/script-ran" ]
+  [ ! -e "$TEST_DIR/tool-ran" ]
+}
+
 @test "the sync job reports a missing tool without using the caller PATH or repairing" {
   sync_fixture
   sync_job_path "$TEST_DIR/job-bin"

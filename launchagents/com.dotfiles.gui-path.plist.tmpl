@@ -4,8 +4,11 @@
 <dict>
   <key>Label</key>
   <string>com.dotfiles.gui-path</string>
+  <key>Program</key>
+  <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-gui-path</string>
   <key>ProgramArguments</key>
   <array>
+    <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-gui-path</string>
     <string>/bin/bash</string>
     <string>-c</string>
     <string>FNM_DIR="$HOME/.local/share/fnm"; NODE_VER=$(cat "$HOME/.node-version" 2>/dev/null | sed 's/^v//'); NODE_BIN="$FNM_DIR/node-versions/v${NODE_VER}/installation/bin"; GUI_PATH="$NODE_BIN:{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin{{ if eq .chezmoi.arch "arm64" }}:/opt/homebrew/opt/curl/bin:/opt/homebrew/bin{{ end }}:$HOME/.local/bin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$HOME/bin"; launchctl setenv PATH "$GUI_PATH"; launchctl setenv BASH_ENV "$HOME/.config/dotfiles/bash-env.sh"; launchctl setenv ENV "$HOME/.config/dotfiles/bash-env.sh"; if [ -z "$(launchctl getenv NODE_EXTRA_CA_CERTS)" ]; then for CA in "$HOME/.config/ssl/corporate-combined-ca.pem" "$HOME/.config/ssl/macos-trust-bundle.pem"; do if [ -f "$CA" ]; then launchctl setenv NODE_EXTRA_CA_CERTS "$CA"; break; fi; done; fi</string>

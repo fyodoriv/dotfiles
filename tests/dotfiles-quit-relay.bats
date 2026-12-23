@@ -180,9 +180,10 @@ wait_for_line() { local i; for i in $(seq 50); do grep -q -- "$1" "$2" 2>/dev/nu
 @test "the agent-browser Chrome LaunchAgent runs Chrome through the relay" {
   plist="$BATS_TEST_DIRNAME/../launchagents/com.dotfiles.agent-browser-chrome.plist.tmpl"
   args="$(awk '/<key>ProgramArguments<\/key>/,/<\/array>/' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')"
-  [ "$(sed -n 1p <<< "$args")" = /bin/bash ]
-  [[ "$(sed -n 2p <<< "$args")" == */bin/dotfiles-quit-relay ]]
-  [ "$(sed -n 3p <<< "$args")" = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]
+  [[ "$(sed -n 1p <<< "$args")" == */launchagents/bin/dotfiles-agent-browser-chrome ]]
+  [ "$(sed -n 2p <<< "$args")" = /bin/bash ]
+  [[ "$(sed -n 3p <<< "$args")" == */bin/dotfiles-quit-relay ]]
+  [ "$(sed -n 4p <<< "$args")" = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]
 }
 
 @test "the agent-browser Chrome starts with --silent-launch, not --no-startup-window, so a quit event ends it (#348)" {

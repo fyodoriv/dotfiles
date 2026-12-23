@@ -243,6 +243,38 @@ make_checkout() {
   assert_blocked "input: private-pattern match"
 }
 
+@test "refuses nonregular gh api input paths for public writes" {
+  local fifo="$TEST_DIR/request.fifo"
+  mkfifo "$fifo"
+
+  run "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments --input "$fifo"
+  assert_blocked 'use a readable regular file or --input -'
+
+  run "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments "--input=$fifo"
+  assert_blocked 'use a readable regular file or --input -'
+}
+
+@test "allows a safe gh api input file and replays safe input from stdin" {
+  local body='{"body":"Safe fixture reply."}'
+  printf '%s\n' "$body" > "$TEST_DIR/in.json"
+  run "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments --input "$TEST_DIR/in.json"
+  assert_posted
+
+  rm "$GH_POSTED"
+  run bash -c 'printf "%s\n" "$1" | "$2" api -X POST repos/octo/tool/issues/3/comments --input -' _ "$body" "$GH_WRAPPER"
+  assert_posted
+  [ "$(cat "$GH_STDIN")" = "$body" ]
+}
+
+@test "keeps nonregular gh api input paths for confirmed private writes" {
+  local fifo="$TEST_DIR/request.fifo"
+  mkfifo "$fifo"
+  export STUB_VISIBILITY=private
+
+  run "$GH_WRAPPER" api -X POST repos/octo/tool/issues/3/comments --input "$fifo"
+  assert_posted
+}
+
 @test "blocks a private term in base64 content for the contents API" {
   local encoded
   encoded="$(printf 'owner: zzwidgetcorp\n' | base64)"

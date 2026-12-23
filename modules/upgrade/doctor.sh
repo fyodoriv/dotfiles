@@ -86,7 +86,8 @@ _upgrade_brew_formulae() {
 
   diagnostics="$(HOMEBREW_NO_AUTO_UPDATE=1 _timeout 20 brew doctor check_for_unlinked_but_not_keg_only 2>&1)" || link_rc=$?
   if [ "$link_rc" -ne 0 ]; then
-    if [[ "$diagnostics" = *"You have unlinked kegs in your Cellar."* ]]; then
+    # The second wording is from Homebrew 7.0.22.
+    if [[ "$diagnostics" = *"You have unlinked kegs in your Cellar."* || "$diagnostics" = *"kegs in your Cellar are not linked."* ]]; then
       while IFS= read -r formula; do
         if [[ "$formula" =~ ^[[:space:]]*([A-Za-z0-9][A-Za-z0-9._+@-]*)([[:space:]]+\(conflicts[[:space:]].*\))?[[:space:]]*$ ]]; then
           formula="${BASH_REMATCH[1]}"

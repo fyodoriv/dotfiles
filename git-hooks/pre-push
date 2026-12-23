@@ -294,12 +294,14 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     ask_destination
     range_args=("$local_sha" --not "${remote_heads[@]}")
     trusted_tips="${remote_heads[*]}"
+    allow_base="$remote_tip"
     if [ "$destination_answered" -eq 0 ] || [ "$heads_missing" -eq 1 ]; then
       new_ref_unbounded=1
     fi
   else
     range_args=("$local_sha" --not "$remote_sha")
     trusted_tips="$remote_sha"
+    allow_base="$remote_sha"
     merges="$(git -C "$CURRENT_REPO" rev-list --merges --max-count=1 "${range_args[@]}" 2>/dev/null)" || private_scan_error
     if [ -n "$merges" ]; then
       ask_destination
@@ -432,10 +434,13 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # commit adds, and its message, must not carry a home path, another
   # user's home path, an enterprise-style or signed-in enterprise host, or
   # a git@ remote on another host. These need no private pattern file, so
-  # they hold even where that file is missing or old. Paths that match a
-  # glob in the pushed .oss-readiness-allow are skipped (leak-guard test
-  # fixtures only). Print commit ids and classes only, never the text.
-  allow_re="$(oss_readiness_allow_regex "$CURRENT_REPO" "$local_sha" || true)"
+  # they hold even where that file is missing or old. Only fixture globs
+  # in the destination base can exempt a path from this scan. Print
+  # commit ids and classes only, never the text.
+  allow_re=""
+  if [ -n "$allow_base" ]; then
+    allow_re="$(oss_readiness_allow_regex "$CURRENT_REPO" "$allow_base")" || allow_re=""
+  fi
   rm -f "$marker_dir"/c.*
   while IFS= read -r commit; do
     [ -n "$commit" ] || continue

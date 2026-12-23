@@ -2065,3 +2065,89 @@ auto_env() {
   [ "$(tail -1 "$HEAVY_RUN_DIR/monitor.tsv" | cut -f2,6)" = "$(printf '42\t80')" ]
   [ "$(stat -f %Lp "$HEAVY_RUN_DIR/runs.tsv" 2>/dev/null || stat -c %a "$HEAVY_RUN_DIR/runs.tsv")" = 600 ]
 }
+
+# --browser (#887): a queued run that also counts toward heavy_run_browser_slots.
+@test "heavy-run: --browser: a second browser run waits while a plain run starts past it" {
+  export HEAVY_RUN_SLOTS=3
+  start_holder --browser
+  wait_held 1
+  "$SCRIPT" --browser touch "$BATS_TEST_TMPDIR/b2" &
+  wait_queued 1 "browser limit: 1/1 browser runs"
+  "$SCRIPT" touch "$BATS_TEST_TMPDIR/plain"
+  [ -e "$BATS_TEST_TMPDIR/plain" ]
+  [ ! -e "$BATS_TEST_TMPDIR/b2" ]
+  release_all
+  [ -e "$BATS_TEST_TMPDIR/b2" ]
+}
+
+@test "heavy-run: --browser: heavy_run_browser_slots lets more browser runs go" {
+  export HEAVY_RUN_SLOTS=3 HEAVY_RUN_BROWSER_SLOTS=2
+  start_holder --browser
+  wait_held 1
+  "$SCRIPT" --browser touch "$BATS_TEST_TMPDIR/b2"
+  [ -e "$BATS_TEST_TMPDIR/b2" ]
+  release_all
+}
+
+@test "heavy-run: --browser: the setting is read from the chezmoi data" {
+  export HEAVY_RUN_SLOTS=3
+  mkdir -p "$HOME/.config/chezmoi"
+  printf 'data:\n  heavy_run_browser_slots: 2\n' > "$HOME/.config/chezmoi/chezmoi.yaml"
+  start_holder --browser
+  wait_held 1
+  "$SCRIPT" --browser touch "$BATS_TEST_TMPDIR/b2"
+  [ -e "$BATS_TEST_TMPDIR/b2" ]
+  release_all
+}
+
+@test "heavy-run: --browser: a run with no browser still obeys the slot count" {
+  start_holder --browser
+  wait_held 1
+  "$SCRIPT" touch "$BATS_TEST_TMPDIR/plain" &
+  wait_queued 1 "no free slot (1/1 busy)"
+  [ ! -e "$BATS_TEST_TMPDIR/plain" ]
+  release_all
+  [ -e "$BATS_TEST_TMPDIR/plain" ]
+}
+
+@test "heavy-run: --browser: --status marks a browser run" {
+  start_holder --browser
+  wait_held 1
+  run "$SCRIPT" --status
+  [[ "$output" == *"slot 1: "*"[browser]"* ]]
+  release_all
+}
+
+@test "heavy-run: --browser: inside a browser run a nested --browser run goes at once" {
+  export HEAVY_RUN_SLOTS=2
+  run "$SCRIPT" --browser sh -c "'$SCRIPT' --browser touch '$BATS_TEST_TMPDIR/nested'"
+  [ "$status" -eq 0 ]
+  [ -e "$BATS_TEST_TMPDIR/nested" ]
+}
+
+@test "heavy-run: --browser: inside a plain run a nested --browser run does not wait for the browser limit" {
+  export HEAVY_RUN_SLOTS=3
+  start_holder --browser
+  wait_held 1
+  run timeout 20 "$SCRIPT" sh -c "'$SCRIPT' --browser touch '$BATS_TEST_TMPDIR/nested'"
+  [ "$status" -eq 0 ]
+  [ -e "$BATS_TEST_TMPDIR/nested" ]
+  release_all
+}
+
+@test "heavy-run: --browser: needs a command" {
+  run "$SCRIPT" --browser
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"Usage"* ]]
+}
+
+@test "heavy-run: --browser: rejects a bad HEAVY_RUN_BROWSER_SLOTS" {
+  HEAVY_RUN_BROWSER_SLOTS=0 run "$SCRIPT" --browser true
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"HEAVY_RUN_BROWSER_SLOTS must be 1-64"* ]]
+}
+
+@test "heavy-run: --browser: the command does not see the internal flag" {
+  run "$SCRIPT" --browser sh -c 'env | grep -c HEAVY_RUN_BROWSER_RUN || true'
+  [ "$output" = 0 ]
+}

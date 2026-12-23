@@ -1,3 +1,12 @@
+{{- /* Preserve one tool-added Include at the top of the existing SSH config. */ -}}
+{{- $target := get .chezmoi "targetFile" -}}
+{{- if $target -}}
+{{-   with lstat $target -}}
+{{-     if eq .type "file" -}}
+{{-       regexFind `(?i)^[ \t]*include[ \t]+[^# \t\r\n][^\r\n]*\r?\n` (include $target) -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
 {{ if .is_enterprise -}}
 # ── Enterprise overlay ───────────────────────────────────────────────
 # The org overlay may deploy ~/.ssh/config.enterprise. The trailing `*` makes

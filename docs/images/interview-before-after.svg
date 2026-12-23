@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 695 776" width="695" role="img" aria-label="full vim and interview vim: Every day: full vim, then Practice: interview vim" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14">
+<style>.t{font:600 15px system-ui,sans-serif;fill:#cdd6f4}</style>
+<rect width="695" height="776" rx="10" fill="#11111b"/>
+<text x="16" y="18" class="t">Every day: full vim</text>
+<rect x="10" y="28" width="675" height="339" rx="8" fill="#1e1e2e" stroke="#45475a"/>
+<text x="20.0" y="50" fill="#f2cdcd" textLength="8.4" font-weight="bold">W</text>
+<text x="53.6" y="50" fill="#45475a" textLength="8.4">1</text>
+<text x="70.4" y="50" fill="#cba6f7" textLength="50.4">import</text>
+<text x="129.2" y="50" fill="#f9e2af" textLength="16.8">os</text>
+<rect x="146.0" y="36" width="252.0" height="19" fill="#181825"/>
+<text x="171.2" y="50" fill="#f9e2af" textLength="226.8" font-weight="bold">&lt;- `os` imported but unused</text>
+<text x="20.0" y="69" fill="#009900" textLength="8.4">+</text>
+<text x="53.6" y="69" fill="#45475a" textLength="8.4">2</text>
+<text x="20.0" y="88" fill="#009900" textLength="8.4">+</text>
+<text x="53.6" y="88" fill="#45475a" textLength="8.4">3</text>
+<text x="20.0" y="107" fill="#009900" textLength="8.4">+</text>
+<text x="53.6" y="107" fill="#45475a" textLength="8.4">4</text>
+<text x="70.4" y="107" fill="#cba6f7" textLength="25.2">def</text>
+<text x="104.0" y="107" fill="#89b4fa" textLength="42.0">total</text>
+<text x="146.0" y="107" fill="#cdd6f4" textLength="109.2">(prices, tax=</text>
+<text x="255.2" y="107" fill="#fab387" textLength="33.6">0.13</text>
+<text x="288.8" y="107" fill="#cdd6f4" textLength="16.8">):</text>
+<text x="53.6" y="126" fill="#45475a" textLength="8.4">5</text>
+<text x="104.0" y="126" fill="#cdd6f4" textLength="67.2">result =</text>
+<text x="179.6" y="126" fill="#fab387" textLength="8.4">0</text>
+<text x="20.0" y="145" fill="#f2cdcd" textLength="8.4" font-weight="bold">W</text>
+<text x="53.6" y="145" fill="#b4befe" textLength="8.4">6</text>
+<rect x="70.4" y="131" width="33.6" height="19" fill="#2a2b3c"/>
+<rect x="104.0" y="131" width="42.0" height="19" fill="#2a2b3c"/>
+<text x="104.0" y="145" fill="#f9e2af" textLength="42.0">count</text>
+<rect x="146.0" y="131" width="25.2" height="19" fill="#2a2b3c"/>
+<text x="154.4" y="145" fill="#cdd6f4" textLength="8.4">=</text>
+<rect x="171.2" y="131" width="8.4" height="19" fill="#2a2b3c"/>
+<text x="171.2" y="145" fill="#fab387" textLength="8.4">0</text>
+<rect x="179.6" y="131" width="487.2" height="19" fill="#181825"/>
+<text x="204.8" y="145" fill="#f9e2af" textLength="462.0" font-weight="bold">&lt;- Local variable `count` is assigned to but never used</text>
+<text x="53.6" y="164" fill="#45475a" textLength="8.4">7</text>
+<text x="104.0" y="164" fill="#cba6f7" textLength="25.2">for</text>
+<text x="137.6" y="164" fill="#cdd6f4" textLength="42.0">price</text>
+<text x="188.0" y="164" fill="#89dceb" textLength="16.8">in</text>
+<text x="213.2" y="164" fill="#cdd6f4" textLength="58.8">prices:</text>
+<text x="53.6" y="183" fill="#45475a" textLength="8.4">8</text>
+<text x="137.6" y="183" fill="#cdd6f4" textLength="126.0">result += price</text>
+<text x="20.0" y="202" fill="#bbbb00" textLength="8.4">~</text>
+<text x="53.6" y="202" fill="#45475a" textLength="8.4">9</text>
+<text x="104.0" y="202" fill="#cba6f7" textLength="50.4">return</text>
+<text x="162.8" y="202" fill="#cdd6f4" textLength="84.0">result * (</text>
+<text x="246.8" y="202" fill="#fab387" textLength="8.4">1</text>
+<text x="263.6" y="202" fill="#cdd6f4" textLength="50.4">+ tax)</text>
+<text x="45.2" y="221" fill="#45475a" textLength="16.8">10</text>
+<text x="45.2" y="240" fill="#45475a" textLength="16.8">11</text>
+<text x="45.2" y="259" fill="#45475a" textLength="16.8">12</text>
+<text x="70.4" y="259" fill="#89b4fa" textLength="42.0">print</text>
+<text x="112.4" y="259" fill="#cdd6f4" textLength="67.2">(total([</text>
+<text x="179.6" y="259" fill="#fab387" textLength="8.4">3</text>
+<text x="188.0" y="259" fill="#cdd6f4" textLength="8.4">,</text>
+<text x="204.8" y="259" fill="#fab387" textLength="8.4">4</text>
+<text x="213.2" y="259" fill="#cdd6f4" textLength="25.2">]))</text>
+<text x="20.0" y="278" fill="#45475a" textLength="8.4">~</text>
+<text x="20.0" y="297" fill="#45475a" textLength="8.4">~</text>
+<text x="20.0" y="316" fill="#45475a" textLength="8.4">~</text>
+<rect x="20.0" y="321" width="67.2" height="19" fill="#94e2d5"/>
+<text x="28.4" y="335" fill="#181825" textLength="50.4">INSERT</text>
+<text x="95.6" y="335" fill="#89b4fa" textLength="92.4">shop.py | +</text>
+<rect x="196.4" y="321" width="361.2" height="19" fill="#45475a"/>
+<text x="372.8" y="335" fill="#89b4fa" textLength="176.4">unix | utf-8 | python</text>
+<rect x="557.6" y="321" width="50.4" height="19" fill="#313244"/>
+<text x="574.4" y="335" fill="#89b4fa" textLength="25.2">50%</text>
+<text x="633.2" y="335" fill="#6c7086" textLength="33.6">6:14</text>
+<text x="20.0" y="354" fill="#cdd6f4" textLength="487.2">F841: Local variable `count` is assigned to but never used</text>
+<text x="16" y="403" class="t">Practice: interview vim</text>
+<rect x="10" y="413" width="675" height="339" rx="8" fill="#1e1e2e" stroke="#45475a"/>
+<text x="36.8" y="435" fill="#af5f00" textLength="8.4">1</text>
+<text x="53.6" y="435" fill="#f5c2e7" textLength="50.4">import</text>
+<text x="112.4" y="435" fill="#cdd6f4" textLength="16.8">os</text>
+<text x="36.8" y="454" fill="#af5f00" textLength="8.4">2</text>
+<text x="36.8" y="473" fill="#af5f00" textLength="8.4">3</text>
+<text x="36.8" y="492" fill="#af5f00" textLength="42.0">4 def</text>
+<text x="87.2" y="492" fill="#94e2d5" textLength="42.0">total</text>
+<text x="129.2" y="492" fill="#cdd6f4" textLength="109.2">(prices, tax=</text>
+<text x="238.4" y="492" fill="#f38ba8" textLength="33.6">0.13</text>
+<text x="272.0" y="492" fill="#cdd6f4" textLength="16.8">):</text>
+<text x="36.8" y="511" fill="#af5f00" textLength="8.4">5</text>
+<text x="87.2" y="511" fill="#cdd6f4" textLength="67.2">result =</text>
+<text x="162.8" y="511" fill="#f38ba8" textLength="8.4">0</text>
+<text x="36.8" y="530" fill="#af5f00" textLength="8.4">6</text>
+<text x="87.2" y="530" fill="#cdd6f4" textLength="58.8">count =</text>
+<text x="154.4" y="530" fill="#f38ba8" textLength="8.4">0</text>
+<text x="36.8" y="549" fill="#af5f00" textLength="8.4">7</text>
+<text x="87.2" y="549" fill="#af5f00" textLength="25.2">for</text>
+<text x="120.8" y="549" fill="#cdd6f4" textLength="42.0">price</text>
+<text x="171.2" y="549" fill="#af5f00" textLength="16.8">in</text>
+<text x="196.4" y="549" fill="#cdd6f4" textLength="58.8">prices:</text>
+<text x="36.8" y="568" fill="#af5f00" textLength="8.4">8</text>
+<text x="120.8" y="568" fill="#cdd6f4" textLength="126.0">result += price</text>
+<text x="36.8" y="587" fill="#af5f00" textLength="8.4">9</text>
+<text x="87.2" y="587" fill="#af5f00" textLength="50.4">return</text>
+<text x="146.0" y="587" fill="#cdd6f4" textLength="84.0">result * (</text>
+<text x="230.0" y="587" fill="#f38ba8" textLength="8.4">1</text>
+<text x="246.8" y="587" fill="#cdd6f4" textLength="50.4">+ tax)</text>
+<text x="28.4" y="606" fill="#af5f00" textLength="16.8">10</text>
+<text x="28.4" y="625" fill="#af5f00" textLength="16.8">11</text>
+<text x="28.4" y="644" fill="#af5f00" textLength="16.8">12</text>
+<text x="53.6" y="644" fill="#94e2d5" textLength="42.0">print</text>
+<text x="95.6" y="644" fill="#cdd6f4" textLength="67.2">(total([</text>
+<text x="162.8" y="644" fill="#f38ba8" textLength="8.4">3</text>
+<text x="171.2" y="644" fill="#cdd6f4" textLength="8.4">,</text>
+<text x="188.0" y="644" fill="#f38ba8" textLength="8.4">4</text>
+<text x="196.4" y="644" fill="#cdd6f4" textLength="25.2">]))</text>
+<text x="20.0" y="663" fill="#89b4fa" textLength="8.4">~</text>
+<text x="20.0" y="682" fill="#89b4fa" textLength="8.4">~</text>
+<text x="20.0" y="701" fill="#89b4fa" textLength="8.4">~</text>
+<rect x="20.0" y="706" width="646.8" height="19" fill="#cdd6f4"/>
+<text x="28.4" y="720" fill="#1e1e2e" textLength="638.4" font-weight="bold">INTERVIEW  0 min  shop.py [+]                                           6:14</text>
+<text x="20.0" y="739" fill="#cdd6f4" textLength="100.8" font-weight="bold">-- INSERT --</text>
+</svg>

@@ -73,7 +73,12 @@ SCENES = {
     "vim": ("vim", 78, 17,
             [(1.5, "exec /usr/bin/vim shop.py", "Enter"), (1, "1G"), (.5, "5Go"), (.5, "count = 0", "Escape"), (.6, "A")],
             [(2.5, "exec /usr/bin/vim shop.py", "Enter"), (1.2, "1G"), (.5, "5Go"), (2.2, "count = 0", "Escape"), (.6, "A")]),
+    "interview": ("full vim and interview vim", 78, 17,
+                  [(2.5, "exec /usr/bin/vim shop.py", "Enter"), (1.2, "1G"), (.5, "5Go"), (2.2, "count = 0", "Escape"), (.6, "A")],
+                  [(1.5, "vim-interview shop.py", "Enter"), (.5, "1G"), (.5, "5Go"), (.5, "count = 0", "Escape"), (.6, "A")]),
 }
+# Scenes where both screens use dotfiles, with their own titles.
+BOTH = {"interview": ("Every day: full vim", "Practice: interview vim")}
 
 
 def tmux(base, *args):
@@ -120,6 +125,8 @@ def make_home(home, dotfiles):
 
 def screen(name, dotfiles):
     _, cols, rows, factory_keys, dotfiles_keys = SCENES[name]
+    keys_to_send = dotfiles_keys if dotfiles else factory_keys
+    dotfiles = dotfiles or name in BOTH
     base = pathlib.Path(tempfile.mkdtemp()).resolve()
     try:
         work = make_home(base / "you", dotfiles)
@@ -133,7 +140,7 @@ def screen(name, dotfiles):
             tmux(base, "send-keys", "PS1='you@mac %1~ %# '", "Enter")
         tmux(base, "send-keys", "clear", "Enter")
         time.sleep(1)
-        for wait, *keys in dotfiles_keys if dotfiles else factory_keys:
+        for wait, *keys in keys_to_send:
             tmux(base, "send-keys", *keys)
             time.sleep(wait)
         text = tmux(base, "capture-pane", "-e", "-p")
@@ -230,11 +237,12 @@ def panel(lines, top, title, cols, rows):
 
 def draw(name, before, after):
     label, cols, rows = SCENES[name][:3]
+    titles = BOTH.get(name, ("Before: factory settings", "After: with dotfiles"))
     height, width = rows * CELL_H + 62, round(cols * CELL_W + 40)
-    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {2 * height + 6}" width="{width}" role="img" aria-label="{label}: before and after dotfiles" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14">',
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {2 * height + 6}" width="{width}" role="img" aria-label="{label}: {titles[0]}, then {titles[1]}" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14">',
            '<style>.t{font:600 15px system-ui,sans-serif;fill:#cdd6f4}</style>',
            f'<rect width="{width}" height="{2 * height + 6}" rx="10" fill="#11111b"/>',
-           *panel(before, 0, "Before: factory settings", cols, rows), *panel(after, height, "After: with dotfiles", cols, rows), "</svg>"]
+           *panel(before, 0, titles[0], cols, rows), *panel(after, height, titles[1], cols, rows), "</svg>"]
     OUT.mkdir(exist_ok=True)
     path = OUT / f"{name}-before-after.svg"
     path.write_text("\n".join(svg) + "\n")

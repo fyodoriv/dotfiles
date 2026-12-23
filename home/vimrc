@@ -1,5 +1,6 @@
 " Beginner vim setup. Works with the vim that macOS ships, with or without plugins.
 " Learn:  :Practice  a 5-minute lesson     :Keys  the cheat sheet
+" Interview practice, with no helpers:  :Interview
 " Guide:  docs/vim.md in the dotfiles repo
 " Your own settings go in ~/.vimrc.local (loaded last, never touched by dotfiles).
 
@@ -7,6 +8,7 @@ unlet! skip_defaults_vim
 source $VIMRUNTIME/defaults.vim
 
 let s:lessons = fnamemodify(resolve(expand('<sfile>:p')), ':h') . '/vim-practice'
+let s:interview = fnamemodify(resolve(expand('<sfile>:p')), ':h') . '/vimrc-interview'
 let s:state = expand('~/.vim')
 let mapleader = ' '
 
@@ -127,6 +129,7 @@ endfunction
 
 function! s:PythonKeys() abort
   nnoremap <buffer> <F5> :call <SID>Run()<CR>
+  inoremap <buffer> <F5> <Esc>:call <SID>Run()<CR>
   nnoremap <buffer> <F6> :call <SID>Lint()<CR>
   nnoremap <buffer> <F7> :call <SID>Format()<CR>
   nmap <buffer> <leader>rr <F5>
@@ -241,6 +244,22 @@ function! s:Check() abort
   endif
 endfunction
 
+" Opens the plain interview vim on top of this one. Leave it to come back here.
+function! s:Interview(file) abort
+  if a:file !=# '' && bufloaded(a:file) && getbufvar(a:file, '&modified')
+    echo 'Save the file first: :w'
+    return
+  endif
+  setlocal autoread
+  execute 'silent !vim -u' shellescape(s:interview, 1) (a:file ==# '' ? '' : shellescape(fnamemodify(a:file, ':p'), 1))
+  " checktime asks a question about a file that is new, so read that one first.
+  if !&modified && filereadable(expand('%:p'))
+    edit
+  endif
+  checktime
+  redraw!
+endfunction
+
 " Opens your own settings, with ideas in a new file. They win over this file.
 function! s:Settings() abort
   tabedit ~/.vimrc.local
@@ -261,6 +280,7 @@ command! Settings call s:Settings()
 command! Keys call s:Keys()
 command! -nargs=? Practice call s:Practice(<q-args>)
 command! Check call s:Check()
+command! -nargs=? -complete=file Interview call s:Interview(<q-args>)
 
 augroup dotfiles_vim
   autocmd!

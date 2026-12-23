@@ -485,6 +485,7 @@ The following files and data are explicitly preserved and never created, modifie
 |---|---|
 | `~/.zshrc.local` | Personal shell overrides (sourced at end of `.zshrc`) |
 | `~/.vimrc.local` | Your vim settings, loaded after the dotfiles ones |
+| `~/interview-practice/` | Your answers from `vim-interview`. Made on first use, never changed by dotfiles |
 | `~/.zshenv.secrets` | API keys, tokens, enterprise credentials |
 | `~/.ssh/id_ed25519`, `~/.ssh/id_rsa` | SSH private/public keys |
 | `~/.config/chezmoi/key.txt` | age encryption key |

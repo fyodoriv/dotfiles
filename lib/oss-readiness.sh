@@ -93,6 +93,7 @@ oss_readiness_load_private_env() {
 
   OSS_READINESS_INTERNAL_PATTERN=''
   OSS_READINESS_PATTERN_VERSION=''
+  _oss_readiness_file_has_email_pattern=0
 
   # Well-known local-only candidate. Never committed; not part of any repo.
   candidate="${XDG_CONFIG_HOME:-$HOME/.config}/oss-readiness/oss-readiness.env"
@@ -103,12 +104,18 @@ oss_readiness_load_private_env() {
   fi
 
   [ -e "$candidate" ] || [ -L "$candidate" ] || return 1
+  # Read the email pattern from the file before restoring any optional fallback.
+  unset OSS_READINESS_PRIVATE_EMAIL_PATTERN
   if ! oss_readiness_parse_env_file "$candidate"; then
     OSS_READINESS_INTERNAL_PATTERN=''
     OSS_READINESS_PATTERN_VERSION=''
     OSS_READINESS_PRIVATE_EMAIL_PATTERN="$previous_email_pattern"
     return 2
   fi
+  if [ -n "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" ]; then
+    _oss_readiness_file_has_email_pattern=1
+  fi
+  OSS_READINESS_PRIVATE_EMAIL_PATTERN="${OSS_READINESS_PRIVATE_EMAIL_PATTERN-$previous_email_pattern}"
   [ -n "$OSS_READINESS_INTERNAL_PATTERN" ] || return 2
 }
 
@@ -256,11 +263,9 @@ oss_readiness_check_private_patterns() {
   return 0
 }
 
-# Succeeds when the loaded private env can guard a write to an owner's
-# public repo: it has a private pattern, and its OSS_READINESS_PATTERN_VERSION
-# is at least the minimum. Otherwise prints the reason and fails, so the
-# caller blocks the write. A missing or outdated file fails closed: an
-# outdated file let private references reach public repos before.
+# Require a private reference pattern and a current version from the file.
+# Owner-public writes also pass --require-email. Print a reason if the
+# selected file cannot supply the required patterns.
 oss_readiness_check_private_env() {
   local min have
   min="$(oss_readiness_min_version)"
@@ -272,6 +277,10 @@ oss_readiness_check_private_env() {
   case "$have" in '' | *[!0-9]*) have=0 ;; esac
   if [ "$have" -lt "$min" ]; then
     echo "the private pattern file is version $have, and this dotfiles needs version $min or later; copy the current ~/.config/oss-readiness/ from the machine that has it"
+    return 1
+  fi
+  if [ "${1:-}" = --require-email ] && [ "${_oss_readiness_file_has_email_pattern:-0}" != 1 ]; then
+    echo "the private pattern file (~/.config/oss-readiness/oss-readiness.env) has no OSS_READINESS_PRIVATE_EMAIL_PATTERN"
     return 1
   fi
   oss_readiness_check_private_patterns

@@ -144,8 +144,8 @@ _run_with_inherited_patterns() {
 
 # Replaces the pattern in the private env file with "$1".
 _set_internal_pattern() {
-  printf "OSS_READINESS_INTERNAL_PATTERN='%s'\nOSS_READINESS_PATTERN_VERSION=%s\n" \
-    "$1" "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" \
+  printf "OSS_READINESS_INTERNAL_PATTERN='%s'\nOSS_READINESS_PRIVATE_EMAIL_PATTERN='%s'\nOSS_READINESS_PATTERN_VERSION=%s\n" \
+    "$1" "$MAIL" "$(cat "$REPO_ROOT/config/oss-readiness-min-version")" \
     > "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
 }
 

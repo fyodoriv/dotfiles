@@ -174,11 +174,9 @@ the questionnaire.
 
 ## Phase 3: Refresh tooling
 
-Read and follow the `update-tooling` skill, steps 1 to 4. It fast-forwards
-clean checkouts, rebuilds the applied agentbrew, runs
-`agentbrew sync --pull --no-recommended --agentfile …`,
-applies dotfiles, reloads LaunchAgents, and runs the health checks. Keep its
-safety rules. Its step 5 (next work) feeds this skill's report.
+Read and follow the `update-tooling` skill, steps 1 to 4, with its safety rules.
+Carry the results from the shared post-refresh command in step 4 into this
+report. Its step 5 supplies the next work.
 
 Time the `dotfiles apply --if-changed` step and record it in Phase 12 as
 `--metric dotfiles_apply_secs=<n>`. On an unchanged machine it prints

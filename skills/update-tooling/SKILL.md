@@ -455,6 +455,15 @@ archived; any loaded job is off-rule and gets removed):
 ! launchctl list | rg -qi 'minsky'
 ```
 
+Finish step 4 with the shared post-refresh check:
+
+```bash
+heavy-run env -u DOTFILES_DIR "$DOTFILES_APPLIED/bin/dotfiles-post-refresh" "$AGENTBREW_APPLIED"
+```
+
+Use its short status and **Needed from you** list in the report. Keep any
+failed check visible. Close the chat with “Type `/work` in a new session.”
+
 If a check needs authentication, preserve the evidence, follow the active SSO
 protocol, and continue independent checks. Do not call the machine stable until
 the remaining failure is classified as fixed, intentionally skipped, or blocked.

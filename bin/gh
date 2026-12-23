@@ -155,12 +155,39 @@ _gh_is_write_shaped() {
   [ -n "$method" ] || [ "$fields" = 1 ]
 }
 
+_gh_wrapper_is_agent_context() {
+  # The agent policy (footer, PR body rules, approval gate) is the owner's.
+  # ~/.gitconfig sets dotfiles.agentPolicy=false on everyone else's Mac.
+  _agent_attr_enabled || return 1
+  [ -n "${AGENT_PUBLIC_WRITE_GUARD:-}" ] ||
+    [ -n "${DEVIN_SESSION_ID:-}" ] ||
+    [ -n "${CLAUDE_CODE_SSE_PORT:-}" ] ||
+    [ -n "${CURSOR_AGENT:-}" ] ||
+    [ -n "${WINDSURF_AGENT:-}" ] ||
+    [ -n "${CODEX_AGENT:-}" ]
+}
+
+self_dir=""
+strip_loaded=false
+_ghpl_defer_agent_pr_body=0
 if _gh_is_write_shaped "$@"; then
-  leak_lib="$(cd "$(dirname "$0")" && pwd)/../lib/gh-public-leak.sh"
+  self_dir="$(cd "$(dirname "$0")" && pwd)"
+  leak_lib="$self_dir/../lib/gh-public-leak.sh"
   if [ ! -f "$leak_lib" ]; then
     echo "gh wrapper: blocked a write: lib/gh-public-leak.sh is missing next to this wrapper." >&2
     exit 1
   fi
+  case "${1:-} ${2:-}" in
+    "pr create"|"pr new")
+      strip_lib="$self_dir/../lib/strip-agent-attribution.sh"
+      if [ -z "${MINSKY_PIPELINE:-}" ] && [ -f "$strip_lib" ]; then
+        # shellcheck source=lib/strip-agent-attribution.sh
+        . "$strip_lib"
+        strip_loaded=true
+        if _gh_wrapper_is_agent_context; then _ghpl_defer_agent_pr_body=1; fi
+      fi
+      ;;
+  esac
   # shellcheck source=lib/gh-public-leak.sh
   . "$leak_lib"
   gh_public_leak_guard "$@"
@@ -252,27 +279,17 @@ fi
 # and one footer policy.
 # Resolve relative to this script's location so the wrapper works
 # from any user's clone (no hardcoded $HOME).
-self_dir="$(cd "$(dirname "$0")" && pwd)"
+self_dir="${self_dir:-$(cd "$(dirname "$0")" && pwd)}"
 strip_lib="$self_dir/../lib/strip-agent-attribution.sh"
 if [ ! -f "$strip_lib" ]; then
   # Defense-in-depth: if the lib disappears, fall back to plain gh
   # rather than blocking the user.
   exec "$REAL_GH" "$@"
 fi
-# shellcheck source=lib/strip-agent-attribution.sh
-. "$strip_lib"
-
-_gh_wrapper_is_agent_context() {
-  # The agent policy (footer, PR body rules, approval gate) is the owner's.
-  # ~/.gitconfig sets dotfiles.agentPolicy=false on everyone else's Mac.
-  _agent_attr_enabled || return 1
-  [ -n "${AGENT_PUBLIC_WRITE_GUARD:-}" ] ||
-    [ -n "${DEVIN_SESSION_ID:-}" ] ||
-    [ -n "${CLAUDE_CODE_SSE_PORT:-}" ] ||
-    [ -n "${CURSOR_AGENT:-}" ] ||
-    [ -n "${WINDSURF_AGENT:-}" ] ||
-    [ -n "${CODEX_AGENT:-}" ]
-}
+if ! "$strip_loaded"; then
+  # shellcheck source=lib/strip-agent-attribution.sh
+  . "$strip_lib"
+fi
 
 PR_BODY_FIELDS='^[[:blank:]]*([-*+][[:blank:]]+)?([*][*]|__)?(status|exempt|hypothesis|measurement|success|pivot|anchor)([*][*]|__)?[[:blank:]]*:'
 
@@ -851,14 +868,14 @@ while [ "$i" -lt "$nargs" ]; do
       if [ "$path" = "-" ]; then
         path=/dev/stdin
       elif [ ! -f "$path" ]; then
-        if [ "${argv[0]} ${argv[1]}" = "pr create" ] && _gh_wrapper_is_agent_context; then
+        if [ "$_ghpl_defer_agent_pr_body" = 1 ]; then
           # Only read an already open pipe. Opening a named FIFO can
           # block forever if there is no writer.
           if ! [[ "$path" =~ ^/dev/(stdin|fd/[0-9]+)$ ]] || [ ! -p "$path" ]; then
             echo "gh wrapper: use --body-file - or a regular file for an agent PR." >&2
             exit 1
           fi
-          # The initial leak scan skips non-regular paths. Scan the raw
+          # The initial leak scan leaves this agent PR body here. Scan the raw
           # bytes before stripping, with the same target and a separate
           # EXIT trap so the wrapper still cleans up both files.
           raw=$(mktemp -t gh-wrapper-stream.XXXXXX)

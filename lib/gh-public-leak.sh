@@ -602,8 +602,8 @@ _ghpl_buffer_stdin() {
   _ghpl_stdin="$buffer"
 }
 
-# Adds file "$2" ("-" is stdin) under label "$1". The wrapper handles
-# nonregular PR body files later. Typed API fields must be checked here.
+# Adds file "$2" ("-" is stdin) under label "$1". When "$3" is 1, the
+# agent PR wrapper will buffer and check a nonregular body file later.
 _ghpl_file() {
   local path="$2"
   if [ "$path" = "-" ]; then
@@ -611,7 +611,7 @@ _ghpl_file() {
     path="$_ghpl_stdin"
   fi
   if [ ! -f "$path" ]; then
-    [ "${3:-}" != --require-regular ] || return 1
+    [ "${3:-0}" = 1 ] || return 1
     return 0
   fi
   [ -r "$path" ] || return 1
@@ -638,14 +638,13 @@ _ghpl_gistfile() {
     _ghpl_file "gist file" -
     return $?
   fi
-  if [ -f "$val" ]; then
+  if [ -e "$val" ] || [ -L "$val" ]; then
     _ghpl_file "gist file" "$val" || return 1
     _ghpl_text "gist file name" "${val##*/}"
     return $?
   fi
   # gh expands glob patterns itself.
   while IFS= read -r f; do
-    [ -f "$f" ] || continue
     matched=1
     _ghpl_file "gist file" "$f" || return 1
     _ghpl_text "gist file name" "${f##*/}" || return 1
@@ -666,7 +665,7 @@ _ghpl_field() {
   esac
   before="${#_ghpl_pl[@]}"
   if [ "$typed" = 1 ] && [ "${val#@}" != "$val" ]; then
-    _ghpl_file "$label" "${val#@}" --require-regular || return 1
+    _ghpl_file "$label" "${val#@}" || return 1
   else
     _ghpl_text "$label" "$kv" || return 1
   fi
@@ -717,7 +716,7 @@ _ghpl_collect() {
     val="${_ghpl_iv[$idx]}"
     case "$kind" in
       text) _ghpl_text "$label" "$val" ;;
-      file) _ghpl_file "$label" "$val" ;;
+      file) _ghpl_file "$label" "$val" "${_ghpl_defer_agent_pr_body:-0}" ;;
       asset) _ghpl_asset "$label" "$val" ;;
       gistfile) _ghpl_gistfile "$val" ;;
       field-raw) _ghpl_field 0 "$val" ;;
@@ -869,7 +868,12 @@ gh_public_leak_guard() {
   trap _ghpl_cleanup EXIT
   if ! _ghpl_collect; then
     if _ghpl_confirm_public; then
-      echo "gh wrapper: blocked a write to public $_ghpl_target: could not collect request content. For API input, use a readable regular file or --input -." >&2
+      echo "gh wrapper: blocked a write to public $_ghpl_target: could not collect request content." >&2
+      if [ "$_ghpl_cmd" = api ]; then
+        echo 'For API input, use a readable regular file or --input -.' >&2
+      else
+        echo 'Use a readable regular file or - for standard input.' >&2
+      fi
       _ghpl_cleanup
       exit 1
     fi

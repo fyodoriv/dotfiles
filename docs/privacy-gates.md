@@ -114,6 +114,9 @@ short version every contributor needs:
    `@path` for readable regular files or `@-` for standard input. The guard
    can also buffer and replay a piped GraphQL query after checking that it
    is read-only.
+   Public issue bodies, release notes and gist files use readable regular
+   files or `-` for standard input. For agent pull request bodies, the
+   wrapper also checks streams passed as `/dev/stdin` or process substitutions.
    A matcher or generic marker scan error stops the push without printing
    the expression. The staged and pushed secret scanners also stop on matcher
    errors. If a selected pattern file is unreadable or invalid, hooks and

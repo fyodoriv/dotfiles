@@ -70,6 +70,12 @@ vscode
 .config/fastfetch
 {{- end }}
 
+# Someone's own ~/.vimrc file stays theirs (target path). Only a link is managed.
+{{- $vimrc := lstat (joinPath .chezmoi.homeDir ".vimrc") }}
+{{- if and $vimrc (ne $vimrc.type "symlink") }}
+.vimrc
+{{- end }}
+
 # AI tooling (opt-in)
 {{- if not (dig "use_ai_tools" false .) }}
 .zshrc.ai-tools

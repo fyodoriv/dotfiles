@@ -39,6 +39,7 @@ These files in the repo's `home/` directory are symlinked into `~/`:
 | `home/gitignore_global` | `~/.gitignore_global` | Global gitignore: macOS, Node, Python, IDE artifacts |
 | `home/git-editor` | `~/.git-editor` | Smart git editor: detects VS Code/nano, skips in non-interactive |
 | `home/gitcommit_template` | `~/.gitcommit_template` | Conventional commit template |
+| `home/vimrc` | `~/.vimrc` | [Beginner vim](vim.md): lessons, Python keys, six pinned plugins. Skipped when you have your own `~/.vimrc` |
 | `home/tmux.conf` | `~/.tmux.conf` | tmux config: Ctrl-A prefix, vim keys, Dracula theme (full only) |
 | `home/ideavimrc` | `~/.ideavimrc` | IdeaVim config: 275 keybindings for JetBrains IDEs (full only) |
 | `home/sleep` | `~/.sleep` | Sleepwatcher hook: logs sleep events when sleepwatcher runs |
@@ -175,7 +176,7 @@ These tables show representative packages. The [uv lifecycle script](../.chezmoi
 |---|---|
 | Git | `git-delta`, `gh`, `commitlint`, `gitleaks` |
 | Shell | `atuin`, `direnv`, `fnm`, `fzf`, `pyenv`, `uv`, `yarn`, `zoxide`, `zsh-autosuggestions`, `zsh-fast-syntax-highlighting`, `zsh-history-substring-search`, `zsh-syntax-highlighting` |
-| Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `jq`, `ripgrep`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
+| Tools | `bat`, `bats-core`, `btop`, `coreutils`, `eza`, `fastfetch`, `fd`, `fswatch`, `gum`, `htop`, `jq`, `ripgrep`, `ruff`, `shellcheck`, `shfmt`, `sleepwatcher`, `terminal-notifier`, `tealdeer`, `tree`, `yq` |
 | Prompt | `starship` |
 | Backups | `restic` for careerbrew backups |
 

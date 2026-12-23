@@ -1,0 +1,35 @@
+DAY 7 OF 7: A REAL PYTHON EDIT                        about 5 minutes
+
+  o = new line below    O = new line above
+  >> = indent           << = outdent
+  In a real .py file: F5 runs it, F6 checks it, F7 formats it.
+
+Pick the keys yourself today. Type  :Check  when you are done.
+
+--- 1  Indent the second line with >>.
+def hello():
+print("hello")
+--- goal
+def hello():
+    print("hello")
+--- end
+
+--- 2  Press o on the first line and add the missing line.
+total = 0
+    total += price
+--- goal
+total = 0
+for price in prices:
+    total += price
+--- end
+
+--- 3  Repair the function. Use any keys you like.
+def greet(nam):
+    # old line, delete me
+    messge = "Hi " + "name"
+return message
+--- goal
+def greet(name):
+    message = "Hi " + name
+    return message
+--- end

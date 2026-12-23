@@ -1,0 +1,31 @@
+DAY 1 OF 7: TYPE, STOP, UNDO                          about 5 minutes
+
+Vim has two main modes. In normal mode, keys are commands.
+In insert mode, keys type text.
+
+  i = start typing before the cursor     Esc = stop typing
+  x = delete the letter under the cursor
+  u = undo
+
+Change the text under each number until it matches its goal.
+Move with the arrow keys or h j k l. Then type  :Check  and Enter.
+
+--- 1  Put the cursor on the extra "t". Press x.
+The catt sat on the mat.
+--- goal
+The cat sat on the mat.
+--- end
+
+--- 2  Put the cursor on "f". Press i, type def and a space, press Esc.
+foo():
+--- goal
+def foo():
+--- end
+
+--- 3  Fix both words. Use x and i.
+retrun reslt
+--- goal
+return result
+--- end
+
+Leave with  :q  and Enter. Nothing here is saved.

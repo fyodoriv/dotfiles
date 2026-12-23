@@ -1,0 +1,32 @@
+DAY 2 OF 7: MOVE FAST                                 about 5 minutes
+
+  w = next word      b = previous word
+  0 = start of line  $ = end of line
+  A = type at the end of the line    I = type at the start
+  gg = top of file   G = end of file
+
+Try not to use the arrow keys today. Type  :Check  when you are done.
+
+--- 1  Press A, type a colon, press Esc.
+if total > 10
+--- goal
+if total > 10:
+--- end
+
+--- 2  Press I, type # and a space, press Esc.
+this is a comment
+--- goal
+# this is a comment
+--- end
+
+--- 3  Press w until you reach "bleu". Fix it.
+colors = red, green, bleu, black
+--- goal
+colors = red, green, blue, black
+--- end
+
+--- 4  Press $ to jump to the end. Press x.
+print("hello"))
+--- goal
+print("hello")
+--- end

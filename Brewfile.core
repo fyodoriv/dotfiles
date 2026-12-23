@@ -52,6 +52,7 @@ brew "mas"               # App Store CLI — used by dotfiles-resilience-setup t
 brew "defaultbrowser"    # CLI to set the macOS default browser — used by bin/chromework-install
 brew "restic"
 brew "ripgrep"
+brew "ruff"              # Python lint and format — used by home/vimrc
 brew "shellcheck"
 brew "shfmt"             # syntax tree for inert document writes in the git guard
 brew "sleepwatcher"

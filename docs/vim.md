@@ -1,0 +1,92 @@
+# Learn vim with small Python edits
+
+Five minutes a day for a week is enough for everyday edits. This page is for a
+person who has never used vim. Nothing here can break your files: lessons open
+in a throwaway window.
+
+## Start now
+
+1. Open a terminal and type `vim`.
+2. Type `:Practice` and press Enter. This opens the next 5-minute lesson.
+3. Change each text until it matches its goal.
+4. Type `:Check`. It says what is done and what is next.
+5. Type `:q` to leave.
+
+Stuck? Press `Esc` twice, then `u` to undo. `:q!` leaves and throws away
+changes.
+
+## The week
+
+| Day | You learn | Keys |
+|---|---|---|
+| 1 | Type, stop, undo | `i` `Esc` `x` `u` |
+| 2 | Move fast | `w` `b` `0` `$` `A` `I` |
+| 3 | Delete and change | `dw` `dd` `D` `cw` |
+| 4 | Copy, paste, repeat | `yy` `p` `3dd` |
+| 5 | Change what is inside | `ci"` `ci(` `ciw` `.` |
+| 6 | Find and replace | `/` `n` `*` `:s` |
+| 7 | A real Python edit | `o` `>>` and your own choice |
+
+- `:Practice` opens the day after the last one you finished.
+- `:Practice 3` opens day 3 again.
+- `:Keys` shows the cheat sheet. The same text is in
+  [keys.txt](../home/vim-practice/keys.txt).
+- After day 7, make one real edit in vim each day.
+- Want more? Run `vimtutor` in the shell. It is vim's own 30-minute course.
+
+## Edit a Python file
+
+Type `vim hello.py`. Hold `fn` for the F keys on a Mac laptop, or use the
+Space keys.
+
+| Key | What it does |
+|---|---|
+| `F5` or `Space` `r` `r` | Saves and runs the file. It uses the nearest `.venv` when there is one |
+| `F6` or `Space` `c` `e` | Lists problems that ruff finds. `Enter` jumps to one, `:cclose` hides the list |
+| `F7` or `Space` `c` `f` | Formats the file with ruff |
+| `g]` and `g[` | Next and previous problem |
+| `gcc` | Turns a line into a comment, and back |
+
+With the plugins installed, saving a Python file also formats it.
+
+The Space keys, `jk` to stop typing, `gcc` and the split keys match
+`~/.ideavimrc`. What you learn here works in JetBrains editors too.
+
+## What gets installed
+
+- `~/.vimrc` links to [`home/vimrc`](../home/vimrc). If you already have your
+  own `~/.vimrc` file, dotfiles leaves it alone and installs none of this.
+- `ruff` comes from Homebrew. Without it, `F6` and `F7` say how to install it.
+- Six plugins go to `~/.vim/pack/dotfiles`. Vim works without them.
+
+| Plugin | Why |
+|---|---|
+| catppuccin/vim | The same light and dark colors as Ghostty |
+| lightline.vim | A status line that shows the mode you are in |
+| ale | Ruff problems beside the line, and format on save |
+| vim-gitgutter | Marks changed lines |
+| vim-commentary | `gcc` |
+| auto-pairs | Closes brackets and quotes |
+
+Each plugin is fixed to one reviewed commit in the
+[plugin script](../.chezmoiscripts/run_after_vim-plugins.sh). Nothing updates
+by itself.
+
+## Change it
+
+Put your own settings in `~/.vimrc.local`. It loads last, and dotfiles never
+touches it.
+
+```vim
+let g:ale_fix_on_save = 0      " do not format when I save
+let g:AutoPairs = {}           " do not close brackets for me
+```
+
+To paste text from the Mac, press `i` and then `Cmd-V`. To copy to the Mac,
+select lines with `V` and press `Space` `y`.
+
+Undo history stays in `~/.vim/undo`, so `u` works after you reopen a file.
+Files with `secret` in the name, `.env` files, keys and temporary files keep no
+history.
+
+To remove the plugins, delete `~/.vim/pack/dotfiles`.

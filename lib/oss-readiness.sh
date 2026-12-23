@@ -311,7 +311,7 @@ oss_readiness_allow_regex() {
 oss_readiness_email_is_safe() {
   local email="$1"
   [ -n "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" ] || return 0
-  if oss_readiness_with_pattern "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" grep -E -f /dev/fd/3 <<< "$email" >/dev/null 2>&1; then
+  if oss_readiness_with_pattern "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" grep -iE -f /dev/fd/3 <<< "$email" >/dev/null 2>&1; then
     return 1
   else
     [ "$?" -eq 1 ] || return 2

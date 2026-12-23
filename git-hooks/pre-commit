@@ -299,7 +299,7 @@ report_staged_secrets "${STAGED[@]}" || violations=1
 commit_email="$(git config user.email 2>/dev/null || echo "")"
 if ! oss_readiness_email_is_safe "$commit_email"; then
   if [ "${ALLOW_PRIVATE_EMAIL:-0}" != "1" ]; then
-    printf '%s✗ Committer email is %s — it would reach git log on GitHub.com.%s\n' "$RED" "$commit_email" "$RST" >&2
+    printf '%s✗ Committer email matches the private-email pattern.%s\n' "$RED" "$RST" >&2
     printf '\n' >&2
     printf '%sFix:%s set a public-safe email for this repo:\n' "$YEL" "$RST" >&2
     printf '      git -C %s config user.email <your-public@email>\n' "$DOTFILES_DIR" >&2

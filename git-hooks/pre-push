@@ -496,7 +496,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # email. Nothing rewrites history after the push, so a private email
   # would reach GitHub.com as-is. Run against CURRENT_REPO (the repo being
   # pushed FROM), not DOTFILES_DIR (where this hook lives).
-  bad_emails=()
+  bad_emails=0
+  bad_taggers=0
   git -C "$CURRENT_REPO" log --format='%ae%n%ce' "${range_args[@]}" 2>/dev/null |
     sort -u > "$marker_dir/emails" || private_scan_error
   # Tagger emails of pushed annotated tags (step 0) get the same check.
@@ -508,15 +509,19 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     if oss_readiness_email_is_safe "$email"; then
       continue
     elif [ "$?" -eq 1 ]; then
-      bad_emails+=("$email${email_role:+ ($email_role)}")
+      bad_emails=$((bad_emails + 1))
+      if [ "$email_role" = tagger ]; then bad_taggers=$((bad_taggers + 1)); fi
     else
       private_scan_error
     fi
   done < "$marker_dir/emails"
 
-  if [ "${#bad_emails[@]}" -gt 0 ]; then
+  if [ "$bad_emails" -gt 0 ]; then
     printf '%s✗ Private author or committer emails cannot reach GitHub.com:%s\n' "$RED" "$RST" >&2
-    printf '   %s\n' "${bad_emails[@]}" >&2
+    printf '   %d identity record(s) match the private-email pattern.\n' "$bad_emails" >&2
+    if [ "$bad_taggers" -gt 0 ]; then
+      printf '   %d match(es) came from annotated tags (tagger).\n' "$bad_taggers" >&2
+    fi
     printf '\n' >&2
     printf '%sUse a public identity, then amend the affected commits before pushing.%s\n' "$YEL" "$RST" >&2
     scan_failed=1

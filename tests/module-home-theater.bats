@@ -52,6 +52,9 @@ MOCK
       results+=("$id=fail")
     fi
   }
+  check_advisory() {
+    if eval "$3" >/dev/null 2>&1; then results+=("$1=pass"); else results+=("$1=warn"); fi
+  }
 }
 
 teardown() {
@@ -128,10 +131,21 @@ good_machine() {
   good_machine
   echo '{"device":{"modelName":"QN65S92C","networkType":"wireless"}}' > "$TEST_DIR/tv"
   source "$MODULE"
-  [ "$(result home_theater.tv_wired)" = fail ]
+  [ "$(result home_theater.tv_wired)" = warn ]
   results=(); unset SAMSUNG_TV_HOST
   source "$MODULE"
   [ -z "$(result home_theater.tv_wired)" ]
+}
+
+@test "home-theater: the real doctor prints the Wi-Fi TV line and counts no failure for it" {
+  command -v jq >/dev/null || skip "jq not installed"
+  good_machine
+  echo '{"device":{"networkType":"wireless"}}' > "$TEST_DIR/tv"
+  run env DOTFILES_HOME_THEATER=true DOTFILES_DOCTOR_NOTIFY=0 DOTFILES_PROFILE=full \
+    DOTFILES_LOCAL_OVERRIDES="$TEST_DIR/overrides" XDG_STATE_HOME="$TEST_HOME/.local/state" \
+    bash "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --json --module home-theater
+  printf '%s\n' "$output" | jq -e '[.[] | select(.id == "home_theater.tv_wired")]
+    | length == 1 and .[0].status == "warn" and (.[0].message | contains("wired Ethernet"))' >/dev/null
 }
 
 @test "home-theater: brew template gates plex and vlc while full already supplies duti" {

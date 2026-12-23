@@ -56,8 +56,9 @@ check "home_theater.no_sleep_on_ac" \
 # The host goes into an eval'd check, so only plain host characters pass.
 case "${SAMSUNG_TV_HOST:-}" in *[!A-Za-z0-9.:-]*) SAMSUNG_TV_HOST="" ;; esac
 if [ -n "${SAMSUNG_TV_HOST:-}" ]; then
-  check "home_theater.tv_wired" \
+  # Advisory: wireless is an accepted state, so it never counts as a failure.
+  check_advisory "home_theater.tv_wired" \
     "Samsung TV at $SAMSUNG_TV_HOST is on wired Ethernet (fix: plug in a cable; TV Settings > Connection > Network)" \
     "curl -fsS -m 3 'http://$SAMSUNG_TV_HOST:8001/api/v2/' | tr -d '\\000-\\037' | jq -e '.device.networkType == \"wired\"'" \
-    ""
+    "plug the TV in with a cable"
 fi

@@ -105,7 +105,12 @@ short version every contributor needs:
    that the private reference and optional email expressions compile.
    Inherited patterns cannot arm the gate. The GitHub write guard also blocks
    public writes if a generic marker or secret scan fails.
-   A matcher error stops the push without printing the expression. Fix the
+   A matcher or generic marker scan error stops the push without printing
+   the expression. The staged and pushed secret scanners also stop on matcher
+   errors. If a selected pattern file is unreadable or invalid, hooks and
+   public GitHub writes stop even when the overlay is absent. A failed GraphQL
+   mutation probe blocks a public write. The tracked-file scan fails when Git
+   cannot list the files. Fix the
    local file and run `dotfiles doctor --full --module git` before retrying.
    Generic markers
    (home paths, enterprise hosts, `git@` remotes) run on pushed lines and

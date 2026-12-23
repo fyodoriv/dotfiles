@@ -121,7 +121,8 @@ if [ "$gated_repo" -eq 0 ]; then
   run_chained_hooks "$@"
 fi
 
-oss_readiness_load_private_env "$(basename "$CURRENT_REPO")" >/dev/null 2>&1 || true
+pattern_load_status=0
+oss_readiness_load_private_env "$(basename "$CURRENT_REPO")" >/dev/null 2>&1 || pattern_load_status=$?
 
 if [ -t 2 ]; then
   RED=$'\033[31m'
@@ -141,6 +142,11 @@ if [ "$owner_public" -eq 1 ]; then
     printf '%sThe pattern file is local-only and never goes through a repo. See SECURITY.md "Private pattern file".%s\n' "$YEL" "$RST" >&2
     exit 1
   fi
+fi
+
+if [ "$pattern_load_status" -gt 1 ]; then
+  echo "Push blocked: the private pattern file is unreadable or invalid." >&2
+  exit 1
 fi
 
 # ── Fail closed when an overlay is installed ───────────────────────────
@@ -440,15 +446,15 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     } > "$marker_dir/c.$commit" || private_scan_error
   done < "$marker_dir/commits"
   marker_hits=()
-  while IFS=$'\t' read -r f class; do
-    [ -n "$f" ] || continue
-    marker_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "${f##*/c.}"): $class")
-  done < <(
-    if compgen -G "$marker_dir/c.*" >/dev/null; then
-      awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="$gh_hosts" \
-        -f "$DOTFILES_DIR/lib/private-ref-markers.awk" "$marker_dir"/c.* 2>/dev/null || true
-    fi
-  )
+  if compgen -G "$marker_dir/c.*" >/dev/null; then
+    awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="$gh_hosts" \
+      -f "$DOTFILES_DIR/lib/private-ref-markers.awk" "$marker_dir"/c.* \
+      > "$marker_dir/marker-hits" 2>/dev/null || private_scan_error
+    while IFS=$'\t' read -r f class; do
+      [ -n "$f" ] || continue
+      marker_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "${f##*/c.}"): $class")
+    done < "$marker_dir/marker-hits"
+  fi
   if [ "${#marker_hits[@]}" -gt 0 ]; then
     printf '%s✗ %d private reference(s) in lines or messages of pushed commits:%s\n' "$RED" "${#marker_hits[@]}" "$RST" >&2
     printf '   %s\n' "${marker_hits[@]}" >&2

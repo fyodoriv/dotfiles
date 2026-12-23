@@ -17,7 +17,11 @@ source "$REPO_ROOT/lib/oss-readiness.sh"
     return 1
   fi
 
-  local rel scan_status hits=()
+  local rel scan_status hits=() tracked="$BATS_TEST_TMPDIR/tracked-files"
+  if ! git ls-files -z > "$tracked" 2>/dev/null; then
+    echo "Cannot list tracked files for the private-reference scan." >&2
+    return 1
+  fi
   while IFS= read -r -d '' rel; do
     [ -z "$rel" ] && continue
     scan_status=0
@@ -27,7 +31,7 @@ source "$REPO_ROOT/lib/oss-readiness.sh"
       1) ;;
       *) printf 'Private-reference scan failed for %s.\n' "$rel" >&2; return 1 ;;
     esac
-  done < <(git ls-files -z)
+  done < "$tracked"
 
   if [ ${#hits[@]} -gt 0 ]; then
     echo "Files mentioning configured private identifiers:"

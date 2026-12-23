@@ -73,7 +73,11 @@ vscode
 # Yours first: a person's own vim config wins unless vim_config says otherwise
 # (target path; the rules are in lib/vim-config.sh)
 {{- $vimConfig := joinPath .chezmoi.sourceDir "lib/vim-config.sh" }}
-{{- if ne (output "bash" $vimConfig "decide" (dig "vim_config" "auto" .) | trim) "link" }}
+{{- $vimOwner := "keep" }}
+{{- if stat $vimConfig }}
+{{- $vimOwner = output "bash" $vimConfig "decide" (dig "vim_config" "auto" .) | trim }}
+{{- end }}
+{{- if ne $vimOwner "link" }}
 .vimrc
 {{- end }}
 

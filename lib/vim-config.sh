@@ -15,22 +15,36 @@ set -uo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 vimrc="$HOME/.vimrc"
 saved="$HOME/.vimrc.before-dotfiles"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 
-# A link to this vimrc, also from another or an old checkout of dotfiles.
+# The link that dotfiles made, also when this checkout has moved since: only a
+# path that link_ours wrote down counts, so a look-alike stays the person's.
 is_dotfiles_link() {
+  local target
   [ -L "$vimrc" ] || return 1
-  if [ -e "$vimrc" ]; then
-    grep -q '^augroup dotfiles_vim$' "$vimrc" 2>/dev/null
-  else
-    case "$(readlink "$vimrc")" in */dotfiles*/home/vimrc) return 0 ;; *) return 1 ;; esac
-  fi
+  target="$(readlink "$vimrc")"
+  [ "$target" = "$repo/home/vimrc" ] || [ "$target" = "$(cat "$state/vim-link" 2>/dev/null)" ]
+}
+
+link_ours() {
+  mkdir -p "$state" 2>/dev/null && echo "$repo/home/vimrc" >"$state/vim-link"
+  ln -sfn "$repo/home/vimrc" "$vimrc"
+}
+
+# The file saved last: names with a date come after the plain name.
+last_saved() {
+  local file last=""
+  for file in "$saved" "$saved"-*; do
+    if [ -e "$file" ] || [ -L "$file" ]; then last="$file"; fi
+  done
+  echo "$last"
 }
 
 # True when the file has a line that is not blank and not a vim comment. A file
-# that cannot be read counts, so it is never mistaken for factory settings.
+# that cannot be read counts, and so does a folder: neither is factory settings.
 has_settings() {
   [ -e "$1" ] || return 1
-  [ -r "$1" ] || return 0
+  [ -f "$1" ] && [ -r "$1" ] || return 0
   grep -Eqv '^[[:space:]]*("|$)' "$1"
 }
 
@@ -44,6 +58,8 @@ own_config() {
     echo "$HOME/.vim/vimrc"
   elif has_settings "${XDG_CONFIG_HOME:-$HOME/.config}/vim/vimrc"; then
     echo "${XDG_CONFIG_HOME:-$HOME/.config}/vim/vimrc"
+  elif has_settings "$HOME/.exrc"; then
+    echo "$HOME/.exrc"
   fi
 }
 
@@ -57,40 +73,43 @@ decide() {
 
 # Tell a person with their own config about this one, once.
 suggest() {
-  local note="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/vim-suggested"
+  local note="$state/vim-suggested"
   [ -e "$note" ] && return 0
   echo "○ vim: kept your own config ($(own_config))."
   echo "  dotfiles also has one for learning vim. Try it, nothing changes: vim -u $repo/home/vimrc"
   echo "  Switch: dotfiles config set vim_config dotfiles, then dotfiles apply. Yours is saved."
-  mkdir -p "$(dirname "$note")" 2>/dev/null && : >"$note"
+  mkdir -p "$state" 2>/dev/null && : >"$note"
   return 0
 }
 
 prepare() {
+  local back to
   if [ "$(decide "$1")" = keep ]; then
+    # Our link would hide a config the person added later, so it goes first.
+    if is_dotfiles_link; then rm -f "$vimrc"; fi
     if [ "$1" != mine ]; then
       suggest
       return 0
     fi
-    is_dotfiles_link && rm -f "$vimrc"
-    if [ ! -e "$vimrc" ] && [ ! -L "$vimrc" ] && { [ -e "$saved" ] || [ -L "$saved" ]; }; then
-      mv "$saved" "$vimrc" && echo "✓ vim: your own ~/.vimrc is back"
+    back="$(last_saved)"
+    if [ ! -e "$vimrc" ] && [ ! -L "$vimrc" ] && [ -n "$back" ]; then
+      mv "$back" "$vimrc" && echo "✓ vim: your own ~/.vimrc is back"
     fi
     return 0
   fi
   # Link here, so chezmoi finds what it wants and does not stop to ask.
   if is_dotfiles_link || { [ ! -e "$vimrc" ] && [ ! -L "$vimrc" ]; }; then
-    ln -sfn "$repo/home/vimrc" "$vimrc"
+    link_ours
     return 0
   fi
   # Never write over an older saved file.
-  local to="$saved"
-  if [ -e "$to" ] || [ -L "$to" ]; then to="$saved-$(date +%Y%m%d%H%M%S)"; fi
-  if ! mv "$vimrc" "$to"; then
+  to="$saved"
+  if [ -n "$(last_saved)" ]; then to="$saved-$(date +%Y%m%d%H%M%S)"; fi
+  if [ -e "$to" ] || [ -L "$to" ] || ! mv "$vimrc" "$to"; then
     echo "✗ vim: could not save your ~/.vimrc, so nothing was changed" >&2
     return 1
   fi
-  ln -s "$repo/home/vimrc" "$vimrc"
+  link_ours
   echo "✓ vim: using the dotfiles config. Yours is saved as ~${to#"$HOME"}"
   echo "  Go back: dotfiles config set vim_config mine, then dotfiles apply"
 }

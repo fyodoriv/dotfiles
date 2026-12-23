@@ -101,18 +101,21 @@ let g:AutoPairs = {}           " do not close brackets for me
 
 ## You already have a vim config
 
-Then dotfiles keeps yours. It looks at `~/.vimrc`, `~/.vim/vimrc` and
-`~/.config/vim/vimrc`.
+Then dotfiles keeps yours. It looks at `~/.vimrc`, `~/.vim/vimrc`,
+`~/.config/vim/vimrc` and `~/.exrc`. A file with only comments counts as
+factory settings.
 
 - **Try this one first.** Nothing changes: `vim -u ~/apps/dotfiles/home/vimrc`
-- **Switch to it.** Yours is saved as `~/.vimrc.before-dotfiles`:
+- **Switch to it.** Your `~/.vimrc` is saved as `~/.vimrc.before-dotfiles` (a
+  second save adds the date). Your other vim files stay where they are, and vim
+  skips them until you go back:
 
   ```bash
   dotfiles config set vim_config dotfiles
   dotfiles apply
   ```
 
-- **Go back.** Your saved file returns:
+- **Go back.** The file saved last returns:
 
   ```bash
   dotfiles config set vim_config mine
@@ -121,6 +124,9 @@ Then dotfiles keeps yours. It looks at `~/.vimrc`, `~/.vim/vimrc` and
 
 - **Use both.** Keep your file and add this as its first line:
   `source ~/apps/dotfiles/home/vimrc`
+
+The plugins come only when you switch. Without them you have the lessons and the
+Python keys, but no `gcc`, no warnings beside the line and no format on save.
 
 ## Good to know
 

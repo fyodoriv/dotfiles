@@ -59,9 +59,9 @@ on factory settings: no config, or a config with only comments.
 
 - `auto` (default): your own config stays. Apply tells you once that there is
   another one to try.
-- `dotfiles`: use the dotfiles config. Yours is saved as
-  `~/.vimrc.before-dotfiles`.
-- `mine`: dotfiles stays out, and your saved file comes back.
+- `dotfiles`: use the dotfiles config. Your `~/.vimrc` is saved as
+  `~/.vimrc.before-dotfiles`; a second save adds the date.
+- `mine`: dotfiles stays out, and the file saved last comes back.
 
 Change it with `dotfiles config set vim_config dotfiles`, then `dotfiles apply`.
 

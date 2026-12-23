@@ -38,6 +38,9 @@ vc() { bash "$REPO_ROOT/lib/vim-config.sh" "$@"; }
   echo 'set number' > "$HOME/.vim/vimrc"
   [ "$(vc decide auto)" = keep ]
   rm "$HOME/.vim/vimrc"
+  echo 'set number' > "$HOME/.exrc"
+  [ "$(vc decide auto)" = keep ]
+  rm "$HOME/.exrc"
   echo 'set number' > "$HOME/.config/vim/vimrc"
   [ "$(vc decide auto)" = keep ]
 }
@@ -105,6 +108,48 @@ vc() { bash "$REPO_ROOT/lib/vim-config.sh" "$@"; }
   ln -s "$HOME/dots/vimrc" "$HOME/.vimrc"
   vc prepare mine
   [ "$(readlink "$HOME/.vimrc")" = "$HOME/dots/vimrc" ]
+}
+
+@test "a link that only looks like the dotfiles one stays the person's" {
+  local setting target
+  mkdir -p "$HOME/mine"
+  cp "$OURS" "$HOME/mine/vimrc"
+  # Their edited copy of this vimrc, and their own dotfiles on a disk that is away.
+  for target in "$HOME/mine/vimrc" /Volumes/away/dotfiles/home/vimrc; do
+    ln -sfn "$target" "$HOME/.vimrc"
+    for setting in auto mine; do
+      vc prepare "$setting"
+      [ "$(readlink "$HOME/.vimrc")" = "$target" ]
+    done
+  done
+}
+
+@test "a link that dotfiles made is renewed after the checkout moves" {
+  mkdir -p "$HOME/.local/state/dotfiles"
+  echo /old/place/home/vimrc > "$HOME/.local/state/dotfiles/vim-link"
+  ln -s /old/place/home/vimrc "$HOME/.vimrc"
+  vc prepare auto
+  [ "$(readlink "$HOME/.vimrc")" = "$OURS" ]
+  [ ! -e "$HOME/.vimrc.before-dotfiles" ]
+}
+
+@test "auto steps aside when the person adds their own config later" {
+  vc prepare auto
+  [ -L "$HOME/.vimrc" ]
+  mkdir -p "$HOME/.vim"
+  echo 'set number' > "$HOME/.vim/vimrc"
+  vc prepare auto
+  [ ! -L "$HOME/.vimrc" ]
+}
+
+@test "mine brings back the file saved last" {
+  echo '" only a comment' > "$HOME/.vimrc"
+  vc prepare auto
+  rm "$HOME/.vimrc"
+  echo 'set number' > "$HOME/.vimrc"
+  vc prepare dotfiles
+  vc prepare mine
+  [ "$(cat "$HOME/.vimrc")" = 'set number' ]
 }
 
 @test "the ignore rule and the before script both use the setting" {

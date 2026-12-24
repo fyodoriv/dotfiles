@@ -74,6 +74,10 @@
 {{- if hasKey . "heavy_run_load_floor" -}}
 {{-   $heavyRunLoadFloor = .heavy_run_load_floor -}}
 {{- end -}}
+{{- $heavyRunShort := "" -}}
+{{- if hasKey . "heavy_run_short_seconds" -}}
+{{-   $heavyRunShort = .heavy_run_short_seconds -}}
+{{- end -}}
 {{- $heavyRunProjectSlots := "" -}}
 {{- if hasKey . "heavy_run_project_slots" -}}
 {{-   $heavyRunProjectSlots = .heavy_run_project_slots -}}
@@ -364,6 +368,9 @@ data:
 {{- end }}
 {{- if ne (toString $heavyRunLoadFloor) "" }}
   heavy_run_load_floor: {{ $heavyRunLoadFloor }}
+{{- end }}
+{{- if ne (toString $heavyRunShort) "" }}
+  heavy_run_short_seconds: {{ $heavyRunShort }}
 {{- end }}
 {{- if $heavyRunProjectSlots }}
   heavy_run_project_slots: {{ $heavyRunProjectSlots }}

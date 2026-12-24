@@ -378,6 +378,68 @@ fake_live_ticket() {
   [ "${lines[2]}" = "C" ]
 }
 
+# Queue a long command, then a short one, behind a holder; print their run order.
+short_and_long_order() {
+  log="$BATS_TEST_TMPDIR/short"
+  cmd_long="echo long >>'$log'"
+  cmd_short="echo short >>'$log'"
+  "$SCRIPT" sh -c "$cmd_short"
+  : >"$log"
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" "$@" sh -c "$cmd_long" &
+  wait_queued 1
+  "$SCRIPT" sh -c "$cmd_short" &
+  wait_queued 2
+  sleep "${HOLD_SECONDS:-1}"
+  run "$SCRIPT" --status
+  status_lines=("${lines[@]}")
+  release_fifo_holder
+  wait
+  tr '\n' ' ' <"$log"
+}
+
+@test "heavy-run: a command that last ran short goes ahead of a longer waiter" {
+  [ "$(short_and_long_order)" = "short long " ]
+}
+
+@test "heavy-run: a run behind a later short run names it as its blocker" {
+  # No command substitution: it would lose status_lines.
+  short_and_long_order >"$BATS_TEST_TMPDIR/out"
+  [[ "${status_lines[2]}" == "queue 1: "*"echo long"*"(waiting: behind queue 2)" ]]
+  [[ "${status_lines[3]}" == "queue 2: "*"echo short"*"(waiting: no free slot (1/1 busy))" ]]
+}
+
+@test "heavy-run: HEAVY_RUN_SHORT_SECONDS=0 keeps arrival order" {
+  export HEAVY_RUN_SHORT_SECONDS=0
+  [ "$(short_and_long_order)" = "long short " ]
+}
+
+@test "heavy-run: a short run never passes an exclusive waiter" {
+  [ "$(short_and_long_order --exclusive)" = "long short " ]
+}
+
+@test "heavy-run: a long-waiting run is not passed again" {
+  export HEAVY_RUN_SHORT_SECONDS=1 HOLD_SECONDS=7
+  [ "$(short_and_long_order)" = "long short " ]
+}
+
+@test "heavy-run: the wait log says why a run waited" {
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" true &
+  wait_queued 1
+  "$SCRIPT" true &
+  wait_queued 2
+  sleep 2
+  release_fifo_holder
+  wait
+  # Both waiters count the full slot, the one behind the other too.
+  [ "$(grep -c 'why=.*slots:[1-9]' "$HEAVY_RUN_DIR/waits.log")" -eq 2 ]
+  # A run that did not wait has no reason.
+  [[ "$(head -n 1 "$HEAVY_RUN_DIR/waits.log")" != *why=* ]]
+}
+
 @test "heavy-run: a dead waiter's ticket does not block the queue and is removed" {
   mkdir -p "$HEAVY_RUN_DIR/queue"
   sh -c 'exit 0' & dead=$!

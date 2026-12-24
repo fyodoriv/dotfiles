@@ -293,6 +293,11 @@ settings:
     default: ""
     optional: true
     description: Free disk, in GB on the volume of HOME, below which heavy-run starts no run, the first one too (a full disk fails every run). Empty = 15 (0 when CI=true); 0 = off. HEAVY_RUN_MIN_FREE_DISK_GB wins.
+  heavy_run_short_seconds:
+    type: int:0-3600
+    default: ""
+    optional: true
+    description: A command whose last passed run took at most this many seconds goes ahead of longer waiting heavy-run runs; it starts no extra run. Empty = 60; 0 = arrival order only. HEAVY_RUN_SHORT_SECONDS wins.
   heavy_run_project_slots:
     type: int:1-64
     default: ""

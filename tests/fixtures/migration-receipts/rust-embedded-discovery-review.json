@@ -1,8 +1,8 @@
 {
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
-  "unparsed_shell_files": 425,
-  "unresolved_findings": 18168,
+  "unparsed_shell_files": 426,
+  "unresolved_findings": 18282,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -237,7 +237,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "576979e695ecb9b3b4a14a0a47c9c000e97d59e7",
+      "source_object": "31f7c0fec3ebe3442c6ff5a24e047e1f58a8b858",
       "language": "jq",
       "start": 1527,
       "end": 1541,
@@ -248,7 +248,7 @@
     },
     {
       "path": "agent-hooks/block-dangerous-git.sh",
-      "source_object": "576979e695ecb9b3b4a14a0a47c9c000e97d59e7",
+      "source_object": "31f7c0fec3ebe3442c6ff5a24e047e1f58a8b858",
       "language": "jq",
       "start": 2163,
       "end": 2170,
@@ -2062,6 +2062,28 @@
       "reason": "Recorded test-build-tooling exception in rust-migration.md."
     },
     {
+      "path": "lib/agent-board-doctor.sh",
+      "source_object": "f64deedc94ca96d2b3002cd50f8efeddd3fde8ed",
+      "language": "jq",
+      "start": 1458,
+      "end": 1556,
+      "owner": "dotfiles",
+      "caller": "cli",
+      "state": "exception",
+      "reason": "Recorded developer-utilities exception in rust-migration.md."
+    },
+    {
+      "path": "lib/agent-board-doctor.sh",
+      "source_object": "f64deedc94ca96d2b3002cd50f8efeddd3fde8ed",
+      "language": "python",
+      "start": 1645,
+      "end": 1695,
+      "owner": "dotfiles",
+      "caller": "cli",
+      "state": "exception",
+      "reason": "Recorded developer-utilities exception in rust-migration.md."
+    },
+    {
       "path": "lib/gh-public-leak.sh",
       "source_object": "c4430ac27872e2cb81096cd05a315930fd9d3630",
       "language": "jq",
@@ -2250,7 +2272,7 @@
     },
     {
       "path": "modules/agentbrew/doctor.sh",
-      "source_object": "4329f70e3c6ebc914a0d12c54a598f5d5871caaf",
+      "source_object": "b9fd20dda80bd1db2e7487d64725c4b6c551d333",
       "language": "jq",
       "start": 517,
       "end": 688,
@@ -2261,7 +2283,7 @@
     },
     {
       "path": "modules/agentbrew/doctor.sh",
-      "source_object": "4329f70e3c6ebc914a0d12c54a598f5d5871caaf",
+      "source_object": "b9fd20dda80bd1db2e7487d64725c4b6c551d333",
       "language": "jq",
       "start": 21030,
       "end": 21246,

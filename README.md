@@ -178,6 +178,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `vim_config` | `auto` | Who owns `~/.vimrc`. `auto` keeps your own vim config and links the [beginner setup](docs/vim.md) only when you have none. `dotfiles` uses the setup and saves yours first. `mine` keeps dotfiles out and brings a saved `~/.vimrc` back. |
 | *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` LaunchAgent (`~/.sleep` + `~/.wakeup` → one quiet network recovery run per wake) and makes the doctor check it and Amphetamine. Set `true` on a core Mac to opt in, then run `chezmoi init` and `dotfiles apply`. |
 | *(not prompted)* | `trackpad_swipe_fingers` | `4` | Fingers for trackpad swipes between desktops and Mission Control (`macos-trackpad.sh`, every profile). `3` turns three-finger drag off and moves them to 3 fingers (4 still works), since macOS cannot use 3 fingers for both. `4` changes nothing. Set it in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`. |
+| *(not prompted)* | `dashboards` | `false` | Starts the local Mac workload page and agentsview at login, and the agent message board page while the board is on and agentbrew has installed its page files. All listen on this Mac only; agentsview can download model price lists from GitHub. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. On personal owner machines it also [sets up Kimi, OpenHands and aider](docs/local-llm.md#agent-clis) without downloading models. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `global_git_hooks` | `true` | Sets `core.hooksPath` to this repo's `git-hooks/` for every repo (leak gates fire only in repos that ship `lib/oss-readiness.sh`). Set `false` to keep each repo's own hooks. |
 | *(not prompted)* | `claude_remote_control` | `false` | Legacy setting. Start a remote session by running `claude remote-control` yourself. The wrapper uses the default permission mode. |
@@ -1145,6 +1146,13 @@ For a server that needs a GitHub or Jira token, configure its [MCP credentials](
 See [AGENTS.md](AGENTS.md) for the full boundary table.
 
 ## LaunchAgents
+
+To see the Mac workload (`http://127.0.0.1:8765/`) and all agent sessions
+(`http://127.0.0.1:8080/`) after each login, set `dashboards` to `true` and run
+`dotfiles apply`. agentsview must be installed. While the agent message board
+is on and agentbrew has installed its page files, its read-only page is at `http://127.0.0.1:8766/`. `dotfiles-mac-dashboard check`
+names a viewer that does not answer. All listen on this Mac only. agentsview can
+download model price lists from GitHub.
 
 Run `dotfiles apply` after changing a job setting. To schedule a 07:00 briefing,
 set `morning_schedule` to `true`, `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.

@@ -4,7 +4,7 @@
 # launchagents hash: {{ range $path := (joinPath .chezmoi.sourceDir "launchagents" "*.plist*" | glob) }}{{ $rel := trimPrefix (print $.chezmoi.sourceDir "/") $path }}{{ $rel }}={{ include $rel | sha256sum }};{{ end }}
 # launchagents launchers: {{ range $path := (joinPath .chezmoi.sourceDir "launchagents" "bin" "*" | glob) }}{{ $rel := trimPrefix (print $.chezmoi.sourceDir "/") $path }}{{ $rel }}={{ include $rel | sha256sum }};{{ end }}
 # launchagents PATH: {{ include ".chezmoitemplates/launchagent-path" | sha256sum }}
-# launchagents settings: {{ pick . "dotfiles_dir" "morning_schedule" "morning_hour" "morning_minute" "agent_scratch_idle_days" "local_models_prune_days" "use_ai_tools" | toJson | sha256sum }}
+# launchagents settings: {{ pick . "dotfiles_dir" "morning_schedule" "morning_hour" "morning_minute" "agent_scratch_idle_days" "local_models_prune_days" "use_ai_tools" "dashboards" | toJson | sha256sum }}
 # launchagents environment: {{ list .chezmoi.homeDir .chezmoi.arch (env "XDG_STATE_HOME") (not (empty (stat "/opt/homebrew/sbin/sleepwatcher"))) | toJson | sha256sum }}
 # LaunchAgent preference rules: {{ include "lib/launchagent-preferences.sh" | sha256sum }}
 # podman settings: {{ $settings := (fromYaml (include "config/settings.yaml")).settings }}{{ dig "podman_idle_machine" $settings.podman_idle_machine.default . | toString | sha256sum }} {{ dig "podman_idle_minutes" $settings.podman_idle_minutes.default . | int }}
@@ -37,6 +37,8 @@ KEEP_AWAKE_TOOLS="{{ dig "keep_awake_tools" (eq .profile "full") . }}"
 # local_ai_agents: use_local_ai or owner_machine unless set (see .chezmoi.yaml.tmpl).
 LOCAL_AI_AGENTS="{{ dig "local_ai_agents" (or (dig "use_local_ai" false .) (dig "owner_machine" false .)) . }}"
 ENDPOINT_HARDENING="{{ dig "endpoint_hardening" true . }}"
+# dashboards: opt-in, because agentsview holds hundreds of MB (rule 15).
+DASHBOARDS="{{ dig "dashboards" false . }}"
 # capslock_control: owner_machine unless set (see .chezmoi.yaml.tmpl).
 CAPSLOCK_CONTROL="{{ dig "capslock_control" (dig "owner_machine" false .) . }}"
 GIT_MAINTENANCE="{{ dig "git_maintenance" true . }}"
@@ -112,6 +114,11 @@ should_skip_agent() {
     sleepwatcher)
       [ "${KEEP_AWAKE_TOOLS:-false}" != "true" ] && return 0
       ! command -v sleepwatcher &>/dev/null && return 0 ;;
+    mac-dashboard|agent-board-web)
+      [ "${DASHBOARDS:-false}" != "true" ] && return 0 ;;
+    agentsview)
+      [ "${DASHBOARDS:-false}" != "true" ] && return 0
+      ! command -v agentsview >/dev/null 2>&1 && return 0 ;;
     rancher-desktop)
       ! [ -d "/Applications/Rancher Desktop.app" ] && return 0 ;;
     atuin-daemon)

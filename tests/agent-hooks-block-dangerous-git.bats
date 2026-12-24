@@ -682,3 +682,9 @@ _guard_repo() {
     [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
   done
 }
+
+@test "#1514 the branch refusal says what to do when a command only names it" {
+  _check_command_text 'git branch -D topic'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"only names the delete"*"with the file tool"*"a command of their own"* ]]
+}

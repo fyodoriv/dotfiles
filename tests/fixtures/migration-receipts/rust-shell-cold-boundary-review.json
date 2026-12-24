@@ -125,7 +125,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 4929,
       "end": 4972,
@@ -136,7 +136,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 5452,
       "end": 5696,
@@ -147,7 +147,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 5754,
       "end": 5755,
@@ -158,7 +158,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 6122,
       "end": 6136,
@@ -169,7 +169,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 6188,
       "end": 6208,
@@ -180,7 +180,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 6269,
       "end": 6301,
@@ -191,7 +191,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 6363,
       "end": 6399,
@@ -202,7 +202,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 7092,
       "end": 7134,
@@ -213,7 +213,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 7310,
       "end": 7432,
@@ -224,7 +224,7 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "3ba902eff84e617fb62b7a4df4c0a6cffc366b20",
+      "source_object": "bf90aa55fe81ae6f4c31e9dfb2a681a1b3e1c99b",
       "language": "jq",
       "start": 7518,
       "end": 7519,
@@ -235,10 +235,10 @@
     },
     {
       "path": "modules/agentbrew/doctor.sh",
-      "source_object": "8f2c98ee9c7f17f15d8ca53ebb52277ffd5c6bb8",
+      "source_object": "b9fd20dda80bd1db2e7487d64725c4b6c551d333",
       "language": "jq",
-      "start": 20492,
-      "end": 20708,
+      "start": 21030,
+      "end": 21246,
       "owner": "dotfiles",
       "caller": "dotfiles doctor module discovery",
       "state": "exception",
@@ -279,7 +279,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 1620,
       "end": 1663,
@@ -290,7 +290,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 3283,
       "end": 3297,
@@ -301,7 +301,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 3339,
       "end": 3359,
@@ -312,7 +312,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 3401,
       "end": 3433,
@@ -323,7 +323,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 3475,
       "end": 3511,
@@ -334,7 +334,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 5416,
       "end": 5484,
@@ -345,7 +345,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 7307,
       "end": 7366,
@@ -356,7 +356,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 8705,
       "end": 8735,
@@ -367,7 +367,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 11291,
       "end": 11321,
@@ -378,7 +378,7 @@
     },
     {
       "path": "modules/claude/doctor.sh",
-      "source_object": "be66838f80851fdcd16971314de091e249f13b62",
+      "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
       "start": 12280,
       "end": 12410,
@@ -389,7 +389,7 @@
     },
     {
       "path": "modules/codex/doctor.sh",
-      "source_object": "0d05fb97df48f0c5f3cc5e0be2335829c2b6e9bf",
+      "source_object": "fb43788c740b304c7199327f82ea7c95c5aeb7c5",
       "language": "python",
       "start": 2561,
       "end": 2845,
@@ -400,10 +400,10 @@
     },
     {
       "path": "modules/codex/doctor.sh",
-      "source_object": "0d05fb97df48f0c5f3cc5e0be2335829c2b6e9bf",
+      "source_object": "fb43788c740b304c7199327f82ea7c95c5aeb7c5",
       "language": "python",
       "start": 3042,
-      "end": 4457,
+      "end": 4337,
       "owner": "dotfiles",
       "caller": "dotfiles doctor module discovery",
       "state": "exception",
@@ -411,10 +411,10 @@
     },
     {
       "path": "modules/local-ai/doctor.sh",
-      "source_object": "1c887f96b7685eebc941491e667eb38eaacabcee",
+      "source_object": "d16006afee1a339092122a988cd3acacd5741a52",
       "language": "python",
-      "start": 8677,
-      "end": 8963,
+      "start": 9559,
+      "end": 9845,
       "owner": "dotfiles",
       "caller": "dotfiles doctor module discovery",
       "state": "exception",

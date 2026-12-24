@@ -79,6 +79,7 @@ skills:
   - review-tasks
   - update-tooling
   - tooling-checkup
+  - mac-dashboards           # read the local workload page and agent history
   - writing-plans
   - finishing-a-development-branch
   - requesting-code-review

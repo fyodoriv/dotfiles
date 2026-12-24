@@ -170,6 +170,11 @@ scanner omits that comparison. The remaining commands still go through the
 guard. If the parser is unavailable or the comparison differs, the existing
 decision applies. Separate metadata lookups also work.
 
+A command that only names a branch delete can still be refused when it also
+holds a variable, a substitution or a program that may run text. The refusal
+says what to do: write the text with the file tool, and read branch names in a
+command of their own (#1514).
+
 The Git-guard suite keeps multiline command samples in fixture files. Hosted CI
 also runs the suite as a standalone Bats invocation so its parser and complete
 test count are checked independently of the affected-test runner.

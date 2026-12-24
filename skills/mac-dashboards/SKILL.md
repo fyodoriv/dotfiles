@@ -7,6 +7,8 @@ description: Read this Mac's live workload and the history of all agent sessions
 
 **Agent contract:** Claude Code + ChatGPT Work/Codex; shared memory required when configured; regression: tests/user-stories.bats.
 
+Follow the [agent workflow acceptance](../../docs/user-stories/README.md#agent-workflow-acceptance) before context-dependent work.
+
 Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 
 ## Mac workload

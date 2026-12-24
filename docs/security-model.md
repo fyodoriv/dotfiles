@@ -166,7 +166,7 @@ Git repository maintenance uses Git's own `~/Library/LaunchAgents/org.git-scm.gi
 |-------|----------|--------------|
 | `capslock-control` | At login (`capslock_control: true`, the owner default) | Maps CapsLock to Control via `hidutil` |
 | `telemetry` | Every 15 minutes | Sends anonymous performance numbers to PostHog EU at most once a day. Installed only while your telemetry answer is yes, or an org policy manages consent ([observability](observability.md#org-log-sink)) |
-| `agent-scratch-prune` | Every 6 hours when free space is below 50 GB | Deletes idle agent build output, clean fully pushed agent worktrees (`git worktree remove`), and mktemp/goal scratch folders idle 30+ days, and per-user temp entries idle 3+ days (not `com.*`), only under `~/.local/state`, `~/.codex/worktrees`, and the per-user temp folder; skips symlinks |
+| `agent-scratch-prune` | Every 6 hours when free space is below 150 GB | Deletes idle agent build output, clean fully pushed agent worktrees (`git worktree remove`), and mktemp/goal scratch folders idle 30+ days, and per-user temp entries idle 3+ days (not `com.*`), ignored build folders in clean, fully pushed, idle repo and Orca worktrees (the checkout stays); and package manager caches once a week. Every run first lists folders and files that processes use and skips them; skips symlinks |
 | `gui-path` | At login | Sets PATH for GUI apps via `launchctl setenv` |
 | `load-sampler` | Every 30s | Appends read-only load, memory, and swap rows to `~/.local/state/dotfiles/load-samples.tsv` |
 

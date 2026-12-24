@@ -286,3 +286,22 @@ _load_is_safe_path() {
   export PATH="$TEST_DIR/bin:$PATH"
   check_log_trim cleanup "Cleaning dev environment" "$SCRIPT" --dry-run
 }
+
+# ── --caches: package managers only ───────────────────────────────
+
+@test "--caches runs the package managers' own clean commands and nothing else" {
+  mkdir -p "$TEST_DIR/stub" "$HOME/Library/Developer/Xcode/DerivedData" "$HOME/.gradle/daemon"
+  local tool
+  for tool in brew npm pnpm yarn uv; do
+    printf '#!/bin/bash\necho "%s $*" >> "%s/calls"\n' "$tool" "$TEST_DIR" > "$TEST_DIR/stub/$tool"
+  done
+  chmod +x "$TEST_DIR/stub/"*
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches
+  [ "$status" -eq 0 ]
+  grep -Fx "brew cleanup --prune=all" "$TEST_DIR/calls"
+  grep -Fx "npm cache clean --force" "$TEST_DIR/calls"
+  grep -Fx "pnpm store prune" "$TEST_DIR/calls"
+  grep -Fx "uv cache prune" "$TEST_DIR/calls"
+  [ -d "$HOME/Library/Developer/Xcode/DerivedData" ]
+  [ -d "$HOME/.gradle/daemon" ]
+}

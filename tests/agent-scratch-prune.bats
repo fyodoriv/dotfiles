@@ -31,16 +31,16 @@ setup() {
   export AGENT_SCRATCH_REPO_ROOTS="$TEST_DIR/apps" AGENT_SCRATCH_CLAUDE_TMP_DIR="$CTMP"
 }
 
-@test "automatic scratch cleanup starts only below 50 decimal GB" {
+@test "automatic scratch cleanup starts only below 150 decimal GB" {
   source "$SCRIPT"
   df() { printf 'header\nvol 0 0 %s 0%% /\n' "$blocks"; }
-  blocks=48828124
+  blocks=146484374
   run _disk_needs_pruning
   [ "$status" -eq 0 ]
-  blocks=48828125
+  blocks=146484375
   run _disk_needs_pruning
   [ "$status" -eq 1 ]
-  blocks=48828126
+  blocks=146484376
   run _disk_needs_pruning
   [ "$status" -eq 1 ]
   blocks=malformed
@@ -520,4 +520,118 @@ stub_chezmoi() {
   [ "$status" -eq 0 ]
   [ -x "$TEST_DIR/apps/app-applied/bin/agent-scratch-prune" ]
   [ ! -d "$TEST_DIR/apps/app/.claude/worktrees/seed" ]
+}
+
+# A finished (clean, pushed) repo worktree with ignored build output.
+make_built_worktree() {
+  make_repo_worktree "$1"
+  printf '%s\n' 'node_modules/' 'target/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  mkdir -p "$1/node_modules/x" "$1/target"
+  touch "$1/target/CACHEDIR.TAG" "$1/target/.rustc_info.json"
+  echo built > "$1/node_modules/x/a.js"
+}
+
+# Three days old: past the build limit (2), inside the worktree limit (7).
+age_built() {
+  age "$1" 3
+  age "$TEST_DIR/apps/app/.git/worktrees" 3
+}
+
+@test "removes idle build output from a finished worktree and keeps the checkout" {
+  unset DOTFILES_ORCA_WORKSPACES_DIR
+  local plain="$TEST_DIR/wt/plain" orca="$HOME/orca/workspaces/app/done"
+  make_built_worktree "$plain"
+  make_built_worktree "$orca"
+  age_built "$TEST_DIR/wt"
+  age_built "$HOME/orca"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  for wt in "$plain" "$orca"; do
+    [ -f "$wt/f" ]
+    [ ! -e "$wt/node_modules" ]
+    [ ! -e "$wt/target" ]
+  done
+}
+
+@test "keeps build output in a dirty, unpushed, locked or recent worktree" {
+  local kind
+  for kind in dirty unpushed locked recent; do
+    make_built_worktree "$TEST_DIR/wt/$kind"
+  done
+  echo x > "$TEST_DIR/wt/dirty/new"
+  echo y > "$TEST_DIR/wt/unpushed/g"
+  git -C "$TEST_DIR/wt/unpushed" add g
+  git -C "$TEST_DIR/wt/unpushed" commit -qm local
+  git -C "$TEST_DIR/apps/app" worktree lock "$TEST_DIR/wt/locked"
+  age_built "$TEST_DIR/wt"
+  touch "$TEST_DIR/wt/recent/f"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  for kind in dirty unpushed locked recent; do
+    [ -f "$TEST_DIR/wt/$kind/node_modules/x/a.js" ]
+    [ -d "$TEST_DIR/wt/$kind/target" ]
+  done
+}
+
+@test "keeps tracked folders with build names, and the main checkout" {
+  local wt="$TEST_DIR/wt/tracked"
+  make_built_worktree "$wt"
+  git -C "$wt" add -f node_modules/x/a.js
+  git -C "$wt" commit -qm vendored
+  git -C "$wt" push -q origin HEAD:refs/heads/vendored
+  mkdir -p "$TEST_DIR/apps/app/node_modules/x"
+  echo main > "$TEST_DIR/apps/app/node_modules/x/a.js"
+  age_built "$wt"
+  age "$TEST_DIR/apps/app/node_modules" 30
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/node_modules/x/a.js" ]
+  [ ! -e "$wt/target" ]
+  [ -f "$TEST_DIR/apps/app/node_modules/x/a.js" ]
+}
+
+# Pretend to be a Mac where lsof runs the body in $1.
+stub_lsof() {
+  mkdir -p "$TEST_DIR/stub"
+  printf '#!/bin/bash\necho Darwin\n' > "$TEST_DIR/stub/uname"
+  printf '#!/bin/bash\nshift 2\nexec "$@"\n' > "$TEST_DIR/stub/gtimeout"
+  printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/lsof"
+  chmod +x "$TEST_DIR/stub/"*
+  export PATH="$TEST_DIR/stub:$PATH"
+}
+
+@test "a manual run keeps a worktree with a file held open" {
+  local wt="$TEST_DIR/wt/open"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "echo n$(cd "$wt" && pwd -P)/node_modules/x/a.js"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/node_modules/x/a.js" ]
+  [ -d "$wt/target" ]
+}
+
+@test "a manual run deletes no scratch when the folders in use cannot be read" {
+  local wt="$TEST_DIR/wt/unknown"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "exit 2"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -f "$wt/node_modules/x/a.js" ]
+}
+
+@test "the low-space run clears package caches once a week, a plain run never" {
+  mkdir -p "$TEST_DIR/stub"
+  printf '#!/bin/bash\necho header\necho "vol 0 0 1000 0%% /"\n' > "$TEST_DIR/stub/df"
+  printf '#!/bin/bash\necho "$*" >> "%s/cleanup.log"\n' "$TEST_DIR" > "$TEST_DIR/stub/cleanup-stub"
+  chmod +x "$TEST_DIR/stub/"*
+  export PATH="$TEST_DIR/stub:$PATH" AGENT_SCRATCH_CLEANUP="$TEST_DIR/stub/cleanup-stub"
+  run "$SCRIPT"
+  [ ! -e "$TEST_DIR/cleanup.log" ]
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/cleanup.log")" = "--caches" ]
 }

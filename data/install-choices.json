@@ -179,6 +179,9 @@
     { "agent": "telemetry", "reason": "Gated by the telemetry consent question." },
     { "agent": "chrome-profile", "reason": "Loads only on an enterprise Mac (is_enterprise)." },
     { "agent": "opencode-serve", "reason": "Gated by the local_ai_agents setting." },
+    { "agent": "mac-dashboard", "reason": "Gated by the dashboards setting." },
+    { "agent": "agentsview", "reason": "Gated by the dashboards setting." },
+    { "agent": "agent-board-web", "reason": "Gated by the dashboards setting." },
     { "agent": "podman-idle-stop", "reason": "Gated by the podman_idle_machine setting." }
   ]
 }

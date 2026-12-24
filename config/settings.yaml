@@ -150,6 +150,10 @@ settings:
     type: bool
     default: false
     description: Enable the Ollama agent stack and install aider.
+  dashboards:
+    type: bool
+    default: false
+    description: Start the local Mac workload page (127.0.0.1:8765) and agentsview (127.0.0.1:8080) at login, and the agent message board (127.0.0.1:8766) while it is on. agentsview can download model price lists from GitHub.
   local_ai_agents:
     type: bool
     default: "@use_local_ai|owner_machine"

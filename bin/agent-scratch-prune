@@ -195,6 +195,8 @@ prune_build_output() {
     project="$(dirname "$dir")"
     _recent "$dir" "$BUILD_IDLE_DAYS" && continue
     _recent "$project" "$BUILD_IDLE_DAYS" "$dir" && continue
+    # A clone inside (pip install -e puts one in .venv/src) may hold work.
+    _scratch_safe_to_remove "$dir" "$BUILD_IDLE_DAYS" || continue
     _remove "build output" "$dir"
   done < <(_build_dirs "$root" | sort -u)
 }
@@ -384,9 +386,13 @@ prune_worktree_build_output() {
             _checkout_is_finished "$top" || continue
           fi
           git -C "$top" check-ignore -q "$dir" 2>/dev/null || continue
-          tracked="$(git -C "$top" ls-files -- "$dir" 2>/dev/null)" || continue
+          # Ask the outer repo too: it may track files under a nested .git.
+          tracked="$(git -C "$top" ls-files -- "$dir" 2>/dev/null \
+            && git -C "$checkout" ls-files -- "$dir" 2>/dev/null)" || continue
           [ -z "$tracked" ] || continue
           _recent "$dir" "$BUILD_IDLE_DAYS" && continue
+          # A clone inside (pip install -e puts one in .venv/src) may hold work.
+          _scratch_safe_to_remove "$dir" "$BUILD_IDLE_DAYS" || continue
           _remove "worktree build output" "$dir"
         done <<< "$dirs"
         build_checkout=""

@@ -330,3 +330,14 @@ _stub_package_managers() {
   [ "$status" -eq 0 ]
   [ $((SECONDS - start)) -lt 20 ]
 }
+
+@test "--caches goes on when a cache size cannot be read" {
+  _stub_package_managers "exit 0"
+  printf '#!/bin/bash\necho "$*" >> "%s/npm.log"\n' "$TEST_DIR" > "$TEST_DIR/stub/npm"
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/stub/du"
+  chmod +x "$TEST_DIR/stub/du"
+  mkdir -p "$HOME/.npm/_cacache"
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches
+  [ "$status" -eq 0 ]
+  grep -Fx "cache clean --force" "$TEST_DIR/npm.log"
+}

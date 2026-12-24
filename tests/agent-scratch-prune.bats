@@ -625,7 +625,7 @@ stub_lsof() {
   local wt="$TEST_DIR/wt/unknown"
   make_built_worktree "$wt"
   age_built "$wt"
-  stub_lsof "exit 2"
+  stub_lsof "echo n/nonexistent; exit 2"
   run "$SCRIPT"
   [[ "$output" == *"active working directories could not be checked"* ]]
   [ -f "$wt/node_modules/x/a.js" ]
@@ -770,4 +770,168 @@ stub_lsof() {
   run "$SCRIPT" --low-space
   [ "$status" -eq 1 ]
   [ ! -e "$HOME/.local/share/dotfiles/package-caches-cleared" ]
+}
+
+# A clone inside a finished worktree's .venv, as `pip install -e git+...` makes.
+make_clone_in_venv() {
+  make_built_worktree "$1"
+  echo '.venv/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  mkdir -p "$1/.venv/src"
+  touch "$1/.venv/pyvenv.cfg"
+  git clone -q -b main "$TEST_DIR/app-remote.git" "$1/.venv/src/foo"
+}
+
+@test "keeps a .venv that holds a clone with an uncommitted edit" {
+  local wt="$TEST_DIR/wt/editable"
+  make_clone_in_venv "$wt"
+  echo edit >> "$wt/.venv/src/foo/f"
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q edit "$wt/.venv/src/foo/f"
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "keeps a .venv that holds a clone with an unpushed commit" {
+  local wt="$TEST_DIR/wt/unpushed-inside"
+  make_clone_in_venv "$wt"
+  echo work > "$wt/.venv/src/foo/g"
+  git -C "$wt/.venv/src/foo" add g
+  git -C "$wt/.venv/src/foo" commit -qm local
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/.venv/src/foo/g" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "scratch build output keeps a .venv that holds an edited clone" {
+  make_built_worktree "$TEST_DIR/wt/seed"
+  local proj="$STATE/run.Ab3xYz/proj"
+  mkdir -p "$proj/.venv/src" "$proj/node_modules/x"
+  touch "$proj/.venv/pyvenv.cfg"
+  git clone -q -b main "$TEST_DIR/app-remote.git" "$proj/.venv/src/foo"
+  echo edit >> "$proj/.venv/src/foo/f"
+  age "$STATE/run.Ab3xYz" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q edit "$proj/.venv/src/foo/f"
+  [ ! -e "$proj/node_modules" ]
+}
+
+@test "keeps files the outer repo tracks under a nested git folder" {
+  local wt="$TEST_DIR/wt/inner-git"
+  make_built_worktree "$wt"
+  mkdir -p "$wt/vendor/node_modules"
+  echo doc > "$wt/vendor/readme"
+  echo vendored > "$wt/vendor/node_modules/v.js"
+  git -C "$wt" add vendor/readme
+  git -C "$wt" add -f vendor/node_modules/v.js
+  git -C "$wt" commit -qm vendor
+  git -C "$wt" push -q origin HEAD:refs/heads/outer-vendor
+  git init -q -b main "$wt/vendor"
+  echo 'node_modules/' >> "$wt/vendor/.git/info/exclude"
+  git -C "$wt/vendor" add readme
+  git -C "$wt/vendor" commit -qm inner
+  git -C "$wt/vendor" remote add origin "$TEST_DIR/app-remote.git"
+  git -C "$wt/vendor" push -q origin HEAD:refs/heads/inner
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/vendor/node_modules/v.js" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+# Replace the process list with a ps that runs the body in $1.
+stub_ps() {
+  printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/ps"
+  chmod +x "$TEST_DIR/stub/ps"
+}
+
+@test "deletes no scratch when ps fails" {
+  local wt="$TEST_DIR/wt/ps-fails"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "echo n/nonexistent"
+  stub_ps "echo something; exit 1"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -f "$wt/node_modules/x/a.js" ]
+}
+
+@test "deletes no scratch when ps returns nothing" {
+  local wt="$TEST_DIR/wt/ps-empty"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "echo n/nonexistent"
+  stub_ps "exit 0"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -f "$wt/node_modules/x/a.js" ]
+}
+
+@test "a command line with the path through the wt symlink keeps the worktree" {
+  local used="$TEST_DIR/wt.noindex/used" other="$TEST_DIR/wt.noindex/other"
+  make_built_worktree "$used"
+  make_built_worktree "$other"
+  age_built "$TEST_DIR/wt.noindex"
+  stub_lsof "echo n/nonexistent"
+  stub_ps "echo node $(cd "$TEST_DIR" && pwd -P)/wt/used/server.js"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$used/node_modules/x/a.js" ]
+  [ ! -e "$other/node_modules" ]
+}
+
+# A temp folder reached through a symlink, with two old entries.
+make_linked_tmp() {
+  mkdir -p "$TMPD/used" "$TMPD/other"
+  echo x > "$TMPD/used/f"
+  echo x > "$TMPD/other/f"
+  age "$TMPD" 5
+  ln -s "$TMPD" "$TEST_DIR/tmp-link"
+  export AGENT_SCRATCH_TMP_DIR="$TEST_DIR/tmp-link"
+  stub_lsof "echo n/nonexistent"
+}
+
+@test "a command line with the unresolved path keeps a temp entry" {
+  make_linked_tmp
+  stub_ps "echo $TEST_DIR/tmp-link/used/bin/run"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/used/f" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "a command line with the resolved path keeps a temp entry" {
+  # A .noindex name, so the wt symlink rewrite cannot also match this path.
+  TMPD="$TEST_DIR/T.noindex"
+  make_linked_tmp
+  stub_ps "echo $(cd "$TMPD" && pwd -P)/used/bin/run"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/used/f" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "an unreadable folder in a Codex worktree root does not stop the run" {
+  mkdir -p "$WT_ROOT/aaa/sealed"
+  chmod 000 "$WT_ROOT/aaa/sealed"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent-scratch-prune: freed"* ]]
+}
+
+@test "keeps a folder git does not ignore, even where status hides it" {
+  local wt="$TEST_DIR/wt/hidden"
+  make_built_worktree "$wt"
+  git -C "$TEST_DIR/apps/app" config status.showUntrackedFiles no
+  mkdir -p "$wt/sub/node_modules"
+  echo mine > "$wt/sub/node_modules/keep.js"
+  printf '%s\n' '!sub/node_modules/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/sub/node_modules/keep.js" ]
+  [ ! -e "$wt/node_modules" ]
 }

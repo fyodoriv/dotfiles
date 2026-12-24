@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mac workload</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f6f4;--card:#fff;--ink:#1a1a19;--dim:#5f5e58;--line:#2a78d6;--grid:#e3e2de}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--card:#1f1f1d;--ink:#f2f1ec;--dim:#b4b2a9;--line:#5a9ee8;--grid:#3a3a37}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:13px;margin:0 0 6px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.card{background:var(--card);border-radius:8px;padding:12px;min-width:0;overflow-x:auto}
+.big{font-size:26px;font-variant-numeric:tabular-nums}.sub{color:var(--dim)}
+svg{width:100%;height:60px;border-bottom:1px solid var(--grid)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:2px 6px 2px 0;white-space:nowrap}th{color:var(--dim);font-weight:500}
+</style>
+<h1>Mac workload</h1>
+<div class="sub" id="status" role="status">Loading…</div>
+<div class="grid" id="tiles"></div>
+<div class="grid" id="tables"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const col=(s,n)=>s.rows.map(r=>r[s.labels.indexOf(n)+1]);
+const last=a=>a[a.length-1];
+function spark(a,max,label){
+  const top=max||Math.max(...a,1);
+  const p=a.map((v,i)=>`${(i/Math.max(a.length-1,1)*300).toFixed(1)},${(58-Math.min(v/top,1)*56).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="${label}, last 10 minutes"><polyline points="${p}" fill="none" stroke="var(--line)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const tile=(t,big,sub,chart="")=>`<div class="card"><h2>${t}</h2><div class="big">${big}</div><div class="sub">${sub}</div>${chart}</div>`;
+const table=(t,head,rows)=>`<div class="card"><h2>${t}</h2><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+async function tick(){
+  try{
+    const d=await (await fetch("/data")).json(), t=[], b=[];
+    if(d.load){const l=col(d.load,"load1");
+      t.push(tile("Load (1 min)",last(l).toFixed(2),`5 min ${last(col(d.load,"load5")).toFixed(2)} · 15 min ${last(col(d.load,"load15")).toFixed(2)} · ${d.cores} cores`,spark(l,0,"Load")));}
+    else t.push(tile("Load (1 min)",d.oslo[0].toFixed(2),`5 min ${d.oslo[1].toFixed(2)} · 15 min ${d.oslo[2].toFixed(2)} · ${d.cores} cores · from macOS, Netdata is not answering`));
+    if(d.cpu){const c=d.cpu.rows.map(r=>r.slice(1).reduce((x,y)=>x+y,0));
+      t.push(tile("CPU busy",last(c).toFixed(0)+"%","all cores",spark(c,100,"CPU")));}
+    if(d.ram){const free=["free","inactive","purgeable","speculative"];
+      const used=d.ram.rows.map(r=>d.ram.labels.reduce((s,n,i)=>free.includes(n)?s:s+r[i+1],0));
+      const total=d.ram.rows.at(-1).slice(1).reduce((x,y)=>x+y,0);
+      t.push(tile("Memory used",(last(used)/1024).toFixed(1)+" GiB",`of ${(total/1024).toFixed(0)} GiB · compressed ${(last(col(d.ram,"compressor"))/1024).toFixed(1)} GiB`,spark(used,total,"Memory")));}
+    if(d.swap){const u=col(d.swap,"used");
+      t.push(tile("Swap used",(last(u)/1024).toFixed(1)+" GiB","",spark(u,0,"Swap")));}
+    if(d.disk){const r=d.disk.rows[0],v=n=>r[d.disk.labels.indexOf(n)+1];
+      t.push(tile("Disk /",v("avail").toFixed(0)+" GiB free",`${v("used").toFixed(0)} GiB used on this volume`));}
+    if(d.io){const rd=col(d.io,d.io.labels[0]).map(Math.abs),wr=col(d.io,d.io.labels[1]).map(Math.abs),sum=rd.map((v,i)=>v+wr[i]);
+      t.push(tile("Disk traffic",(last(sum)/1024).toFixed(1)+" MiB/s",`read ${(last(rd)/1024).toFixed(1)} · write ${(last(wr)/1024).toFixed(1)}`,spark(sum,0,"Disk traffic")));}
+    if(d.procs){
+      b.push(table("Top by CPU",["Program","CPU %","MiB","PID"],d.procs.cpu.map(p=>[p.name,p.cpu.toFixed(1),p.mb,p.pid])));
+      b.push(table("Top by memory",["Program","MiB","CPU %","PID"],d.procs.mem.map(p=>[p.name,p.mb,p.cpu.toFixed(1),p.pid])));}
+    if(d.heavy){
+      b.push(table(`Heavy job queue (${d.heavy.jobs.length})`,["Place","Project","State","Why / age"],d.heavy.jobs.map(j=>[j.where,j.project,j.state,j.detail]))
+        .replace("</table>",`</table><div class="sub">${d.heavy.notes.map(esc).join("<br>")}</div>`));}
+    $("tiles").innerHTML=t.join("");$("tables").innerHTML=b.join("");
+    $("status").textContent=`Updated ${new Date().toLocaleTimeString()} · every 5 s · charts show 10 min`+(d.errors.length?` · FAILED: ${d.errors.join(", ")}`:"");
+  }catch(e){$("status").textContent=`No answer from the local server at ${new Date().toLocaleTimeString()}. Numbers below are old.`;}
+  setTimeout(tick,5000);
+}
+tick();
+</script>
+</html>

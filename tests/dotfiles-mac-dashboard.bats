@@ -1,0 +1,211 @@
+#!/usr/bin/env bats
+# The dashboards are opt-in, read only and local only.
+
+load test_helper
+
+REPO_ROOT="$BATS_TEST_DIRNAME/.."
+LA_TMPL="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+BIN="$REPO_ROOT/bin/dotfiles-mac-dashboard"
+
+_gate() {
+  DASHBOARDS="$1"
+  launchagent_preference_off() { return 1; }
+  eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$LA_TMPL")"
+}
+
+@test "dashboards off skips both jobs" {
+  _gate false
+  should_skip_agent mac-dashboard
+  should_skip_agent agentsview
+  should_skip_agent agent-board-web
+}
+
+@test "dashboards on loads the Mac page" {
+  _gate true
+  run should_skip_agent mac-dashboard
+  [ "$status" -eq 1 ]
+  run should_skip_agent agent-board-web
+  [ "$status" -eq 1 ]
+}
+
+@test "the snapshot holds program names, never arguments" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.run = lambda *a: "7 1.5 2048 sleep\n" if a[0] == "ps" else (
+    "queue 1: pid=2 cwd=/x/repo/tree cmd=make TOKEN=example (waiting: behind)\n")
+assert m.processes()["cpu"][0] == {"pid": 7, "cpu": 1.5, "mb": 2, "name": "sleep"}
+jobs = m.heavy()["jobs"]
+assert jobs == [{"where": "queue 1", "project": "repo/tree", "state": "waiting", "detail": "behind"}], jobs
+PY
+}
+
+@test "check names every viewer that does not answer" {
+  run python3 - "$BIN" <<'PY'
+import importlib.machinery, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.board_on = lambda: False
+m.PROBES = {"agentsview": "http://127.0.0.1:1/", "netdata": "http://127.0.0.1:1/"}
+sys.exit(m.main(["check"]))
+PY
+  [ "$status" -eq 1 ]
+  [ "$output" = "down: agentsview netdata" ]
+}
+
+@test "the board viewer serves nothing from a changed file" {
+  run python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+import importlib.machinery, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.BOARD_TOOL = sys.argv[2] + "/tool.py"
+open(m.BOARD_TOOL, "w").write("raise SystemExit('ran a changed file')\n")
+m.board_server(sys.argv[2], 8766)
+PY
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"does not match its pinned hash"* ]]
+}
+
+@test "the board viewer is checked only when the board is on" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.PROBES = {}
+m.BOARD_PORT = 1
+m.board_on = lambda: False
+assert m.down() == []
+m.board_on = lambda: True
+m.board_files = lambda: True
+assert m.down() == ["agent-board"]
+PY
+}
+
+@test "the queue reader reads every kind of heavy-run status line" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.run = lambda *a: "\n".join([
+    "busy: 2/2 slots",
+    "slot 1: 13:49:11 pid=1 cwd=/x/My Project/tree cmd=make (test) (running: 12s)",
+    "slot 2: 13:49:12 pid=2 cwd=/x/repo/a cmd=make (running: 9s) (paused: memory low (2%))",
+    "slot 3 (older heavy-run): 13:49:13 pid=3 cwd=/x/repo/b cmd=make (running: 7s)",
+    "queue 1: pid=4 cwd=/x/repo/c cmd=make (waiting: no free slot (1/1 busy))",
+    "exclusive: 13:49:14 pid=5 cwd=/x/repo/d cmd=make bench (running: 3s)",
+])
+got = [(j["where"], j["project"], j["state"], j["detail"]) for j in m.heavy()["jobs"]]
+assert got == [
+    ("slot 1", "My Project/tree", "running", "12s"),
+    ("slot 2", "repo/a", "paused", "memory low (2%)"),
+    ("slot 3", "repo/b", "running", "7s"),
+    ("queue 1", "repo/c", "waiting", "no free slot (1/1 busy)"),
+    ("exclusive", "repo/d", "running", "3s"),
+], got
+PY
+}
+
+@test "check refuses another server on the Mac page port" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+class Other(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+    def log_message(self, *a): pass
+s = HTTPServer(("127.0.0.1", 0), Other)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{s.server_port}/"
+m.board_on = lambda: False
+m.PROBES = {"mac-dashboard": url + "data"}
+assert m.down() == ["mac-dashboard"], m.down()
+assert m.MAC_PROBE.endswith(":8765/data")
+PY
+}
+
+@test "the Mac page refuses a foreign Host header" {
+  python3 - "$BIN" <<'PY'
+import http.client, importlib.machinery, sys, threading
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+s = m.ThreadingHTTPServer(("127.0.0.1", 0), m.Handler)
+m.PORT = s.server_port
+threading.Thread(target=s.serve_forever, daemon=True).start()
+def get(host):
+    c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=10)
+    c.request("GET", "/", headers={"Host": host})
+    return c.getresponse().status
+assert get("evil.example.com") == 403
+assert get(f"127.0.0.1:{s.server_port}") == 200
+PY
+}
+
+# A stand-in for the pinned board program, with matching pins.
+_fake_board() {
+  cat > "$BATS_TEST_TMPDIR/fake_board.py" <<'PY'
+import hashlib, importlib.machinery, pathlib, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+tmp = pathlib.Path(sys.argv[2])
+(tmp / "tool.py").write_text("""
+from http.server import BaseHTTPRequestHandler, HTTPServer
+DB_PATH = None
+class Board:
+    def __init__(self, path, read_only=False): pass
+class Page(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers()
+    def log_message(self, *a): pass
+""")
+(tmp / "index.html").write_text("page")
+sha = lambda name: hashlib.sha256((tmp / name).read_bytes()).hexdigest()
+m.BOARD_TOOL, m.BOARD_TOOL_SHA = str(tmp / "tool.py"), sha("tool.py")
+m.BOARD_WEB_SHA = {"index.html": sha("index.html")}
+PY
+}
+
+@test "the board viewer refuses a foreign Host header" {
+  _fake_board
+  cat - >> "$BATS_TEST_TMPDIR/fake_board.py" <<'PY'
+import http.client, socket, threading
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+module, _ = m.board_server(str(tmp), port)
+s = module.HTTPServer(("127.0.0.1", port), module.Page)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+def get(host):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request("GET", "/", headers={"Host": host})
+    return c.getresponse().status
+assert get("evil.example.com") == 403
+assert get(f"127.0.0.1:{port}") == 200
+PY
+  python3 "$BATS_TEST_TMPDIR/fake_board.py" "$BIN" "$BATS_TEST_TMPDIR"
+}
+
+@test "the board viewer refuses a changed web file" {
+  _fake_board
+  cat - >> "$BATS_TEST_TMPDIR/fake_board.py" <<'PY'
+(tmp / "index.html").write_text("changed")
+m.board_server(str(tmp), 8766)
+PY
+  run python3 "$BATS_TEST_TMPDIR/fake_board.py" "$BIN" "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"index.html does not match its pinned hash"* ]]
+}
+
+@test "the board viewer waits quietly while its web files are missing" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+import importlib.machinery, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.BOARD_WEB = sys.argv[2] + "/no-web"
+m.board_on = lambda: True
+m.PROBES, m.BOARD_PORT = {}, 1
+assert m.down() == [], m.down()
+class Waited(Exception): pass
+def wait(seconds): raise Waited
+m.time.sleep = wait
+try:
+    m.serve_board(8766)
+except Waited:
+    pass
+else:
+    raise AssertionError("served without its web files")
+PY
+}

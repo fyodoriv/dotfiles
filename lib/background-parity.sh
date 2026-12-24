@@ -23,7 +23,7 @@
 BGP_LAUNCHCTL="${DOTFILES_LAUNCHCTL:-launchctl}"
 
 # Settings that feed the snapshot. arch is added by bgp_settings.
-BGP_SETTING_KEYS="profile auto_sync auto_upgrade morning_schedule morning_hour morning_minute dotfiles_dir launchagents_off capslock_control endpoint_hardening keep_awake_tools local_ai_agents is_enterprise git_maintenance agent_scratch_idle_days local_models_prune_days use_ai_tools podman_idle_machine podman_idle_minutes login_apps"
+BGP_SETTING_KEYS="profile auto_sync auto_upgrade morning_schedule morning_hour morning_minute dotfiles_dir launchagents_off capslock_control endpoint_hardening keep_awake_tools local_ai_agents is_enterprise git_maintenance agent_scratch_idle_days local_models_prune_days use_ai_tools podman_idle_machine podman_idle_minutes login_apps dashboards"
 # The subset that changes a rendered plist. A plist hash that differs while one
 # of these differs is intended, not drift.
 BGP_PLIST_SETTING_KEYS="arch dotfiles_dir morning_schedule morning_hour morning_minute agent_scratch_idle_days local_models_prune_days use_ai_tools endpoint_hardening podman_idle_machine podman_idle_minutes"
@@ -102,10 +102,11 @@ bgp_load_skip_rules() {
   if [ "$PROFILE" = full ]; then KEEP_AWAKE_TOOLS="$(bgp_setting keep_awake_tools true)"; else KEEP_AWAKE_TOOLS="$(bgp_setting keep_awake_tools false)"; fi
   podman="$(bgp_setting podman_idle_machine "")"
   if [[ "$podman" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then PODMAN_IDLE_ENABLED=true; else PODMAN_IDLE_ENABLED=false; fi
+  DASHBOARDS="$(bgp_setting dashboards false)"
   CHROME_DOCK_GUARD="${DOTFILES_CHROME_DOCK_GUARD:-true}"
   export SOURCE_DIR PROFILE AUTO_SYNC AUTO_UPGRADE MORNING_SCHEDULE LAUNCHAGENT_PROFILE LAUNCHAGENT_OPTOUT \
     LAUNCHAGENT_PREFERENCES_READABLE CAPSLOCK_CONTROL ENDPOINT_HARDENING IS_ENTERPRISE LOCAL_AI_AGENTS \
-    KEEP_AWAKE_TOOLS PODMAN_IDLE_ENABLED CHROME_DOCK_GUARD
+    KEEP_AWAKE_TOOLS PODMAN_IDLE_ENABLED CHROME_DOCK_GUARD DASHBOARDS
   # shellcheck source=launchagent-preferences.sh
   source "$root/lib/launchagent-preferences.sh"
   # shellcheck source=opencode-version.sh

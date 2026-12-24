@@ -516,3 +516,10 @@ _agentbrew_hooks_enforcing() {
 check_advisory "agentbrew.hooks_enforcing" \
   "deployed hooks still enforce — no ran-no-enforce hook in last 7d (else run hook-observation.sh --since 7)" \
   "_agentbrew_hooks_enforcing"
+
+# ── Agent message board (#1512) ─────────────────────────────────────
+if [ -f "$DOTFILES_DIR/lib/agent-board-doctor.sh" ]; then
+  # shellcheck source=../../lib/agent-board-doctor.sh
+  source "$DOTFILES_DIR/lib/agent-board-doctor.sh"
+  _agentbrew_board_check
+fi

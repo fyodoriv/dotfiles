@@ -484,6 +484,7 @@ The following files and data are explicitly preserved and never created, modifie
 | Path | Purpose |
 |---|---|
 | `~/.zshrc.local` | Personal shell overrides (sourced at end of `.zshrc`) |
+| `~/.agent-board/` | This machine's agent message board. agentbrew writes it. chezmoi ignores it and the global gitignore lists it, so it is never synced or committed. `dotfiles doctor` reads only its status and counts |
 | `~/.vimrc.local` | Your vim settings, loaded after the dotfiles ones |
 | `~/interview-practice/` | Your answers from `vim-interview`. Made on first use, never changed by dotfiles |
 | `~/.zshenv.secrets` | API keys, tokens, enterprise credentials |

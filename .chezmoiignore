@@ -8,6 +8,9 @@
 .gitignore
 .gitleaks.toml
 .idea
+# Each machine has its own agent message board; chezmoi never manages it.
+.agent-board
+.agent-board/**
 .orchestrator
 .overrides
 .shell-coverage-floor

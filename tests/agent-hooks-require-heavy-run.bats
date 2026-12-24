@@ -409,38 +409,34 @@ CASES
   done
 }
 
-# A check of 8 days of refusals: text that no shell runs was read as a command.
-@test "allows a test command in a comment or a plain note heredoc" {
+# A check of 8 days of refusals: a comment that no shell runs was read as a command.
+@test "allows a test command in a shell comment" {
   command -v shfmt >/dev/null 2>&1 || skip "needs shfmt"
   local c
-  for c in 'ls; # cargo test && bats tests' $'cat <<\'A\' && cat > b.md <<\'B\'\nx\nA\ncargo test\nB' \
-           $'cat > ~/n/a.md <<\'A\' || cat <<-\'B\'\nx\nA\n\tcargo test\n\tB'; do
+  for c in 'ls; # cargo test && bats tests' $'# then run npm test\nls'; do
     run_hook "$c"
     [ "$status" -eq 0 ] || { echo "blocked: $c ($output)"; return 1; }
   done
 }
 
-# Two reviews ran a test through wider rules, so only plain forms pass.
-@test "still blocks a test command that runs, and every note form that is not plain" {
+# Reviews ran a test through wider rules, so only comments are blanked.
+@test "still blocks a test command that runs beside a comment or in a heredoc" {
   local c
   for c in $'# note\ncargo test' $'ls # note\ncargo test' 'echo "`# note` $(cargo test)"' \
            '`# note`; cargo test' $'ls\r#;cargo test' $'echo a\\\n#; cargo test' \
-           $'cat <<\\EOF\ncargo test\nEOF' $'cat <<\'E O F\' > n.md\ncargo test\nE O F' \
-           $'cat <<\\EOF > "$(sh)".md\ncargo test\nEOF' \
-           $'cat <<\'A\' && cat <<\'E\' > "$(sh)".md\nx\nA\ncargo test\nE' \
-           $'cat <<\'A\' && cat <<\'E\' >> $F.md\nx\nA\ncargo test\nE' \
-           $'cat <<$\\\n\'E\'\nx\nE\ncargo test\n$E' $'cat <<-\'\tE\'\nx\n\tE\ncargo test\nE' \
-           $'cat <<E+\n$(cargo test)\nE+' $'cat <<\'A\' && cat <<$\'E\'\nx\nA\ncargo test\nE' \
-           $'cat <<\'A\' && cat <<\'B\' | sh\nx\nA\ncargo test\nB' \
-           $'cat <<\'A\' && PATH=. cat <<\'B\'\nx\nA\ncargo test\nB' \
-           $'cat <<\'A\' && sh <<\'B\'\nx\nA\ncargo test\nB' \
-           $'cat <<\'A\' > run.sh && cat <<\'B\'\nx\nA\ncargo test\nB' \
-           $'cat(){ sh; }; cat <<\'A\' && cat <<\'B\'\nx\nA\ncargo test\nB' \
-           $'exec > >(sh); cat <<\'A\' && cat <<\'B\'\nx\nA\ncargo test\nB' \
-           $'cat <<\'A\' && cat > n.txt <<\'B\'; sh n.txt\nx\nA\ncargo test\nB' \
-           $'cat <<\'A\' | cat <<\'B\'\nx\nA\ncargo test\nB' \
-           $'cat <<\'A\' \\\n&& cat <<\'B\'\nx\nA\ncargo test\nB'; do
+           $'#!/bin/sh\necho $\'\\\' #\'; cargo test' $'\xef\xbb\xbf#; cargo test' \
+           $'cat <<\'A\' && cat <<\'B\'\nx\nA\ncargo test\nB' $'ls; # x && cargo test\nls \\\n-l'; do
     run_hook "$c"
     [ "$status" -eq 2 ] || { echo "passed: $c"; return 1; }
   done
+}
+
+@test "keeps the refusal for an escaped byte-order mark and a Perl Unicode setting" {
+  local mark
+  for mark in '\ufeff' '\uFEFF'; do
+    run bash -c 'printf "%s" "$1" | '"$HOOK" _ '{"tool_input":{"command":"'"$mark"'#; cargo test"}}'
+    [ "$status" -eq 2 ] || { echo "passed: $mark"; return 1; }
+  done
+  PERL_UNICODE=SDL run_hook $'# éééééééééé\ncargo test'
+  [ "$status" -eq 2 ] || { echo "passed with PERL_UNICODE"; return 1; }
 }

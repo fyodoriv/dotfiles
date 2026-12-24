@@ -255,23 +255,19 @@ _is_heavy() {
   return 1
 }
 
-# Print the command with its certain text blanked: comments, and the bodies of
-# plain here-docs when every statement is a lone "cat" that prints one or writes
-# it to a note file. Plain: a delimiter in single quotes made of letters, digits
-# and "_", and each target one literal word. shfmt says where the spans are.
+# Print the command with its shell comments blanked. shfmt says where they are.
 # Fail without shfmt or on a parse error, so the refusal stays.
-_blank_inert_text() {
+_blank_comments() {
   local tree
   # The shell joins or ends lines here in ways shfmt does not.
   case "$1" in *$'\r'* | *\\$'\n'*) return 1 ;; esac
-  tree="$(printf '%s' "$1" | shfmt --to-json 2>/dev/null)" || return 1
-  TREE="$tree" /usr/bin/perl -MJSON::PP -0777 -pe '
-    my (@spans, @bodies_found);
-    sub plain {
-      my ($word, $type, $form) = @_;
-      my @parts = @{ $word->{Parts} || [] };
-      return @parts == 1 && $parts[0]{Type} eq $type && !$parts[0]{Dollar} && ($parts[0]{Value} // "") =~ $form;
-    }
+  # plutil drops a byte-order mark, so look for one in the raw input.
+  case "$input" in *$'\xef\xbb\xbf'* | *\\u[Ff][Ee][Ff][Ff]*) return 1 ;; esac
+  # -ln=bash: a shebang line must not change the parser's language.
+  tree="$(printf '%s' "$1" | shfmt -ln=bash --to-json 2>/dev/null)" || return 1
+  # -C0: shfmt counts bytes, whatever PERL_UNICODE says.
+  TREE="$tree" /usr/bin/perl -C0 -MJSON::PP -0777 -pe '
+    my @spans;
     sub comments {
       my ($n) = @_;
       if (ref $n eq "ARRAY") { comments($_) for @$n; return }
@@ -279,31 +275,7 @@ _blank_inert_text() {
       push @spans, [ $n->{Hash}{Offset}, $n->{End}{Offset} ] if ref $n->{Hash};
       comments($_) for values %$n;
     }
-    my $other = 0;
-    sub note {
-      my ($s) = @_;
-      my $c = $s->{Cmd} || {};
-      if (($c->{Type} // "") eq "BinaryCmd" && ($c->{Op} // "") =~ /^(?:&&|\|\|)$/) {
-        note($c->{X}); note($c->{Y}); return;
-      }
-      return $other++ unless ($c->{Type} // "") eq "CallExpr" && !$c->{Assigns};
-      return $other++ unless @{ $c->{Args} || [] } == 1 && plain($c->{Args}[0], "Lit", qr/^cat$/);
-      my @bodies;
-      for my $r (@{ $s->{Redirs} || [] }) {
-        my ($op, $w) = ($r->{Op} // "", $r->{Word} || {});
-        if ($op =~ /^<<-?$/) {
-          return $other++ unless plain($w, "SglQuoted", qr/^[A-Za-z0-9_]+$/);
-          push @bodies, [ $r->{Hdoc}{Pos}{Offset}, $r->{Hdoc}{End}{Offset} ] if $r->{Hdoc};
-        } elsif (!plain($w, "Lit", qr{^[A-Za-z0-9_./~-]+\.(?:md|txt|log)$})) {
-          return $other++;
-        }
-      }
-      push @bodies_found, @bodies;
-    }
-    my $tree = JSON::PP->new->decode($ENV{TREE});
-    comments($tree);
-    note($_) for @{ $tree->{Stmts} || [] };
-    push @spans, @bodies_found unless $other;
+    comments(JSON::PP->new->decode($ENV{TREE}));
     for my $span (@spans) {
       my ($from, $to) = @$span;
       substr($_, $from, $to - $from) =~ tr/\n/ /c;
@@ -385,8 +357,8 @@ _suggest() {
 }
 
 [ -n "$(_heavy_segments "$command")" ] || exit 0
-# Look once more without the certain text. This can only lift a refusal.
-if inert="$(_blank_inert_text "$command")"; then
+# Look once more without comments. This can only lift a refusal.
+if inert="$(_blank_comments "$command")"; then
   [ -n "$(_heavy_segments "$inert")" ] || exit 0
 fi
 

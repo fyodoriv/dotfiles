@@ -519,14 +519,11 @@ inert documentation strings remain ignored. Each hook invocation owns only
 its input text and decision. This does not prove queue ownership or cover
 commands launched through other channels.
 
-Before it refuses, the hook looks once more with certain text blanked:
-shell comments, and plain here-docs when every statement is a lone `cat`,
-joined only by `&&`, `||`, `;`, or a new line, that prints one or writes a
-`.md`, `.txt`, or `.log` file. Plain means a
-delimiter in single quotes made of letters, digits, and `_`, and a target
-that is one literal word. A carriage return or a line continuation keeps the
-refusal. `shfmt` marks those spans. Without `shfmt`, or
-on a parse error, the refusal stays. This second look can only lift a refusal.
+Before it refuses, the hook looks once more with shell comments blanked.
+`shfmt` marks them and always reads the command as Bash. A carriage return, a
+line continuation, or a byte-order mark keeps the refusal. So does a missing
+`shfmt` or a parse error. Here-doc and quoted text are not blanked by this
+second look. It can only lift a refusal.
 
 A refusal also prints the exact command to run instead, so the retry
 takes one step. The hook puts `heavy-run` in front of each heavy part

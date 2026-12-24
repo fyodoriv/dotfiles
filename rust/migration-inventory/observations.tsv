@@ -1,7 +1,7 @@
 # Every tracked path reviewed; embedded discovery is static and incomplete.
 review	.agents/local-models	46ec1d79db1ede0534216da984258fdeab0d379c	rule-classification	docs/plans/rust-source-classification.md
 review	.agents/requirements.yaml	5d8bf55fbb15caeacba9f79756bde230bf0f7993	rule-classification	docs/plans/rust-source-classification.md
-review	.chezmoi.yaml.tmpl	4264b356f0d8a8974863f694263766dd88dc2155	rule-classification	docs/plans/rust-source-classification.md
+review	.chezmoi.yaml.tmpl	599c1c88c2fbde538855f0fad7ceb772f84f7024	rule-classification	docs/plans/rust-source-classification.md
 review	.chezmoiignore	27c292dbeae57455f2be74450c56ba5a42b12191	rule-classification	docs/plans/rust-source-classification.md
 review	.chezmoiscripts/run_after_agent-hooks.sh	f08339156fd0c24c3d7e0ba42faeb00941df702e	rule-classification	docs/plans/rust-source-classification.md
 review	.chezmoiscripts/run_after_agentbrew-sync.sh	44d1cf6f129c958eac7376aa04ed250578378900	rule-classification	docs/plans/rust-source-classification.md
@@ -95,7 +95,7 @@ review	CONTRIBUTING.md	0de673de497b2661d3907000eeb6290ccd87126c	rule-classificat
 review	INSTALL.md	347bc373df7273f757fecde1859515180af15bb9	rule-classification	docs/plans/rust-source-classification.md
 review	LICENSE	bbdc7862942cde25efe2dfe1f68bc66fceddff75	rule-classification	docs/plans/rust-source-classification.md
 review	Makefile	3c6a08846a1b6564d2de80b5879164b35138850b	rule-classification	docs/plans/rust-source-classification.md
-review	README.md	c3c8fd5a9ef71c40a94c2951546120492c5722a1	rule-classification	docs/plans/rust-source-classification.md
+review	README.md	a5fff7fa058c4cc72356b34152eea7440aafa3ad	rule-classification	docs/plans/rust-source-classification.md
 review	ROADMAP.md	59497c7282c378e54275b1c59eb4aacc4a5d8d33	rule-classification	docs/plans/rust-source-classification.md
 review	SECURITY.md	84c5f4c4f8a767d55400654ba3b6180492a6e16c	rule-classification	docs/plans/rust-source-classification.md
 review	VISION.md	5074c32a84d33759766f72ec8cf0d49c018d74a5	rule-classification	docs/plans/rust-source-classification.md
@@ -231,7 +231,7 @@ review	bin/git	f886fc4147a3d5bf21031e618e030f5a1b3946bf	rule-classification	docs
 review	bin/git-safe	a79a3d49b1338cd3f83961ae8da960e1c999845c	rule-classification	docs/plans/rust-source-classification.md
 review	bin/graceful-restart	12907c0dea33868bce6daa6825ee5b23dcd8fbed	rule-classification	docs/plans/rust-source-classification.md
 review	bin/headless-chrome-unlocked	578cc51c5a808e44396d15325de26c6858d8b1d2	rule-classification	docs/plans/rust-source-classification.md
-review	bin/heavy-run	29d6e889a1f5606c8c5ab41e04a07234d8586183	rule-classification	docs/plans/rust-source-classification.md
+review	bin/heavy-run	7ff0fc47887a56920580789d27988cae28e712d5	rule-classification	docs/plans/rust-source-classification.md
 review	bin/hook-status-native	c9fc19a2ff72f1ff0a1b25042864227a9253fdb4	rule-classification	docs/plans/rust-source-classification.md
 review	bin/hotfix	ca91006cf3ab229c60facfcc11cbd6288785874f	rule-classification	docs/plans/rust-source-classification.md
 review	bin/jetbrains-install-plugins	ba37d0b1862391862edf158afcbd6016b03e4f7b	rule-classification	docs/plans/rust-source-classification.md
@@ -288,7 +288,7 @@ review	config/oss-readiness-min-version	d00491fd7e5bb6fa28c517a0bb32b8b506539d4d
 review	config/perf-budget.tsv	fd916f6ea1d1fe8c1e32d30031de73f3bc54b8c6	rule-classification	docs/plans/rust-source-classification.md
 review	config/plugin-options.yaml	46b23caf34a821bb228d7601c1ae51f2af2fd48a	rule-classification	docs/plans/rust-source-classification.md
 review	config/public-push-remotes.txt	7b691852b46a18a192aaaa7fae1529983b0ec94d	rule-classification	docs/plans/rust-source-classification.md
-review	config/settings.yaml	ebb8dde53eed1492c8eefdbd78a2ac954e8db4da	rule-classification	docs/plans/rust-source-classification.md
+review	config/settings.yaml	4a6d2dcdfdf19be5e313028551c1cb3cdd9fa4ee	rule-classification	docs/plans/rust-source-classification.md
 review	config/telemetry-key	e46294efa6fb4909455c20032ab01b3085cd7052	rule-classification	docs/plans/rust-source-classification.md
 review	config/weekly-metrics.schema.json	e47bdf91e742580fa5e21e21cff9b03b0ef06261	rule-classification	docs/plans/rust-source-classification.md
 review	data/amphetamine-prefs.json	51d9669fbed02297cb876cb730f72fd80f33196e	rule-classification	docs/plans/rust-source-classification.md
@@ -307,7 +307,7 @@ review	data/plugin-template/validate/example.sh	05290d7bcef926b663d76343cedc5e3c
 review	docs/README.md	61a1e0ecd1a23b6acd89d61e946f4324d7b1b0d4	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/adoption-checklist.md	1f33fc22a37169351bb48e0f2720fd26f9112738	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/agent-browser-policy.md	52e75d6d3d68980161706880b19d39403df88356	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
-review	docs/agent-hooks.md	e6df9222e432a8fd30ffee586e7f0a7abd5e3dea	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
+review	docs/agent-hooks.md	02bd7253d55fcbaa3b9b131ab2a911058e37588a	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/agentbrew-setup.md	37ffdfa0a7b02dedef1f333df1bd6aa3e4a58de2	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/architecture.md	ed102ce9bde912fede6b7980592b58ada9b3b325	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/archive/rfc-chezmoi-migration.md	3673f781871a0229744c3220f6bbeb57d3a49213	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
@@ -1996,7 +1996,7 @@ review	tests/headless-chrome-unlocked.bats	8ac5b39c92860f220cef51aa2f942c9d02638
 review	tests/heal-stuck-agents.bats	df142d375a8f9e61dcfde929069c601d0a7226d9	rule-classification	docs/plans/rust-source-classification.md
 review	tests/heavy-run-discovery-json.bats	6779e417035beb0323fd1ee028c78825358951b0	rule-classification	docs/plans/rust-source-classification.md
 review	tests/heavy-run-project-identity.bats	328bba0704d1b57e193e66df92b8707240739a3e	rule-classification	docs/plans/rust-source-classification.md
-review	tests/heavy-run.bats	3d6edacede368ec1e25c71fffb91fe9a05c583a2	rule-classification	docs/plans/rust-source-classification.md
+review	tests/heavy-run.bats	00a924ff909b761e926f410c0b3904d7aee4002f	rule-classification	docs/plans/rust-source-classification.md
 review	tests/helpers/doctor-status-diagnostic.bash	504745341f11502fa470d926a406f286155c8ea9	rule-classification	docs/plans/rust-source-classification.md
 review	tests/helpers/duplicate_identity.py	b11d9c3cbb8b53c5f0c60a431956663890af08f0	rule-classification	docs/plans/rust-source-classification.md
 review	tests/helpers/heavy-run-legacy-handoff.pl	75ed45aa8552db7f95c99c86a052ee267cc40101	rule-classification	docs/plans/rust-source-classification.md

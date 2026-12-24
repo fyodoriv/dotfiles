@@ -1,8 +1,8 @@
 {
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
-  "unparsed_shell_files": 426,
-  "unresolved_findings": 18282,
+  "unparsed_shell_files": 427,
+  "unresolved_findings": 18288,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -2095,28 +2095,6 @@
       "reason": "Recorded gh-public-write-safety exception in rust-migration.md."
     },
     {
-      "path": "lib/gh-public-leak.sh",
-      "source_object": "c4430ac27872e2cb81096cd05a315930fd9d3630",
-      "language": "jq",
-      "start": 22549,
-      "end": 22563,
-      "owner": "dotfiles",
-      "caller": "cli",
-      "state": "exception",
-      "reason": "Recorded gh-public-write-safety exception in rust-migration.md."
-    },
-    {
-      "path": "lib/gh-public-leak.sh",
-      "source_object": "c4430ac27872e2cb81096cd05a315930fd9d3630",
-      "language": "jq",
-      "start": 22674,
-      "end": 22710,
-      "owner": "dotfiles",
-      "caller": "cli",
-      "state": "exception",
-      "reason": "Recorded gh-public-write-safety exception in rust-migration.md."
-    },
-    {
       "path": "lib/install-choices.sh",
       "source_object": "e2d749a88500e345c0f687b4f271cf3451c61f34",
       "language": "jq",
@@ -2161,50 +2139,6 @@
       "reason": "Recorded developer-utilities exception in rust-migration.md."
     },
     {
-      "path": "lib/launchagent-args.sh",
-      "source_object": "a412e7add6e590e4bc57b1454d365e89165b9567",
-      "language": "jq",
-      "start": 1801,
-      "end": 1872,
-      "owner": "dotfiles",
-      "caller": "launchd job",
-      "state": "exception",
-      "reason": "Recorded services-power exception in rust-migration.md."
-    },
-    {
-      "path": "lib/launchagent-duplicates.sh",
-      "source_object": "0045e63e2abce29a53bb4d410e60ed99bb58ac27",
-      "language": "sed",
-      "start": 1545,
-      "end": 1549,
-      "owner": "dotfiles",
-      "caller": "launchd job",
-      "state": "exception",
-      "reason": "Recorded services-power exception in rust-migration.md."
-    },
-    {
-      "path": "lib/launchagent-duplicates.sh",
-      "source_object": "0045e63e2abce29a53bb4d410e60ed99bb58ac27",
-      "language": "sed",
-      "start": 1553,
-      "end": 1557,
-      "owner": "dotfiles",
-      "caller": "launchd job",
-      "state": "exception",
-      "reason": "Recorded services-power exception in rust-migration.md."
-    },
-    {
-      "path": "lib/launchagent-duplicates.sh",
-      "source_object": "0045e63e2abce29a53bb4d410e60ed99bb58ac27",
-      "language": "sed",
-      "start": 1561,
-      "end": 1572,
-      "owner": "dotfiles",
-      "caller": "launchd job",
-      "state": "exception",
-      "reason": "Recorded services-power exception in rust-migration.md."
-    },
-    {
       "path": "lib/mlx-shell-autostart.sh",
       "source_object": "a89c9c6dee3c0a3754c7e47bb2420d7e2d38df22",
       "language": "jq",
@@ -2236,17 +2170,6 @@
       "caller": "cli",
       "state": "exception",
       "reason": "Recorded metrics-checkup exception in rust-migration.md."
-    },
-    {
-      "path": "macos-apps.sh",
-      "source_object": "0cd0de96356b9587a59fee0fac43190dd08c5c8d",
-      "language": "osascript",
-      "start": 2503,
-      "end": 2573,
-      "owner": "dotfiles",
-      "caller": "chezmoi lifecycle",
-      "state": "exception",
-      "reason": "Recorded apply-install exception in rust-migration.md."
     },
     {
       "path": "mise/hooks/post-defaults.sh",
@@ -2282,17 +2205,6 @@
       "reason": "Recorded doctor-core and the doctor module groups exception in rust-migration.md."
     },
     {
-      "path": "modules/agentbrew/doctor.sh",
-      "source_object": "b9fd20dda80bd1db2e7487d64725c4b6c551d333",
-      "language": "jq",
-      "start": 21030,
-      "end": 21246,
-      "owner": "dotfiles",
-      "caller": "doctor",
-      "state": "exception",
-      "reason": "Recorded doctor-core and the doctor module groups exception in rust-migration.md."
-    },
-    {
       "path": "modules/claude/doctor.sh",
       "source_object": "cf9cc83456ff900320d6b68fbd9eb0e8260045de",
       "language": "jq",
@@ -2309,28 +2221,6 @@
       "language": "python",
       "start": 1189,
       "end": 2470,
-      "owner": "dotfiles",
-      "caller": "doctor",
-      "state": "exception",
-      "reason": "Recorded doctor-core and the doctor module groups exception in rust-migration.md."
-    },
-    {
-      "path": "modules/codex/doctor.sh",
-      "source_object": "fb43788c740b304c7199327f82ea7c95c5aeb7c5",
-      "language": "python",
-      "start": 3042,
-      "end": 4337,
-      "owner": "dotfiles",
-      "caller": "doctor",
-      "state": "exception",
-      "reason": "Recorded doctor-core and the doctor module groups exception in rust-migration.md."
-    },
-    {
-      "path": "modules/local-ai/doctor.sh",
-      "source_object": "d16006afee1a339092122a988cd3acacd5741a52",
-      "language": "python",
-      "start": 9559,
-      "end": 9845,
       "owner": "dotfiles",
       "caller": "doctor",
       "state": "exception",
@@ -2386,17 +2276,6 @@
       "language": "perl",
       "start": 493,
       "end": 1121,
-      "owner": "dotfiles",
-      "caller": "test tooling",
-      "state": "exception",
-      "reason": "Recorded test-build-tooling exception in rust-migration.md."
-    },
-    {
-      "path": "scripts/proof.sh",
-      "source_object": "a72edf0ae86eed8f1098bdf3fd4d655f750ca68b",
-      "language": "jq",
-      "start": 7140,
-      "end": 11430,
       "owner": "dotfiles",
       "caller": "test tooling",
       "state": "exception",

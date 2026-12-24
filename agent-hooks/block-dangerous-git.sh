@@ -54,7 +54,7 @@ block() {
 # The merged-branch allowance needs one plain git call. Say so, so an agent
 # retries in that form instead of handing a safe delete to the user.
 block_branch_delete() {
-  echo "BLOCKED: 'git branch -D' is allowed only for a branch whose PR is merged, as one plain command with nothing before git and no chain: git -C <absolute repo path> branch -D <branch>. Retry in that form; if it still blocks, the branch is not proven merged, so ask the user." >&2
+  echo "BLOCKED: 'git branch -D' is allowed only for a branch whose PR is merged, as one plain command with nothing before git and no chain: git -C <absolute repo path> branch -D <branch>. Retry in that form; if it still blocks, the branch is not proven merged, so ask the user. If the command only names the delete (a note, a search, a loop that reads branch names): write the text or script with the file tool and pass the file, and read branch names in a command of their own." >&2
   exit 2
 }
 

@@ -4,10 +4,10 @@
   "entries": [
     {
       "path": "lib/gh-public-leak.sh",
-      "source_object": "c1e5c2a8518f6c991f70defc1789b94ba1ecbfde",
+      "source_object": "c4430ac27872e2cb81096cd05a315930fd9d3630",
       "language": "jq",
-      "start": 21706,
-      "end": 21720,
+      "start": 22549,
+      "end": 22563,
       "owner": "dotfiles",
       "caller": "gh wrapper for write-shaped requests",
       "state": "exception",
@@ -15,10 +15,10 @@
     },
     {
       "path": "lib/gh-public-leak.sh",
-      "source_object": "c1e5c2a8518f6c991f70defc1789b94ba1ecbfde",
+      "source_object": "c4430ac27872e2cb81096cd05a315930fd9d3630",
       "language": "jq",
-      "start": 21819,
-      "end": 21855,
+      "start": 22674,
+      "end": 22710,
       "owner": "dotfiles",
       "caller": "gh wrapper for write-shaped requests",
       "state": "exception",

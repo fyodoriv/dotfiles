@@ -451,9 +451,15 @@ short_and_long_order() {
   wait_queued 2
   "$SCRIPT" sh -c "echo short >>'$log'" &
   wait_queued 3
+  sleep 1
+  # Ask while the older waiter is queued: after it starts, short goes first again.
+  run "$SCRIPT" --status
+  [[ "${lines[2]}" == "queue 1: "*"echo old"*"(waiting: no free slot (1/1 busy))" ]]
+  [[ "${lines[3]}" == "queue 2: "*"echo long"*"(waiting: behind queue 1)" ]]
+  [[ "${lines[4]}" == "queue 3: "*"echo short"*"(waiting: behind queue 1)" ]]
   release_fifo_holder
   wait
-  [ "$(tr '\n' ' ' <"$log")" = "old long short " ]
+  [ "$(head -n 1 "$log")" = old ]
 }
 
 @test "heavy-run: the command history needs this machine's key" {

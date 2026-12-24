@@ -378,6 +378,158 @@ fake_live_ticket() {
   [ "${lines[2]}" = "C" ]
 }
 
+# Queue a long command, then a short one, behind a holder; print their run order.
+short_and_long_order() {
+  log="$BATS_TEST_TMPDIR/short"
+  cmd_long="echo long >>'$log'"
+  # A test can make the first run of the short command fail: it writes $end.
+  end="$BATS_TEST_TMPDIR/prime-end"
+  [ -e "$end" ] || : >"$end"
+  cmd_short="echo short >>'$log'; . '$end'"
+  "$SCRIPT" sh -c "$cmd_short" || true
+  : >"$end"
+  : >"$log"
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" "$@" sh -c "$cmd_long" &
+  wait_queued 1
+  "$SCRIPT" sh -c "$cmd_short" &
+  wait_queued 2
+  sleep "${HOLD_SECONDS:-1}"
+  run "$SCRIPT" --status
+  status_lines=("${lines[@]}")
+  release_fifo_holder
+  wait
+  tr '\n' ' ' <"$log"
+}
+
+@test "heavy-run: a command that last ran short goes ahead of a longer waiter" {
+  [ "$(short_and_long_order)" = "short long " ]
+}
+
+@test "heavy-run: a run behind a later short run names it as its blocker" {
+  # No command substitution: it would lose status_lines.
+  short_and_long_order >"$BATS_TEST_TMPDIR/out"
+  [[ "${status_lines[2]}" == "queue 1: "*"echo long"*"(waiting: behind queue 2)" ]]
+  [[ "${status_lines[3]}" == "queue 2: "*"echo short"*"(waiting: no free slot (1/1 busy))" ]]
+}
+
+@test "heavy-run: HEAVY_RUN_SHORT_SECONDS=0 keeps arrival order" {
+  export HEAVY_RUN_SHORT_SECONDS=0
+  [ "$(short_and_long_order)" = "long short " ]
+}
+
+@test "heavy-run: a short run never passes an exclusive waiter" {
+  [ "$(short_and_long_order --exclusive)" = "long short " ]
+}
+
+@test "heavy-run: a long-waiting run is not passed again" {
+  export HEAVY_RUN_SHORT_SECONDS=1 HOLD_SECONDS=7
+  [ "$(short_and_long_order)" = "long short " ]
+}
+
+@test "heavy-run: a failed run does not count as short" {
+  echo 'exit 1' >"$BATS_TEST_TMPDIR/prime-end"
+  [ "$(short_and_long_order)" = "long short " ]
+}
+
+@test "heavy-run: a killed run does not count as short" {
+  echo 'kill -TERM $$' >"$BATS_TEST_TMPDIR/prime-end"
+  [ "$(short_and_long_order)" = "long short " ]
+}
+
+@test "heavy-run: an older waiter turns the short-first order off" {
+  OLD="$BATS_TEST_DIRNAME/fixtures/heavy-run-429"
+  log="$BATS_TEST_TMPDIR/order"
+  "$SCRIPT" sh -c "echo short >>'$log'"
+  : >"$log"
+  start_fifo_holder
+  wait_held
+  "$OLD" sh -c "echo old >>'$log'" &
+  wait_queued 1
+  "$SCRIPT" sh -c "echo long >>'$log'" &
+  wait_queued 2
+  "$SCRIPT" sh -c "echo short >>'$log'" &
+  wait_queued 3
+  sleep 1
+  # Ask while the older waiter is queued: after it starts, short goes first again.
+  run "$SCRIPT" --status
+  [[ "${lines[2]}" == "queue 1: "*"echo old"*"(waiting: no free slot (1/1 busy))" ]]
+  [[ "${lines[3]}" == "queue 2: "*"echo long"*"(waiting: behind queue 1)" ]]
+  [[ "${lines[4]}" == "queue 3: "*"echo short"*"(waiting: behind queue 1)" ]]
+  release_fifo_holder
+  wait
+  [ "$(head -n 1 "$log")" = old ]
+}
+
+@test "heavy-run: the command history needs this machine's key" {
+  "$SCRIPT" true
+  [ "$(perl -e 'printf "%o", (stat $ARGV[0])[2] & 07777' "$HEAVY_RUN_DIR/hmac-key")" = 600 ]
+  first=$(cut -f1 "$HEAVY_RUN_DIR/durations.tsv")
+  # Not the plain hash of the project and the command, which anyone can compute.
+  plain=$(printf '%s\0%s' "$BATS_TEST_TMPDIR" true | shasum -a 256 | cut -d' ' -f1)
+  HEAVY_RUN_PROJECT="$BATS_TEST_TMPDIR" "$SCRIPT" true
+  run grep -c "^$plain" "$HEAVY_RUN_DIR/durations.tsv"
+  [ "$output" = 0 ]
+  # Without the key file: a new key and an empty history.
+  rm "$HEAVY_RUN_DIR/hmac-key"
+  "$SCRIPT" true
+  [ "$(wc -l <"$HEAVY_RUN_DIR/durations.tsv" | tr -d ' ')" = 1 ]
+  [ "$(cut -f1 "$HEAVY_RUN_DIR/durations.tsv")" != "$first" ]
+}
+
+@test "heavy-run: status names the blocker behind a browser-limit row" {
+  export HEAVY_RUN_SLOTS=2
+  log="$BATS_TEST_TMPDIR/browser"
+  "$SCRIPT" --browser sh -c "echo b >>'$log'"
+  "$SCRIPT" sh -c "echo s >>'$log'"
+  FIFO_RELEASE="$BATS_TEST_TMPDIR/release-holder"
+  local hold='until (-e $ARGV[0]) { select undef, undef, undef, 0.1 }'
+  "$SCRIPT" --browser perl -e "alarm 60; $hold" "$FIFO_RELEASE" &
+  "$SCRIPT" perl -e "alarm 60; $hold" "$FIFO_RELEASE" &
+  wait_held 2
+  "$SCRIPT" --browser sh -c "echo b >>'$log'" &
+  wait_queued 1
+  "$SCRIPT" sh -c "echo long >>'$log'" &
+  wait_queued 2
+  "$SCRIPT" sh -c "echo s >>'$log'" &
+  wait_queued 3
+  sleep 1
+  run "$SCRIPT" --status
+  [[ "$output" == *"queue 1: "*"(waiting: browser limit: 1/1 browser runs)"* ]]
+  [[ "$output" == *"queue 2: "*"echo long"*"(waiting: behind queue 3)"* ]]
+  release_fifo_holder
+  wait
+}
+
+@test "heavy-run: a project named like a hold does not change the logged reason" {
+  export HEAVY_RUN_SLOTS=2 HEAVY_RUN_PROJECT_SLOTS=1 HEAVY_RUN_PROJECT="real-time-exclusive"
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" true &
+  wait_queued 1
+  sleep 1
+  release_fifo_holder
+  wait
+  grep -q 'why=project-cap:' "$HEAVY_RUN_DIR/waits.log"
+}
+
+@test "heavy-run: the wait log says why a run waited" {
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" true &
+  wait_queued 1
+  "$SCRIPT" true &
+  wait_queued 2
+  sleep 2
+  release_fifo_holder
+  wait
+  # Both waiters count the full slot, the one behind the other too.
+  [ "$(grep -c 'why=.*slots:[1-9]' "$HEAVY_RUN_DIR/waits.log")" -eq 2 ]
+  # A run that did not wait has no reason.
+  [[ "$(head -n 1 "$HEAVY_RUN_DIR/waits.log")" != *why=* ]]
+}
+
 @test "heavy-run: a dead waiter's ticket does not block the queue and is removed" {
   mkdir -p "$HEAVY_RUN_DIR/queue"
   sh -c 'exit 0' & dead=$!

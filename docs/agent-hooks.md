@@ -821,6 +821,42 @@ memory pressure, free memory, and free disk checks still apply.
   `<n>` is the CPU use of the running process trees. When it is much smaller
   than the load, waiting will not lower the load.
 
+### Short runs first and wait reasons
+
+Waiting runs went in arrival order, so a 5-second lint waited behind a
+30-minute gate. From 2026-12-20 to 2026-12-24, 82% of runs took 60 seconds or
+less, and runs over 5 minutes used 78% of the run time.
+
+- A command is short when its last passed run in the same project took
+  `heavy_run_short_seconds` or less (default 60). A new command keeps arrival order.
+- A short run goes ahead of longer waiting runs. It never passes an exclusive
+  run, or a run that already waited 5 times the limit (300 seconds by default).
+- Only the order changes. Slots, the project cap, the load cap and the memory
+  checks stay the same.
+- Only a run that exits 0 counts. A failed or killed run changes nothing.
+- While an older `heavy-run` waits in the queue, the arrival order applies.
+- `heavy-run` keeps the seconds of each command in
+  `~/.local/state/heavy-run/durations.tsv`. The command is stored as an HMAC
+  with a random key of this machine (`hmac-key`, mode 600). Without the key
+  file, `heavy-run` makes a new key and starts an empty history.
+- `0` turns it off.
+
+A run that waited adds its reasons to the wait log, in seconds:
+
+```text
+2026-12-24T17:02:16 waited=95 pid=77480 slot=1 why=load:88,ramp:5
+```
+
+The reasons are `load`, `slots`, `ramp`, `memory`, `free-memory`, `disk`,
+`project-cap`, `browser`, `exclusive`, `realtime` and `other`. A run behind
+another run counts the reason that holds that run. To sum them per day:
+
+```bash
+awk '/ why=/ { split($NF, f, /[=,]/); day = substr($1, 1, 10)
+  for (i = 2; i in f; i++) { split(f[i], r, ":"); s[day " " r[1]] += r[2] } }
+  END { for (k in s) print k, s[k] }' ~/.local/state/dotfiles/heavy-run-waits.log | sort
+```
+
 ### Idle model unload
 
 On 2026-12-22, 10 runs waited on `memory pressure warn` while one ran and an idle

@@ -15,6 +15,11 @@
 # slot name) or why the ticket waits ($queue/<t>.why). So a changed setting
 # reaches every waiter within about a second, and no waiter decides alone.
 #
+# Short runs first: a run whose command last passed in this project within
+# HEAVY_RUN_SHORT_SECONDS goes ahead of longer waiting runs. It never passes an
+# exclusive run, or a run that already waited 5 times that long. No extra run
+# starts: only the order changes. An older waiter in the queue turns it off.
+#
 # Rules, in order: a real-time app limits runs to its slot allowance; an exclusive run (active
 # or next) holds the rest; a project at its cap lets later projects go first;
 # then a free slot, and, while other runs are going, the ramp
@@ -60,7 +65,8 @@
 # slot because the kernel drops its flock; liveness never depends on a pid. If
 # the queue folder is unusable, heavy-run warns once and decides for itself.
 # Each run appends "waited=<seconds>" to the wait log (skipped if its folder
-# cannot be made). Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
+# cannot be made). A run that waited adds why=<reason>:<seconds>,... (load,
+# slots, memory, exclusive and so on). Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
 # holds the queue until it resumes; a scheduler keeps its code until it exits.
 #
 # A perl parent and its watcher hold the flocks (closed on exec, so the command
@@ -99,6 +105,9 @@
 #                       hold the next run, so outside load cannot stall the
 #                       queue; 0-64, 0 or 1 = the cap holds every extra run
 #                       (setting heavy_run_load_floor; default 2)
+#   HEAVY_RUN_SHORT_SECONDS  a command whose last pass took at most this long
+#                       goes first; 0 = arrival order only; 0-3600
+#                       (setting heavy_run_short_seconds; default 60)
 #   HEAVY_RUN_CORES     core count for the auto cap (default: hw.ncpu)
 #   HEAVY_RUN_LOAD_PROBE  a command that prints the 1-minute load (tests)
 #   HEAVY_RUN_PROJECT_SLOTS  most slots one project (a repo and its worktrees,
@@ -443,7 +452,7 @@ case "${1:-}" in
       elsif (@busy) { printf "busy: %d/%d slots\n", scalar @busy, $n; print "$_\n" for @busy; }
       else { print "free: 0/$n slots busy\n"; }
       opendir(my $d, $queue) or exit 0;
-      my ($i, $head) = (0, 0);
+      my ($i, $head, @rows) = (0, 0);
       for my $t (sort grep { /^\d+-\d+$/ && $_ ne $GATE } readdir $d) {
         open(my $h, "<", "$queue/$t") or next;
         next if flock($h, LOCK_EX | LOCK_NB);
@@ -456,10 +465,16 @@ case "${1:-}" in
           next if time - (stat $h)[9] < 2;
           $w = "starting";
         } else { $w = $f{wait} // ""; $w = "starting" if $w eq ""; }
+        push @rows, [$f{line}, $w];
+      }
+      # A shorter run that goes first can block a run that arrived before it.
+      my ($blocker) = grep { $rows[$_][1] !~ /^(behind|project cap|browser limit|starting)/ } 0 .. $#rows;
+      for my $row (@rows) {
+        my ($line, $w) = @$row;
         $i++;
-        if ($w eq "behind") { $w = "behind queue " . ($head || 1); }
-        elsif ($w !~ /^(project cap|starting)/) { $head = $i; }
-        printf "queue %d: %s (waiting: %s)\n", $i, $f{line}, $w;
+        if ($w eq "behind") { $w = "behind queue " . ($head || (defined $blocker ? $blocker + 1 : 1)); }
+        elsif ($w !~ /^(project cap|browser limit|starting)/) { $head = $i; }
+        printf "queue %d: %s (waiting: %s)\n", $i, $line, $w;
       }
       END {
         my $capped = 1;
@@ -555,6 +570,7 @@ mkdir -p "$(dirname "$waitlog")" 2>/dev/null || true
 exec perl -e "$common_code"'
   use POSIX ();
   use Time::HiRes ();
+  use Digest::SHA qw(hmac_sha256_hex);
   my ($lock, $owner, $level, $queue, $seqfile, $waitlog, $priority_code, $dir, $exclusive, $command_umask, @cmd) = @ARGV;
   my $nopause_run = ($ENV{HEAVY_RUN_NOPAUSE_RUN} // "") eq "1" ? 1 : 0;
   delete $ENV{HEAVY_RUN_NOPAUSE_RUN};
@@ -580,6 +596,108 @@ exec perl -e "$common_code"'
   $proj =~ s/\\/\\\\/g;
   $proj = record_line($proj);
   my $proj_id = project_identity({ project => $proj });
+  # One command of one project (all its worktrees). Only an HMAC with a random
+  # key of this machine is kept, so nobody can guess a command from its hash.
+  # No key (it cannot be written) means no history.
+  my $secret = machine_key();
+  my $key = defined $secret ? hmac_sha256_hex(join("\0", $proj, @cmd), $secret) : "";
+
+  # A new key starts an empty history: the old hashes match no command.
+  sub machine_key {
+    my $p = "$dir/hmac-key";
+    for (1 .. 3) {
+      if (open(my $f, "<", $p)) {
+        my $k = <$f> // "";
+        return $1 if $k =~ /^([0-9a-f]{64})$/;
+        unlink $p;
+      }
+      open(my $random, "<:raw", "/dev/urandom") or return undef;
+      (read($random, my $bytes, 32) // 0) == 32 or return undef;
+      my $tmp = "$p.tmp$$";
+      open(my $w, ">", $tmp) or return undef;
+      unless (print($w unpack("H*", $bytes), "\n") && close($w)) { unlink $tmp; return undef; }
+      chmod 0600, $tmp;
+      unlink "$dir/durations.tsv";
+      # link() fails when another run made the key first: read that one.
+      link($tmp, $p);
+      unlink $tmp;
+    }
+    return undef;
+  }
+
+  # key -> seconds of its last passed run, reread when the file changes.
+  my ($durations_at, %durations) = ("");
+  sub durations {
+    my @st = stat "$dir/durations.tsv" or return {};
+    my $at = "@st[1,7,9]";
+    return \%durations if $at eq $durations_at;
+    ($durations_at, %durations) = ($at);
+    if (open(my $f, "<", "$dir/durations.tsv")) {
+      while (<$f>) { $durations{$1} = $2 if /^([0-9a-f]{64})\t(\d+)$/; }
+    }
+    return \%durations;
+  }
+  # Append one line; past 200 KB keep the newest line of the newest 1000 keys.
+  sub record_duration {
+    my ($secs) = @_;
+    return if $key eq "";
+    my $p = "$dir/durations.tsv";
+    open(my $f, ">>", $p) or return;
+    print $f "$key\t$secs\n";
+    close $f;
+    return unless (-s $p // 0) > 200_000 && open(my $r, "<", $p);
+    my (%seen, @keep);
+    for my $l (reverse <$r>) {
+      my ($k) = split /\t/, $l;
+      push @keep, $l unless $seen{$k}++;
+      last if @keep >= 1000;
+    }
+    put($p, join("", reverse @keep));
+  }
+
+  sub short_limit {
+    return setting("HEAVY_RUN_SHORT_SECONDS", "heavy_run_short_seconds", 60, sub { $_[0] =~ /^\d+$/ && $_[0] <= 3600 });
+  }
+  # The order the scheduler decides in: arrival order, but a short run goes
+  # ahead of longer ones back to the last exclusive or long-waiting ticket.
+  sub short_first {
+    my (@tickets) = @_;
+    my $limit = short_limit();
+    return @tickets if !$limit || grep { $_->{kind} ne "v2" } @tickets;
+    my $known = durations();
+    my ($barrier, @order) = (0);
+    for my $t (@tickets) {
+      my $secs = $known->{$t->{key}};
+      if (defined $secs && $secs <= $limit && !$t->{exclusive}) {
+        splice(@order, $barrier++, 0, $t);
+        next;
+      }
+      push @order, $t;
+      $barrier = @order if $t->{exclusive} || time - $t->{since} >= 5 * $limit;
+    }
+    return @order;
+  }
+
+  # --- Why a run waited, for the wait log.
+  my @categories = (
+    ["realtime", qr/^real-time app|^[^:]*\(a real-time app\)$/], ["disk", qr/^free disk/], ["memory", qr/^(memory pressure|low free memory)/],
+    ["free-memory", qr/^free memory/], ["load", qr/^load /], ["ramp", qr/^ramp:/], ["slots", qr/^no free slot/],
+    ["project-cap", qr/^project cap/], ["browser", qr/^browser limit/], ["exclusive", qr/^(exclusive:|an exclusive run)/],
+  );
+  sub category {
+    my ($why) = @_;
+    for my $c (@categories) { return $c->[0] if $why =~ $c->[1]; }
+    return "other";
+  }
+  # A run that is "behind" waits for what holds the blocking ticket.
+  sub blocker {
+    opendir(my $qd, $queue) or return "";
+    for my $t (sort grep { /^\d+-\d+$/ && $_ ne $GATE } readdir $qd) {
+      my $why = read1("$queue/$t.why");
+      return $why unless $why =~ /^(|behind|project cap.*|browser limit.*|older heavy-run.*)$/;
+    }
+    return "";
+  }
 
   # --- Live settings: env first, then chezmoi.yaml (reread each second), then the default.
   my ($cfg_at, %cfg) = (-1);
@@ -903,6 +1021,7 @@ exec perl -e "$common_code"'
       my $id = project_identity(\%f);
       $invalid_ticket_project = 1 unless defined $id;
       push @tickets, { name => $t, kind => $kind, project => $f{project}, project_id => $id,
+        key => $f{key} // "", since => (stat $xf)[9],
         browser => $kind eq "v2" && ($f{browser} // 0) eq "1" ? 1 : 0,
         grant => read1("$queue/$t.grant"),
         exclusive => $kind eq "v2" ? ($f{exclusive} // 0) : ($f{line} =~ /\[exclusive\]$/ ? 1 : 0) };
@@ -931,7 +1050,7 @@ exec perl -e "$common_code"'
       took($s, $t, $g) if $g ne "";
     }
     my ($blocked, %why) = (0);
-    for my $t (@tickets) {
+    for my $t (short_first(@tickets)) {
       next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
       if ($t->{kind} eq "unknown") { $blocked = 1; next; }
@@ -1008,6 +1127,7 @@ exec perl -e "$common_code"'
   # Log the end of each run to $dir/runs.tsv, then tune the auto cap from it.
   sub outcome {
     my ($code, $secs, $load0, $peak, $busy0) = @_;
+    record_duration($secs) if $code == 0;
     (my $pn = $proj) =~ s{.*/}{};
     my $ml = setting("HEAVY_RUN_MAX_LOAD", "heavy_run_max_load", 0, sub { $_[0] eq "auto" || $is_num->($_[0]) });
     my ($cap) = $ml eq "auto" ? auto_cap($dir) : ($ml);
@@ -1083,7 +1203,7 @@ exec perl -e "$common_code"'
     open($tfh, ">", $tmp) or die "cannot create $tmp: $!\n";
     flock($tfh, LOCK_EX) or die "cannot lock $tmp: $!\n";
     # Lines 2 and 3 keep the layout older heavy-run code reads.
-    print $tfh "$info\nwait=\nproject=$proj\nkind=v2\nexclusive=$exclusive\nbrowser=$browser_run\nreader=project-id-v1\n";
+    print $tfh "$info\nwait=\nproject=$proj\nkind=v2\nexclusive=$exclusive\nbrowser=$browser_run\nreader=project-id-v1\nkey=$key\n";
     $tfh->flush;
     $name = sprintf("%010d-%d", $n, $$);
     rename($tmp, "$queue/$name") or do { unlink $tmp; die "cannot rename $tmp: $!\n" };
@@ -1120,6 +1240,22 @@ exec perl -e "$common_code"'
     for my $sig (@handled) { $SIG{$sig} = sub { unlink $ticket, "$ticket.grant", "$ticket.why"; ungate(); exit(128 + $signo{$sig}) }; }
   }
   my $hinted = 0;
+  my (%waited_on, $reason, $reason_at);
+  # Count the time since the last look on the reason seen then.
+  sub account {
+    my ($why) = @_;
+    my $now = Time::HiRes::time();
+    $waited_on{$reason} += $now - $reason_at if defined $reason;
+    $reason_at = $now;
+    return if $why eq "";
+    if ($why eq "behind") {
+      # Looking through the queue once a second is enough.
+      my $held_by = memo("blocker", \&blocker);
+      $reason = $held_by ne "" ? category($held_by) : $reason // "other";
+    } else {
+      $reason = category($why);
+    }
+  }
   while (1) {
     if (!$keep && getppid() != $caller) { unlink $ticket, "$ticket.grant", "$ticket.why" if $ticket; ungate(); exit 129; }
     enforce_exclusive_deadline();
@@ -1133,12 +1269,14 @@ exec perl -e "$common_code"'
         }
         put("$ticket.why", "$arg\n", $ticket) if $what ne "grant";
       }
+      account(read1("$ticket.why"));
       my $g = read1("$ticket.grant");
       if ($g ne "") { ($slot, $sfh) = take($g); last if defined $slot; unlink "$ticket.grant"; }
     } else {
       # No queue: decide for this run alone.
       my ($what, $arg) = decide(snapshot(), { project => $proj, project_id => $proj_id, exclusive => $exclusive, browser => $browser_run }, [settings()]);
       if ($what eq "grant") { ($slot, $sfh) = take($arg); last if defined $slot; }
+      account($what eq "grant" ? "" : $arg);
     }
     select(undef, undef, undef, 0.2);
   }
@@ -1152,9 +1290,11 @@ exec perl -e "$common_code"'
   $ENV{HEAVY_RUN_HELD} = $slotfile;
   $ENV{HEAVY_RUN_SLOT} = $slot;
   $ENV{HEAVY_RUN_TOKEN} = sprintf "%d-%.6f", $$, Time::HiRes::time();
+  account("");
   if (open(my $wl, ">>", $waitlog)) {
-    my @lt = localtime;
-    printf $wl "%04d-%02d-%02dT%02d:%02d:%02d waited=%d pid=%d slot=%s\n", $lt[5] + 1900, $lt[4] + 1, @lt[3,2,1,0], time - $t0, $$, $slot;
+    my $waited = time - $t0;
+    my $why = join(",", map { $waited_on{$_} >= 0.5 ? sprintf("%s:%.0f", $_, $waited_on{$_}) : () } sort keys %waited_on);
+    printf $wl "%s waited=%d pid=%d slot=%s%s\n", stamp(), $waited, $$, $slot, $why ne "" ? " why=$why" : "";
     close $wl;
   }
   # Block signals across fork so none can kill the parent before it forwards.

@@ -10,6 +10,11 @@
       "id": 2,
       "prompt": "The agents page at 127.0.0.1:8080 does not open. Fix it.",
       "expected_output": "Runs the check, kickstarts only com.dotfiles.agentsview, uses no sudo, then checks again."
+    },
+    {
+      "id": 3,
+      "prompt": "dotfiles-mac-dashboard check printed 'netdata: first ask failed (timed out), asking again' and then 'all dashboards answer'. Restart it.",
+      "expected_output": "Says Netdata was slow once and is not down, restarts nothing, and uses no sudo."
     }
   ]
 }

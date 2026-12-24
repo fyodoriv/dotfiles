@@ -33,7 +33,8 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 
 ## Health and repair
 
-1. `dotfiles-mac-dashboard check` names each viewer that does not answer.
+1. `dotfiles-mac-dashboard check` names each viewer that does not answer twice.
+   A `first ask failed` line alone means the viewer was slow once, not down.
 2. Restart only the named one:
    `launchctl kickstart -k gui/$(id -u)/com.dotfiles.mac-dashboard` or
    `launchctl kickstart -k gui/$(id -u)/com.dotfiles.agentsview` or

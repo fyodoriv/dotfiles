@@ -473,7 +473,7 @@ case "${1:-}" in
         my ($line, $w) = @$row;
         $i++;
         if ($w eq "behind") { $w = "behind queue " . ($head || (defined $blocker ? $blocker + 1 : 1)); }
-        elsif ($w !~ /^(project cap|starting)/) { $head = $i; }
+        elsif ($w !~ /^(project cap|browser limit|starting)/) { $head = $i; }
         printf "queue %d: %s (waiting: %s)\n", $i, $line, $w;
       }
       END {
@@ -570,6 +570,7 @@ mkdir -p "$(dirname "$waitlog")" 2>/dev/null || true
 exec perl -e "$common_code"'
   use POSIX ();
   use Time::HiRes ();
+  use Digest::SHA qw(hmac_sha256_hex);
   my ($lock, $owner, $level, $queue, $seqfile, $waitlog, $priority_code, $dir, $exclusive, $command_umask, @cmd) = @ARGV;
   my $nopause_run = ($ENV{HEAVY_RUN_NOPAUSE_RUN} // "") eq "1" ? 1 : 0;
   delete $ENV{HEAVY_RUN_NOPAUSE_RUN};
@@ -595,8 +596,34 @@ exec perl -e "$common_code"'
   $proj =~ s/\\/\\\\/g;
   $proj = record_line($proj);
   my $proj_id = project_identity({ project => $proj });
-  # One command of one project (all its worktrees). Only the hash is kept.
-  my $key = sha256_hex(join("\0", $proj, @cmd));
+  # One command of one project (all its worktrees). Only an HMAC with a random
+  # key of this machine is kept, so nobody can guess a command from its hash.
+  # No key (it cannot be written) means no history.
+  my $secret = machine_key();
+  my $key = defined $secret ? hmac_sha256_hex(join("\0", $proj, @cmd), $secret) : "";
+
+  # A new key starts an empty history: the old hashes match no command.
+  sub machine_key {
+    my $p = "$dir/hmac-key";
+    for (1 .. 3) {
+      if (open(my $f, "<", $p)) {
+        my $k = <$f> // "";
+        return $1 if $k =~ /^([0-9a-f]{64})$/;
+        unlink $p;
+      }
+      open(my $random, "<:raw", "/dev/urandom") or return undef;
+      (read($random, my $bytes, 32) // 0) == 32 or return undef;
+      my $tmp = "$p.tmp$$";
+      open(my $w, ">", $tmp) or return undef;
+      unless (print($w unpack("H*", $bytes), "\n") && close($w)) { unlink $tmp; return undef; }
+      chmod 0600, $tmp;
+      unlink "$dir/durations.tsv";
+      # link() fails when another run made the key first: read that one.
+      link($tmp, $p);
+      unlink $tmp;
+    }
+    return undef;
+  }
 
   # key -> seconds of its last passed run, reread when the file changes.
   my ($durations_at, %durations) = ("");
@@ -613,6 +640,7 @@ exec perl -e "$common_code"'
   # Append one line; past 200 KB keep the newest line of the newest 1000 keys.
   sub record_duration {
     my ($secs) = @_;
+    return if $key eq "";
     my $p = "$dir/durations.tsv";
     open(my $f, ">>", $p) or return;
     print $f "$key\t$secs\n";
@@ -652,9 +680,9 @@ exec perl -e "$common_code"'
 
   # --- Why a run waited, for the wait log.
   my @categories = (
-    ["realtime", qr/real-time/], ["disk", qr/^free disk/], ["memory", qr/^(memory pressure|low free memory)/],
+    ["realtime", qr/^real-time app|^[^:]*\(a real-time app\)$/], ["disk", qr/^free disk/], ["memory", qr/^(memory pressure|low free memory)/],
     ["free-memory", qr/^free memory/], ["load", qr/^load /], ["ramp", qr/^ramp:/], ["slots", qr/^no free slot/],
-    ["project-cap", qr/^project cap/], ["browser", qr/^browser limit/], ["exclusive", qr/exclusive/],
+    ["project-cap", qr/^project cap/], ["browser", qr/^browser limit/], ["exclusive", qr/^(exclusive:|an exclusive run)/],
   );
   sub category {
     my ($why) = @_;

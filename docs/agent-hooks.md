@@ -827,8 +827,12 @@ less, and runs over 5 minutes used 78% of the run time.
   run, or a run that already waited 5 times the limit (300 seconds by default).
 - Only the order changes. Slots, the project cap, the load cap and the memory
   checks stay the same.
-- `heavy-run` keeps a hash of each command and its seconds in
-  `~/.local/state/heavy-run/durations.tsv`.
+- Only a run that exits 0 counts. A failed or killed run changes nothing.
+- While an older `heavy-run` waits in the queue, the arrival order applies.
+- `heavy-run` keeps the seconds of each command in
+  `~/.local/state/heavy-run/durations.tsv`. The command is stored as an HMAC
+  with a random key of this machine (`hmac-key`, mode 600). Without the key
+  file, `heavy-run` makes a new key and starts an empty history.
 - `0` turns it off.
 
 A run that waited adds its reasons to the wait log, in seconds:

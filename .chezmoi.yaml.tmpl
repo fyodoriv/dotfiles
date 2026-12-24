@@ -327,6 +327,7 @@ data:
   opencode_desktop: {{ $opencodeDesktop }}
   use_local_ai: {{ $useLocalAi }}
   local_ai_agents: {{ $localAiAgents }}
+  dashboards: {{ dig "dashboards" false . }}
   shell_mlx_autostart: {{ dig "shell_mlx_autostart" false . }}
   gh_admin_scopes: {{ $ghAdminScopes }}
   keep_awake_tools: {{ $keepAwakeTools }}

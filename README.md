@@ -1146,6 +1146,11 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 
 ## LaunchAgents
 
+To see the Mac workload (`http://127.0.0.1:8765/`) and all agent sessions
+(`http://127.0.0.1:8080/`) after each login, set `dashboards` to `true` and run
+`dotfiles apply`. agentsview must be installed. `dotfiles-mac-dashboard check`
+names a viewer that does not answer. Both listen on this Mac only.
+
 Run `dotfiles apply` after changing a job setting. To schedule a 07:00 briefing,
 set `morning_schedule` to `true`, `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.
 The installer tracks changes to the shared LaunchAgent PATH and launcher files.

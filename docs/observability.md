@@ -40,6 +40,7 @@ snapshot only when you ask for one.
 | `~/.local/share/netdata/` (dbengine `home`) and `~/.local/state/netdata/` (`cache`, `lib`, `lock`, `log`; mode `700`) | `com.dotfiles.netdata` (`/opt/homebrew/sbin/netdata -D`, unprivileged user, at boot) | Per-second CPU, load, memory, swap, disk I/O and space, and per-process metrics; 2 days at 1 s (Tier 0) + 30 days at 1 min (Tier 1) | `http://127.0.0.1:19999/api/v1/charts`, `dotfiles-netdata-setup --verify` |
 | `~/.local/state/dotfiles/gate-timings.jsonl` | `scripts/gate-timed.sh` (each `make check` step) | `ts`, `step`, `seconds`, `status` | `dotfiles metrics --table`, the speed review in `/tooling-checkup`, the `gate` dataset of the tooling health dashboard |
 | `~/.local/state/dotfiles/scorecard.json` | `scripts/benchmark-run.sh` (full runs) | The latest competitive scorecard | `dotfiles metrics --table` |
+| `~/.agentsview/` | `com.dotfiles.agentsview` (only with the `dashboards` setting) | A local copy of agent session files and their usage numbers; telemetry off | `http://127.0.0.1:8080/`, `agentsview session list` |
 | `~/.local/share/dotfiles/logs/*.log` | each LaunchAgent | Free-text job output, trimmed by each job | `tail`, `rg` |
 
 Netdata is local-only: it binds to `127.0.0.1:19999` with read-only charts/data

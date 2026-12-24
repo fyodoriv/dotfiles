@@ -1,0 +1,15 @@
+{
+  "skill_name": "mac-dashboards",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Why is my Mac so slow right now?",
+      "expected_output": "Reads dotfiles-mac-dashboard json, names load, top programs and queue, and stops nothing without a yes."
+    },
+    {
+      "id": 2,
+      "prompt": "The agents page at 127.0.0.1:8080 does not open. Fix it.",
+      "expected_output": "Runs the check, kickstarts only com.dotfiles.agentsview, uses no sudo, then checks again."
+    }
+  ]
+}

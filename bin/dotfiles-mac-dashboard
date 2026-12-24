@@ -6,13 +6,18 @@ Read only. Binds to 127.0.0.1. Sends nothing off this machine.
 Usage: dotfiles-mac-dashboard [serve [port]]   serve the page (default 8765)
        dotfiles-mac-dashboard json             print one snapshot
        dotfiles-mac-dashboard check            exit 1 and name what is down
+       dotfiles-mac-dashboard board [port]     serve the agent message board (default 8766)
 """
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
+import types
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -113,9 +118,94 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+# The message board viewer. agentbrew installs the files; these pins match
+# agentbrew docs/agent-board.md (commit c7a69979f53bb1c077199afa4b6e4738c2a48b6d).
+BOARD_PORT = 8766
+BOARD_HOME = os.path.expanduser("~/.config/agentbrew/agent-board")
+BOARD_TOOL = os.path.join(BOARD_HOME, "upstream", "pinned-agent-board.py")
+BOARD_TOOL_SHA = "7fd32053b7e6aa9c549c9e718793a2867eeb2cd51a088d2498f9a0739a4fdc41"
+BOARD_WEB = os.path.join(BOARD_HOME, "web")
+BOARD_WEB_SHA = {
+    "index.html": "9585828d97494abe4f008dc522f5f09d8dbf3843a813a997c47bf50e9c551931",
+    "app.js": "a0f56c585442d54f19d953ef4dbdbe1e3e3868372bae7e582ed58b652548f356",
+    "styles.css": "5790acdd9e8df6d41556ad403e70e194d517e27ef1c5282c679b5ccba5ea71b9",
+    "artifact-badges.js": "859b79a945418c7ae81e91d219008f20635810f3c5c679fec6a1cb6bb9458e23",
+    "artifact-badges.css": "993ccc7d7df8289a795bb557ed6b362134553673b66df26252545afc8ff48be3",
+}
+
+
+def board_on():
+    command = shutil.which("agent-board") or os.path.expanduser("~/.local/bin/agent-board")
+    try:
+        return json.loads(run(command, "status", "--json"))["status"] == "on"
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return False
+
+
+def pinned(path, sha):
+    with open(path, "rb") as f:
+        data = f.read()
+    if hashlib.sha256(data).hexdigest() != sha:
+        raise SystemExit(f"{path} does not match its pinned hash. Nothing was served.")
+    return data
+
+
+def board_server(web, port):
+    """Load the verified bytes and return (module, board), ready to serve."""
+    source = pinned(BOARD_TOOL, BOARD_TOOL_SHA)
+    for name, sha in BOARD_WEB_SHA.items():
+        pinned(os.path.join(web, name), sha)
+    for name in ("AGENT_BOARD_DB", "AGENT_BOARD_JOBDIR", "AGENT_BOARD_JOBS_ROOT"):
+        os.environ.pop(name, None)
+    os.environ["AGENT_BOARD_DIR"] = os.path.expanduser("~/.agent-board")
+    os.environ["AGENT_BOARD_WEB_ROOT"] = web
+    module = types.ModuleType("agent_board_upstream")
+    module.__file__ = BOARD_TOOL
+    sys.modules[module.__name__] = module
+    exec(compile(source, BOARD_TOOL, "exec"), module.__dict__)
+
+    # The upstream server accepts any Host header, so a web page could read the
+    # board through DNS rebinding. Accept only our own names.
+    allowed = (f"127.0.0.1:{port}", f"localhost:{port}")
+
+    class LocalServer(module.HTTPServer):
+        def __init__(self, address, handler):
+            class Checked(handler):
+                def parse_request(self):
+                    if not super().parse_request():
+                        return False
+                    if self.headers.get("Host") in allowed:
+                        return True
+                    self.send_error(403)
+                    return False
+
+            super().__init__(address, Checked)
+
+    module.HTTPServer = LocalServer
+    return module, module.Board(module.DB_PATH, read_only=True)
+
+
+def serve_board(port):
+    # Nothing listens while the board is off.
+    while not board_on():
+        time.sleep(300)
+    module, board = board_server(os.environ.get("DOTFILES_BOARD_WEB", BOARD_WEB), port)
+
+    def stop_when_off():
+        while board_on():
+            time.sleep(60)
+        os._exit(0)
+
+    threading.Thread(target=stop_when_off, daemon=True).start()
+    module.web_server(board, port)
+
+
 def down():
     bad = []
-    for name, url in PROBES.items():
+    probes = dict(PROBES)
+    if board_on():
+        probes["agent-board"] = f"http://127.0.0.1:{BOARD_PORT}/healthz"
+    for name, url in probes.items():
         try:
             with urllib.request.urlopen(url, timeout=10) as r:
                 r.read()
@@ -129,6 +219,8 @@ def main(args):
     command = args[0] if args else "serve"
     if command == "json":
         print(json.dumps(snapshot()))
+    elif command == "board":
+        serve_board(int(args[1]) if len(args) > 1 else BOARD_PORT)
     elif command == "check":
         bad = down()
         print("down: " + " ".join(bad) if bad else "all dashboards answer")

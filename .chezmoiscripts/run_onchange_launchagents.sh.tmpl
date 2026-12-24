@@ -114,7 +114,7 @@ should_skip_agent() {
     sleepwatcher)
       [ "${KEEP_AWAKE_TOOLS:-false}" != "true" ] && return 0
       ! command -v sleepwatcher &>/dev/null && return 0 ;;
-    mac-dashboard)
+    mac-dashboard|agent-board-web)
       [ "${DASHBOARDS:-false}" != "true" ] && return 0 ;;
     agentsview)
       [ "${DASHBOARDS:-false}" != "true" ] && return 0

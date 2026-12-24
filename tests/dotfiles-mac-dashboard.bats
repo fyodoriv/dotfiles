@@ -41,9 +41,35 @@ PY
   run python3 - "$BIN" <<'PY'
 import importlib.machinery, sys
 m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.board_on = lambda: False
 m.PROBES = {"agentsview": "http://127.0.0.1:1/", "netdata": "http://127.0.0.1:1/"}
 sys.exit(m.main(["check"]))
 PY
   [ "$status" -eq 1 ]
   [ "$output" = "down: agentsview netdata" ]
+}
+
+@test "the board viewer serves nothing from a changed file" {
+  run python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+import importlib.machinery, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.BOARD_TOOL = sys.argv[2] + "/tool.py"
+open(m.BOARD_TOOL, "w").write("raise SystemExit('ran a changed file')\n")
+m.board_server(sys.argv[2], 8766)
+PY
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"does not match its pinned hash"* ]]
+}
+
+@test "the board viewer is checked only when the board is on" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.PROBES = {}
+m.BOARD_PORT = 1
+m.board_on = lambda: False
+assert m.down() == []
+m.board_on = lambda: True
+assert m.down() == ["agent-board"]
+PY
 }

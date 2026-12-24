@@ -514,6 +514,11 @@ inert documentation strings remain ignored. Each hook invocation owns only
 its input text and decision. This does not prove queue ownership or cover
 commands launched through other channels.
 
+Before it refuses, the hook looks once more with certain text blanked:
+shell comments, and a quoted here-doc when every statement is a lone `cat`
+that prints it or writes a `.md`, `.txt`, or `.log` file. `shfmt` marks those spans. Without `shfmt`, or
+on a parse error, the refusal stays. This second look can only lift a refusal.
+
 A refusal also prints the exact command to run instead, so the retry
 takes one step. The hook puts `heavy-run` in front of each heavy part
 and keeps the rest of the command as typed:

@@ -255,6 +255,58 @@ _is_heavy() {
   return 1
 }
 
+# Print the command with its certain text blanked: comments, and the body of a
+# quoted here-doc when every statement is a lone "cat" that prints it or writes
+# it to a note file. shfmt says
+# where they are. Fail without shfmt or on a parse error, so the refusal stays.
+_blank_inert_text() {
+  local tree
+  command -v shfmt >/dev/null 2>&1 || return 1
+  # shfmt reads a carriage return and $'..' delimiters unlike bash and zsh.
+  case "$1" in *$'\r'* | *\$\'* | *\$\"*) return 1 ;; esac
+  tree="$(printf '%s' "$1" | shfmt --to-json 2>/dev/null)" || return 1
+  TREE="$tree" /usr/bin/perl -MJSON::PP -0777 -pe '
+    my (@spans, @bodies_found);
+    sub lit { join "", map { $_->{Value} // "\x01" } @{ $_[0]{Parts} || [] } }
+    sub comments {
+      my ($n) = @_;
+      if (ref $n eq "ARRAY") { comments($_) for @$n; return }
+      return unless ref $n eq "HASH";
+      push @spans, [ $n->{Hash}{Offset}, $n->{End}{Offset} ] if ref $n->{Hash};
+      comments($_) for values %$n;
+    }
+    my $other = 0;
+    sub note {
+      my ($s) = @_;
+      my $c = $s->{Cmd} || {};
+      if (($c->{Type} // "") eq "BinaryCmd" && ($c->{Op} // "") =~ /^(?:&&|\|\|)$/) {
+        note($c->{X}); note($c->{Y}); return;
+      }
+      return $other++ unless ($c->{Type} // "") eq "CallExpr" && !$c->{Assigns};
+      return $other++ unless @{ $c->{Args} || [] } == 1 && lit($c->{Args}[0]) eq "cat";
+      my @bodies;
+      for my $r (@{ $s->{Redirs} || [] }) {
+        my ($op, $w) = ($r->{Op} // "", $r->{Word} || {});
+        if ($op =~ /^<<-?$/) {
+          return $other++ unless grep { $_->{Type} ne "Lit" || $_->{Value} =~ /\\/ } @{ $w->{Parts} || [] };
+          push @bodies, [ $r->{Hdoc}{Pos}{Offset}, $r->{Hdoc}{End}{Offset} ] if $r->{Hdoc};
+        } elsif ($op !~ /^>>?$/ || lit($w) !~ /\.(?:md|txt|log)$/) {
+          return $other++;
+        }
+      }
+      push @bodies_found, @bodies;
+    }
+    my $tree = JSON::PP->new->decode($ENV{TREE});
+    comments($tree);
+    note($_) for @{ $tree->{Stmts} || [] };
+    push @spans, @bodies_found unless $other;
+    for my $span (@spans) {
+      my ($from, $to) = @$span;
+      substr($_, $from, $to - $from) =~ tr/\n/ /c;
+    }
+  ' <<< "$1"
+}
+
 # Print each heavy part of a command, one per line, without leading space.
 _heavy_segments() {
   local stripped line seg piped=0 _lookup_ok
@@ -329,6 +381,10 @@ _suggest() {
 }
 
 [ -n "$(_heavy_segments "$command")" ] || exit 0
+# Look once more without the certain text. This can only lift a refusal.
+if inert="$(_blank_inert_text "$command")"; then
+  [ -n "$(_heavy_segments "$inert")" ] || exit 0
+fi
 
 # #1206: Refuse here so the retry gets its own before-tool guard checks (#883).
 # Keep the suggestion on stderr and leave stdout empty.

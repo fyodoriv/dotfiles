@@ -60,6 +60,39 @@ board_check() {
   [ "$output" = "SKIP agent message board: off" ]
 }
 
+@test "a board that did not install fails while the setting is on" {
+  board_status off '"not installed"' missing
+  run board_check
+  [ "$output" = "FAIL agent message board: the board is not installed; run: agentbrew sync" ]
+}
+
+@test "a board that is not installed is off while the setting is off" {
+  board_status off '"not installed"' missing
+  agentbrew_setting off
+  run board_check
+  [ "$output" = "SKIP agent message board: off" ]
+}
+
+@test "a status without on or off fails" {
+  echo '{}' > "$BOARD_JSON"
+  run board_check
+  [ "$output" = "FAIL agent message board: agent-board status gave no on or off; run: agentbrew sync" ]
+}
+
+@test "a command that gives no answer on a good Python fails as such" {
+  : > "$BOARD_JSON"
+  printf '#!/bin/bash\nexit 0\n' > "$TEST_BIN/python3"
+  chmod +x "$TEST_BIN/python3"
+  run board_check
+  [ "$output" = "FAIL agent message board: agent-board status gave no answer; run: agentbrew sync" ]
+}
+
+@test "doctor runs the board check in its agentbrew module" {
+  run env DOTFILES_DIR="$REPO_ROOT" bash "$REPO_ROOT/bin/dotfiles-doctor" --list --module agentbrew
+  [ "$status" -eq 0 ]
+  [[ "$output" == *agentbrew.board* ]]
+}
+
 @test "a missing command fails while the setting is on" {
   rm "$TEST_BIN/agent-board"
   run board_check

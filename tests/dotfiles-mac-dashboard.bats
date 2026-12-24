@@ -46,10 +46,55 @@ import importlib.machinery, sys
 m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
 m.board_on = lambda: False
 m.PROBES = {"agentsview": "http://127.0.0.1:1/", "netdata": "http://127.0.0.1:1/"}
+m.RETRY_PAUSE = 0
 sys.exit(m.main(["check"]))
 PY
   [ "$status" -eq 1 ]
-  [ "$output" = "down: agentsview netdata" ]
+  [[ "$output" == *"agentsview: first ask failed"* ]]
+  [ "${lines[${#lines[@]}-1]}" = "down: agentsview netdata" ]
+}
+
+@test "a page that is slow once and then answers is not down" {
+  run python3 - "$BIN" <<'PY'
+import importlib.machinery, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+asks = []
+class Slow(BaseHTTPRequestHandler):
+    def do_GET(self):
+        asks.append(self.path)
+        if len(asks) == 1:
+            time.sleep(3)
+            return
+        self.send_response(200); self.end_headers()
+    def log_message(self, *a): pass
+s = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+m.board_on = lambda: False
+m.PROBES = {"agentsview": f"http://127.0.0.1:{s.server_port}/"}
+m.PROBE_TIMEOUT, m.RETRY_PAUSE = 1, 0
+code = m.main(["check"])
+assert len(asks) == 2, asks
+sys.exit(code)
+PY
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agentsview: first ask failed"* ]]
+  [ "${lines[${#lines[@]}-1]}" = "all dashboards answer" ]
+}
+
+@test "the Mac page probe asks no other program" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys, threading
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+def asked(*a, **k):
+    raise AssertionError("the probe asked another program")
+s = m.ThreadingHTTPServer(("127.0.0.1", 0), m.Handler)
+m.PORT = s.server_port
+threading.Thread(target=s.serve_forever, daemon=True).start()
+m.run = m.series = m.snapshot = asked
+assert m.MAC_PROBE == "http://127.0.0.1:8765/"
+assert m.ask("mac-dashboard", m.MAC_PROBE.replace("8765", str(s.server_port))) is None
+PY
 }
 
 @test "the board viewer serves nothing from a changed file" {
@@ -74,6 +119,7 @@ m.board_on = lambda: False
 assert m.down() == []
 m.board_on = lambda: True
 m.board_files = lambda: True
+m.RETRY_PAUSE = 0
 assert m.down() == ["agent-board"]
 PY
 }
@@ -112,11 +158,10 @@ class Other(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 s = HTTPServer(("127.0.0.1", 0), Other)
 threading.Thread(target=s.serve_forever, daemon=True).start()
-url = f"http://127.0.0.1:{s.server_port}/"
 m.board_on = lambda: False
-m.PROBES = {"mac-dashboard": url + "data"}
+m.PROBES = {"mac-dashboard": f"http://127.0.0.1:{s.server_port}/"}
+m.RETRY_PAUSE = 0
 assert m.down() == ["mac-dashboard"], m.down()
-assert m.MAC_PROBE.endswith(":8765/data")
 PY
 }
 

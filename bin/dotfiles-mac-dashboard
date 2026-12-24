@@ -6,9 +6,11 @@ Read only. Binds to 127.0.0.1. Sends nothing off this machine.
 Usage: dotfiles-mac-dashboard [serve [port]]   serve the page (default 8765)
        dotfiles-mac-dashboard json             print one snapshot
        dotfiles-mac-dashboard check            exit 1 and name what is down
+                                               (a failed page is asked twice)
        dotfiles-mac-dashboard board [port]     serve the agent message board (default 8766)
 """
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -28,13 +30,20 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 HEAVY = shutil.which("heavy-run") or os.path.join(HERE, "heavy-run")
 PAGE = os.path.join(HERE, "..", "lib", "mac-dashboard.html")
 # Each probe proves that one viewer answers, not only that its port is open.
-# Any web server answers "/", so the Mac page must also return its own data.
-MAC_PROBE = "http://127.0.0.1:8765/data"
+# The Mac page is probed at "/", which reads one file and asks no other program
+# (/data waits for Netdata, ps and heavy-run). Any web server answers "/", so
+# the answer must also hold the page title.
+MAC_PROBE = "http://127.0.0.1:8765/"
+MAC_TITLE = b"<title>Mac workload</title>"
 PROBES = {
     "mac-dashboard": MAC_PROBE,
     "agentsview": "http://127.0.0.1:8080/api/v1/sync/status",
     "netdata": NETDATA.replace("/data", "/info"),
 }
+# A failed page is asked again. Both asks, the pause and board_on() must end
+# inside 60 seconds: agentbrew's daily report stops `check` there.
+PROBE_TIMEOUT = 20
+RETRY_PAUSE = 5
 
 
 def series(chart, seconds=600, points=120):
@@ -217,21 +226,39 @@ def serve_board(port):
     module.web_server(board, port)
 
 
+def ask(name, url):
+    """None when the viewer answers, else why it did not."""
+    try:
+        with urllib.request.urlopen(url, timeout=PROBE_TIMEOUT) as r:
+            body = r.read()
+    except (OSError, http.client.HTTPException) as e:
+        return str(e) or type(e).__name__
+    if name == "mac-dashboard" and MAC_TITLE not in body:
+        return "another server holds the port"
+    return None
+
+
 def down():
-    bad = []
     probes = dict(PROBES)
     if board_on() and board_files():
         probes["agent-board"] = f"http://127.0.0.1:{BOARD_PORT}/healthz"
-    for name, url in probes.items():
-        try:
-            # The Mac page asks Netdata, ps and heavy-run first, so allow for a busy Mac.
-            with urllib.request.urlopen(url, timeout=30) as r:
-                body = r.read()
-            if name == "mac-dashboard" and not {"oslo", "cores"} <= json.loads(body).keys():
-                raise ValueError("another server holds the port")
-        except (OSError, ValueError, AttributeError):
-            bad.append(name)
-    return bad
+
+    def failed(names):
+        if not names:
+            return {}
+        # In parallel: several slow pages must not add their time limits.
+        with ThreadPoolExecutor(len(names)) as pool:
+            why = pool.map(lambda name: ask(name, probes[name]), names)
+            return {name: reason for name, reason in zip(names, why) if reason}
+
+    first = failed(list(probes))
+    if not first:
+        return []
+    # A busy Mac can miss one answer. Name it, then ask again before calling it down.
+    for name, reason in first.items():
+        print(f"{name}: first ask failed ({reason}), asking again", file=sys.stderr)
+    time.sleep(RETRY_PAUSE)
+    return list(failed(list(first)))
 
 
 def main(args):

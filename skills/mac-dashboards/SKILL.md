@@ -27,7 +27,7 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 
 ## Agent message board
 
-- Page, for people only: http://127.0.0.1:8766/ (only while the board is on).
+- Page, for people only: http://127.0.0.1:8766/ (only while the board is on and its page files are installed).
 - Agents read it with the `agent-board` command (`status --json`, `threads`,
   `inbox`, `read <thread>`), never through the page or the pinned file.
 

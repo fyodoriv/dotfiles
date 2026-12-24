@@ -28,8 +28,10 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 HEAVY = shutil.which("heavy-run") or os.path.join(HERE, "heavy-run")
 PAGE = os.path.join(HERE, "..", "lib", "mac-dashboard.html")
 # Each probe proves that one viewer answers, not only that its port is open.
+# Any web server answers "/", so the Mac page must also return its own data.
+MAC_PROBE = "http://127.0.0.1:8765/data"
 PROBES = {
-    "mac-dashboard": "http://127.0.0.1:8765/",
+    "mac-dashboard": MAC_PROBE,
     "agentsview": "http://127.0.0.1:8080/api/v1/sync/status",
     "netdata": NETDATA.replace("/data", "/info"),
 }
@@ -60,14 +62,23 @@ def processes():
     }
 
 
+# One line of `heavy-run --status`: a slot, a queued run or an exclusive run.
+# A reason may hold parentheses and a folder may hold spaces.
+JOB_LINE = re.compile(
+    r"^(?:(slot|queue) (\S+?)(?: \(older heavy-run\))?|(exclusive)):.*? cwd=(.+?) cmd=.*"
+    r"\((running|waiting): (.*?)\)(?: \(paused: (.*)\))?$"
+)
+
+
 def heavy():
     # Show state, age and project folder only. Never the command line.
     jobs, notes = [], []
     for line in run(HEAVY, "--status").splitlines():
-        m = re.match(r"(slot|queue) (\d+):.*?cwd=(\S+) cmd=.*\((running|waiting): ([^()]*)\)$", line)
+        m = JOB_LINE.match(line)
         if m:
-            jobs.append({"where": f"{m[1]} {m[2]}", "project": "/".join(m[3].split("/")[-2:]),
-                         "state": m[4], "detail": m[5]})
+            kind, number, exclusive, cwd, state, detail, paused = m.groups()
+            jobs.append({"where": exclusive or f"{kind} {number}", "project": "/".join(cwd.split("/")[-2:]),
+                         "state": "paused" if paused else state, "detail": paused or detail})
         elif line.startswith(("busy:", "idle", "load ")):
             notes.append(line)
     return {"jobs": jobs, "notes": notes}
@@ -150,6 +161,12 @@ def pinned(path, sha):
     return data
 
 
+def board_files():
+    """True when agentbrew has installed every page file."""
+    web = os.environ.get("DOTFILES_BOARD_WEB", BOARD_WEB)
+    return all(os.path.isfile(os.path.join(web, name)) for name in BOARD_WEB_SHA)
+
+
 def board_server(web, port):
     """Load the verified bytes and return (module, board), ready to serve."""
     source = pinned(BOARD_TOOL, BOARD_TOOL_SHA)
@@ -186,8 +203,8 @@ def board_server(web, port):
 
 
 def serve_board(port):
-    # Nothing listens while the board is off.
-    while not board_on():
+    # Nothing listens while the board is off or its page files are not there yet.
+    while not (board_on() and board_files()):
         time.sleep(300)
     module, board = board_server(os.environ.get("DOTFILES_BOARD_WEB", BOARD_WEB), port)
 
@@ -203,13 +220,16 @@ def serve_board(port):
 def down():
     bad = []
     probes = dict(PROBES)
-    if board_on():
+    if board_on() and board_files():
         probes["agent-board"] = f"http://127.0.0.1:{BOARD_PORT}/healthz"
     for name, url in probes.items():
         try:
-            with urllib.request.urlopen(url, timeout=10) as r:
-                r.read()
-        except OSError:
+            # The Mac page asks Netdata, ps and heavy-run first, so allow for a busy Mac.
+            with urllib.request.urlopen(url, timeout=30) as r:
+                body = r.read()
+            if name == "mac-dashboard" and not {"oslo", "cores"} <= json.loads(body).keys():
+                raise ValueError("another server holds the port")
+        except (OSError, ValueError, AttributeError):
             bad.append(name)
     return bad
 

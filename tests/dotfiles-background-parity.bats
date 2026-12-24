@@ -122,6 +122,17 @@ line() { printf '%s\n' "$output" | grep -Eq -- "$1"; }
   line '^job com.dotfiles.capslock-control want=on state=missing name=- plist=-$'
 }
 
+@test "the dashboards setting decides whether its jobs are wanted" {
+  job_template mac-dashboard
+  healthy_mac main
+  export DOTFILES_PARITY_SETTINGS="$DOTFILES_PARITY_SETTINGS
+dashboards=true"
+  install_job mac-dashboard
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  line '^job com.dotfiles.mac-dashboard want=on state=loaded '
+}
+
 @test "a launchd-disabled job shows as disabled" {
   healthy_mac main
   printf '\t"com.dotfiles.gui-path" => disabled\n' > "$HOME/.disabled"

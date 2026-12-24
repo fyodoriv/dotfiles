@@ -20,7 +20,12 @@
 # UV_LOCK_TIMEOUT). is_safe_path safelist prevents accidental rm -rf
 # outside cache directories.
 #
-# Usage: cleanup [--dry-run]
+# --caches clears package manager caches only. The disk guard
+# (agent-scratch-prune --low-space) calls it, so caches are cleared even where
+# the weekly upgrade job is off. Each command there gets 300 seconds
+# (CLEANUP_CACHE_TIMEOUT), and it fails when none of them worked.
+#
+# Usage: cleanup [--caches] [--dry-run]
 
 set -euo pipefail
 
@@ -28,6 +33,8 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/colors.sh"
 # shellcheck source=../lib/stats.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/stats.sh"
+# shellcheck source=../lib/run-with-timeout.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/run-with-timeout.sh"
 
 DRY_RUN=false
 
@@ -59,12 +66,17 @@ is_safe_path() {
   return 1
 }
 
+# Seconds each command may take; empty means no limit (--caches sets it).
+CLEAN_LIMIT=""
+# Commands that ran and succeeded.
+clean_worked=0
+
 clean() {
   local label="$1" path="$2" cmd="${3:-}"
   if [ -d "$path" ] || [ -n "$cmd" ]; then
     local size
     if [ -d "$path" ]; then
-      size=$(du -sh "$path" 2>/dev/null | cut -f1)
+      size=$(du -sh "$path" 2>/dev/null | cut -f1) || size="?"
     else
       size="?"
     fi
@@ -72,7 +84,11 @@ clean() {
       echo -e "${YELLOW}[dry-run]${NC} Would clean $label ($size)"
     else
       if [ -n "$cmd" ]; then
-        bash -c "$cmd" 2>/dev/null || true
+        local run=(bash -c "$cmd")
+        [ -z "$CLEAN_LIMIT" ] || run=(run_with_timeout "$CLEAN_LIMIT" "${run[@]}")
+        if "${run[@]}" 2>/dev/null; then
+          clean_worked=$((clean_worked + 1))
+        fi
       elif is_safe_path "$path"; then
         rm -rf "$path" 2>/dev/null || true
       else
@@ -119,19 +135,8 @@ prune_old_dirs() {
   return 0
 }
 
-cleanup_main() {
-  { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; return 0; }
-
-  DRY_RUN=false
-  [ "${1:-}" = "--dry-run" ] && DRY_RUN=true
-
-  trim_job_log cleanup
-
-  cleaned_count=0
-
-  echo "🧹 Cleaning dev environment..."
-  echo ""
-
+# Caches the package managers can download again.
+clean_package_caches() {
   # npm cache (usually the biggest offender)
   clean "npm cache" "$HOME/.npm/_cacache" "npm cache clean --force"
 
@@ -139,7 +144,9 @@ cleanup_main() {
   clean "Yarn cache" "" "yarn cache clean"
 
   # Homebrew cache
-  clean "Homebrew cache" "$(brew --cache 2>/dev/null)" "brew cleanup --prune=7"
+  local brew_cache
+  brew_cache="$(run_with_timeout "${CLEAN_LIMIT:-60}" brew --cache)" || brew_cache=""
+  clean "Homebrew cache" "$brew_cache" "brew cleanup --prune=${BREW_PRUNE_DAYS:-7}"
 
   # uv cache — best-effort. A live `uvx` / `uv tool run` (e.g. an MCP server
   # from an agent session) holds the cache lock; UV_LOCK_TIMEOUT=10
@@ -147,6 +154,45 @@ cleanup_main() {
   # clean() swallows the resulting non-zero exit so a busy cache never fails
   # cleanup. Replaces topgrade's --cleanup uv prune (see bin/dotfiles-upgrade).
   command -v uv >/dev/null 2>&1 && clean "uv cache" "" "UV_LOCK_TIMEOUT=10 uv cache prune"
+  # An `if`, not `&&`: a missing pnpm must not become the function's status,
+  # which set -e would turn into a failed cleanup.
+  if command -v pnpm >/dev/null 2>&1; then
+    clean "pnpm store" "" "pnpm store prune"
+  fi
+}
+
+cleanup_main() {
+  { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; return 0; }
+
+  DRY_RUN=false
+  local caches_only=false arg
+  for arg in "$@"; do
+    case "$arg" in
+      --dry-run) DRY_RUN=true ;;
+      --caches) caches_only=true ;;
+    esac
+  done
+
+  trim_job_log cleanup
+
+  cleaned_count=0
+
+  if $caches_only; then
+    # Space is low, so keep no old downloads at all.
+    local BREW_PRUNE_DAYS=all
+    export BREW_PRUNE_DAYS
+    CLEAN_LIMIT="${CLEANUP_CACHE_TIMEOUT:-300}"
+    clean_worked=0
+    clean_package_caches
+    # Fail when no cache command worked, so the guard tries again next run.
+    $DRY_RUN || [ "$clean_worked" -gt 0 ]
+    return
+  fi
+
+  echo "🧹 Cleaning dev environment..."
+  echo ""
+
+  clean_package_caches
 
   # Gradle caches (old daemons + build cache)
   clean "Gradle daemon logs" "$HOME/.gradle/daemon"

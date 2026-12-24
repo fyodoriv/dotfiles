@@ -31,21 +31,30 @@ setup() {
   export AGENT_SCRATCH_REPO_ROOTS="$TEST_DIR/apps" AGENT_SCRATCH_CLAUDE_TMP_DIR="$CTMP"
 }
 
-@test "automatic scratch cleanup starts only below 50 decimal GB" {
+@test "automatic scratch cleanup starts only below 150 decimal GB" {
   source "$SCRIPT"
   df() { printf 'header\nvol 0 0 %s 0%% /\n' "$blocks"; }
-  blocks=48828124
+  blocks=146484374
   run _disk_needs_pruning
   [ "$status" -eq 0 ]
-  blocks=48828125
+  blocks=146484375
   run _disk_needs_pruning
   [ "$status" -eq 1 ]
-  blocks=48828126
+  blocks=146484376
   run _disk_needs_pruning
   [ "$status" -eq 1 ]
   blocks=malformed
   run _disk_needs_pruning
   [ "$status" -eq 2 ]
+}
+
+@test "the skip message names the 150 GB limit" {
+  mkdir -p "$TEST_DIR/stub"
+  printf '#!/bin/bash\necho header\necho "vol 0 0 200000000 0%% /"\n' > "$TEST_DIR/stub/df"
+  chmod +x "$TEST_DIR/stub/df"
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"scratch skipped (free space is at least 150 GB)"* ]]
 }
 
 @test "the installed scratch LaunchAgent passes the low-space mode" {
@@ -54,6 +63,7 @@ setup() {
 }
 
 teardown() {
+  chmod -R u+rwX "$TEST_DIR" 2>/dev/null || true
   rm -rf "$TEST_DIR"
 }
 
@@ -520,4 +530,464 @@ stub_chezmoi() {
   [ "$status" -eq 0 ]
   [ -x "$TEST_DIR/apps/app-applied/bin/agent-scratch-prune" ]
   [ ! -d "$TEST_DIR/apps/app/.claude/worktrees/seed" ]
+}
+
+# A finished (clean, pushed) repo worktree with ignored build output.
+make_built_worktree() {
+  make_repo_worktree "$1"
+  printf '%s\n' 'node_modules/' 'target/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  mkdir -p "$1/node_modules/x" "$1/target"
+  touch "$1/target/CACHEDIR.TAG" "$1/target/.rustc_info.json"
+  echo built > "$1/node_modules/x/a.js"
+}
+
+# Three days old: past the build limit (2), inside the worktree limit (7).
+age_built() {
+  age "$1" 3
+  age "$TEST_DIR/apps/app/.git/worktrees" 3
+}
+
+@test "removes idle build output from a finished worktree and keeps the checkout" {
+  unset DOTFILES_ORCA_WORKSPACES_DIR
+  local plain="$TEST_DIR/wt/plain" orca="$HOME/orca/workspaces/app/done"
+  make_built_worktree "$plain"
+  make_built_worktree "$orca"
+  age_built "$TEST_DIR/wt"
+  age_built "$HOME/orca"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  for wt in "$plain" "$orca"; do
+    [ -f "$wt/f" ]
+    [ ! -e "$wt/node_modules" ]
+    [ ! -e "$wt/target" ]
+  done
+}
+
+@test "keeps build output in a dirty, unpushed, locked or recent worktree" {
+  local kind
+  for kind in dirty unpushed locked recent; do
+    make_built_worktree "$TEST_DIR/wt/$kind"
+  done
+  echo x > "$TEST_DIR/wt/dirty/new"
+  echo y > "$TEST_DIR/wt/unpushed/g"
+  git -C "$TEST_DIR/wt/unpushed" add g
+  git -C "$TEST_DIR/wt/unpushed" commit -qm local
+  git -C "$TEST_DIR/apps/app" worktree lock "$TEST_DIR/wt/locked"
+  age_built "$TEST_DIR/wt"
+  touch "$TEST_DIR/wt/recent/f"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  for kind in dirty unpushed locked recent; do
+    [ -f "$TEST_DIR/wt/$kind/node_modules/x/a.js" ]
+    [ -d "$TEST_DIR/wt/$kind/target" ]
+  done
+}
+
+@test "keeps tracked folders with build names, and the main checkout" {
+  local wt="$TEST_DIR/wt/tracked"
+  make_built_worktree "$wt"
+  git -C "$wt" add -f node_modules/x/a.js
+  git -C "$wt" commit -qm vendored
+  git -C "$wt" push -q origin HEAD:refs/heads/vendored
+  mkdir -p "$TEST_DIR/apps/app/node_modules/x"
+  echo main > "$TEST_DIR/apps/app/node_modules/x/a.js"
+  age_built "$wt"
+  age "$TEST_DIR/apps/app/node_modules" 30
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/node_modules/x/a.js" ]
+  [ ! -e "$wt/target" ]
+  [ -f "$TEST_DIR/apps/app/node_modules/x/a.js" ]
+}
+
+# Pretend to be a Mac where lsof runs the body in $1.
+stub_lsof() {
+  mkdir -p "$TEST_DIR/stub"
+  printf '#!/bin/bash\necho Darwin\n' > "$TEST_DIR/stub/uname"
+  printf '#!/bin/bash\nshift 2\nexec "$@"\n' > "$TEST_DIR/stub/gtimeout"
+  printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/lsof"
+  chmod +x "$TEST_DIR/stub/"*
+  export PATH="$TEST_DIR/stub:$PATH"
+}
+
+@test "a manual run keeps a worktree with a file held open" {
+  local wt="$TEST_DIR/wt/open"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "echo n$(cd "$wt" && pwd -P)/node_modules/x/a.js"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/node_modules/x/a.js" ]
+  [ -d "$wt/target" ]
+}
+
+@test "a manual run deletes no scratch when the folders in use cannot be read" {
+  local wt="$TEST_DIR/wt/unknown"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "echo n/nonexistent; exit 2"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -f "$wt/node_modules/x/a.js" ]
+}
+
+@test "the low-space run clears package caches once a week, a plain run never" {
+  mkdir -p "$TEST_DIR/stub"
+  printf '#!/bin/bash\necho header\necho "vol 0 0 1000 0%% /"\n' > "$TEST_DIR/stub/df"
+  printf '#!/bin/bash\necho "$*" >> "%s/cleanup.log"\n' "$TEST_DIR" > "$TEST_DIR/stub/cleanup-stub"
+  chmod +x "$TEST_DIR/stub/"*
+  export PATH="$TEST_DIR/stub:$PATH" AGENT_SCRATCH_CLEANUP="$TEST_DIR/stub/cleanup-stub"
+  run "$SCRIPT"
+  [ ! -e "$TEST_DIR/cleanup.log" ]
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEST_DIR/cleanup.log")" = "--caches" ]
+}
+
+# Each test below leaves one guard as the only thing that keeps the folder.
+# A second folder that must go shows that the step did run.
+
+@test "an unreadable folder keeps its worktree and does not stop the run" {
+  local bad="$TEST_DIR/wt/aaa-unreadable" good="$TEST_DIR/wt/good"
+  make_built_worktree "$bad"
+  make_built_worktree "$good"
+  mkdir "$bad/sealed"
+  age_built "$TEST_DIR/wt"
+  chmod 000 "$bad/sealed"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent-scratch-prune: freed"* ]]
+  [ -f "$bad/node_modules/x/a.js" ]
+  [ ! -e "$good/node_modules" ]
+}
+
+@test "a du error does not fail a size lookup" {
+  mkdir -p "$TEST_DIR/stub" "$TEST_DIR/d"
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/stub/du"
+  chmod +x "$TEST_DIR/stub/du"
+  PATH="$TEST_DIR/stub:$PATH" run /bin/bash -c 'source "$1"; set -euo pipefail; kb="$(_kb "$2")"; echo "kb=$kb"' _ "$SCRIPT" "$TEST_DIR/d"
+  [ "$status" -eq 0 ]
+  [ "$output" = "kb=0" ]
+}
+
+@test "keeps build output in the applied checkout" {
+  local applied="$TEST_DIR/apps/app-applied" other="$TEST_DIR/wt/other"
+  make_built_worktree "$applied"
+  make_built_worktree "$other"
+  age_built "$TEST_DIR/wt"
+  age "$applied" 3
+  stub_chezmoi "$applied"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$applied/node_modules/x/a.js" ]
+  [ ! -e "$other/node_modules" ]
+}
+
+@test "keeps a build folder that was just written" {
+  local wt="$TEST_DIR/wt/building"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  echo new > "$wt/target/new.o"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/target/new.o" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "keeps an ignored .venv without pyvenv.cfg and a cache that is not a Cargo target" {
+  local wt="$TEST_DIR/wt/markers"
+  make_built_worktree "$wt"
+  printf '%s\n' '.venv/' 'tool-cache/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  mkdir -p "$wt/.venv" "$wt/tool-cache"
+  echo mine > "$wt/.venv/notes"
+  touch "$wt/tool-cache/CACHEDIR.TAG"
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/.venv/notes" ]
+  [ -f "$wt/tool-cache/CACHEDIR.TAG" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "an empty lsof answer deletes no scratch" {
+  local wt="$TEST_DIR/wt/unknown"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "exit 1"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -f "$wt/node_modules/x/a.js" ]
+}
+
+@test "keeps a worktree a program was started from, and never prints the process list" {
+  local used="$TEST_DIR/wt/used" other="$TEST_DIR/wt/other"
+  make_built_worktree "$used"
+  make_built_worktree "$other"
+  age_built "$TEST_DIR/wt"
+  stub_lsof "echo n/nonexistent"
+  printf '#!/bin/bash\necho "%s/.venv/bin/python -m server --token made-up-value"\n' \
+    "$(cd "$used" && pwd -P)" > "$TEST_DIR/stub/ps"
+  chmod +x "$TEST_DIR/stub/ps"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$used/node_modules/x/a.js" ]
+  [ -d "$used/target" ]
+  [ ! -e "$other/node_modules" ]
+  [[ "$output" != *"made-up-value"* ]]
+}
+
+@test "a nested repo keeps its tracked and unfinished files" {
+  local wt="$TEST_DIR/wt/outer" nested
+  make_built_worktree "$wt"
+  printf '%s\n' 'nested/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  git clone -q -b main "$TEST_DIR/app-remote.git" "$wt/nested/tracked"
+  mkdir -p "$wt/nested/tracked/node_modules"
+  echo vendored > "$wt/nested/tracked/node_modules/v.js"
+  git -C "$wt/nested/tracked" add -f node_modules/v.js
+  git -C "$wt/nested/tracked" commit -qm vendored
+  git -C "$wt/nested/tracked" push -q origin HEAD:refs/heads/nested-vendored
+  git clone -q -b main "$TEST_DIR/app-remote.git" "$wt/nested/dirty"
+  echo 'node_modules/' >> "$wt/nested/dirty/.git/info/exclude"
+  mkdir -p "$wt/nested/dirty/node_modules"
+  echo built > "$wt/nested/dirty/node_modules/b.js"
+  echo edit >> "$wt/nested/dirty/f"
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/nested/tracked/node_modules/v.js" ]
+  [ -f "$wt/nested/dirty/node_modules/b.js" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "no weekly cache stamp when the cache clearing failed" {
+  mkdir -p "$TEST_DIR/stub"
+  printf '#!/bin/bash\necho header\necho "vol 0 0 1000 0%% /"\n' > "$TEST_DIR/stub/df"
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/stub/cleanup-stub"
+  chmod +x "$TEST_DIR/stub/"*
+  export PATH="$TEST_DIR/stub:$PATH" AGENT_SCRATCH_CLEANUP="$TEST_DIR/stub/cleanup-stub"
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 1 ]
+  [ ! -e "$HOME/.local/share/dotfiles/package-caches-cleared" ]
+}
+
+# A clone inside a finished worktree's .venv, as `pip install -e git+...` makes.
+make_clone_in_venv() {
+  make_built_worktree "$1"
+  echo '.venv/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  mkdir -p "$1/.venv/src"
+  touch "$1/.venv/pyvenv.cfg"
+  git clone -q -b main "$TEST_DIR/app-remote.git" "$1/.venv/src/foo"
+}
+
+@test "keeps a .venv that holds a clone with an uncommitted edit" {
+  local wt="$TEST_DIR/wt/editable"
+  make_clone_in_venv "$wt"
+  echo edit >> "$wt/.venv/src/foo/f"
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q edit "$wt/.venv/src/foo/f"
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "keeps a .venv that holds a clone with an unpushed commit" {
+  local wt="$TEST_DIR/wt/unpushed-inside"
+  make_clone_in_venv "$wt"
+  echo work > "$wt/.venv/src/foo/g"
+  git -C "$wt/.venv/src/foo" add g
+  git -C "$wt/.venv/src/foo" commit -qm local
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/.venv/src/foo/g" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "scratch build output keeps a .venv that holds an edited clone" {
+  make_built_worktree "$TEST_DIR/wt/seed"
+  local proj="$STATE/run.Ab3xYz/proj"
+  mkdir -p "$proj/.venv/src" "$proj/node_modules/x"
+  touch "$proj/.venv/pyvenv.cfg"
+  git clone -q -b main "$TEST_DIR/app-remote.git" "$proj/.venv/src/foo"
+  echo edit >> "$proj/.venv/src/foo/f"
+  age "$STATE/run.Ab3xYz" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q edit "$proj/.venv/src/foo/f"
+  [ ! -e "$proj/node_modules" ]
+}
+
+@test "keeps files the outer repo tracks under a nested git folder" {
+  local wt="$TEST_DIR/wt/inner-git"
+  make_built_worktree "$wt"
+  mkdir -p "$wt/vendor/node_modules"
+  echo doc > "$wt/vendor/readme"
+  echo vendored > "$wt/vendor/node_modules/v.js"
+  git -C "$wt" add vendor/readme
+  git -C "$wt" add -f vendor/node_modules/v.js
+  git -C "$wt" commit -qm vendor
+  git -C "$wt" push -q origin HEAD:refs/heads/outer-vendor
+  git init -q -b main "$wt/vendor"
+  echo 'node_modules/' >> "$wt/vendor/.git/info/exclude"
+  git -C "$wt/vendor" add readme
+  git -C "$wt/vendor" commit -qm inner
+  git -C "$wt/vendor" remote add origin "$TEST_DIR/app-remote.git"
+  git -C "$wt/vendor" push -q origin HEAD:refs/heads/inner
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/vendor/node_modules/v.js" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+# Replace the process list with a ps that runs the body in $1.
+stub_ps() {
+  printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/ps"
+  chmod +x "$TEST_DIR/stub/ps"
+}
+
+@test "deletes no scratch when ps fails" {
+  local wt="$TEST_DIR/wt/ps-fails"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "echo n/nonexistent"
+  stub_ps "echo something; exit 1"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -f "$wt/node_modules/x/a.js" ]
+}
+
+@test "deletes no scratch when ps returns nothing" {
+  local wt="$TEST_DIR/wt/ps-empty"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "echo n/nonexistent"
+  stub_ps "exit 0"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -f "$wt/node_modules/x/a.js" ]
+}
+
+@test "a command line with the path through the wt symlink keeps the worktree" {
+  local used="$TEST_DIR/wt.noindex/used" other="$TEST_DIR/wt.noindex/other"
+  make_built_worktree "$used"
+  make_built_worktree "$other"
+  age_built "$TEST_DIR/wt.noindex"
+  stub_lsof "echo n/nonexistent"
+  stub_ps "echo node $(cd "$TEST_DIR" && pwd -P)/wt/used/server.js"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$used/node_modules/x/a.js" ]
+  [ ! -e "$other/node_modules" ]
+}
+
+# A temp folder reached through a symlink, with two old entries.
+make_linked_tmp() {
+  mkdir -p "$TMPD/used" "$TMPD/other"
+  echo x > "$TMPD/used/f"
+  echo x > "$TMPD/other/f"
+  age "$TMPD" 5
+  ln -s "$TMPD" "$TEST_DIR/tmp-link"
+  export AGENT_SCRATCH_TMP_DIR="$TEST_DIR/tmp-link"
+  stub_lsof "echo n/nonexistent"
+}
+
+@test "a command line with the unresolved path keeps a temp entry" {
+  make_linked_tmp
+  stub_ps "echo $TEST_DIR/tmp-link/used/bin/run"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/used/f" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "a command line with the resolved path keeps a temp entry" {
+  # A .noindex name, so the wt symlink rewrite cannot also match this path.
+  TMPD="$TEST_DIR/T.noindex"
+  make_linked_tmp
+  stub_ps "echo $(cd "$TMPD" && pwd -P)/used/bin/run"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/used/f" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "an unreadable folder in a Codex worktree root does not stop the run" {
+  mkdir -p "$WT_ROOT/aaa/sealed"
+  chmod 000 "$WT_ROOT/aaa/sealed"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent-scratch-prune: freed"* ]]
+}
+
+@test "keeps a folder git does not ignore, even where status hides it" {
+  local wt="$TEST_DIR/wt/hidden"
+  make_built_worktree "$wt"
+  git -C "$TEST_DIR/apps/app" config status.showUntrackedFiles no
+  mkdir -p "$wt/sub/node_modules"
+  echo mine > "$wt/sub/node_modules/keep.js"
+  printf '%s\n' '!sub/node_modules/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/sub/node_modules/keep.js" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+# A worktree with a clone inside .venv, next to one without. Both are 10 days
+# old, so only the clone's own work can keep the first one.
+make_old_worktrees_with_clone() {
+  local work="$1" wt="$2" plain="$3"
+  make_clone_in_venv "$wt"
+  make_built_worktree "$plain"
+  if [ "$work" = edit ]; then
+    echo edit >> "$wt/.venv/src/foo/f"
+  else
+    echo work > "$wt/.venv/src/foo/g"
+    git -C "$wt/.venv/src/foo" add g
+    git -C "$wt/.venv/src/foo" commit -qm local
+  fi
+  age "$wt" 10
+  age "$plain" 10
+  age "$TEST_DIR/apps/app" 10
+}
+
+@test "keeps an agent worktree whose .venv holds an edited clone" {
+  export AGENT_SCRATCH_REPO_ROOTS=""
+  local wt="$WT_ROOT/held/repo" plain="$WT_ROOT/plain/repo"
+  make_old_worktrees_with_clone edit "$wt" "$plain"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q edit "$wt/.venv/src/foo/f"
+  [ ! -e "$plain" ]
+}
+
+@test "keeps an agent worktree whose .venv holds an unpushed clone" {
+  export AGENT_SCRATCH_REPO_ROOTS=""
+  local wt="$WT_ROOT/held/repo" plain="$WT_ROOT/plain/repo"
+  make_old_worktrees_with_clone commit "$wt" "$plain"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/.venv/src/foo/g" ]
+  [ ! -e "$plain" ]
+}
+
+@test "keeps a repo worktree whose .venv holds an edited clone" {
+  local wt="$TEST_DIR/wt/held" plain="$TEST_DIR/wt/plain"
+  make_old_worktrees_with_clone edit "$wt" "$plain"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q edit "$wt/.venv/src/foo/f"
+  [ ! -e "$plain" ]
+}
+
+@test "keeps a repo worktree whose .venv holds an unpushed clone" {
+  local wt="$TEST_DIR/wt/held" plain="$TEST_DIR/wt/plain"
+  make_old_worktrees_with_clone commit "$wt" "$plain"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/.venv/src/foo/g" ]
+  [ ! -e "$plain" ]
 }

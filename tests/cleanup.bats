@@ -286,3 +286,58 @@ _load_is_safe_path() {
   export PATH="$TEST_DIR/bin:$PATH"
   check_log_trim cleanup "Cleaning dev environment" "$SCRIPT" --dry-run
 }
+
+# ── --caches: package managers only ───────────────────────────────
+
+@test "--caches runs the package managers' own clean commands and nothing else" {
+  mkdir -p "$TEST_DIR/stub" "$HOME/Library/Developer/Xcode/DerivedData" "$HOME/.gradle/daemon"
+  local tool
+  for tool in brew npm pnpm yarn uv; do
+    printf '#!/bin/bash\necho "%s $*" >> "%s/calls"\n' "$tool" "$TEST_DIR" > "$TEST_DIR/stub/$tool"
+  done
+  chmod +x "$TEST_DIR/stub/"*
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches
+  [ "$status" -eq 0 ]
+  grep -Fx "brew cleanup --prune=all" "$TEST_DIR/calls"
+  grep -Fx "npm cache clean --force" "$TEST_DIR/calls"
+  grep -Fx "pnpm store prune" "$TEST_DIR/calls"
+  grep -Fx "uv cache prune" "$TEST_DIR/calls"
+  [ -d "$HOME/Library/Developer/Xcode/DerivedData" ]
+  [ -d "$HOME/.gradle/daemon" ]
+}
+
+# Stubs for every package manager, each running the body in $1.
+_stub_package_managers() {
+  mkdir -p "$TEST_DIR/stub"
+  local tool
+  for tool in brew npm pnpm yarn uv; do
+    printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/$tool"
+  done
+  chmod +x "$TEST_DIR/stub/"*
+}
+
+@test "--caches fails when no cache command worked" {
+  _stub_package_managers "exit 1"
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches
+  [ "$status" -ne 0 ]
+}
+
+@test "--caches stops a package manager that hangs" {
+  _stub_package_managers "exit 0"
+  printf '#!/bin/bash\nexec sleep 30\n' > "$TEST_DIR/stub/npm"
+  local start=$SECONDS
+  CLEANUP_CACHE_TIMEOUT=1 PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches
+  [ "$status" -eq 0 ]
+  [ $((SECONDS - start)) -lt 20 ]
+}
+
+@test "--caches goes on when a cache size cannot be read" {
+  _stub_package_managers "exit 0"
+  printf '#!/bin/bash\necho "$*" >> "%s/npm.log"\n' "$TEST_DIR" > "$TEST_DIR/stub/npm"
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/stub/du"
+  chmod +x "$TEST_DIR/stub/du"
+  mkdir -p "$HOME/.npm/_cacache"
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches
+  [ "$status" -eq 0 ]
+  grep -Fx "cache clean --force" "$TEST_DIR/npm.log"
+}

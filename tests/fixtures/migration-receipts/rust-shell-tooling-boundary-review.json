@@ -125,7 +125,7 @@
     },
     {
       "path": "scripts/proof.sh",
-      "source_object": "4a32cf84718fe85d133ba7e39e34642e7a437dfa",
+      "source_object": "a72edf0ae86eed8f1098bdf3fd4d655f750ca68b",
       "language": "jq",
       "start": 1678,
       "end": 1930,
@@ -136,7 +136,7 @@
     },
     {
       "path": "scripts/proof.sh",
-      "source_object": "4a32cf84718fe85d133ba7e39e34642e7a437dfa",
+      "source_object": "a72edf0ae86eed8f1098bdf3fd4d655f750ca68b",
       "language": "jq",
       "start": 1962,
       "end": 2124,
@@ -147,7 +147,7 @@
     },
     {
       "path": "scripts/proof.sh",
-      "source_object": "4a32cf84718fe85d133ba7e39e34642e7a437dfa",
+      "source_object": "a72edf0ae86eed8f1098bdf3fd4d655f750ca68b",
       "language": "jq",
       "start": 2681,
       "end": 7055,
@@ -158,10 +158,10 @@
     },
     {
       "path": "scripts/proof.sh",
-      "source_object": "4a32cf84718fe85d133ba7e39e34642e7a437dfa",
+      "source_object": "a72edf0ae86eed8f1098bdf3fd4d655f750ca68b",
       "language": "jq",
       "start": 7140,
-      "end": 11425,
+      "end": 11430,
       "owner": "dotfiles",
       "caller": "proof command",
       "state": "exception",

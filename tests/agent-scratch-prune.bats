@@ -48,12 +48,22 @@ setup() {
   [ "$status" -eq 2 ]
 }
 
+@test "the skip message names the 150 GB limit" {
+  mkdir -p "$TEST_DIR/stub"
+  printf '#!/bin/bash\necho header\necho "vol 0 0 200000000 0%% /"\n' > "$TEST_DIR/stub/df"
+  chmod +x "$TEST_DIR/stub/df"
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"scratch skipped (free space is at least 150 GB)"* ]]
+}
+
 @test "the installed scratch LaunchAgent passes the low-space mode" {
   grep -Fx '        <string>--low-space</string>' \
     "$BATS_TEST_DIRNAME/../launchagents/com.dotfiles.agent-scratch-prune.plist.tmpl"
 }
 
 teardown() {
+  chmod -R u+rwX "$TEST_DIR" 2>/dev/null || true
   rm -rf "$TEST_DIR"
 }
 
@@ -634,4 +644,130 @@ stub_lsof() {
   run "$SCRIPT" --low-space
   [ "$status" -eq 0 ]
   [ "$(cat "$TEST_DIR/cleanup.log")" = "--caches" ]
+}
+
+# Each test below leaves one guard as the only thing that keeps the folder.
+# A second folder that must go shows that the step did run.
+
+@test "an unreadable folder keeps its worktree and does not stop the run" {
+  local bad="$TEST_DIR/wt/aaa-unreadable" good="$TEST_DIR/wt/good"
+  make_built_worktree "$bad"
+  make_built_worktree "$good"
+  mkdir "$bad/sealed"
+  age_built "$TEST_DIR/wt"
+  chmod 000 "$bad/sealed"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent-scratch-prune: freed"* ]]
+  [ -f "$bad/node_modules/x/a.js" ]
+  [ ! -e "$good/node_modules" ]
+}
+
+@test "a du error does not fail a size lookup" {
+  mkdir -p "$TEST_DIR/stub" "$TEST_DIR/d"
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/stub/du"
+  chmod +x "$TEST_DIR/stub/du"
+  PATH="$TEST_DIR/stub:$PATH" run /bin/bash -c 'source "$1"; set -euo pipefail; kb="$(_kb "$2")"; echo "kb=$kb"' _ "$SCRIPT" "$TEST_DIR/d"
+  [ "$status" -eq 0 ]
+  [ "$output" = "kb=0" ]
+}
+
+@test "keeps build output in the applied checkout" {
+  local applied="$TEST_DIR/apps/app-applied" other="$TEST_DIR/wt/other"
+  make_built_worktree "$applied"
+  make_built_worktree "$other"
+  age_built "$TEST_DIR/wt"
+  age "$applied" 3
+  stub_chezmoi "$applied"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$applied/node_modules/x/a.js" ]
+  [ ! -e "$other/node_modules" ]
+}
+
+@test "keeps a build folder that was just written" {
+  local wt="$TEST_DIR/wt/building"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  echo new > "$wt/target/new.o"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/target/new.o" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "keeps an ignored .venv without pyvenv.cfg and a cache that is not a Cargo target" {
+  local wt="$TEST_DIR/wt/markers"
+  make_built_worktree "$wt"
+  printf '%s\n' '.venv/' 'tool-cache/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  mkdir -p "$wt/.venv" "$wt/tool-cache"
+  echo mine > "$wt/.venv/notes"
+  touch "$wt/tool-cache/CACHEDIR.TAG"
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/.venv/notes" ]
+  [ -f "$wt/tool-cache/CACHEDIR.TAG" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "an empty lsof answer deletes no scratch" {
+  local wt="$TEST_DIR/wt/unknown"
+  make_built_worktree "$wt"
+  age_built "$wt"
+  stub_lsof "exit 1"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -f "$wt/node_modules/x/a.js" ]
+}
+
+@test "keeps a worktree a program was started from, and never prints the process list" {
+  local used="$TEST_DIR/wt/used" other="$TEST_DIR/wt/other"
+  make_built_worktree "$used"
+  make_built_worktree "$other"
+  age_built "$TEST_DIR/wt"
+  stub_lsof "echo n/nonexistent"
+  printf '#!/bin/bash\necho "%s/.venv/bin/python -m server --token made-up-value"\n' \
+    "$(cd "$used" && pwd -P)" > "$TEST_DIR/stub/ps"
+  chmod +x "$TEST_DIR/stub/ps"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$used/node_modules/x/a.js" ]
+  [ -d "$used/target" ]
+  [ ! -e "$other/node_modules" ]
+  [[ "$output" != *"made-up-value"* ]]
+}
+
+@test "a nested repo keeps its tracked and unfinished files" {
+  local wt="$TEST_DIR/wt/outer" nested
+  make_built_worktree "$wt"
+  printf '%s\n' 'nested/' >> "$TEST_DIR/apps/app/.git/info/exclude"
+  git clone -q -b main "$TEST_DIR/app-remote.git" "$wt/nested/tracked"
+  mkdir -p "$wt/nested/tracked/node_modules"
+  echo vendored > "$wt/nested/tracked/node_modules/v.js"
+  git -C "$wt/nested/tracked" add -f node_modules/v.js
+  git -C "$wt/nested/tracked" commit -qm vendored
+  git -C "$wt/nested/tracked" push -q origin HEAD:refs/heads/nested-vendored
+  git clone -q -b main "$TEST_DIR/app-remote.git" "$wt/nested/dirty"
+  echo 'node_modules/' >> "$wt/nested/dirty/.git/info/exclude"
+  mkdir -p "$wt/nested/dirty/node_modules"
+  echo built > "$wt/nested/dirty/node_modules/b.js"
+  echo edit >> "$wt/nested/dirty/f"
+  age_built "$wt"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/nested/tracked/node_modules/v.js" ]
+  [ -f "$wt/nested/dirty/node_modules/b.js" ]
+  [ ! -e "$wt/node_modules" ]
+}
+
+@test "no weekly cache stamp when the cache clearing failed" {
+  mkdir -p "$TEST_DIR/stub"
+  printf '#!/bin/bash\necho header\necho "vol 0 0 1000 0%% /"\n' > "$TEST_DIR/stub/df"
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/stub/cleanup-stub"
+  chmod +x "$TEST_DIR/stub/"*
+  export PATH="$TEST_DIR/stub:$PATH" AGENT_SCRATCH_CLEANUP="$TEST_DIR/stub/cleanup-stub"
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 1 ]
+  [ ! -e "$HOME/.local/share/dotfiles/package-caches-cleared" ]
 }

@@ -335,7 +335,7 @@ Ollama and warmup jobs](../README.md#local-ai-models).
 
 Agentbrew owns the live shared memory daemon and its maintenance job. Apply
 retires `com.dotfiles.mcp-memory` and `com.dotfiles.mcp-memory-maintain`.
-The standalone `cleanup` command runs on demand or after Topgrade. Below 150 GB free, the disk guard also runs `cleanup --caches` once a week.
+The standalone `cleanup` command runs on demand or after Topgrade. Below 150 GB free, the disk guard also runs `cleanup --caches` once a week. Each cache command there gets 300 seconds.
 
 Logs are written to `~/.local/share/dotfiles/logs/<agent-name>.log`.
 

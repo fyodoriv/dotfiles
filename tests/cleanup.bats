@@ -305,3 +305,28 @@ _load_is_safe_path() {
   [ -d "$HOME/Library/Developer/Xcode/DerivedData" ]
   [ -d "$HOME/.gradle/daemon" ]
 }
+
+# Stubs for every package manager, each running the body in $1.
+_stub_package_managers() {
+  mkdir -p "$TEST_DIR/stub"
+  local tool
+  for tool in brew npm pnpm yarn uv; do
+    printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/$tool"
+  done
+  chmod +x "$TEST_DIR/stub/"*
+}
+
+@test "--caches fails when no cache command worked" {
+  _stub_package_managers "exit 1"
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches
+  [ "$status" -ne 0 ]
+}
+
+@test "--caches stops a package manager that hangs" {
+  _stub_package_managers "exit 0"
+  printf '#!/bin/bash\nexec sleep 30\n' > "$TEST_DIR/stub/npm"
+  local start=$SECONDS
+  CLEANUP_CACHE_TIMEOUT=1 PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches
+  [ "$status" -eq 0 ]
+  [ $((SECONDS - start)) -lt 20 ]
+}

@@ -42,7 +42,9 @@
 #      or unset, and in --dry-run it only reports.
 #
 # Every run that can delete first lists the folders that processes work in
-# or hold a file open in, and skips them. With no list it deletes no scratch.
+# or hold a file open in, and the command lines of running programs, and
+# skips what they name. With no list it deletes no scratch. The command
+# lines can hold secrets: they are compared in memory and never printed.
 #
 # Never touched: dirty or unpushed work, locked worktrees, the applied
 # checkout (`chezmoi source-path`) and the checkout this script runs from,
@@ -73,6 +75,7 @@ DRY_RUN=false
 freed_kb=0
 removed_count=0
 active_dirs=""
+process_list=""
 build_checkout=""
 
 _settings() {
@@ -89,7 +92,8 @@ _settings() {
   CLAUDE_TMP_DIR="${CLAUDE_TMP_DIR%/}"
 }
 
-_kb() { du -sk "$1" 2>/dev/null | awk '{print $1+0}'; }
+# A du error (a file vanished, an unreadable folder) must not stop the run.
+_kb() { { du -sk "$1" 2>/dev/null || true; } | awk 'NR == 1 {kb = $1} END {print kb + 0}'; }
 
 # _recent PATH DAYS [SKIP] — true when any file under PATH (not inside .git
 # or SKIP) changed in the last DAYS days. Files only: removing a sibling
@@ -140,9 +144,17 @@ _remove() {
 }
 
 _active_path() {
-  [ -n "$active_dirs" ] || return 1
+  [ -n "$active_dirs$process_list" ] || return 1
   local physical
   physical="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")" || return 0
+  # A program can run from a folder and hold nothing open in it (Python and
+  # Node close source files), so look for the path in command lines too. The
+  # last form is the path through the ~/apps/tooling/wt symlink.
+  if [[ "$process_list" == *"$1/"* || "$process_list" == *"$physical/"* \
+    || "$process_list" == *"${physical/.noindex\///}/"* ]]; then
+    return 0
+  fi
+  [ -n "$active_dirs" ] || return 1
   # awk, not a shell loop: the list holds thousands of open files.
   P="$physical" awk '$0 == ENVIRON["P"] || index($0, ENVIRON["P"] "/") == 1 {f = 1; exit} END {exit !f}' \
     <<< "$active_dirs"
@@ -260,7 +272,7 @@ prune_worktrees() {
     [ -d "$root" ] || continue
     for entry in "$root"/*; do
       [ -d "$entry" ] && [ ! -L "$entry" ] || continue
-      checkout="$(find "$entry" -maxdepth 2 -name .git -print -quit 2>/dev/null)"
+      checkout="$(find "$entry" -maxdepth 2 -name .git -print -quit 2>/dev/null)" || continue
       if [ -z "$checkout" ]; then
         # Leftover folder with no files at all: an abandoned worktree shell.
         if [ -z "$(find "$entry" -type f -print -quit 2>/dev/null)" ] \
@@ -326,20 +338,22 @@ prune_repo_worktrees() {
 # Build output of a finished worktree, without removing the checkout. Orca
 # workspaces count too: Orca owns the checkout, not its rebuildable folders.
 _checkout_is_finished() {
-  local checkout="$1" gitdir status
+  local checkout="$1" gitdir status recent
   _is_protected_checkout "$checkout" && return 1
   _active_path "$checkout" && return 1
   gitdir="$(git -C "$checkout" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
   [ ! -f "$gitdir/locked" ] || return 1
-  [ -z "$(find "$checkout" \( -name .git -o -name node_modules -o -name .venv -o -name target \) -prune \
-    -o -type f -mtime "-$BUILD_IDLE_DAYS" -print 2>/dev/null | sed -n 1p)" ] || return 1
+  # A find error counts as recent: what cannot be read may be new.
+  recent="$(find "$checkout" \( -name .git -o -name node_modules -o -name .venv -o -name target \) -prune \
+    -o -type f -mtime "-$BUILD_IDLE_DAYS" -print 2>/dev/null | sed -n 1p)" || return 1
+  [ -z "$recent" ] || return 1
   status="$(git --no-optional-locks -C "$checkout" status --porcelain 2>/dev/null)" || return 1
   [ -z "$status" ] || return 1
   [ "$(git -C "$checkout" rev-list --count --max-count=1 HEAD --not --remotes 2>/dev/null || echo 1)" = 0 ]
 }
 
 prune_worktree_build_output() {
-  local root repo checkout dir dirs tracked
+  local root repo checkout dir dirs tracked top
   # shellcheck source=../lib/repo-worktrees.sh
   source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/repo-worktrees.sh"
   for root in $REPO_ROOTS; do
@@ -351,7 +365,9 @@ prune_worktree_build_output() {
       while IFS= read -r -d '' checkout; do
         [ -n "$checkout" ] && [ -d "$checkout" ] || continue
         # Cheapest first: most worktrees have no build folder at all.
-        dirs="$(_build_dirs "$checkout" | sort -u)"
+        # A folder find cannot read leaves a partial list, which is safe:
+        # each folder in it is still checked.
+        dirs="$(_build_dirs "$checkout" | sort -u)" || true
         [ -n "$dirs" ] || continue
         _checkout_is_finished "$checkout" || continue
         build_checkout="$checkout"
@@ -362,8 +378,13 @@ prune_worktree_build_output() {
             .venv) [ -f "$dir/pyvenv.cfg" ] || continue ;;
             *) [ -f "$dir/.rustc_info.json" ] || continue ;;
           esac
-          git -C "$checkout" check-ignore -q "$dir" 2>/dev/null || continue
-          tracked="$(git -C "$checkout" ls-files -- "$dir" 2>/dev/null)" || continue
+          # A nested repo answers for its own files, and must be finished too.
+          top="$(git -C "${dir%/*}" rev-parse --show-toplevel 2>/dev/null)" || continue
+          if [ ! "$top" -ef "$checkout" ]; then
+            _checkout_is_finished "$top" || continue
+          fi
+          git -C "$top" check-ignore -q "$dir" 2>/dev/null || continue
+          tracked="$(git -C "$top" ls-files -- "$dir" 2>/dev/null)" || continue
           [ -z "$tracked" ] || continue
           _recent "$dir" "$BUILD_IDLE_DAYS" && continue
           _remove "worktree build output" "$dir"
@@ -461,13 +482,16 @@ prune_old_tmp() {
   done
 }
 
-# Folders a process works in, and files it holds open, one path per line.
+# Folders a process works in and files it holds open, one path per line, and
+# the command lines of running programs. Never print either.
 _read_active_paths() {
   local list rc=0
   list="$(gtimeout --kill-after=2 30 lsof -nP -u "$(id -un)" -Fn 2>/dev/null)" || rc=$?
   [ "$rc" -le 1 ] || return 1
   active_dirs="$(printf '%s\n' "$list" | awk '/^n\// {print substr($0, 2)}' | sort -u)"
-  [ -n "$active_dirs" ]
+  [ -n "$active_dirs" ] || return 1
+  process_list="$(ps -axww -o command= 2>/dev/null)" || return 1
+  [ -n "$process_list" ]
 }
 
 # 6. Package caches (bin/cleanup owns the commands).
@@ -517,7 +541,7 @@ agent_scratch_prune_main() {
         :
       else
         case "$?" in
-          1) skip_reason="free space is at least 50 GB" ;;
+          1) skip_reason="free space is at least 150 GB" ;;
           *) skip_reason="free space could not be read" ;;
         esac
         scan_scratch=false

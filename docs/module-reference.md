@@ -360,6 +360,7 @@ Conditional MCP checks only run when the MCP server is present in `~/.config/age
 | `agentbrew.memory_service_singleton` | No duplicate per-chat `mcp-memory-service` process is running beside the shared daemon | Stop the stale stdio memory server |
 | `agentbrew.launchagent_node_pinned` | Every `com.agentbrew.*` plist and `~/.local/bin/node` use the Node that `~/.node-version` names (advisory; check in `lib/node-pin.sh`) | `dotfiles-node-upgrade $(cat ~/.node-version)` |
 | `agentbrew.claude_no_npm_leftover` | No stale npm global `claude-code` install | `npm -g uninstall @anthropic-ai/claude-code` |
+| `agentbrew.board` | The [agent message board](https://github.com/fyodoriv/agentbrew/issues/2666) works while it is on: the `agent-board` command is installed, `python3` is 3.10 or newer, and `~/.agent-board/board.db` opens. It reads counts, never a post, and takes under one second. A board that is off (never turned on, or stopped) is reported as off, not as a failure | None (the failure names the next step) |
 
 ### memory
 

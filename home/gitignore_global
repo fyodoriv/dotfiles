@@ -10,6 +10,9 @@
 .VolumeIcon.icns
 .com.apple.timemachine.donotpresent
 
+# ── Agent message board (stays on this machine) ──────────────────────
+.agent-board/
+
 # ── Windows ──────────────────────────────────────────────────────────
 Thumbs.db
 ehthumbs.db

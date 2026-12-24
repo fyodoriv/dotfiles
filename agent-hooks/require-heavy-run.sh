@@ -255,19 +255,23 @@ _is_heavy() {
   return 1
 }
 
-# Print the command with its certain text blanked: comments, and the body of a
-# quoted here-doc when every statement is a lone "cat" that prints it or writes
-# it to a note file. shfmt says
-# where they are. Fail without shfmt or on a parse error, so the refusal stays.
+# Print the command with its certain text blanked: comments, and the bodies of
+# plain here-docs when every statement is a lone "cat" that prints one or writes
+# it to a note file. Plain: a delimiter in single quotes made of letters, digits
+# and "_", and each target one literal word. shfmt says where the spans are.
+# Fail without shfmt or on a parse error, so the refusal stays.
 _blank_inert_text() {
   local tree
-  command -v shfmt >/dev/null 2>&1 || return 1
-  # shfmt reads a carriage return and $'..' delimiters unlike bash and zsh.
-  case "$1" in *$'\r'* | *\$\'* | *\$\"*) return 1 ;; esac
+  # The shell joins or ends lines here in ways shfmt does not.
+  case "$1" in *$'\r'* | *\\$'\n'*) return 1 ;; esac
   tree="$(printf '%s' "$1" | shfmt --to-json 2>/dev/null)" || return 1
   TREE="$tree" /usr/bin/perl -MJSON::PP -0777 -pe '
     my (@spans, @bodies_found);
-    sub lit { join "", map { $_->{Value} // "\x01" } @{ $_[0]{Parts} || [] } }
+    sub plain {
+      my ($word, $type, $form) = @_;
+      my @parts = @{ $word->{Parts} || [] };
+      return @parts == 1 && $parts[0]{Type} eq $type && !$parts[0]{Dollar} && ($parts[0]{Value} // "") =~ $form;
+    }
     sub comments {
       my ($n) = @_;
       if (ref $n eq "ARRAY") { comments($_) for @$n; return }
@@ -283,14 +287,14 @@ _blank_inert_text() {
         note($c->{X}); note($c->{Y}); return;
       }
       return $other++ unless ($c->{Type} // "") eq "CallExpr" && !$c->{Assigns};
-      return $other++ unless @{ $c->{Args} || [] } == 1 && lit($c->{Args}[0]) eq "cat";
+      return $other++ unless @{ $c->{Args} || [] } == 1 && plain($c->{Args}[0], "Lit", qr/^cat$/);
       my @bodies;
       for my $r (@{ $s->{Redirs} || [] }) {
         my ($op, $w) = ($r->{Op} // "", $r->{Word} || {});
         if ($op =~ /^<<-?$/) {
-          return $other++ unless grep { $_->{Type} ne "Lit" || $_->{Value} =~ /\\/ } @{ $w->{Parts} || [] };
+          return $other++ unless plain($w, "SglQuoted", qr/^[A-Za-z0-9_]+$/);
           push @bodies, [ $r->{Hdoc}{Pos}{Offset}, $r->{Hdoc}{End}{Offset} ] if $r->{Hdoc};
-        } elsif ($op !~ /^>>?$/ || lit($w) !~ /\.(?:md|txt|log)$/) {
+        } elsif (!plain($w, "Lit", qr{^[A-Za-z0-9_./~-]+\.(?:md|txt|log)$})) {
           return $other++;
         }
       }

@@ -410,27 +410,36 @@ CASES
 }
 
 # A check of 8 days of refusals: text that no shell runs was read as a command.
-@test "allows a test command in a comment or a quoted note heredoc" {
+@test "allows a test command in a comment or a plain note heredoc" {
   command -v shfmt >/dev/null 2>&1 || skip "needs shfmt"
   local c
-  for c in 'ls; # cargo test && bats tests' $'cat > note.md <<\\EOF\ncargo test\nEOF' \
-           $'cat <<\'A\' && cat > b.md <<\'B\'\nx\nA\ncargo test\nB' \
-           $'cat <<\'E O F\' > note.md\ncargo test\nE O F'; do
+  for c in 'ls; # cargo test && bats tests' $'cat <<\'A\' && cat > b.md <<\'B\'\nx\nA\ncargo test\nB' \
+           $'cat > ~/n/a.md <<\'A\' || cat <<-\'B\'\nx\nA\n\tcargo test\n\tB'; do
     run_hook "$c"
     [ "$status" -eq 0 ] || { echo "blocked: $c ($output)"; return 1; }
   done
 }
 
-@test "still blocks a test command that runs beside a comment or a note heredoc" {
+# Two reviews ran a test through wider rules, so only plain forms pass.
+@test "still blocks a test command that runs, and every note form that is not plain" {
   local c
   for c in $'# note\ncargo test' $'ls # note\ncargo test' 'echo "`# note` $(cargo test)"' \
-           '`# note`; cargo test' $'cat > n.md <<\\EOF\nx\nEOF\ncargo test' \
-           $'bash <<\\EOF\ncargo test\nEOF' $'cat <<\\EOF | bash\ncargo test\nEOF' \
-           $'eval "$(cat <<\\EOF\ncargo test\nEOF\n)"' $'cat <<\\EOF > >(sh)\ncargo test\nEOF' \
-           $'cat <<EOF # note\n$x\nEOF\ncargo test' $'{ cat <<\\EOF\ncargo test\nEOF\n} | sh' \
-           $'ls\r#;cargo test' $'cat(){ sh; }; cat <<\\EOF\ncargo test\nEOF' \
-           $'cat <<$\'E\\x4fF\'\nx\nEOF\ncargo test\nE\\x4fF' $'exec > >(sh); cat <<\\EOF\ncargo test\nEOF' \
-           $'cat > n.txt <<\\EOF\ncargo test\nEOF\nsh n.txt'; do
+           '`# note`; cargo test' $'ls\r#;cargo test' $'echo a\\\n#; cargo test' \
+           $'cat <<\\EOF\ncargo test\nEOF' $'cat <<\'E O F\' > n.md\ncargo test\nE O F' \
+           $'cat <<\\EOF > "$(sh)".md\ncargo test\nEOF' \
+           $'cat <<\'A\' && cat <<\'E\' > "$(sh)".md\nx\nA\ncargo test\nE' \
+           $'cat <<\'A\' && cat <<\'E\' >> $F.md\nx\nA\ncargo test\nE' \
+           $'cat <<$\\\n\'E\'\nx\nE\ncargo test\n$E' $'cat <<-\'\tE\'\nx\n\tE\ncargo test\nE' \
+           $'cat <<E+\n$(cargo test)\nE+' $'cat <<\'A\' && cat <<$\'E\'\nx\nA\ncargo test\nE' \
+           $'cat <<\'A\' && cat <<\'B\' | sh\nx\nA\ncargo test\nB' \
+           $'cat <<\'A\' && PATH=. cat <<\'B\'\nx\nA\ncargo test\nB' \
+           $'cat <<\'A\' && sh <<\'B\'\nx\nA\ncargo test\nB' \
+           $'cat <<\'A\' > run.sh && cat <<\'B\'\nx\nA\ncargo test\nB' \
+           $'cat(){ sh; }; cat <<\'A\' && cat <<\'B\'\nx\nA\ncargo test\nB' \
+           $'exec > >(sh); cat <<\'A\' && cat <<\'B\'\nx\nA\ncargo test\nB' \
+           $'cat <<\'A\' && cat > n.txt <<\'B\'; sh n.txt\nx\nA\ncargo test\nB' \
+           $'cat <<\'A\' | cat <<\'B\'\nx\nA\ncargo test\nB' \
+           $'cat <<\'A\' \\\n&& cat <<\'B\'\nx\nA\ncargo test\nB'; do
     run_hook "$c"
     [ "$status" -eq 2 ] || { echo "passed: $c"; return 1; }
   done

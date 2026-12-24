@@ -625,6 +625,23 @@ nothing is sent. The key is never printed or logged.
   sink fingerprint (`sink`) and the error log cursors (`err_cursors`); see
   [Org log sink](#org-log-sink). Delete the file to reset.
 
+## Scheduled agent jobs
+
+These jobs start an agent on a timer. They are set in the Orca app, not in
+this repo.
+
+| Job | State | Why |
+|---|---|---|
+| Orca bot "Look around" (read-only, every 4 hours) | **Off** since 15 December 2026 | Its sandbox refused the Orca CLI, and no one can confirm a call in a scheduled run. It needs more than one new permission, so it stays off. |
+
+To check that it stays off, run the command below. The newest start must not
+be after 15 December 2026.
+
+```sh
+sqlite3 -readonly "file:$HOME/.agentsview/sessions.db?mode=ro" \
+  "select count(*), max(started_at) from sessions where agent='claude' and (session_name='Look around' or first_message like 'Look around:%')"
+```
+
 ## Performance gate
 
 `make perf-gate` (also a step of `make check`) stops a PR that makes a tracked

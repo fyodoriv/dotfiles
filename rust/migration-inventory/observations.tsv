@@ -95,7 +95,7 @@ review	CONTRIBUTING.md	0de673de497b2661d3907000eeb6290ccd87126c	rule-classificat
 review	INSTALL.md	347bc373df7273f757fecde1859515180af15bb9	rule-classification	docs/plans/rust-source-classification.md
 review	LICENSE	bbdc7862942cde25efe2dfe1f68bc66fceddff75	rule-classification	docs/plans/rust-source-classification.md
 review	Makefile	3c6a08846a1b6564d2de80b5879164b35138850b	rule-classification	docs/plans/rust-source-classification.md
-review	README.md	a5fff7fa058c4cc72356b34152eea7440aafa3ad	rule-classification	docs/plans/rust-source-classification.md
+review	README.md	73b209831e079c9678d1c7b2ab0550ea18badf61	rule-classification	docs/plans/rust-source-classification.md
 review	ROADMAP.md	59497c7282c378e54275b1c59eb4aacc4a5d8d33	rule-classification	docs/plans/rust-source-classification.md
 review	SECURITY.md	84c5f4c4f8a767d55400654ba3b6180492a6e16c	rule-classification	docs/plans/rust-source-classification.md
 review	VISION.md	5074c32a84d33759766f72ec8cf0d49c018d74a5	rule-classification	docs/plans/rust-source-classification.md
@@ -189,7 +189,7 @@ review	bin/dotfiles-link-python-shim	47336863e90e9f9f07349f834eaf088c75139855	ru
 review	bin/dotfiles-link-sed-shim	d39f01dace803780ef629f75fb9a90c903029b85	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-load-sampler	bbf22e4e6a8f594d103959ed1ae948b74caf78fc	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-lock-checked	093d8705f5cad9c7a840bd4928cccf2bdc314998	rule-classification	docs/plans/rust-source-classification.md
-review	bin/dotfiles-mac-dashboard	9513c768480fb7aa8f7c9cc432635362c5cada9d	rule-classification	docs/plans/rust-source-classification.md
+review	bin/dotfiles-mac-dashboard	3e90aaa629bb34a23be33a2303c17c010b3aa0da	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-mas-upgrade	ac764dc1ad547a63fbf6e0392629168c8619e473	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-mcp-launch	26d8bd56cf9237bc470d0f181ad2059dbc6d089f	rule-classification	docs/plans/rust-source-classification.md
 review	bin/dotfiles-memory	915a95cf787a29a8e73fad431c9ce9fbde060151	rule-classification	docs/plans/rust-source-classification.md
@@ -1643,8 +1643,8 @@ review	skills/dotfiles-development/SKILL.md	aadf1b612afcc5f0992c352973f7fc75209f
 review	skills/dotfiles-doctor-debug/SKILL.md	770b21f8b192cac05623865942a04b67d0035a03	rule-classification	docs/plans/rust-source-classification.md
 review	skills/dotfiles-new-module/SKILL.md	77e643dcdb8626d545bf9ff2a186966b266cf1b9	rule-classification	docs/plans/rust-source-classification.md
 review	skills/launchd-safe-paths/SKILL.md	78cfa845583b13e13b82baaec909322816025b92	rule-classification	docs/plans/rust-source-classification.md
-review	skills/mac-dashboards/SKILL.md	a91ab916a1047846fb8005a9db71216db9a74bdd	rule-classification	docs/plans/rust-source-classification.md
-review	skills/mac-dashboards/evals/evals.json	ddbdccf37bebea447e6583e7cef10e30a6a5335f	rule-classification	docs/plans/rust-source-classification.md
+review	skills/mac-dashboards/SKILL.md	fbc43ba252399006ba524a5d93c00e96862b2330	rule-classification	docs/plans/rust-source-classification.md
+review	skills/mac-dashboards/evals/evals.json	ea14afef41798693ea85453c6852fa552ed9deb7	rule-classification	docs/plans/rust-source-classification.md
 review	skills/tooling-checkup/SKILL.md	208e667d4e99b8059d29d71882d41d4b473f046a	rule-classification	docs/plans/rust-source-classification.md
 review	skills/tooling-checkup/dashboard/index.html	9f0226a19c851dfc5aba1d979b3468cec5244760	rule-classification	docs/plans/rust-source-classification.md
 review	skills/tooling-checkup/evals/evals.json	0eefa78d203529d3dc619db73739ad811ca92538	rule-classification	docs/plans/rust-source-classification.md
@@ -1809,7 +1809,7 @@ review	tests/dotfiles-install-aws-gcloud.bats	7ac27e691f658484ccf64ba2d24eaee277
 review	tests/dotfiles-install.bats	f446ef10abe76769dd87c48f892319244d2e5c0c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-launchagent-drift.bats	3c8cd59e7c029e58748e017aeb1ae444461062fd	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-lock-checked.bats	6312301e804d33a26343deec9fb7a8bb09b75318	rule-classification	docs/plans/rust-source-classification.md
-review	tests/dotfiles-mac-dashboard.bats	49292bca641e6c83721827fcd2565dbcf0a79190	rule-classification	docs/plans/rust-source-classification.md
+review	tests/dotfiles-mac-dashboard.bats	3759251134048663f9a9ed060443e6cbbe910361	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-mcp-launch.bats	8043910dca3026aab4bbf68f0f6949801ca644aa	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-memory.bats	87f980b8bfa7803c617117b9aeacfd0489e3917c	rule-classification	docs/plans/rust-source-classification.md
 review	tests/dotfiles-mise.bats	3ce7bbecc4923a3bea4fbc308f6cf6b62bfc2efe	rule-classification	docs/plans/rust-source-classification.md

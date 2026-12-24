@@ -397,7 +397,7 @@ file	CONTRIBUTING.md	tracked-file	0de673de497b2661d3907000eeb6290ccd87126c	dotfi
 file	INSTALL.md	tracked-file	347bc373df7273f757fecde1859515180af15bb9	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	LICENSE	tracked-file	bbdc7862942cde25efe2dfe1f68bc66fceddff75	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	Makefile	tracked-file	3c6a08846a1b6564d2de80b5879164b35138850b	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	README.md	tracked-file	a5fff7fa058c4cc72356b34152eea7440aafa3ad	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	README.md	tracked-file	73b209831e079c9678d1c7b2ab0550ea18badf61	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	ROADMAP.md	tracked-file	59497c7282c378e54275b1c59eb4aacc4a5d8d33	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	SECURITY.md	tracked-file	84c5f4c4f8a767d55400654ba3b6180492a6e16c	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	VISION.md	tracked-file	5074c32a84d33759766f72ec8cf0d49c018d74a5	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -491,7 +491,7 @@ file	bin/dotfiles-link-python-shim	tracked-file	47336863e90e9f9f07349f834eaf088c
 file	bin/dotfiles-link-sed-shim	tracked-file	d39f01dace803780ef629f75fb9a90c903029b85	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-load-sampler	tracked-file	bbf22e4e6a8f594d103959ed1ae948b74caf78fc	dotfiles	cli	exception	Recorded metrics-checkup exception in rust-migration.md.
 file	bin/dotfiles-lock-checked	tracked-file	093d8705f5cad9c7a840bd4928cccf2bdc314998	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
-file	bin/dotfiles-mac-dashboard	tracked-file	9513c768480fb7aa8f7c9cc432635362c5cada9d	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
+file	bin/dotfiles-mac-dashboard	tracked-file	3e90aaa629bb34a23be33a2303c17c010b3aa0da	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-mas-upgrade	tracked-file	ac764dc1ad547a63fbf6e0392629168c8619e473	dotfiles	cli	exception	Recorded apply-install exception in rust-migration.md.
 file	bin/dotfiles-mcp-launch	tracked-file	26d8bd56cf9237bc470d0f181ad2059dbc6d089f	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
 file	bin/dotfiles-memory	tracked-file	915a95cf787a29a8e73fad431c9ce9fbde060151	dotfiles	cli	exception	Recorded local-ai-runtime exception in rust-migration.md.
@@ -1945,8 +1945,8 @@ file	skills/dotfiles-development/SKILL.md	tracked-file	aadf1b612afcc5f0992c35297
 file	skills/dotfiles-doctor-debug/SKILL.md	tracked-file	770b21f8b192cac05623865942a04b67d0035a03	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	skills/dotfiles-new-module/SKILL.md	tracked-file	77e643dcdb8626d545bf9ff2a186966b266cf1b9	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	skills/launchd-safe-paths/SKILL.md	tracked-file	78cfa845583b13e13b82baaec909322816025b92	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	skills/mac-dashboards/SKILL.md	tracked-file	a91ab916a1047846fb8005a9db71216db9a74bdd	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
-file	skills/mac-dashboards/evals/evals.json	tracked-file	ddbdccf37bebea447e6583e7cef10e30a6a5335f	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	skills/mac-dashboards/SKILL.md	tracked-file	fbc43ba252399006ba524a5d93c00e96862b2330	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
+file	skills/mac-dashboards/evals/evals.json	tracked-file	ea14afef41798693ea85453c6852fa552ed9deb7	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	skills/tooling-checkup/SKILL.md	tracked-file	208e667d4e99b8059d29d71882d41d4b473f046a	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	skills/tooling-checkup/dashboard/index.html	tracked-file	9f0226a19c851dfc5aba1d979b3468cec5244760	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
 file	skills/tooling-checkup/evals/evals.json	tracked-file	0eefa78d203529d3dc619db73739ad811ca92538	dotfiles	declarative input	out-of-scope	Declarative data, configuration or documentation; no executable body.
@@ -2111,7 +2111,7 @@ file	tests/dotfiles-install-aws-gcloud.bats	tracked-file	7ac27e691f658484ccf64ba
 file	tests/dotfiles-install.bats	tracked-file	f446ef10abe76769dd87c48f892319244d2e5c0c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-launchagent-drift.bats	tracked-file	3c8cd59e7c029e58748e017aeb1ae444461062fd	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-lock-checked.bats	tracked-file	6312301e804d33a26343deec9fb7a8bb09b75318	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
-file	tests/dotfiles-mac-dashboard.bats	tracked-file	49292bca641e6c83721827fcd2565dbcf0a79190	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
+file	tests/dotfiles-mac-dashboard.bats	tracked-file	3759251134048663f9a9ed060443e6cbbe910361	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-mcp-launch.bats	tracked-file	8043910dca3026aab4bbf68f0f6949801ca644aa	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-memory.bats	tracked-file	87f980b8bfa7803c617117b9aeacfd0489e3917c	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.
 file	tests/dotfiles-mise.bats	tracked-file	3ce7bbecc4923a3bea4fbc308f6cf6b62bfc2efe	dotfiles	Bats test tooling	exception	Test tooling follows its component; embedded and generated programs remain unreviewed.

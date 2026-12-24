@@ -935,3 +935,59 @@ make_linked_tmp() {
   [ -f "$wt/sub/node_modules/keep.js" ]
   [ ! -e "$wt/node_modules" ]
 }
+
+# A worktree with a clone inside .venv, next to one without. Both are 10 days
+# old, so only the clone's own work can keep the first one.
+make_old_worktrees_with_clone() {
+  local work="$1" wt="$2" plain="$3"
+  make_clone_in_venv "$wt"
+  make_built_worktree "$plain"
+  if [ "$work" = edit ]; then
+    echo edit >> "$wt/.venv/src/foo/f"
+  else
+    echo work > "$wt/.venv/src/foo/g"
+    git -C "$wt/.venv/src/foo" add g
+    git -C "$wt/.venv/src/foo" commit -qm local
+  fi
+  age "$wt" 10
+  age "$plain" 10
+  age "$TEST_DIR/apps/app" 10
+}
+
+@test "keeps an agent worktree whose .venv holds an edited clone" {
+  export AGENT_SCRATCH_REPO_ROOTS=""
+  local wt="$WT_ROOT/held/repo" plain="$WT_ROOT/plain/repo"
+  make_old_worktrees_with_clone edit "$wt" "$plain"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q edit "$wt/.venv/src/foo/f"
+  [ ! -e "$plain" ]
+}
+
+@test "keeps an agent worktree whose .venv holds an unpushed clone" {
+  export AGENT_SCRATCH_REPO_ROOTS=""
+  local wt="$WT_ROOT/held/repo" plain="$WT_ROOT/plain/repo"
+  make_old_worktrees_with_clone commit "$wt" "$plain"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/.venv/src/foo/g" ]
+  [ ! -e "$plain" ]
+}
+
+@test "keeps a repo worktree whose .venv holds an edited clone" {
+  local wt="$TEST_DIR/wt/held" plain="$TEST_DIR/wt/plain"
+  make_old_worktrees_with_clone edit "$wt" "$plain"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q edit "$wt/.venv/src/foo/f"
+  [ ! -e "$plain" ]
+}
+
+@test "keeps a repo worktree whose .venv holds an unpushed clone" {
+  local wt="$TEST_DIR/wt/held" plain="$TEST_DIR/wt/plain"
+  make_old_worktrees_with_clone commit "$wt" "$plain"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/.venv/src/foo/g" ]
+  [ ! -e "$plain" ]
+}

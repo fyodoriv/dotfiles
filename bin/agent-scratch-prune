@@ -13,7 +13,8 @@
 #   2. Agent worktrees: a git worktree under a worktree root that is clean,
 #      has no commit missing from a remote, is not locked, and saw no change
 #      for WORKTREE_IDLE_DAYS (default 7). Removed with `git worktree remove`.
-#      Empty leftover worktree folders go too.
+#      A git checkout inside it, in an ignored folder too, must pass the same
+#      checks. Empty leftover worktree folders go too.
 #   3. Old scratch folders in ~/.local/state: mktemp-style folders
 #      (name.Ab3xYz) and the entries inside *-goal-YYYY-MM-DD folders, when
 #      nothing in them changed for DIR_IDLE_DAYS (default 30).
@@ -284,7 +285,7 @@ prune_worktrees() {
         continue
       fi
       checkout="$(dirname "$checkout")"
-      _worktree_safe_to_remove "$checkout" || continue
+      _scratch_safe_to_remove "$checkout" "$WORKTREE_IDLE_DAYS" || continue
       kb="$(_kb "$entry")"
       if $DRY_RUN; then
         echo "[dry-run] would remove clean, pushed worktree: $checkout ($((kb / 1024)) MiB)"
@@ -318,7 +319,7 @@ prune_repo_worktrees() {
       while IFS= read -r -d '' checkout; do
         [ -n "$checkout" ] && [ -d "$checkout" ] || continue
         [ "$(cd "$checkout" && pwd -P)" = "$(cd "$repo" && pwd -P)" ] && continue
-        _worktree_safe_to_remove "$checkout" || continue
+        _scratch_safe_to_remove "$checkout" "$WORKTREE_IDLE_DAYS" || continue
         kb="$(_kb "$checkout")"
         if $DRY_RUN; then
           echo "[dry-run] would remove clean, pushed repo worktree: $checkout ($((kb / 1024)) MiB)"

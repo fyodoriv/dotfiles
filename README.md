@@ -1150,8 +1150,9 @@ See [AGENTS.md](AGENTS.md) for the full boundary table.
 To see the Mac workload (`http://127.0.0.1:8765/`) and all agent sessions
 (`http://127.0.0.1:8080/`) after each login, set `dashboards` to `true` and run
 `dotfiles apply`. agentsview must be installed. While the agent message board
-is on, its read-only page is at `http://127.0.0.1:8766/`. `dotfiles-mac-dashboard check`
-names a viewer that does not answer. Both listen on this Mac only.
+is on and agentbrew has installed its page files, its read-only page is at `http://127.0.0.1:8766/`. `dotfiles-mac-dashboard check`
+names a viewer that does not answer. All listen on this Mac only. agentsview can
+download model price lists from GitHub.
 
 Run `dotfiles apply` after changing a job setting. To schedule a 07:00 briefing,
 set `morning_schedule` to `true`, `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.

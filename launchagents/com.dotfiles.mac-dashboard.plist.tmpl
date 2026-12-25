@@ -22,8 +22,9 @@
     <true/>
     <key>ThrottleInterval</key>
     <integer>60</integer>
+    <!-- Not Background: under load the page data then took up to 7 s (#1579). -->
     <key>ProcessType</key>
-    <string>Background</string>
+    <string>Standard</string>
     <key>StandardOutPath</key>
     <string>{{ .chezmoi.homeDir }}/.local/share/dotfiles/logs/mac-dashboard.launchagent.log</string>
     <key>StandardErrorPath</key>

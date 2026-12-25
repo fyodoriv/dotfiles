@@ -462,3 +462,8 @@ idle.close()
 PY
   python3 "$BATS_TEST_TMPDIR/fake_board.py" "$BIN" "$BATS_TEST_TMPDIR"
 }
+
+@test "the Mac page is not a Background job" {
+  run grep -A1 '<key>ProcessType</key>' "$REPO_ROOT/launchagents/com.dotfiles.mac-dashboard.plist.tmpl"
+  [[ "$output" == *"<string>Standard</string>"* ]]
+}

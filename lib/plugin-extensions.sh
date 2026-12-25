@@ -455,11 +455,14 @@ plugin_validate_run() {
       while IFS=$'\t' read -r kind msg; do
         case "$kind" in
           PASS) pass "$name: $msg" ;;
-          FAIL) fail "$name: $msg" ;;
+          FAIL) fail "$name: $msg"; failed_check_ids+=("plugin.$name.validate") ;;
           WARN) audit_warn "$name: $msg" ;;
         esac
       done <<< "$out"
-      [ "$status" -eq 0 ] || fail "plugin $name validate script $(basename "$script") failed (exit $status; 142 = timeout)"
+      if [ "$status" -ne 0 ]; then
+        fail "plugin $name validate script $(basename "$script") failed (exit $status; 142 = timeout)"
+        failed_check_ids+=("plugin.$name.validate")
+      fi
     done
   done < <(plugin_verified_list 2>/dev/null)
 }

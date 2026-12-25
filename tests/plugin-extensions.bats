@@ -324,11 +324,12 @@ MOD
   run bash -c '
     for f in plugin plugin-capabilities plugin-extensions; do source "$1/lib/$f.sh"; done
     pass() { echo "P:$*"; }; fail() { echo "F:$*"; }; audit_warn() { echo "W:$*"; }
-    plugin_validate_run' _ "$REPO_ROOT"
+    plugin_validate_run; echo "IDS:${failed_check_ids[*]}"' _ "$REPO_ROOT"
   [[ "$output" == *"P:acme: ok one"* ]]
   [[ "$output" == *"F:acme: bad one"* ]]
   [[ "$output" == *"W:acme: careful"* ]]
   [[ "$output" == *"F:plugin acme validate script b.sh failed (exit 4"* ]]
+  [[ "$output" == *"IDS:plugin.acme.validate plugin.acme.validate"* ]]
 }
 
 # install_named <name> <options yaml>: a second dev plugin with options.

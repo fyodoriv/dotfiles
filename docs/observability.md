@@ -799,3 +799,8 @@ prints one line per check. Every failing line ends with its fix:
   health report.
 - `tests/errors-log.bats` fails when a `fail` line in `bin/dotfiles-doctor`
   has no fix.
+- Each check has a time limit of 60 seconds. Change it with
+  `DOTFILES_CHECK_TIMEOUT` (seconds; `0` turns it off). A check that runs
+  longer says `timed out`, and `--fix` does not repair it. Checks in company
+  plugins run in their own process and have no limit from this setting.
+- The end of the output names every failing check ID (`Failing checks: …`).

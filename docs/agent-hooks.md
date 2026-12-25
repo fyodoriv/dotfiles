@@ -145,6 +145,19 @@ dotfiles Bash hook and that its p95 stays under half its timeout.
 The guard blocks missing, empty, or malformed command input. It reports a clear
 error instead of allowing an unparsed command to proceed.
 
+The guard has its own time limit (#1557). A hook that passes the limit of the
+hook runner does not block, so the command would run unchecked. For a command
+over 2 KB the guard runs its checks in a child process. After 20 s
+(`DOTFILES_GIT_GUARD_LIMIT`, in seconds) it kills the child and everything the
+child started, and refuses the command. The message says to write the file with
+the Write tool and to run the git command alone.
+
+Guard time grows in line with the command size. Bash 3.2 (macOS) rescans a
+whole string for each `${x//y/}` match and walks an array for each `${a[i]}`.
+So the guard edits text by word splitting and joining, never indexes a long
+word list, and calls no function while one is in `$@`.
+Keep new checks to that shape; the `#1557` tests hold the time.
+
 A note body is data (#1538). The guard uses `shfmt` to find each note and cuts
 its body out before any check reads the command. The `note_bodies` filter in
 `plain-document-write.jq` is the one owner of this decision. A note is a

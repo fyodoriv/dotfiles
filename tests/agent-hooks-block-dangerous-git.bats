@@ -919,3 +919,81 @@ _note_links() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"only names the delete"*"with the file tool"*"a command of their own"* ]]
 }
+
+# A command of about $1 bytes: a harmless here-document, then $2.
+_large_command() {
+  local line='    let value = compute(a, b); // "quoted" $x *glob* [1]' body="" i
+  for ((i = 0; i < $1 / 57; i++)); do body+="$line"$'\n'; done
+  printf "cat > a.rs <<'EOF'\n%sEOF\n%s" "$body" "$2"
+}
+
+# Run the guard on $1; set status, output and cpu (processor seconds).
+_guard_cpu() {
+  local dir="$BATS_TEST_TMPDIR" TIMEFORMAT='%U %S'
+  printf '%s' "$1" | jq -Rs '{tool_input: {command: .}}' > "$dir/payload"
+  status=0
+  { time ./agent-hooks/block-dangerous-git.sh < "$dir/payload" > "$dir/out" 2>&1 || status=$?; } 2> "$dir/cpu"
+  output="$(cat "$dir/out")"
+  cpu="$(awk '{ print $1 + $2 }' "$dir/cpu")"
+}
+
+_under() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
+
+@test "#1557 a 20 KB here-document and a harmless git command pass in under 1 s" {
+  _guard_cpu "$(_large_command 20000 'git status && git push')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 1 || { echo "cpu=$cpu"; return 1; }
+}
+
+@test "#1557 a dangerous command after a 20 KB here-document is refused in under 1 s" {
+  _guard_cpu "$(_large_command 20000 'git reset --hard')"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"'git reset --hard' is not permitted"* ]]
+  _under "$cpu" 1 || { echo "cpu=$cpu"; return 1; }
+}
+
+@test "#1557 the guard time grows in line with the command size" {
+  local small
+  _guard_cpu "$(_large_command 40000 'git push')"
+  [ "$status" -eq 0 ]
+  small="$cpu"
+  _guard_cpu "$(_large_command 80000 'git push')"
+  [ "$status" -eq 0 ]
+  # Twice the size: linear work doubles, quadratic work is four times.
+  _under "$cpu" "$(awk -v s="$small" 'BEGIN { print 3 * s + 0.3 }')" || { echo "40k=$small 80k=$cpu"; return 1; }
+}
+
+@test "#1557 thousands of words on one line are read in under 2 s" {
+  local words
+  words="$(printf 'a %.0s' {1..8000})"
+  _guard_cpu "git push origin $words"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 2 || { echo "cpu=$cpu"; return 1; }
+}
+
+@test "#1557 one long line full of quotes and separators is read in under 2 s" {
+  local text
+  text="$(printf 'a b=c (d) "e" ~ %.0s' {1..1200})"
+  _guard_cpu "echo '$text' && git push"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 2 || { echo "cpu=$cpu"; return 1; }
+  _guard_cpu "echo '$text' && git reset --hard"
+  [ "$status" -eq 2 ]
+}
+
+@test "#1557 past its own limit the guard refuses and stops what it started" {
+  local hook start
+  # Slow only for the git guard child; the other guards use shfmt too.
+  shfmt() { [ -z "${_guard_child-}" ] || sleep 60; command shfmt "$@"; }
+  export -f shfmt
+  _large_command 4000 'git reset --hard' | jq -Rs '{tool_input: {command: .}}' > "$BATS_TEST_TMPDIR/payload"
+  for hook in block-dangerous-git.sh bash-hooks.sh; do
+    start=$SECONDS
+    run env DOTFILES_GIT_GUARD_LIMIT=1 bash -c '"$1" < "$2"' _ "./agent-hooks/$hook" "$BATS_TEST_TMPDIR/payload"
+    [ "$status" -eq 2 ] || { echo "$hook: $status $output"; return 1; }
+    [[ "$output" == *"could not check this command within 1 s. Write the file with the Write tool, then run the git command alone."* ]]
+    # A sleep left behind would hold the output open for a minute.
+    [ $((SECONDS - start)) -lt 30 ]
+  done
+  unset -f shfmt
+}

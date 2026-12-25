@@ -756,11 +756,12 @@ oss_readiness_plain_streams() {
   local repo="$1" dir="$2" status=0
   : > "$dir/diff" && : > "$dir/names" && : > "$dir/messages" || return 2
   # With no id on stdin, "git log" would read HEAD.
+  # "--encoding": i18n.logOutputEncoding would re-encode even the "%H" lines.
   [ -s "$dir/plain" ] || return 0
-  git -C "$repo" -c core.quotePath=false log --no-walk=unsorted --stdin --root --format=%H -p \
+  git -C "$repo" -c core.quotePath=false log --no-walk=unsorted --stdin --root --encoding=UTF-8 --format=%H -p \
     --no-color --no-ext-diff --no-textconv --text --unified=0 --src-prefix=a/ --dst-prefix=b/ \
     < "$dir/plain" > "$dir/diff" 2>/dev/null || return 2
-  git -C "$repo" -c core.quotePath=false log --no-walk=unsorted --stdin --root --format=%H --name-status \
+  git -C "$repo" -c core.quotePath=false log --no-walk=unsorted --stdin --root --encoding=UTF-8 --format=%H --name-status \
     < "$dir/plain" > "$dir/status" 2>/dev/null || return 2
   LC_ALL=C awk -F '\t' '/^[ACR][0-9]*\t/ { print $NF }' "$dir/status" > "$dir/names" || return 2
   git -C "$repo" cat-file --batch < "$dir/plain" > "$dir/messages" 2>/dev/null || return 2

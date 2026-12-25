@@ -202,8 +202,9 @@ _secret_repo() {
   git commit --quiet -m 'test: plain content'
   git rev-list HEAD > "$BATS_TEST_TMPDIR/commits"
 
+  # -aE is the one-stream pass of the commit scanner; -nIE reads one file.
   grep() {
-    if [ "$1" = -nIE ]; then
+    if [ "$1" = -nIE ] || [ "$1" = -aE ]; then
       echo "synthetic matcher diagnostic" >&2
       return 2
     fi
@@ -227,6 +228,27 @@ _secret_repo() {
     failed=1
   fi
   [ "$failed" -eq 0 ]
+}
+
+@test "scan_secrets_commits: a matcher error after a hit in the stream stops the scan" {
+  _secret_repo
+  cd "$REPO"
+  printf 'TOKEN=%s\n' "$(_mk_github_pat)" > s.sh
+  git add -- s.sh
+  git commit --quiet -m 'test: a token'
+  git rev-list HEAD > "$BATS_TEST_TMPDIR/commits"
+
+  grep() {
+    if [ "$1" = -nIE ]; then
+      echo "synthetic matcher diagnostic" >&2
+      return 2
+    fi
+    command grep "$@"
+  }
+
+  run oss_readiness_scan_secrets_commits "$REPO" "$BATS_TEST_TMPDIR/commits"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
 }
 
 @test "scan_secrets_index: reads the staged copy, not the working tree" {

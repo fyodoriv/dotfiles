@@ -1058,6 +1058,8 @@ text_scan() {
       # keep their = and !, so -c name=value stays one value.
       tail="${cw[i]##*[=!]}"
       if is_git_word "${tail##*/}"; then cw[i]="$tail"; fi
+      # $opts"git ..." reaches this scan as $optsgit: it may be a git word.
+      case "${cw[i]}" in \$*[gG][iI][tT]) cw[i]=git ;; esac
     done
     check_call_words "${cw[@]}"
   done

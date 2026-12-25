@@ -999,6 +999,8 @@ _note_links() {
     'git rebase --exec="$x; git reset --hard" HEAD~1' \
     'git rebase -x"git reset --hard $(true)" HEAD~1' \
     'git rebase -ix"git reset --hard $x" HEAD~1' \
+    'git rebase $opts"git reset --hard" main' \
+    'git rebase "$opts"git\ reset\ --hard main' \
     "git rebase --exec \$'git reset --hard' HEAD~1" \
     "git rebase -x\$'git reset --hard' HEAD~1" \
     "git submodule foreach \$'git reset --hard'"; do
@@ -1012,6 +1014,7 @@ _note_links() {
   for text in \
     'git rebase "$base"' \
     'git rebase --onto "$a" "$b"' \
+    'echo $legit reset --hard' \
     "git rebase \"\$base\" && git commit -m 'never git reset --hard'"; do
     _check_command_text "$text"
     [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }

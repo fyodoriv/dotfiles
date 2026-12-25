@@ -140,7 +140,8 @@ branch_is_merged() {
   grep -qx -- "$tip" <<<"$out"
 }
 
-is_git_word() { case "$1" in [gG][iI][tT]) return 0 ;; esac; return 1; }
+# -x<cmd> is git rebase's glued --exec, so its first word is still a git word.
+is_git_word() { case "$1" in [gG][iI][tT]|-x[gG][iI][tT]|-[!-]*x[gG][iI][tT]) return 0 ;; esac; return 1; }
 is_branch_word() { case "$1" in [bB][rR][aA][nN][cC][hH]) return 0 ;; esac; return 1; }
 
 # True when the word is a long option that git would read as --delete (or
@@ -751,10 +752,27 @@ redirect_is_plain() {
   return 0
 }
 
+# True for a git subcommand that runs one of its arguments as a shell command:
+# rebase -x/--exec (also glued, clustered or shortened) and submodule foreach.
+git_runs_argument() {
+  local sub="$1" w
+  shift
+  case "$sub" in
+    rebase)
+      for w; do
+        case "$w" in --ex|--exe|--exec|--ex=*|--exe=*|--exec=*|-x*|-[!-]*x*) return 0 ;; esac
+      done ;;
+    submodule)
+      for w; do [ "$w" != foreach ] || return 0; done ;;
+  esac
+  return 1
+}
+
 # Fail-safe default: quoted words count as data only for a known command that
 # never runs its arguments as code. Any other command (rg --pre, awk system(),
 # make, npm, ...) keeps the conservative scan. git qualifies unless a global
-# -c or --config-env could define an alias that runs a shell.
+# -c or --config-env could define an alias that runs a shell, or the subcommand
+# runs an argument as a command.
 is_inert_call() {
   local i
   case "${1##*/}" in
@@ -766,7 +784,7 @@ is_inert_call() {
           -c|-c?*|--config-env|--config-env=*) return 1 ;;
           -C|--git-dir|--work-tree|--namespace) i=$((i + 1)) ;;
           -*) ;;
-          *) return 0 ;;
+          *) ! git_runs_argument "${@:i}"; return ;;
         esac
       done
       return 0 ;;

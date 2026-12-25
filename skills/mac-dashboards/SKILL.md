@@ -35,13 +35,21 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 
 1. `dotfiles-mac-dashboard check` names each viewer that does not answer twice.
    A `first ask failed` line alone means the viewer was slow once, not down.
-2. Restart only the named one:
+2. Before any restart, compare the service state and the load:
+   - `launchctl print gui/$(id -u)/<label> | grep -E 'state =|runs ='` (the first
+     `state =` line is the service).
+   - `sysctl -n vm.loadavg hw.ncpu` (first load number ÷ cores).
+3. Service running and load over 4 per core: do not restart. It is only slow.
+   Wait 5 minutes, then check the load and the viewer again. If the load is
+   still high, report the load and stop.
+4. Restart only the named viewer, and only if its service is not running, or it
+   still fails when the load is 4 per core or less:
    `launchctl kickstart -k gui/$(id -u)/com.dotfiles.mac-dashboard` or
    `launchctl kickstart -k gui/$(id -u)/com.dotfiles.agentsview` or
    `launchctl kickstart -k gui/$(id -u)/com.dotfiles.agent-board-web`.
-3. Netdata is a system service and restarts itself. Do not use sudo. Under very
+5. Netdata is a system service and restarts itself. Do not use sudo. Under very
    high load it can stop answering; report the load instead.
-4. Run the check again after one minute and report the result.
+6. After a restart, run the check again after one minute and report the result.
 
 Never stop an agent, a session or another process to lower the load without the
 owner's yes.

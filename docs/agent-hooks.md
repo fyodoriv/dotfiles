@@ -265,8 +265,8 @@ How it decides:
    parsed words decide.
 3. Quoted words count as data only in a known inert command: `echo`,
    `printf`, `jq`, `cat`, `gh`, `git` (without a global `-c` or
-   `--config-env`, and without `rebase -x`/`--exec` or `submodule foreach`,
-   which run an argument as a command), `test`, and plain file and text tools
+   `--config-env`, and without a call that runs an argument as a command, listed
+   below), `test`, and plain file and text tools
    (`ls`, `grep`, `head`, `diff`, ...). Any other command (`rg --pre`, `awk`, `make`, `npm`,
    a shell, an interpreter, `ssh`), a rewritten command word (`$cmd`), or a
    write to a pipe, device or symlink falls back to the text scan, the old
@@ -288,10 +288,32 @@ How it decides:
    script wrapper such as dotfiles `bin/git` (about 20 ms less per call).
    `DOTFILES_TOOLING_ROOT` (default `~/apps/tooling`) names the tooling root.
 
-Known gaps (#1555): a `cd` inside a subshell is still followed for later
-commands. An alias from a Git config file or `--config-env` is not expanded. An
-inline alias that deletes a branch passes. A quoted option value with a
-separator still hides the subcommand inside `bash -c` text.
+These Git calls run or store an argument as a command, so the whole text gets
+the conservative scan too (#1555):
+
+| Call | Argument |
+|---|---|
+| `rebase`, `difftool` | `-x`, `--exec`, `--extcmd` |
+| `submodule foreach`, `bisect run`, `filter-branch`, `send-email` | the command or filter |
+| `grep` | `-O`, `--open-files-in-pager=` |
+| `for-each-repo` | the subcommand after its options |
+| `config` | a `!` alias, or a `core.editor` or `sequence.editor` value, that names `git` |
+| `fetch`, `pull`, `ls-remote`, `clone` | `--upload-pack` (also `clone -u`, joined or not, and `ls-remote --exec`) |
+| `push`, `archive` | `--receive-pack`, `--exec` |
+| any call after `GIT_SEQUENCE_EDITOR=` or `GIT_EDITOR=` | an editor command that names `git` or cannot be read, also when exported |
+
+An unreadable word, such as `"$(...)"`, counts as such an argument for `rebase`.
+For `difftool`, `grep`, `config` and the transport calls it counts only when the
+command text also holds the option it could hide.
+
+A quoted global option value (`-C "a b"`, `-c user.name="a;b"`), an inline alias
+(`-c alias.x='branch -D'`) and `for-each-repo` can hide the subcommand from a
+word check. Both the Git checks and the branch check also read the command with
+these rewritten the way Git reads them. The rewrite only adds refusals. A command
+over 8 KB is not rewritten, to stay within the time limit.
+
+Known gaps: a `cd` inside a subshell is still followed for later commands. An
+alias from a Git config file or `--config-env` is not expanded.
 
 Replaying the hook by hand: set `DOTFILES_NATIVE_GUARD_BYPASS=1`, and run
 outside the agent sandbox. In the sandbox, bash here-strings and `mktemp -d`

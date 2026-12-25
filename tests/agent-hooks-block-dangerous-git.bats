@@ -1171,3 +1171,153 @@ _under() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
     [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
   done
 }
+
+_expect_refused() {
+  local text
+  for text in "$@"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+_expect_allowed() {
+  local text
+  for text in "$@"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#1555 filter-branch filters and difftool -x are checked" {
+  _expect_refused \
+    "git filter-branch --tree-filter 'git reset --hard' HEAD" \
+    "git filter-branch --msg-filter 'git clean -f' HEAD" \
+    "git difftool -y -x 'git reset --hard' HEAD~1" \
+    "git difftool -yx'git reset --hard' HEAD~1" \
+    "git difftool --extcmd='git stash drop' HEAD~1" \
+    "git filter-branch --tree-filter 'git branch -D topic' HEAD" \
+    "git difftool -x 'git branch -d topic -f' HEAD~1"
+}
+
+@test "#1555 bisect run, grep -O and for-each-repo are checked" {
+  _expect_refused \
+    "git bisect run 'git reset --hard'" \
+    "git grep -O'git reset --hard' needle" \
+    "git grep -nO'git clean -f' needle" \
+    "git grep --open-files-in-pager='git reset --hard' needle" \
+    'git for-each-repo --config=maintenance.repo reset --hard' \
+    'git for-each-repo --config maintenance.repo --keep-going stash drop' \
+    'git for-each-repo --config=maintenance.repo branch -D topic'
+}
+
+@test "#1555 stored and exported commands are checked" {
+  _expect_refused \
+    "git config alias.zap '!git reset --hard'" \
+    "git config --global alias.zap '!git branch -d topic -f'" \
+    "git config core.editor 'git reset --hard'" \
+    "git config --global sequence.editor 'git clean -f'" \
+    "GIT_SEQUENCE_EDITOR='git reset --hard' git rebase -i HEAD~2" \
+    "export GIT_SEQUENCE_EDITOR='git stash drop'; git rebase -i HEAD~2" \
+    "GIT_EDITOR='git reset --hard' git commit --amend"
+}
+
+@test "#1555 transport commands are checked" {
+  _expect_refused \
+    "git fetch --upload-pack='git reset --hard' origin" \
+    "git fetch --upload-pack 'git clean -f' origin" \
+    "git push --receive-pack='git reset --hard' origin topic" \
+    "git push --exec 'git stash drop' origin topic" \
+    "git archive --remote=origin --exec='git reset --hard' HEAD" \
+    "git send-email --sendmail-cmd='git reset --hard' patch.diff"
+}
+
+@test "#1555 quoted option values and inline aliases do not hide a branch delete" {
+  _expect_refused \
+    'git -C "/tmp/a b" branch -D topic' \
+    "git --git-dir='/tmp/a b/.git' branch -D topic" \
+    'git --git-dir "/tmp/a b/.git" branch -d topic -f' \
+    'git -C /tmp/a\ b branch -D topic' \
+    "git -c alias.x='branch -D' x topic" \
+    "git -c 'alias.x=branch -d -f' x topic" \
+    "bash -c 'git -c alias.x=\"branch -D\" x topic'"
+}
+
+@test "#1555 a separator in a quoted -c value inside bash -c does not hide" {
+  _expect_refused \
+    "bash -c 'git -c user.name=\"a;b\" reset --hard'" \
+    "bash -c 'git -c user.name=\"a & b\" push --force'" \
+    'bash -c "git -c user.name=\"a|b\" clean -f"' \
+    "sh -c 'git -C \"a (b)\" stash drop'"
+}
+
+@test "#1555 harmless forms of the same calls stay allowed" {
+  _expect_allowed \
+    "git filter-branch --tree-filter 'rm -f notes.txt' HEAD" \
+    "git difftool -y -x 'diff -u' HEAD~1" \
+    "git bisect run 'make lint'" \
+    "git grep -n 'git reset --hard'" \
+    "git grep -Oless needle" \
+    'git for-each-repo --config=maintenance.repo fetch' \
+    "git config alias.st '!git status'" \
+    "git config core.editor 'code --wait'" \
+    "GIT_SEQUENCE_EDITOR=: git rebase -i HEAD~2" \
+    "git fetch --upload-pack=git-upload-pack origin" \
+    "git push --receive-pack=git-receive-pack origin topic" \
+    "git archive --remote=origin --exec=git-upload-archive HEAD" \
+    "git send-email --sendmail-cmd='msmtp -t' patch.diff" \
+    'git -C "/tmp/a b" branch --list' \
+    "git -c alias.b='branch --list' b" \
+    "bash -c 'git -c user.name=\"a;b\" log --oneline'" \
+    "git commit -m \"git -c alias.x='branch -D' x topic\""
+}
+
+@test "#1555 an unreadable word without the option it could hide stays allowed" {
+  _expect_allowed \
+    'git push -u origin "$(git branch --show-current)" && gh pr create --title t --body "The guard refuses git stash drop"' \
+    'git fetch origin "$(git branch --show-current)" && git commit -m "docs: why git push --force is refused"' \
+    'git pull origin "release/$v" && echo "never run git reset --hard here"' \
+    'git clone "$(pwd)/a" b && echo "never run git reset --hard here"' \
+    'git ls-remote "$(pwd)" && echo "never run git reset --hard here"' \
+    'git archive "$(git rev-parse HEAD)" && echo "never run git reset --hard here"' \
+    'git grep "item-$n" && echo "never run git reset --hard here"' \
+    'git difftool "$(git rev-parse HEAD)" && echo "never run git reset --hard here"' \
+    'git config core.hooksPath "$(pwd)/hooks" && echo "never run git reset --hard here"' \
+    'git clone "$url" d && git -C d push -u origin topic && echo "never run git reset --hard here"' \
+    'git push origin "$b" && ls --ex && echo "never run git reset --hard here"'
+}
+
+@test "#1555 an unreadable value of a named option is still refused" {
+  _expect_refused \
+    'git fetch --upload-pack="git reset --hard $x" origin' \
+    'git push --exec "$x; git reset --hard" origin topic' \
+    'git config core.editor "git reset --hard $x"' \
+    'GIT_EDITOR="git reset --hard $x" git commit --amend'
+}
+
+@test "#1555 a harmless editor value or editor read stays allowed" {
+  _expect_allowed \
+    'GIT_EDITOR=true git rebase --continue && git commit -m "docs: why git push --force is refused"' \
+    'GIT_EDITOR=true git commit -m "docs: git branch -D is refused"' \
+    'GIT_EDITOR=: git commit --amend -m "docs: why git push --force is refused"' \
+    'git config --get core.editor && echo "never run git reset --hard here"' \
+    'git config core.editor vim && echo "never run git reset --hard here"'
+}
+
+@test "#1555 a joined clone -u command is refused" {
+  _expect_refused \
+    "git clone -u'git reset --hard' src dst" \
+    "git clone -qu'git reset --hard' src dst" \
+    "git clone -u'git clean -f' src dst"
+}
+
+@test "#1555 64 KB of prose with many -C and -c words is read in under 3 s" {
+  local words
+  words="$(printf 'use -C x and -c y %.0s' {1..3600})"
+  _guard_cpu "git commit -m '$words'"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 3 || { echo "cpu=$cpu"; return 1; }
+  words="$(printf 'git -C "a" log; %.0s' {1..4000})"
+  _guard_cpu "bash -c '$words'"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 3 || { echo "cpu=$cpu"; return 1; }
+}

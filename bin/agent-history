@@ -107,10 +107,22 @@ def indexed_sessions(data_dir):
     return {os.path.realpath(path): size for path, size in rows}
 
 
+def full_sync(handle):
+    """Put a file on the disk itself: on macOS fsync stops at the drive cache."""
+    flush = getattr(fcntl, "F_FULLFSYNC", None)
+    if flush is not None:
+        try:
+            fcntl.fcntl(handle, flush)
+            return
+        except OSError:
+            pass  # not every file system has it
+    os.fsync(handle)
+
+
 def sync_folder(path):
     handle = os.open(path, os.O_RDONLY)
     try:
-        os.fsync(handle)
+        full_sync(handle)
     finally:
         os.close(handle)
 
@@ -217,7 +229,7 @@ def write_pack(files, projects, archive_dir):
         output, pack = partial_file()
         with output:
             records = compress(files, output)
-            os.fsync(output.fileno())
+            full_sync(output.fileno())
         verify(pack, records)
         entries = [
             {"path": os.path.relpath(path, projects), "offset": offset, "size": size,
@@ -229,7 +241,7 @@ def write_pack(files, projects, archive_dir):
         with output:
             output.write(json.dumps({"files": entries}).encode())
             output.flush()
-            os.fsync(output.fileno())
+            full_sync(output.fileno())
         # The index goes last: a pack without one is unfinished.
         os.replace(pack, name + ".zst")
         os.replace(index, name + ".index.json")

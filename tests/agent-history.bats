@@ -221,6 +221,43 @@ PY
   [[ "$output" == *"order: replace, replace, sync archive, unlink alpha.jsonl"* ]]
 }
 
+@test "pack, index and folder get a full flush before the first removal" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+events = []
+unlink, full = os.unlink, module.full_sync
+module.full_sync = lambda handle: (events.append("flush"), full(handle))
+os.unlink = lambda path: (events.append("remove"), unlink(path))
+# Folders made on the way are flushed too; count from the pack on.
+compress = module.compress
+module.compress = lambda files, output: (events.append("pack"), compress(files, output))[1]
+atexit.register(lambda: print("order:", " ".join(events[events.index("pack"):])))
+PY
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"order: pack flush flush flush remove"* ]]
+}
+
+@test "the full flush is F_FULLFSYNC where it exists, and fsync where it fails" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+calls = []
+
+def refuse(handle, command):
+    calls.append(command)
+    raise OSError("not here")
+
+module.fcntl = types.SimpleNamespace(F_FULLFSYNC=51, fcntl=refuse, flock=module.fcntl.flock,
+                                     LOCK_EX=module.fcntl.LOCK_EX, LOCK_NB=module.fcntl.LOCK_NB)
+fsync = os.fsync
+os.fsync = lambda handle: (calls.append("fsync"), fsync(handle))
+atexit.register(lambda: print("calls:", calls[-2:]))
+PY
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"calls: [51, 'fsync']"* ]]
+}
+
 @test "a second run waits its turn, and a partial file of a killed run goes" {
   _session alpha
   _index alpha
@@ -247,6 +284,54 @@ with open(sys.argv[1], "a") as lock:
 print(*sorted({oct(os.stat(os.path.join(sys.argv[1], name)).st_mode & 0o777) for name in os.listdir(sys.argv[1])
               if name != ".lock"}), oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$PACKS"
   [ "$output" = "0o600 0o700" ]
+}
+
+@test "a zstd that fails during --apply keeps the original" {
+  _session alpha
+  _index alpha
+  AGENT_HISTORY_ZSTD=false run "$SCRIPT" --apply
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ "$(_count .zst)$(_count .partial)" = 00 ]
+}
+
+@test "a transcript that grows while it is read stays" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+feed = module.feed
+
+def feed_then_grow(pipe, block):
+    feed(pipe, block)
+    with open(os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project", "alpha.jsonl"), "a") as handle:
+        handle.write("late line\n")
+    module.feed = feed
+
+module.feed = feed_then_grow
+PY
+  [ "$status" -eq 1 ]
+  grep -q "late line" "$PROJECT/alpha.jsonl"
+}
+
+@test "a run killed after the index is written loses nothing" {
+  _session alpha
+  _index alpha
+  cp -p "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
+  _apply_patched <<'PY'
+unlink = os.unlink
+
+def killed(path):
+    if path.endswith(".jsonl"):
+        os._exit(9)
+    unlink(path)
+
+os.unlink = killed
+PY
+  [ "$status" -eq 9 ]
+  cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
+  "$SCRIPT" --apply
+  "$SCRIPT" --restore alpha
+  cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
 }
 
 @test "without zstd nothing changes" {

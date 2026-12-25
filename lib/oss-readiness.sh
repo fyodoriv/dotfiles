@@ -568,9 +568,10 @@ oss_readiness_commit_adds() {
   parents=("${parents[@]:1}")
   if [ "${#parents[@]}" -lt 2 ]; then
     if [ "$want" = "names" ]; then
-      git -C "$repo" show --format= --name-only --diff-filter=ACR "$commit" 2>/dev/null || return 2
+      git -C "$repo" -c core.quotePath=false show --root --format= --name-only --diff-filter=ACR "$commit" 2>/dev/null || return 2
     else
-      git -C "$repo" show --format= --no-color --no-ext-diff --text --unified=0 "$commit" 2>/dev/null || return 2
+      git -C "$repo" -c core.quotePath=false show --root --format= --no-color --no-ext-diff --no-textconv --text \
+        --unified=0 --src-prefix=a/ --dst-prefix=b/ "$commit" 2>/dev/null || return 2
     fi
     return 0
   fi

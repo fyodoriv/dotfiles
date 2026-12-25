@@ -231,6 +231,24 @@ ask_destination() {
   done < "$marker_dir/heads"
 }
 
+# Prints the message of commit "$1" twice: as it is stored, and as Git converts
+# it to UTF-8 from the encoding its header names. "git log" never prints the
+# stored bytes, and prints nothing when the conversion garbles the header.
+commit_message() {
+  git -C "$CURRENT_REPO" cat-file commit "$1" 2>/dev/null | LC_ALL=C sed '1,/^$/d' &&
+    git -C "$CURRENT_REPO" log -1 --encoding=UTF-8 --format=%B "$1" 2>/dev/null
+}
+
+# Prints "<email><TAB><commit>" for the stored author and committer lines of
+# each commit id on stdin.
+stored_emails() {
+  git -C "$CURRENT_REPO" cat-file --batch 2>/dev/null | LC_ALL=C awk '
+    /^[0-9a-f]+ commit [0-9]+$/ { id = $1; header = 1; next }
+    /^$/ { header = 0 }
+    header && /^(author|committer) / && match($0, /<[^<>]*>/) {
+      print substr($0, RSTART + 1, RLENGTH - 2) "\t" id }'
+}
+
 scan_failed=0
 # Stdin payload format: <local ref> <local sha> <remote ref> <remote sha>
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -361,7 +379,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     if [ "$scan_whole_tree" -eq 0 ]; then
       # Merge commits are left to 1b, which reads only the text they add:
       # a whole-file scan would read the public text they bring in.
-      git -C "$CURRENT_REPO" log --format= --name-only --diff-filter=ACMR --root --no-merges "${range_args[@]}" 2>/dev/null |
+      git -C "$CURRENT_REPO" -c core.quotePath=false log --format= --name-only --diff-filter=ACMR --root --no-merges "${range_args[@]}" 2>/dev/null |
         sort -u > "$marker_dir/paths" || private_scan_error
       while IFS= read -r f; do
         [ -n "$f" ] && pathspecs+=(":(literal)$f")
@@ -369,7 +387,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     fi
     if [ "$scan_whole_tree" -eq 1 ] || [ "${#pathspecs[@]}" -gt 0 ]; then
       matches="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
-        git -C "$CURRENT_REPO" grep -a -i -E -l -f /dev/fd/3 \
+        git -C "$CURRENT_REPO" -c core.quotePath=false grep -a -i -E -l -f /dev/fd/3 \
         "$local_sha" -- "${pathspecs[@]}" 2>/dev/null)" || [ "$?" -eq 1 ] || private_scan_error
       read -r -a public <<< "$trusted_tips"
       while IFS= read -r f; do
@@ -410,7 +428,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
                /^@@( |$)/ { hunk = 1; next }
                hunk && /^\+/ { print }' &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
-          git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
+          commit_message "$commit"
       } | oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -aiE -f /dev/fd/3 >/dev/null 2>&1; then
         history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
         [ "${#history_hits[@]}" -ge 20 ] && break
@@ -470,7 +488,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
           /^@@( |$)/ { hunk = 1; next }
           !hunk && /^\+\+\+ / { p = substr($0, 5); sub(/^b\//, "", p); skip = (allow != "" && p ~ allow); next }
           hunk && /^\+/ && !skip { print substr($0, 2) }' &&
-        git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
+        commit_message "$commit"
     } > "$marker_dir/c.$commit" || private_scan_error
   done < "$marker_dir/commits"
   marker_hits=()
@@ -522,8 +540,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   bad_commits=()
   last_email=""
   email_status=0
-  git -C "$CURRENT_REPO" log --format='%ae%x09%h%n%ce%x09%h' "${range_args[@]}" 2>/dev/null |
-    LC_ALL=C sort -u > "$marker_dir/emails" || private_scan_error
+  # The stored lines, and the form Git converts to UTF-8.
+  {
+    git -C "$CURRENT_REPO" rev-list "${range_args[@]}" 2>/dev/null | stored_emails &&
+      git -C "$CURRENT_REPO" log --encoding=UTF-8 --format='%ae%x09%H%n%ce%x09%H' "${range_args[@]}" 2>/dev/null
+  } > "$marker_dir/identities" || private_scan_error
+  LC_ALL=C sort -u "$marker_dir/identities" > "$marker_dir/emails" || private_scan_error
   while IFS= read -r identity; do
     email="${identity%%$'\t'*}"
     [ -z "$email" ] && continue
@@ -541,7 +563,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
   if [ "${#bad_commits[@]}" -gt 0 ]; then
     printf '%s✗ Private author or committer emails cannot reach GitHub.com:%s\n' "$RED" "$RST" >&2
-    printf '%s\n' "${bad_commits[@]}" | LC_ALL=C sort -u | sed 's/^/   /' >&2
+    for commit_id in "${bad_commits[@]}"; do
+      git -C "$CURRENT_REPO" rev-parse --short "$commit_id"
+    done | LC_ALL=C sort -u | sed 's/^/   /' >&2
     printf '\n' >&2
     printf '%sUse a public identity, then amend the affected commits before pushing.%s\n' "$YEL" "$RST" >&2
     scan_failed=1

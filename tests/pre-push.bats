@@ -157,6 +157,11 @@ _one_private_commit_identity() {
     cat > "$TEST_DIR/git-bin/git" <<'SH'
 #!/bin/bash
 args=("$@")
+# The hook also reads the stored lines: drop the same field there.
+if [[ " $* " == *" cat-file --batch " ]]; then
+  "$FIXTURE_REAL_GIT" "$@" | LC_ALL=C sed "/^$FIXTURE_DROP_EMAIL_FIELD /d"
+  exit
+fi
 separator='%n'
 for i in "${!args[@]}"; do
   case "${args[$i]}" in
@@ -423,7 +428,7 @@ SH
   FIXTURE_GREP="$(command -v grep)"
   cat > "$TEST_DIR/bin/git" <<'SH'
 #!/bin/bash
-if [ "$3" = grep ]; then echo "zz-scan-fixture" >&2; exit 2; fi
+if [[ " $* " == *" grep "* ]]; then echo "zz-scan-fixture" >&2; exit 2; fi
 exec "$FIXTURE_GIT" "$@"
 SH
   chmod +x "$TEST_DIR/bin/git"

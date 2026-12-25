@@ -580,3 +580,258 @@ _home_path() {
 
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
+
+# The scans read the stored text, whatever the Git config asks to print.
+
+# A converter that prints the same clean line for every file.
+_converter() {
+  mkdir -p "$TEST_DIR/bin"
+  printf '#!/bin/bash\necho clean\n' > "$TEST_DIR/bin/convert"
+  chmod +x "$TEST_DIR/bin/convert"
+  printf '%s\n' "$TEST_DIR/bin/convert"
+}
+
+_attribute() {
+  mkdir -p "$REPO/.git/info"
+  printf '%s\n' "$1" >> "$REPO/.git/info/attributes"
+}
+
+# A committed dotfiles layout, then a staged home path.
+_staged_home_path() {
+  mkdir -p "$REPO/bin" "$REPO/home"
+  : > "$REPO/bin/dotfiles-doctor"
+  printf 'plain\n' > "$REPO/home/zshrc"
+  _commit "test: dotfiles layout"
+  printf 'export P=%s\n' "$(_home_path new)" >> "$REPO/home/zshrc"
+  git -C "$REPO" add -- home/zshrc
+}
+
+_assert_history_refusal() {
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add lines, file names, or messages that match"* ]]
+}
+
+@test "pre-push reads the stored text of a file with a text converter" {
+  printf 'zz-fixture-private\n' > "$REPO/own.txt"
+  _commit "test: own line"
+  git -C "$REPO" rm --quiet own.txt
+  _commit "test: remove it"
+  git -C "$REPO" config diff.convert.textconv "$(_converter)"
+  _attribute '*.txt diff=convert'
+
+  _push_topic
+
+  _assert_history_refusal
+}
+
+@test "pre-push reads a commit message in its stored encoding" {
+  git -C "$REPO" commit --quiet --allow-empty -m "test: zz-fixture-private"
+  git -C "$REPO" config i18n.logOutputEncoding UTF-16
+
+  _push_topic
+
+  _assert_history_refusal
+}
+
+@test "pre-commit reads a home path through a text converter" {
+  _staged_home_path
+  git -C "$REPO" config diff.convert.textconv "$(_converter)"
+  _attribute 'home/* diff=convert'
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+}
+
+@test "pre-commit reads a home path when an external diff is configured" {
+  _staged_home_path
+  git -C "$REPO" config diff.external "$(_converter)"
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+}
+
+@test "pre-commit reads a home path in a file marked as binary" {
+  _staged_home_path
+  _attribute 'home/* -diff'
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+}
+
+@test "pre-commit reads a home path when diff prefixes are configured" {
+  _staged_home_path
+  git -C "$REPO" config diff.mnemonicPrefix true
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+}
+
+@test "the hooks still allow a clean binary file and an LFS pointer" {
+  mkdir -p "$REPO/bin" "$REPO/home"
+  : > "$REPO/bin/dotfiles-doctor"
+  printf 'data\0more\0\n' > "$REPO/home/icon.bin"
+  printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%064d\nsize 12\n' 0 > "$REPO/home/large.lfs"
+  git -C "$REPO" config diff.lfs.textconv "$(_converter)"
+  _attribute '*.lfs diff=lfs'
+  git -C "$REPO" add -- bin home
+
+  _run_pre_commit
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+
+  git -C "$REPO" commit --quiet -m "test: clean binary and pointer"
+  _push_topic
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "pre-push reads the lines of a root commit when the config hides root diffs" {
+  git -C "$REPO" checkout --quiet --orphan solo
+  printf 'zz-fixture-private\n' > "$REPO/own.txt"
+  _commit "test: root line"
+  git -C "$REPO" rm --quiet own.txt
+  _commit "test: remove it"
+  git -C "$REPO" config log.showRoot false
+
+  _push_topic "" "$ZERO_SHA"
+
+  _assert_history_refusal
+}
+
+@test "pre-push reads header paths with its own prefixes" {
+  mkdir -p "$REPO/tests"
+  printf 'tests/*.txt\n' > "$REPO/.oss-readiness-allow"
+  _commit "test: allow list"
+  git -C "$REPO" push --quiet origin topic
+  TOPIC_ON_ORIGIN="$(git -C "$REPO" rev-parse HEAD)"
+  printf 'export P=%s/x\n' "$(_home_path new)" > "$REPO/own.txt"
+  _commit "test: own line"
+  git -C "$REPO" config diff.dstPrefix tests/
+
+  _push_topic
+
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"private reference(s)"* ]]
+}
+
+@test "pre-push reads a file with a non-ASCII name at the pushed tip" {
+  local name
+  name="$(printf 'caf\303\251.txt')"
+  printf 'zz-fixture-private\n' > "$REPO/$name"
+  _commit "test: own line"
+
+  _push_topic
+
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"file(s) in the push match"* ]]
+  [[ "$output" == *"$name"* ]]
+}
+
+@test "pre-push reads a non-ASCII file name as it is stored" {
+  local word
+  word="$(printf 'zz-caf\303\251')"
+  sed -i.bak "s/zz-fixture-private/zz-fixture-private|$word/" "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+  rm -f "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env.bak"
+  printf 'clean\n' > "$REPO/$word.txt"
+  _commit "test: own name"
+
+  _push_topic
+
+  _assert_history_refusal
+}
+
+@test "pre-commit reads a home path in a file with a non-ASCII name" {
+  local name
+  name="home/$(printf 'caf\303\251')"
+  _staged_home_path
+  git -C "$REPO" reset --quiet -- home/zshrc
+  git -C "$REPO" checkout --quiet -- home/zshrc
+  printf 'export P=%s\n' "$(_home_path new)" > "$REPO/$name"
+  git -C "$REPO" add -- "$name"
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+  [[ "$output" == *"$name"* ]]
+}
+
+@test "pre-commit reads a home path in a file whose name has a tab" {
+  local name
+  name="home/$(printf 'a\tb')"
+  _staged_home_path
+  git -C "$REPO" reset --quiet -- home/zshrc
+  git -C "$REPO" checkout --quiet -- home/zshrc
+  printf 'export P=%s\n' "$(_home_path new)" > "$REPO/$name"
+  git -C "$REPO" add -- "$name"
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+}
+
+@test "pre-commit names only the file for a home path in a binary file" {
+  _staged_home_path
+  git -C "$REPO" reset --quiet -- home/zshrc
+  git -C "$REPO" checkout --quiet -- home/zshrc
+  printf 'data\0\nexport P=%s\n' "$(_home_path new)" > "$REPO/home/blob.bin"
+  git -C "$REPO" add -- home/blob.bin
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"home/blob.bin"* ]]
+  [[ "$output" != *"$(_home_path new)"* ]]
+}
+
+# Puts an empty commit on HEAD whose header names encoding "$1", with message
+# "$2" stored as given. The dates have no "+", which UTF-7 cannot convert.
+_commit_with_encoding() {
+  local commit
+  commit="$(GIT_AUTHOR_DATE='1700000000 -0500' GIT_COMMITTER_DATE='1700000000 -0500' \
+    git -C "$REPO" -c "i18n.commitEncoding=$1" commit-tree -p HEAD -m "$2" 'HEAD^{tree}')"
+  git -C "$REPO" reset --quiet --soft "$commit"
+}
+
+@test "pre-push reads a commit message in the encoding its header names" {
+  # "+AHo-" is the letter z in UTF-7.
+  _commit_with_encoding UTF-7 'test: +AHo-z-fixture-private'
+
+  _push_topic
+
+  _assert_history_refusal
+}
+
+@test "pre-push reads a commit message as it is stored" {
+  # IBM037 turns these ASCII bytes into other characters.
+  _commit_with_encoding IBM037 'test: zz-fixture-private'
+
+  _push_topic
+
+  _assert_history_refusal
+}
+
+@test "pre-push reads the author email as it is stored" {
+  GIT_AUTHOR_EMAIL=author@private.example _commit_with_encoding IBM037 'test: clean'
+
+  _push_topic
+
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Private author or committer emails"* ]]
+}
+
+@test "pre-push reads author emails when the config sets an output encoding" {
+  git -C "$REPO" commit --quiet --allow-empty -m "test: clean"
+  git -C "$REPO" config i18n.logOutputEncoding UTF-16
+
+  _push_topic
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}

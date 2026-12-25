@@ -20,8 +20,11 @@ Usage: agent-history [--days N] [--apply]
   --days N     age in days, 7 or more (default 14, before the 30 days after
                which Claude Code can delete a transcript itself)
   --apply      pack, verify each pack, then remove the originals
-  --restore ID put back one session and its subagent files from the packs
-               (the newest copy of each); refuses to overwrite a file
+  --restore ID put back <project>/ID.jsonl and <project>/ID/ from the packs:
+               the newest copy of each, with its mode. It never overwrites a
+               file, and it skips one that already holds that copy, so it can
+               be run again. An older copy with other content comes back beside
+               it as *.jsonl.older-*
 
 Exit status: 0 done; 1 a file failed or was refused (originals and existing
 files stay); 2 bad use or no agentsview index; 3 zstd is missing.
@@ -50,6 +53,7 @@ PACK_BYTES = 10**9
 SAMPLE_BYTES = 2 * 10**9
 SAMPLE_RUNS = 8
 BLOCK = 1 << 20
+RESTORING = ".agent-history-"
 # A 128 MB window. On real sessions --long=30 gave the same size and needed
 # 1.3 GB of memory instead of 0.3 GB.
 LONG = "--long=27"
@@ -233,7 +237,7 @@ def write_pack(files, projects, archive_dir):
         verify(pack, records)
         entries = [
             {"path": os.path.relpath(path, projects), "offset": offset, "size": size,
-             "sha256": wanted, "mtime_ns": info.st_mtime_ns}
+             "sha256": wanted, "mtime_ns": info.st_mtime_ns, "mode": stat.S_IMODE(info.st_mode)}
             for path, info, offset, size, wanted, complete in records
             if complete
         ]
@@ -331,71 +335,169 @@ def apply(move, projects, archive_dir):
     return 1 if failed else 0
 
 
-def packed_session(session, archive_dir):
-    """The newest packed copy of each file of one session, grouped by pack."""
-    newest = {}
+def inside(entry, projects):
+    """Whether an index entry names a transcript below the projects folder."""
+    path = entry["path"]
+    parts = path.split(os.sep)
+    if os.path.isabs(path) or ".." in parts or not path.endswith(".jsonl"):
+        return False
+    parent = os.path.realpath(os.path.dirname(os.path.join(projects, path)))
+    return parent == projects or parent.startswith(projects + os.sep)
+
+
+def session_of(path):
+    """The session id of <project>/<id>.jsonl and <project>/<id>/..."""
+    parts = path.split(os.sep)
+    if len(parts) > 2:
+        return parts[1]
+    return parts[-1][: -len(".jsonl")]
+
+
+def packed_session(session, projects, archive_dir):
+    """Every packed content of each file of one session, newest first.
+
+    Return them with the number of pack indexes that cannot be trusted.
+    """
+    versions, damaged = {}, 0
     try:
-        names = sorted(os.listdir(archive_dir))
+        names = os.listdir(archive_dir)
     except FileNotFoundError:
-        return {}
+        return {}, 0
     for name in names:
         if not name.endswith(".index.json"):
             continue
+        pack = os.path.join(archive_dir, name[: -len(".index.json")] + ".zst")
         try:
             with open(os.path.join(archive_dir, name), "rb") as index:
                 entries = json.load(index)["files"]
-        except (OSError, ValueError, KeyError):
-            print("agent-history: one pack index is unreadable and was skipped", file=sys.stderr)
+            for entry in entries:
+                if not inside(entry, projects):
+                    raise ValueError("a path outside the projects folder")
+                numbers = entry["offset"], entry["size"], entry["mtime_ns"], entry.get("mode", 0o600)
+                if not all(isinstance(number, int) for number in numbers) or not isinstance(entry["sha256"], str):
+                    raise ValueError("a wrong field")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            damaged += 1
             continue
-        pack = os.path.join(archive_dir, name[: -len(".index.json")] + ".zst")
         for entry in entries:
-            parts = entry["path"].split(os.sep)
-            if parts[-1] != session + ".jsonl" and session not in parts[:-1]:
-                continue
-            if entry["path"] not in newest or entry["mtime_ns"] >= newest[entry["path"]][1]["mtime_ns"]:
-                newest[entry["path"]] = pack, entry
-    packs = {}
-    for pack, entry in newest.values():
-        packs.setdefault(pack, []).append(entry)
-    return packs
+            if session_of(entry["path"]) == session:
+                versions.setdefault(entry["path"], []).append((entry["mtime_ns"], name, pack, entry))
+    for path, found in versions.items():
+        newest, seen = [], set()
+        for _, _, pack, entry in sorted(found, key=lambda item: item[:2], reverse=True):
+            if entry["sha256"] not in seen:
+                seen.add(entry["sha256"])
+                newest.append((pack, entry))
+        versions[path] = newest
+    return versions, damaged
 
 
-def restore(session, projects, archive_dir):
-    packs = packed_session(session, archive_dir)
-    entries = [entry for group in packs.values() for entry in group]
-    if not entries:
-        print("agent-history: no packed session with that id", file=sys.stderr)
-        return 1
-    present = sum(os.path.lexists(os.path.join(projects, entry["path"])) for entry in entries)
-    if present:
-        print(f"agent-history: {present} file(s) already there; nothing restored", file=sys.stderr)
-        return 1
-    restored = 0
+def holds(path, entry):
+    """Whether the file at path starts with all the content of this copy."""
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return False
+        with open(path, "rb") as stream:
+            return read_exactly(stream, entry["size"]) == entry["sha256"]
+    except OSError:
+        return False
+
+
+def extract(wanted):
+    """Write (pack, entry, target) files, one pass per pack; return the targets written."""
+    packs, written = {}, set()
+    for pack, entry, target in wanted:
+        packs.setdefault(pack, []).append((entry, target))
     for pack, group in packs.items():
         try:
             with unpack(pack) as process:
                 position = 0
-                for entry in sorted(group, key=lambda item: item["offset"]):
+                for entry, target in sorted(group, key=lambda item: item[0]["offset"]):
                     read_exactly(process.stdout, entry["offset"] - position)
-                    restore_file(process.stdout, entry, os.path.join(projects, entry["path"]))
+                    restore_file(process.stdout, entry, target)
                     position = entry["offset"] + entry["size"]
-                    restored += 1
+                    written.add(target)
                 process.kill()
         except OSError:
-            pass
-    print(f"agent-history: restored {restored} of {len(entries)} file(s)")
-    return 0 if restored == len(entries) else 1
+            pass  # the files of this pack that are not written count as failed
+    return written
+
+
+def restore(session, projects, archive_dir):
+    if not os.path.isdir(archive_dir):
+        print("agent-history: no packed session with that id", file=sys.stderr)
+        return 1
+    with open(os.path.join(archive_dir, ".lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return restore_locked(session, projects, archive_dir)
+
+
+def restore_locked(session, projects, archive_dir):
+    versions, damaged = packed_session(session, projects, archive_dir)
+    if damaged:
+        print(
+            f"agent-history: {damaged} pack index(es) are damaged, so a restored copy can be old",
+            file=sys.stderr,
+        )
+    if not versions:
+        print("agent-history: no packed session with that id", file=sys.stderr)
+        return 1
+    targets = {path: os.path.join(projects, path) for path in versions}
+    there = {path for path, target in targets.items() if os.path.lexists(target)}
+    different = sum(not holds(targets[path], versions[path][0][1]) for path in there)
+    if different:
+        print(f"agent-history: {different} file(s) there with other content; nothing restored", file=sys.stderr)
+        return 1
+    # Under the lock, such a file can only be left by a killed restore.
+    for folder_path in {os.path.dirname(target) for target in targets.values()}:
+        if os.path.isdir(folder_path):
+            for name in os.listdir(folder_path):
+                if name.startswith(RESTORING) and name.endswith(".partial"):
+                    os.unlink(os.path.join(folder_path, name))
+
+    missing = {path: target for path, target in targets.items() if path not in there}
+    written = extract([(*versions[path][0], target) for path, target in missing.items()])
+    failed = len(missing) - len(written)
+    # An older copy that no restored file contains is kept beside it. A newest
+    # copy that failed gets none, so that a later run can still restore it.
+    kept = {path: [target] for path, target in targets.items() if path in there or target in written}
+    older = older_there = 0
+    for rank in range(1, max(len(found) for found in versions.values())):
+        wanted = []
+        for path in kept:
+            if rank >= len(versions[path]):
+                continue
+            pack, entry = versions[path][rank]
+            if any(holds(file, entry) for file in kept[path]):
+                continue
+            target = f"{targets[path]}.older-{entry['sha256'][:12]}"
+            kept[path].append(target)
+            if holds(target, entry):  # from an earlier run
+                older_there += 1
+            else:
+                wanted.append((pack, entry, target))
+        done = extract(wanted)
+        older += len(done)
+        failed += len(wanted) - len(done)
+
+    print(f"agent-history: restored {len(written)} of {len(versions)} file(s); already there: {len(there) + older_there}")
+    if older:
+        print(f"  {older} older copy(ies) with other content restored beside them, named *.jsonl.older-*")
+    if failed:
+        print(f"  failed: {failed}; run it again after the pack is repaired")
+    return 1 if failed or damaged else 0
 
 
 def restore_file(stream, entry, target):
     """Write one file from the stream; never over a file that is there."""
     parent = os.path.dirname(target)
     private_folders(parent)
-    handle, partial = tempfile.mkstemp(dir=parent, suffix=".partial")
+    handle, partial = tempfile.mkstemp(dir=parent, prefix=RESTORING, suffix=".partial")
     try:
         with os.fdopen(handle, "wb") as output:
             if read_exactly(stream, entry["size"], output.write) != entry["sha256"]:
                 raise OSError("copy differs")
+            os.fchmod(output.fileno(), entry.get("mode", 0o600) & 0o777)
         # The time stays "now", so that the rule does not pack it again at once.
         os.link(partial, target)
     finally:

@@ -116,20 +116,111 @@ _count() { find "$PACKS" -name "*$1" 2>/dev/null | wc -l | tr -d ' '; }
   [ "$(cat "$PROJECT/alpha.jsonl")" = "newer words" ]
 }
 
+# _pack_again <name> <stamp> — index what is at the path now and pack it.
+_pack_again() {
+  touch -t "$2" "$PROJECT/$1.jsonl"
+  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
+  _index "$1"
+  "$SCRIPT" --apply
+}
+
 @test "restore takes the newest copy of a session that was packed twice" {
   _session alpha
   _index alpha
   "$SCRIPT" --apply
   "$SCRIPT" --restore alpha
   echo more >> "$PROJECT/alpha.jsonl"
-  touch -t 202001020000 "$PROJECT/alpha.jsonl"
-  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
-  _index alpha
-  "$SCRIPT" --apply
+  _pack_again alpha 202001020000
   [ "$(_count .zst)" -eq 2 ]
   run "$SCRIPT" --restore alpha
   [ "$status" -eq 0 ]
   grep -qx more "$PROJECT/alpha.jsonl"
+  # The older copy is inside the newest one, so nothing lies beside it.
+  [ "$(find "$PROJECT" -name '*.older-*' | wc -l | tr -d ' ')" -eq 0 ]
+}
+
+@test "a later fragment does not hide the full session" {
+  _session alpha
+  _index alpha
+  cp "$PROJECT/alpha.jsonl" "$TEST_DIR/full"
+  "$SCRIPT" --apply
+  echo "late line" > "$PROJECT/alpha.jsonl"
+  _pack_again alpha 202001020000
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 older copy(ies) with other content"* ]]
+  [ "$(cat "$PROJECT/alpha.jsonl")" = "late line" ]
+  cmp "$PROJECT"/alpha.jsonl.older-* "$TEST_DIR/full"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already there: 2"* ]]
+}
+
+@test "a restore that stopped half way can be run again" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  _session alpha/subagents/agent-1
+  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
+  _index alpha/subagents/agent-1
+  "$SCRIPT" --apply
+  local packs=("$PACKS"/*.zst)
+  cp "${packs[1]}" "$TEST_DIR/good"
+  echo broken > "${packs[1]}"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"restored 1 of 2 file(s)"* ]]
+  cp "$TEST_DIR/good" "${packs[1]}"
+  : > "$PROJECT/.agent-history-killed.partial"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"restored 1 of 2 file(s); already there: 1"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ] && [ -f "$PROJECT/alpha/subagents/agent-1.jsonl" ]
+  [ ! -e "$PROJECT/.agent-history-killed.partial" ]
+}
+
+@test "a damaged newest index is an error, not a silent old copy" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  "$SCRIPT" --restore alpha
+  echo more >> "$PROJECT/alpha.jsonl"
+  _pack_again alpha 202001020000
+  local indexes=("$PACKS"/*.index.json)
+  echo broken > "${indexes[1]}"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"can be old"* ]]
+}
+
+@test "an index entry that leads out of the projects folder writes nothing" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  for index in "$PACKS"/*.index.json; do
+    sed -i.bak 's|-secret-project/alpha.jsonl|../../escaped/alpha.jsonl|' "$index"
+  done
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 1 ]
+  [ ! -e "$TEST_DIR/../escaped" ] && [ ! -e "$TEST_DIR/escaped" ]
+}
+
+@test "a folder name is not a session id" {
+  _session alpha/subagents/agent-1
+  _index alpha/subagents/agent-1
+  "$SCRIPT" --apply
+  run "$SCRIPT" --restore subagents
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no packed session with that id"* ]]
+}
+
+@test "restore keeps the file mode" {
+  _session alpha
+  chmod 644 "$PROJECT/alpha.jsonl"
+  _index alpha
+  "$SCRIPT" --apply
+  "$SCRIPT" --restore alpha
+  [ -n "$(find "$PROJECT/alpha.jsonl" -perm 644)" ]
 }
 
 @test "a damaged pack restores nothing" {

@@ -667,7 +667,12 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   [disk guard](../README.md#standalone-scripts) then applies the rule every 6 hours.
 - **Restore** (needed to resume an old session): the session ID is the file
   name without `.jsonl`. Its subagent files come back too, each from the newest
-  pack that has it. A file that is already there is never overwritten.
+  pack that has it, with its file mode. A file that is already there is never
+  overwritten: one with that content is skipped, so a restore that stopped can
+  be run again; other content stops the whole restore. When an older packed copy
+  holds content that the newest does not, it comes back beside it as
+  `<session>.jsonl.older-<hash>`. A damaged pack index makes the command exit 1,
+  because the copy it restored can be old.
 - **Dry run**: it sends about 2 GB of old transcripts through `zstd` to measure
   the copies. It keeps nothing and prints no file name or text.
 - **Needs `zstd`** (in both Brewfiles). Without it nothing changes.

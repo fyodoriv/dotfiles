@@ -1528,8 +1528,8 @@ Restart a process that still has a higher nice value from an older App
 Priority build. The current build clears background CPU and I/O tiers.
 
 The `load-sampler` LaunchAgent writes load, free memory, swap, the top CPU
-processes, and CPU busy % to `~/.local/state/dotfiles/load-samples.tsv` every
-30 seconds. Load also counts threads blocked in the kernel, so high load with
+processes, CPU busy %, and the number of `heavy-run` holders to
+`~/.local/state/dotfiles/load-samples.tsv` every 30 seconds. Load also counts threads blocked in the kernel, so high load with
 low CPU busy % points to a kernel or I/O stall, not CPU saturation.
 A forced power-off loses the macOS log buffer; this file survives it. Run
 `dotfiles-load-sampler --report 24` to see the peak load, overload rows, and

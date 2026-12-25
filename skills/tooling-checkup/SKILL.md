@@ -240,6 +240,8 @@ never `act`. A row counts as explained when a listed app is in its top 3
 processes. `DOTFILES_EXPLAINED_LOAD` (comma or space separated) replaces the
 default list; `~/.config/dotfiles/explained-load` (one name per line) adds to
 it. `load_overload_rows` counts only the unexplained rows.
+`load_overload_rows_unheld` counts those with no `heavy-run` holder: load from
+outside the queue. It is `unknown` while a row has no holder data.
 
 Each line has a verdict:
 

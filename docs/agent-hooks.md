@@ -264,8 +264,9 @@ How it decides:
    parsed words decide.
 3. Quoted words count as data only in a known inert command: `echo`,
    `printf`, `jq`, `cat`, `gh`, `git` (without a global `-c` or
-   `--config-env`), `test`, and plain file and text tools (`ls`, `grep`,
-   `head`, `diff`, ...). Any other command (`rg --pre`, `awk`, `make`, `npm`,
+   `--config-env`, and without `rebase -x`/`--exec` or `submodule foreach`,
+   which run an argument as a command), `test`, and plain file and text tools
+   (`ls`, `grep`, `head`, `diff`, ...). Any other command (`rg --pre`, `awk`, `make`, `npm`,
    a shell, an interpreter, `ssh`), a rewritten command word (`$cmd`), or a
    write to a pipe, device or symlink falls back to the text scan, the old
    conservative check. A failed parse or a missing `shfmt` also falls back.

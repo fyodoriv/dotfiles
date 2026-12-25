@@ -1,6 +1,6 @@
 ---
 name: mac-dashboards
-description: Read this Mac's live workload and the history of all agent sessions from the local dashboards, and restart them. Use when asked why the Mac is slow or loaded, what the agents are doing or did, what is queued, or when a dashboard page does not open. Don't use for one command's runtime (use perf-review).
+description: Read this Mac's live workload and the history of all agent sessions from the local dashboards, and restart them. Use when asked why the Mac is slow or loaded, what the agents are doing or did, what is queued, whether an agent is stuck, or when a dashboard page does not open. Don't use for one command's runtime (use perf-review).
 ---
 
 # Mac dashboards
@@ -24,6 +24,16 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 - For agents: `agentsview session list --since 1d --limit 20 --json`. Add
   `--include-one-shot --include-automated --include-children` for helpers.
 - Session text is private. Never paste it into a public place.
+
+## Stuck agents
+
+- `node ~/apps/tooling/agentbrew/scripts/stuck-watch-precheck.mjs --list --dry-run`
+  names quiet agents, agents that wait on a finished PR, agents whose last
+  message names `BLOCKED <repo>#<number>`, and checks queued too long. It reads
+  only.
+- Output that starts with `run:` or `skip:` means that the agentbrew checkout is
+  old. It is not an answer: say so.
+- Report the rows as printed. A `note:` line names what was not checked.
 
 ## Agent message board
 

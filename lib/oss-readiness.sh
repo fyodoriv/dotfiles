@@ -387,7 +387,7 @@ _oss_readiness_secret_match() {
   local match flags="${2:--nIE}"
   match="$(
     grep "$flags" -f /dev/fd/3 -- "$1" 2>/dev/null |
-      awk '!index($0, "# dotfiles-secret-allowlist:") { found=1 } END { print found+0 }' 2>/dev/null
+      LC_ALL=C awk '!index($0, "# dotfiles-secret-allowlist:") { found=1 } END { print found+0 }' 2>/dev/null
     scan_status=("${PIPESTATUS[@]}")
     [ "${scan_status[0]}" -le 1 ] && [ "${scan_status[1]}" -eq 0 ]
   )" || return 2
@@ -624,7 +624,7 @@ oss_readiness_commit_adds() {
     oss_readiness_merge_new "$repo" "$plan.$i" "$sha" "$bases" || { status=2; break; }
     # Use the same file and hunk boundaries as the regular commit diff.
     printf 'diff --git\n+++ b/%s\n@@\n' "$path"
-    sed 's/^/+/' "$plan.$i" || status=2
+    LC_ALL=C sed 's/^/+/' "$plan.$i" || status=2
   done < "$plan"
   rm -rf "$tmp"
   return "$status"
@@ -737,15 +737,23 @@ _oss_readiness_has_ids() {
     END { exit n != 0 }' "$1" "$2" 2>/dev/null
 }
 
+# Returns 0 when repo "$1" holds every object id in file "$2"; "$3" is a work
+# file. It asks without the content, so no file or message text is read as an
+# answer. Returns 2 when git failed, the answer is short or an object is missing.
+_oss_readiness_all_present() {
+  local status=0
+  git -C "$1" cat-file --batch-check='%(objectname) %(objecttype)' < "$2" > "$3" 2>/dev/null || return 2
+  _oss_readiness_has_ids "$2" "$3" || return 2
+  LC_ALL=C grep -a -q ' missing$' "$3" || status=$?
+  [ "$status" -eq 1 ] || return 2
+}
+
 # Writes the blobs with the ids in file "$2" of repo "$1" to file "$3", each
 # after a line with its id. One Git call. Returns 2 when git failed or a blob
 # is missing.
 oss_readiness_blob_stream() {
-  local status=0
   git -C "$1" cat-file --batch='%(objectname)' < "$2" > "$3" 2>/dev/null || return 2
-  _oss_readiness_has_ids "$2" "$3" || return 2
-  LC_ALL=C grep -a -x -E '[0-9a-f]{40,64} missing' "$3" >/dev/null || status=$?
-  [ "$status" -eq 1 ] || return 2
+  _oss_readiness_has_ids "$2" "$3" && _oss_readiness_all_present "$1" "$2" "$3.check" || return 2
 }
 
 # For the commits in "$2/plain" of repo "$1", writes their diffs to "$2/diff",
@@ -753,7 +761,7 @@ oss_readiness_blob_stream() {
 # stored and as Git converts them to UTF-8. Returns 2 when git failed or a
 # stream is short.
 oss_readiness_plain_streams() {
-  local repo="$1" dir="$2" status=0
+  local repo="$1" dir="$2"
   : > "$dir/diff" && : > "$dir/names" && : > "$dir/messages" || return 2
   # With no id on stdin, "git log" would read HEAD.
   # "--encoding": i18n.logOutputEncoding would re-encode even the "%H" lines.
@@ -771,9 +779,11 @@ oss_readiness_plain_streams() {
     _oss_readiness_has_ids "$dir/plain" "$dir/status" &&
     _oss_readiness_has_ids "$dir/plain" "$dir/messages" &&
     _oss_readiness_has_ids "$dir/plain" "$dir/converted" || return 2
-  LC_ALL=C grep -a -x -E '[0-9a-f]{40,64} missing' "$dir/messages" >/dev/null || status=$?
-  [ "$status" -eq 1 ] || return 2
-  cat "$dir/converted" >> "$dir/messages" || return 2
+  _oss_readiness_all_present "$repo" "$dir/plain" "$dir/present" || return 2
+  # The same header lines as "commit_message" prints them, without the prefix.
+  LC_ALL=C awk '/^mergetag / { print substr($0, 10); next } /^ / { print substr($0, 2) }' \
+    "$dir/messages" > "$dir/unfolded" || return 2
+  cat "$dir/unfolded" "$dir/converted" >> "$dir/messages" || return 2
 }
 
 # Prints the file of commit ids that the secret scan must read one by one: "$2"

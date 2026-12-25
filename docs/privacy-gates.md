@@ -70,7 +70,9 @@ short version every contributor needs:
    commit, and always for a merge. A Git or matcher error, or a stream that
    lacks a commit or a file, blocks the push. The file scan reads all its files
    in one stream first too. NUL ends a line in the file and history scans, and a
-   name with control characters is printed quoted. The message
+   name with control characters is printed quoted. The programs
+   that read pushed bytes run in the C locale, so a file that is not UTF-8 does
+   not stop the push. The message
    lists file paths only. In that file check and in the secret scan, a line
    that the same file holds on a commit the destination reports is public
    already and does not block (#1435). It also blocks a pushed commit whose added lines,

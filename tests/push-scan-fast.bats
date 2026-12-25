@@ -58,7 +58,7 @@ teardown() {
 
 _commit() {
   git -C "$REPO" add -A
-  git -C "$REPO" commit --quiet --allow-empty -m "$1"
+  git -C "$REPO" commit --quiet --allow-empty -m "$@"
 }
 
 # A file that one commit adds and the next removes: only the history shows it.
@@ -109,12 +109,73 @@ _same_as_slow() {
 }
 
 @test "fast pass: a private message in a stored encoding" {
-  local tree commit
+  local tree commit term
+  # Only the text that Git converts to UTF-8 holds this term.
+  term="zz-caf$(printf '\303\251')"
+  sed -i.bak "s/^OSS_READINESS_INTERNAL_PATTERN=.*/OSS_READINESS_INTERNAL_PATTERN='$term'/" "$ENV_FILE"
   tree="$(git -C "$REPO" rev-parse 'HEAD^{tree}')"
-  commit="$(printf 'tree %s\nparent %s\nauthor a <a@example.test> 1 +0000\ncommitter a <a@example.test> 1 +0000\nencoding ISO-8859-1\n\ncaf\351 zz-fixture-private\n' \
+  commit="$(printf 'tree %s\nparent %s\nauthor a <a@example.test> 1 +0000\ncommitter a <a@example.test> 1 +0000\nencoding ISO-8859-1\n\nzz-caf\351\n' \
     "$tree" "$BASE" | git -C "$REPO" hash-object -t commit -w --stdin)"
   git -C "$REPO" update-ref HEAD "$commit"
   _same_as_slow 1
+}
+
+@test "fast pass: a term at the start of a line in an extra header of a commit" {
+  local tree commit
+  sed -i.bak "s/^OSS_READINESS_INTERNAL_PATTERN=.*/OSS_READINESS_INTERNAL_PATTERN='^zz-fixture-private'/" "$ENV_FILE"
+  tree="$(git -C "$REPO" rev-parse 'HEAD^{tree}')"
+  commit="$(printf 'tree %s\nparent %s\nauthor a <a@example.test> 1 +0000\ncommitter a <a@example.test> 1 +0000\nmergetag object %s\n type commit\n tag v1\n tagger a <a@example.test> 1 +0000\n \n zz-fixture-private note\n\ntest: clean\n' \
+    "$tree" "$BASE" "$BASE" | git -C "$REPO" hash-object -t commit -w --stdin)"
+  git -C "$REPO" update-ref HEAD "$commit"
+  _same_as_slow 1
+  [[ "$output" == *"1 commit(s) in the push add lines"* ]]
+}
+
+@test "fast pass: a file and a message that quote a missing object pass" {
+  local line
+  line="$(printf 'a%.0s' {1..40}) missing"
+  printf '%s\n' "$line" > "$REPO/log.txt"
+  _commit "test: add" -m "$line"
+  _same_as_slow 0
+}
+
+# Stand-ins for macOS "tr", "awk" and "sed", which stop on bytes that are not
+# UTF-8 outside the C locale. CI runs on Linux, where they read any byte.
+@test "push scan: bytes that are not UTF-8 pass, and are read in the C locale" {
+  local tool
+  git -C "$REPO" checkout --quiet -b side
+  printf 'caf\351 side\n' > "$REPO/side.txt"
+  _commit "feat: side"
+  git -C "$REPO" checkout --quiet main
+  printf 'caf\351\n' > "$REPO/latin1.txt"
+  printf '\211PNG\r\n\032\n\0\0\377' > "$REPO/picture.png"
+  _commit "test: bytes"
+  git -C "$REPO" merge --quiet --no-ff --no-commit side
+  printf 'caf\351 merge\n' > "$REPO/merged.txt"
+  _commit "merge: side"
+  git -C "$REPO" tag -a v1 -m "$(printf 'caf\351')"
+  for tool in tr awk sed; do
+    cat > "$TEST_DIR/bin/$tool" <<EOF
+#!/bin/bash
+# The calls that read pushed bytes.
+case "\$*" in
+  *'\\00'* | *'diff --git'* | *private-ref-markers* | *dotfiles-secret-allowlist* | \\
+    *'s/^/+/'* | *'1,2d'* | *'^tagger '* | *'s/^tag '* | *'s/^object '*)
+    [ "\${LC_ALL:-}" = C ] || { echo "$tool: illegal byte sequence" >&2; exit 1; } ;;
+esac
+exec "$(command -v "$tool")" "\$@"
+EOF
+    chmod +x "$TEST_DIR/bin/$tool"
+  done
+  export PATH="$TEST_DIR/bin:$PATH"
+  unset LC_ALL
+
+  _hook "$REPO_ROOT"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+
+  run bash -c 'cd "$1" && printf "refs/tags/v1 %s refs/tags/v1 %s\n" "$2" "$3" | "$4" origin "$5"' \
+    _ "$REPO" "$(git -C "$REPO" rev-parse v1)" "$ZERO" "$REPO_ROOT/git-hooks/pre-push" "$TEST_DIR/dest.git"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
 @test "fast pass: a private author email" {
@@ -205,7 +266,7 @@ _same_as_slow() {
   export PATH="$TEST_DIR/bin:$PATH"
   # Each pattern names one stream of the fast pass.
   for call in '--parents --stdin' '--unified=0' '--name-status' 'cat-file --batch ' \
-    '--format=%H%n%B' '--always' '--batch=%(objectname)'; do
+    '--format=%H%n%B' '--always' '--batch=%(objectname)' '--batch-check=%(objectname) %(objecttype)'; do
     for action in 'exit 0' 'exit 128'; do
       printf '#!/bin/bash\n[[ " $* " != *%q* ]] || %s\nexec "%s" "$@"\n' \
         "$call" "$action" "$(PATH="${PATH#*:}" command -v git)" > "$TEST_DIR/bin/git"

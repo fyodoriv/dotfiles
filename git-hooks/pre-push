@@ -181,9 +181,11 @@ private_scan_error() {
 # Returns 0 when file "$1" holds a private-pattern match and 1 on a clean miss.
 # A file that cannot be read or a matcher error stops the push. NUL ends a line
 # too: the file is matched as it is, and again with each NUL as a line break.
+# Programs that read pushed bytes run in the C locale: macOS "tr", "awk" and
+# "sed" stop on bytes that are not UTF-8.
 private_pattern_match() {
   local rc=0
-  { cat -- "$1" && printf '\n' && tr '\000' '\n' < "$1"; } > "$marker_dir/match" 2>/dev/null || private_scan_error
+  { cat -- "$1" && printf '\n' && LC_ALL=C tr '\000' '\n' < "$1"; } > "$marker_dir/match" 2>/dev/null || private_scan_error
   oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
     grep -aiE -f /dev/fd/3 -- "$marker_dir/match" >/dev/null 2>&1 || rc=$?
   case "$rc" in
@@ -260,17 +262,17 @@ stored_emails() {
 # The lines that a diff on stdin adds, with their "+". Some awk versions cut a
 # line at a NUL byte, so NUL passes through awk as another byte.
 added_lines() {
-  tr '\000' '\001' |
-    awk '/^diff --git( |$)/ { hunk = 0 }
+  LC_ALL=C tr '\000' '\001' |
+    LC_ALL=C awk '/^diff --git( |$)/ { hunk = 0 }
          /^@@( |$)/ { hunk = 1; next }
          hunk && /^\+/ { print }' |
-    tr '\001' '\000'
+    LC_ALL=C tr '\001' '\000'
 }
 
 # The added lines of a diff on stdin, without "+", for the paths that the
 # allowlist regex "$1" does not name.
 marker_lines() {
-  ALLOW_RE="$1" awk '
+  ALLOW_RE="$1" LC_ALL=C awk '
     BEGIN { allow = ENVIRON["ALLOW_RE"] }  # -v would eat the regex backslashes
     /^diff --git( |$)/ { hunk = 0 }
     /^@@( |$)/ { hunk = 1; next }
@@ -314,7 +316,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     [ "$tag_depth" -le 8 ] || private_scan_error
     git -C "$CURRENT_REPO" cat-file tag "$tag_obj" > "$marker_dir/tag" 2>/dev/null || private_scan_error
     # Skip the "object" and "type" header lines: hex ids are not user text.
-    sed '1,2d' "$marker_dir/tag" > "$marker_dir/tagbody" || private_scan_error
+    LC_ALL=C sed '1,2d' "$marker_dir/tag" > "$marker_dir/tagbody" || private_scan_error
     tag_name_safe=1
     if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ] &&
       private_pattern_match "$marker_dir/tagbody"; then
@@ -323,14 +325,14 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       scan_failed=1
       tag_name_safe=0
     fi
-    tagger_email="$(sed -n '/^$/q; s/^tagger .*<\(.*\)>.*$/\1/p' "$marker_dir/tag")"
+    tagger_email="$(LC_ALL=C sed -n '/^$/q; s/^tagger .*<\(.*\)>.*$/\1/p' "$marker_dir/tag")"
     tagger_status=0
     [ -z "$tagger_email" ] || oss_readiness_email_is_safe "$tagger_email" || tagger_status=$?
     case "$tagger_status" in
       0) ;;
       1)
         tag_label="${tag_obj:0:7}"
-        tag_name="$(sed -n '3s/^tag //p' "$marker_dir/tag")"
+        tag_name="$(LC_ALL=C sed -n '3s/^tag //p' "$marker_dir/tag")"
         if [ "$tag_name_safe" -eq 1 ] && [[ "$tag_name" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
           tag_label="$tag_name ($tag_label)"
         fi
@@ -340,7 +342,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         ;;
       *) private_scan_error ;;
     esac
-    tag_obj="$(sed -n '1s/^object //p' "$marker_dir/tag")"
+    tag_obj="$(LC_ALL=C sed -n '1s/^object //p' "$marker_dir/tag")"
     [ -n "$tag_obj" ] || private_scan_error
   done
 
@@ -538,7 +540,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   markers_list="$marker_dir/commits"
   { marker_lines "$allow_re" < "$marker_dir/diff" && cat "$marker_dir/messages"; } \
     > "$marker_dir/fast" || private_scan_error
-  awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="$gh_hosts" \
+  LC_ALL=C awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="$gh_hosts" \
     -f "$DOTFILES_DIR/lib/private-ref-markers.awk" "$marker_dir/fast" \
     > "$marker_dir/marker-hits" 2>/dev/null || private_scan_error
   [ -s "$marker_dir/marker-hits" ] || markers_list="$marker_dir/merges"
@@ -551,7 +553,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   done < "$markers_list"
   marker_hits=()
   if compgen -G "$marker_dir/c.*" >/dev/null; then
-    awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="$gh_hosts" \
+    LC_ALL=C awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="$gh_hosts" \
       -f "$DOTFILES_DIR/lib/private-ref-markers.awk" "$marker_dir"/c.* \
       > "$marker_dir/marker-hits" 2>/dev/null || private_scan_error
     while IFS=$'\t' read -r f class; do

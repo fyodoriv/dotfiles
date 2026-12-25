@@ -428,7 +428,7 @@ SH
   FIXTURE_GREP="$(command -v grep)"
   export PATH="$TEST_DIR/bin:$PATH"
   local call
-  for call in diff-tree ls-tree 'cat-file blob'; do
+  for call in diff-tree ls-tree 'cat-file --batch=%(objectname)'; do
     printf '#!/bin/bash\nif [[ " $* " == *" %s "* ]]; then echo zz-scan-fixture >&2; exit 2; fi\nexec "$FIXTURE_GIT" "$@"\n' \
       "$call" > "$TEST_DIR/bin/git"
     chmod +x "$TEST_DIR/bin/git"
@@ -438,10 +438,11 @@ SH
   done
   rm "$TEST_DIR/bin/git"
 
-  # The changed-file scan reads a file. The history scan reads a pipe.
+  # Every match reads the file that private_pattern_match writes.
   cat > "$TEST_DIR/bin/grep" <<'SH'
 #!/bin/bash
-if [ "$1" = -aiE ] && [ "$2" = -f ] && [ -f /dev/stdin ]; then
+if [ "$1" = -aiE ] && [[ "${@: -1}" == */match ]] &&
+  "$FIXTURE_GREP" -a "${FIXTURE_FAIL_ON:-}" "${@: -1}" >/dev/null; then
   echo "zz-scan-fixture" >&2
   exit 2
 fi
@@ -452,8 +453,20 @@ SH
   [ "$status" -eq 1 ]
   [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
 
-  sed -i.bak 's| -f /dev/stdin | -p /dev/stdin |' "$TEST_DIR/bin/grep"
-  _push_range "$repo" origin "$tip" "$base"
+  # Only the history holds the word now: the file scan passes, then 1b fails.
+  _commit_file "$repo" notes.md "zz-scan-fixture"
+  _commit_file "$repo" notes.md "plain text again"
+  tip="$(git -C "$repo" rev-parse HEAD)"
+  FIXTURE_FAIL_ON=zz-scan-fixture _push_range "$repo" origin "$tip" "$base"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
+
+  # A matching file that cannot be read after the first pass stops the push.
+  rm "$TEST_DIR/bin/grep"
+  _commit_file "$repo" notes.md "zz-scan-fixture"
+  printf '#!/bin/bash\n[[ " $* " != *" cat-file blob "* ]] || exit 2\nexec "$FIXTURE_GIT" "$@"\n' > "$TEST_DIR/bin/git"
+  chmod +x "$TEST_DIR/bin/git"
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
   [ "$status" -eq 1 ]
   [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
 }

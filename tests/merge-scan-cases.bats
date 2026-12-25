@@ -372,7 +372,7 @@ MUTATIONS
     "$TEST_DIR/bin" "$PRE_PUSH" "$dest" 3>&-
 
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  calls="$(grep -cE -- ' merge-base | rev-list .*--stdin' "$TEST_DIR/git-calls")"
+  calls="$(grep -cE -- ' merge-base | rev-list --max-count=1 .*--stdin' "$TEST_DIR/git-calls")"
   echo "ancestry calls: $calls"
   [ "$calls" -ge 1 ]
   [ "$calls" -le 3 ]

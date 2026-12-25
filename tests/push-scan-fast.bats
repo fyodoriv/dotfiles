@@ -1,0 +1,376 @@
+#!/usr/bin/env bats
+# The fast pass of the push scans (#1596) must refuse what the commit-by-commit
+# scans refuse, with the same text. "Slow" is a copy of the hook with the fast
+# pass turned off, so it reads every commit one by one.
+
+load test_helper
+
+REPO_ROOT="$BATS_TEST_DIRNAME/.."
+ZERO=0000000000000000000000000000000000000000
+
+setup() {
+  TEST_DIR="$(mktemp -d)"
+  export HOME="$TEST_DIR/home" XDG_CONFIG_HOME="$TEST_DIR/home/.config"
+  export GH_CONFIG_DIR="$TEST_DIR/gh-config" GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$TEST_DIR/no-hooks"
+  unset OSS_READINESS_INTERNAL_PATTERN OSS_READINESS_PRIVATE_EMAIL_PATTERN OSS_READINESS_ALLOWED_ROOTS
+  unset OSS_READINESS_SCAN_LIST OSS_READINESS_TRUSTED_TIPS OSS_READINESS_PLAN_DIR
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness" "$TEST_DIR/no-hooks" "$TEST_DIR/bin"
+  ENV_FILE="$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+  cat > "$ENV_FILE" <<EOF
+OSS_READINESS_INTERNAL_PATTERN='zz-fixture-private'
+OSS_READINESS_PRIVATE_EMAIL_PATTERN='@private\.example$'
+OSS_READINESS_PATTERN_VERSION=$(cat "$REPO_ROOT/config/oss-readiness-min-version")
+EOF
+
+  # The slow copy: the two lists of the hook and the secret list stay whole.
+  SLOW="$TEST_DIR/slow"
+  mkdir -p "$SLOW"
+  cp -R "$REPO_ROOT/git-hooks" "$REPO_ROOT/lib" "$REPO_ROOT/config" "$SLOW/"
+  sed -i.bak 's|_list="$marker_dir/merges"|_list="$marker_dir/commits"|' "$SLOW/git-hooks/pre-push"
+  sed -i.bak "s|printf '%s\\\\n' \"\$dir/merges\"|printf '%s\\\\n' \"\$commits\"|" "$SLOW/lib/oss-readiness.sh"
+  [ "$(grep -c '_list="$marker_dir/merges"' "$SLOW/git-hooks/pre-push")" -eq 0 ]
+  # The file scan reads every file one by one.
+  sed -i.bak 's/|| files=()$/|| :/' "$SLOW/git-hooks/pre-push"
+  [ "$(grep -c '|| files=()$' "$SLOW/git-hooks/pre-push")" -eq 0 ]
+  [ "$(grep -c '|| files=()$' "$REPO_ROOT/git-hooks/pre-push")" -eq 1 ]
+  [ "$(grep -cF '"$dir/merges"' "$REPO_ROOT/lib/oss-readiness.sh")" -gt \
+    "$(grep -cF '"$dir/merges"' "$SLOW/lib/oss-readiness.sh")" ]
+
+  REPO="$TEST_DIR/repo"
+  git init --quiet --initial-branch=main "$REPO"
+  git -C "$REPO" config user.name "Stream Test"
+  git -C "$REPO" config user.email "public@example.test"
+  git -C "$REPO" config commit.gpgsign false
+  mkdir -p "$REPO/lib"
+  : > "$REPO/lib/oss-readiness.sh"
+  printf 'base\n' > "$REPO/a.txt"
+  _commit "chore: base"
+  BASE="$(git -C "$REPO" rev-parse HEAD)"
+  # The destination holds the base.
+  git init --quiet --bare --initial-branch=main "$TEST_DIR/dest.git"
+  git -C "$REPO" push --quiet "$TEST_DIR/dest.git" main
+}
+
+teardown() {
+  rm -rf "$TEST_DIR"
+}
+
+_commit() {
+  git -C "$REPO" add -A
+  git -C "$REPO" commit --quiet --allow-empty -m "$@"
+}
+
+# A file that one commit adds and the next removes: only the history shows it.
+# $1 is the name, $2 the content as a printf format.
+_added_then_removed() {
+  # shellcheck disable=SC2059
+  printf "$2" > "$REPO/$1"
+  _commit "test: add"
+  git -C "$REPO" rm --quiet -- "$1"
+  _commit "test: remove"
+}
+
+# Runs the hook under "$1" for the commits after the base.
+_hook() {
+  run bash -c 'cd "$1" && printf "refs/heads/main %s refs/heads/main %s\n" "$2" "$3" |
+    "$4" origin "$5"' _ "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "$BASE" "$1/git-hooks/pre-push" \
+    "$TEST_DIR/dest.git"
+}
+
+# Both hooks exit with "$1" and print the same text.
+_same_as_slow() {
+  local slow_output slow_status
+  _hook "$SLOW"
+  slow_output="$output" slow_status="$status"
+  _hook "$REPO_ROOT"
+  [ "$slow_status" -eq "$1" ] || { echo "slow: $slow_status $slow_output"; return 1; }
+  [ "$status" -eq "$slow_status" ] || { echo "fast: $status $output"; return 1; }
+  [ "$output" = "$slow_output" ] || { printf 'slow:\n%s\nfast:\n%s\n' "$slow_output" "$output"; return 1; }
+}
+
+@test "fast pass: a clean push passes" {
+  printf 'clean\n' > "$REPO/b.txt"
+  _commit "feat: clean"
+  _commit "chore: empty"
+  _same_as_slow 0
+}
+
+@test "fast pass: a private added line" {
+  _added_then_removed f.txt 'see zz-fixture-private\n'
+  _same_as_slow 1
+  [[ "$output" == *"1 commit(s) in the push add lines"* ]]
+}
+
+@test "fast pass: a private commit message" {
+  _commit "docs: zz-fixture-private"
+  _same_as_slow 1
+  [[ "$output" == *"1 commit(s) in the push add lines"* ]]
+}
+
+@test "fast pass: a private message in a stored encoding" {
+  local tree commit term
+  # Only the text that Git converts to UTF-8 holds this term.
+  term="zz-caf$(printf '\303\251')"
+  sed -i.bak "s/^OSS_READINESS_INTERNAL_PATTERN=.*/OSS_READINESS_INTERNAL_PATTERN='$term'/" "$ENV_FILE"
+  tree="$(git -C "$REPO" rev-parse 'HEAD^{tree}')"
+  commit="$(printf 'tree %s\nparent %s\nauthor a <a@example.test> 1 +0000\ncommitter a <a@example.test> 1 +0000\nencoding ISO-8859-1\n\nzz-caf\351\n' \
+    "$tree" "$BASE" | git -C "$REPO" hash-object -t commit -w --stdin)"
+  git -C "$REPO" update-ref HEAD "$commit"
+  _same_as_slow 1
+}
+
+@test "fast pass: a term at the start of a line in an extra header of a commit" {
+  local tree commit
+  sed -i.bak "s/^OSS_READINESS_INTERNAL_PATTERN=.*/OSS_READINESS_INTERNAL_PATTERN='^zz-fixture-private'/" "$ENV_FILE"
+  tree="$(git -C "$REPO" rev-parse 'HEAD^{tree}')"
+  commit="$(printf 'tree %s\nparent %s\nauthor a <a@example.test> 1 +0000\ncommitter a <a@example.test> 1 +0000\nmergetag object %s\n type commit\n tag v1\n tagger a <a@example.test> 1 +0000\n \n zz-fixture-private note\n\ntest: clean\n' \
+    "$tree" "$BASE" "$BASE" | git -C "$REPO" hash-object -t commit -w --stdin)"
+  git -C "$REPO" update-ref HEAD "$commit"
+  _same_as_slow 1
+  [[ "$output" == *"1 commit(s) in the push add lines"* ]]
+}
+
+@test "fast pass: a file and a message that quote a missing object pass" {
+  local line
+  line="$(printf 'a%.0s' {1..40}) missing"
+  printf '%s\n' "$line" > "$REPO/log.txt"
+  _commit "test: add" -m "$line"
+  _same_as_slow 0
+}
+
+# Stand-ins for macOS "tr", "awk" and "sed", which stop on bytes that are not
+# UTF-8 outside the C locale. CI runs on Linux, where they read any byte.
+@test "push scan: bytes that are not UTF-8 pass, and are read in the C locale" {
+  local tool
+  git -C "$REPO" checkout --quiet -b side
+  printf 'caf\351 side\n' > "$REPO/side.txt"
+  _commit "feat: side"
+  git -C "$REPO" checkout --quiet main
+  printf 'caf\351\n' > "$REPO/latin1.txt"
+  printf '\211PNG\r\n\032\n\0\0\377' > "$REPO/picture.png"
+  _commit "test: bytes"
+  git -C "$REPO" merge --quiet --no-ff --no-commit side
+  printf 'caf\351 merge\n' > "$REPO/merged.txt"
+  _commit "merge: side"
+  git -C "$REPO" tag -a v1 -m "$(printf 'caf\351')"
+  for tool in tr awk sed; do
+    cat > "$TEST_DIR/bin/$tool" <<EOF
+#!/bin/bash
+# The calls that read pushed bytes.
+case "\$*" in
+  *'\\00'* | *'diff --git'* | *private-ref-markers* | *dotfiles-secret-allowlist* | \\
+    *'s/^/+/'* | *'1,2d'* | *'^tagger '* | *'s/^tag '* | *'s/^object '*)
+    [ "\${LC_ALL:-}" = C ] || { echo "$tool: illegal byte sequence" >&2; exit 1; } ;;
+esac
+exec "$(command -v "$tool")" "\$@"
+EOF
+    chmod +x "$TEST_DIR/bin/$tool"
+  done
+  export PATH="$TEST_DIR/bin:$PATH"
+  unset LC_ALL
+
+  _hook "$REPO_ROOT"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+
+  run bash -c 'cd "$1" && printf "refs/tags/v1 %s refs/tags/v1 %s\n" "$2" "$3" | "$4" origin "$5"' \
+    _ "$REPO" "$(git -C "$REPO" rev-parse v1)" "$ZERO" "$REPO_ROOT/git-hooks/pre-push" "$TEST_DIR/dest.git"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "fast pass: a private author email" {
+  GIT_AUTHOR_EMAIL=someone@private.example git -C "$REPO" commit --quiet --allow-empty -m 'test: identity'
+  _same_as_slow 1
+  [[ "$output" == *"Private author or committer emails"* ]]
+}
+
+@test "fast pass: a private file name" {
+  _added_then_removed zz-fixture-private.txt 'clean\n'
+  _same_as_slow 1
+}
+
+@test "fast pass: a private name with quotes and a line break" {
+  _added_then_removed $'say "zz-fixture-private"\nmore.txt' 'clean\n'
+  _same_as_slow 1
+}
+
+@test "fast pass: a root commit that is not approved" {
+  printf "OSS_READINESS_ALLOWED_ROOTS='1111111111111111111111111111111111111111'\n" >> "$ENV_FILE"
+  _commit "chore: empty"
+  _same_as_slow 1
+  [[ "$output" == *"unapproved root commit"* ]]
+}
+
+@test "fast pass: a private line that only a merge adds" {
+  git -C "$REPO" checkout --quiet -b side
+  printf 'side\n' > "$REPO/side.txt"
+  _commit "feat: side"
+  git -C "$REPO" checkout --quiet main
+  printf 'main\n' > "$REPO/main.txt"
+  _commit "feat: main"
+  git -C "$REPO" merge --quiet --no-ff --no-commit side
+  printf 'zz-fixture-private\n' > "$REPO/evil.txt"
+  _commit "merge: side"
+  git -C "$REPO" rm --quiet evil.txt
+  _commit "test: remove"
+  _same_as_slow 1
+}
+
+@test "fast pass: a binary file with a NUL byte" {
+  _added_then_removed f.bin 'data\0zz-fixture-private\n'
+  _same_as_slow 1
+}
+
+@test "fast pass: a line with a carriage return" {
+  _added_then_removed f.txt 'zz-fixture-private\r\n'
+  _same_as_slow 1
+}
+
+@test "fast pass: a line and a message with no final newline" {
+  _added_then_removed f.txt 'zz-fixture-private'
+  git -C "$REPO" commit --quiet --allow-empty --cleanup=verbatim -m 'test: zz-fixture-private'
+  _same_as_slow 1
+  [[ "$output" == *"2 commit(s) in the push add lines"* ]]
+}
+
+@test "fast pass: a very long line" {
+  { head -c 2000000 /dev/zero | tr '\0' x; printf 'zz-fixture-private\n'; } > "$REPO/long.txt"
+  _commit "test: add"
+  git -C "$REPO" rm --quiet long.txt
+  _commit "test: remove"
+  _same_as_slow 1
+}
+
+@test "fast pass: a home path in a line and a host in a message" {
+  local user="zz""corpuser"
+  _added_then_removed f.txt "cache at /Users/$user/x\\n"
+  _commit "docs: mirror of github.zz""widget.net/team/repo"
+  _same_as_slow 1
+  [[ "$output" == *"2 private reference(s)"* ]]
+}
+
+# The token is built at run time, so this file holds none.
+@test "fast pass: a token in a text file, also next to a binary file" {
+  local token
+  token="ghp_$(printf 'a%.0s' {1..36})"
+  printf 'data\0\n' > "$REPO/f.bin"
+  _added_then_removed f.txt "$token\\n"
+  _same_as_slow 1
+  [[ "$output" == *"hardcoded secrets"*"f.txt"* ]]
+}
+
+@test "fast pass: a Git stream that is short or fails stops the push" {
+  local call action
+  printf 'clean\n' > "$REPO/b.txt"
+  _commit "feat: clean"
+  export PATH="$TEST_DIR/bin:$PATH"
+  # Each pattern names one stream of the fast pass.
+  for call in '--parents --stdin' '--unified=0' '--name-status' 'cat-file --batch ' \
+    '--format=%H%n%B' '--always' '--batch=%(objectname)' '--batch-check=%(objectname) %(objecttype)'; do
+    for action in 'exit 0' 'exit 128'; do
+      printf '#!/bin/bash\n[[ " $* " != *%q* ]] || %s\nexec "%s" "$@"\n' \
+        "$call" "$action" "$(PATH="${PATH#*:}" command -v git)" > "$TEST_DIR/bin/git"
+      chmod +x "$TEST_DIR/bin/git"
+
+      _hook "$REPO_ROOT"
+
+      [ "$status" -ne 0 ] || { echo "$call, $action: passed"; return 1; }
+      [[ "$output" == *"scan failed"* ]] || { echo "$call, $action: $output"; return 1; }
+    done
+  done
+}
+
+@test "push scan: a symlink that becomes a file is a changed file" {
+  ln -s a.txt "$REPO/link"
+  _commit "test: add link"
+  git -C "$REPO" push --quiet "$TEST_DIR/dest.git" main
+  BASE="$(git -C "$REPO" rev-parse HEAD)"
+  rm "$REPO/link"
+  printf 'zz-fixture-private\n' > "$REPO/link"
+  _commit "test: link to file"
+  [[ "$(git -C "$REPO" diff-tree --no-commit-id -r --name-status HEAD)" == T$'\t'link ]]
+  _same_as_slow 1
+  [[ "$output" == *"1 file(s) in the push match"*"link"* ]]
+}
+
+@test "push scan: a symlink target that matches" {
+  ln -s zz-fixture-private "$REPO/link"
+  _commit "test: add link"
+  _same_as_slow 1
+  [[ "$output" == *"1 file(s) in the push match"*"link"* ]]
+}
+
+@test "push scan: a name with a line break and a tab is printed quoted" {
+  local name=$'bad\tname\nhere.txt' quoted
+  printf 'zz-fixture-private\n' > "$REPO/$name"
+  _commit "test: add"
+  printf -v quoted '%q' "$name"
+  _same_as_slow 1
+  [[ "$output" == *"$quoted"* ]]
+  [[ "$output" != *"$name"* ]]
+}
+
+@test "push scan: every ref of one push is scanned" {
+  git -C "$REPO" checkout --quiet -b one
+  printf 'clean\n' > "$REPO/one.txt"
+  _commit "feat: one"
+  git -C "$REPO" checkout --quiet -b two main
+  printf 'zz-fixture-private\n' > "$REPO/two.txt"
+  _commit "feat: two"
+
+  run bash -c 'cd "$1" && printf "refs/heads/one %s refs/heads/one %s\nrefs/heads/two %s refs/heads/two %s\n" "$2" "$4" "$3" "$4" |
+    "$5" origin "$6"' _ "$REPO" "$(git -C "$REPO" rev-parse one)" "$(git -C "$REPO" rev-parse two)" "$BASE" \
+    "$REPO_ROOT/git-hooks/pre-push" "$TEST_DIR/dest.git"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"two.txt"* && "$output" != *"one.txt"* ]]
+}
+
+@test "push scan: NUL ends a line, in a file and in the history" {
+  sed -i.bak "s/^OSS_READINESS_INTERNAL_PATTERN=.*/OSS_READINESS_INTERNAL_PATTERN='zz-fixture-private\$'/" "$ENV_FILE"
+  printf 'zz-fixture-private\0tail\n' > "$REPO/f.bin"
+  _commit "test: add"
+  # No public tip: the destination does not answer for this new branch.
+  run bash -c 'cd "$1" && printf "refs/heads/main %s refs/heads/topic %s\n" "$2" "$3" | "$4" origin "$5"' \
+    _ "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "$ZERO" "$REPO_ROOT/git-hooks/pre-push" "$TEST_DIR/missing.git"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"file(s) in the push match"*"f.bin"* ]]
+  [[ "$output" == *"commit(s) in the push add lines"* ]]
+
+  git -C "$REPO" rm --quiet f.bin
+  _commit "test: remove"
+  _same_as_slow 1
+  [[ "$output" == *"1 commit(s) in the push add lines"* ]]
+}
+
+@test "tree count: a signal leaves no work folder" {
+  export TMPDIR="$TEST_DIR/tmp"
+  mkdir -p "$TMPDIR"
+  printf '#!/bin/bash\n[ "$1 $2" != "cat-file blob" ] || { kill -TERM "$PPID"; exit 0; }\nexec "%s" "$@"\n' \
+    "$(command -v git)" > "$TEST_DIR/bin/git"
+  chmod +x "$TEST_DIR/bin/git"
+
+  run bash -c 'cd "$1" && PATH="$2:$PATH" && source "$3" && OSS_READINESS_INTERNAL_PATTERN=zz oss_readiness_count_tree_refs HEAD' \
+    _ "$REPO" "$TEST_DIR/bin" "$REPO_ROOT/lib/oss-readiness.sh"
+
+  [ "$status" -eq 143 ]
+  [ -z "$(ls -A "$TMPDIR")" ]
+}
+
+@test "fast pass: a clean push reads no commit one by one" {
+  local n
+  for n in 1 2 3 4 5 6; do
+    printf '%s\n' "$n" > "$REPO/file-$n.txt"
+    _commit "feat: $n"
+  done
+  printf '#!/bin/bash\necho "$*" >> "%s"\nexec "%s" "$@"\n' "$TEST_DIR/git-calls" "$(command -v git)" \
+    > "$TEST_DIR/bin/git"
+  chmod +x "$TEST_DIR/bin/git"
+  export PATH="$TEST_DIR/bin:$PATH"
+
+  _hook "$REPO_ROOT"
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run grep -cE ' show --root|rev-list --parents -n 1|cat-file commit ' "$TEST_DIR/git-calls"
+  [ "$output" = 0 ]
+}

@@ -629,6 +629,50 @@ _guard_repo() {
   done
 }
 
+@test "#1558 aliases and quoted values do not hide a refused command" {
+  local text
+  for text in \
+    "git -c alias.x='reset --hard' x" \
+    'git -c alias.x=reset x --hard' \
+    "git -c Alias.x='stash drop' x" \
+    "git -c alias.x='push --force' x" \
+    "git -C . -c alias.x='clean -f' x" \
+    "sudo git -c alias.x='reset --hard' x" \
+    "bash -c 'git -c alias.x=reset x --hard'" \
+    "git -c alias.x='!git reset --hard' x" \
+    "git -c alias.x='-c a.b=c reset --hard' x" \
+    'git --git-dir="a b" reset --hard' \
+    'git --work-tree="a b" push --force' \
+    'git -c user.name="Jane (bot)" push --force' \
+    'git -c user.name="a;b" reset --hard' \
+    'git -c user.name="a|b" clean -f' \
+    'git -c user.name="a & b" stash drop' \
+    'git -c user.name=Jane\ \(bot\) push --force' \
+    'git -C "a (b)" reset --hard' \
+    'git -c user.name="Jane
+Doe" push --force' \
+    'cd $legit/.git && git commit --allow-empty -m x'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#1558 harmless aliases and quoted values stay allowed" {
+  local text
+  for text in \
+    "git -c alias.l='log --oneline' l" \
+    'git -c alias.l=log l' \
+    "git -c alias.s='stash list' s" \
+    'git --git-dir="a b" log --grep=reset' \
+    'git -c user.name="Jane (bot)" commit -m x' \
+    'git -c user.name="Jane (bot)" log --grep reset' \
+    'git -C "a (b)" push origin topic-x' \
+    'git -c user.name="a;b" commit -m "never push --force"'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
 @test "#880 git stash drop and clear block" {
   local text
   for text in 'git stash drop' 'git stash drop stash@{0}' 'git stash clear'; do

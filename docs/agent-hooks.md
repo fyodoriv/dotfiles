@@ -261,7 +261,9 @@ How it decides:
    `X='git reset --hard'` and `alias.x='!git ...'` show it.
 4. The subcommand is read after every global option, such as `-c name=value`,
    `--config-env`, `--attr-source` or `--exec-path=DIR`. An unknown option may
-   take the next word or not, so both readings are checked.
+   take the next word or not, so both readings are checked. An inline alias
+   (`-c alias.x=...`) is checked as the command it runs. A quoted or escaped
+   option value also reaches the parsed check, because it can hold a separator.
 5. The repo checks run in the folder the command acts on: the hook's `cwd`,
    then each `-C <dir>` and literal `cd <dir>`. An unknown folder skips the
    history check. A shallow clone, an unborn `HEAD` or a missing default
@@ -272,8 +274,10 @@ How it decides:
    script wrapper such as dotfiles `bin/git` (about 20 ms less per call).
    `DOTFILES_TOOLING_ROOT` (default `~/apps/tooling`) names the tooling root.
 
-Known gaps: a `cd` inside a subshell is still followed for later commands; a
-Git alias (`git -c alias.x='stash drop' x`) is not expanded.
+Known gaps (#1555): a `cd` inside a subshell is still followed for later
+commands. An alias from a Git config file or `--config-env` is not expanded. An
+inline alias that deletes a branch passes. A quoted option value with a
+separator still hides the subcommand inside `bash -c` text.
 
 Replaying the hook by hand: set `DOTFILES_NATIVE_GUARD_BYPASS=1`, and run
 outside the agent sandbox. In the sandbox, bash here-strings and `mktemp -d`

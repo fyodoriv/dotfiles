@@ -889,11 +889,21 @@ check_git_invocation() {
   while [ "$j" -lt "${#a[@]}" ]; do
     case "${a[j]}" in
       -C) join_dir "$dir" "${a[j+1]-}"; dir="$_jd"; value=1; j=$((j + 2)) ;;
-      -c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix|--attr-source|--shallow-file)
+      -c)
+        # An inline alias runs its value: check that with the words after it.
+        case "${a[j+1]-}" in
+          [aA][lL][iI][aA][sS].*=*)
+            w="${a[j+1]#*=}"
+            # shellcheck disable=SC2086
+            check_git_invocation "$dir" $w ${a[@]+"${a[@]:j+2}"} ;;
+        esac
         value=1; j=$((j + 2)) ;;
+      --git-dir|--work-tree|--namespace|--config-env|--super-prefix|--attr-source|--shallow-file)
+        value=1; j=$((j + 2)) ;;
+      -*=*) value=1; j=$((j + 1)) ;;
       -p|-P|-v|-h|--paginate|--no-pager|--no-replace-objects|--bare|--literal-pathspecs|\
       --glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks|--no-lazy-fetch|\
-      --no-advice|--exec-path|--html-path|--man-path|--info-path|--version|--help|-*=*)
+      --no-advice|--exec-path|--html-path|--man-path|--info-path|--version|--help)
         j=$((j + 1)) ;;
       -*)
         # An unknown option: the next word may be its value or the subcommand.
@@ -1059,7 +1069,8 @@ text_scan() {
       tail="${cw[i]##*[=!]}"
       if is_git_word "${tail##*/}"; then cw[i]="$tail"; fi
       # $opts"git ..." reaches this scan as $optsgit: it may be a git word.
-      case "${cw[i]}" in \$*[gG][iI][tT]) cw[i]=git ;; esac
+      # A path such as $repo/.git is not such a word.
+      case "${cw[i]}" in */*) ;; \$*[gG][iI][tT]) cw[i]=git ;; esac
     done
     check_call_words "${cw[@]}"
   done
@@ -1149,6 +1160,10 @@ parsed_branch_calls_inert() {
   return 0
 }
 
+# A quoted or escaped global option value. It can hold ; | & ( ) or a newline,
+# where the text scan cuts the command before the subcommand.
+_quoted_value_re='(^|[[:space:]])(-[cC][[:space:]]+|--(git-dir|work-tree|namespace|config-env|attr-source)(=|[[:space:]]+))[^[:space:]]*["'"'"'\\]'
+
 # The process-free text scan runs first. Only a possible hit pays for the
 # parse (shfmt and jq, about 20 ms), which then decides.
 check_git_commands() {
@@ -1156,7 +1171,7 @@ check_git_commands() {
   _git_detect=1 _git_hit=0
   text_scan
   _git_detect=0
-  [ "$_git_hit" -eq 1 ] || return 0
+  [ "$_git_hit" -eq 1 ] || [[ "$command" =~ $_quoted_value_re ]] || return 0
   parsed_scan || text_scan
 }
 

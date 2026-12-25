@@ -821,10 +821,10 @@ _guard_repo() {
   for text in \
     $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncat n.md > r.sh; ./r.sh' \
     $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nhead -n 9 n.md > r && chmod +x r && ./r' \
-    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncat n.md >> ~/.zshrc' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncat n.md >> ~/.zshrc; . ~/.zshrc' \
     $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit mv n.md r; ./r' \
-    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B > r' \
-    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B --output=r'; do
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B > r; ./r' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B --output=r; ./r'; do
     _check_command_text "$text"
     [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
   done

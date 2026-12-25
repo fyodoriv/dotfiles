@@ -292,6 +292,20 @@ test_job_adds_repo_bin() {
   ' "$REPO_ROOT/.github/workflows/migration-inventory.yml"
 }
 
+@test "migration inventory refreshes the ledger pins before every ledger test" {
+  ruby -ryaml -e '
+    jobs = YAML.safe_load(File.read(ARGV.first), aliases: true).fetch("jobs")
+    jobs.each do |name, job|
+      runs = job.fetch("steps").map { |step| step["run"].to_s }
+      refresh = runs.index { |run| run.include?("scripts/inventory-ledger-refresh.sh") }
+      check = runs.index { |run| run.include?("cargo test") }
+      abort "#{name}: no ledger refresh before cargo test" unless refresh && check && refresh < check
+      abort "#{name}: no shell parser before the refresh" unless runs.take(refresh).any? { |run| run.include?("shfmt") }
+      abort "#{name}: the check job must not push" if runs.any? { |run| run.include?("git push") }
+    end
+  ' "$REPO_ROOT/.github/workflows/migration-inventory.yml"
+}
+
 # The ledger refresh is the one workflow that pushes to feat/chezmoi
 # (docs/ci-setup.md). Fork code must never reach its write token: it runs
 # only on a schedule or by hand, and keeps no token in .git/config.

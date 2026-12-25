@@ -1,8 +1,8 @@
 {
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
-  "unparsed_shell_files": 427,
-  "unresolved_findings": 18288,
+  "unparsed_shell_files": 428,
+  "unresolved_findings": 18326,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-shadowed-skills.sh",
@@ -281,10 +281,10 @@
     },
     {
       "path": "agent-hooks/require-heavy-run.sh",
-      "source_object": "d24e2a033b69b5558354764de8d812c9ddc88583",
+      "source_object": "c1ca755dbda6fec2dd238708e6b0ee5c64c12949",
       "language": "perl",
-      "start": 12160,
-      "end": 12206,
+      "start": 13770,
+      "end": 16446,
       "owner": "dotfiles",
       "caller": "agent hook",
       "state": "exception",
@@ -292,10 +292,21 @@
     },
     {
       "path": "agent-hooks/require-heavy-run.sh",
-      "source_object": "d24e2a033b69b5558354764de8d812c9ddc88583",
+      "source_object": "c1ca755dbda6fec2dd238708e6b0ee5c64c12949",
       "language": "perl",
-      "start": 12998,
-      "end": 13126,
+      "start": 17728,
+      "end": 17774,
+      "owner": "dotfiles",
+      "caller": "agent hook",
+      "state": "exception",
+      "reason": "Recorded agent-hooks exception in rust-migration.md."
+    },
+    {
+      "path": "agent-hooks/require-heavy-run.sh",
+      "source_object": "c1ca755dbda6fec2dd238708e6b0ee5c64c12949",
+      "language": "perl",
+      "start": 18618,
+      "end": 18746,
       "owner": "dotfiles",
       "caller": "agent hook",
       "state": "exception",

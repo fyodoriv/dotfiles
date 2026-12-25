@@ -652,6 +652,13 @@ EOF
   failed_ids_contains "security.uv_python_adhoc_signed"
 }
 
+# A check that can never pass must not be a red failure (#1505).
+@test "security: system python3 on the Homebrew-only PATH is never a failing check" {
+  run grep -cE '^ *check "security\.sandbox_homebrew_only_[a-z0-9]+_system"' \
+    "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  [ "$output" = 0 ]
+}
+
 @test "security: python3 shims exist" {
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
   ! failed_ids_contains "security.python3_shim"

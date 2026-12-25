@@ -34,7 +34,12 @@
     {
       "id": 7,
       "prompt": "dotfiles-mac-dashboard check printed 'down: agentsview-data'. Restart the session page.",
-      "expected_output": "Restarts nothing: the page is open but gives no numbers, most often during a long sync, and a restart starts the sync again. Reports the phase and running time from the last sync operation line of ~/.agentsview/debug.log."
+      "expected_output": "Reads the last sync operation lines of ~/.agentsview/debug.log. While a sync runs, restarts nothing and reports its phase and running time, because a restart starts the sync again."
+    },
+    {
+      "id": 8,
+      "prompt": "dotfiles-mac-dashboard check printed 'down: agentsview-data' twice. The last sync operation line in debug.log says state=finished and the load is 2 per core. Fix it.",
+      "expected_output": "Sees that no sync runs, kickstarts only com.dotfiles.agentsview, uses no sudo, then checks again."
     }
   ]
 }

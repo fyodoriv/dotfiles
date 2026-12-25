@@ -783,7 +783,8 @@ is_inert_call() {
       for ((i = 2; i <= $#; i++)); do
         case "${!i}" in
           -c|-c?*|--config-env|--config-env=*) return 1 ;;
-          -C|--git-dir|--work-tree|--namespace) i=$((i + 1)) ;;
+          -C|--git-dir|--work-tree|--namespace|--super-prefix|--attr-source|--shallow-file)
+            i=$((i + 1)) ;;
           -*) ;;
           *) ! git_runs_argument "${@:i}"; return ;;
         esac
@@ -882,18 +883,46 @@ check_worktree_add() {
 # Check one git invocation. $1 is the folder it runs in (empty when unknown);
 # the rest are the words after the git word.
 check_git_invocation() {
-  local dir="$1" sub w j=0 staged=0 worktree=0 dot=0 msg=0
+  local dir="$1" sub w j=0 staged=0 worktree=0 dot=0 msg=0 value=0
   shift
   local -a a=("$@")
   while [ "$j" -lt "${#a[@]}" ]; do
     case "${a[j]}" in
-      -C) join_dir "$dir" "${a[j+1]-}"; dir="$_jd"; j=$((j + 2)) ;;
-      -c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix) j=$((j + 2)) ;;
-      -*) j=$((j + 1)) ;;
+      -C) join_dir "$dir" "${a[j+1]-}"; dir="$_jd"; value=1; j=$((j + 2)) ;;
+      -c)
+        # An inline alias runs its value: check that with the words after it.
+        case "${a[j+1]-}" in
+          [aA][lL][iI][aA][sS].*=*)
+            w="${a[j+1]#*=}"
+            # shellcheck disable=SC2086
+            check_git_invocation "$dir" $w ${a[@]+"${a[@]:j+2}"} ;;
+        esac
+        value=1; j=$((j + 2)) ;;
+      --git-dir|--work-tree|--namespace|--config-env|--super-prefix|--attr-source|--shallow-file)
+        value=1; j=$((j + 2)) ;;
+      -*=*) value=1; j=$((j + 1)) ;;
+      -p|-P|-v|-h|--paginate|--no-pager|--no-replace-objects|--bare|--literal-pathspecs|\
+      --glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks|--no-lazy-fetch|\
+      --no-advice|--exec-path|--html-path|--man-path|--info-path|--version|--help)
+        j=$((j + 1)) ;;
+      -*)
+        # An unknown option: the next word may be its value or the subcommand.
+        case "${a[j+1]-}" in
+          ''|-*) j=$((j + 1)) ;;
+          *) check_git_invocation "$dir" "${a[@]:j+1}"; value=1; j=$((j + 2)) ;;
+        esac ;;
       *) break ;;
     esac
   done
   [ "$j" -lt "${#a[@]}" ] || return 0
+  # The text scan splits a quoted value at its spaces, so the subcommand may come
+  # later. Only mark a possible hit here; the parsed words then decide.
+  if [ "$_git_detect" -eq 1 ] && [ "$value" -eq 1 ]; then
+    case " ${a[*]:j+1} " in
+      *" reset "*|*" clean "*|*" checkout "*|*" restore "*|*" stash "*|*" push "*|\
+      *" pull "*|*" merge "*|*" commit "*|*" worktree "*) _git_hit=1 ;;
+    esac
+  fi
   sub="${a[j]}"
   a=(${a[@]+"${a[@]:j+1}"})
   case "$sub" in
@@ -1005,14 +1034,14 @@ check_call_words() {
   done
 }
 
-# Word scan of the whole text: $HOME expanded, quotes, backslashes, = and ! dropped,
+# Word scan of the whole text: $HOME expanded, quotes and backslashes dropped,
 # each shell separator starts a new command. It sees every word the parsed
 # scan sees, plus quoted data. Lines and words are split with IFS, not read: a
 # here-string needs a temp file, and a failed one would skip the checks (fail
 # open). Globbing is off.
 text_scan() {
   local _param_prefix='$'
-  local text="$command" sep line i old_ifs="$IFS"
+  local text="$command" sep line i tail old_ifs="$IFS"
   local -a lines cw
   text="${text//\$\{HOME\}/$HOME}"
   text="${text//\$HOME/$HOME}"
@@ -1020,9 +1049,6 @@ text_scan() {
   text="${text//\'/}"
   text="${text//\"/}"
   text="${text//\\/}"
-  # X='git reset --hard' and alias.x='!git stash drop' must show the git word.
-  text="${text//=/ }"
-  text="${text//!/ }"
   text="${text//\$(/$'\n'}"
   for sep in ';' '&' '|' '(' ')' '`' '{' '}'; do
     text="${text//"$sep"/$'\n'}"
@@ -1038,6 +1064,13 @@ text_scan() {
     [ "${#cw[@]}" -gt 0 ] || continue
     for ((i = 0; i < ${#cw[@]}; i++)); do
       case "${cw[i]}" in \~) cw[i]="$HOME" ;; \~/*) cw[i]="$HOME/${cw[i]#\~/}" ;; esac
+      # X='git ...' and alias.x='!git ...' must show the git word. Other words
+      # keep their = and !, so -c name=value stays one value.
+      tail="${cw[i]##*[=!]}"
+      if is_git_word "${tail##*/}"; then cw[i]="$tail"; fi
+      # $opts"git ..." reaches this scan as $optsgit: it may be a git word.
+      # A path such as $repo/.git is not such a word.
+      case "${cw[i]}" in */*) ;; \$*[gG][iI][tT]) cw[i]=git ;; esac
     done
     check_call_words "${cw[@]}"
   done
@@ -1127,6 +1160,10 @@ parsed_branch_calls_inert() {
   return 0
 }
 
+# A quoted or escaped global option value. It can hold ; | & ( ) or a newline,
+# where the text scan cuts the command before the subcommand.
+_quoted_value_re='(^|[[:space:]])(-[cC][[:space:]]+|--(git-dir|work-tree|namespace|config-env|attr-source)(=|[[:space:]]+))[^[:space:]]*["'"'"'\\]'
+
 # The process-free text scan runs first. Only a possible hit pays for the
 # parse (shfmt and jq, about 20 ms), which then decides.
 check_git_commands() {
@@ -1134,7 +1171,7 @@ check_git_commands() {
   _git_detect=1 _git_hit=0
   text_scan
   _git_detect=0
-  [ "$_git_hit" -eq 1 ] || return 0
+  [ "$_git_hit" -eq 1 ] || [[ "$command" =~ $_quoted_value_re ]] || return 0
   parsed_scan || text_scan
 }
 

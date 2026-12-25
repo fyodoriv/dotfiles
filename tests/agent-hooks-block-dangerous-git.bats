@@ -587,6 +587,92 @@ _guard_repo() {
   done
 }
 
+@test "#1558 no global option hides a refused git command" {
+  local option refused text
+  for option in \
+    '' '-C .' '--no-pager' '-P' '--git-dir .git' '--git-dir=.git' '--work-tree .' \
+    '--namespace x' '--bare' '--literal-pathspecs' '-c a.b=c' '--config-env a.b=HOME' \
+    '--config-env=a.b=HOME' '--attr-source HEAD' '--attr-source=HEAD' '--exec-path=/tmp' \
+    '--list-cmds=x' '--new-option' '--new-option value' "-c user.name='A B'" '-C "a b"'; do
+    for refused in 'reset --hard' 'clean -f' 'checkout .' 'restore .' 'stash' \
+      'stash drop' 'stash clear' 'push --force' 'push -f origin x' \
+      'commit --allow-empty -m x' 'branch -D no-such-topic'; do
+      # An unknown folder has no HEAD to prove that the empty commit is not the
+      # first. The branch check does not read a quoted path with a space (#1555).
+      case "$option|$refused" in '-C "a b"|commit'*|'-C "a b"|branch'*) continue ;; esac
+      text="git $option $refused"
+      _check_command_text "$text"
+      [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+    done
+  done
+}
+
+@test "#1558 harmless commands with global options stay allowed" {
+  local text
+  for text in \
+    'git -c user.name=x commit -m x' \
+    'git -c color.ui=never log' \
+    'git -c core.pager=cat diff' \
+    "git -c user.name='A B' commit -m x" \
+    "git -C . commit -m 'never push --force'" \
+    'git -C . status' \
+    'git --no-pager log --oneline' \
+    'git --attr-source HEAD diff' \
+    'git --config-env=a.b=HOME log' \
+    'git --exec-path=/tmp status' \
+    'git --git-dir=.git log --grep=reset' \
+    'git -c a.b=c stash list' \
+    'git -c a.b=c reset HEAD~1' \
+    'git -c a.b=c restore --staged .'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#1558 aliases and quoted values do not hide a refused command" {
+  local text
+  for text in \
+    "git -c alias.x='reset --hard' x" \
+    'git -c alias.x=reset x --hard' \
+    "git -c Alias.x='stash drop' x" \
+    "git -c alias.x='push --force' x" \
+    "git -C . -c alias.x='clean -f' x" \
+    "sudo git -c alias.x='reset --hard' x" \
+    "bash -c 'git -c alias.x=reset x --hard'" \
+    "git -c alias.x='!git reset --hard' x" \
+    "git -c alias.x='-c a.b=c reset --hard' x" \
+    'git --git-dir="a b" reset --hard' \
+    'git --work-tree="a b" push --force' \
+    'git -c user.name="Jane (bot)" push --force' \
+    'git -c user.name="a;b" reset --hard' \
+    'git -c user.name="a|b" clean -f' \
+    'git -c user.name="a & b" stash drop' \
+    'git -c user.name=Jane\ \(bot\) push --force' \
+    'git -C "a (b)" reset --hard' \
+    'git -c user.name="Jane
+Doe" push --force' \
+    'cd $legit/.git && git commit --allow-empty -m x'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#1558 harmless aliases and quoted values stay allowed" {
+  local text
+  for text in \
+    "git -c alias.l='log --oneline' l" \
+    'git -c alias.l=log l' \
+    "git -c alias.s='stash list' s" \
+    'git --git-dir="a b" log --grep=reset' \
+    'git -c user.name="Jane (bot)" commit -m x' \
+    'git -c user.name="Jane (bot)" log --grep reset' \
+    'git -C "a (b)" push origin topic-x' \
+    'git -c user.name="a;b" commit -m "never push --force"'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
 @test "#880 git stash drop and clear block" {
   local text
   for text in 'git stash drop' 'git stash drop stash@{0}' 'git stash clear'; do
@@ -957,6 +1043,8 @@ _note_links() {
     'git rebase --exec="$x; git reset --hard" HEAD~1' \
     'git rebase -x"git reset --hard $(true)" HEAD~1' \
     'git rebase -ix"git reset --hard $x" HEAD~1' \
+    'git rebase $opts"git reset --hard" main' \
+    'git rebase "$opts"git\ reset\ --hard main' \
     "git rebase --exec \$'git reset --hard' HEAD~1" \
     "git rebase -x\$'git reset --hard' HEAD~1" \
     "git submodule foreach \$'git reset --hard'"; do
@@ -970,6 +1058,7 @@ _note_links() {
   for text in \
     'git rebase "$base"' \
     'git rebase --onto "$a" "$b"' \
+    'echo $legit reset --hard' \
     "git rebase \"\$base\" && git commit -m 'never git reset --hard'"; do
     _check_command_text "$text"
     [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }

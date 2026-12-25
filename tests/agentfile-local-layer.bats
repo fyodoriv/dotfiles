@@ -495,17 +495,19 @@ STUB
 
 # ── Stale Claude model: doctor and resync (#1489) ─────────────────────
 
-# The two model-related agentbrew checks, run as `dotfiles doctor --fix` runs
-# them: a failing test command runs its fix.
+# The two model-related agentbrew checks (or the ones named), run as
+# `dotfiles doctor --fix` runs them: a failing test command runs its fix.
 doctor_fix_model() {
+  local checks="${*:-agentbrew.global_agentfile_in_sync agentbrew.claude_model_in_sync}"
   env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
     DOTFILES_CLAUDE_MODEL="$fixture_model" bash -c 'DOTFILES_DIR="$1"
       check() {
-        case "$1" in agentbrew.global_agentfile_in_sync|agentbrew.claude_model_in_sync) ;; *) return 0 ;; esac
+        [[ " $checks " == *" $1 "* ]] || return 0
         if eval "$3" >/dev/null 2>&1; then echo "PASS $1"; else echo "FAIL $1"; bash -c "$4"; fi
       }
       check_advisory() { :; }; audit_warn() { :; }
-      source "$1/modules/agentbrew/doctor.sh"' _ "$REPO_ROOT"
+      checks="$2"
+      source "$1/modules/agentbrew/doctor.sh"' _ "$REPO_ROOT" "$checks"
 }
 
 wait_for_resync() {
@@ -525,10 +527,12 @@ wait_for_resync() {
   [[ "$output" == *"FAIL agentbrew.claude_model_in_sync"* ]]
   wait_for_resync
   assert_fixture_model
-  # A per-agent override wins over the machine's general choice.
+  # A per-agent override wins over the machine's general choice. Only the new
+  # check runs: the drift check would rewrite this hand-edited file first.
   printf 'modelOverrides:\n  claude-code: agent-only-model\n' >> "$HOME/.config/agentbrew/Agentfile.yaml"
   printf '{"model":"agent-only-model"}\n' > "$HOME/.claude/settings.json"
-  run doctor_fix_model
+  run doctor_fix_model agentbrew.claude_model_in_sync
+  echo "$output"
   [[ "$output" == *"PASS agentbrew.claude_model_in_sync"* ]]
 }
 

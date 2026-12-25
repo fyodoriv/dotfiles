@@ -1027,6 +1027,35 @@ run, `heavy-run` unloads idle models. Ollama loads a model again on its next cal
   model means a caller keeps loading it: fix the caller.
 - `dotfiles config set heavy_run_free_model 0` or `HEAVY_RUN_FREE_MODEL=0` turns it off.
 
+### Hung runs: idle watchdog and time limit
+
+A hung test run can keep the only slot for a long time while agents wait (#741).
+
+- **Idle run.** Its processes used under 1% of one core for
+  `heavy_run_idle_seconds` (600) and no new process appeared. `0` turns it off.
+- **Report (default).** `heavy-run --status` shows `(idle for 12m)`. The wait
+  log gets one `idle` line for each idle period, with the pid, slot, program
+  name (no arguments) and project.
+  Nothing is stopped: a run that waits for a local server, `ssh` or hosted
+  checks looks the same as a hung one.
+- **A parent that starts a new short process again and again** never counts as
+  idle: `heavy_run_max_seconds` covers it.
+- **Stop (opt in).** `heavy_run_idle_action: stop` ends an idle run.
+- **Time limit (off).** `heavy_run_max_seconds` stops a run after that much run
+  time, for callers that forget `timeout` or `--bail`.
+- **How it stops.** The process tree gets `TERM`, then `KILL` 5 seconds later.
+  `heavy-run` exits 124 and the slot is free. A process that left the tree
+  before the stop, such as `( sleep 60 & )`, stays alive.
+- **Where you see why.** `heavy-run: stopping the run: <reason>` on stderr,
+  `(stopping: <reason>)` in `heavy-run --status`, and a `stopped` line in the
+  wait log.
+- **Not counted as idle.** Time while the run is paused (by `heavy-run` or by
+  `SIGSTOP` from something else) or the Mac sleeps.
+- **Never idle.** A tree with `docker`, `podman`, `bazel`, Gradle, `sccache` or
+  `ollama` in it: their work runs outside the tree.
+- **One run only.** `HEAVY_RUN_IDLE_SECONDS=0 heavy-run <command>`. Set it on the
+  outer run: a nested `heavy-run` does not watch.
+
 ### Auto load cap
 
 `heavy_run_max_load: auto` lets heavy-run own the load cap. Goal: run as much

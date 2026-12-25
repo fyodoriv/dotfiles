@@ -1064,3 +1064,102 @@ _note_links() {
     [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
   done
 }
+
+_expect_refused() {
+  local text
+  for text in "$@"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+_expect_allowed() {
+  local text
+  for text in "$@"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#1555 filter-branch filters and difftool -x are checked" {
+  _expect_refused \
+    "git filter-branch --tree-filter 'git reset --hard' HEAD" \
+    "git filter-branch --msg-filter 'git clean -f' HEAD" \
+    "git difftool -y -x 'git reset --hard' HEAD~1" \
+    "git difftool -yx'git reset --hard' HEAD~1" \
+    "git difftool --extcmd='git stash drop' HEAD~1" \
+    "git filter-branch --tree-filter 'git branch -D topic' HEAD" \
+    "git difftool -x 'git branch -d topic -f' HEAD~1"
+}
+
+@test "#1555 bisect run, grep -O and for-each-repo are checked" {
+  _expect_refused \
+    "git bisect run 'git reset --hard'" \
+    "git grep -O'git reset --hard' needle" \
+    "git grep -nO'git clean -f' needle" \
+    "git grep --open-files-in-pager='git reset --hard' needle" \
+    'git for-each-repo --config=maintenance.repo reset --hard' \
+    'git for-each-repo --config maintenance.repo --keep-going stash drop' \
+    'git for-each-repo --config=maintenance.repo branch -D topic'
+}
+
+@test "#1555 stored and exported commands are checked" {
+  _expect_refused \
+    "git config alias.zap '!git reset --hard'" \
+    "git config --global alias.zap '!git branch -d topic -f'" \
+    "git config core.editor 'git reset --hard'" \
+    "git config --global sequence.editor 'git clean -f'" \
+    "GIT_SEQUENCE_EDITOR='git reset --hard' git rebase -i HEAD~2" \
+    "export GIT_SEQUENCE_EDITOR='git stash drop'; git rebase -i HEAD~2" \
+    "GIT_EDITOR='git reset --hard' git commit --amend"
+}
+
+@test "#1555 transport commands are checked" {
+  _expect_refused \
+    "git fetch --upload-pack='git reset --hard' origin" \
+    "git fetch --upload-pack 'git clean -f' origin" \
+    "git push --receive-pack='git reset --hard' origin topic" \
+    "git push --exec 'git stash drop' origin topic" \
+    "git archive --remote=origin --exec='git reset --hard' HEAD" \
+    "git send-email --sendmail-cmd='git reset --hard' patch.diff"
+}
+
+@test "#1555 quoted option values and inline aliases do not hide a branch delete" {
+  _expect_refused \
+    'git -C "/tmp/a b" branch -D topic' \
+    "git --git-dir='/tmp/a b/.git' branch -D topic" \
+    'git --git-dir "/tmp/a b/.git" branch -d topic -f' \
+    'git -C /tmp/a\ b branch -D topic' \
+    "git -c alias.x='branch -D' x topic" \
+    "git -c 'alias.x=branch -d -f' x topic" \
+    "bash -c 'git -c alias.x=\"branch -D\" x topic'"
+}
+
+@test "#1555 a separator in a quoted -c value inside bash -c does not hide" {
+  _expect_refused \
+    "bash -c 'git -c user.name=\"a;b\" reset --hard'" \
+    "bash -c 'git -c user.name=\"a & b\" push --force'" \
+    'bash -c "git -c user.name=\"a|b\" clean -f"' \
+    "sh -c 'git -C \"a (b)\" stash drop'"
+}
+
+@test "#1555 harmless forms of the same calls stay allowed" {
+  _expect_allowed \
+    "git filter-branch --tree-filter 'rm -f notes.txt' HEAD" \
+    "git difftool -y -x 'diff -u' HEAD~1" \
+    "git bisect run 'make lint'" \
+    "git grep -n 'git reset --hard'" \
+    "git grep -Oless needle" \
+    'git for-each-repo --config=maintenance.repo fetch' \
+    "git config alias.st '!git status'" \
+    "git config core.editor 'code --wait'" \
+    "GIT_SEQUENCE_EDITOR=: git rebase -i HEAD~2" \
+    "git fetch --upload-pack=git-upload-pack origin" \
+    "git push --receive-pack=git-receive-pack origin topic" \
+    "git archive --remote=origin --exec=git-upload-archive HEAD" \
+    "git send-email --sendmail-cmd='msmtp -t' patch.diff" \
+    'git -C "/tmp/a b" branch --list' \
+    "git -c alias.b='branch --list' b" \
+    "bash -c 'git -c user.name=\"a;b\" log --oneline'" \
+    "git commit -m \"git -c alias.x='branch -D' x topic\""
+}

@@ -140,8 +140,14 @@ branch_is_merged() {
   grep -qx -- "$tip" <<<"$out"
 }
 
-# -x<cmd> is git rebase's glued --exec, so its first word is still a git word.
-is_git_word() { case "$1" in [gG][iI][tT]|-x[gG][iI][tT]|-[!-]*x[gG][iI][tT]) return 0 ;; esac; return 1; }
+# A glued option value still starts a git call: rebase -x<cmd>, grep -O<cmd>,
+# --extcmd=<cmd> and the ! of a shell alias.
+is_git_word() {
+  case "$1" in
+    [gG][iI][tT]|-[xO][gG][iI][tT]|-[!-]*[xO][gG][iI][tT]|*[=!][gG][iI][tT]) return 0 ;;
+  esac
+  return 1
+}
 is_branch_word() { case "$1" in [bB][rR][aA][nN][cC][hH]) return 0 ;; esac; return 1; }
 
 # True when the word is a long option that git would read as --delete (or
@@ -153,6 +159,57 @@ is_long_prefix() {
   [ "${#name}" -ge "$min" ] || return 1
   case "$2" in "$name"*) return 0 ;; esac
   return 1
+}
+
+# A command can hide a subcommand from the word checks: a quoted global option
+# value splits at its spaces or separators, an inline alias holds the delete,
+# and for-each-repo names the subcommand after its own options. Set _reworded to
+# the command with those read as Git reads them. The checks read it as well as
+# the command, never in its place.
+_value_re=$'^([^[:space:]"\'\\\\]|\'[^\']*\'|"([^"\\\\]|\\\\.)*"|\\\\"[^"\\\\]*\\\\"|\\\\.)+'
+_option_re='^(.*[[:space:]])(-[cC]|--(git-dir|work-tree|namespace|config-env|attr-source))([[:space:]]+|=)(.*)$'
+_config_start_re=$'^\\\\?["\']?[A-Za-z][A-Za-z0-9-]*\\.'
+_each_repo_re='^(.*)for-each-repo([[:space:]]+(--con[a-z]*[[:space:]]+[^-[:space:]][^[:space:]]*|-[^[:space:]]*))*([[:space:]].*)$'
+reword_options() {
+  local LC_ALL=C rest="$1" out="" opt sep after value plain
+  _reworded="$1"
+  case "$1" in *[gG][iI][tT]*) ;; *) return 0 ;; esac
+  case "$1" in *[\"\'\\]*|*[aA][lL][iI][aA][sS].*|*for-each-repo*) ;; *) return 0 ;; esac
+  # Right to left, so a git call inside bash -c text is read before the -c of bash.
+  while [[ "$rest" =~ $_option_re ]]; do
+    rest="${BASH_REMATCH[1]}" opt="${BASH_REMATCH[2]}" sep="${BASH_REMATCH[4]}"
+    after="${BASH_REMATCH[5]}$out"
+    out="$opt$sep$after"
+    [[ "$after" =~ $_value_re ]] || continue
+    value="${BASH_REMATCH[0]}"
+    case "$opt" in
+      -c|--config-env)
+        # Only a name.key value is git config; bash -c text stays as it is.
+        [[ "$value" =~ $_config_start_re ]] || continue
+        plain="${value//\"/}"
+        plain="${plain//\'/}"
+        plain="${plain//\\/}"
+        case "$plain" in
+          [aA][lL][iI][aA][sS].*=*)
+            plain="${plain#*=}"
+            out="${plain#!}${after:${#value}}"
+            continue ;;
+        esac ;;
+    esac
+    case "$value" in *[\"\'\\]*) out="$opt${sep}Q${after:${#value}}" ;; esac
+  done
+  _reworded="$rest$out"
+  while [[ "$_reworded" =~ $_each_repo_re ]]; do
+    _reworded="${BASH_REMATCH[1]}${BASH_REMATCH[4]}"
+  done
+}
+
+looks_like_branch_delete() {
+  names_branch_delete && return 0
+  reword_options "$command"
+  [ "$_reworded" != "$command" ] || return 1
+  local command="$_reworded"
+  names_branch_delete
 }
 
 # True when the command could destroy or overwrite a local branch: the old
@@ -168,7 +225,7 @@ is_long_prefix() {
 # the git path) that also names branch or update-ref and a delete-like flag is
 # a match too. The strict parser below then rejects every such form, so they
 # block.
-looks_like_branch_delete() {
+names_branch_delete() {
   local -a w rw
   local n opt norm word base dyn=0 sub=0 flagish=0 rwflag=0 ro=0
   case "$command" in
@@ -705,6 +762,8 @@ def word:
     (.Word | word) as $t
     | select(.Op != ">&" or ($t | test("^([0-9]+-?|-)$") | not))
     | "\u0002" + ([$t] | @tsv)
+  elif (.Name? | type) == "object" and .Value? != null and
+    (.Name.Value | IN("GIT_SEQUENCE_EDITOR", "GIT_EDITOR")) then "\u0003"
   else empty end'
 
 # Set _jd to folder $2 joined to $1, as text (no process: this runs for every
@@ -752,19 +811,40 @@ redirect_is_plain() {
   return 0
 }
 
-# True for a git subcommand that runs one of its arguments as a shell command:
-# rebase -x/--exec (also glued, clustered or shortened) and submodule foreach.
+# True for a git subcommand that runs one of its arguments as a command, or
+# stores one that Git runs later. A bare marker is an unreadable word: it can
+# hide a joined value such as --exec=$v.
 git_runs_argument() {
   local sub="$1" w
   shift
   case "$sub" in
-    rebase)
+    filter-branch|for-each-repo|send-email) return 0 ;;
+    submodule) for w; do [ "$w" != foreach ] || return 0; done ;;
+    bisect) for w; do [ "$w" != run ] || return 0; done ;;
+    rebase|difftool)
       for w; do
-        # A bare marker is an unreadable word: it can hide a joined --exec=$v.
-        case "$w" in $'\001'|--ex|--exe|--exec|--ex=*|--exe=*|--exec=*|-x*|-[!-]*x*) return 0 ;; esac
+        case "$w" in $'\001'|--ex|--exe|--exec|--ex=*|--exe=*|--exec=*|--ext*|-x*|-[!-]*x*) return 0 ;; esac
       done ;;
-    submodule)
-      for w; do [ "$w" != foreach ] || return 0; done ;;
+    grep)
+      for w; do
+        case "$w" in $'\001'|-O?*|-[!-]*O?*|--op*=*) return 0 ;; esac
+      done ;;
+    config)
+      for w; do
+        case "$w" in
+          $'\001'|!*) return 0 ;;
+          [cC][oO][rR][eE].[eE][dD][iI][tT][oO][rR]) return 0 ;;
+          [sS][eE][qQ][uU][eE][nN][cC][eE].[eE][dD][iI][tT][oO][rR]) return 0 ;;
+        esac
+      done ;;
+    fetch|pull|ls-remote|clone|push|archive)
+      for w; do
+        case "$sub:$w" in
+          *:$'\001') return 0 ;;
+          fetch:--upl*|pull:--upl*|ls-remote:--upl*|ls-remote:--ex*|clone:--upl*|clone:-u*) return 0 ;;
+          push:--rece*|push:--ex*|archive:--ex*) return 0 ;;
+        esac
+      done ;;
   esac
   return 1
 }
@@ -1040,8 +1120,15 @@ check_call_words() {
 # here-string needs a temp file, and a failed one would skip the checks (fail
 # open). Globbing is off.
 text_scan() {
+  reword_options "$command"
+  local reworded="$_reworded"
+  scan_words "$command"
+  [ "$reworded" = "$command" ] || scan_words "$reworded"
+}
+
+scan_words() {
   local _param_prefix='$'
-  local text="$command" sep line i tail old_ifs="$IFS"
+  local text="$1" sep line i tail old_ifs="$IFS"
   local -a lines cw
   text="${text//\$\{HOME\}/$HOME}"
   text="${text//\$HOME/$HOME}"
@@ -1093,6 +1180,7 @@ parsed_scan() {
   for line in ${lines[@]+"${lines[@]}"}; do
     case "$line" in
       $'\002'*) redirect_is_plain "${line#?}" || runner=1; continue ;;
+      $'\003') runner=1; continue ;; # Git runs this editor value.
     esac
     IFS=$'\t'
     # shellcheck disable=SC2206
@@ -1135,6 +1223,7 @@ parsed_branch_calls_inert() {
   for line in ${lines[@]+"${lines[@]}"}; do
     case "$line" in
       $'\002'*) redirect_is_plain "${line#?}" || return 1; continue ;;
+      $'\003') return 1 ;;
     esac
     IFS=$'\t'
     # shellcheck disable=SC2206

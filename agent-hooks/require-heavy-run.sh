@@ -308,12 +308,18 @@ _reads_stdin_script() {
 # one command gets at most 100 of them (_tree_checks).
 _tree_checks=0
 _tree_heavy() {
-  local tree kind part text plain=""
+  local tree kind part text src="$1" ends=0 plain=""
   # A command that starts with a redirection or a zsh word opens the pass too.
   local start=$'(^|[;&|({\n])[ \t]*(-[ \t]|noglob[ \t]|nocorrect[ \t]|[0-9]*[<>]|&>)'
   [ "${#1}" -le 16384 ] || return 1
   [[ "$1" == *'<<'* || "$1" =~ \|.*sh || "$1" =~ $start ]] || return 1
-  tree="$(printf '%s' "$1" | shfmt -ln=bash --to-json 2>/dev/null)" || return 1
+  # Bash ends a here-doc with no end line at the end of the text. shfmt 3.14
+  # (CI) rejects it, 3.15 does not: add the end line and parse again.
+  local unclosed=$'unclosed here-document .(.+).$'
+  while ! tree="$(printf '%s' "$src" | shfmt -ln=bash --to-json 2>&1)"; do
+    [[ "$tree" =~ $unclosed ]] && [ "$((ends += 1))" -le 5 ] || return 1
+    src+=$'\n'"${BASH_REMATCH[1]}"
+  done
   while IFS= read -r -d '' kind && IFS= read -r -d '' part; do
     if [ "$kind" = F ]; then
       IFS= read -r -d '' text || return 1
@@ -333,7 +339,7 @@ _tree_heavy() {
     fi
   # NUL records: "C command", or "F command text-on-its-stdin". -C0: shfmt
   # counts bytes, whatever PERL_UNICODE says.
-  done < <(printf '%s\0%s' "$1" "$tree" | /usr/bin/perl -C0 -MJSON::PP -0 -e '
+  done < <(printf '%s\0%s' "$src" "$tree" | /usr/bin/perl -C0 -MJSON::PP -0 -e '
     chomp(my $src = <STDIN>);
     local $/;
     my $tree = JSON::PP->new->max_depth(10000)->decode(<STDIN>);

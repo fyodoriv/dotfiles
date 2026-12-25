@@ -419,7 +419,7 @@ CASES
            $'#<#\n- cargo test' $'#\'\ncargo test' \
            $'printf \'cargo test\\n\' | bash -s' "bash <<< 'cargo test'" "echo cargo test | timeout 5 bash -eu" \
            $'{ echo \'make e2e\'; } | (sh)' $'cat <<A | cat | sh\nmake e2e\nA' \
-           '> out.log cargo test' '2>/dev/null make e2e' 'noglob cargo test'; do
+           '> out.log cargo test' '2>/dev/null make e2e' 'noglob cargo test' '<<A <<B cargo test'; do
     run_hook "$c"
     [ "$status" -eq 2 ] || { echo "passed: $c"; failures=$((failures + 1)); }
   done

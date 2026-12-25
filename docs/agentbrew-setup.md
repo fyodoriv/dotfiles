@@ -315,7 +315,9 @@ If this Mac has a Claude model override and its settings are stale, the doctor
 check `agentbrew.claude_model_in_sync` fails. Its fix is
 `dotfiles-agentfile-resync`, which queues a sync even when the global Agentfile
 already matches the merge. The sync reads the same checkout as the check, even
-when `CHEZMOI_SOURCE_DIR` names another one. See
+when `CHEZMOI_SOURCE_DIR` names another one. While that sync runs, the doctor
+says "queued"; run it again after the sync ends. A `claude-code` entry in
+`modelOverrides` turns this check off. See
 `~/.local/share/dotfiles/logs/agentbrew-sync-fix.log`. If that file cannot be
 opened, the sync runs without a log.
 

@@ -543,8 +543,12 @@ _fix() {
     # Dynamic shell scope lasts only for this repair's verification call.
     # shellcheck disable=SC2034 # sourced module helpers read this dynamic scope
     local DOCTOR_VERIFY_REPAIR=true
+    # A verify command sets this when its repair is still running.
+    local DOCTOR_VERIFY_QUEUED=""
     if eval "$verify_cmd" >/dev/null 2>&1; then
       fixed "$desc"
+    elif [ -n "$DOCTOR_VERIFY_QUEUED" ]; then
+      audit_warn "$desc: $DOCTOR_VERIFY_QUEUED" "run dotfiles doctor again after it ends"
     else
       fail "$failure_desc ${DIM}(fix ran but the check still fails)${NC}$(_fix_hint "$cmd")"
     fi
@@ -588,6 +592,8 @@ check() {
     elif (( fail_count > _x0 )); then
       $JSON_MODE && _json_add "$id" "fail" "$fail_desc" "$fix_cmd"
       failed_check_ids+=("$id")
+    else
+      $JSON_MODE && _json_add "$id" "warn" "$desc" "$fix_cmd"
     fi
   else
     $JSON_MODE && _json_add "$id" "fail" "$fail_desc" "$fix_cmd"

@@ -201,12 +201,18 @@ _agentbrew_global_agentfile_in_sync() (
       echo "cannot open $log; the sync runs without a log" >&2
       log=/dev/null
     fi
-    # A lock left by a killed run is freed after an hour.
-    [ -z "$(find "$lock" -maxdepth 0 -mmin +60 2>/dev/null)" ] || rmdir "$lock" 2>/dev/null
+    # A lock whose sync is gone is free at once, and any lock after an hour.
+    if { [ -s "$lock.pid" ] && ! kill -0 "$(cat "$lock.pid" 2>/dev/null)" 2>/dev/null; } ||
+      [ -n "$(find "$lock" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then
+      rm -f "$lock.pid"
+      rmdir "$lock" 2>/dev/null
+    fi
     if mkdir "$lock" 2>/dev/null; then
+      rm -f "$lock.pid"
       # The sync must read the checkout this check read.
-      CHEZMOI_SOURCE_DIR="$DOTFILES_DIR" nohup bash -c 'trap "rmdir \"$1\"" EXIT; bash "$2"' _ "$lock" \
+      CHEZMOI_SOURCE_DIR="$DOTFILES_DIR" nohup bash -c 'trap "rm -f \"$1.pid\"; rmdir \"$1\"" EXIT; bash "$2"' _ "$lock" \
         "$DOTFILES_DIR/.chezmoiscripts/run_after_agentbrew-sync.sh" >> "$log" 2>&1 < /dev/null &
+      echo "$!" > "$lock.pid"
     fi
     return 0
   fi
@@ -218,12 +224,18 @@ check "agentbrew.global_agentfile_in_sync" "global Agentfile matches dotfiles/ov
   "_agentbrew_global_agentfile_in_sync" \
   "bash '$DOTFILES_DIR/bin/dotfiles-agentfile-resync'"
 
+# True while the sync that a repair queued is still a live process.
+_agentbrew_sync_running() {
+  local lock="$HOME/.local/state/dotfiles/agentbrew-sync-fix.lock" pid
+  [ -d "$lock" ] && pid="$(cat "$lock.pid" 2>/dev/null)" && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
 # A matching global Agentfile says nothing about Claude's own settings, so
 # this compares them with this Mac's model choice (#1489). No agentbrew start.
+# Returns 75 after a repair whose sync has not ended.
 _agentbrew_claude_model_in_sync() (
   local settings="$HOME/.claude/settings.json" global="$HOME/.config/agentbrew/Agentfile.yaml"
   [ -f "$settings" ] && [ -f "$global" ] && [ -f "$DOTFILES_DIR/lib/claude-model-layer.sh" ] || return 0
-  command -v agentbrew >/dev/null 2>&1 && command -v yq >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
 
   local layer want
   # shellcheck source=../lib/claude-model-layer.sh
@@ -233,19 +245,30 @@ _agentbrew_claude_model_in_sync() (
   want="$(yq -r '.defaultModel // ""' "$layer")"
   rm -f "$layer"
   [ -n "$want" ] || return 0
-  # A per-agent override wins; null leaves Claude's own model alone.
-  if [ "$(yq -r '(.modelOverrides // {}) | has("claude-code")' "$global" 2>/dev/null)" = true ]; then
-    want="$(yq -r '.modelOverrides."claude-code" // ""' "$global")"
-    [ -n "$want" ] || return 0
-  fi
+  # claude.model_default does not read a per-agent override, so a check that
+  # wanted it here would turn the model back and forth with that one.
+  [ "$(yq -r '(.modelOverrides // {}) | has("claude-code")' "$global" 2>/dev/null)" != true ] || return 0
   [ "$(jq -r '.model // ""' "$settings" 2>/dev/null)" != "$want" ] || return 0
-  # Right after the repair, the queued sync may still be running.
-  [ "${DOCTOR_VERIFY_REPAIR:-}" = true ] && [ -d "$HOME/.local/state/dotfiles/agentbrew-sync-fix.lock" ]
+  [ "${DOCTOR_VERIFY_REPAIR:-}" = true ] && _agentbrew_sync_running && return 75
+  return 1
 )
 
-check "agentbrew.claude_model_in_sync" "Claude uses this Mac's model choice" \
-  "_agentbrew_claude_model_in_sync" \
-  "bash '$DOTFILES_DIR/bin/dotfiles-agentfile-resync'"
+_agentbrew_claude_model_check() {
+  local rc=0
+  _agentbrew_claude_model_in_sync || rc=$?
+  # shellcheck disable=SC2034 # read by the doctor's _fix
+  [ "$rc" -ne 75 ] || DOCTOR_VERIFY_QUEUED="queued, the sync has not ended"
+  return "$rc"
+}
+
+if command -v yq >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  check "agentbrew.claude_model_in_sync" "Claude uses this Mac's model choice" \
+    "_agentbrew_claude_model_check" \
+    "bash '$DOTFILES_DIR/bin/dotfiles-agentfile-resync'"
+else
+  check_advisory "agentbrew.claude_model_in_sync" "Claude model choice not checked: yq or jq is missing" \
+    "false" "run dotfiles apply to install yq and jq"
+fi
 
 # This Mac's local Agentfile layer (lib/agentfile-layers.sh). A file with an
 # error is skipped by apply, so the drift check above still passes; this

@@ -527,10 +527,10 @@ wait_for_resync() {
   [[ "$output" == *"FAIL agentbrew.claude_model_in_sync"* ]]
   wait_for_resync
   assert_fixture_model
-  # A per-agent override wins over the machine's general choice. Only the new
-  # check runs: the drift check would rewrite this hand-edited file first.
+  # With a per-agent override the check stays out, so it cannot fight
+  # claude.model_default. Only the new check runs: the drift check would
+  # rewrite this hand-edited file first.
   printf 'modelOverrides:\n  claude-code: agent-only-model\n' >> "$HOME/.config/agentbrew/Agentfile.yaml"
-  printf '{"model":"agent-only-model"}\n' > "$HOME/.claude/settings.json"
   run doctor_fix_model agentbrew.claude_model_in_sync
   echo "$output"
   [[ "$output" == *"PASS agentbrew.claude_model_in_sync"* ]]
@@ -561,4 +561,59 @@ wait_for_resync() {
   [ "$status" -eq 0 ]
   wait_for_resync
   grep -q '^sync ' "$AGENTBREW_CALLS"
+}
+
+# A stale model and a repair lock that names the process $1.
+stale_model_with_lock() {
+  lock="$HOME/.local/state/dotfiles/agentbrew-sync-fix.lock"
+  mkdir -p "$lock" "$HOME/.config/agentbrew" "$HOME/.claude"
+  echo "$1" > "$lock.pid"
+  printf 'mcp: []\n' > "$HOME/.config/agentbrew/Agentfile.yaml"
+  printf '{"model":"stale-model"}\n' > "$HOME/.claude/settings.json"
+}
+
+# The model check as _fix verifies a repair: prints its status and queued text.
+verify_model() {
+  env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
+    DOTFILES_CLAUDE_MODEL=fixture-claude-model bash -c 'DOTFILES_DIR="$1"; LIST_MODE=true
+      check() { :; }; check_advisory() { :; }; audit_warn() { :; }
+      source "$1/modules/agentbrew/doctor.sh"
+      DOCTOR_VERIFY_REPAIR=true DOCTOR_VERIFY_QUEUED=""
+      _agentbrew_claude_model_check; echo "$? $DOCTOR_VERIFY_QUEUED"' _ "$REPO_ROOT"
+}
+
+@test "a repair whose sync is alive is queued, not done (#1489)" {
+  sleep 60 3>&- &
+  local sync_pid=$!
+  stale_model_with_lock "$sync_pid"
+  run verify_model
+  kill "$sync_pid"
+  [ "$output" = "75 queued, the sync has not ended" ]
+}
+
+@test "a lock left by a dead sync is not a repair, and the next resync frees it (#1489)" {
+  true &
+  local dead_pid=$!
+  wait "$dead_pid"
+  stale_model_with_lock "$dead_pid"
+  run verify_model
+  [ "$output" = "1 " ]
+  export AGENTBREW_CALLS="$TEST_DIR/calls"
+  run env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
+    AGENTBREW_CALLS="$AGENTBREW_CALLS" DOTFILES_CLAUDE_MODEL=fixture-claude-model \
+    bash "$REPO_ROOT/bin/dotfiles-agentfile-resync"
+  [ "$status" -eq 0 ]
+  wait_for_resync
+  grep -q '^sync ' "$AGENTBREW_CALLS"
+}
+
+@test "without yq the model check warns instead of passing (#1489)" {
+  [ ! -x /usr/bin/yq ] && [ ! -x /bin/yq ] || skip "yq is in a system folder"
+  run env -i HOME="$HOME" PATH="/usr/bin:/bin" bash -c 'DOTFILES_DIR="$1"; LIST_MODE=true
+    check() { [ "$1" != agentbrew.claude_model_in_sync ] || echo CHECK; }
+    check_advisory() { [ "$1" != agentbrew.claude_model_in_sync ] || echo "WARN $2"; }
+    audit_warn() { :; }
+    source "$1/modules/agentbrew/doctor.sh"' _ "$REPO_ROOT"
+  [[ "$output" == *"WARN Claude model choice not checked"* ]]
+  [[ "$output" != *CHECK* ]]
 }

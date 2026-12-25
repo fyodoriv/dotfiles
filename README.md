@@ -1157,7 +1157,9 @@ To see the Mac workload (`http://127.0.0.1:8765/`) and all agent sessions
 `dotfiles apply`. agentsview must be installed. While the agent message board
 is on and agentbrew has installed its page files, its read-only page is at `http://127.0.0.1:8766/`. `dotfiles-mac-dashboard check`
 names a viewer that does not answer twice, so one slow answer on a busy Mac
-does not count. All listen on this Mac only. agentsview can
+does not count. It also asks the session page for its numbers and prints
+`agentsview-data` when the page is open but cannot give them within 10 seconds.
+All listen on this Mac only. agentsview can
 download model price lists from GitHub. While another agentsview server runs,
 the agentsview job waits for it to stop instead of restarting every minute.
 With `dashboards` off, `status` does not list the three viewer jobs.

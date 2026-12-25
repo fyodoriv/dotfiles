@@ -42,11 +42,18 @@ MAC_TITLE = b"<title>Mac workload</title>"
 PROBES = {
     "mac-dashboard": MAC_PROBE,
     "agentsview": "http://127.0.0.1:8080/api/v1/sync/status",
+    # The status address reads no data. This one reads the database, so it shows
+    # a page that is open but cannot give its numbers.
+    "agentsview-data": "http://127.0.0.1:8080/api/v1/stats",
     "netdata": NETDATA.replace("/data", "/info"),
 }
 # A failed page is asked again. Both asks, the pause and board_on() must end
 # inside 60 seconds: agentbrew's daily report stops `check` there.
 PROBE_TIMEOUT = 20
+DATA_TIMEOUT = 10
+# A field that only the agentsview answer has: a server that answers every path
+# must not pass.
+AGENTSVIEW_FIELD = {"agentsview": "startup_pending", "agentsview-data": "session_count"}
 RETRY_PAUSE = 5
 # The log of each long-running job, trimmed while it runs.
 LOG_DIR = "~/.local/share/dotfiles/logs"
@@ -258,15 +265,16 @@ def serve_board(port):
 def ask(name, url):
     """None when the viewer answers, else why it did not."""
     try:
-        with urllib.request.urlopen(url, timeout=PROBE_TIMEOUT) as r:
+        limit = DATA_TIMEOUT if name == "agentsview-data" else PROBE_TIMEOUT
+        with urllib.request.urlopen(url, timeout=limit) as r:
             body = r.read()
     except (OSError, http.client.HTTPException) as e:
         return str(e) or type(e).__name__
     if name == "mac-dashboard" and MAC_TITLE not in body:
         return "another server holds the port"
-    if name == "agentsview":
-        try:  # a server that answers every path has no such field
-            ours = "startup_pending" in json.loads(body)
+    if name in AGENTSVIEW_FIELD:
+        try:
+            ours = AGENTSVIEW_FIELD[name] in json.loads(body)
         except (ValueError, TypeError):
             ours = False
         if not ours:

@@ -308,6 +308,39 @@ assert got == ["another server holds the port"] * 3 + [None], got
 PY
 }
 
+@test "check names a session page that is open but gives no data" {
+  run python3 - "$BIN" <<'PY'
+import importlib.machinery, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+assert m.PROBES["agentsview-data"].endswith("/api/v1/stats")
+assert m.DATA_TIMEOUT < m.PROBE_TIMEOUT
+class Stuck(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/data":
+            time.sleep(5)
+            return
+        self.send_response(200); self.end_headers()
+        self.wfile.write(b'{"startup_pending": false}')
+    def log_message(self, *a): pass
+s = ThreadingHTTPServer(("127.0.0.1", 0), Stuck)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{s.server_port}"
+m.board_on = lambda: False
+m.PROBES = {"agentsview": base + "/status", "agentsview-data": base + "/data"}
+m.DATA_TIMEOUT, m.RETRY_PAUSE = 1, 0
+sys.exit(m.main(["check"]))
+PY
+  [ "$status" -eq 1 ]
+  [ "${lines[${#lines[@]}-1]}" = "down: agentsview-data" ]
+}
+
+@test "agentsview is not a Background job" {
+  # macOS slows the disk reads of a Background job: a sync then ran 40 minutes.
+  run grep -A1 '<key>ProcessType</key>' "$REPO_ROOT/launchagents/com.dotfiles.agentsview.plist.tmpl"
+  [[ "$output" == *"<string>Standard</string>"* ]]
+}
+
 @test "a Netdata chart with only empty rows is a failed part" {
   python3 - "$BIN" <<'PY'
 import importlib.machinery, io, sys

@@ -130,7 +130,7 @@ review	bin/agent-tmux	9b7007fcd4fe8b9a474c99a22257a2eb4fc6ba78	rule-classificati
 review	bin/agentbrew	af1bea5b514fd9007f6d315073a6f282afef9c54	rule-classification	docs/plans/rust-source-classification.md
 review	bin/app-priority	c42cbd1b07dbc359f527b76b7e0b0c5e8162a31b	rule-classification	docs/plans/rust-source-classification.md
 review	bin/app-priority-native	edf97c9a1b92dbf7da1c8c625030e477070f1752	rule-classification	docs/plans/rust-source-classification.md
-review	bin/bats-affected	a1ee828510d4596abdb6428f02ebf8f47460a501	rule-classification	docs/plans/rust-source-classification.md
+review	bin/bats-affected	d350c47a55a95ad4ffcec408eb423952e0a7e592	rule-classification	docs/plans/rust-source-classification.md
 review	bin/browser-connect	390b349cf8a1efcf2f4e4339369a73f989eedf7f	rule-classification	docs/plans/rust-source-classification.md
 review	bin/cached-run	75c24f963e9d8bf7bf24592210e85355ff1ee131	rule-classification	docs/plans/rust-source-classification.md
 review	bin/cheat	174fc1e30a1dda078da46f18a44da545f8da144e	rule-classification	docs/plans/rust-source-classification.md
@@ -1732,7 +1732,7 @@ review	tests/app-priority.bats	5916a06b409644196a38867fddb08fc9fc4bb16f	rule-cla
 review	tests/apply-defaults.bats	9405350f9e23071d06817257ae3297028e17e8c6	rule-classification	docs/plans/rust-source-classification.md
 review	tests/audit.bats	f19c9e2f631173139c5e4c9f39518686fbdcb82f	rule-classification	docs/plans/rust-source-classification.md
 review	tests/bash32/bash	db1b81f7dc339d0270d3d89cd9567d856c6004ca	rule-classification	docs/plans/rust-source-classification.md
-review	tests/bats-affected.bats	31ad78abfcdcf5037f265966dbe1943b36c4d1f4	rule-classification	docs/plans/rust-source-classification.md
+review	tests/bats-affected.bats	82567062c11d282e06d449b0e3e38a4796085fc3	rule-classification	docs/plans/rust-source-classification.md
 review	tests/before-after.bats	fdf3e041bb4b6ee08d80d49e430d5d951d0d6c55	rule-classification	docs/plans/rust-source-classification.md
 review	tests/benchmark-run.bats	b9c6e1751cd0af06f1e275f59df1be0c8d2ae874	rule-classification	docs/plans/rust-source-classification.md
 review	tests/bin-dotfiles-update.bats	4a17480e4fff01f13f1f33c47390c759e66d29f1	rule-classification	docs/plans/rust-source-classification.md
@@ -1897,7 +1897,7 @@ review	tests/fixtures/migration-receipts/non-test-source-classification.json	838
 review	tests/fixtures/migration-receipts/non-test-source-classification.py	0b7c6a4c6d7e1267f7072ca09ba71da4958bef54	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-bin-source-inventory-evidence.json	1aeaf83b309b3c2ea06f26197d4bfb435eb20cd4	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-current-bin-source-receipt.json	416959ef7c582caf346bb0b8cc09a6f7b5da1f30	rule-classification	docs/plans/rust-source-classification.md
-review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	c1324d4e82e3338738a61bf102520fb06d2689cc	rule-classification	docs/plans/rust-source-classification.md
+review	tests/fixtures/migration-receipts/rust-embedded-discovery-review.json	a334f7da5da79fd00e5981fdc80777e0c1eb10e6	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-git-hook-source-receipt.json	0ec90fac2d5cffea39f1e7e7660ba4cfee890298	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-caller-receipt.json	22cdcc342d9264c89a20327b5625512793f8b41d	rule-classification	docs/plans/rust-source-classification.md
 review	tests/fixtures/migration-receipts/rust-library-source-receipt.json	f115b19545822da6d8a9888d77d9d59054e80bc6	rule-classification	docs/plans/rust-source-classification.md
@@ -1998,7 +1998,7 @@ review	tests/headless-chrome-unlocked.bats	8ac5b39c92860f220cef51aa2f942c9d02638
 review	tests/heal-stuck-agents.bats	df142d375a8f9e61dcfde929069c601d0a7226d9	rule-classification	docs/plans/rust-source-classification.md
 review	tests/heavy-run-discovery-json.bats	6779e417035beb0323fd1ee028c78825358951b0	rule-classification	docs/plans/rust-source-classification.md
 review	tests/heavy-run-project-identity.bats	328bba0704d1b57e193e66df92b8707240739a3e	rule-classification	docs/plans/rust-source-classification.md
-review	tests/heavy-run.bats	00a924ff909b761e926f410c0b3904d7aee4002f	rule-classification	docs/plans/rust-source-classification.md
+review	tests/heavy-run.bats	266ec1bcd5e3c4a4853de91e92e935b1ffe53203	rule-classification	docs/plans/rust-source-classification.md
 review	tests/helpers/doctor-status-diagnostic.bash	504745341f11502fa470d926a406f286155c8ea9	rule-classification	docs/plans/rust-source-classification.md
 review	tests/helpers/duplicate_identity.py	b11d9c3cbb8b53c5f0c60a431956663890af08f0	rule-classification	docs/plans/rust-source-classification.md
 review	tests/helpers/heavy-run-legacy-handoff.pl	75ed45aa8552db7f95c99c86a052ee267cc40101	rule-classification	docs/plans/rust-source-classification.md
@@ -2359,7 +2359,7 @@ observation	embedded	bin/agent-tab	bytes:8272-8287:jq	c29b9202226d13c1645b32ceaf
 observation	embedded	bin/agent-tab	bytes:9261-9435:jq	c29b9202226d13c1645b32ceaf2b172dc6356f49
 observation	embedded	bin/agent-tab	bytes:9596-9755:jq	c29b9202226d13c1645b32ceaf2b172dc6356f49
 observation	embedded	bin/app-priority	bytes:418-474:perl	c42cbd1b07dbc359f527b76b7e0b0c5e8162a31b
-observation	embedded	bin/bats-affected	bytes:7339-8291:ruby	a1ee828510d4596abdb6428f02ebf8f47460a501
+observation	embedded	bin/bats-affected	bytes:7756-8708:ruby	d350c47a55a95ad4ffcec408eb423952e0a7e592
 observation	embedded	bin/cheat	bytes:1455-1912:jq	174fc1e30a1dda078da46f18a44da545f8da144e
 observation	embedded	bin/check-all	bytes:1394-1419:jq	96e7b90d8d9d0c5d4b5b5416a279055f587ef61a
 observation	embedded	bin/chrome-enforce-profile	bytes:1560-2830:python	52b5a1139948fb2d55996b9a7ff3dbadce7ef392

@@ -386,7 +386,8 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
   # appends `export PATH=/Users/<name>/...` edits a tracked file. Block a
   # staged line that adds a literal /Users/<name> path there; the line
   # belongs in ~/.zshrc.local (dotfiles-sync moves pure appends there).
-  home_path_hits="$(git diff --cached --unified=0 --no-color -- home/ 2>/dev/null |
+  home_path_hits="$(git diff --cached --unified=0 --no-color --no-ext-diff --no-textconv --text \
+    --src-prefix=a/ --dst-prefix=b/ -- home/ 2>/dev/null |
     awk '/^\+\+\+ b\// { file = substr($0, 7); sub(/\t$/, "", file); next }
          /^\+/ && /\/Users\/[A-Za-z0-9._-]+/ { print file "\t" substr($0, 2) }')"
   # Drop a line that the same file holds at a public merge parent.

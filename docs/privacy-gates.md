@@ -75,6 +75,8 @@ short version every contributor needs:
    off replace refs (`GIT_NO_REPLACE_OBJECTS`) and the graft file
    (`GIT_GRAFT_FILE`). Hooks that run after them inherit both settings.
    Shallow clones work as before.
+   Each read of content asks Git for the stored text: no text converter, no
+   external diff, no `binary` attribute and no output encoding for messages.
    The per-commit scans skip only what the destination itself says it has
    (#1430, #1439); no local ref is trusted. For a known branch that is the
    reported tip, plus the destination's default branch when the range holds a

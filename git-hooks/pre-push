@@ -410,7 +410,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
                /^@@( |$)/ { hunk = 1; next }
                hunk && /^\+/ { print }' &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
-          git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
+          git -C "$CURRENT_REPO" log -1 --encoding=none --format=%B "$commit" 2>/dev/null
       } | oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -aiE -f /dev/fd/3 >/dev/null 2>&1; then
         history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
         [ "${#history_hits[@]}" -ge 20 ] && break
@@ -470,7 +470,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
           /^@@( |$)/ { hunk = 1; next }
           !hunk && /^\+\+\+ / { p = substr($0, 5); sub(/^b\//, "", p); skip = (allow != "" && p ~ allow); next }
           hunk && /^\+/ && !skip { print substr($0, 2) }' &&
-        git -C "$CURRENT_REPO" log -1 --format=%B "$commit" 2>/dev/null
+        git -C "$CURRENT_REPO" log -1 --encoding=none --format=%B "$commit" 2>/dev/null
     } > "$marker_dir/c.$commit" || private_scan_error
   done < "$marker_dir/commits"
   marker_hits=()

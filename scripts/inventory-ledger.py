@@ -7,9 +7,9 @@ Usage (from the repository root, after committing the source changes):
 The ledgers pin Git blob ids, so any source edit makes them stale. This script
 keeps every reviewed record's text and refreshes only its blob id. A
 hand-kept boundary review pins a program by blob id and byte offsets; both move
-when the program and the byte on each side of it are unchanged. A changed
-program keeps its old pin, so the cold review test fails until a person reviews
-it. A path with
+only when the whole source lines of the program are unchanged and the scanner
+reports a program at exactly the new place. Else the pin stays, the path is
+printed, and the cold review test fails until a person reviews it. A path with
 no record gets one from the ordered RULES table below; each executable rule
 names a slice from "Recorded exceptions" in docs/plans/rust-migration.md (git history).
 Embedded programs come from the static shell scanner (migration-check
@@ -165,23 +165,76 @@ def read_ledger(name):
             if line and not line.startswith("#")]
 
 
-def positions(data, needle):
-    found, at = [], data.find(needle)
+def line_block(data, start, end):
+    """Byte range of the whole source lines that hold data[start:end].
+
+    Lines joined by a trailing backslash, pipe or ampersand belong to the block.
+    """
+    def joined(newline):
+        return data[:newline].rstrip().endswith((b"\\", b"|", b"&"))
+
+    first = data.rfind(b"\n", 0, start) + 1
+    while first and joined(first - 1):
+        first = data.rfind(b"\n", 0, first - 1) + 1
+    last = data.find(b"\n", max(end - 1, start))
+    while last >= 0 and joined(last):
+        last = data.find(b"\n", last + 1)
+    return first, len(data) if last < 0 else last + 1
+
+
+def line_positions(data, block):
+    """Offsets where block stands as whole lines in data."""
+    found, at = [], data.find(block)
     while at >= 0:
-        found.append(at)
-        at = data.find(needle, at + 1)
+        stop = at + len(block)
+        if (not at or data[at - 1:at] == b"\n") and (stop == len(data) or block.endswith(b"\n")):
+            found.append(at)
+        at = data.find(block, at + 1)
     return found
 
 
 def moved_to(old, new, start, end):
-    """New start of old[start:end], or None when a person must review it again."""
-    lead = 1 if start else 0
-    needle = old[start - lead:end + 1]
-    was, now = positions(old, needle), positions(new, needle)
+    """New start of old[start:end] when its source lines are unchanged, else None."""
+    first, last = line_block(old, start, end)
+    block = old[first:last]
+    was, now = line_positions(old, block), line_positions(new, block)
     # The k-th copy stays the k-th copy. A changed copy count is ambiguous.
-    if len(was) != len(now) or start - lead not in was:
+    if len(was) != len(now) or first not in was:
         return None
-    return now[was.index(start - lead)] + lead
+    moved = now[was.index(first)]
+    # A line added before or after can join the block to another command.
+    if line_block(new, moved + start - first, moved + end - first) != (moved, moved + len(block)):
+        return None
+    return moved + start - first
+
+
+def scan_shell(path):
+    """Scanner findings for one committed shell source, or None when it cannot parse it."""
+    shfmt = shutil.which("shfmt")
+    if not shfmt or not CHECKER.exists():
+        raise SystemExit("need shfmt and a release build of migration-check (heavy-run cargo build --locked --offline --release)")
+    run = subprocess.run([str(CHECKER), "inventory", "--scan-shell", path, "--shfmt", shfmt],
+                         cwd=ROOT, capture_output=True, text=True)
+    return json.loads(run.stdout)["findings"] if run.returncode == 0 else None
+
+
+def new_pin(entry, current):
+    """(start, end) of the reviewed program in blob current, or None for a person to review.
+
+    Two proofs are needed: unchanged source lines, and a scanner finding at
+    exactly that place. A commented-out or quoted copy has no finding.
+    """
+    try:
+        old = git("cat-file", "blob", entry["source_object"], binary=True)
+    except subprocess.CalledProcessError:
+        return None
+    start = moved_to(old, git("cat-file", "blob", current, binary=True), entry["start"], entry["end"])
+    if start is None:
+        return None
+    end = start + entry["end"] - entry["start"]
+    wanted = ("embedded", start, end, entry["language"])
+    found = scan_shell(entry["path"]) or []
+    return (start, end) if any((f["kind"], f["start"], f["end"], f["category"]) == wanted for f in found) else None
 
 
 def repin(paths):
@@ -192,14 +245,14 @@ def repin(paths):
         review = json.loads((ROOT / path).read_text())
         for entry in review["entries"]:
             current = paths.get(entry["path"], (None, None))[1]
-            if current in (None, entry["source_object"]):
+            if current == entry["source_object"]:
                 continue
-            old = git("cat-file", "blob", entry["source_object"], binary=True)
-            new = git("cat-file", "blob", current, binary=True)
-            start = moved_to(old, new, entry["start"], entry["end"])
-            if start is None:
+            pin = new_pin(entry, current) if current else None
+            if pin is None:
+                print(f"inventory-ledger: kept the old pin: {entry['path']} bytes {entry['start']}-{entry['end']} "
+                      f"in {path}; review it by hand", file=sys.stderr)
                 continue
-            entry.update(source_object=current, start=start, end=start + entry["end"] - entry["start"])
+            entry.update(source_object=current, start=pin[0], end=pin[1])
             moved[path] = json.dumps(review, indent=2) + "\n"
         reviews.append(review)
     return reviews, moved
@@ -207,9 +260,6 @@ def repin(paths):
 
 def scan_embedded(paths, records, reviews):
     """Run the static scanner on shell sources; return embedded entries not pinned elsewhere."""
-    shfmt = shutil.which("shfmt")
-    if not shfmt or not CHECKER.exists():
-        raise SystemExit("need shfmt and a release build of migration-check (heavy-run cargo build --locked --offline --release)")
     pinned = set()
     for review in reviews:
         for entry in review["entries"]:
@@ -218,12 +268,11 @@ def scan_embedded(paths, records, reviews):
     for path, (mode, oid) in sorted(paths.items()):
         if mode == "120000" or not is_executable(path, mode, oid) or not _shell(path, oid):
             continue
-        run = subprocess.run([str(CHECKER), "inventory", "--scan-shell", path, "--shfmt", shfmt],
-                             cwd=ROOT, capture_output=True, text=True)
-        if run.returncode != 0:
+        findings = scan_shell(path)
+        if findings is None:
             unparsed += 1
             continue
-        for finding in json.loads(run.stdout)["findings"]:
+        for finding in findings:
             if finding["kind"] == "unresolved":
                 unresolved += 1
             if finding["kind"] != "embedded":

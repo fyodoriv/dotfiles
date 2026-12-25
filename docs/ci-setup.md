@@ -110,13 +110,14 @@ the tests, and push nothing. You do not refresh the ledgers in your PR. The
 daily [ledger refresh](../.github/workflows/inventory-ledger-refresh.yml)
 updates the committed copy.
 
-A hand-kept pin moves by itself when the reviewed program and the byte on each
-side of it are unchanged. When the program changes, the job fails: review the
-new program, then edit its `source_object`, `start` and `end`.
+A hand-kept pin moves by itself only when the whole source lines of the
+program are unchanged and the shell scanner reports a program at exactly the
+new place. Else the refresh prints the path and the job fails: review the
+program, then edit its `source_object`, `start` and `end`.
 
 Because the jobs refresh first, they do not fail for a new file without a
-ledger row, a deleted path, a stale generated pin or a hand edit of a generated
-ledger. To check the committed copy, run
+ledger row, a deleted path with no hand-kept pin, a stale generated pin or a
+hand edit of a generated ledger. A deleted path with a hand-kept pin fails. To check the committed copy, run
 `heavy-run python3 scripts/inventory-ledger.py --check`. It needs `shfmt`
 and the release build of `migration-check`.
 

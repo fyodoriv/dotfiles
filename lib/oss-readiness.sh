@@ -422,6 +422,8 @@ oss_readiness_scan_secrets() {
 # Writes the lines of file "$2" that no blob "$3"... of repo "$1" holds. One
 # Git call reads each distinct blob once. Returns 2 when a blob cannot be read.
 oss_readiness_lines_not_in() {
+  # The table below needs bash 4. An older shell must never read as clean.
+  [ "${BASH_VERSINFO[0]}" -ge 4 ] || return 2
   local repo="$1" content="$2" sha known status=0
   local -a ids=()
   local -A seen=()
@@ -453,8 +455,8 @@ oss_readiness_new_lines() {
   local repo="$1" path="$2" content="$3" rev out tree entry
   local -a blobs=()
   shift 3
-  # A name with a line break does not fit on one input line: every line is new.
-  if [[ "$path" == *$'\n'* ]]; then
+  # Treat unusual path names as new lines.
+  if [[ "$path" == *$'\n'* || "$path" == *$'\r'* || "$path" =~ -g[0-9a-fA-F]{4,} ]]; then
     cat -- "$content" || return 2
     return 0
   fi

@@ -439,12 +439,29 @@ _new_lines() {
 }
 
 @test "new lines are all lines when no revision has a file in the path" {
-  printf 'd1\nfresh\n' > "$TEST_DIR/content"
+  # The content holds the bytes of the folder's own tree.
+  { git -C "$REPO" cat-file tree HEAD:folder; printf '\nfresh\n'; } > "$TEST_DIR/content"
 
-  _new_lines folder HEAD
+  run bash -c 'source "$1"; oss_readiness_new_lines "$2" folder "$3" HEAD > "$4"' \
+    _ "$SCAN_LIB" "$REPO" "$TEST_DIR/content" "$TEST_DIR/new"
 
   [ "$status" -eq 0 ]
-  [ "$output" = $'d1\nfresh' ]
+  cmp "$TEST_DIR/content" "$TEST_DIR/new"
+}
+
+@test "new lines treat unusual path names as new lines" {
+  local name
+  local -a names=($'two\nparts' $'ends\r' notes-gabcdef12)
+  for name in "${names[@]}" ends; do printf 'a1\n' > "$REPO/$name"; done
+  _commit "test: unusual names"
+  printf 'a1\n' > "$TEST_DIR/content"
+
+  for name in "${names[@]}"; do
+    _new_lines "$name" HEAD
+
+    [ "$status" -eq 0 ]
+    [ "$output" = a1 ] || { printf 'skipped lines for %q\n' "$name"; return 1; }
+  done
 }
 
 @test "new lines fail when a revision cannot be read" {

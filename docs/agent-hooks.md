@@ -810,8 +810,9 @@ sees only commands an agent types, not tests that start inside `git push`.
 projects, at most that many browser runs go at once.
 
 A browser test command counts without the flag, because the agent hook and
-people type plain `heavy-run`. These are recognized, also behind `env`, `VAR=x`,
-or `timeout N`:
+people type plain `heavy-run`. These are recognized, also behind `env` or
+`timeout N` (without flags). `VAR=x` works only before `heavy-run` or behind
+`env`:
 
 - `playwright test`, also through `npx`, `bunx`, or `npm`/`pnpm`/`yarn` `exec`;
 - `e2e*` and `ui*` package scripts, and `make e2e`;
@@ -819,7 +820,8 @@ or `timeout N`:
   `e2e` package script.
 
 Other names, such as `npm test` or a gate script that starts a browser inside,
-need `--browser`. To let more browser runs go at once, raise
+need `--browser`. `make e2e` counts also in a repo where it starts no browser;
+it then only waits. To let more browser runs go at once, raise
 `heavy_run_browser_slots`.
 
 - A browser run that waits only for this limit is skipped, like a project at

@@ -2298,7 +2298,8 @@ auto_env() {
   unset BASH_ENV # it can put real tools ahead of the stubs
   export PATH="$bin:$PATH"
   for cmd in "playwright test" "npx -y playwright@1 test" "pnpm --filter web e2e" "pnpm exec playwright test" \
-    "npm run ui:audit" "make e2e" "e2e.sh" "env CI=1 npx playwright test" "bash -c 'npx playwright test'"; do
+    "npm run ui:audit" "make e2e" "e2e.sh" "env CI=1 npx playwright test" "bash -c 'npx playwright test'" \
+    "bash -o pipefail -c 'npx playwright test'" "bash -euo pipefail -c 'npx playwright test'"; do
     eval "run \"\$SCRIPT\" $cmd"
     [[ "$output" == *"slot 1: "*"[browser]"* ]] || { echo "not marked: $cmd: $output"; return 1; }
   done
@@ -2316,6 +2317,7 @@ auto_env() {
   for cmd in "playwright install" "npm test" "npm run build" "make test-all" "make -n e2e" \
     "bash -c 'npm test'"; do
     eval "run \"\$SCRIPT\" $cmd"
+    [ "$status" -eq 0 ] && [[ "$output" == *"slot 1: "* ]] || { echo "did not run: $cmd: $output"; return 1; }
     [[ "$output" != *"[browser]"* ]] || { echo "marked: $cmd: $output"; return 1; }
   done
 }

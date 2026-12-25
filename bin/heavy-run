@@ -533,6 +533,8 @@ is_browser_test() {
       while [ $# -gt 0 ]; do
         case "$1" in
           -*c) [[ "${2:-}" =~ $text ]]; return ;;
+          # -o NAME takes a value, also combined as in -euo pipefail.
+          -*[oO] | +*[oO]) shift; [ $# -eq 0 ] || shift ;;
           -*) shift ;;
           *) [ "${1##*/}" = e2e.sh ]; return ;;
         esac

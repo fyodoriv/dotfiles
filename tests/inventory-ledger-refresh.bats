@@ -89,13 +89,29 @@ fake_generator() {
   [ "$(git rev-list --count HEAD)" -eq 1 ]
 }
 
-@test "a hand-kept pin moves with an unchanged program and stays for a changed one" {
-  cd "$REPO"
-  local receipts=tests/fixtures/migration-receipts
-  local review=$receipts/rust-safety-boundary-review.json
+# A repo with one hand-pinned program: the word '.a' on the only line of lib/x.sh.
+# The stub scanner reports each quoted jq word outside comments and heredocs.
+pin_fixture() {
+  cd "$REPO" || return 1
+  receipts=tests/fixtures/migration-receipts
+  review=$receipts/rust-safety-boundary-review.json
   mkdir -p scripts lib rust/migration-inventory/target/release
   cp "$BATS_TEST_DIRNAME/../scripts/inventory-ledger.py" scripts/
-  printf '#!/bin/sh\necho "{\\"findings\\": []}"\n' > rust/migration-inventory/target/release/migration-check
+  cat > scripts/stub-scan.py <<'PY'
+import json, re, sys
+found, at, heredoc = [], 0, False
+for line in open(sys.argv[1], "rb").read().splitlines(True):
+    if heredoc:
+        heredoc = line != b"EOF\n"
+    elif line.startswith(b"cat <<EOF"):
+        heredoc = True
+    elif not line.startswith(b"#"):
+        found += [{"kind": "embedded", "start": at + m.start(1), "end": at + m.end(1), "category": "jq"}
+                  for m in re.finditer(rb"jq ('[^'\n]*')", line)]
+    at += len(line)
+print(json.dumps({"findings": found}))
+PY
+  printf '#!/bin/sh\nexec python3 scripts/stub-scan.py "$3"\n' > rust/migration-inventory/target/release/migration-check
   touch scripts/shfmt
   chmod +x rust/migration-inventory/target/release/migration-check scripts/shfmt
   export PATH="$REPO/scripts:$PATH"
@@ -103,26 +119,69 @@ fake_generator() {
     echo '{"entries":[]}' > "$receipts/rust-$name-review.json"
   done
   printf "jq '.a' one\n" > lib/x.sh
-  printf '{"entries":[{"path":"lib/x.sh","source_object":"%s","language":"jq","start":4,"end":6,"owner":"dotfiles","caller":"cli","state":"exception","reason":"Recorded exception."}]}\n' \
-    "$(git hash-object lib/x.sh)" > "$review"
+  printf '{"entries":[{"path":"lib/x.sh","source_object":"%s","language":"jq","start":3,"end":7,"owner":"dotfiles","caller":"cli","state":"exception","reason":"Recorded exception."}]}\n' \
+    "$(git hash-object -w lib/x.sh)" > "$review"
   git add -- scripts lib "$receipts" rust/migration-inventory/target/release/migration-check
   git commit -qm fixture
   printf '#!/bin/bash\nexec python3 scripts/inventory-ledger.py "$@"\n' > "$GEN"
   chmod +x "$GEN"
+}
 
+# $1: the new content of lib/x.sh. The refresh must leave the reviewed pin alone.
+assert_pin_stays() {
+  pin_fixture
+  local pinned
+  pinned=$(git rev-parse HEAD:lib/x.sh)
+  printf '%s' "$1" > lib/x.sh
+  git commit -qm change -- lib/x.sh
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q "$pinned" "$review" || { echo "the pin moved:"; cat "$review"; return 1; }
+  [[ "$output" == *"kept the old pin: lib/x.sh"* ]] || { echo "$output"; return 1; }
+}
+
+@test "a hand-kept pin moves with an unchanged program" {
+  pin_fixture
   printf "# moved down\njq '.a' one\n" > lib/x.sh
   git commit -qm move -- lib/x.sh
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  grep -q '"start": 17' "$review"
+  grep -q '"start": 16' "$review"
   grep -q "$(git rev-parse HEAD:lib/x.sh)" "$review"
   python3 scripts/inventory-ledger.py --check
+}
 
-  local pinned
-  pinned=$(git rev-parse HEAD:lib/x.sh)
-  printf "# moved down\njq '.ab' one\n" > lib/x.sh
-  git commit -qm change -- lib/x.sh
+@test "a hand-kept pin stays for a changed program" {
+  assert_pin_stays $'jq \'.ab\' one\n'
+}
+
+@test "a hand-kept pin stays out of a commented-out old line" {
+  assert_pin_stays $'# jq \'.a\' one\njq \'.changed\' one\n'
+}
+
+@test "a hand-kept pin stays when a command is added in front on its line" {
+  assert_pin_stays $'other-command | jq \'.a\' one\n'
+}
+
+@test "a hand-kept pin stays when text is added behind the program" {
+  assert_pin_stays $'jq \'.a\' one | tee out\n'
+}
+
+@test "a hand-kept pin stays when the previous line now continues into it" {
+  assert_pin_stays $'other-command |\njq \'.a\' one\n'
+}
+
+@test "a hand-kept pin stays when the scanner no longer reports the program" {
+  assert_pin_stays $'cat <<EOF\njq \'.a\' one\nEOF\n'
+}
+
+@test "a pinned object that is not in history keeps its pin and does not stop the refresh" {
+  pin_fixture
+  local missing=0123456789012345678901234567890123456789
+  sed -i.bak "s/$(git rev-parse HEAD:lib/x.sh)/$missing/" "$review" && rm -f "$review.bak"
+  git commit -qm missing -- "$review"
   run bash "$SCRIPT"
-  [ "$status" -eq 0 ]
-  grep -q "$pinned" "$review"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q "$missing" "$review"
+  [[ "$output" == *"kept the old pin: lib/x.sh"* ]]
 }

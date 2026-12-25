@@ -273,10 +273,13 @@ root_netdata_pid() {
 }
 
 # Netdata reads its config only at start. Stop a daemon that is older than the
-# config; KeepAlive of the boot daemon starts it again. 0 = stopped.
+# config; KeepAlive of the boot daemon starts it again. The pid comes from
+# launchd, so a Netdata started by hand is never stopped. 0 = stopped.
 restart_stale_netdata() {
-  local pid="$1" age mtime
-  "$LAUNCHCTL" print system/com.dotfiles.netdata >/dev/null 2>&1 || return 1
+  local job pid age mtime
+  job="$("$LAUNCHCTL" print system/com.dotfiles.netdata 2>/dev/null)" || return 1
+  pid="$(printf '%s\n' "$job" | awk '$1 == "pid" && $2 == "=" && !found { print $3; found = 1 }')"
+  [ -n "$pid" ] || return 1
   # etime is [[days-]hours:]minutes:seconds.
   age="$(ps -o etime= -p "$pid" 2>/dev/null | awk -F'[-:]' '
     NF == 4 { print $1 * 86400 + $2 * 3600 + $3 * 60 + $4 }
@@ -455,8 +458,7 @@ case "$mode" in
     if [ ! -f "$DAEMON_PLIST" ]; then
       cmd_boot_steps
     else
-      pid="$(main_netdata_pid || true)"
-      if [ -n "$pid" ] && ! restart_stale_netdata "$pid"; then
+      if [ -n "$(main_netdata_pid || true)" ] && ! restart_stale_netdata; then
         cmd_verify || true
       fi
     fi

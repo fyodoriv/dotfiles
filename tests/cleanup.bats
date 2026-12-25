@@ -301,7 +301,7 @@ _load_is_safe_path() {
   grep -Fx "brew cleanup --prune=all" "$TEST_DIR/calls"
   grep -Fx "npm cache clean --force" "$TEST_DIR/calls"
   grep -Fx "pnpm store prune" "$TEST_DIR/calls"
-  grep -Fx "uv cache prune" "$TEST_DIR/calls"
+  grep -Fx "uv cache clean" "$TEST_DIR/calls"
   [ -d "$HOME/Library/Developer/Xcode/DerivedData" ]
   [ -d "$HOME/.gradle/daemon" ]
 }
@@ -314,6 +314,17 @@ _stub_package_managers() {
     printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/$tool"
   done
   chmod +x "$TEST_DIR/stub/"*
+}
+
+@test "--caches reports a uv cache that a running uvx keeps locked" {
+  _stub_package_managers "exit 0"
+  printf '#!/bin/bash\necho "uv $*" >> "%s/calls"\nexit 2\n' "$TEST_DIR" > "$TEST_DIR/stub/uv"
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches
+  [ "$status" -eq 0 ]
+  grep -Fq "Skipped uv cache" <<< "$output"
+  if grep -Fq "Cleaned uv cache" <<< "$output"; then false; fi
+  # One attempt, and never a forced one.
+  [ "$(cat "$TEST_DIR/calls")" = "uv cache clean" ]
 }
 
 @test "--caches fails when no cache command worked" {

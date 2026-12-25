@@ -25,6 +25,9 @@
 # the weekly upgrade job is off. Each command there gets 300 seconds
 # (CLEANUP_CACHE_TIMEOUT), and it fails when none of them worked.
 #
+# The uv cache: --caches runs `uv cache clean`, a normal run `uv cache prune`.
+# Neither uses --force, so a running uv or uvx process keeps its files.
+#
 # Usage: cleanup [--caches] [--dry-run]
 
 set -euo pipefail
@@ -86,9 +89,11 @@ clean() {
       if [ -n "$cmd" ]; then
         local run=(bash -c "$cmd")
         [ -z "$CLEAN_LIMIT" ] || run=(run_with_timeout "$CLEAN_LIMIT" "${run[@]}")
-        if "${run[@]}" 2>/dev/null; then
-          clean_worked=$((clean_worked + 1))
+        if ! "${run[@]}" 2>/dev/null; then
+          warn "Skipped $label: its clean command failed"
+          return 0
         fi
+        clean_worked=$((clean_worked + 1))
       elif is_safe_path "$path"; then
         rm -rf "$path" 2>/dev/null || true
       else
@@ -135,7 +140,7 @@ prune_old_dirs() {
   return 0
 }
 
-# Caches the package managers can download again.
+# Caches the package managers can download again. $1: the `uv cache` command.
 clean_package_caches() {
   # npm cache (usually the biggest offender)
   clean "npm cache" "$HOME/.npm/_cacache" "npm cache clean --force"
@@ -150,12 +155,16 @@ clean_package_caches() {
 
   # uv cache — best-effort. A live `uvx` / `uv tool run` (e.g. an MCP server
   # from an agent session) holds the cache lock; UV_LOCK_TIMEOUT=10
-  # makes prune give up fast instead of blocking the default 300s, and
+  # makes uv give up fast instead of blocking the default 300s, and
   # clean() swallows the resulting non-zero exit so a busy cache never fails
   # cleanup. Replaces topgrade's --cleanup uv prune (see bin/dotfiles-upgrade).
-  command -v uv >/dev/null 2>&1 && clean "uv cache" "" "UV_LOCK_TIMEOUT=10 uv cache prune"
-  # An `if`, not `&&`: a missing pnpm must not become the function's status,
+  # Low disk (--caches) removes everything: prune keeps unpacked wheels.
+  # Never add --force: it deletes the files of a server that is running.
+  # An `if`, not `&&`: a missing tool must not become the function's status,
   # which set -e would turn into a failed cleanup.
+  if command -v uv >/dev/null 2>&1; then
+    clean "uv cache" "" "UV_LOCK_TIMEOUT=10 uv cache $1"
+  fi
   if command -v pnpm >/dev/null 2>&1; then
     clean "pnpm store" "" "pnpm store prune"
   fi
@@ -183,7 +192,7 @@ cleanup_main() {
     export BREW_PRUNE_DAYS
     CLEAN_LIMIT="${CLEANUP_CACHE_TIMEOUT:-300}"
     clean_worked=0
-    clean_package_caches
+    clean_package_caches clean
     # Fail when no cache command worked, so the guard tries again next run.
     $DRY_RUN || [ "$clean_worked" -gt 0 ]
     return
@@ -192,7 +201,7 @@ cleanup_main() {
   echo "🧹 Cleaning dev environment..."
   echo ""
 
-  clean_package_caches
+  clean_package_caches prune
 
   # Gradle caches (old daemons + build cache)
   clean "Gradle daemon logs" "$HOME/.gradle/daemon"

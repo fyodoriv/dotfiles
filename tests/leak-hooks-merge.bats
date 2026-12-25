@@ -522,3 +522,61 @@ _home_path() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"file deletions staged"* ]]
 }
+
+# A push sends the stored objects, so the scans read those.
+
+@test "pre-push scans the stored commit, not its replacement" {
+  local clean
+  printf 'zz-fixture-private\n' > "$REPO/own.txt"
+  _commit "test: own line"
+  clean="$(git -C "$REPO" commit-tree -p HEAD~1 -m "test: clean" 'HEAD~1^{tree}')"
+  git -C "$REPO" replace HEAD "$clean"
+
+  _push_topic
+
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"match the private-reference pattern"* ]]
+}
+
+@test "pre-push scans the stored history when a graft file names other parents" {
+  printf 'zz-fixture-private\n' > "$REPO/own.txt"
+  _commit "test: own line"
+  git -C "$REPO" rm --quiet own.txt
+  _commit "test: remove it"
+  mkdir -p "$REPO/.git/info"
+  printf '%s %s\n' "$(git -C "$REPO" rev-parse HEAD)" "$TOPIC_ON_ORIGIN" > "$REPO/.git/info/grafts"
+
+  _push_topic
+
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"match the private-reference pattern"* ]]
+}
+
+@test "pre-commit scans the stored blob, not its replacement" {
+  local stored clean
+  _flagged B > "$REPO/own.txt"
+  git -C "$REPO" add -- own.txt
+  stored="$(git -C "$REPO" rev-parse :own.txt)"
+  clean="$(printf 'clean\n' | git -C "$REPO" hash-object -w --stdin)"
+  git -C "$REPO" replace "$stored" "$clean"
+
+  _run_pre_commit
+
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"own.txt"* ]]
+}
+
+@test "pre-push allows a clean push from a shallow clone" {
+  git clone --quiet --depth=1 --branch topic "file://$DEST" "$TEST_DIR/shallow"
+  REPO="$TEST_DIR/shallow"
+  git -C "$REPO" config user.name "Merge Test"
+  git -C "$REPO" config user.email "public@example.test"
+  git -C "$REPO" config commit.gpgsign false
+  printf 'clean\n' > "$REPO/more.txt"
+  _commit "test: clean line"
+  [ "$(git -C "$REPO" rev-parse --is-shallow-repository)" = true ]
+
+  _push_topic
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}

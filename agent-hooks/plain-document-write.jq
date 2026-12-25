@@ -236,6 +236,70 @@ def note_bodies:
        | [.Pos.Offset, .Pos.Offset + ([.Parts[].Value | utf8bytelength] | add // 0)]]
        | sort_by(.[0]) | reverse};
 
+# #1553: one loop that only prints each folder's branch. This is a closed list
+# of shapes: anything not named here keeps the strict reading. The hook first
+# refuses every character the shape does not need, so no redirect, &, !,
+# assignment, brace, bracket, backquote or comment reaches this filter.
+def bare_args:
+  .Cmd | select(.Type == "CallExpr") | .Args // [];
+
+def path_text:
+  plain_word | strings | select(contains("**") | not);
+
+def loop_value($name):
+  .Type == "ParamExp" and .Param.Value == $name;
+
+# $d or "$d", with nothing joined to it.
+def folder_word($name):
+  (.Parts // [])
+  | if length == 1 and .[0].Type == "DblQuoted" and .[0].Dollar != true
+    then .[0].Parts // [] else . end
+  | length == 1 and (.[0] | loop_value($name));
+
+def folder_git($name):
+  (.[0] | plain_word) == "git" and (.[1] | plain_word) == "-C" and
+  (.[2] | folder_word($name)) and
+  ([.[3:][] | plain_word] |
+    . == ["branch", "--show-current"] or . == ["status", "--porcelain"]);
+
+def folder_query($name):
+  if .Cmd.Type == "BinaryCmd" and .Cmd.Op == "|"
+  then ([.Cmd.X | bare_args | folder_git($name)] == [true]) and
+    ([.Cmd.Y | bare_args | [.[] | plain_word]] == [["wc", "-l"]])
+  else [bare_args | folder_git($name)] == [true]
+  end;
+
+def printed_word($name):
+  (.Parts // [])
+  | length == 1 and (.[0] | .Type == "DblQuoted" and .Dollar != true and
+      all((.Parts // [])[];
+        .Type == "Lit" or loop_value($name) or
+        (.Type == "CmdSubst" and ((.Stmts // []) | length) == 1 and
+          (.Stmts[0] | folder_query($name)))));
+
+# The loop's words, or nothing when the loop has another shape.
+def folder_loop_words:
+  .Cmd
+  | select(.Type == "ForClause" and .Select != true)
+  | .Loop.Name.Value as $name
+  | select($name | test("^([a-z]|dir|repo|wt)$"))
+  | [.Loop.Items[]? | path_text] as $words
+  | select(($words | length) == ((.Loop.Items // []) | length))
+  | select(all(.Do[]?;
+      [bare_args | select((.[0] | plain_word) == "echo")
+        | all(.[1:][]; printed_word($name))] == [true]))
+  | $words;
+
+def listing_statement:
+  [bare_args | select((.[0] | plain_word) == "ls")
+    | all(.[1:][]; [path_text] | length == 1)] == [true];
+
+# Every loop word of a call made only of listings and such loops.
+def print_loop_words:
+  select(all(.Stmts[]; listing_statement or ([folder_loop_words] | length) == 1))
+  | .Stmts[] | folder_loop_words | .[];
+
 if $ARGS.named.mode == "issue-body" then issue_body_span
 elif $ARGS.named.mode == "branch-inert" then inert_branch_spans
+elif $ARGS.named.mode == "print-loop" then print_loop_words
 else note_bodies end

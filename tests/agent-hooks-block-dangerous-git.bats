@@ -1321,3 +1321,145 @@ _expect_allowed() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   _under "$cpu" 3 || { echo "cpu=$cpu"; return 1; }
 }
+
+# Issue #1553: a loop that only prints each folder's branch.
+_check_in_folder() {
+  local payload
+  payload=$(jq -n --arg command "$2" --arg cwd "$1" '{tool_input: {command: $command}, cwd: $cwd}')
+  run bash -c 'printf "%s" "$1" | ./agent-hooks/block-dangerous-git.sh' _ "$payload"
+}
+
+# shellcheck disable=SC2016
+@test "#1553 a loop that only prints each folder's branch passes" {
+  mkdir -p "$BATS_TEST_TMPDIR/wt.noindex/x1" "$BATS_TEST_TMPDIR/wt.noindex/x2"
+  _check_in_folder "$BATS_TEST_TMPDIR" 'ls -d wt.noindex/x*; for d in wt.noindex/x*; do echo "$d $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  [ "$status" -eq 0 ] || { echo "got $status: $output"; return 1; }
+}
+
+# shellcheck disable=SC2016
+@test "#1553 a loop outside the closed list stays guarded" {
+  local text body
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  body='echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"'
+  for text in \
+    "d=; for d in x*; do $body; export d='x branch -D t'; done" \
+    "IFS=1; for d in x*; do $body; done" \
+    'for PATH in x*; do echo "$(git -C $PATH branch --show-current) $(git -C $PATH status --porcelain)"; done' \
+    "for d in x* 'x branch -D t'; do $body; done" \
+    "for d in x**; do $body; done" \
+    "for d in x*; do $body; git -C \$d branch -D t; done" \
+    "for d in x*; do $body; done; git branch -D t" \
+    "for d in x*; do $body; done > out" \
+    "for d in x*; do $body | sh; done" \
+    'for d in x*; do echo "$(git -C $d branch -D t) $(git -C $d status --porcelain)"; done' \
+    'for d in x*; do echo "$(git -C $d branch --show-current) $(git -C $d $d status --porcelain)"; done'; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# The loop reads $d unquoted, so such a name would become git options.
+# shellcheck disable=SC2016
+@test "#1553 a folder name that splits into words stays guarded" {
+  local name text
+  text='for d in x*; do echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  for name in 'x branch -D t' $'x\tb' $'x\nb'; do
+    rm -rf "$BATS_TEST_TMPDIR/split"
+    mkdir -p "$BATS_TEST_TMPDIR/split/$name"
+    _check_in_folder "$BATS_TEST_TMPDIR/split" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $name"; return 1; }
+  done
+}
+
+# shfmt joins a line at a backslash where the shell runs the next line, and zsh
+# evaluates a subscript after $d.
+# shellcheck disable=SC2016
+@test "#1553 a command hidden from the parser stays guarded" {
+  local text q1 q2 loop
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q1='$(git -C $d branch --show-current)'
+  q2='$(git -C $d status --porcelain | wc -l)'
+  loop="for d in x*; do echo \"$q1 $q2\"; done"
+  for text in \
+    "$loop; ls x "$'\\\r\n'"git branch -D t" \
+    "for d in x*; do echo \"$q1 $q2 "$'$\\\n'"(git branch -D t)\"; done" \
+    "for d in x*; do echo \"\$d["$'$\\\n'"(git branch -D t)] $q1 $q2\"; done" \
+    "for d in x*; do echo \"\$d[PATH=0] $q1 $q2\"; done"; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# Forms outside the closed list.
+# shellcheck disable=SC2016
+@test "#1553 each rule of the closed loop list keeps the loop guarded" {
+  local text q1 q2
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q1='$(git -C $d branch --show-current)'
+  q2='$(git -C $d status --porcelain | wc -l)'
+  for text in \
+    "for d in x*; do printf \"$q1 $q2\"; done" \
+    "for d in x*; do echo \"\$(X=1 git -C \$d branch --show-current) $q2\"; done" \
+    "for d in x*; do echo \"$q1 \$(git -C \$d status --porcelain | wc -c)\"; done" \
+    "for d in x?; do echo \"$q1 $q2\"; done" \
+    "for d in x*; do echo \"\${d} $q1 $q2\"; done"; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# Bash 3.2 ends $( at a comment sign where shfmt reads a comment.
+# shellcheck disable=SC2016
+@test "#1553 a comment sign after \$( stays guarded" {
+  local text
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  for text in \
+    $'for d in x*; do echo "$d $(#) $(git branch -D t)\ngit -C $d branch --show-current)"; done' \
+    $'for d in x*; do echo "$(git -C $d status --porcelain |#) $(git branch -D t)\nwc -l)"; done' \
+    $'for d in x*; do echo "$(git -C $d branch --show-current;#) $(git branch -D t)\n)"; done'; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# Every printable ASCII character that is not on the list, and one byte above.
+# shellcheck disable=SC2016
+@test "#1553 a character outside the closed list stays guarded" {
+  local q c
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q='$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)'
+  _check_in_folder "$BATS_TEST_TMPDIR" "for d in x*; do echo \"$q\"; done"
+  [ "$status" -eq 0 ] || { echo "control got $status: $output"; return 1; }
+  for c in '!' '#' '%' '&' "'" '+' ',' ':' '<' '=' '>' '?' '@' '[' '\' ']' '^' \
+    '_' '`' '{' '}' '~' $'\t' $'\r' 'é'; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "for d in x*; do echo \"$c $q\"; done"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $c"; return 1; }
+  done
+}
+
+# Each case hides a delete in a place that one rule of the filter reads.
+# shellcheck disable=SC2016
+@test "#1553 a delete in another place of the loop stays guarded" {
+  local text q q1 del
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q1='$(git -C $d branch --show-current)'
+  q="$q1 \$(git -C \$d status --porcelain | wc -l)"
+  del='$(git branch -D t)'
+  for text in \
+    "ls $del; for d in x*; do echo \"$q\"; done" \
+    "for d in x*; do echo \"\$(git -C \$d branch --show-current; git branch -D t) $q\"; done" \
+    "for d in x*; do echo \"\$(git -C $del branch --show-current) $q\"; done" \
+    "for d in x*; do echo \"\$(git -c \$d branch --show-current) $q\"; done" \
+    "for d in x*; do echo \"\$(git -C \$e branch --show-current) $q\"; done" \
+    "for d in x*; do echo $del \"$q\"; done" \
+    "for d in x*; do echo \"$q\"$del; done" \
+    "for d in x*; do echo \"\$(sh -C \$d branch --show-current) $q\"; done" \
+    "for d in x*; do echo \"\$(git -C \$\"\$d\" branch --show-current) $q\"; done" \
+    "for d in x*; do echo \$\"$q\"; done" \
+    "for d in x*; do echo \"\$(git -C \$d status --porcelain || wc -l) $q\"; done" \
+    "select d in x*; do echo \"$q\"; done" \
+    "for d in x* $del; do echo \"$q\"; done"; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}

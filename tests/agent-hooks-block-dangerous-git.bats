@@ -715,6 +715,205 @@ _guard_repo() {
   done
 }
 
+# Issue #1538: a note body is data, whatever commands follow it.
+# shellcheck disable=SC2016
+@test "#1538 a quoted note stays data when more commands follow" {
+  local text tail_cmds
+  tail_cmds='python3 p.py x n.md 2>&1 | tail -1; timeout 60 orca agent send d5ff "text" --json </dev/null | jq -r .result.status'
+  for text in \
+    $'cat > n.md <<\'EOF\'\n**A branch `gh\nEOF\n'"$tail_cmds" \
+    $'cat > n.md <<\'EOF\'\n- `git reset --hard` drops work; **never** run it.\nEOF\n'"$tail_cmds" \
+    $'git commit -F - <<\'EOF\'\nfix: review\n\nThe `git stash drop` call | tail is unsafe.\nEOF\npython3 p.py 2>&1 | tail -1' \
+    $'gh pr comment 5 --body-file - <<\'EOF\'\n**Review**: `git push --force` and `git branch -D x` are risky.\nEOF\norca agent send d5ff done | jq .'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass, got $status: $text: $output"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a note that a later command can run stays guarded" {
+  local after text
+  for after in 'bash n.md' 'sh < n.md' 'source n.md' './n.md' 'python3 n.md' \
+    'python3 < n.md' 'cat n.md | python3' 'cat n.md | sh' 'eval "$(cat n.md)"' \
+    'chmod +x n.md && ./n.md' 'timeout 5 bash n.md' 'awk -f n.md' \
+    'cp n.md r && ./r' 'f=n.md; "$f"' 'python3 -c "exec(open(\"n.md\").read())"' \
+    'git branch -D topic'; do
+    text=$'cat > n.md <<\'EOF\'\ngit branch -D topic\nEOF\n'"$after"
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a note file named by a glob or a split word stays guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\necho ok; python3 *.md' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nchmod +x *.md && ./n*' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncp *.md r && chmod +x r && ./r' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nfor f in *.md; do python3 "$f"; done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\npython3 < *.md' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nfind . -name \'*.md\' -exec awk -f {} \';\'' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 *.md' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 n\'\'.md' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 n\\.md' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 n.{md,}' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nenv n\'\'.md; chmod +x n.m\'\'d; ./n.m\\d' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\n\\sh n\\.md'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a shell spelled another way stays guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\n/bin/?h *.md' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | \\sh' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | b\\ash' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | timeout 9 \\sh' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | /bin/?h'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a message piped to an interpreter stays guarded" {
+  local text
+  for text in \
+    $'git commit -F - <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\ngit log -1 --format=%B | python3' \
+    $'git commit -F - <<\'EOF\'\nsystem(\'git reset --hard\');\nEOF\ngit log -1 --format=%B | perl' \
+    $'git commit -F - <<\'EOF\'\nBEGIN{system("git reset --hard")}\nEOF\ngit log -1 --format=%B > p; awk -f p' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | at now'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a tool that reads a note without naming it stays guarded" {
+  local text
+  for text in \
+    $'cat > package.json <<\'EOF\'\n{"scripts": {"x": "git reset --hard"}}\nEOF\nnpm run x' \
+    $'cat > CMakeLists.txt <<\'EOF\'\nexecute_process(COMMAND git reset --hard)\nEOF\ncmake .' \
+    $'cat > conf.json <<\'EOF\'\n{"hooks": [ "git reset --hard" ]}\nEOF\nnpx hooks-runner'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 exec behind another word stays guarded" {
+  local text
+  for text in \
+    $'command exec > >(python3)\ncat <<\'EOF\'\nimport os; os.system(\'git reset --hard\')\nEOF' \
+    $'builtin exec > >(python3)\ncat <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a command beside a note that writes a file stays guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncat n.md > r.sh; ./r.sh' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nhead -n 9 n.md > r && chmod +x r && ./r' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncat n.md >> ~/.zshrc; . ~/.zshrc' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit mv n.md r; ./r' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B > r; ./r' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B --output=r; ./r'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a folder variable set after the loop word stays guarded" {
+  local text
+  for text in \
+    $'for d in x*; do export d=\'x branch -D t\'; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'for d in x*; do declare d=\'x branch -D t\'; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'for d in x*; do readonly d=\'x branch -D t\'; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'d=; for d in x*; do : ${d:=\'x branch -D t\'}; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'for d in x\\ branch\\ -D\\ t; do echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 a .json note beside another command stays guarded" {
+  local text
+  for text in \
+    $'cat > lefthook.json <<\'EOF\'\ngit reset --hard\nEOF\ntimeout 60 git commit -m x' \
+    $'cat > .lintstagedrc.json <<\'EOF\'\ngit reset --hard\nEOF\ntimeout 90 git push' \
+    $'cat > package.json <<\'EOF\'\ngit reset --hard\nEOF\ntimeout 90 gh pr create --title t --body b' \
+    $'cat > package.json <<\'EOF\'\ngit reset --hard\nEOF\ngit commit -m x && orca agent send a done' \
+    $'cat > lefthook.json <<\'EOF\'\ngit reset --hard\nEOF\ngit commit -m x; python3 x.py'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 each closed-list rule keeps the note guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nprintf -v x y\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit -c a.b=c status\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit push origin :topic\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngh pr merge 5\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nX=1 ls\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nls &\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca terminal send a\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent stop a\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ntimeout -k 5 orca agent send a b\norca agent send a done'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 a lone .json note and a note beside a send pass" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done' \
+    $'cat > conf.json <<\'EOF\'\ngit reset --hard\nEOF'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass, got $status: $text"; return 1; }
+  done
+}
+
+_note_links() {
+  mkdir -p "$BATS_TEST_TMPDIR/sub"
+  : > "$BATS_TEST_TMPDIR/target"
+  ln -s "$BATS_TEST_TMPDIR/target" "$BATS_TEST_TMPDIR/link.md"
+  ln -s "$BATS_TEST_TMPDIR/target" "$BATS_TEST_TMPDIR/sub/n.md"
+}
+
+@test "#1538 a symlink destination stays guarded, also after cd" {
+  local text
+  _note_links
+  for text in \
+    $'cd sub\ncat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done' \
+    $'cat > link.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done'; do
+    _guard_in "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 a jq failure while listing destinations refuses" {
+  _note_links
+  jq() {
+    case "$*" in *'.destinations[]'*) return 1 ;; esac
+    command jq "$@"
+  }
+  export -f jq
+  _guard_in "$BATS_TEST_TMPDIR" $'cat > link.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done'
+  unset -f jq
+  [ "$status" -eq 2 ]
+}
+
 @test "#1514 the branch refusal says what to do when a command only names it" {
   _check_command_text 'git branch -D topic'
   [ "$status" -eq 2 ]

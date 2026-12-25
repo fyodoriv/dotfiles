@@ -145,13 +145,43 @@ dotfiles Bash hook and that its p95 stays under half its timeout.
 The guard blocks missing, empty, or malformed command input. It reports a clear
 error instead of allowing an unparsed command to proceed.
 
-The guard uses `shfmt` to recognize one plain `cat` text write or display.
-Only its wholly quoted heredoc bodies are masked before command checks.
-Shell consumers, pipelines, arithmetic, unquoted substitutions, special-file
-outputs, and commands after a heredoc keep the conservative checks. The
-deployment script links the syntax filter beside the hook. A missing parser
-or failed proof also keeps the original command. Homebrew installs `shfmt`
-on both profiles.
+A note body is data (#1538). The guard uses `shfmt` to find each note and cuts
+its body out before any check reads the command. The `note_bodies` filter in
+`plain-document-write.jq` is the one owner of this decision. A note is a
+here-document with a quoted opener, at the top level of the command, read by:
+
+- `cat`, to the terminal or to a `.md`, `.txt` or `.json` file
+- `git commit -F -`
+- `gh issue` or `gh pr` with `--body-file -`
+
+The body is data only when every other command in the call is on this closed
+list, joined by `;`, a new line, `&&`, `||` or a pipe:
+
+- `cat`, `head`, `tail`, `wc`, `grep`, `ls`, `diff`, `jq`, `echo`, `printf`
+  (without `-v`), `true`, `pwd`, `cd`
+- `git status`, `add`, `commit`, `log`, `diff`, `show`, `push` (also after
+  `-C <dir>`), with a short list of options
+- `gh pr` or `gh issue` with `view`, `checks`, `create`, `comment`, `edit`
+- `orca agent send`
+- `python3 <script>.py`
+- `timeout <time>` before any of these
+
+Each word must be taken as written: no expansion, backslash, quote inside a
+word, `*`, `?`, `[` or `{`. No listed command may have a redirect, except
+`2>&1` and `/dev/null`. Anything else keeps the strict reading of the whole
+text, so `bash`, `mv`, `npm`, a loop or a variable beside a note is refused as
+before.
+
+The list trusts a `.py` script that takes the note as data.
+
+Beside another command, only a `.md` or `.txt` note file is trusted: a `.json`
+file can be the command list of a Git hook tool. A relative note path is refused
+when the call contains `cd`.
+
+A shell reader (`bash <<'EOF'`, `cat <<'EOF' | sh`), an unquoted opener and a
+special-file output also keep the conservative checks. The deployment script
+links the syntax filter beside the hook. A missing parser or failed proof keeps
+the original command. Homebrew installs `shfmt` on both profiles.
 
 For a direct `gh issue create` call, the parser can identify one ordinary
 quoted body passed with `--body` or `-b`. The guard omits that body

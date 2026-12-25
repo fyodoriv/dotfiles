@@ -22,29 +22,36 @@ fi
 hook_cwd="${_dotfiles_hook_cwd-$(printf '%s' "$input" \
   | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)}"
 
-# Invocation-scoped syntax proof: only a standalone cat text write is inert.
+# A note body is data: a here-document with a quoted opener whose reader only
+# keeps the text. Cut each proven body out before any check reads the command.
 # Parser failures, special files, shells and pipelines retain the original check.
+without_note_bodies() {
+  local LC_ALL=C notes destinations path parent spans start end stripped="$command"
+  command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
+  notes=$(printf '%s' "$command" | shfmt --to-json 2>/dev/null |
+    jq -ce -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
+  destinations=$(printf '%s' "$notes" | jq -r '.destinations[]') || return 1
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "$path" in /*) ;; *) path="${hook_cwd:-$PWD}/$path" ;; esac
+    if [ -L "$path" ] || { [ -e "$path" ] && [ ! -f "$path" ]; }; then return 1; fi
+    parent=$(cd "$(dirname "$path")" 2>/dev/null && pwd -P) || return 1
+    case "$parent" in /dev|/dev/*|/proc|/proc/*|/sys|/sys/*) return 1 ;; esac
+  done <<< "$destinations"
+  spans=$(printf '%s' "$notes" | jq -r '.spans[] | @tsv') || return 1
+  while IFS=$'\t' read -r start end; do
+    [[ "$start" =~ ^[0-9]+$ && "$end" =~ ^[0-9]+$ ]] || return 1
+    [ "$start" -le "$end" ] && [ "$end" -le "${#stripped}" ] || return 1
+    stripped="${stripped:0:start}${stripped:end}"
+  done <<< "$spans"
+  printf '%s' "$stripped"
+}
 case "$command" in
   *'<<'*)
-    if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 &&
-      _document_tree=$(printf '%s' "$command" | shfmt --to-json 2>/dev/null | jq -ce -f "$_hook_dir/plain-document-write.jq" 2>/dev/null); then
-      _document_path=$(printf '%s' "$_document_tree" | jq -r '.destination')
-      _document_safe=true
-      if [ -n "$_document_path" ]; then
-        case "$_document_path" in /*) ;; *) _document_path="${hook_cwd:-$PWD}/$_document_path" ;; esac
-        if [ -L "$_document_path" ] || { [ -e "$_document_path" ] && [ ! -f "$_document_path" ]; }; then
-          _document_safe=false
-        fi
-        _document_parent=$(cd "$(dirname "$_document_path")" 2>/dev/null && pwd -P) || _document_safe=false
-        case "${_document_parent:-}" in /dev|/dev/*|/proc|/proc/*|/sys|/sys/*) _document_safe=false ;; esac
-      fi
-      if $_document_safe && _command_code=$(printf '%s' "$_document_tree" | jq '.tree' | shfmt --from-json 2>/dev/null); then
-        command="$_command_code"
-      fi
-    fi
+    if _without_notes=$(without_note_bodies); then command="$_without_notes"; fi
     ;;
 esac
-unset _document_tree _document_path _document_safe _document_parent _command_code
+unset _without_notes
 
 block() {
   echo "BLOCKED: '$1' is not permitted. Ask the user to run it manually." >&2

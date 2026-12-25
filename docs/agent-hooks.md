@@ -797,6 +797,11 @@ projects, at most that many browser runs go at once.
   calls inside it add nothing.
 - The limit does not change any other limit.
 
+To check that overload comes from outside the queue, run
+`skills/tooling-checkup/scripts/machine_metrics.py --hours 24`. The
+`load_overload_rows_unheld` line counts load samples over 2 x CPUs that had no
+`heavy-run` holder. The load sampler records the holder count in each sample.
+
 A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the same day
 (WindowServer watchdog panic). By default, `heavy-run` pauses active runs and queues new runs
 while a listed app is in front. The list defaults to `GeForceNOW`. Set

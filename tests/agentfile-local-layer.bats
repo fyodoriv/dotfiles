@@ -608,8 +608,9 @@ verify_model() {
 }
 
 @test "without yq the model check warns instead of passing (#1489)" {
-  [ ! -x /usr/bin/yq ] && [ ! -x /bin/yq ] || skip "yq is in a system folder"
+  # Linux has yq in /usr/bin, so the lookup itself says it is missing.
   run env -i HOME="$HOME" PATH="/usr/bin:/bin" bash -c 'DOTFILES_DIR="$1"; LIST_MODE=true
+    command() { [ "$1 $2" != "-v yq" ] || return 1; builtin command "$@"; }
     check() { [ "$1" != agentbrew.claude_model_in_sync ] || echo CHECK; }
     check_advisory() { [ "$1" != agentbrew.claude_model_in_sync ] || echo "WARN $2"; }
     audit_warn() { :; }

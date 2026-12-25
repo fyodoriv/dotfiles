@@ -158,7 +158,7 @@ MD
   [ -z "$output" ]
 }
 
-@test "US06 prints a count only when the ref exists and git grep succeeds or finds no matches" {
+@test "US06 prints a count only when the ref, each file and grep can be read" {
   local cmd
   cmd="$(awk -F'`' '/^\| Private-reference matches on the public branch/{print $2; exit}' "$REPO/docs/metrics.md" | sed 's/\\|/|/g')"
   [ -n "$cmd" ]
@@ -191,26 +191,24 @@ MD
   [ "$status" -ne 0 ]
   [ -z "$output" ]
 
-  export REAL_GIT
-  REAL_GIT="$(command -v git)"
-  cat > "$TEST_DIR/bin/git" <<'STUB'
-#!/bin/bash
-if [ "$1" = grep ]; then
-  printf 'sample.txt:1\n'
-  if [ "${FIXTURE_GIT_GREP_STATUS:-2}" -eq 1 ]; then
-    printf 'synthetic object lookup diagnostic\n' >&2
-  fi
-  exit "${FIXTURE_GIT_GREP_STATUS:-2}"
-fi
-exec "$REAL_GIT" "$@"
-STUB
-  chmod +x "$TEST_DIR/bin/git"
-  run env PATH="$TEST_DIR/bin:$PATH" bash -o pipefail -c "$cmd"
-  [ "$status" -ne 0 ]
-  [ -z "$output" ]
+  git hash-object -w sample.txt >/dev/null
+  run bash -o pipefail -c "$cmd"
+  [ "$status" -eq 0 ]
 
-  run --separate-stderr env FIXTURE_GIT_GREP_STATUS=1 PATH="$TEST_DIR/bin:$PATH" bash -o pipefail -c "$cmd"
+  export REAL_GREP
+  REAL_GREP="$(command -v grep)"
+  cat > "$TEST_DIR/bin/grep" <<'STUB'
+#!/bin/bash
+if [ "$1" = -aicE ]; then
+  printf 'synthetic matcher diagnostic\n' >&2
+  printf '1\n'
+  exit 2
+fi
+exec "$REAL_GREP" "$@"
+STUB
+  chmod +x "$TEST_DIR/bin/grep"
+  run --separate-stderr env PATH="$TEST_DIR/bin:$PATH" bash -o pipefail -c "$cmd"
   [ "$status" -ne 0 ]
   [ -z "$output" ]
-  [[ "$stderr" != *"synthetic object lookup diagnostic"* ]]
+  [[ "$stderr" != *"synthetic matcher diagnostic"* ]]
 }

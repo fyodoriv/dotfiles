@@ -61,7 +61,9 @@ short version every contributor needs:
    whose author or committer email matches the private-email pattern. It
    also blocks the push when a file changed in the pushed range (read at
    the pushed commit) matches the private-identifier pattern, including in
-   binary files. The message
+   binary files. The hook reads each such file with `git cat-file` and matches
+   it with `grep -aiE`, as the history scan does, not with `git grep` (#1594).
+   A file that cannot be read blocks the push. The message
    lists file paths only. In that file check and in the secret scan, a line
    that the same file holds on a commit the destination reports is public
    already and does not block (#1435). It also blocks a pushed commit whose added lines,

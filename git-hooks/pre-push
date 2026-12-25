@@ -231,13 +231,22 @@ ask_destination() {
   done < "$marker_dir/heads"
 }
 
-# Prints the message of commit "$1" in both forms that Git gives: the stored
-# bytes, and UTF-8 as converted from the encoding its header names.
+# Prints the message of commit "$1" twice: as it is stored, and as Git converts
+# it to UTF-8 from the encoding its header names. "git log" never prints the
+# stored bytes, and prints nothing when the conversion garbles the header.
 commit_message() {
-  local form
-  for form in none UTF-8; do
-    git -C "$CURRENT_REPO" log -1 --encoding="$form" --format=%B "$1" 2>/dev/null || return 1
-  done
+  git -C "$CURRENT_REPO" cat-file commit "$1" 2>/dev/null | LC_ALL=C sed '1,/^$/d' &&
+    git -C "$CURRENT_REPO" log -1 --encoding=UTF-8 --format=%B "$1" 2>/dev/null
+}
+
+# Prints "<email><TAB><commit>" for the stored author and committer lines of
+# each commit id on stdin.
+stored_emails() {
+  git -C "$CURRENT_REPO" cat-file --batch 2>/dev/null | LC_ALL=C awk '
+    /^[0-9a-f]+ commit [0-9]+$/ { id = $1; header = 1; next }
+    /^$/ { header = 0 }
+    header && /^(author|committer) / && match($0, /<[^<>]*>/) {
+      print substr($0, RSTART + 1, RLENGTH - 2) "\t" id }'
 }
 
 scan_failed=0
@@ -531,11 +540,11 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   bad_commits=()
   last_email=""
   email_status=0
-  # Both forms, as for messages: an output encoding of the clone changes neither.
-  for form in none UTF-8; do
-    git -C "$CURRENT_REPO" log --encoding="$form" --format='%ae%x09%h%n%ce%x09%h' "${range_args[@]}" 2>/dev/null ||
-      private_scan_error
-  done > "$marker_dir/identities"
+  # The stored lines, and the form Git converts to UTF-8.
+  {
+    git -C "$CURRENT_REPO" rev-list "${range_args[@]}" 2>/dev/null | stored_emails &&
+      git -C "$CURRENT_REPO" log --encoding=UTF-8 --format='%ae%x09%H%n%ce%x09%H' "${range_args[@]}" 2>/dev/null
+  } > "$marker_dir/identities" || private_scan_error
   LC_ALL=C sort -u "$marker_dir/identities" > "$marker_dir/emails" || private_scan_error
   while IFS= read -r identity; do
     email="${identity%%$'\t'*}"
@@ -554,7 +563,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
   if [ "${#bad_commits[@]}" -gt 0 ]; then
     printf '%s✗ Private author or committer emails cannot reach GitHub.com:%s\n' "$RED" "$RST" >&2
-    printf '%s\n' "${bad_commits[@]}" | LC_ALL=C sort -u | sed 's/^/   /' >&2
+    for commit_id in "${bad_commits[@]}"; do
+      git -C "$CURRENT_REPO" rev-parse --short "$commit_id"
+    done | LC_ALL=C sort -u | sed 's/^/   /' >&2
     printf '\n' >&2
     printf '%sUse a public identity, then amend the affected commits before pushing.%s\n' "$YEL" "$RST" >&2
     scan_failed=1

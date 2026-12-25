@@ -249,6 +249,7 @@ stderr_path = "{{ config_root }}/.local/share/dotfiles/logs/agent-scratch-prune.
 "brew:tealdeer" = "latest"
 "brew:tree" = "latest"
 "brew:yq" = "latest"
+"brew:zstd" = "latest"
 "brew:starship" = "latest"
 
 # ── Git settings (universal keys from home/gitconfig) ────────────────

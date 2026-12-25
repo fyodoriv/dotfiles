@@ -6,7 +6,7 @@
 # templating, copied into ~/Library/LaunchAgents/, and loaded by
 # launchctl. Per-agent tests cover specific behaviors (sleepwatcher
 # routes to network-watchdog, etc.); this file is the generic gate
-# that catches four failure classes across all shipped plists:
+# that catches five failure classes across all shipped plists:
 #
 #   1. plutil refuses the rendered XML (typo, missing closing tag).
 #   2. The `Label` doesn't match the filename → launchctl bootout
@@ -16,6 +16,8 @@
 #   4. `EnvironmentVariables.LANG` is missing → launchd starts the job
 #      with no locale, and Homebrew gawk (the bin/awk shim) then fails
 #      every regex match that is not anchored at the start of the line.
+#   5. A strict XML parser refuses the rendered file (a double hyphen in a
+#      comment), although macOS plutil accepts it.
 #
 # Closes add-launchagent-plist-validation-test.
 
@@ -53,6 +55,21 @@ _render_plist() {
     cp "$src" "$out"
   fi
   echo "$out"
+}
+
+# Parse with Python's strict XML parser and name the source plist on failure.
+# macOS plutil accepts a double hyphen in an XML comment; plistlib does not.
+_strict_parse() {
+  python3 - "$1" "$2" <<'PY'
+import plistlib
+import sys
+
+try:
+    with open(sys.argv[1], "rb") as plist:
+        plistlib.load(plist)
+except Exception as error:
+    raise SystemExit(f"strict XML parse failed for {sys.argv[2]}: {error}")
+PY
 }
 
 # Pull the first <string> following <key>NAME</key> in a plist.
@@ -154,7 +171,7 @@ _check_morning_time() {
   _check_morning_time
 }
 
-@test "every launchagent plist exists and parses (plutil -lint)" {
+@test "every launchagent plist parses with plutil -lint and strict XML" {
   shopt -s nullglob
   local plists=("$LAUNCHAGENTS"/*.plist*)
   shopt -u nullglob
@@ -169,8 +186,21 @@ _check_morning_time() {
       rm -f "$rendered"
       return 1
     }
+    _strict_parse "$rendered" "$(basename "$src")" || {
+      rm -f "$rendered"
+      return 1
+    }
     rm -f "$rendered"
   done
+}
+
+@test "strict XML parse rejects a double hyphen in a comment and names the plist" {
+  local plist="$BATS_TEST_TMPDIR/bad-comment.plist"
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<!-- the --hostname flag -->' \
+    '<plist version="1.0"><dict/></plist>' > "$plist"
+  run _strict_parse "$plist" com.example.bad.plist
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"strict XML parse failed for com.example.bad.plist"* ]]
 }
 
 @test "every launchagent plist Label matches its filename" {

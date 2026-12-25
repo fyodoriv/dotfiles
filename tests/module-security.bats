@@ -653,10 +653,18 @@ EOF
 }
 
 # A check that can never pass must not be a red failure (#1505).
-@test "security: system python3 on the Homebrew-only PATH is never a failing check" {
-  run grep -cE '^ *check "security\.sandbox_homebrew_only_[a-z0-9]+_system"' \
-    "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
-  [ "$output" = 0 ]
+@test "security: system tools on the Homebrew-only PATH warn and never fail" {
+  # A PATH with no Homebrew, so every tool resolves to the system one.
+  sed 's|-d /opt/homebrew/bin ]; then|-d / ]; then|; s|_sandbox_hb_path="/opt/homebrew/bin:/usr/bin:/bin"|_sandbox_hb_path="/usr/bin:/bin"|' \
+    "$BATS_TEST_DIRNAME/../modules/security/doctor.sh" > "$TEST_DIR/security-doctor.sh"
+  printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/fakebin/codesign"
+  chmod +x "$TEST_DIR/fakebin/codesign"
+  ln -sfn /bin/echo "$TEST_DOTFILES/bin/python3"
+  source "$TEST_DIR/security-doctor.sh"
+  [[ "${warn_messages[*]}" == *"hits /usr/bin/python3"* ]]
+  for tool in sed awk python3 find grep; do
+    if failed_ids_contains "security.sandbox_homebrew_only_${tool}_system"; then return 1; fi
+  done
 }
 
 @test "security: python3 shims exist" {

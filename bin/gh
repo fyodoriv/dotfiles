@@ -483,7 +483,7 @@ _ensure_agent_footer() {
   # footer. We normalize to one canonical footer regardless of what the
   # caller passed in. Idempotent: if only the canonical footer is present
   # the awk pass is a no-op.
-  tmp_file=$(mktemp -t gh-wrapper-strip.XXXXXX)
+  tmp_file=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-strip.XXXXXX")
   name="$(_agent_footer_name)"
   awk -v name="$name" '
     /^---[[:space:]]*$/ { divider = $0; have_divider = 1; next }
@@ -510,7 +510,7 @@ _ensure_agent_footer() {
     return 0
   fi
 
-  tmp_file=$(mktemp -t gh-wrapper-footer.XXXXXX)
+  tmp_file=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-footer.XXXXXX")
   awk 'BEGIN{n=0} {a[++n]=$0} END{
     while (n>0 && a[n] ~ /^[[:space:]]*$/) n--
     for (i=1;i<=n;i++) print a[i]
@@ -636,7 +636,7 @@ _prepare_body_tmp() {
   # PR create: full treatment — markdown normalisation, footer, and
   # owner template validation.
   if [ "${argv[0]} ${argv[1]}" = "pr create" ]; then
-    normalized=$(mktemp -t gh-wrapper-normalized.XXXXXX)
+    normalized=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-normalized.XXXXXX")
     _normalize_markdown_body "$tmp" > "$normalized"
     mv "$normalized" "$tmp"
     _ensure_agent_footer "$tmp"
@@ -669,7 +669,7 @@ trap cleanup EXIT INT TERM
 # temp file path on stdout (the caller substitutes it into argv).
 _make_filtered_tmp() {
   body="$1"
-  tmp=$(mktemp -t gh-wrapper-body.XXXXXX)
+  tmp=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-body.XXXXXX")
   printf '%s' "$body" | _strip_agent_attribution_in_stream > "$tmp"
   _prepare_body_tmp "$tmp"
   WRAPPER_TMPS+=("$tmp")
@@ -686,7 +686,7 @@ _make_filtered_tmp() {
 _filter_comment_string() {
   local input tmp filtered
   input="$1"
-  tmp=$(mktemp -t gh-wrapper-comment.XXXXXX)
+  tmp=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-comment.XXXXXX")
   WRAPPER_TMPS+=("$tmp")
   printf '%s' "$input" | _strip_agent_attribution_in_stream > "$tmp"
   if _gh_wrapper_is_agent_context; then
@@ -716,7 +716,7 @@ _filter_api_input_json() {
     echo "gh wrapper: --input requires jq for safe agent-attribution filtering; jq not found on PATH. Either install jq (brew install jq) or use -f body=… for body-bearing requests." >&2
     return 1
   fi
-  tmp=$(mktemp -t gh-wrapper-api-input.XXXXXX)
+  tmp=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-api-input.XXXXXX")
   if [ "$src" = "-" ]; then
     cat > "$tmp"
   else
@@ -878,7 +878,7 @@ while [ "$i" -lt "$nargs" ]; do
           # The initial leak scan leaves this agent PR body here. Scan the raw
           # bytes before stripping, with the same target and a separate
           # EXIT trap so the wrapper still cleans up both files.
-          raw=$(mktemp -t gh-wrapper-stream.XXXXXX)
+          raw=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-stream.XXXXXX")
           WRAPPER_TMPS+=("$raw")
           cat < "$path" > "$raw"
           (gh_public_leak_guard "${new_args[@]}" --body-file "$raw" "${argv[@]:i+1}")
@@ -890,7 +890,7 @@ while [ "$i" -lt "$nargs" ]; do
           continue
         fi
       fi
-      tmp=$(mktemp -t gh-wrapper-body.XXXXXX)
+      tmp=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-body.XXXXXX")
       WRAPPER_TMPS+=("$tmp")
       _strip_agent_attribution_in_stream < "$path" > "$tmp"
       _prepare_body_tmp "$tmp"

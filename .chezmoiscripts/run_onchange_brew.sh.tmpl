@@ -10,10 +10,10 @@ if ! command -v brew &>/dev/null; then
 fi
 
 echo "→ Running brew bundle..."
-RENDERED="$(mktemp)"
+RENDERED="$(mktemp "${TMPDIR:-/tmp}/brewfile-rendered.XXXXXX")"
 DEFERRED_CASKS=""
 trap 'rm -f "$RENDERED" "$DEFERRED_CASKS"' EXIT
-DEFERRED_CASKS="$(mktemp)"
+DEFERRED_CASKS="$(mktemp "${TMPDIR:-/tmp}/brewfile-deferred.XXXXXX")"
 cat > "$RENDERED" << 'BREWFILE_EOF'
 {{ if eq .profile "full" -}}
 {{ include "Brewfile.full" }}

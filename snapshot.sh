@@ -80,7 +80,7 @@ diff_snapshot() {
     exit 1
   fi
 
-  DIFF_TMPFILE="$(mktemp)" || { fail "mktemp failed"; exit 1; }
+  DIFF_TMPFILE="$(mktemp "${TMPDIR:-/tmp}/snapshot-diff.XXXXXX")" || { fail "mktemp failed"; exit 1; }
   trap 'rm -f "$DIFF_TMPFILE"' EXIT
 
   for domain in "${MACOS_DOMAINS[@]}"; do

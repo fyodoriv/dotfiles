@@ -218,7 +218,7 @@ else
   # through, but after the matching header line + its blank line, insert
   # our new block.
   ENTRY="$(build_entry)"
-  ENTRY_FILE="$(mktemp)"
+  ENTRY_FILE="$(mktemp "${TMPDIR:-/tmp}/add-task.XXXXXX")"
   trap 'rm -f "$ENTRY_FILE"' EXIT
   printf '\n%s\n' "$ENTRY" > "$ENTRY_FILE"
 

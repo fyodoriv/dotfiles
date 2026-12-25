@@ -153,3 +153,12 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"no drift"* ]]
 }
+
+@test "status says it cannot read the prefs when mktemp fails" {
+  printf '#!/bin/bash\nexit 1\n' > "$STUB_BIN/mktemp"
+  chmod +x "$STUB_BIN/mktemp"
+  run "$FAKE_DOTFILES/bin/dotfiles-amphetamine-sync" status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no temporary file could be created"* ]]
+  [[ "$output" != *"(absent)"* ]]
+}

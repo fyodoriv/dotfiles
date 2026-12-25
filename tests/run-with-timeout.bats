@@ -16,10 +16,10 @@ setup() {
   ! kill -0 "$(cat "$BATS_TEST_TMPDIR/pid")" 2>/dev/null
 }
 
-@test "run_with_timeout returns 124 without running the command if mktemp fails" {
+@test "run_with_timeout returns 125 without running the command if mktemp fails" {
   mktemp() { return 1; }
   run run_with_timeout 1 touch "$BATS_TEST_TMPDIR/ran"
-  [ "$status" -eq 124 ]
+  [ "$status" -eq 125 ]
   [ ! -e "$BATS_TEST_TMPDIR/ran" ]
 }
 

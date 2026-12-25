@@ -37,7 +37,7 @@ snapshot only when you ask for one.
 | `~/.local/state/dotfiles/commands.jsonl` | `bin/dotfiles` through `lib/stats.sh` `log_command` | One JSON line per `dotfiles <command>` run: `command` (the top-level command name from the dispatch list, never an argument), `timestamp`, `ok`, `duration_ms`. Nothing else. | `jq`, [Telemetry](#telemetry) |
 | `~/.local/state/dotfiles/errors.jsonl` | `lib/errors-log.sh` `log_error` | One JSON line per failure (see [Errors](#errors)) | `jq` (below) |
 | `~/.local/state/dotfiles/load-samples.tsv` (mode `600`) | `bin/dotfiles-load-sampler` (every 30 s) | Load, CPU, memory, swap, process count, top 3 process names, and who owns each (PID, parent PID, parent name, executable basename and an optional known subcommand) | `dotfiles-load-sampler --report 24`, `dotfiles metrics`, the `load` dataset of the tooling health dashboard |
-| `~/.local/share/netdata/` (dbengine `home`) and `~/.local/state/netdata/` (`cache`, `lib`, `lock`, `log`; mode `700`) | `com.dotfiles.netdata` (`/opt/homebrew/sbin/netdata -D`, unprivileged user, at boot) | Per-second CPU, load, memory, swap, disk I/O and space, and per-process metrics; 2 days at 1 s (Tier 0) + 30 days at 1 min (Tier 1) | `http://127.0.0.1:19999/api/v1/charts`, `dotfiles-netdata-setup --verify` |
+| `~/.local/share/netdata/` (dbengine `home`) and `~/.local/state/netdata/` (`cache`, `lib`, `lock`, `log`; mode `700`) | `com.dotfiles.netdata` (`/opt/homebrew/sbin/netdata -D`, unprivileged user, at boot) | Per-second CPU, load, memory, swap, disk I/O and space (no per-process metrics: `apps.plugin` is off); 2 days at 1 s (Tier 0) + 30 days at 1 min (Tier 1) | `http://127.0.0.1:19999/api/v1/charts`, `dotfiles-netdata-setup --verify` |
 | `~/.local/state/dotfiles/gate-timings.jsonl` | `scripts/gate-timed.sh` (each `make check` step) | `ts`, `step`, `seconds`, `status` | `dotfiles metrics --table`, the speed review in `/tooling-checkup`, the `gate` dataset of the tooling health dashboard |
 | `~/.local/state/dotfiles/scorecard.json` | `scripts/benchmark-run.sh` (full runs) | The latest competitive scorecard | `dotfiles metrics --table` |
 | `~/.agentsview/` | `com.dotfiles.agentsview` (only with the `dashboards` setting) | A local copy of agent session files and their usage numbers; telemetry off; it can download model price lists (LiteLLM, genai-prices) from GitHub | `http://127.0.0.1:8080/`, `agentsview session list` |
@@ -67,6 +67,26 @@ Tests never write the real errors or stats logs: both logs stay off inside
 any bats test unless the test sets `DOTFILES_ERRORS_LOG=1` or
 `DOTFILES_STATS_LOG=1`, and the Makefile and `tests/test_helper.bash` also
 export both as `0`. `tests/errors-log.bats` fails if any of this goes away.
+
+### Background work that competes with agents
+
+Measured on 2026-12-24 over 7 days of load samples on a 10-core Mac. 43% of
+rows had load1 above 20. The counts are overloaded rows where the process was
+in the top 3 by CPU.
+
+| Work | Rows of 4491 | Average CPU | What happens now |
+|---|---|---|---|
+| Agent builds and tests (`rustc`, `node`, `bash`, `python`) | the most | 48-124% | This is the work itself. `heavy-run` queues it. |
+| `mediaanalysisd` | 395 | 59% | The load sampler moves it to background priority. |
+| Netdata `apps.plugin` | 98 | 19% | Off in the managed Netdata config. |
+| Spotlight file indexing (`mds`, `mdworker`) | not in the top 40 | - | Indexing was off on this Mac. Where it is on, `dotfiles doctor` checks the exclusions. |
+| `corespotlightd`, `dasd`, `Siri_AI` | 201-322 | 48-78% | macOS services. dotfiles leaves them alone. |
+| Activity Monitor | not in the top 40 | 4% when checked | Quit it when you are not reading it. |
+| First agentsview sync | once | - | A one-time cost. |
+
+To turn off the media analysis change, set the plugin option
+`load.defer_media_analysis` to false ([plugins](plugins.md)). If the share of
+overloaded rows drops by less than a quarter in a week, run fewer agents at once.
 
 ## Errors
 

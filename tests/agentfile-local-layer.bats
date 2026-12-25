@@ -316,11 +316,27 @@ YAML
 }
 
 @test "doctor: an unused Agentfile key is reported without failing the check" {
-  printf 'aiderReadSkills: []\n' > "$LOCAL"
+  printf 'notAKey: []\n' > "$LOCAL"
   run doctor_local_check
-  [[ "$output" == *'aiderReadSkills'* ]]
+  [[ "$output" == *'notAKey'* ]]
   [[ "$output" == *PASS* ]]
   [[ "$output" != *FAIL* ]]
+}
+
+@test "aiderReadSkills is a known key; an unknown key beside it still warns (#1382)" {
+  printf 'aiderReadSkills:\n  - handoff\n  - analyze\nnotAKey: 1\n' > "$LOCAL"
+  run problems
+  echo "$output"
+  [[ "$output" != *"aiderReadSkills"* ]]
+  [ "$(grep -c '^warning: ' <<< "$output")" -eq 1 ]
+  [[ "$output" == *"warning: notAKey:"* ]]
+}
+
+@test "aiderReadSkills: written as a string is reported" {
+  printf 'aiderReadSkills: handoff\n' > "$LOCAL"
+  run problems
+  echo "$output"
+  [[ "$output" == *"aiderReadSkills: must be a list"* ]]
 }
 
 @test "the apply skip messages name the local Agentfile" {

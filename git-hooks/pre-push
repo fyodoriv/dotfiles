@@ -381,35 +381,38 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # names file paths only; it never prints the matched text or the pattern.
   if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ]; then
     private_hits=()
-    pathspecs=()
+    unset changed
+    declare -A changed=()
     if [ "$scan_whole_tree" -eq 0 ]; then
-      # Merge commits are left to 1b, which reads only the text they add:
-      # a whole-file scan would read the public text they bring in.
-      git -C "$CURRENT_REPO" -c core.quotePath=false log --format= --name-only --diff-filter=ACMR --root --no-merges "${range_args[@]}" 2>/dev/null |
-        sort -u > "$marker_dir/paths" || private_scan_error
-      while IFS= read -r f; do
-        [ -n "$f" ] && pathspecs+=(":(literal)$f")
+      # Merge commits are left to 1b, which reads only the text they add: a
+      # whole-file scan would read the public text they bring in. diff-tree
+      # prints no paths for a merge.
+      git -C "$CURRENT_REPO" diff-tree --stdin -r --root --no-commit-id --name-only --diff-filter=ACMRT -z \
+        < "$marker_dir/commits" > "$marker_dir/paths" 2>/dev/null || private_scan_error
+      while IFS= read -r -d '' f; do
+        changed[$f]=1
       done < "$marker_dir/paths"
     fi
-    if [ "$scan_whole_tree" -eq 1 ] || [ "${#pathspecs[@]}" -gt 0 ]; then
-      matches="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
-        git -C "$CURRENT_REPO" -c core.quotePath=false grep -a -i -E -l -f /dev/fd/3 \
-        "$local_sha" -- "${pathspecs[@]}" 2>/dev/null)" || [ "$?" -eq 1 ] || private_scan_error
+    if [ "$scan_whole_tree" -eq 1 ] || [ "${#changed[@]}" -gt 0 ]; then
+      git -C "$CURRENT_REPO" ls-tree -r -z --full-tree "$local_sha" > "$marker_dir/tree" 2>/dev/null || private_scan_error
       read -r -a public <<< "$trusted_tips"
-      while IFS= read -r f; do
-        # git grep prints <sha>:<path>; keep the path only.
-        [ -n "$f" ] || continue
-        f="${f#*:}"
-        # A line that the same file holds on the destination is public
-        # already. A file that cannot be read this way stays a hit.
-        if [ "$scan_whole_tree" -eq 0 ] && [ "${#public[@]}" -gt 0 ] &&
-          git -C "$CURRENT_REPO" cat-file blob "$local_sha:$f" > "$marker_dir/tip" 2>/dev/null; then
+      # "git grep" can read the pattern in another way and is far slower with
+      # some patterns (#1594), so each file goes to the same grep as 1b.
+      while IFS= read -r -d '' entry; do
+        meta="${entry%%$'\t'*}"
+        f="${entry#*$'\t'}"
+        [[ "$meta" == *" blob "* ]] || continue
+        [ "$scan_whole_tree" -eq 1 ] || [ -n "${changed[$f]:-}" ] || continue
+        git -C "$CURRENT_REPO" cat-file blob "${meta##* }" > "$marker_dir/tip" 2>/dev/null || private_scan_error
+        private_pattern_match < "$marker_dir/tip" || continue
+        # A line that the same file holds on the destination is public already.
+        if [ "$scan_whole_tree" -eq 0 ] && [ "${#public[@]}" -gt 0 ]; then
           oss_readiness_new_lines "$CURRENT_REPO" "$f" "$marker_dir/tip" "${public[@]}" > "$marker_dir/new" ||
             private_scan_error
           private_pattern_match < "$marker_dir/new" || continue
         fi
         private_hits+=("$f")
-      done <<< "$matches"
+      done < "$marker_dir/tree"
     fi
 
     if [ "${#private_hits[@]}" -gt 0 ]; then

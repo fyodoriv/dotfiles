@@ -179,7 +179,7 @@ check_advisory "security.git_gpgsign" "Git commits GPG signed" \
 # semantic (the shell won't send SIGHUP to that job on exit), no blocked
 # binary. See dotfiles/home/zshrc.ai-tools history for the 2026-05-12
 # regression-and-fix trail; the canonical doc lives in
-# agentbrew/skill-plugins/local-llm-warmup/SKILL.md.
+# agentbrew/skill-plugins/workflow/local-llm-warmup/SKILL.md.
 #
 # The check scans the operator's actively-sourced zsh/bash init files
 # for non-comment `nohup` invocations and surfaces them as RED.

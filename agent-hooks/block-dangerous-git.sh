@@ -185,10 +185,10 @@ branch_is_merged() {
 }
 
 # A glued option value still starts a git call: rebase -x<cmd>, grep -O<cmd>,
-# --extcmd=<cmd> and the ! of a shell alias.
+# clone -u<cmd>, --extcmd=<cmd> and the ! of a shell alias.
 is_git_word() {
   case "$1" in
-    [gG][iI][tT]|-[xO][gG][iI][tT]|-[!-]*[xO][gG][iI][tT]|*[=!][gG][iI][tT]) return 0 ;;
+    [gG][iI][tT]|-[xOu][gG][iI][tT]|-[!-]*[xOu][gG][iI][tT]|*[=!][gG][iI][tT]) return 0 ;;
   esac
   return 1
 }
@@ -232,15 +232,18 @@ unquoted_words() {
 # the command with those read as Git reads them. The checks read it as well as
 # the command, never in its place.
 _value_re=$'^([^[:space:]"\'\\\\]|\'[^\']*\'|"([^"\\\\]|\\\\.)*"|\\\\"[^"\\\\]*\\\\"|\\\\.)+'
-_option_re='^(.*[[:space:]])(-[cC]|--(git-dir|work-tree|namespace|config-env|attr-source))([[:space:]]+|=)(.*)$'
+# Only a value with a quote or backslash, or an alias, can change.
+_option_re=$'^(.*[[:space:]])(-[cC]|--(git-dir|work-tree|namespace|config-env|attr-source))([[:space:]]+|=)(([^[:space:]"\'\\\\]*["\'\\\\]|[aA][lL][iI][aA][sS]\\.).*)$'
 _config_start_re=$'^\\\\?["\']?[A-Za-z][A-Za-z0-9-]*\\.'
 _each_repo_re='^(.*)for-each-repo([[:space:]]+(--con[a-z]*[[:space:]]+[^-[:space:]][^[:space:]]*|-[^[:space:]]*))*([[:space:]].*)$'
+# A command over 8 KB is not rewritten: each match reads the text again and the
+# checks then read it twice, which could pass the guard's time limit.
 reword_options() {
   local LC_ALL=C rest="$1" out="" opt sep after value plain
   _reworded="$1"
+  [ "${#1}" -le 8192 ] || return 0
   case "$1" in *[gG][iI][tT]*) ;; *) return 0 ;; esac
   case "$1" in *[\"\'\\]*|*[aA][lL][iI][aA][sS].*|*for-each-repo*) ;; *) return 0 ;; esac
-  # Right to left, so a git call inside bash -c text is read before the -c of bash.
   # A regex over a long command is costly: run it only when an option is there.
   case "$1" in
     *[[:space:]]-[cC][[:space:]=]*|*--git-dir*|*--work-tree*|*--namespace*|*--config-env*|*--attr-source*) ;;
@@ -838,7 +841,8 @@ def word:
     | select(.Op != ">&" or ($t | test("^([0-9]+-?|-)$") | not))
     | "\u0002" + ([$t] | @tsv)
   elif (.Name? | type) == "object" and .Value? != null and
-    (.Name.Value | IN("GIT_SEQUENCE_EDITOR", "GIT_EDITOR")) then "\u0003"
+    (.Name.Value | IN("GIT_SEQUENCE_EDITOR", "GIT_EDITOR")) and
+    (.Value | word | test("[Gg][Ii][Tt]|^\u0001")) then "\u0003"
   else empty end'
 
 # Set _jd to folder $2 joined to $1, as text (no process: this runs for every
@@ -886,37 +890,72 @@ redirect_is_plain() {
   return 0
 }
 
+# True when the same call's text holds the option an unreadable word could
+# carry. Without this, "$(git branch --show-current)" would count as a command
+# to run. An option of another call in the chain does not count.
+may_hide_option() {
+  local opt re
+  case "$1" in
+    difftool) opt='--ex|[[:space:]"'\'']-[A-Za-z]*x' ;;
+    grep) opt='--op|[[:space:]"'\'']-[A-Za-z]*O' ;;
+    config) opt='[aA][lL][iI][aA][sS]\.|[eE][dD][iI][tT][oO][rR]' ;;
+    fetch|pull) opt='--upl' ;;
+    ls-remote) opt='--upl|--ex' ;;
+    clone) opt='--upl|[[:space:]"'\'']-[A-Za-z]*u' ;;
+    push) opt='--rece|--ex' ;;
+    archive) opt='--ex' ;;
+    *) return 1 ;;
+  esac
+  re="$1[^;&|"$'\n'"]*($opt)"
+  [[ "$command" =~ $re ]]
+}
+
 # True for a git subcommand that runs one of its arguments as a command, or
 # stores one that Git runs later. A bare marker is an unreadable word: it can
 # hide a joined value such as --exec=$v.
 git_runs_argument() {
-  local sub="$1" w
+  local sub="$1" w key=0
   shift
+  case "$sub" in
+    difftool|grep|config|fetch|pull|ls-remote|clone|push|archive)
+      for w; do
+        if [ "$w" = $'\001' ] && may_hide_option "$sub"; then return 0; fi
+      done ;;
+  esac
   case "$sub" in
     filter-branch|for-each-repo|send-email) return 0 ;;
     submodule) for w; do [ "$w" != foreach ] || return 0; done ;;
     bisect) for w; do [ "$w" != run ] || return 0; done ;;
-    rebase|difftool)
+    rebase)
       for w; do
-        case "$w" in $'\001'|--ex|--exe|--exec|--ex=*|--exe=*|--exec=*|--ext*|-x*|-[!-]*x*) return 0 ;; esac
+        case "$w" in $'\001'|--ex|--exe|--exec|--ex=*|--exe=*|--exec=*|-x*|-[!-]*x*) return 0 ;; esac
+      done ;;
+    difftool)
+      for w; do
+        case "$w" in --ex*|-x*|-[!-]*x*) return 0 ;; esac
       done ;;
     grep)
       for w; do
-        case "$w" in $'\001'|-O?*|-[!-]*O?*|--op*=*) return 0 ;; esac
+        case "$w" in -O?*|-[!-ef]*O?*|--op*=*) return 0 ;; esac
       done ;;
     config)
+      # An alias or editor value matters only when it can name git.
       for w; do
+        case "$w" in !*[gG][iI][tT]*) return 0 ;; esac
+        if [ "$key" -eq 1 ]; then
+          case "$w" in $'\001'*|*[gG][iI][tT]*) return 0 ;; esac
+        fi
         case "$w" in
-          $'\001'|!*) return 0 ;;
-          [cC][oO][rR][eE].[eE][dD][iI][tT][oO][rR]) return 0 ;;
-          [sS][eE][qQ][uU][eE][nN][cC][eE].[eE][dD][iI][tT][oO][rR]) return 0 ;;
+          [cC][oO][rR][eE].[eE][dD][iI][tT][oO][rR]) key=1 ;;
+          [sS][eE][qQ][uU][eE][nN][cC][eE].[eE][dD][iI][tT][oO][rR]) key=1 ;;
+          *) key=0 ;;
         esac
       done ;;
     fetch|pull|ls-remote|clone|push|archive)
       for w; do
         case "$sub:$w" in
-          *:$'\001') return 0 ;;
-          fetch:--upl*|pull:--upl*|ls-remote:--upl*|ls-remote:--ex*|clone:--upl*|clone:-u*) return 0 ;;
+          fetch:--upl*|pull:--upl*|ls-remote:--upl*|ls-remote:--ex*) return 0 ;;
+          clone:--upl*|clone:-u*|clone:-[!-]*u*) return 0 ;;
           push:--rece*|push:--ex*|archive:--ex*) return 0 ;;
         esac
       done ;;

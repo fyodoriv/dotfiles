@@ -1270,3 +1270,54 @@ _expect_allowed() {
     "bash -c 'git -c user.name=\"a;b\" log --oneline'" \
     "git commit -m \"git -c alias.x='branch -D' x topic\""
 }
+
+@test "#1555 an unreadable word without the option it could hide stays allowed" {
+  _expect_allowed \
+    'git push -u origin "$(git branch --show-current)" && gh pr create --title t --body "The guard refuses git stash drop"' \
+    'git fetch origin "$(git branch --show-current)" && git commit -m "docs: why git push --force is refused"' \
+    'git pull origin "release/$v" && echo "never run git reset --hard here"' \
+    'git clone "$(pwd)/a" b && echo "never run git reset --hard here"' \
+    'git ls-remote "$(pwd)" && echo "never run git reset --hard here"' \
+    'git archive "$(git rev-parse HEAD)" && echo "never run git reset --hard here"' \
+    'git grep "item-$n" && echo "never run git reset --hard here"' \
+    'git difftool "$(git rev-parse HEAD)" && echo "never run git reset --hard here"' \
+    'git config core.hooksPath "$(pwd)/hooks" && echo "never run git reset --hard here"' \
+    'git clone "$url" d && git -C d push -u origin topic && echo "never run git reset --hard here"' \
+    'git push origin "$b" && ls --ex && echo "never run git reset --hard here"'
+}
+
+@test "#1555 an unreadable value of a named option is still refused" {
+  _expect_refused \
+    'git fetch --upload-pack="git reset --hard $x" origin' \
+    'git push --exec "$x; git reset --hard" origin topic' \
+    'git config core.editor "git reset --hard $x"' \
+    'GIT_EDITOR="git reset --hard $x" git commit --amend'
+}
+
+@test "#1555 a harmless editor value or editor read stays allowed" {
+  _expect_allowed \
+    'GIT_EDITOR=true git rebase --continue && git commit -m "docs: why git push --force is refused"' \
+    'GIT_EDITOR=true git commit -m "docs: git branch -D is refused"' \
+    'GIT_EDITOR=: git commit --amend -m "docs: why git push --force is refused"' \
+    'git config --get core.editor && echo "never run git reset --hard here"' \
+    'git config core.editor vim && echo "never run git reset --hard here"'
+}
+
+@test "#1555 a joined clone -u command is refused" {
+  _expect_refused \
+    "git clone -u'git reset --hard' src dst" \
+    "git clone -qu'git reset --hard' src dst" \
+    "git clone -u'git clean -f' src dst"
+}
+
+@test "#1555 64 KB of prose with many -C and -c words is read in under 3 s" {
+  local words
+  words="$(printf 'use -C x and -c y %.0s' {1..3600})"
+  _guard_cpu "git commit -m '$words'"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 3 || { echo "cpu=$cpu"; return 1; }
+  words="$(printf 'git -C "a" log; %.0s' {1..4000})"
+  _guard_cpu "bash -c '$words'"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 3 || { echo "cpu=$cpu"; return 1; }
+}

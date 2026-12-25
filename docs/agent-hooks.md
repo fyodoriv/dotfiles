@@ -297,15 +297,20 @@ the conservative scan too (#1555):
 | `submodule foreach`, `bisect run`, `filter-branch`, `send-email` | the command or filter |
 | `grep` | `-O`, `--open-files-in-pager=` |
 | `for-each-repo` | the subcommand after its options |
-| `config` | a `!` alias, `core.editor`, `sequence.editor` |
-| `fetch`, `pull`, `ls-remote`, `clone` | `--upload-pack` (also `clone -u`, `ls-remote --exec`) |
+| `config` | a `!` alias, or a `core.editor` or `sequence.editor` value, that names `git` |
+| `fetch`, `pull`, `ls-remote`, `clone` | `--upload-pack` (also `clone -u`, joined or not, and `ls-remote --exec`) |
 | `push`, `archive` | `--receive-pack`, `--exec` |
-| any call after `GIT_SEQUENCE_EDITOR=` or `GIT_EDITOR=` | the editor command, also when exported |
+| any call after `GIT_SEQUENCE_EDITOR=` or `GIT_EDITOR=` | an editor command that names `git` or cannot be read, also when exported |
+
+An unreadable word, such as `"$(...)"`, counts as such an argument for `rebase`.
+For `difftool`, `grep`, `config` and the transport calls it counts only when the
+command text also holds the option it could hide.
 
 A quoted global option value (`-C "a b"`, `-c user.name="a;b"`), an inline alias
 (`-c alias.x='branch -D'`) and `for-each-repo` can hide the subcommand from a
 word check. Both the Git checks and the branch check also read the command with
-these rewritten the way Git reads them. The rewrite only adds refusals.
+these rewritten the way Git reads them. The rewrite only adds refusals. A command
+over 8 KB is not rewritten, to stay within the time limit.
 
 Known gaps: a `cd` inside a subshell is still followed for later commands. An
 alias from a Git config file or `--config-env` is not expanded.

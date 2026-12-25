@@ -185,7 +185,7 @@ settings:
   agent_history_days:
     type: int:0-365
     default: 0
-    description: Age in days after which com.dotfiles.agent-scratch-prune moves a Claude Code transcript that agentsview holds into a gzip copy (see agent-history). 7 or more turns it on; 0 to 6 leaves it off. Run agent-history first to see the numbers.
+    description: Age in days after which com.dotfiles.agent-scratch-prune moves a Claude Code transcript that agentsview holds into a zstd pack (see agent-history). 7 or more turns it on; 0 to 6 leaves it off. Run agent-history first to see the numbers.
   local_models_prune_days:
     type: int:0-365
     default: 14

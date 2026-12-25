@@ -60,6 +60,7 @@ brew "terminal-notifier"
 brew "tealdeer"          # tldr-compatible client; avoids deprecated tldr formula/link conflicts
 brew "tree"
 brew "yq"
+brew "zstd"            # agent-history joins old sessions into packs
 
 # ── Core: Prompt ─────────────────────────────────────────────────
 brew "starship"

@@ -1004,6 +1004,25 @@ run, `heavy-run` unloads idle models. Ollama loads a model again on its next cal
   model means a caller keeps loading it: fix the caller.
 - `dotfiles config set heavy_run_free_model 0` or `HEAVY_RUN_FREE_MODEL=0` turns it off.
 
+### Hung runs: idle watchdog and time limit
+
+A hung test run can keep the only slot for a long time while agents wait (#741).
+
+- **Idle watchdog (on).** A run whose processes used under 1% of one core for
+  `heavy_run_idle_seconds` (600) is stopped. `0` turns it off.
+- **Time limit (off).** `heavy_run_max_seconds` stops a run after that much run
+  time, for callers that forget `timeout` or `--bail`.
+- **How it stops.** The whole process tree gets `TERM`, then `KILL` 5 seconds
+  later. `heavy-run` exits 124 and the slot is free.
+- **Where you see why.** `heavy-run: stopping the run: <reason>` on stderr,
+  `(stopping: <reason>)` in `heavy-run --status`, and a `stopped` line in the
+  wait log.
+- **Not counted.** Time while `heavy-run` has the run paused, or the Mac sleeps.
+- **Never stopped as idle.** A tree with `docker`, `podman`, `bazel`, Gradle,
+  `sccache` or `ollama` in it: their work runs outside the tree.
+- **One run only.** `HEAVY_RUN_IDLE_SECONDS=0 heavy-run <command>` for a command
+  that waits on something else for a long time.
+
 ### Auto load cap
 
 `heavy_run_max_load: auto` lets heavy-run own the load cap. Goal: run as much

@@ -1155,7 +1155,9 @@ To see the Mac workload (`http://127.0.0.1:8765/`) and all agent sessions
 is on and agentbrew has installed its page files, its read-only page is at `http://127.0.0.1:8766/`. `dotfiles-mac-dashboard check`
 names a viewer that does not answer twice, so one slow answer on a busy Mac
 does not count. All listen on this Mac only. agentsview can
-download model price lists from GitHub.
+download model price lists from GitHub. While another agentsview server runs,
+the agentsview job waits for it to stop instead of restarting every minute.
+With `dashboards` off, `status` does not list the three viewer jobs.
 
 Run `dotfiles apply` after changing a job setting. To schedule a 07:00 briefing,
 set `morning_schedule` to `true`, `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.

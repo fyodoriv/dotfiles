@@ -14,7 +14,10 @@ Usage: agent-history [--days N] [--apply]
              which Claude Code can delete a transcript itself)
   --apply    compress, verify each copy, then remove the original
 
-Restore: gzip -dc <copy>.gz into the same relative path under ~/.claude/projects.
+Restore, into the same relative path under ~/.claude/projects. set -C refuses
+to overwrite a session that is already there:
+  (umask 077; set -C; gzip -dc <copy>.gz > <session>.jsonl)
+If there are several copies of a session, take the newest (ls -t).
 
 Exit status: 0 done, 1 a file failed (its original stays), 2 bad use or no
 agentsview index.
@@ -129,7 +132,7 @@ def archive(path, info, target):
             same = digest(old) == wanted
         if not same:
             # A restored session grew: keep the earlier copy too.
-            target = f"{target[:-3]}.{info.st_mtime_ns}.gz"
+            target = f"{target[:-3]}.{wanted.hex()[:16]}.gz"
     parent = os.path.dirname(target)
     private_folders(parent)
     # A name of its own (mode 600), so that two runs never share a file.

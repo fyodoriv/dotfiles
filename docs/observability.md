@@ -661,7 +661,9 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   `dotfiles config set agent_history_days 14`, then `dotfiles apply`. The
   [disk guard](../README.md#standalone-scripts) then applies the rule every 6 hours.
 - **Restore** (needed to resume an old session):
-  `(umask 077; gzip -dc <copy>.jsonl.gz > ~/.claude/projects/<same relative path>.jsonl)`.
+  `(umask 077; set -C; gzip -dc <copy>.gz > ~/.claude/projects/<same relative folder>/<session>.jsonl)`.
+  `set -C` refuses to overwrite a session that is already there. If there are
+  several copies of a session, take the newest (`ls -t`).
 - **No agentsview database**: nothing moves, and the scheduled job does not
   fail. An old `sessions.db` left after you turn `dashboards` off still counts.
 - **Claude Code's own cleanup** can delete a transcript after

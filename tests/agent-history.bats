@@ -41,6 +41,21 @@ db.close()
 PY
 }
 
+# _apply_patched — run `agent-history --apply` after the Python on stdin, which
+# can replace functions to force a failure or to record calls.
+_apply_patched() {
+  cat > "$TEST_DIR/patch.py"
+  run /usr/bin/python3 - "$SCRIPT" "$TEST_DIR/patch.py" <<'PY'
+import atexit, gzip, importlib.machinery, os, sys, types
+loader = importlib.machinery.SourceFileLoader("agent_history", sys.argv[1])
+module = types.ModuleType(loader.name)
+loader.exec_module(module)
+exec(open(sys.argv[2]).read())
+sys.argv = ["agent-history", "--apply"]
+sys.exit(module.main())
+PY
+}
+
 @test "the default is a dry run that changes nothing and names nothing" {
   _session alpha
   _index alpha
@@ -141,11 +156,7 @@ db.commit()' "$AGENTSVIEW_DATA_DIR/sessions.db"
 @test "a session that changes after its copy is in place stays" {
   _session alpha
   _index alpha
-  run /usr/bin/python3 - "$SCRIPT" <<'PY'
-import importlib.machinery, os, sys, types
-loader = importlib.machinery.SourceFileLoader("agent_history", sys.argv[1])
-module = types.ModuleType(loader.name)
-loader.exec_module(module)
+  _apply_patched <<'PY'
 replace = os.replace
 
 def replace_then_append(source, target):
@@ -154,11 +165,47 @@ def replace_then_append(source, target):
         session.write("late line\n")
 
 os.replace = replace_then_append
-sys.argv = ["agent-history", "--apply"]
-sys.exit(module.main())
 PY
   [ "$status" -eq 1 ]
   grep -q "late line" "$PROJECT/alpha.jsonl"
+}
+
+@test "a copy that lost a byte keeps the original" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+write = gzip.GzipFile.write
+gzip.GzipFile.write = lambda self, data: write(self, data[:-1])
+PY
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"failed and kept: 1"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$COPY/alpha.jsonl.gz" ]
+}
+
+@test "each run writes a partial file of its own" {
+  _session alpha
+  _index alpha
+  mkdir -p "$COPY/alpha.jsonl.gz.partial"
+  run "$SCRIPT" --apply
+  [ "$status" -eq 0 ]
+  [ ! -e "$PROJECT/alpha.jsonl" ]
+  [ -f "$COPY/alpha.jsonl.gz" ]
+}
+
+@test "the copy folder is synced between the new name and the removal" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+events = []
+replace, unlink, sync = os.replace, os.unlink, module.sync_folder
+os.replace = lambda source, target: (events.append("replace"), replace(source, target))
+os.unlink = lambda path: (events.append("unlink " + os.path.basename(path)), unlink(path))
+module.sync_folder = lambda path: (events.append("sync " + os.path.basename(path)), sync(path))
+atexit.register(lambda: print("order:", ", ".join(events[events.index("replace"):])))
+PY
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"order: replace, sync -secret-project, unlink alpha.jsonl"* ]]
 }
 
 @test "copies and their folders are for this user only" {

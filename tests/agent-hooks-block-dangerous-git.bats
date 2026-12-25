@@ -1370,3 +1370,40 @@ _check_in_folder() {
     [ "$status" -eq 2 ] || { echo "expected block, got $status: $name"; return 1; }
   done
 }
+
+# shfmt joins a line at a backslash where the shell runs the next line, and zsh
+# evaluates a subscript after $d.
+# shellcheck disable=SC2016
+@test "#1553 a command hidden from the parser stays guarded" {
+  local text q1 q2 loop
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q1='$(git -C $d branch --show-current)'
+  q2='$(git -C $d status --porcelain | wc -l)'
+  loop="for d in x*; do echo \"$q1 $q2\"; done"
+  for text in \
+    "$loop; ls x "$'\\\r\n'"git branch -D t" \
+    "for d in x*; do echo \"$q1 $q2 "$'$\\\n'"(git branch -D t)\"; done" \
+    "for d in x*; do echo \"\$d["$'$\\\n'"(git branch -D t)] $q1 $q2\"; done" \
+    "for d in x*; do echo \"\$d[PATH=0] $q1 $q2\"; done"; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# One case for each rule of the closed list: without the rule, it passes.
+# shellcheck disable=SC2016
+@test "#1553 each rule of the closed loop list keeps the loop guarded" {
+  local text q1 q2
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q1='$(git -C $d branch --show-current)'
+  q2='$(git -C $d status --porcelain | wc -l)'
+  for text in \
+    "for d in x*; do printf \"$q1 $q2\"; done" \
+    "for d in x*; do echo \"\$(X=1 git -C \$d branch --show-current) $q2\"; done" \
+    "for d in x*; do echo \"$q1 \$(git -C \$d status --porcelain | wc -c)\"; done" \
+    "for d in x?; do echo \"$q1 $q2\"; done" \
+    "for d in x*; do echo \"\${d} $q1 $q2\"; done"; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}

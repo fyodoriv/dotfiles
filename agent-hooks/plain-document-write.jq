@@ -277,7 +277,8 @@ def printed_word($name):
   (.Parts // [])
   | length == 1 and (.[0] | .Type == "DblQuoted" and .Dollar != true and
       all((.Parts // [])[];
-        .Type == "Lit" or loop_value($name) or
+        # zsh reads [ after a variable as a subscript and evaluates it.
+        (.Type == "Lit" and (.Value | contains("[") | not)) or loop_value($name) or
         (.Type == "CmdSubst" and .Backquotes != true and .TempFile != true and
           .ReplyVar != true and ((.Stmts // []) | length) == 1 and
           (.Stmts[0] | folder_query($name)))));

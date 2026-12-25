@@ -779,6 +779,8 @@ without_inert_branch_text() {
 # must stay one plain word. Nothing in such a call adds a name later.
 print_loop_only() {
   local words
+  # shfmt joins lines at a backslash where the shell may not.
+  case "$command" in *\\*|*$'\r'*) return 1 ;; esac
   words=$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
     "$_boundary_jq" -er --arg mode print-loop -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
   (

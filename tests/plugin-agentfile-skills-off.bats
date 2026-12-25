@@ -2,8 +2,9 @@
 # A company plugin's Agentfile may not turn off a shared skill with
 # skillsOff: (#1576). tests/plugin-agentfile-hooks.bats needs an agentbrew
 # checkout and skips without one, as on hosted CI. These cases use a stand-in
-# `agentfile merge` (a yq deep merge, which joins skillsOff: maps as agentbrew
-# does), so both the merge path and the no-merge path always run.
+# `agentfile merge` (a yq deep merge that first writes each skillsOff: as a map
+# of name to text, as agentbrew does), so both the merge path and the no-merge
+# path always run.
 
 load test_helper
 
@@ -22,7 +23,15 @@ files=()
 while [ "$#" -gt 0 ]; do
   case "$1" in --output) out="$2"; shift 2 ;; *) files+=("$1"); shift ;; esac
 done
-yq ea '. as $f ireduce ({}; . *+ $f)' "${files[@]}" > "$out"
+maps=()
+for f in "${files[@]}"; do
+  yq '(.skillsOff | select(tag == "!!seq")) |= ([.[] | {"key": ., "value": ""}] | from_entries) |
+    (.skillsOff | select(tag == "!!set")) tag = "!!map" |
+    (.skillsOff | select(tag == "!!map") | .[]) |= "no reason given"' "$f" > "$out.${#maps[@]}"
+  maps+=("$out.${#maps[@]}")
+done
+yq ea '. as $f ireduce ({}; . *+ $f)' "${maps[@]}" > "$out"
+rm -f "${maps[@]}"
 STUB
   chmod +x "$TEST_DIR/agentbrew"
   printf 'mcp:\n  - playwright\n' > "$TEST_DIR/base.yaml"
@@ -55,6 +64,20 @@ layers() {
       [[ "$output" == *"its skillsOff: turns off skills the shared layer keeps on: handoff"* ]]
       [ "$(grep -cx "$TEST_DIR/acme.yaml" <<< "$output")" = 0 ]
     done
+  done
+}
+
+@test "a plugin skillsOff that yq cannot read (.nan, .inf) is skipped, with and without agentfile merge" {
+  for yaml in 'skillsOff: {handoff: .nan}' 'skillsOff: {handoff: .inf}'; do
+    run layers acme "$yaml"
+    echo "merge $yaml: $output"
+    [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
+    [[ "$output" == *"keeps on: handoff"* ]]
+    MERGE=false run layers acme "$yaml"
+    echo "no merge $yaml: $output"
+    [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
+    [[ "$output" == *"its skillsOff: cannot be read"* ]]
+    [ "$(grep -cx "$TEST_DIR/acme.yaml" <<< "$output")" = 0 ]
   done
 }
 

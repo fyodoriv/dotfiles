@@ -238,6 +238,8 @@ plugin's Agentfile, and says why, when the plugin would:
 - **Set `recommended: true`.** That installs the whole recommended set.
 - **Turn off a skill.** A `skillsOff:` name, in any letter case, that no
   earlier layer has. A plugin cannot turn off its own skills this way either.
+  A `skillsOff:` that `yq` cannot read (a `.nan` or `.inf` reason) skips the
+  file too.
 - **Ship a command or agent with a shared name.** A `commands:` or
   `agents:` folder holds a `*.md` file named like one in a shared folder of
   that kind, in any letter case. For an agent, its front matter `name:`

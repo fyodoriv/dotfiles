@@ -254,3 +254,35 @@ else:
     raise AssertionError("served without its web files")
 PY
 }
+
+@test "a slow agent-board neither stops the board viewer nor hides it" {
+  cat > "$BATS_TEST_TMPDIR/agent-board" <<'SH'
+#!/bin/bash
+echo x >> "${0%/*}/asks"
+case $(($(wc -l < "${0%/*}/asks"))) in
+  1) echo '{"status": "on"}' ;;
+  3) echo '{"status": "off"}' ;;
+  *) exec sleep 5 ;;
+esac
+SH
+  chmod +x "$BATS_TEST_TMPDIR/agent-board"
+  PATH="$BATS_TEST_TMPDIR:$PATH" python3 - "$BIN" "$BATS_TEST_TMPDIR/asks" <<'PY'
+import importlib.machinery, subprocess, sys, threading, types
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.run = lambda *c: subprocess.run(c, capture_output=True, text=True, timeout=1).stdout
+m.board_files = lambda: True
+stopped, asked = threading.Event(), []
+def stop(code):
+    asked.append(len(open(sys.argv[2]).readlines()))
+    stopped.set()
+    raise SystemExit
+m.os._exit = stop
+m.time = types.SimpleNamespace(sleep=lambda seconds: None)
+server = types.SimpleNamespace(web_server=lambda *a: stopped.wait(20))
+m.board_server = lambda *a: (server, None)
+m.serve_board(8766)
+assert asked == [3], f"stopped after ask {asked}, not at the clear off answer"
+m.PROBES, m.BOARD_PORT, m.RETRY_PAUSE = {}, 1, 0
+assert m.down() == ["agent-board"], "a slow status call hid the board"
+PY
+}

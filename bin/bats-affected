@@ -186,6 +186,16 @@ for file in "${changed_files[@]}"; do
     continue
   fi
 
+  # ── Perl timers ──────────────────────────────────────────────────
+  # tests/perl-alarm.bats scans these three folders for unsafe timers.
+  case "$file" in
+    bin/*|lib/*|tests/*)
+      if grep -qs 'alarm' "$DOTFILES_DIR/$file"; then
+        affected+=("$TESTS_DIR/perl-alarm.bats")
+      fi
+      ;;
+  esac
+
   # ── Test files themselves ────────────────────────────────────────
   if [[ "$file" == tests/*.bats ]]; then
     [ -f "$DOTFILES_DIR/$file" ] && affected+=("$DOTFILES_DIR/$file")

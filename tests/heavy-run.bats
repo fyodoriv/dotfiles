@@ -485,8 +485,8 @@ short_and_long_order() {
   "$SCRIPT" sh -c "echo s >>'$log'"
   FIFO_RELEASE="$BATS_TEST_TMPDIR/release-holder"
   local hold='until (-e $ARGV[0]) { select undef, undef, undef, 0.1 }'
-  "$SCRIPT" --browser perl -e "alarm 60; $hold" "$FIFO_RELEASE" &
-  "$SCRIPT" perl -e "alarm 60; $hold" "$FIFO_RELEASE" &
+  "$SCRIPT" --browser perl -e "\$SIG{ALRM} = 'DEFAULT'; alarm 60; $hold" "$FIFO_RELEASE" &
+  "$SCRIPT" perl -e "\$SIG{ALRM} = 'DEFAULT'; alarm 60; $hold" "$FIFO_RELEASE" &
   wait_held 2
   "$SCRIPT" --browser sh -c "echo b >>'$log'" &
   wait_queued 1

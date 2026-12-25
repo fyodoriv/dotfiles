@@ -334,3 +334,22 @@ EOF
   [[ "$output" == *"WARN cannot read Amphetamine prefs (privacy prompt?)"* ]]
   [[ "$output" != *"CHECK resilience.amphetamine_managed_session_policy"* ]]
 }
+
+@test "amphetamine-policy: fails when mktemp fails, so unread prefs never pass" {
+  mktemp() { return 1; }
+  run _amphetamine_managed_session_policy
+  [ "$status" -ne 0 ]
+}
+
+@test "amphetamine-policy: module warns and skips the check when mktemp fails" {
+  export DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
+  run bash -c '
+    check() { echo "CHECK $1"; }
+    check_advisory() { echo "ADVISORY $1"; }
+    audit_warn() { echo "WARN $*"; }
+    mktemp() { return 1; }
+    source "$DOTFILES_DIR/modules/resilience/doctor.sh"
+  '
+  [[ "$output" == *"WARN cannot create a temporary file"* ]]
+  [[ "$output" != *"CHECK resilience.amphetamine_managed_session_policy"* ]]
+}

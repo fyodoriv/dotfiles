@@ -20,7 +20,7 @@ If the user has invoked `/ship-it` earlier in this conversation/session, approva
 ## Planning requests
 
 For implementation, architecture, state-integration or cross-platform plans,
-read `writing-plans` before drafting. For plans spanning a docs hub, hosts,
+read `writing-plans`, if installed, before drafting. For plans spanning a docs hub, hosts,
 repos, Jira or shared state, also read `task-command-center` →
 `references/implementation-plan-template.md`. Follow their plan shape,
 including the versioned `HostBootstrapPayload` for a host integration.

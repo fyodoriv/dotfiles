@@ -231,6 +231,15 @@ ask_destination() {
   done < "$marker_dir/heads"
 }
 
+# Prints the message of commit "$1" in both forms that Git gives: the stored
+# bytes, and UTF-8 as converted from the encoding its header names.
+commit_message() {
+  local form
+  for form in none UTF-8; do
+    git -C "$CURRENT_REPO" log -1 --encoding="$form" --format=%B "$1" 2>/dev/null || return 1
+  done
+}
+
 scan_failed=0
 # Stdin payload format: <local ref> <local sha> <remote ref> <remote sha>
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -361,7 +370,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     if [ "$scan_whole_tree" -eq 0 ]; then
       # Merge commits are left to 1b, which reads only the text they add:
       # a whole-file scan would read the public text they bring in.
-      git -C "$CURRENT_REPO" log --format= --name-only --diff-filter=ACMR --root --no-merges "${range_args[@]}" 2>/dev/null |
+      git -C "$CURRENT_REPO" -c core.quotePath=false log --format= --name-only --diff-filter=ACMR --root --no-merges "${range_args[@]}" 2>/dev/null |
         sort -u > "$marker_dir/paths" || private_scan_error
       while IFS= read -r f; do
         [ -n "$f" ] && pathspecs+=(":(literal)$f")
@@ -369,7 +378,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     fi
     if [ "$scan_whole_tree" -eq 1 ] || [ "${#pathspecs[@]}" -gt 0 ]; then
       matches="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
-        git -C "$CURRENT_REPO" grep -a -i -E -l -f /dev/fd/3 \
+        git -C "$CURRENT_REPO" -c core.quotePath=false grep -a -i -E -l -f /dev/fd/3 \
         "$local_sha" -- "${pathspecs[@]}" 2>/dev/null)" || [ "$?" -eq 1 ] || private_scan_error
       read -r -a public <<< "$trusted_tips"
       while IFS= read -r f; do
@@ -410,7 +419,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
                /^@@( |$)/ { hunk = 1; next }
                hunk && /^\+/ { print }' &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
-          git -C "$CURRENT_REPO" log -1 --encoding=none --format=%B "$commit" 2>/dev/null
+          commit_message "$commit"
       } | oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -aiE -f /dev/fd/3 >/dev/null 2>&1; then
         history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
         [ "${#history_hits[@]}" -ge 20 ] && break
@@ -470,7 +479,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
           /^@@( |$)/ { hunk = 1; next }
           !hunk && /^\+\+\+ / { p = substr($0, 5); sub(/^b\//, "", p); skip = (allow != "" && p ~ allow); next }
           hunk && /^\+/ && !skip { print substr($0, 2) }' &&
-        git -C "$CURRENT_REPO" log -1 --encoding=none --format=%B "$commit" 2>/dev/null
+        commit_message "$commit"
     } > "$marker_dir/c.$commit" || private_scan_error
   done < "$marker_dir/commits"
   marker_hits=()
@@ -522,8 +531,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   bad_commits=()
   last_email=""
   email_status=0
-  git -C "$CURRENT_REPO" log --format='%ae%x09%h%n%ce%x09%h' "${range_args[@]}" 2>/dev/null |
-    LC_ALL=C sort -u > "$marker_dir/emails" || private_scan_error
+  # Both forms, as for messages: an output encoding of the clone changes neither.
+  for form in none UTF-8; do
+    git -C "$CURRENT_REPO" log --encoding="$form" --format='%ae%x09%h%n%ce%x09%h' "${range_args[@]}" 2>/dev/null ||
+      private_scan_error
+  done > "$marker_dir/identities"
+  LC_ALL=C sort -u "$marker_dir/identities" > "$marker_dir/emails" || private_scan_error
   while IFS= read -r identity; do
     email="${identity%%$'\t'*}"
     [ -z "$email" ] && continue

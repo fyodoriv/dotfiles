@@ -236,6 +236,8 @@ plugin's Agentfile, and says why, when the plugin would:
   that agent, the shared hooks included.
 - **Re-define a shared MCP server** under its name.
 - **Set `recommended: true`.** That installs the whole recommended set.
+- **Turn off a skill.** A `skillsOff:` name, in any letter case, that no
+  earlier layer has. A plugin cannot turn off its own skills this way either.
 - **Ship a command or agent with a shared name.** A `commands:` or
   `agents:` folder holds a `*.md` file named like one in a shared folder of
   that kind, in any letter case. For an agent, its front matter `name:`
@@ -259,7 +261,8 @@ plugin's Agentfile, and says why, when the plugin would:
   source cannot be read before the sync, so this rule does not cover it.
 
 Without `agentfile merge` (older agentbrew), a stricter rule is read from
-the files: any `hooks:`, `excludeAgents:`, or `recommended: true`, a file
+the files: any `hooks:`, `excludeAgents:`, or `recommended: true`, a new
+`skillsOff:` name, a file
 that is not one map or uses a YAML merge key (`<<`), an entry for a shared
 MCP server that is not written the same way, or a command, agent, or skill
 name as above (folders as agentbrew reads them when it applies the file on

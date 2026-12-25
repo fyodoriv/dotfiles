@@ -188,7 +188,7 @@ _agentfile_flat_q() {
 # agents) or MCP server (same name), add agents to excludeAgents, which
 # turns off all agentbrew sync for them, the shared hooks included, and
 # turn on recommended, which installs the whole recommended set (undoing the
-# trimmed shared list). So this asks agentbrew itself: it merges the earlier
+# trimmed shared list), and add a skillsOff: name, which removes that skill. So this asks agentbrew itself: it merges the earlier
 # layers (the base, then each plugin kept so far) with and without the
 # plugin. The plugin's Agentfile is skipped, and stderr names the plugin
 # and what it would take, when the merge with it:
@@ -200,6 +200,8 @@ _agentfile_flat_q() {
 # - lacks an earlier MCP server entry (compared whole), that is, the plugin
 #   re-defines a shared server under the same name;
 # - sets recommended: true when the earlier merge did not;
+# - adds a skillsOff: name (any letter case) that the earlier merge did not
+#   have;
 # - adds a commands: or agents: folder with a *.md file whose name (any
 #   letter case; for an agent also its front matter name:) an earlier
 #   folder of that kind also has, or a name with non-ASCII letters. agentbrew
@@ -221,7 +223,8 @@ _agentfile_flat_q() {
 # agentbrew), the sync syncs each Agentfile on its own, and agentbrew then
 # sets the hooks to that file's list. There the rule is stricter and read
 # from the files: a plugin Agentfile is skipped when it is not one map, uses
-# a YAML merge key (yq reads those unlike agentbrew), has any hooks:, excludeAgents:, recommended: true, or an entry for an MCP
+# a YAML merge key (yq reads those unlike agentbrew), has any hooks:, excludeAgents:, recommended: true, a skillsOff:
+# name that the base and the plugins kept so far lack, or an entry for an MCP
 # server the base lists (or memory, when the base turns memory on) that is
 # not written the same way. The command and agent name rule is the same,
 # with the folders read from the base and the plugins kept so far.
@@ -301,7 +304,7 @@ agentfile_plugin_layers() {
 # prints what the plugin would take from the shared layer, one item per
 # line; nothing when it only adds.
 _agentfile_plugin_merge_reasons() {
-  local before="$1" after="$2" dropped added copies excluded servers kind
+  local before="$1" after="$2" dropped added copies excluded servers off kind
   dropped="$(LC_ALL=C comm -23 <(_agentfile_hook_entries "$before") <(_agentfile_hook_entries "$after"))"
   if [ -n "$dropped" ]; then
     echo "its hooks would replace these shared hooks (same event, matcher, and agents):"
@@ -327,6 +330,9 @@ _agentfile_plugin_merge_reasons() {
     [ "$(yq '.recommended // false' "$before" 2>/dev/null)" != true ]; then
     echo "its recommended: true installs the whole recommended set, undoing the trimmed shared list"
   fi
+  off="$(LC_ALL=C comm -13 <(_agentfile_lower "$(_agentfile_skills_off "$before")") \
+    <(_agentfile_lower "$(_agentfile_skills_off "$after")"))"
+  [ -z "$off" ] || _agentfile_skills_off_reason "$off"
   # The plugin's folders and sources are the ones its merge adds.
   for kind in commands agents; do
     _agentfile_name_reason "$kind" "$(_agentfile_list "$kind" "$before")" \
@@ -343,7 +349,7 @@ _agentfile_plugin_merge_reasons() {
 # [<earlier plugin Agentfile>...]: the same rule without agentbrew's merge,
 # read from the files (anchors and merge keys resolved).
 _agentfile_plugin_raw_reasons() {
-  local base="$1" file="$2" name shared kind f requested sources
+  local base="$1" file="$2" name shared kind f requested sources off
   shift 2
   if [ "$(yq 'type' "$file" 2>/dev/null | head -2 | paste -sd ' ' -)" != '!!map' ]; then
     [ ! -s "$file" ] || [ "$(yq 'type' "$file" 2>/dev/null)" = '!!null' ] ||
@@ -364,6 +370,12 @@ _agentfile_plugin_raw_reasons() {
   # -o=json reads True and TRUE as true, as agentbrew does.
   [ "$(yq -o=json 'explode(.) | .recommended // false' "$file" 2>/dev/null)" != true ] ||
     echo "its recommended: true installs the whole recommended set, undoing the trimmed shared list"
+  shared=""
+  for f in "$base" "$@"; do
+    [ -f "$f" ] && shared+="$(_agentfile_skills_off "$f")"$'\n'
+  done
+  off="$(LC_ALL=C comm -13 <(_agentfile_lower "$shared") <(_agentfile_lower "$(_agentfile_skills_off "$file")"))"
+  [ -z "$off" ] || _agentfile_skills_off_reason "$off"
   for kind in commands agents; do
     # agentbrew turns any entry into text (String()); only plain paths can
     # be followed here.
@@ -695,6 +707,20 @@ _agentfile_hook_labels() {
 _agentfile_excluded() {
   [ -s "$1" ] || return 0
   yq -r '(.excludeAgents // [])[]' "$1" 2>/dev/null | LC_ALL=C sort -u
+}
+
+# _agentfile_skills_off <Agentfile>: its skillsOff: names, one per line, from
+# either form (a map of name to reason, or a list of names). The JSON copy
+# reads a tagged map (!!set) as agentbrew does.
+_agentfile_skills_off() {
+  [ -s "$1" ] || return 0
+  yq -o=json 'explode(.) | .skillsOff' "$1" 2>/dev/null |
+    yq -p=json -r '(select(type == "!!map") | keys | .[]), (select(type == "!!seq") | .[])' 2>/dev/null
+}
+
+# _agentfile_skills_off_reason <names> (one per line): the skip reason.
+_agentfile_skills_off_reason() {
+  echo "its skillsOff: turns off skills the shared layer keeps on: $(printf '%s\n' "$1" | paste -sd ' ' -)"
 }
 
 # _agentfile_mcp_entries <merged Agentfile>: each MCP entry (a name, or a

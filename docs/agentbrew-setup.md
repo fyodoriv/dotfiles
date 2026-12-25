@@ -139,7 +139,7 @@ Mac may still want it.
      `Bash` hook would drop the shared `bash-hooks.sh`, which runs
      `block-dangerous-git.sh` and the other Bash guards. A company
      plugin's Agentfile may add to the shared layer but never take from
-     it (hooks, `excludeAgents:`, shared MCP servers, `recommended:`); apply skips one that
+     it (hooks, `excludeAgents:`, shared MCP servers, `recommended:`, `skillsOff:`); apply skips one that
      would ([plugins.md](plugins.md#extension-points)). This local file may
      use `excludeAgents:`, because it is your own choice on this Mac. Taking
      an agent out of `excludeAgents:` again does not bring it back by

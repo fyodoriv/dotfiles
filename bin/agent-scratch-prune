@@ -41,6 +41,9 @@
 #      lists in .agents/local-models, LOCAL_MODELS_PRUNE_DAYS after download
 #      (setting local_models_prune_days, 14 in the LaunchAgent). Off when 0
 #      or unset, and in --dry-run it only reports.
+#   7. Old session history: `agent-history --apply` compresses old Claude
+#      Code transcripts that agentsview holds, after AGENT_HISTORY_DAYS
+#      (setting agent_history_days, 0 = off by default).
 #
 # Every run that can delete first lists the folders that processes work in
 # or hold a file open in, and the command lines of running programs, and
@@ -530,6 +533,21 @@ prune_local_models() {
   fi
 }
 
+# 7. Old session history (bin/agent-history owns the rule). Off unless the
+# owner sets agent_history_days to 7 or more.
+prune_agent_history() {
+  local days="${AGENT_HISTORY_DAYS:-0}" history_command
+  [ "$days" -ge 7 ] 2>/dev/null || return 0
+  history_command="$(dirname "${BASH_SOURCE[0]}")/agent-history"
+  [ -x "$history_command" ] || return 0
+  # Status 2 is "no agentsview index": nothing moved, so the job did not fail.
+  if $DRY_RUN; then
+    "$history_command" --days "$days" || [ "$?" -eq 2 ]
+  else
+    "$history_command" --days "$days" --apply || [ "$?" -eq 2 ]
+  fi
+}
+
 agent_scratch_prune_main() {
   local scan_scratch=true automatic=false low_space=false rt_app cleanup_failed=0 skip_reason=""
   local scratch_bin
@@ -579,6 +597,7 @@ agent_scratch_prune_main() {
   if ! $scan_scratch; then
     echo "agent-scratch-prune: scratch skipped ($skip_reason)"
     prune_local_models || cleanup_failed=1
+    prune_agent_history || cleanup_failed=1
     return "$cleanup_failed"
   fi
   _settings
@@ -604,6 +623,7 @@ agent_scratch_prune_main() {
   prune_old_scratch
   prune_old_tmp
   prune_local_models || cleanup_failed=1
+  prune_agent_history || cleanup_failed=1
   if $low_space; then
     prune_package_caches || cleanup_failed=1
   fi

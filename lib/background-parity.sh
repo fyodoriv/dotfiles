@@ -23,10 +23,10 @@
 BGP_LAUNCHCTL="${DOTFILES_LAUNCHCTL:-launchctl}"
 
 # Settings that feed the snapshot. arch is added by bgp_settings.
-BGP_SETTING_KEYS="profile auto_sync auto_upgrade morning_schedule morning_hour morning_minute dotfiles_dir launchagents_off capslock_control endpoint_hardening keep_awake_tools local_ai_agents is_enterprise git_maintenance agent_scratch_idle_days local_models_prune_days use_ai_tools podman_idle_machine podman_idle_minutes login_apps dashboards"
+BGP_SETTING_KEYS="profile auto_sync auto_upgrade morning_schedule morning_hour morning_minute dotfiles_dir launchagents_off capslock_control endpoint_hardening keep_awake_tools local_ai_agents is_enterprise git_maintenance agent_scratch_idle_days local_models_prune_days agent_history_days use_ai_tools podman_idle_machine podman_idle_minutes login_apps dashboards"
 # The subset that changes a rendered plist. A plist hash that differs while one
 # of these differs is intended, not drift.
-BGP_PLIST_SETTING_KEYS="arch dotfiles_dir morning_schedule morning_hour morning_minute agent_scratch_idle_days local_models_prune_days use_ai_tools endpoint_hardening podman_idle_machine podman_idle_minutes"
+BGP_PLIST_SETTING_KEYS="arch dotfiles_dir morning_schedule morning_hour morning_minute agent_scratch_idle_days local_models_prune_days agent_history_days use_ai_tools endpoint_hardening podman_idle_machine podman_idle_minutes"
 
 bgp_sha256() {
   if command -v shasum >/dev/null 2>&1; then

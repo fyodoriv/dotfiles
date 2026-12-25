@@ -642,6 +642,36 @@ sqlite3 -readonly "file:$HOME/.agentsview/sessions.db?mode=ro" \
   "select count(*), max(started_at) from sessions where agent='claude' and (session_name='Look around' or first_message like 'Look around:%')"
 ```
 
+## Session history retention
+
+**Rule**: a Claude Code transcript (`*.jsonl` under `~/.claude/projects`) that
+did not change for N days moves into a gzip copy under
+`~/.local/share/dotfiles/agent-history`, only when agentsview holds that session
+at the same size. The session stays searchable in agentsview. Every other file
+stays.
+
+```sh
+agent-history                     # dry run: counts and sizes only
+agent-history --days 30           # try another age (default 14, at least 7)
+agent-history --days 14 --apply   # compress, verify each copy, remove the original
+du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  # monthly
+```
+
+- **Scheduled**: off. After you accept the dry-run numbers, run
+  `dotfiles config set agent_history_days 14`, then `dotfiles apply`. The
+  [disk guard](../README.md#standalone-scripts) then applies the rule every 6 hours.
+- **Restore** (needed to resume an old session):
+  `(umask 077; set -C; gzip -dc <copy>.gz > ~/.claude/projects/<same relative folder>/<session>.jsonl)`.
+  `set -C` refuses to overwrite a session that is already there. If there are
+  several copies of a session, take the newest (`ls -t`).
+- **No agentsview database**: nothing moves, and the scheduled job does not
+  fail. An old `sessions.db` left after you turn `dashboards` off still counts.
+- **Claude Code's own cleanup** can delete a transcript after
+  `cleanupPeriodDays` (30 by default), so keep N below it.
+- **The limit can stay out of reach**: the rule never shrinks the agentsview
+  database, which keeps the text of every session. `agentsview session prune`
+  does shrink it, but it deletes the history, so dotfiles never runs it.
+
 ## Performance gate
 
 `make perf-gate` (also a step of `make check`) stops a PR that makes a tracked

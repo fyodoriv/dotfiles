@@ -182,6 +182,10 @@ settings:
     type: int:7-365
     default: 30
     description: Days an agent scratch folder (~/.local/state mktemp or goal folders) sits unchanged before com.dotfiles.agent-scratch-prune deletes it. Build output goes after 2 days, clean pushed agent worktrees after 7.
+  agent_history_days:
+    type: int:0-365
+    default: 0
+    description: Age in days after which com.dotfiles.agent-scratch-prune moves a Claude Code transcript that agentsview holds into a gzip copy (see agent-history). 7 or more turns it on; 0 to 6 leaves it off. Run agent-history first to see the numbers.
   local_models_prune_days:
     type: int:0-365
     default: 14

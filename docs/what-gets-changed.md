@@ -291,7 +291,7 @@ and the session query succeeds.
 | `dotfiles-sync` | Every 30 min + at load | `auto_sync: true` | Refresh and reapply the applied checkout. See [sync behavior](multi-machine.md#how-sync-works) for canonical checkout commits and public push rules. |
 | `tooling-sync` | Every 60 min + at load | `auto_sync: true` | Fetch agentbrew and fast-forward only a clean checkout. The job never commits or pushes local work. |
 | `telemetry` | Every 15 minutes, at load | all | Sends the anonymous performance numbers at most once a day. Installed only while your telemetry answer is yes (or an org policy manages consent); `dotfiles telemetry off` removes it ([telemetry](observability.md#telemetry)) |
-| `agent-scratch-prune` | Every 6 hours | all | Checks free space and prunes idle scratch, idle worktree build output and (once a week) package caches below 150 decimal GB. Checks model age independently. |
+| `agent-scratch-prune` | Every 6 hours | all | Checks free space and prunes idle scratch, idle worktree build output and (once a week) package caches below 150 decimal GB. Checks model age independently. With `agent_history_days` set (off by default), it also [compresses old session history](observability.md#session-history-retention). |
 | `org.git-scm.git.*` (Git's own jobs, via `bin/dotfiles-git-maintenance`) | Hourly / daily / weekly | `git_maintenance` (default `true`) | `git maintenance` prefetch, commit-graph, loose-objects, and incremental repack across registered repos |
 | `capslock-control` | At load | `capslock_control` (default `owner_machine`) | Remap Caps Lock to Control (skipped and cleared when `capslock_control` is false) |
 | `gui-path` | At load | all | Ensure GUI apps inherit shell PATH |

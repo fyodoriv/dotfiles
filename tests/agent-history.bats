@@ -527,6 +527,7 @@ PY
   run "$SCRIPT" --restore alpha
   [ "$status" -eq 0 ]
   [[ "$output" == *"exist with other content"* ]]
+  [[ "$output" == *"packed older copy was not restored"* ]]
   [ "$(cat "${older[0]}")" = edited ]
 }
 
@@ -575,6 +576,31 @@ PY
   [ "$status" -eq 1 ]
   [ -f "$PROJECT/alpha.jsonl" ]
   [ "$(cat "$PACKS/1-1.zst")" = old ]
+}
+
+@test "apply clears a pack that a killed run did not finish, and no other" {
+  _session alpha
+  _index alpha
+  mkdir -p "$PACKS"
+  _apply_patched <<'PY'
+link = os.link
+
+def killed_before_the_index(source, target):
+    if target.endswith(".index.json"):
+        os._exit(9)
+    link(source, target)
+
+os.link = killed_before_the_index
+PY
+  [ "$status" -eq 9 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ "$(_count .zst)$(_count .index.json)" = 10 ]
+  # A finished pack that lost its index has one link: it stays.
+  echo kept > "$PACKS/1-1.zst"
+  run "$SCRIPT" --apply
+  [ "$status" -eq 0 ]
+  [ "$(cat "$PACKS/1-1.zst")" = kept ]
+  [ "$(_count .zst)$(_count .index.json)$(_count .partial)" = 210 ]
 }
 
 @test "without zstd nothing changes" {

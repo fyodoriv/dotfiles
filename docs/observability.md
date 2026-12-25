@@ -673,6 +673,7 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   holds content that the newest (the latest pack) does not, it comes back
   beside it as `<session>.jsonl.older-<hash>`. A pack with a damaged or missing
   index makes the command exit 1, because the copy it restored can be old.
+  `--apply` clears a pack that a killed run did not finish.
 - **Dry run**: it sends about 2 GB of old transcripts through `zstd` to measure
   the copies. It keeps nothing and prints no file name or text.
 - **Needs `zstd`** (in both Brewfiles). Without it nothing changes.

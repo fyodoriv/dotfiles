@@ -334,7 +334,15 @@ def apply(move, projects, archive_dir):
             print("  another run is moving files; nothing to do")
             return 0
         # Under the lock, a partial file can only be left by a killed run.
-        for name in os.listdir(archive_dir):
+        names = os.listdir(archive_dir)
+        # So can a pack with no index that is still linked to its partial file:
+        # it was never finished, and its originals are still there.
+        for name in names:
+            if name.endswith(".zst") and f"{name[:-len('.zst')]}.index.json" not in names:
+                unfinished = os.path.join(archive_dir, name)
+                if os.lstat(unfinished).st_nlink > 1:
+                    os.unlink(unfinished)
+        for name in names:
             if name.endswith(".partial"):
                 os.unlink(os.path.join(archive_dir, name))
         moved = packed_bytes = 0
@@ -523,7 +531,8 @@ def restore_locked(session, projects, archive_dir):
     if older:
         print(f"  {older} older copy(ies) with other content restored beside them, named *.jsonl.older-*")
     if edited:
-        print(f"  {edited} *.jsonl.older-* file(s) exist with other content and were left as they are")
+        print(f"  {edited} *.jsonl.older-* file(s) exist with other content and were left as they are;")
+        print("  the packed older copy was not restored there (the pack still holds it)")
     if failed:
         print(f"  failed: {failed}; run it again after the pack is repaired")
     return 1 if failed or damaged or linked else 0

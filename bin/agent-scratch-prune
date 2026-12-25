@@ -540,10 +540,11 @@ prune_agent_history() {
   [ "$days" -ge 7 ] 2>/dev/null || return 0
   history_command="$(dirname "${BASH_SOURCE[0]}")/agent-history"
   [ -x "$history_command" ] || return 0
+  # Status 2 is "no agentsview index": nothing moved, so the job did not fail.
   if $DRY_RUN; then
-    "$history_command" --days "$days"
+    "$history_command" --days "$days" || [ "$?" -eq 2 ]
   else
-    "$history_command" --days "$days" --apply
+    "$history_command" --days "$days" --apply || [ "$?" -eq 2 ]
   fi
 }
 

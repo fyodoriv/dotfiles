@@ -29,8 +29,10 @@ import os
 import sqlite3
 import stat
 import sys
+import tempfile
 import time
 import urllib.parse
+import zlib
 
 LIMIT_GB = 15
 AGES = (7, 14, 30, 60, 90)
@@ -94,6 +96,30 @@ def digest(stream):
     return value.digest()
 
 
+def sync_folder(path):
+    handle = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
+def private_folders(path):
+    """Create path and its missing parents for this user only, and keep them."""
+    if os.path.isdir(path):
+        return
+    private_folders(os.path.dirname(path))
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        return
+    sync_folder(os.path.dirname(path))
+
+
+def identity(info):
+    return info.st_ino, info.st_size, info.st_mtime_ns
+
+
 def archive(path, info, target):
     """Move path into a verified gzip copy; return the copy's size on disk."""
     with open(path, "rb") as source:
@@ -104,29 +130,33 @@ def archive(path, info, target):
         if not same:
             # A restored session grew: keep the earlier copy too.
             target = f"{target[:-3]}.{info.st_mtime_ns}.gz"
-    partial = f"{target}.partial"
-    os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
+    parent = os.path.dirname(target)
+    private_folders(parent)
+    # A name of its own (mode 600), so that two runs never share a file.
+    handle, partial = tempfile.mkstemp(dir=parent, suffix=".partial")
     try:
-        with open(path, "rb") as source, open(partial, "wb") as raw:
-            os.fchmod(raw.fileno(), 0o600)
+        with open(path, "rb") as source, os.fdopen(handle, "wb") as raw:
             with gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as packed:
                 for block in iter(lambda: source.read(1 << 20), b""):
                     packed.write(block)
             raw.flush()
+            os.utime(partial, ns=(info.st_atime_ns, info.st_mtime_ns))
             os.fsync(raw.fileno())
         with gzip.open(partial, "rb") as copy:
             if digest(copy) != wanted:
                 raise OSError("copy differs")
-        now = os.lstat(path)
-        if (now.st_size, now.st_mtime_ns) != (info.st_size, info.st_mtime_ns):
-            raise OSError("changed while copying")
-        os.utime(partial, ns=(info.st_atime_ns, info.st_mtime_ns))
         os.replace(partial, target)
     finally:
         if os.path.exists(partial):
             os.unlink(partial)
+    # The new name must be on disk before the original goes.
+    sync_folder(parent)
+    packed_size = os.lstat(target).st_blocks * 512
+    # Last step before the removal: a session that changed stays.
+    if identity(os.lstat(path)) != identity(info):
+        raise OSError("changed while copying")
     os.unlink(path)
-    return os.lstat(target).st_blocks * 512
+    return packed_size
 
 
 def main():
@@ -180,7 +210,7 @@ def main():
         try:
             packed_bytes += archive(path, info, target)
             moved += 1
-        except (OSError, EOFError):
+        except (OSError, EOFError, zlib.error):
             failed += 1
     print(f"  moved: {moved} file(s) into {gigabytes(packed_bytes)}; failed and kept: {failed}")
     return 1 if failed else 0

@@ -107,9 +107,77 @@ db.commit()' "$AGENTSVIEW_DATA_DIR/sessions.db"
   [ -f "$PROJECT/alpha.jsonl" ]
 }
 
-@test "an age under 7 days is refused" {
+@test "an age under 7 days is refused and moves nothing" {
+  _session alpha
+  _index alpha
   run "$SCRIPT" --days 1 --apply
   [ "$status" -eq 2 ]
+  [[ "$output" == *"7 or more"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ]
+}
+
+@test "a copy that cannot be written keeps the original" {
+  _session alpha
+  _index alpha
+  mkdir -p "$AGENT_HISTORY_ARCHIVE_DIR"
+  : > "$COPY"
+  run "$SCRIPT" --apply
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"failed and kept: 1"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ]
+}
+
+@test "a corrupt earlier copy keeps the original" {
+  _session alpha
+  _index alpha
+  mkdir -p "$COPY"
+  printf '\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03garbage!' > "$COPY/alpha.jsonl.gz"
+  run "$SCRIPT" --apply
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"failed and kept: 1"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ]
+}
+
+@test "a session that changes after its copy is in place stays" {
+  _session alpha
+  _index alpha
+  run /usr/bin/python3 - "$SCRIPT" <<'PY'
+import importlib.machinery, os, sys, types
+loader = importlib.machinery.SourceFileLoader("agent_history", sys.argv[1])
+module = types.ModuleType(loader.name)
+loader.exec_module(module)
+replace = os.replace
+
+def replace_then_append(source, target):
+    replace(source, target)
+    with open(os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project", "alpha.jsonl"), "a") as session:
+        session.write("late line\n")
+
+os.replace = replace_then_append
+sys.argv = ["agent-history", "--apply"]
+sys.exit(module.main())
+PY
+  [ "$status" -eq 1 ]
+  grep -q "late line" "$PROJECT/alpha.jsonl"
+}
+
+@test "copies and their folders are for this user only" {
+  _session alpha
+  _index alpha
+  umask 022
+  "$SCRIPT" --apply
+  run /usr/bin/python3 -c 'import os, sys
+print(*[oct(os.stat(path).st_mode & 0o777) for path in sys.argv[1:]])' \
+    "$AGENT_HISTORY_ARCHIVE_DIR" "$COPY" "$COPY/alpha.jsonl.gz"
+  [ "$output" = "0o700 0o700 0o600" ]
+  [ -z "$(find "$COPY" -name '*.partial')" ]
+}
+
+@test "the scheduled step does not fail without an agentsview index" {
+  source "$BATS_TEST_DIRNAME/../bin/agent-scratch-prune"
+  _session alpha
+  AGENT_HISTORY_DAYS=14 prune_agent_history
+  [ -f "$PROJECT/alpha.jsonl" ]
 }
 
 @test "the scheduled step is off unless agent_history_days is 7 or more" {

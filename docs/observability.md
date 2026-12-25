@@ -661,8 +661,9 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   `dotfiles config set agent_history_days 14`, then `dotfiles apply`. The
   [disk guard](../README.md#standalone-scripts) then applies the rule every 6 hours.
 - **Restore** (needed to resume an old session):
-  `gzip -dc <copy>.jsonl.gz > ~/.claude/projects/<same relative path>.jsonl`.
-- **No agentsview index** (the `dashboards` setting is off): nothing moves.
+  `(umask 077; gzip -dc <copy>.jsonl.gz > ~/.claude/projects/<same relative path>.jsonl)`.
+- **No agentsview database**: nothing moves, and the scheduled job does not
+  fail. An old `sessions.db` left after you turn `dashboards` off still counts.
 - **Claude Code's own cleanup** can delete a transcript after
   `cleanupPeriodDays` (30 by default), so keep N below it.
 - **The limit can stay out of reach**: the rule never shrinks the agentsview

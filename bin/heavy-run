@@ -63,10 +63,13 @@
 # runs under nohup, or with HEAVY_RUN_KEEP_ORPHAN=1. A running command is never
 # stopped this way.
 #
-# Watchdog (#741): a run whose process tree used under 1% of one core for
-# HEAVY_RUN_IDLE_SECONDS is hung: its tree gets TERM, then KILL 5 s later, the
-# slot is free, and heavy-run exits 124. HEAVY_RUN_MAX_SECONDS (off by default)
-# does the same after that much run time. Paused time counts for neither.
+# Watchdog (#741): a run is idle when its process tree used under 1% of one
+# core for HEAVY_RUN_IDLE_SECONDS and got no new process. By default this is
+# only reported (--status, one "idle" line in the wait log): a run that waits
+# for a server looks the same as a hung one. With HEAVY_RUN_IDLE_ACTION=stop its
+# tree gets TERM, then KILL 5 s later, the slot is free, and heavy-run exits
+# 124. HEAVY_RUN_MAX_SECONDS (off by default) stops a run after that much run
+# time. Paused time counts for neither.
 #
 # A ticket nobody holds is deleted by the scheduler. A crashed run frees its
 # slot because the kernel drops its flock; liveness never depends on a pid. If
@@ -115,8 +118,10 @@
 #   HEAVY_RUN_SHORT_SECONDS  a command whose last pass took at most this long
 #                       goes first; 0 = arrival order only; 0-3600
 #                       (setting heavy_run_short_seconds; default 60)
-#   HEAVY_RUN_IDLE_SECONDS  stop a run that used no CPU this long; 0 = off; 0-86400
-#                       (setting heavy_run_idle_seconds; default 600)
+#   HEAVY_RUN_IDLE_SECONDS  a run that used no CPU this long is idle; 0 = off;
+#                       0-86400 (setting heavy_run_idle_seconds; default 600)
+#   HEAVY_RUN_IDLE_ACTION  report or stop an idle run
+#                       (setting heavy_run_idle_action; default report)
 #   HEAVY_RUN_MAX_SECONDS  stop a run after this much run time; 0 = off; 0-86400
 #                       (setting heavy_run_max_seconds; default 0)
 #   HEAVY_RUN_CORES     core count for the auto cap (default: hw.ncpu)
@@ -419,6 +424,12 @@ case "${1:-}" in
         return "" unless defined $start && $start =~ /^\d+(?:\.\d+)?$/ && int($start) <= time;
         return sprintf(" (running: %ds)", time - int($start));
       }
+      sub idle_for {
+        my ($since) = @_;
+        return "" unless defined $since && $since =~ /^\d+$/ && $since <= time;
+        my $s = time - $since;
+        return " (idle for " . ($s >= 60 ? int($s / 60) . "m" : "${s}s") . ")";
+      }
       # CPU cores that a set of process trees uses now, from one ps call.
       sub tree_cpu {
         my %kids; my %cpu;
@@ -445,7 +456,7 @@ case "${1:-}" in
         push @pids, $1 if ($f{line} // "") =~ /\bpid=(\d+)/;
         my $p = read1("$dir/slots/s$s.paused");
         push @busy, "slot $s: " . ($f{line} // "") . elapsed($f{start}) . ($p ne "" ? " (paused: $p)" : "")
-          . ($f{stopped} ? " (stopping: $f{stopped})" : "");
+          . idle_for($f{idle_since}) . ($f{stopped} ? " (stopping: $f{stopped})" : "");
       }
       for my $s (slot_files("$dir/slots")) {
         next unless held("$dir/slots/$s");
@@ -459,6 +470,7 @@ case "${1:-}" in
         $excl = ($f{line} || "an older heavy-run") . elapsed($f{start});
         my $p = read1("$dir/exclusive.paused");
         $excl .= " (paused: $p)" if $p ne "";
+        $excl .= idle_for($f{idle_since});
         $excl .= " (stopping: $f{stopped})" if $f{stopped};
       }
       if ($excl ne "") { print "exclusive: $excl\n"; }
@@ -1432,16 +1444,32 @@ exec perl -e "$common_code"'
   my $t_run = time;
 
   # --- Watchdog: a hung run must not keep its slot.
+  # Like setting(), but a bad value is not silent: here it decides what stops.
+  sub watch_setting {
+    my ($env, $key, $def, $ok) = @_;
+    my ($name, $v) = ($env, $ENV{$env});
+    if (!defined $v || $v eq "") {
+      my $file = ($ENV{XDG_CONFIG_HOME} || "$ENV{HOME}/.config") . "/chezmoi/chezmoi.yaml";
+      if (open(my $c, "<", $file)) {
+        while (<$c>) { ($name, $v) = ($key, $1) if /^  \Q$key\E: *"?([^"#]*?)"? *(?:#.*)?$/; }
+      }
+    }
+    return $def if !defined $v || $v eq "";
+    return $v if $ok->($v);
+    print STDERR "heavy-run: $name value \"$v\" is not valid, using $def\n";
+    return $def;
+  }
   my $is_secs = sub { $_[0] =~ /^\d+$/ && $_[0] <= 86400 };
-  my $idle_limit = setting("HEAVY_RUN_IDLE_SECONDS", "heavy_run_idle_seconds", 600, $is_secs);
-  my $max_run = setting("HEAVY_RUN_MAX_SECONDS", "heavy_run_max_seconds", 0, $is_secs);
+  my $idle_limit = watch_setting("HEAVY_RUN_IDLE_SECONDS", "heavy_run_idle_seconds", 600, $is_secs);
+  my $idle_action = watch_setting("HEAVY_RUN_IDLE_ACTION", "heavy_run_idle_action", "report", sub { $_[0] =~ /^(report|stop)$/ });
+  my $max_run = watch_setting("HEAVY_RUN_MAX_SECONDS", "heavy_run_max_seconds", 0, $is_secs);
   my $every = int($idle_limit / 10);
   $every = $every < 1 ? 1 : $every > 30 ? 30 : $every;
   # These commands work in a daemon outside the tree, so an idle tree proves nothing.
   my $outside = qr{(?:^|[\s/])(?:docker|docker-compose|podman|bazel|bazelisk|sccache|ollama|gradlew?)(?:\s|$)|Gradle(?:Wrapper)?Main}m;
   my $clock = sub { return Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) };
-  my ($last_loop, $ran, $used, $idle_from, $looked, %cpu_seen) = ($clock->(), 0, 0);
-  $idle_from = $looked = $last_loop;
+  my ($last_loop, $ran, $used, $idle_from, $used_from, $looked, $reported, %cpu_seen) = ($clock->(), 0, 0);
+  $idle_from = $used_from = $looked = $last_loop;
   my ($stop_why, $kill_at, $scanned, %victims) = ("", 0, 0);
   # "[dd-]hh:mm:ss" (Linux) or "m:ss.cc" (macOS).
   sub cpu_seconds {
@@ -1451,19 +1479,28 @@ exec perl -e "$common_code"'
     $s = $s * 60 + $_ for split /:/, $t;
     return $days * 86400 + $s;
   }
-  # One ps call: each pid of the tree under $root with its CPU seconds so far.
+  # One ps call: each pid of the tree under $root with its CPU seconds so far,
+  # and whether any of them is stopped (state T).
   sub tree_times {
     my ($root) = @_;
-    my (%kids, %cpu);
-    for (split /\n/, cmd_out("ps -A -o pid= -o ppid= -o time=")) {
-      next unless /^\s*(\d+)\s+(\d+)\s+([\d:.-]+)/;
-      push @{$kids{$2}}, $1; $cpu{$1} = cpu_seconds($3);
+    my (%kids, %cpu, %state);
+    for (split /\n/, cmd_out("ps -A -o pid= -o ppid= -o stat= -o time=")) {
+      next unless /^\s*(\d+)\s+(\d+)\s+(\S+)\s+([\d:.-]+)/;
+      push @{$kids{$2}}, $1; $state{$1} = $3; $cpu{$1} = cpu_seconds($4);
     }
-    return () unless exists $cpu{$root};
+    return (0) unless exists $cpu{$root};
     my @all = ($root);
     for (my $i = 0; $i < @all; $i++) { push @all, @{$kids{$all[$i]} // []}; }
-    return map { $_ => $cpu{$_} } @all;
+    return ((grep { $state{$_} =~ /^T/ } @all) ? 1 : 0, map { $_ => $cpu{$_} } @all);
   }
+  # The run is not idle (any more): start to count again.
+  my $active = sub {
+    my ($now) = @_;
+    $used = 0;
+    $idle_from = $used_from = $now;
+    put($ownerfile, $record) if $reported;
+    $reported = 0;
+  };
   my $stop_run = sub {
     my ($why) = @_;
     $stop_why = $why;
@@ -1492,23 +1529,35 @@ exec perl -e "$common_code"'
       return;
     }
     # A long gap is a sleeping Mac or a stopped controller: not idle, not run time.
-    if ($stopped || $gap > 30) { %cpu_seen = (); $used = 0; $idle_from = $now; return; }
+    if ($stopped || $gap > 30) { %cpu_seen = (); $active->($now); return; }
     $ran += $gap;
     return $stop_run->("run time passed ${max_run}s (HEAVY_RUN_MAX_SECONDS)") if $max_run && $ran >= $max_run;
     return unless $idle_limit && $now - $looked >= $every;
     $looked = $now;
-    my %t = tree_times($pid);
-    if (!%t || !%cpu_seen) { %cpu_seen = %t; $used = 0; $idle_from = $now; return; }
+    my ($halted, %t) = tree_times($pid);
+    # A new pid is work: ps never shows the CPU of a child that starts and ends
+    # between two looks. A stopped process was paused by someone, not hung.
+    if ($halted || !%t || grep { !exists $cpu_seen{$_} } keys %t) { %cpu_seen = %t; $active->($now); return; }
     for my $p (keys %t) {
-      my $d = $t{$p} - ($cpu_seen{$p} // 0);
+      my $d = $t{$p} - $cpu_seen{$p};
       $used += $d if $d > 0;
     }
     %cpu_seen = %t;
-    if ($used >= 0.01 * $idle_limit) { $used = 0; $idle_from = $now; return; }
+    if ($used >= 0.01 * $idle_limit) { $active->($now); return; }
+    return if $now - $used_from < $idle_limit;
+    # A reported period goes on: count the CPU of the next window from zero.
+    if ($reported) { $used = 0; $used_from = $now; return; }
     return if $now - $idle_from < $idle_limit;
     my $pids = join(",", keys %t);
-    if (cmd_out("ps -o args= -p $pids") =~ $outside) { $used = 0; $idle_from = $now; return; }
-    $stop_run->("idle: no CPU for ${idle_limit}s (HEAVY_RUN_IDLE_SECONDS)");
+    if (cmd_out("ps -o args= -p $pids") =~ $outside) { $active->($now); return; }
+    return $stop_run->("idle: no CPU for ${idle_limit}s (HEAVY_RUN_IDLE_SECONDS)") if $idle_action eq "stop";
+    $reported = 1;
+    $used = 0;
+    $used_from = $now;
+    my $secs = int($now - $idle_from);
+    put($ownerfile, $record . "idle_since=" . (time - $secs) . "\n");
+    (my $pn = $proj) =~ s{.*/}{};
+    if (open(my $wl, ">>", $waitlog)) { print $wl stamp(), " idle pid=$pid slot=$slot seconds=$secs project=$pn\n"; close $wl; }
   };
   # The run keeps the scheduler going while it leads, and stops (SIGSTOP) its
   # process tree while the scheduler marks it paused; it goes on (SIGCONT) after.

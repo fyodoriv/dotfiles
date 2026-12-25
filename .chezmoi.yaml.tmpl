@@ -106,6 +106,10 @@
 {{- if hasKey . "heavy_run_idle_seconds" -}}
 {{-   $heavyRunIdle = .heavy_run_idle_seconds -}}
 {{- end -}}
+{{- $heavyRunIdleAction := "" -}}
+{{- if hasKey . "heavy_run_idle_action" -}}
+{{-   $heavyRunIdleAction = .heavy_run_idle_action -}}
+{{- end -}}
 {{- $heavyRunMaxSeconds := "" -}}
 {{- if hasKey . "heavy_run_max_seconds" -}}
 {{-   $heavyRunMaxSeconds = .heavy_run_max_seconds -}}
@@ -406,6 +410,9 @@ data:
 {{- end }}
 {{- if ne (toString $heavyRunIdle) "" }}
   heavy_run_idle_seconds: {{ $heavyRunIdle }}
+{{- end }}
+{{- if $heavyRunIdleAction }}
+  heavy_run_idle_action: {{ $heavyRunIdleAction }}
 {{- end }}
 {{- if ne (toString $heavyRunMaxSeconds) "" }}
   heavy_run_max_seconds: {{ $heavyRunMaxSeconds }}

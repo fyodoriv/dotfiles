@@ -246,7 +246,8 @@ The hook runs commitlint on the first line before Git creates a commit.
 Setup installs it for every profile. If Git cannot find it, run
 `brew install commitlint` and make sure Git has Homebrew on its PATH.
 
-Use `type: description` or `type(scope): description`. The
+Use `type: description` or `type(scope): description`. Put `!` before the
+colon to mark a breaking change: `type!:` or `type(scope)!:`. The
 [rules](../config/commitlint.cjs) allow `feat`, `fix`, `docs`, `style`,
 `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`, `hotfix` and
 `release`. A valid line in the body cannot exempt a bad header.

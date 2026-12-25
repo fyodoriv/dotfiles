@@ -339,6 +339,52 @@ YAML
   [[ "$output" == *"aiderReadSkills: must be a list"* ]]
 }
 
+@test "skillsOff, skillDirectories, workSteps, jira_project are known keys (#1575)" {
+  printf '%s\n' 'skillsOff: {handoff: unused}' 'skillDirectories: [/tmp/x]' 'workSteps: [/one]' \
+    'jira_project: PROJ' 'notAKey: 1' > "$LOCAL"
+  run problems
+  echo "$output"
+  [ "$(grep -cE '^(warning|error): ' <<< "$output")" -eq 1 ]
+  [[ "$output" == *"warning: notAKey:"* ]]
+}
+
+@test "skillsOff: a list of names and a bare key are accepted" {
+  for yaml in 'skillsOff: [handoff, analyze]' 'skillsOff:'; do
+    printf '%s\n' "$yaml" > "$LOCAL"
+    run problems
+    echo "$yaml: $output"
+    [[ "$output" != *"skillsOff"* ]]
+  done
+}
+
+@test "skillsOff: a shape agentbrew refuses is an error that names the right shapes" {
+  for yaml in 'skillsOff: handoff' 'skillsOff: [handoff, 1]' 'skillsOff: 42'; do
+    printf '%s\n' "$yaml" > "$LOCAL"
+    run problems
+    echo "$yaml: $output"
+    [[ "$output" == *"error: skillsOff: must be a map of skill name to reason, or a list of skill names"* ]]
+  done
+}
+
+@test "a wrong shape of skillDirectories, workSteps, or jira_project is reported" {
+  printf '%s\n' 'skillDirectories: /tmp/x' 'workSteps: /one' 'jira_project: proj' > "$LOCAL"
+  run problems
+  echo "$output"
+  [[ "$output" == *"skillDirectories: must be a list"* ]]
+  [[ "$output" == *"workSteps: must be a list"* ]]
+  [[ "$output" == *"jira_project: must be a project key"* ]]
+}
+
+@test "agentbrew's merge keeps the four keys, and refuses a bad skillsOff (real agentbrew)" {
+  [ -n "${AGENTBREW_CHECKOUT:-}" ] || skip "no agentbrew checkout on this Mac"
+  printf '%s\n' 'skillsOff: [handoff]' 'skillDirectories: [/tmp/x]' 'workSteps: [/one]' 'jira_project: PROJ' > "$LOCAL"
+  node "$AGENTBREW_CHECKOUT/dist/cli.js" agentfile merge "$LOCAL" --output "$TEST_DIR/merged.yaml"
+  [ "$(yq 'keys | sort | join(" ")' "$TEST_DIR/merged.yaml")" = "jira_project skillDirectories skillsOff workSteps" ]
+  printf 'skillsOff: handoff\n' > "$LOCAL"
+  run node "$AGENTBREW_CHECKOUT/dist/cli.js" agentfile merge "$LOCAL" --output "$TEST_DIR/bad.yaml"
+  [ "$status" -ne 0 ]
+}
+
 @test "the apply skip messages name the local Agentfile" {
   grep -q 'or the local Agentfile changed since the last apply' "$REPO_ROOT/bin/dotfiles"
   grep -q 'or the local Agentfile changed since the last full apply' "$REPO_ROOT/bin/dotfiles-start"

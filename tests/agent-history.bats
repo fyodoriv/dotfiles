@@ -425,6 +425,16 @@ PY
   cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
 }
 
+@test "a relative archive folder works" {
+  _session alpha
+  _index alpha
+  cd "$TEST_DIR"
+  AGENT_HISTORY_ARCHIVE_DIR=relative/packs run "$SCRIPT" --apply
+  [ "$status" -eq 0 ]
+  [ -d "$TEST_DIR/relative/packs" ]
+  [ ! -e "$PROJECT/alpha.jsonl" ]
+}
+
 @test "without zstd nothing changes" {
   _session alpha
   _index alpha

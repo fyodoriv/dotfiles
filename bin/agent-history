@@ -61,7 +61,8 @@ ZSTD = shutil.which(os.environ.get("AGENT_HISTORY_ZSTD") or "zstd")
 
 
 def folder(variable, default):
-    return os.path.expanduser(os.environ.get(variable) or default)
+    # Absolute, so that walking up to a missing parent always ends.
+    return os.path.abspath(os.path.expanduser(os.environ.get(variable) or default))
 
 
 def files_under(root):

@@ -327,6 +327,14 @@ _stub_package_managers() {
   [ "$(cat "$TEST_DIR/calls")" = "uv cache clean" ]
 }
 
+@test "--caches leaves out a package manager that is not installed" {
+  _stub_package_managers "exit 0"
+  rm "$TEST_DIR/stub/yarn"
+  PATH="$TEST_DIR/stub:/usr/bin:/bin" run "$SCRIPT" --caches
+  [ "$status" -eq 0 ]
+  if grep -Fq "Skipped Yarn cache" <<< "$output"; then false; fi
+}
+
 @test "--caches fails when no cache command worked" {
   _stub_package_managers "exit 1"
   PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT" --caches

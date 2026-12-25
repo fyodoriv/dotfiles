@@ -26,7 +26,7 @@
 # (CLEANUP_CACHE_TIMEOUT), and it fails when none of them worked.
 #
 # The uv cache: --caches runs `uv cache clean`, a normal run `uv cache prune`.
-# Neither uses --force, so a running uv or uvx process keeps its files.
+# Neither uses --force, so both give up while a uv or uvx parent process runs.
 #
 # Usage: cleanup [--caches] [--dry-run]
 
@@ -142,16 +142,23 @@ prune_old_dirs() {
 
 # Caches the package managers can download again. $1: the `uv cache` command.
 clean_package_caches() {
+  # A tool that is not installed is left out, not reported as skipped.
   # npm cache (usually the biggest offender)
-  clean "npm cache" "$HOME/.npm/_cacache" "npm cache clean --force"
+  if command -v npm >/dev/null 2>&1; then
+    clean "npm cache" "$HOME/.npm/_cacache" "npm cache clean --force"
+  fi
 
   # Yarn cache
-  clean "Yarn cache" "" "yarn cache clean"
+  if command -v yarn >/dev/null 2>&1; then
+    clean "Yarn cache" "" "yarn cache clean"
+  fi
 
   # Homebrew cache
-  local brew_cache
-  brew_cache="$(run_with_timeout "${CLEAN_LIMIT:-60}" brew --cache)" || brew_cache=""
-  clean "Homebrew cache" "$brew_cache" "brew cleanup --prune=${BREW_PRUNE_DAYS:-7}"
+  if command -v brew >/dev/null 2>&1; then
+    local brew_cache
+    brew_cache="$(run_with_timeout "${CLEAN_LIMIT:-60}" brew --cache)" || brew_cache=""
+    clean "Homebrew cache" "$brew_cache" "brew cleanup --prune=${BREW_PRUNE_DAYS:-7}"
+  fi
 
   # uv cache — best-effort. A live `uvx` / `uv tool run` (e.g. an MCP server
   # from an agent session) holds the cache lock; UV_LOCK_TIMEOUT=10
@@ -205,17 +212,23 @@ cleanup_main() {
 
   # Gradle caches (old daemons + build cache)
   clean "Gradle daemon logs" "$HOME/.gradle/daemon"
-  clean "Gradle caches (>30d)" "" "fd -t d -d 1 --changed-before 30d . $HOME/.gradle/caches --exec rm -rf {} 2>/dev/null"
+  if [ -d "$HOME/.gradle/caches" ]; then
+    clean "Gradle caches (>30d)" "" "fd -t d -d 1 --changed-before 30d . $HOME/.gradle/caches --exec rm -rf {} 2>/dev/null"
+  fi
 
   # Node compile cache: one folder per Node version and arch; old versions
   # (2.8 GB for a Rosetta-era x64 Node on the owner's Mac) are never read.
-  clean "Node compile cache (>14d)" "" "fd -t d -d 1 --changed-before 14d . $HOME/.cache/node-compile --exec rm -rf {} 2>/dev/null"
+  if [ -d "$HOME/.cache/node-compile" ]; then
+    clean "Node compile cache (>14d)" "" "fd -t d -d 1 --changed-before 14d . $HOME/.cache/node-compile --exec rm -rf {} 2>/dev/null"
+  fi
 
   # Xcode derived data (if exists)
   clean "Xcode derived data" "$HOME/Library/Developer/Xcode/DerivedData"
 
   # macOS system logs (user-level)
-  clean "User logs" "$HOME/Library/Logs" "fd -e log --changed-before 14d . $HOME/Library/Logs --exec rm -f {} 2>/dev/null"
+  if [ -d "$HOME/Library/Logs" ]; then
+    clean "User logs" "$HOME/Library/Logs" "fd -e log --changed-before 14d . $HOME/Library/Logs --exec rm -f {} 2>/dev/null"
+  fi
 
   # Old crash reports
   clean "Crash reports" "$HOME/Library/Logs/DiagnosticReports"

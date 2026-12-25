@@ -245,7 +245,7 @@ _write_mutation_fixture() {
   done <<'MUTATIONS'
 oss_readiness_merge_plan	1	[ ! -f "$out" ] || return 0	a merge scan reuses an existing plan without reading Git again
 oss_readiness_merge_plan	1	[ "$status" -le 1 ] || return 2	a merge scan fails when its scan list cannot be read
-oss_readiness_merge_plan	2	[ "$status" -le 1 ] || return 2	a merge scan fails when a claimed destination tip is unreadable
+oss_readiness_merge_plan	1	[ "$status" -eq 0 ] || return 2	a merge scan fails when a claimed destination tip is unreadable
 oss_readiness_merge_plan	1	[ "$status" -eq 0 ] || known=0	a merge scan reads a file that only an untrusted parent holds
 oss_readiness_merge_plan	1	[ "${#refs[@]}" -gt 0 ] || refs=("${parents[@]}")	a merge scan reads all changed paths when no parent is known
 oss_readiness_merge_plan	1	[ "${#known_parents[@]}" -eq 0 ] || [ "${hits[$path]}" = "$every" ] || continue	a merge scan skips a file taken unchanged from one parent

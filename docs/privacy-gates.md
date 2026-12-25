@@ -83,6 +83,10 @@ short version every contributor needs:
    counting a parent only when the run scans it or a trusted tip reaches it.
    The hook plans each merge once per ref, from one `git diff-tree` per counted
    parent, so files that a merge takes unchanged cost no extra Git call (#1445).
+   Whether a trusted tip reaches a parent is one `git rev-list` call for all
+   tips together, so a destination with many branches adds no calls (#1584).
+   When that call fails, for example on a tip that Git cannot read, the hook
+   blocks the push.
    When a pushed ref adds no commit the remote lacks (for example a new
    tag on a commit already on `origin`), the hook still scans the whole
    pushed tree, but it skips the per-commit history and marker scans:

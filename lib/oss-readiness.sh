@@ -454,7 +454,7 @@ oss_readiness_new_lines() {
 # diff-tree for each of those parents, so the cost does not grow with the files.
 # Returns 2 when git failed.
 oss_readiness_merge_plan() {
-  local repo="$1" commit="$2" out="$3" row parent tip path meta old_mode new_mode old_sha new_sha kind dir known status every=""
+  local repo="$1" commit="$2" out="$3" row parent unreached path meta old_mode new_mode old_sha new_sha kind dir known status every=""
   local -a parents=() tips=() known_parents=() refs=() order=() gone=()
   local -A hits=() modes=() shas=() held=() bases=() folders=()
   [ ! -f "$out" ] || return 0
@@ -469,13 +469,16 @@ oss_readiness_merge_plan() {
       grep -qxF -- "$parent" "$OSS_READINESS_SCAN_LIST" || status=$?
       [ "$status" -le 1 ] || return 2
       [ "$status" -eq 0 ] || known=0
-      for tip in "${tips[@]}"; do
-        [ "$known" -eq 0 ] || break
+      if [ "$known" -eq 0 ] && [ "${#tips[@]}" -gt 0 ]; then
+        # One call for all tips (#1584). It prints nothing when a tip reaches
+        # the parent, and fails when a tip cannot be read. Each "^" must be on
+        # stdin: a --not on the command line does not apply there.
         status=0
-        git -C "$repo" merge-base --is-ancestor "$parent" "$tip" 2>/dev/null || status=$?
-        [ "$status" -le 1 ] || return 2
-        [ "$status" -ne 0 ] || known=1
-      done
+        unreached="$(printf '^%s\n' "${tips[@]}" |
+          git -C "$repo" rev-list --max-count=1 "$parent" --stdin 2>/dev/null)" || status=$?
+        [ "$status" -eq 0 ] || return 2
+        [ -n "$unreached" ] || known=1
+      fi
     fi
     [ "$known" -eq 0 ] || known_parents+=("$parent")
   done

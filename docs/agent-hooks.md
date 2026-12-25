@@ -1011,9 +1011,12 @@ A hung test run can keep the only slot for a long time while agents wait (#741).
 - **Idle run.** Its processes used under 1% of one core for
   `heavy_run_idle_seconds` (600) and no new process appeared. `0` turns it off.
 - **Report (default).** `heavy-run --status` shows `(idle for 12m)`. The wait
-  log gets one `idle` line for each idle period, with the pid, slot and project.
+  log gets one `idle` line for each idle period, with the pid, slot, program
+  name (no arguments) and project.
   Nothing is stopped: a run that waits for a local server, `ssh` or hosted
   checks looks the same as a hung one.
+- **A parent that starts a new short process again and again** never counts as
+  idle: `heavy_run_max_seconds` covers it.
 - **Stop (opt in).** `heavy_run_idle_action: stop` ends an idle run.
 - **Time limit (off).** `heavy_run_max_seconds` stops a run after that much run
   time, for callers that forget `timeout` or `--bail`.

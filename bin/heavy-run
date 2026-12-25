@@ -1557,7 +1557,10 @@ exec perl -e "$common_code"'
     my $secs = int($now - $idle_from);
     put($ownerfile, $record . "idle_since=" . (time - $secs) . "\n");
     (my $pn = $proj) =~ s{.*/}{};
-    if (open(my $wl, ">>", $waitlog)) { print $wl stamp(), " idle pid=$pid slot=$slot seconds=$secs project=$pn\n"; close $wl; }
+    # Only the program name: arguments can hold private text.
+    (my $cn = $cmd[0]) =~ s{.*/}{}s;
+    $cn =~ s/\s+/_/g;
+    if (open(my $wl, ">>", $waitlog)) { print $wl stamp(), " idle pid=$pid slot=$slot seconds=$secs cmd=$cn project=$pn\n"; close $wl; }
   };
   # The run keeps the scheduler going while it leads, and stops (SIGSTOP) its
   # process tree while the scheduler marks it paused; it goes on (SIGCONT) after.

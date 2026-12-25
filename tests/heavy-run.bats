@@ -2420,7 +2420,7 @@ auto_env() {
 
 @test "heavy-run: watchdog: by default an idle run is reported once and not stopped" {
   local code=0 i seen=""
-  HEAVY_RUN_IDLE_SECONDS=3 "$SCRIPT" sleep 14 2>/dev/null &
+  HEAVY_RUN_IDLE_SECONDS=3 "$SCRIPT" "$(command -v sleep)" 14 2>/dev/null &
   local victim=$!
   for i in $(seq 100); do
     seen=$("$SCRIPT" --status)
@@ -2430,7 +2430,8 @@ auto_env() {
   [[ "$seen" == *"(idle for "* ]]
   wait "$victim" || code=$?
   [ "$code" -eq 0 ]
-  [ "$(grep -c " idle pid=[0-9]* slot=1 seconds=[0-9]* project=" "$HEAVY_RUN_DIR/waits.log")" -eq 1 ]
+  # The program name only: no folder and no argument.
+  [ "$(grep -c " idle pid=[0-9]* slot=1 seconds=[0-9]* cmd=sleep project=" "$HEAVY_RUN_DIR/waits.log")" -eq 1 ]
   run grep " stopped " "$HEAVY_RUN_DIR/waits.log"
   [ "$status" -eq 1 ]
 }

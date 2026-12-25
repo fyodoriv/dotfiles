@@ -96,6 +96,17 @@ MOCK
   [[ "$output" == *"peak CPU busy 87%"* ]]
 }
 
+@test "load-sampler --report names the top processes that recur in overload rows (#1519)" {
+  now=$(date +%s)
+  printf '%s\tt1\t25.00\t0\t0\t10\t60\t0\t900\tnode:100 mediaanalysisd:60 node:20\n' "$((now - 120))" > "$DOTFILES_LOAD_SAMPLES"
+  printf '%s\tt2\t30.00\t0\t0\t10\t60\t0\t900\tmediaanalysisd:40 b:1 c:1\n' "$((now - 90))" >> "$DOTFILES_LOAD_SAMPLES"
+  printf '%s\tt3\t3.00\t0\t0\t10\t60\t0\t900\tidle:1\n' "$((now - 60))" >> "$DOTFILES_LOAD_SAMPLES"
+  run "$SAMPLER_CMD" --report 24
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"most frequent top processes in overload rows"*"mediaanalysisd: 2 rows (100.0%), CPU 50%"*"b: 1 rows (50.0%), CPU 1%"*"c: 1 rows"*"node: 1 rows (50.0%), CPU 120%"* ]]
+  [[ "$output" != *"idle"*"rows ("* ]]
+}
+
 @test "load-sampler --report flags kernel-stall rows: high load at low CPU busy" {
   now=$(date +%s)
   printf '%s\tt1\t120.00\t0\t0\t10\t60\t0\t900\tGeForceNOW:40 WindowServer:20\t14\n' "$((now - 120))" > "$DOTFILES_LOAD_SAMPLES"

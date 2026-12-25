@@ -26,6 +26,8 @@ terminal").
   API (`/api/v1/charts`, `/api/v1/data`); it does not include the web dashboard.
   Allow lists must say `localhost`: Netdata gives a `127.0.0.1` client that name,
   so an IP there refuses every reader. The bind address stays `127.0.0.1`.
+- A config change needs no password: apply stops a boot daemon that is older
+  than its config, and `KeepAlive` starts it again.
 - Updates arrive through normal Homebrew upgrades (`brew upgrade netdata`).
   Netdata's self-updater is not installed by Homebrew.
 - `load-sampler` and `pmset-drift-watch` stay enabled until Netdata proves

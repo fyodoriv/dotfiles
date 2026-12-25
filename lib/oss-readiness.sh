@@ -7,6 +7,11 @@
 export -n OSS_READINESS_INTERNAL_PATTERN="${OSS_READINESS_INTERNAL_PATTERN:-}"
 export -n OSS_READINESS_PRIVATE_EMAIL_PATTERN="${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}"
 
+# A push sends the stored objects, so the scans read those: no replace refs and
+# no graft file. A path under /dev/null cannot exist, so Git reads no grafts
+# and prints no hint. Git calls of a script that loads this library inherit it.
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/no-grafts
+
 OSS_READINESS_SECRET_PATTERNS=(
   'ghp_[A-Za-z0-9]{36}'
   'gho_[A-Za-z0-9]{36}'
@@ -472,7 +477,9 @@ oss_readiness_merge_plan() {
       if [ "$known" -eq 0 ] && [ "${#tips[@]}" -gt 0 ]; then
         # One call for all tips (#1584). It prints nothing when a tip reaches
         # the parent, and fails when a tip cannot be read. Each "^" must be on
-        # stdin: a --not on the command line does not apply there.
+        # stdin: a --not on the command line does not apply there. Git walks by
+        # commit date: wrong dates can only make the scan look at more commits,
+        # never at fewer.
         status=0
         unreached="$(printf '^%s\n' "${tips[@]}" |
           git -C "$repo" rev-list --max-count=1 "$parent" --stdin 2>/dev/null)" || status=$?

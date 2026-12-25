@@ -71,6 +71,10 @@ short version every contributor needs:
    line matches. Those messages give the ref kind and a short id, never the
    matched text. A tagger email gets the same private-email check as a
    commit author (#1149).
+   A push sends the stored objects, so the leak hooks read those. They turn
+   off replace refs (`GIT_NO_REPLACE_OBJECTS`) and the graft file
+   (`GIT_GRAFT_FILE`). Hooks that run after them inherit both settings.
+   Shallow clones work as before.
    The per-commit scans skip only what the destination itself says it has
    (#1430, #1439); no local ref is trusted. For a known branch that is the
    reported tip, plus the destination's default branch when the range holds a

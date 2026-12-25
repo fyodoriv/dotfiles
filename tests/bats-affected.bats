@@ -889,7 +889,7 @@ BATS
 @test "a changed file with a Perl timer selects the alarm guard" {
   result="$(affected_for tests/direct-reference.bats | basenames)"
   [ "$result" = direct-reference ]
-  printf 'perl -e "alarm 60"\n' >> "$TEST_REPO/tests/direct-reference.bats"
+  printf '# alarm\n' >> "$TEST_REPO/tests/direct-reference.bats"
   result="$(affected_for tests/direct-reference.bats | basenames)"
   [ "$result" = "$(printf 'direct-reference\nperl-alarm')" ]
 }

@@ -683,6 +683,38 @@ _guard_repo() {
   done
 }
 
+# Issue #1514 names three text-only shapes: a note, a search and a loop that
+# reads the current branch. Each passing shape below has a twin with a real
+# delete, so the pair breaks if the guard gets tighter or looser.
+# shellcheck disable=SC2016
+@test "#1514 a note, a search and a branch-reading loop pass" {
+  local text
+  for text in \
+    $'cat > notes.md <<\'EOF\'\ngit branch -D topic\nEOF\ngit add notes.md' \
+    'grep -rn "git branch -D" docs | head -5' \
+    'for r in a b; do ls -d "$r"; echo "$(git -C "$r" branch --show-current)"; done' \
+    'for r in a b; do if [ -d "$r" ]; then echo "$r $(git -C "$r" branch --show-current)"; fi; done' \
+    'b=$(git branch --show-current); rm -f "/nonexistent/$b.log"'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1514 a real delete inside the same shapes stays blocked" {
+  local text
+  for text in \
+    $'cat > notes.md <<\'EOF\'\nnote\nEOF\ngit branch -D topic' \
+    $'cat > run.sh <<\'EOF\'\ngit branch -D topic\nEOF\nbash run.sh' \
+    'grep -rn x docs | xargs git branch -D' \
+    'for r in a b; do ls -d "$r"; git -C "$r" branch -D topic; done' \
+    'for r in a b; do echo "$(git -C "$r" branch -D topic)"; done' \
+    'b=$(git branch --show-current); git branch -D "$b"'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
 @test "#1514 the branch refusal says what to do when a command only names it" {
   _check_command_text 'git branch -D topic'
   [ "$status" -eq 2 ]

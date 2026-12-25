@@ -175,6 +175,14 @@ holds a variable, a substitution or a program that may run text. The refusal
 says what to do: write the text with the file tool, and read branch names in a
 command of their own (#1514).
 
+The guard stays this strict on purpose. A replay of refused calls tried two
+looser proofs. The first freed most text-only commands, but real deletes passed
+it. The strict allow list that followed freed too few to meet the limit set in
+#1514. Neither shipped. Tests pin the common shapes that already pass (a
+note, a `grep` search, a loop that reads the current branch) and their
+real-delete twins. An `rg` search for the delete passes only as one lone
+command.
+
 The Git-guard suite keeps multiline command samples in fixture files. Hosted CI
 also runs the suite as a standalone Bats invocation so its parser and complete
 test count are checked independently of the affected-test runner.

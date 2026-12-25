@@ -492,3 +492,69 @@ STUB
   run bash -c 'set -o pipefail; source "$1/lib/agentfile-layers.sh"; _agentfile_error_line "$(cat "$2")"' _ "$REPO_ROOT" "$TEST_DIR/err.txt"
   [ "$output" = "Error: bad indentation (4:2)" ]
 }
+
+# ── Stale Claude model: doctor and resync (#1489) ─────────────────────
+
+# The two model-related agentbrew checks, run as `dotfiles doctor --fix` runs
+# them: a failing test command runs its fix.
+doctor_fix_model() {
+  env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
+    DOTFILES_CLAUDE_MODEL="$fixture_model" bash -c 'DOTFILES_DIR="$1"
+      check() {
+        case "$1" in agentbrew.global_agentfile_in_sync|agentbrew.claude_model_in_sync) ;; *) return 0 ;; esac
+        if eval "$3" >/dev/null 2>&1; then echo "PASS $1"; else echo "FAIL $1"; bash -c "$4"; fi
+      }
+      check_advisory() { :; }; audit_warn() { :; }
+      source "$1/modules/agentbrew/doctor.sh"' _ "$REPO_ROOT"
+}
+
+wait_for_resync() {
+  local lock="$HOME/.local/state/dotfiles/agentbrew-sync-fix.lock" _
+  for _ in $(seq 100); do [ -d "$lock" ] || return 0; sleep 0.1; done
+  return 1
+}
+
+@test "doctor --fix repairs a stale Claude model when the global Agentfile matches (#1489)" {
+  stub_agentbrew_model_sync
+  mkdir -p "$HOME/.config/agentbrew" "$HOME/.claude"
+  printf 'defaultModel: %s\n' "$fixture_model" > "$HOME/.config/agentbrew/Agentfile.yaml"
+  printf 'defaultModel: stale-model\n' > "$HOME/.config/agentbrew/state.yaml"
+  printf '{"model":"stale-model"}\n' > "$HOME/.claude/settings.json"
+  run doctor_fix_model
+  echo "$output"
+  [[ "$output" == *"FAIL agentbrew.claude_model_in_sync"* ]]
+  wait_for_resync
+  assert_fixture_model
+  # A per-agent override wins over the machine's general choice.
+  printf 'modelOverrides:\n  claude-code: agent-only-model\n' >> "$HOME/.config/agentbrew/Agentfile.yaml"
+  printf '{"model":"agent-only-model"}\n' > "$HOME/.claude/settings.json"
+  run doctor_fix_model
+  [[ "$output" == *"PASS agentbrew.claude_model_in_sync"* ]]
+}
+
+@test "the background sync reads the checkout that was checked, not CHEZMOI_SOURCE_DIR (#1489)" {
+  local other="$TEST_DIR/other"
+  mkdir -p "$other" "$HOME/.config/agentbrew"
+  cp -R "$REPO_ROOT/lib" "$other/lib"
+  printf '# other-checkout-marker\nmcp: []\n' > "$other/Agentfile.yaml"
+  printf 'mcp: []\n' > "$HOME/.config/agentbrew/Agentfile.yaml"
+  export AGENTBREW_CALLS="$TEST_DIR/calls"
+  run env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
+    AGENTBREW_CALLS="$AGENTBREW_CALLS" CHEZMOI_SOURCE_DIR="$other" \
+    bash "$REPO_ROOT/bin/dotfiles-agentfile-resync"
+  [ "$status" -eq 0 ]
+  wait_for_resync
+  grep -q '^sync ' "$AGENTBREW_CALLS"
+  ! grep -q 'other-checkout-marker' "$HOME/.config/agentbrew/Agentfile.yaml"
+}
+
+@test "a repair log that cannot be opened leaves no lock and still syncs (#1489)" {
+  mkdir -p "$HOME/.config/agentbrew" "$HOME/.local/share/dotfiles/logs/agentbrew-sync-fix.log"
+  printf 'mcp: []\n' > "$HOME/.config/agentbrew/Agentfile.yaml"
+  export AGENTBREW_CALLS="$TEST_DIR/calls"
+  run env -i HOME="$HOME" PATH="$TEST_DIR/bin:/usr/bin:/bin" DOTFILES_OWNER_MACHINE=false \
+    AGENTBREW_CALLS="$AGENTBREW_CALLS" bash "$REPO_ROOT/bin/dotfiles-agentfile-resync"
+  [ "$status" -eq 0 ]
+  wait_for_resync
+  grep -q '^sync ' "$AGENTBREW_CALLS"
+}

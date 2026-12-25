@@ -310,7 +310,7 @@ Read the last 7 days, per project and overall:
 python3 <skill-dir>/scripts/agent_time_review.py --days 7
 ```
 
-It wraps `agent-perf.mjs report` and the `session-report` analyzer. It
+It wraps `agent-perf.mjs report` and, if installed, the `session-report` analyzer. It
 prints the top 3 recurring steps (2+ calls) per project and overall, a `fix:`
 line per known fix, the change since the last checkup, and one speedup line
 per step seen in 2+ sessions at 1+ min/day. A subagent the lead did not wait

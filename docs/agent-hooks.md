@@ -154,13 +154,25 @@ here-document with a quoted opener, at the top level of the command, read by:
 - `git commit -F -`
 - `gh issue` or `gh pr` with `--body-file -`
 
-The commands after a note do not change this, unless one of them could run it.
-The body stays guarded when the command also holds:
+The body is data only when every other command in the call is on this closed
+list, joined by `;`, a new line, `&&`, `||` or a pipe:
 
-- a shell, `source`, `eval` or `xargs`
-- a command word the parser cannot read, or a function
-- the note file named in anything but a plain read (`cat`, `grep`, `git`, `gh`,
-  or a script file that takes it as data)
+- `cat`, `head`, `tail`, `wc`, `grep`, `ls`, `diff`, `jq`, `echo`, `printf`
+  (without `-v`), `true`, `pwd`, `cd`
+- `git status`, `add`, `commit`, `log`, `diff`, `show`, `push` (also after
+  `-C <dir>`), with a short list of options
+- `gh pr` or `gh issue` with `view`, `checks`, `create`, `comment`, `edit`
+- `orca agent send`
+- `python3 <script>.py`
+- `timeout <time>` before any of these
+
+Each word must be taken as written: no expansion, backslash, quote inside a
+word, `*`, `?`, `[` or `{`. No listed command may write a file: only `2>&1` and
+`/dev/null` redirects pass. Anything else keeps the strict reading of the whole
+text, so `bash`, `mv`, `npm`, a loop or a variable beside a note is refused as
+before.
+
+The list trusts a `.py` script that takes the note as data.
 
 A shell reader (`bash <<'EOF'`, `cat <<'EOF' | sh`), an unquoted opener and a
 special-file output also keep the conservative checks. The deployment script
@@ -183,10 +195,6 @@ shell parser must prove the first condition's boundary before the branch
 scanner omits that comparison. The remaining commands still go through the
 guard. If the parser is unavailable or the comparison differs, the existing
 decision applies. Separate metadata lookups also work.
-
-An `echo` may print `"$(git -C <repo> branch --show-current)"`. The repo can be
-a quoted variable, a plain word, or the variable of a `for` loop over unquoted
-words.
 
 A command that only names a branch delete can still be refused when it also
 holds a variable, a substitution or a program that may run text. The refusal

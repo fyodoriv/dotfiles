@@ -624,7 +624,6 @@ without_inert_branch_text() {
     suffix="${stripped:end}"
     case "$kind" in
       argument) replacement="''" ;;
-      query) replacement='x' ;;
       comparison)
         replacement=' : ; '
         if [[ "$suffix" =~ $semicolon ]]; then

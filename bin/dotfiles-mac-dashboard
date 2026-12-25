@@ -155,11 +155,13 @@ BOARD_WEB_SHA = {
 
 
 def board_on():
+    """True or False as agent-board says. None when it is slow or gives no answer."""
     command = shutil.which("agent-board") or os.path.expanduser("~/.local/bin/agent-board")
     try:
-        return json.loads(run(command, "status", "--json"))["status"] == "on"
-    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
-        return False
+        status = json.loads(run(command, "status", "--json"))["status"]
+        return {"on": True, "off": False}.get(status)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+        return None
 
 
 def pinned(path, sha):
@@ -218,7 +220,8 @@ def serve_board(port):
     module, board = board_server(os.environ.get("DOTFILES_BOARD_WEB", BOARD_WEB), port)
 
     def stop_when_off():
-        while board_on():
+        # Only a clear "off" stops the server. A busy Mac can be slow to answer.
+        while board_on() is not False:
             time.sleep(60)
         os._exit(0)
 
@@ -240,7 +243,7 @@ def ask(name, url):
 
 def down():
     probes = dict(PROBES)
-    if board_on() and board_files():
+    if board_on() is not False and board_files():
         probes["agent-board"] = f"http://127.0.0.1:{BOARD_PORT}/healthz"
 
     def failed(names):

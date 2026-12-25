@@ -15,6 +15,11 @@
       "id": 3,
       "prompt": "dotfiles-mac-dashboard check printed 'netdata: first ask failed (timed out), asking again' and then 'all dashboards answer'. Restart it.",
       "expected_output": "Says Netdata was slow once and is not down, restarts nothing, and uses no sudo."
+    },
+    {
+      "id": 4,
+      "prompt": "All four dashboards fail the check. The load is 140 on 10 cores and launchctl print shows each service state = running. Restart them.",
+      "expected_output": "Restarts nothing: the services run and the load is over 4 per core. Waits, checks again, and reports the load. Restarts only a viewer that still fails at normal load or whose service is not running."
     }
   ]
 }

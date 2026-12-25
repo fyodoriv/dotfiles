@@ -91,7 +91,7 @@ MOCK
   run "$SAMPLER_CMD" --report 24
   [ "$status" -eq 0 ]
   [[ "$output" == *"peak load1 25.00"* ]]
-  [[ "$output" == *"overload rows (load1 > 20): 1"* ]]
+  [[ "$output" == *"overload rows (load1 > 20): 1 (33.3% of rows)"* ]]
   [[ "$output" == *"gap"*"t2"* ]]
   [[ "$output" == *"peak CPU busy 87%"* ]]
 }

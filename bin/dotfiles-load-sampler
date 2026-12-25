@@ -41,7 +41,7 @@ report() {
     END {
       printf "last %sh: %d rows\n", hours, rows
       printf "peak load1 %s at %s (top: %s)\n", peak, peak_at, peak_top
-      printf "overload rows (load1 > %d): %d\n", limit, over
+      if (rows) printf "overload rows (load1 > %d): %d (%.1f%% of rows)\n", limit, over, 100 * over / rows
       if (stall) printf "kernel-stall rows (load1 > %d at CPU busy < 35%%): %d, last at %s (top: %s)\n", 4 * limit, stall, stall_at, stall_top
       if (busy_at != "") printf "peak CPU busy %s%% at %s\n", busy, busy_at
       printf "%s", gaps

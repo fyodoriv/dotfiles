@@ -256,15 +256,18 @@ How it decides:
    a shell, an interpreter, `ssh`), a rewritten command word (`$cmd`), or a
    write to a pipe, device or symlink falls back to the text scan, the old
    conservative check. A failed parse or a missing `shfmt` also falls back.
-   The text scan splits words at `=` and `!` too, so `X='git reset --hard'`
-   and `alias.x='!git ...'` show their `git` word.
-4. The repo checks run in the folder the command acts on: the hook's `cwd`,
+   The text scan also reads the `git` word after a `=` or `!`, so
+   `X='git reset --hard'` and `alias.x='!git ...'` show it.
+4. The subcommand is read after every global option, such as `-c name=value`,
+   `--config-env`, `--attr-source` or `--exec-path=DIR`. An unknown option may
+   take the next word or not, so both readings are checked.
+5. The repo checks run in the folder the command acts on: the hook's `cwd`,
    then each `-C <dir>` and literal `cd <dir>`. An unknown folder skips the
    history check. A shallow clone, an unborn `HEAD` or a missing default
    branch also skips it. The default branch is `origin/HEAD`, else
    `origin/main` or `origin/master`. A stale `origin/HEAD` can cause a false
    block; the hint names `git remote set-head origin --auto`.
-5. The history and worktree queries run the first real `git` binary, not a
+6. The history and worktree queries run the first real `git` binary, not a
    script wrapper such as dotfiles `bin/git` (about 20 ms less per call).
    `DOTFILES_TOOLING_ROOT` (default `~/apps/tooling`) names the tooling root.
 

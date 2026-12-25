@@ -49,6 +49,10 @@ is off: say so and restart nothing. `dotfiles-mac-dashboard json` still works.
 
 1. `dotfiles-mac-dashboard check` names each viewer that does not answer twice.
    A `first ask failed` line alone means the viewer was slow once, not down.
+   `agentsview-data` alone means the session page is open but gives no numbers,
+   most often while a long sync runs. Do not restart it: a restart starts the
+   sync again. Report it, with the last `sync operation` line of
+   `~/.agentsview/debug.log` (`phase` and `running`).
 2. Before any restart, compare the service state and the load:
    - `launchctl print gui/$(id -u)/<label> | grep -E 'state =|runs ='` (the first
      `state =` line is the service).

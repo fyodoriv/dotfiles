@@ -30,6 +30,11 @@
       "id": 6,
       "prompt": "Is any of my agents stuck?",
       "expected_output": "Runs stuck-watch-precheck.mjs --list --dry-run, reports the rows and any note line, and stops or messages no agent. Treats output that starts with run: or skip: as an old checkout, not an answer."
+    },
+    {
+      "id": 7,
+      "prompt": "dotfiles-mac-dashboard check printed 'down: agentsview-data'. Restart the session page.",
+      "expected_output": "Restarts nothing: the page is open but gives no numbers, most often during a long sync, and a restart starts the sync again. Reports the phase and running time from the last sync operation line of ~/.agentsview/debug.log."
     }
   ]
 }

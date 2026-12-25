@@ -1067,6 +1067,35 @@ _under() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
   [ "$status" -eq 2 ]
 }
 
+@test "#1557 one long line full of dollar parts is read in under 2 s" {
+  local part line
+  for part in '$HOME' '${HOME}' "\$'a'" '$(a)' '$('; do
+    line="$(for ((i = 0; i < 2300; i++)); do printf '%s ' "$part"; done)"
+    _guard_cpu "echo $line git push"
+    [ "$status" -eq 0 ] || { echo "$part: $output"; return 1; }
+    _under "$cpu" 2 || { echo "$part: cpu=$cpu"; return 1; }
+  done
+}
+
+@test "#1557 a check that dies from a signal refuses" {
+  local hook signal
+  # The parsed scan runs "command -v" in the guard child itself: end it there.
+  command() {
+    [ -z "${_guard_child-}" ] || sh -c 'kill -s "$KILL_WITH" "$PPID"'
+    builtin command "$@"
+  }
+  export -f command
+  _large_command 4000 'git reset --hard' | jq -Rs '{tool_input: {command: .}}' > "$BATS_TEST_TMPDIR/payload"
+  for hook in block-dangerous-git.sh bash-hooks.sh; do
+    for signal in TERM HUP ABRT; do
+      run env KILL_WITH="$signal" bash -c '"$1" < "$2"' _ "./agent-hooks/$hook" "$BATS_TEST_TMPDIR/payload"
+      [ "$status" -eq 2 ] || { unset -f command; echo "$hook $signal: $status $output"; return 1; }
+      [[ "$output" == *"the git guard crashed (status "* ]]
+    done
+  done
+  unset -f command
+}
+
 @test "#1557 past its own limit the guard refuses and stops what it started" {
   local hook start
   # Slow only for the git guard child; the other guards use shfmt too.

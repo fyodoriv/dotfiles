@@ -57,6 +57,11 @@ guard_with_limit() {
     printf '%s\n' "BLOCKED: the git guard could not check this command within ${limit} s. Write the file with the Write tool, then run the git command alone." >&2
     exit 2
   fi
+  # A check that died gave no answer: refuse, or the runner lets the command run.
+  if [ "$status" -gt 128 ]; then
+    printf '%s\n' "BLOCKED: the git guard crashed (status $status) before it finished this command. Write the file with the Write tool, then run the git command alone." >&2
+    exit 2
+  fi
   exit "$status"
 }
 if [ -z "${_guard_child-}" ] && [ "${#command}" -gt 2048 ]; then guard_with_limit; fi
@@ -1109,18 +1114,36 @@ check_call_words() {
   done
 }
 
+# Edit what follows each $ in the caller's text, in one pass: mode "names" puts
+# $HOME in and drops the $' of $'..', mode "paren" turns $( into a new line.
+# Split at $ once; the final "." keeps a $ at the very end.
+edit_after_dollar() {
+  local LC_ALL=C IFS='$' field
+  local -a fields parts
+  # shellcheck disable=SC2206
+  fields=($text.)
+  parts=("${fields[0]}")
+  for field in "${fields[@]:1}"; do
+    case "$1:$field" in
+      names:'{HOME}'*) parts+=("$HOME${field:6}") ;;
+      names:HOME*) parts+=("$HOME${field:4}") ;;
+      names:\'*) parts+=("${field:1}") ;;
+      paren:'('*) parts+=($'\n'"${field:1}") ;;
+      *) parts+=("\$$field") ;;
+    esac
+  done
+  IFS=''
+  text="${parts[*]}"
+  text="${text%?}"
+}
+
 # Set the caller's text to line $1 with quotes dropped and a new line at each
 # shell separator. No pattern spans a line, so line by line gives the same text.
 split_commands() {
   text="$1"
-  # The three patterns longer than one character are rare: keep the plain edit.
-  case "$text" in *'$HOME'*|*'${HOME}'*)
-    text="${text//\$\{HOME\}/$HOME}"
-    text="${text//\$HOME/$HOME}" ;;
-  esac
-  case "$text" in *'$'\'*) text="${text//\$\'/}" ;; esac # $'git ...' must show the git word.
+  case "$text" in *'$'*) edit_after_dollar names ;; esac # $'git ...' must show the git word.
   rejoin "\"'\\" ''
-  case "$text" in *'$('*) text="${text//\$(/$'\n'}" ;; esac
+  case "$text" in *'$('*) edit_after_dollar paren ;; esac
   rejoin ';&|()`{}' $'\n'
 }
 

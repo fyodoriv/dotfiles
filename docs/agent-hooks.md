@@ -149,7 +149,7 @@ The guard has its own time limit (#1557). A hook that passes the limit of the
 hook runner does not block, so the command would run unchecked. For a command
 over 2 KB the guard runs its checks in a child process. After 20 s
 (`DOTFILES_GIT_GUARD_LIMIT`, in seconds) it kills the child and everything the
-child started, and refuses the command. The message says to write the file with
+child started, and refuses the command. A child that dies from a signal also\nrefuses. The message says to write the file with
 the Write tool and to run the git command alone.
 
 Guard time grows in line with the command size. Bash 3.2 (macOS) rescans a

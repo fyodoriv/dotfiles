@@ -9,8 +9,8 @@
 
   Why 127.0.0.1: the daemon accepts unauthenticated connections without
   OPENCODE_SERVER_PASSWORD set, which is fine for loopback only and would be
-  dangerous on a non-loopback interface. Don't change --hostname unless you
-  also set the password.
+  dangerous on a non-loopback interface. Don't change the hostname flag unless
+  you also set the password.
 
   KeepAlive=true with ThrottleInterval=10: if opencode-serve crashes (rare —
   it lazy-connects to providers, never depends on Ollama being up first),

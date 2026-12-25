@@ -47,7 +47,7 @@ PY
 _apply_patched() {
   cat > "$TEST_DIR/patch.py"
   run /usr/bin/python3 - "$SCRIPT" "$TEST_DIR/patch.py" <<'PY'
-import atexit, importlib.machinery, os, sys, types
+import atexit, errno, importlib.machinery, os, sys, types
 loader = importlib.machinery.SourceFileLoader("agent_history", sys.argv[1])
 module = types.ModuleType(loader.name)
 loader.exec_module(module)
@@ -302,14 +302,14 @@ PY
   _index alpha
   _apply_patched <<'PY'
 events = []
-replace, unlink, sync = os.replace, os.unlink, module.sync_folder
-os.replace = lambda source, target: (events.append("replace"), replace(source, target))
-os.unlink = lambda path: (events.append("unlink " + os.path.basename(path)), unlink(path))
+link, unlink, sync = os.link, os.unlink, module.sync_folder
+os.link = lambda source, target: (events.append("link"), link(source, target))
+os.unlink = lambda path: (path.endswith(".jsonl") and events.append("unlink " + os.path.basename(path)), unlink(path))
 module.sync_folder = lambda path: (events.append("sync " + os.path.basename(path)), sync(path))
-atexit.register(lambda: print("order:", ", ".join(events[events.index("replace"):])))
+atexit.register(lambda: print("order:", ", ".join(events[events.index("link"):])))
 PY
   [ "$status" -eq 0 ]
-  [[ "$output" == *"order: replace, replace, sync archive, unlink alpha.jsonl"* ]]
+  [[ "$output" == *"order: link, link, sync archive, unlink alpha.jsonl"* ]]
 }
 
 @test "pack, index and folder get a full flush before the first removal" {
@@ -319,7 +319,7 @@ PY
 events = []
 unlink, full = os.unlink, module.full_sync
 module.full_sync = lambda handle: (events.append("flush"), full(handle))
-os.unlink = lambda path: (events.append("remove"), unlink(path))
+os.unlink = lambda path: (path.endswith(".jsonl") and events.append("remove"), unlink(path))
 # Folders made on the way are flushed too; count from the pack on.
 compress = module.compress
 module.compress = lambda files, output: (events.append("pack"), compress(files, output))[1]
@@ -337,7 +337,7 @@ calls = []
 
 def refuse(handle, command):
     calls.append(command)
-    raise OSError("not here")
+    raise OSError(errno.ENOTSUP, "not here")
 
 module.fcntl = types.SimpleNamespace(F_FULLFSYNC=51, fcntl=refuse, flock=module.fcntl.flock,
                                      LOCK_EX=module.fcntl.LOCK_EX, LOCK_NB=module.fcntl.LOCK_NB)
@@ -433,6 +433,148 @@ PY
   [ "$status" -eq 0 ]
   [ -d "$TEST_DIR/relative/packs" ]
   [ ! -e "$PROJECT/alpha.jsonl" ]
+}
+
+@test "a rewrite that keeps the size and the mtime stays" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+sync = module.sync_folder
+
+def sync_then_rewrite(path):
+    sync(path)
+    if path == os.environ["AGENT_HISTORY_ARCHIVE_DIR"]:
+        session = os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project", "alpha.jsonl")
+        info = os.stat(session)
+        with open(session, "r+") as handle:
+            handle.write("PRIVATE")
+        os.utime(session, ns=(info.st_atime_ns, info.st_mtime_ns))
+
+module.sync_folder = sync_then_rewrite
+PY
+  [ "$status" -eq 1 ]
+  grep -q PRIVATE "$PROJECT/alpha.jsonl"
+}
+
+@test "a file rewritten during the read is not indexed" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+feed = module.feed
+
+def feed_then_rewrite(pipe, block):
+    feed(pipe, block)
+    with open(os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project", "alpha.jsonl"), "r+") as handle:
+        handle.write("PRIVATE")
+
+module.feed = feed_then_rewrite
+PY
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  run "$SCRIPT" --restore alpha
+  [[ "$output" == *"no packed session with that id"* ]]
+}
+
+@test "a flush that fails with a disk error keeps the original" {
+  _session alpha
+  _index alpha
+  mkdir -p "$PACKS"
+  _apply_patched <<'PY'
+def fail(handle, command):
+    raise OSError(errno.EIO, "disk error")
+
+module.fcntl = types.SimpleNamespace(F_FULLFSYNC=51, fcntl=fail, flock=module.fcntl.flock,
+                                     LOCK_EX=module.fcntl.LOCK_EX, LOCK_NB=module.fcntl.LOCK_NB)
+PY
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ "$(_count .zst)" -eq 0 ]
+}
+
+@test "a pack without its index is an error, not a silent old copy" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  "$SCRIPT" --restore alpha
+  echo more >> "$PROJECT/alpha.jsonl"
+  _pack_again alpha 202001020000
+  local indexes=("$PACKS"/*.index.json)
+  rm "${indexes[1]}"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"can be old"* ]]
+}
+
+@test "the later pack is the newest, even with an older file time" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  echo "restored from a backup" > "$PROJECT/alpha.jsonl"
+  _pack_again alpha 201901010000
+  "$SCRIPT" --restore alpha
+  [ "$(cat "$PROJECT/alpha.jsonl")" = "restored from a backup" ]
+}
+
+@test "an edited older copy is left alone and does not fail the restore" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  echo "late line" > "$PROJECT/alpha.jsonl"
+  _pack_again alpha 202001020000
+  "$SCRIPT" --restore alpha
+  local older=("$PROJECT"/alpha.jsonl.older-*)
+  echo edited > "${older[0]}"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"exist with other content"* ]]
+  [ "$(cat "${older[0]}")" = edited ]
+}
+
+@test "a damaged pack falls back to another with the same content" {
+  _session alpha
+  _index alpha
+  cp -p "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
+  "$SCRIPT" --apply
+  cp -p "$TEST_DIR/original" "$PROJECT/alpha.jsonl"
+  "$SCRIPT" --apply
+  local packs=("$PACKS"/*.zst)
+  echo broken > "${packs[1]}"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 0 ]
+  cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
+}
+
+@test "a linked project folder skips only its own files" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  PROJECT="$CLAUDE_PROJECTS_DIR/-other"
+  _session beta
+  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
+  _index beta
+  "$SCRIPT" --apply
+  mv "$PROJECT" "$TEST_DIR/moved"
+  ln -s "$TEST_DIR/moved" "$PROJECT"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --restore beta
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"a link leads out"* ]]
+  [ ! -e "$TEST_DIR/moved/beta.jsonl" ]
+}
+
+@test "a pack name that is taken keeps the old pack and the original" {
+  _session alpha
+  _index alpha
+  mkdir -p "$PACKS"
+  echo old > "$PACKS/1-1.zst"
+  _apply_patched <<'PY'
+module.time.time_ns = lambda: 1
+os.getpid = lambda: 1
+PY
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ "$(cat "$PACKS/1-1.zst")" = old ]
 }
 
 @test "without zstd nothing changes" {

@@ -33,6 +33,7 @@ Overrides (tests): CLAUDE_PROJECTS_DIR, AGENTSVIEW_DATA_DIR,
 AGENT_HISTORY_ARCHIVE_DIR, AGENT_HISTORY_PACK_BYTES, AGENT_HISTORY_ZSTD.
 """
 import argparse
+import errno
 import fcntl
 import hashlib
 import json
@@ -119,8 +120,11 @@ def full_sync(handle):
         try:
             fcntl.fcntl(handle, flush)
             return
-        except OSError:
-            pass  # not every file system has it
+        except OSError as error:
+            # Only "this file system cannot" may fall back. EIO and the rest
+            # mean that the data may not be on the disk.
+            if error.errno not in (errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL, errno.ENOTTY):
+                raise
     os.fsync(handle)
 
 
@@ -145,7 +149,8 @@ def private_folders(path):
 
 
 def identity(info):
-    return info.st_ino, info.st_size, info.st_mtime_ns
+    # ctime too: a rewrite can put the size and the mtime back.
+    return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 def feed(pipe, block):
@@ -179,6 +184,11 @@ def compress(files, output):
                     value.update(block)
                     size += len(block)
                     feed(process.stdin, block)
+            # A file rewritten during the read gives a mix of old and new.
+            try:
+                complete = complete and identity(os.lstat(path)) == identity(info)
+            except OSError:
+                complete = False
             records.append((path, info, offset, size, value.hexdigest(), complete))
             offset += size
         process.stdin.close()
@@ -248,8 +258,13 @@ def write_pack(files, projects, archive_dir):
             output.flush()
             full_sync(output.fileno())
         # The index goes last: a pack without one is unfinished.
-        os.replace(pack, name + ".zst")
-        os.replace(index, name + ".index.json")
+        # A link, unlike a rename, never takes the place of an older pack.
+        os.link(pack, name + ".zst")
+        try:
+            os.link(index, name + ".index.json")
+        except OSError:
+            os.unlink(name + ".zst")
+            raise
     finally:
         for path in partials:
             if os.path.exists(path):
@@ -336,13 +351,14 @@ def apply(move, projects, archive_dir):
     return 1 if failed else 0
 
 
-def inside(entry, projects):
-    """Whether an index entry names a transcript below the projects folder."""
-    path = entry["path"]
-    parts = path.split(os.sep)
-    if os.path.isabs(path) or ".." in parts or not path.endswith(".jsonl"):
-        return False
-    parent = os.path.realpath(os.path.dirname(os.path.join(projects, path)))
+def relative(path):
+    """Whether an index path names a transcript without leaving its folder."""
+    return not os.path.isabs(path) and ".." not in path.split(os.sep) and path.endswith(".jsonl")
+
+
+def below(target, projects):
+    """Whether no link leads the folder of target out of the projects folder."""
+    parent = os.path.realpath(os.path.dirname(target))
     return parent == projects or parent.startswith(projects + os.sep)
 
 
@@ -355,15 +371,17 @@ def session_of(path):
 
 
 def packed_session(session, projects, archive_dir):
-    """Every packed content of each file of one session, newest first.
+    """Every packed content of each file of one session, newest pack first.
 
-    Return them with the number of pack indexes that cannot be trusted.
+    Return {path: [copies of one content, ...]}, the number of packs without a
+    usable index and the number of paths that a link leads elsewhere.
     """
-    versions, damaged = {}, 0
+    versions, damaged, linked = {}, 0, set()
     try:
         names = os.listdir(archive_dir)
     except FileNotFoundError:
-        return {}, 0
+        return {}, 0, 0
+    damaged = sum(name.endswith(".zst") and f"{name[:-len('.zst')]}.index.json" not in names for name in names)
     for name in names:
         if not name.endswith(".index.json"):
             continue
@@ -372,7 +390,7 @@ def packed_session(session, projects, archive_dir):
             with open(os.path.join(archive_dir, name), "rb") as index:
                 entries = json.load(index)["files"]
             for entry in entries:
-                if not inside(entry, projects):
+                if not relative(entry["path"]):
                     raise ValueError("a path outside the projects folder")
                 numbers = entry["offset"], entry["size"], entry["mtime_ns"], entry.get("mode", 0o600)
                 if not all(isinstance(number, int) for number in numbers) or not isinstance(entry["sha256"], str):
@@ -381,16 +399,19 @@ def packed_session(session, projects, archive_dir):
             damaged += 1
             continue
         for entry in entries:
-            if session_of(entry["path"]) == session:
-                versions.setdefault(entry["path"], []).append((entry["mtime_ns"], name, pack, entry))
+            if session_of(entry["path"]) != session:
+                continue
+            if below(os.path.join(projects, entry["path"]), projects):
+                versions.setdefault(entry["path"], []).append((name, pack, entry))
+            else:
+                linked.add(entry["path"])
     for path, found in versions.items():
-        newest, seen = [], set()
-        for _, _, pack, entry in sorted(found, key=lambda item: item[:2], reverse=True):
-            if entry["sha256"] not in seen:
-                seen.add(entry["sha256"])
-                newest.append((pack, entry))
-        versions[path] = newest
-    return versions, damaged
+        # A pack name starts with its time, so it gives the order of the copies.
+        contents = {}
+        for _, pack, entry in sorted(found, key=lambda item: item[0], reverse=True):
+            contents.setdefault(entry["sha256"], []).append((pack, entry))
+        versions[path] = list(contents.values())
+    return versions, damaged, len(linked)
 
 
 def holds(path, entry):
@@ -405,23 +426,33 @@ def holds(path, entry):
 
 
 def extract(wanted):
-    """Write (pack, entry, target) files, one pass per pack; return the targets written."""
-    packs, written = {}, set()
-    for pack, entry, target in wanted:
-        packs.setdefault(pack, []).append((entry, target))
-    for pack, group in packs.items():
-        try:
-            with unpack(pack) as process:
-                position = 0
-                for entry, target in sorted(group, key=lambda item: item[0]["offset"]):
-                    read_exactly(process.stdout, entry["offset"] - position)
-                    restore_file(process.stdout, entry, target)
-                    position = entry["offset"] + entry["size"]
-                    written.add(target)
-                process.kill()
-        except OSError:
-            pass  # the files of this pack that are not written count as failed
-    return written
+    """Write (copies, target) files; return the targets written.
+
+    Each round reads every pack once. A file that a damaged pack did not give
+    is tried from the next pack that holds the same content.
+    """
+    written, attempt = set(), 0
+    while True:
+        packs = {}
+        for copies, target in wanted:
+            if target not in written and attempt < len(copies):
+                pack, entry = copies[attempt]
+                packs.setdefault(pack, []).append((entry, target))
+        if not packs:
+            return written
+        for pack, group in packs.items():
+            try:
+                with unpack(pack) as process:
+                    position = 0
+                    for entry, target in sorted(group, key=lambda item: item[0]["offset"]):
+                        read_exactly(process.stdout, entry["offset"] - position)
+                        restore_file(process.stdout, entry, target)
+                        position = entry["offset"] + entry["size"]
+                        written.add(target)
+                    process.kill()
+            except OSError:
+                pass  # what is not written is tried again or counts as failed
+        attempt += 1
 
 
 def restore(session, projects, archive_dir):
@@ -434,18 +465,21 @@ def restore(session, projects, archive_dir):
 
 
 def restore_locked(session, projects, archive_dir):
-    versions, damaged = packed_session(session, projects, archive_dir)
+    versions, damaged, linked = packed_session(session, projects, archive_dir)
     if damaged:
         print(
-            f"agent-history: {damaged} pack index(es) are damaged, so a restored copy can be old",
+            f"agent-history: {damaged} pack(s) have no usable index, so a restored copy can be old",
             file=sys.stderr,
         )
+    if linked:
+        print(f"agent-history: {linked} file(s) skipped: a link leads out of the projects folder", file=sys.stderr)
     if not versions:
-        print("agent-history: no packed session with that id", file=sys.stderr)
+        if not linked:
+            print("agent-history: no packed session with that id", file=sys.stderr)
         return 1
     targets = {path: os.path.join(projects, path) for path in versions}
     there = {path for path, target in targets.items() if os.path.lexists(target)}
-    different = sum(not holds(targets[path], versions[path][0][1]) for path in there)
+    different = sum(not holds(targets[path], versions[path][0][0][1]) for path in there)
     if different:
         print(f"agent-history: {different} file(s) there with other content; nothing restored", file=sys.stderr)
         return 1
@@ -457,26 +491,30 @@ def restore_locked(session, projects, archive_dir):
                     os.unlink(os.path.join(folder_path, name))
 
     missing = {path: target for path, target in targets.items() if path not in there}
-    written = extract([(*versions[path][0], target) for path, target in missing.items()])
+    written = extract([(versions[path][0], target) for path, target in missing.items()])
     failed = len(missing) - len(written)
     # An older copy that no restored file contains is kept beside it. A newest
     # copy that failed gets none, so that a later run can still restore it.
     kept = {path: [target] for path, target in targets.items() if path in there or target in written}
-    older = older_there = 0
+    older = older_there = edited = 0
     for rank in range(1, max(len(found) for found in versions.values())):
         wanted = []
         for path in kept:
             if rank >= len(versions[path]):
                 continue
-            pack, entry = versions[path][rank]
+            copies = versions[path][rank]
+            entry = copies[0][1]
             if any(holds(file, entry) for file in kept[path]):
                 continue
             target = f"{targets[path]}.older-{entry['sha256'][:12]}"
-            kept[path].append(target)
             if holds(target, entry):  # from an earlier run
                 older_there += 1
+            elif os.path.lexists(target):
+                edited += 1
+                continue
             else:
-                wanted.append((pack, entry, target))
+                wanted.append((copies, target))
+            kept[path].append(target)
         done = extract(wanted)
         older += len(done)
         failed += len(wanted) - len(done)
@@ -484,9 +522,11 @@ def restore_locked(session, projects, archive_dir):
     print(f"agent-history: restored {len(written)} of {len(versions)} file(s); already there: {len(there) + older_there}")
     if older:
         print(f"  {older} older copy(ies) with other content restored beside them, named *.jsonl.older-*")
+    if edited:
+        print(f"  {edited} *.jsonl.older-* file(s) exist with other content and were left as they are")
     if failed:
         print(f"  failed: {failed}; run it again after the pack is repaired")
-    return 1 if failed or damaged else 0
+    return 1 if failed or damaged or linked else 0
 
 
 def restore_file(stream, entry, target):

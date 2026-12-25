@@ -135,7 +135,7 @@ _upgrade_empty_cask_apps() {
     # Doctor renders backslash escapes. Never print a distorted shell command.
     [[ "$newest$app" != *[[:cntrl:]\\]* ]] || continue
     printf -v restore 'cp -npR %q %q' "$newest/." "$app"
-    check "upgrade.empty_cask_app" "empty cask app — restore: $restore" "false" ""
+    check "upgrade.empty_cask_app" "empty cask app — if macOS says Operation not permitted, allow your terminal in System Settings → Privacy & Security → App Management; restore: $restore" "false" ""
   done < <(find "$apps" -mindepth 1 -maxdepth 1 -name '*.app' -type d -empty -print0 2>/dev/null)
 }
 _upgrade_empty_cask_apps

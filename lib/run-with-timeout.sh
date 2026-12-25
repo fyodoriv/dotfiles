@@ -13,7 +13,8 @@ run_with_timeout() {
   shift
   local out pid rc ticks=0 max_ticks grace
   max_ticks=$((limit * 10))
-  out="$(mktemp -t run-with-timeout.XXXXXX)" || return 124
+  # Not `mktemp -t`: macOS ignores TMPDIR there, so a sandbox denies it.
+  out="$(mktemp "${TMPDIR:-/tmp}/run-with-timeout.XXXXXX")" || return 124
   "$@" >"$out" 2>/dev/null &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do

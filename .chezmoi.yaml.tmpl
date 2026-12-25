@@ -153,6 +153,11 @@
 {{- if hasKey . "local_models_prune_days" -}}
 {{-   $localModelsPruneDays = int .local_models_prune_days -}}
 {{- end -}}
+{{/* agent_history_days: age in days after which scheduled agent-history compresses a transcript; 0 = off */ -}}
+{{- $agentHistoryDays := 0 -}}
+{{- if hasKey . "agent_history_days" -}}
+{{-   $agentHistoryDays = int .agent_history_days -}}
+{{- end -}}
 {{- $morningSchedule := dig "morning_schedule" false . -}}
 {{/* ── Git identity ────────────────────────────────────────────────── */ -}}
 {{- $gitWorkName := or (env "DOTFILES_INSTALL_NAME") (promptStringOnce . "git_work_name" "Git commit name for work/default identity" "") -}}
@@ -339,6 +344,7 @@ data:
   age_recipient: {{ $ageRecipient | quote }}
   agent_scratch_idle_days: {{ $agentScratchIdleDays }}
   local_models_prune_days: {{ $localModelsPruneDays }}
+  agent_history_days: {{ $agentHistoryDays }}
   morning_schedule: {{ $morningSchedule }}
   morning_hour: {{ dig "morning_hour" 8 . | int }}
   morning_minute: {{ dig "morning_minute" 30 . | int }}

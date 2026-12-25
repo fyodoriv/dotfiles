@@ -1,0 +1,190 @@
+#!/usr/bin/python3
+"""Keep Claude Code session history small without losing it.
+
+Rule: a transcript (*.jsonl under ~/.claude/projects) that did not change for
+N days moves into a gzip copy under ~/.local/share/dotfiles/agent-history,
+and only when agentsview holds that session at the same size, so it stays
+searchable. Every other file stays. The agentsview archive is never changed.
+
+The default is a dry run: it reads file sizes, dates and the agentsview index,
+never session text. Output is counts and sizes only, with no file names.
+
+Usage: agent-history [--days N] [--apply]
+  --days N   age in days, 7 or more (default 14, before the 30 days after
+             which Claude Code can delete a transcript itself)
+  --apply    compress, verify each copy, then remove the original
+
+Restore: gzip -dc <copy>.gz into the same relative path under ~/.claude/projects.
+
+Exit status: 0 done, 1 a file failed (its original stays), 2 bad use or no
+agentsview index.
+
+Overrides (tests): CLAUDE_PROJECTS_DIR, AGENTSVIEW_DATA_DIR,
+AGENT_HISTORY_ARCHIVE_DIR.
+"""
+import argparse
+import gzip
+import hashlib
+import os
+import sqlite3
+import stat
+import sys
+import time
+import urllib.parse
+
+LIMIT_GB = 15
+AGES = (7, 14, 30, 60, 90)
+
+
+def folder(variable, default):
+    return os.path.expanduser(os.environ.get(variable) or default)
+
+
+def files_under(root):
+    """Yield (path, lstat) for every regular file; never follows a link."""
+    for directory, _, names in os.walk(root):
+        for name in names:
+            path = os.path.join(directory, name)
+            try:
+                info = os.lstat(path)
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                yield path, info
+
+
+def disk_bytes(files):
+    return sum(info.st_blocks * 512 for _, info in files)
+
+
+def gigabytes(size):
+    return f"{size / 1e9:.2f} GB"
+
+
+def indexed_sessions(data_dir):
+    """Map transcript path to the size agentsview stored; None without an index."""
+    database = os.path.join(data_dir, "sessions.db")
+    if not os.path.isfile(database):
+        return None
+    address = f"file:{urllib.parse.quote(database)}?mode=ro"
+    # A stopped agentsview leaves no -wal file, and SQLite then refuses a plain
+    # read-only open. With no -wal file there is no writer, so immutable is safe.
+    addresses = [address] if os.path.exists(database + "-wal") else [address, address + "&immutable=1"]
+    for candidate in addresses:
+        try:
+            connection = sqlite3.connect(candidate, uri=True, timeout=30)
+            try:
+                rows = connection.execute(
+                    "select file_path, file_size from sessions where file_path is not null and deleted_at is null"
+                ).fetchall()
+                break
+            finally:
+                connection.close()
+        except sqlite3.Error:
+            continue
+    else:
+        return None
+    return {os.path.realpath(path): size for path, size in rows}
+
+
+def digest(stream):
+    value = hashlib.sha256()
+    for block in iter(lambda: stream.read(1 << 20), b""):
+        value.update(block)
+    return value.digest()
+
+
+def archive(path, info, target):
+    """Move path into a verified gzip copy; return the copy's size on disk."""
+    with open(path, "rb") as source:
+        wanted = digest(source)
+    if os.path.exists(target):
+        with gzip.open(target, "rb") as old:
+            same = digest(old) == wanted
+        if not same:
+            # A restored session grew: keep the earlier copy too.
+            target = f"{target[:-3]}.{info.st_mtime_ns}.gz"
+    partial = f"{target}.partial"
+    os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
+    try:
+        with open(path, "rb") as source, open(partial, "wb") as raw:
+            os.fchmod(raw.fileno(), 0o600)
+            with gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as packed:
+                for block in iter(lambda: source.read(1 << 20), b""):
+                    packed.write(block)
+            raw.flush()
+            os.fsync(raw.fileno())
+        with gzip.open(partial, "rb") as copy:
+            if digest(copy) != wanted:
+                raise OSError("copy differs")
+        now = os.lstat(path)
+        if (now.st_size, now.st_mtime_ns) != (info.st_size, info.st_mtime_ns):
+            raise OSError("changed while copying")
+        os.utime(partial, ns=(info.st_atime_ns, info.st_mtime_ns))
+        os.replace(partial, target)
+    finally:
+        if os.path.exists(partial):
+            os.unlink(partial)
+    os.unlink(path)
+    return os.lstat(target).st_blocks * 512
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--days", type=int, default=14)
+    parser.add_argument("--apply", action="store_true")
+    options = parser.parse_args()
+    if options.days < 7:
+        parser.error("--days must be 7 or more")
+
+    projects = os.path.realpath(folder("CLAUDE_PROJECTS_DIR", "~/.claude/projects"))
+    data_dir = folder("AGENTSVIEW_DATA_DIR", "~/.agentsview")
+    archive_dir = folder("AGENT_HISTORY_ARCHIVE_DIR", "~/.local/share/dotfiles/agent-history")
+    now = time.time()
+    files = list(files_under(projects))
+    transcripts = [(path, info) for path, info in files if path.endswith(".jsonl")]
+
+    def older(days):
+        return [(path, info) for path, info in transcripts if now - info.st_mtime > days * 86400]
+
+    sizes = {
+        "transcripts": disk_bytes(files),
+        "agentsview": disk_bytes(files_under(data_dir)),
+        "compressed": disk_bytes(files_under(archive_dir)),
+    }
+    print("agent-history: " + ("apply" if options.apply else "dry run, nothing changes"))
+    for name, size in sizes.items():
+        print(f"  {name}: {gigabytes(size)}")
+    print(f"  total: {gigabytes(sum(sizes.values()))} (limit {LIMIT_GB} GB)")
+    for days in AGES:
+        old = older(days)
+        print(f"  transcripts older than {days} days: {len(old)} file(s), {gigabytes(disk_bytes(old))}")
+
+    index = indexed_sessions(data_dir)
+    if index is None:
+        print("agent-history: no readable agentsview index, so nothing can move", file=sys.stderr)
+        return 2
+    move, kept = [], []
+    for path, info in older(options.days):
+        (move if index.get(path) == info.st_size else kept).append((path, info))
+    print(f"  rule ({options.days} days) moves: {len(move)} file(s), {gigabytes(disk_bytes(move))}")
+    print(f"  kept, not in agentsview at this size: {len(kept)} file(s), {gigabytes(disk_bytes(kept))}")
+    if not options.apply:
+        left = sum(sizes.values()) - disk_bytes(move)
+        print(f"  total after, before adding the compressed copies: {gigabytes(left)}")
+        return 0
+
+    moved = failed = packed_bytes = 0
+    for path, info in move:
+        target = os.path.join(archive_dir, os.path.relpath(path, projects)) + ".gz"
+        try:
+            packed_bytes += archive(path, info, target)
+            moved += 1
+        except (OSError, EOFError):
+            failed += 1
+    print(f"  moved: {moved} file(s) into {gigabytes(packed_bytes)}; failed and kept: {failed}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

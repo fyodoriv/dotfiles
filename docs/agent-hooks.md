@@ -175,10 +175,10 @@ holds a variable, a substitution or a program that may run text. The refusal
 says what to do: write the text with the file tool, and read branch names in a
 command of their own (#1514).
 
-The guard stays this strict on purpose. A replay of 8 days of refused calls
-found 41 commands that only name a delete. A first proof freed 26, but real
-deletes passed it. A strict allow list freed 2, under the 30% limit set in
-#1514, so neither shipped. Tests pin the common shapes that already pass (a
+The guard stays this strict on purpose. A replay of refused calls tried two
+looser proofs. The first freed most text-only commands, but real deletes passed
+it. The strict allow list that followed freed too few to meet the limit set in
+#1514. Neither shipped. Tests pin the common shapes that already pass (a
 note, a `grep` search, a loop that reads the current branch) and their
 real-delete twins. An `rg` search for the delete passes only as one lone
 command.

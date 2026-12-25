@@ -130,13 +130,30 @@ _agentfile_local_yq_check() {
   if [ "$(_agentfile_flat_q 'has("hooks")')" = true ]; then
     _agentfile_local_hooks_error
   fi
-  for key in mcp skills sources commands agents excludeAgents memoryPacks aiderReadSkills; do
+  for key in mcp skills sources commands agents excludeAgents memoryPacks aiderReadSkills \
+    skillDirectories workSteps; do
     kind="$(K="$key" _agentfile_flat_q '.[strenv(K)] | type')"
     case "$kind" in
       '!!seq' | '!!null' | '') ;;
       *) echo "warning: $key: must be a list (one \"- item\" per line), not a ${kind#!!}; agentbrew ignores it" ;;
     esac
   done
+  # agentbrew refuses the whole file for any other skillsOff shape.
+  case "$(_agentfile_flat_q '.skillsOff | type')" in
+    '!!map' | '!!null' | '') ;;
+    '!!seq')
+      [ "$(_agentfile_flat_q '[.skillsOff[] | select(type != "!!str")] | length')" = 0 ] ||
+        _agentfile_local_skills_off_error
+      ;;
+    *) _agentfile_local_skills_off_error ;;
+  esac
+  case "$(_agentfile_flat_q '.jira_project | type')" in
+    '!!null' | '') ;;
+    *)
+      [ "$(_agentfile_flat_q '.jira_project | test("^[A-Z][A-Z0-9_]+$")')" = true ] ||
+        echo "warning: jira_project: must be a project key such as PROJ (capital letters, digits, _); agentbrew ignores it"
+      ;;
+  esac
   kind="$(_agentfile_flat_q '.rules | type')"
   case "$kind" in
     '!!str' | '!!null' | '') ;;
@@ -146,10 +163,14 @@ _agentfile_local_yq_check() {
     case "$key" in
       mcp | skills | sources | commands | agents | rules | hooks | recommended | excludeAgents | \
         defaultModel | defaultEffort | modelOverrides | task_backend | repo | project | memory | memoryPacks | \
-        aiderReadSkills) ;;
+        aiderReadSkills | skillsOff | skillDirectories | workSteps | jira_project) ;;
       *) echo "warning: $key: agentbrew's merge does not use this key; it is ignored" ;;
     esac
   done
+}
+
+_agentfile_local_skills_off_error() {
+  echo "error: skillsOff: must be a map of skill name to reason, or a list of skill names"
 }
 
 # _agentfile_flat_q <expression>: runs a yq expression on $flat (the

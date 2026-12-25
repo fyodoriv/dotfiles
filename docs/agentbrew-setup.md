@@ -130,9 +130,9 @@ Mac may still want it.
 2. Run `dotfiles apply`. The sync merges the layers in this order: the
    shared `Agentfile.yaml`, plugin Agentfiles, the owner rules (owner
    machines only), this local file, and this Mac's model override. For
-   list keys (`mcp:`, `skills:`, `sources:`, `aiderReadSkills:`, and so on), each layer adds
-   its entries, and an MCP entry with the same name replaces the earlier
-   one.
+   list keys (`mcp:`, `skills:`, `sources:`, `aiderReadSkills:`,
+   `skillDirectories:`, `workSteps:`, and so on), each layer adds its
+   entries, and an MCP entry with the same name replaces the earlier one.
    - The local file may not hold `hooks:`, also not through a YAML anchor
      or merge key (`<<: *base`). In agentbrew's merge, a hook replaces
      every earlier hook with the same event and matcher, so one local
@@ -157,8 +157,11 @@ Mac may still want it.
    - With mikefarah `yq` installed (the Brewfile has it), apply also warns
      about a list key written as a single value (for example
      `mcp: figma`; write `mcp:` then `- figma`), a `rules:` that is not
-     text, and a key agentbrew's merge does not use. agentbrew ignores
-     those keys.
+     text, a `jira_project:` that is not a project key such as `PROJ`, and
+     a key agentbrew's merge does not use. agentbrew ignores those keys.
+   - `skillsOff:` is a map of skill name to reason, or a list of skill
+     names. agentbrew refuses the whole file for any other shape, so apply
+     skips the local file.
 3. Check: `dotfiles doctor --module agentbrew`.
    `agentbrew.local_agentfile_valid` names the first problem in the local
    file, and says "checked with yq only" when the doctor finds no agentbrew

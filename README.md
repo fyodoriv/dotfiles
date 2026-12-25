@@ -1534,7 +1534,8 @@ processes, CPU busy %, and the number of `heavy-run` holders to
 `~/.local/state/dotfiles/load-samples.tsv` every 30 seconds. Load also counts threads blocked in the kernel, so high load with
 low CPU busy % points to a kernel or I/O stall, not CPU saturation.
 A forced power-off loses the macOS log buffer; this file survives it. Run
-`dotfiles-load-sampler --report 24` to see the peak load, overload rows, and
+`dotfiles-load-sampler --report 24` to see the peak load, overload rows, the
+processes that recur in those rows, and
 the last row before each gap (a freeze, sleep, or reboot).
 
 For per-second metrics and charts, dotfiles installs [Netdata](https://www.netdata.cloud/)
@@ -1545,6 +1546,8 @@ config (to both `~/.config/netdata/netdata.conf` and Homebrew's default
 `etc/netdata/netdata.conf`) plus `.opt-out-from-anonymous-statistics` in both config directories
 before any start, so even a manual start never opens a public listener or
 sends anonymous statistics. It backs up a changed Homebrew config first.
+Netdata reads its config only at start, so apply also restarts a boot daemon
+that is older than its config.
 Boot start runs as your unprivileged user (never
 root) through `/Library/LaunchDaemons/com.dotfiles.netdata.plist`; run
 `dotfiles-netdata-setup --boot-steps` for the numbered one-time `sudo` steps,
@@ -1689,7 +1692,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `dotfiles-background-parity` | Print a machine-independent snapshot of the background setup (each LaunchAgent with its state, plist hash and launcher name, retired and unexpected jobs, power settings). `--compare FILE` lists each difference from another Mac's snapshot with its one fix command and marks setting-driven differences "intended"; `--stale` lists installed jobs older than their template. Read-only (`dotfiles background-parity`, [#1424](https://github.com/fyodoriv/dotfiles/issues/1424)) | On a second Mac, after `dotfiles apply` and `agentbrew sync` |
 | `dotfiles-post-refresh <applied-agentbrew-checkout>` | Check the applied AgentBrew version, sync, shared memory, and stale LaunchAgents. Repair memory only after a failed check. Confidence repair requires a successful dry run and verified backup. Exit 1 on a failed check and list any project-memory sync advisory for the owner. | From the applied dotfiles checkout after a tooling refresh |
 | `dotfiles-agentfile-resync` | Rewrite `~/.config/agentbrew/Agentfile.yaml` from the merge apply writes, then the apply-time sync script in the background (the fix of `agentbrew.global_agentfile_in_sync` and `agentbrew.claude_model_in_sync`) | `dotfiles doctor --fix --module agentbrew` |
-| `dotfiles-load-sampler` | Keep a 7-day load history on disk; `--report [hours]` shows peaks and gaps | Every 30 seconds |
+| `dotfiles-load-sampler` | Keep a 7-day load history on disk; `--report [hours]` shows peaks, top processes under overload, and gaps | Every 30 seconds |
 
 **Git workflow**
 

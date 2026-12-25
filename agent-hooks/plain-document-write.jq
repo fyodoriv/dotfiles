@@ -237,21 +237,17 @@ def note_bodies:
        | sort_by(.[0]) | reverse};
 
 # #1553: one loop that only prints each folder's branch. This is a closed list
-# of shapes: anything not named here keeps the strict reading.
-def bare_statement:
-  plain_statement and ((.Redirs // []) | length) == 0;
-
+# of shapes: anything not named here keeps the strict reading. The hook first
+# refuses every character the shape does not need, so no redirect, &, !,
+# assignment, brace, bracket, backquote or comment reaches this filter.
 def bare_args:
-  select(bare_statement) | .Cmd
-  | select(.Type == "CallExpr" and ((.Assigns // []) | length) == 0)
-  | .Args // [];
+  .Cmd | select(.Type == "CallExpr") | .Args // [];
 
 def path_text:
-  plain_word | strings
-  | select(test("^[A-Za-z0-9_./*-]+$") and (contains("**") | not));
+  plain_word | strings | select(contains("**") | not);
 
 def loop_value($name):
-  .Type == "ParamExp" and .Short == true and .Index == null and .Param.Value == $name;
+  .Type == "ParamExp" and .Param.Value == $name;
 
 # $d or "$d", with nothing joined to it.
 def folder_word($name):
@@ -261,13 +257,13 @@ def folder_word($name):
   | length == 1 and (.[0] | loop_value($name));
 
 def folder_git($name):
-  length >= 4 and (.[0] | plain_word) == "git" and (.[1] | plain_word) == "-C" and
+  (.[0] | plain_word) == "git" and (.[1] | plain_word) == "-C" and
   (.[2] | folder_word($name)) and
   ([.[3:][] | plain_word] |
     . == ["branch", "--show-current"] or . == ["status", "--porcelain"]);
 
 def folder_query($name):
-  if bare_statement and .Cmd.Type == "BinaryCmd" and .Cmd.Op == "|"
+  if .Cmd.Type == "BinaryCmd" and .Cmd.Op == "|"
   then ([.Cmd.X | bare_args | folder_git($name)] == [true]) and
     ([.Cmd.Y | bare_args | [.[] | plain_word]] == [["wc", "-l"]])
   else [bare_args | folder_git($name)] == [true]
@@ -277,21 +273,19 @@ def printed_word($name):
   (.Parts // [])
   | length == 1 and (.[0] | .Type == "DblQuoted" and .Dollar != true and
       all((.Parts // [])[];
-        # zsh reads [ after a variable as a subscript and evaluates it.
-        (.Type == "Lit" and (.Value | contains("[") | not)) or loop_value($name) or
-        (.Type == "CmdSubst" and .Backquotes != true and .TempFile != true and
-          .ReplyVar != true and ((.Stmts // []) | length) == 1 and
+        .Type == "Lit" or loop_value($name) or
+        (.Type == "CmdSubst" and ((.Stmts // []) | length) == 1 and
           (.Stmts[0] | folder_query($name)))));
 
 # The loop's words, or nothing when the loop has another shape.
 def folder_loop_words:
-  select(bare_statement) | .Cmd
-  | select(.Type == "ForClause" and .Select != true and .Loop.Type == "WordIter")
+  .Cmd
+  | select(.Type == "ForClause" and .Select != true)
   | .Loop.Name.Value as $name
   | select($name | test("^([a-z]|dir|repo|wt)$"))
   | [.Loop.Items[]? | path_text] as $words
-  | select(($words | length) > 0 and ($words | length) == (.Loop.Items | length))
-  | select(((.Do // []) | length) > 0 and all(.Do[];
+  | select(($words | length) == ((.Loop.Items // []) | length))
+  | select(all(.Do[]?;
       [bare_args | select((.[0] | plain_word) == "echo")
         | all(.[1:][]; printed_word($name))] == [true]))
   | $words;
@@ -302,8 +296,7 @@ def listing_statement:
 
 # Every loop word of a call made only of listings and such loops.
 def print_loop_words:
-  select(.Type == "File")
-  | select(all(.Stmts[]; listing_statement or ([folder_loop_words] | length) == 1))
+  select(all(.Stmts[]; listing_statement or ([folder_loop_words] | length) == 1))
   | .Stmts[] | folder_loop_words | .[];
 
 if $ARGS.named.mode == "issue-body" then issue_body_span

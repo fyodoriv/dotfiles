@@ -198,18 +198,19 @@ One loop that only prints each folder's branch passes (#1553):
 ls -d wt/x*; for d in wt/x*; do echo "$d $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done
 ```
 
-The `print-loop` mode of the same filter holds this closed list:
+The command may hold only these characters, read in the byte locale: ASCII
+letters, digits, space, line feed and `" $ ( ) * . / - ; |`. `shfmt` and the
+shells read some other characters differently, such as a backslash, a carriage
+return or `#` inside `$( )`. Any other character keeps the strict reading.
 
-- At the top level: `ls` with plain words, and `for` loops. No redirect.
+The `print-loop` mode of the same filter then holds this closed list:
+
+- At the top level: `ls` with plain words, and `for` loops.
 - The loop name is one lowercase letter, `dir`, `repo` or `wt`.
-- A loop word has only letters, digits, `_`, `.`, `/`, `-` and single `*`.
+- A loop word is a plain word without `**`.
 - The loop body is only `echo` with double-quoted words.
-- Inside them: text without `[`, `$d`, and `$( )` with
-  `git -C $d branch --show-current` or `git -C $d status --porcelain`, each
-  alone or piped to `wc -l`. zsh reads `[` after `$d` as a subscript and
-  evaluates it.
-- No backslash and no carriage return anywhere in the command. `shfmt` and the
-  shells can read them differently.
+- Inside them: text, `$d`, and `$( )` with one statement: `git -C $d branch
+  --show-current` or `git -C $d status --porcelain`, alone or piped to `wc -l`.
 
 The loop can read `$d` without quotes, so the hook also expands each loop word.
 A folder name with a space or a leading `-` keeps the strict reading.

@@ -778,14 +778,18 @@ without_inert_branch_text() {
 # branch. The loop can read $d unquoted, so every name a loop word gives now
 # must stay one plain word. Nothing in such a call adds a name later.
 print_loop_only() {
-  local words
-  # shfmt joins lines at a backslash where the shell may not.
-  case "$command" in *\\*|*$'\r'*) return 1 ;; esac
+  local words LC_ALL=C
+  # shfmt and the shells read some characters differently (a backslash, a
+  # carriage return, a comment sign in $( )). Only the characters that the
+  # #1553 command needs reach the parser.
+  local other=$'*[!A-Za-z0-9 \n"$()*./;|-]*'
+  # shellcheck disable=SC2254 # $other is a pattern.
+  case "$command" in $other) return 1 ;; esac
   words=$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
     "$_boundary_jq" -er --arg mode print-loop -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
   (
     cd "${hook_cwd:-$PWD}" 2>/dev/null || exit 1
-    LC_ALL=C IFS=$'\n' name_re='^[A-Za-z0-9_./][A-Za-z0-9_./-]*$'
+    IFS=$'\n' name_re='^[A-Za-z0-9_./][A-Za-z0-9_./-]*$'
     shopt -s nullglob
     set +f
     for path in $words; do

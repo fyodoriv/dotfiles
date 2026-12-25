@@ -835,3 +835,51 @@ _commit_with_encoding() {
 
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
+
+# Merges, into topic, an annotated tag with message "$1" and tagger email "$2".
+# The merge commit of a signed tag stores the tag in a "mergetag" header; the
+# signature here is a made-up block.
+_merge_signed_tag() {
+  git -C "$REPO" checkout --quiet -b side
+  git -C "$REPO" commit --quiet --allow-empty -m "test: side"
+  printf '%s\n-----BEGIN PGP SIGNATURE-----\n\nbm90IGEgc2lnbmF0dXJl\n-----END PGP SIGNATURE-----\n' "$1" \
+    > "$TEST_DIR/tag-message"
+  GIT_COMMITTER_EMAIL="${2:-public@example.test}" \
+    git -C "$REPO" tag -a --cleanup=verbatim -F "$TEST_DIR/tag-message" v1
+  git -C "$REPO" checkout --quiet topic
+  git -C "$REPO" merge --quiet --no-ff -m "merge: clean" v1
+  [[ "$(git -C "$REPO" cat-file commit HEAD)" == *$'\nmergetag '* ]]
+}
+
+@test "pre-push reads the tag text that a merge commit stores" {
+  _merge_signed_tag 'zz-fixture-private'
+
+  _push_topic
+
+  _assert_history_refusal
+}
+
+@test "pre-push reads the tagger email that a merge commit stores" {
+  _merge_signed_tag 'clean' author@private.example
+
+  _push_topic
+
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Private author or committer emails"* ]]
+}
+
+@test "pre-commit names only the file for a binary file whose name stays quoted" {
+  local name
+  name="home/$(printf 'a\tb').bin"
+  _staged_home_path
+  git -C "$REPO" reset --quiet -- home/zshrc
+  git -C "$REPO" checkout --quiet -- home/zshrc
+  printf 'data\0\nexport P=%s\n' "$(_home_path new)" > "$REPO/$name"
+  git -C "$REPO" add -- "$name"
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"(binary file)"* ]]
+  [[ "$output" != *"$(_home_path new)"* ]]
+}

@@ -35,7 +35,7 @@ _timeout() {
 }
 
 # Start macOS update check in background (slow network call)
-SWUPDATE_TMP=$(mktemp) || { echo "Error: mktemp failed" >&2; exit 1; }
+SWUPDATE_TMP=$(mktemp "${TMPDIR:-/tmp}/morning-swupdate.XXXXXX") || { echo "Error: mktemp failed" >&2; exit 1; }
 trap 'rm -f "$SWUPDATE_TMP"' EXIT
 if command -v softwareupdate &>/dev/null; then
   { _timeout 30 softwareupdate -l > "$SWUPDATE_TMP" 2>&1 || true; } &

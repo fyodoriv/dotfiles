@@ -163,7 +163,8 @@ check_advisory "resilience.amphetamine_stale_single_use" "No stale Amphetamine S
 # Read the whole com.if.Amphetamine domain once, with a short time limit.
 # `defaults read` on this sandboxed app can wait forever on the macOS
 # "access data from other apps" prompt, which an agent shell or a
-# LaunchAgent cannot answer (issue #359). Returns 124 on a timeout.
+# LaunchAgent cannot answer (issue #359). Returns 124 on a timeout, 125 when
+# no temporary file could be created.
 _amphetamine_read_prefs_domain() {
   run_with_timeout "${AMPHETAMINE_DEFAULTS_TIMEOUT_SEC:-5}" defaults read com.if.Amphetamine
 }
@@ -209,7 +210,7 @@ _amphetamine_managed_session_policy() {
     # A missing domain exits non-zero: treat it as "no keys set".
     local rc=0
     dump="$(_amphetamine_read_prefs_domain)" || rc=$?
-    [ "$rc" -ne 124 ] || return 1
+    case "$rc" in 124 | 125) return 1 ;; esac
   fi
   trigger_count="$(_amphetamine_prefs_value "$dump" 'Trigger Data')"
   [[ "$trigger_count" =~ ^[0-9]+$ ]] || trigger_count=0
@@ -246,6 +247,8 @@ if [ -d "${AMPHETAMINE_APP_PATH:-/Applications/Amphetamine.app}" ]; then
 fi
 if [ "$_amphetamine_read_rc" -eq 124 ]; then
   audit_warn "cannot read Amphetamine prefs (privacy prompt?): skipped resilience.amphetamine_managed_session_policy"
+elif [ "$_amphetamine_read_rc" -eq 125 ]; then
+  audit_warn "cannot create a temporary file: skipped resilience.amphetamine_managed_session_policy"
 else
   check "resilience.amphetamine_managed_session_policy" "Amphetamine has no generic trigger or automatic session" \
     "_amphetamine_managed_session_policy" \

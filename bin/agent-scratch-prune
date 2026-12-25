@@ -606,7 +606,7 @@ agent_scratch_prune_main() {
   # over it sends every later line to a deleted file.
   local log="$HOME/.local/share/dotfiles/logs/agent-scratch-prune.log" tmp
   if [ -f "$log" ] && [ "$(wc -l < "$log")" -gt 2000 ]; then
-    tmp="$(mktemp)" && tail -n 2000 "$log" > "$tmp" && cat "$tmp" > "$log"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/agent-scratch-prune-log.XXXXXX")" && tail -n 2000 "$log" > "$tmp" && cat "$tmp" > "$log"
     rm -f "$tmp"
   fi
   freed_kb=0

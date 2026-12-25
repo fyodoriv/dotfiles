@@ -20,7 +20,7 @@ _JB_ENABLED_OVERRIDE="$_JB_LOCAL/enabled_override.txt"
 # Compute desired-disabled set: (base ∪ extra) - enabled_override
 _jb_desired_disabled() {
   local tmp
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/jetbrains-doctor.XXXXXX")
   {
     [ -f "$_JB_DISABLED_BASE" ]  && grep -v '^#' "$_JB_DISABLED_BASE"  | grep -v '^$'
     [ -f "$_JB_DISABLED_EXTRA" ] && grep -v '^#' "$_JB_DISABLED_EXTRA" | grep -v '^$'
@@ -39,7 +39,7 @@ _jb_desired_disabled() {
 _jb_check_disabled() {
   local ide_dir="$1" tmp missing
   [ -f "$ide_dir/disabled_plugins.txt" ] || return 1
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/jetbrains-doctor.XXXXXX")
   _jb_desired_disabled | sort > "$tmp/desired"
   grep -v '^#' "$ide_dir/disabled_plugins.txt" 2>/dev/null | grep -v '^$' | sort > "$tmp/current"
   missing=$(comm -23 "$tmp/desired" "$tmp/current" | grep . || true)
@@ -53,7 +53,7 @@ _jb_check_enabled() {
   [ -f "$_JB_ENABLED_OVERRIDE" ] || return 0
   [ -f "$ide_dir/disabled_plugins.txt" ] || return 0
   local tmp wrongly_disabled
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/jetbrains-doctor.XXXXXX")
   grep -v '^#' "$_JB_ENABLED_OVERRIDE" | grep -v '^$' > "$tmp/override"
   wrongly_disabled=$(grep -Fxf "$tmp/override" "$ide_dir/disabled_plugins.txt" 2>/dev/null | grep . || true)
   rm -rf "$tmp"
@@ -65,7 +65,7 @@ _jb_check_enabled() {
 _jb_apply_plugins() {
   local ide_dir="$1" target tmp
   target="$ide_dir/disabled_plugins.txt"
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/jetbrains-doctor.XXXXXX")
   _jb_desired_disabled > "$tmp/desired"
   # Remove broken symlinks left over from repo-path changes
   [ -L "$target" ] && [ ! -e "$target" ] && rm -f "$target"

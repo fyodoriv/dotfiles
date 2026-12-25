@@ -88,7 +88,7 @@ _require_human() {
 _install() {
   local soft hard tmp
   read -r soft hard < <(_target_limits)
-  tmp="$(mktemp)"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/launchd-maxfiles.XXXXXX")"
   _print_plist >"$tmp"
   "$SUDO" install -m 644 -o root -g wheel "$tmp" "$PLIST"
   rm -f "$tmp"

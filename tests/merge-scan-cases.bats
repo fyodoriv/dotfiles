@@ -245,7 +245,7 @@ _write_mutation_fixture() {
   done <<'MUTATIONS'
 oss_readiness_merge_plan	1	[ ! -f "$out" ] || return 0	a merge scan reuses an existing plan without reading Git again
 oss_readiness_merge_plan	1	[ "$status" -le 1 ] || return 2	a merge scan fails when its scan list cannot be read
-oss_readiness_merge_plan	2	[ "$status" -le 1 ] || return 2	a merge scan fails when a claimed destination tip is unreadable
+oss_readiness_merge_plan	1	[ "$status" -eq 0 ] || return 2	a merge scan fails when a claimed destination tip is unreadable
 oss_readiness_merge_plan	1	[ "$status" -eq 0 ] || known=0	a merge scan reads a file that only an untrusted parent holds
 oss_readiness_merge_plan	1	[ "${#refs[@]}" -gt 0 ] || refs=("${parents[@]}")	a merge scan reads all changed paths when no parent is known
 oss_readiness_merge_plan	1	[ "${#known_parents[@]}" -eq 0 ] || [ "${hits[$path]}" = "$every" ] || continue	a merge scan skips a file taken unchanged from one parent
@@ -296,6 +296,86 @@ MUTATIONS
   echo "git processes: $calls"
   [ "$calls" -gt 0 ]
   [ "$calls" -le 160 ]
+}
+
+@test "a merge scan trusts a parent that only the last of many tips reaches" {
+  _start_merge
+  _commit "merge: side"
+  export OSS_READINESS_SCAN_LIST="$TEST_DIR/scan-list"
+  : > "$OSS_READINESS_SCAN_LIST"
+  export OSS_READINESS_TRUSTED_TIPS="$(git -C "$REPO" rev-parse HEAD^1~1) $(git -C "$REPO" rev-parse side)"
+
+  _adds names
+  [ "$status" -eq 0 ]
+  # "side" is trusted, so its own file is public. main's commit is not.
+  [[ "$output" != *"taken.txt"* ]]
+}
+
+@test "a merge scan fails when one tip is unreadable among tips that reach the parent" {
+  _start_merge
+  _commit "merge: side"
+  export OSS_READINESS_SCAN_LIST="$TEST_DIR/scan-list"
+  : > "$OSS_READINESS_SCAN_LIST"
+  export OSS_READINESS_TRUSTED_TIPS="$(git -C "$REPO" rev-parse HEAD) 1111111111111111111111111111111111111111"
+
+  _adds
+  [ "$status" -eq 2 ]
+}
+
+@test "a merge scan fails when the ancestry call fails" {
+  _start_merge
+  _commit "merge: side"
+  export OSS_READINESS_SCAN_LIST="$TEST_DIR/scan-list"
+  : > "$OSS_READINESS_SCAN_LIST"
+  export OSS_READINESS_TRUSTED_TIPS="$(git -C "$REPO" rev-parse HEAD^1)"
+  printf '#!/bin/bash\n[[ " $* " != *" --stdin "* && " $* " != *" merge-base "* ]] || exit 128\nexec "%s" "$@"\n' \
+    "$(command -v git)" > "$TEST_DIR/bin/git"
+  chmod +x "$TEST_DIR/bin/git"
+
+  PATH="$TEST_DIR/bin:$PATH" _adds
+
+  [ "$status" -eq 2 ]
+}
+
+# A repository with many remote branches must not cost one call for each (#1584).
+@test "pre-push asks about ancestry once for each merge parent with 300 remote branches" {
+  local dest="$TEST_DIR/dest.git" round base n calls
+  git init --quiet --bare --initial-branch=main "$dest"
+  git -C "$REPO" remote add origin "$dest"
+  git -C "$REPO" push --quiet origin main
+  base="$(git -C "$REPO" rev-parse HEAD)"
+  # The names sort before "main", and HEAD, which the destination lists first,
+  # is one of them: the only head that reaches a merged commit is the last one.
+  for ((n = 1; n <= 300; n++)); do
+    printf 'create refs/heads/a-%s %s\n' "$n" "$base"
+  done | git -C "$dest" update-ref --stdin
+  git -C "$dest" symbolic-ref HEAD refs/heads/a-1
+
+  git -C "$REPO" checkout --quiet -b topic
+  printf 'topic\n' > "$REPO/topic.txt"
+  _commit "feat: topic"
+  for round in 1 2 3; do
+    git -C "$REPO" checkout --quiet main
+    printf 'round %s\n' "$round" > "$REPO/round-$round.txt"
+    _commit "feat: main round $round"
+    git -C "$REPO" push --quiet origin main
+    git -C "$REPO" checkout --quiet topic
+    git -C "$REPO" merge --quiet --no-ff --no-edit main
+  done
+  printf '#!/bin/bash\necho "$*" >> "%s"\nexec "%s" "$@"\n' "$TEST_DIR/git-calls" "$(command -v git)" \
+    > "$TEST_DIR/bin/git"
+  chmod +x "$TEST_DIR/bin/git"
+
+  run bash -c 'cd "$1" && printf "refs/heads/topic %s refs/heads/topic %s\n" "$2" "$3" |
+    PATH="$4:$PATH" "$5" origin "$6"' \
+    _ "$REPO" "$(git -C "$REPO" rev-parse HEAD)" 0000000000000000000000000000000000000000 \
+    "$TEST_DIR/bin" "$PRE_PUSH" "$dest" 3>&-
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  calls="$(grep -cE -- ' merge-base | rev-list .*--stdin' "$TEST_DIR/git-calls")"
+  echo "ancestry calls: $calls"
+  [ "$calls" -ge 1 ]
+  [ "$calls" -le 3 ]
 }
 
 _push_fixture() {

@@ -309,6 +309,7 @@ LaunchAgents are macOS scheduled tasks that run in the background. The dotfiles 
   uses `exec "$@"` so the command keeps the same process ID and exit status.
 - Always set `PATH` and `HOME` in `EnvironmentVariables` (LaunchAgents run with minimal env)
 - Always set `LANG=C.UTF-8` in `EnvironmentVariables`. launchd sets no locale, and without one the `bin/awk` shim (Homebrew gawk) fails every regex match that is not anchored at the start of the line. `tests/launchagents.bats` enforces this for every plist.
+- Never write a double hyphen (such as a `--flag` name) in a plist XML comment. macOS `plutil` accepts it, but strict XML parsers do not. `tests/launchagents.bats` parses every rendered plist strictly.
 - Log to `~/.local/share/dotfiles/logs/<name>.log` (stdout + stderr)
 - Use `.plist.tmpl` extension if the agent needs chezmoi variables; plain `.plist` if it doesn't
 - Agents that depend on external tools should check tool presence in `should_skip_agent()`

@@ -103,16 +103,16 @@ Bats selection, the OpenCode categories and the Rust step. The affected-Bats ste
 run the full suite.
 
 Migration inventory uses the same path filter for PRs and pushes to
-`feat/chezmoi`. A change to Bats tests alone skips both runs. The daily
+`feat/chezmoi`. The ledgers pin Git blob IDs, so any source edit makes the
+committed copy stale. Both inventory jobs therefore run
+`scripts/inventory-ledger-refresh.sh` in their own checkout before the
+tests, and push nothing. You do not refresh the ledgers in your PR. The daily
 [ledger refresh](../.github/workflows/inventory-ledger-refresh.yml) updates
-the recorded Git blob IDs. If the same PR also changes a path in the
-[inventory filter](../.github/workflows/migration-inventory.yml), refresh
-the ledgers after committing the source changes and before pushing.
-Run `heavy-run --exclusive bash scripts/inventory-ledger-refresh.sh` with
-`shfmt` and the release build of `migration-check` installed. The generator
-hashes the new embedded review JSON with `git hash-object --stdin` before
-it writes either TSV. Both ledgers pin the new blob in one scan. To verify
-the result separately, run `heavy-run python3 scripts/inventory-ledger.py --check`.
+the committed copy. The hand-kept review files under
+`tests/fixtures/migration-receipts/` are not refreshed: a stale pin there
+still fails the job. To check the committed copy, run
+`heavy-run python3 scripts/inventory-ledger.py --check`. It needs `shfmt`
+and the release build of `migration-check`.
 
 The lint, test, standalone guard and hook fixture jobs use
 `.github/scripts/ubuntu-apt.sh`. It limits APT to the runner's signed

@@ -51,8 +51,16 @@ project is grouped as `other`, so private repo names never reach the page. Anyon
 `dashboard/index.html` is built with the Hallmark design skill (redesign, app
 screen scope) and the `ui-ux-rankings` comfort budget. The host Dashboard type
 owns the `--color-*` and `--font-*` tokens; the page maps them to `--tc-*`
-tokens at `:root` and sets no literal colour. Check it with
-`node ~/.claude/skills/hallmark/scripts/sloplint.mjs skills/tooling-checkup/dashboard/index.html --genre modern-minimal --scope app`.
+tokens at `:root` and sets no literal colour. If the `hallmark` skill is
+installed, check it with its script. The first line skips the check when the file
+is not there:
+
+```bash
+s=~/.claude/skills/hallmark/scripts/sloplint.mjs
+[ -f "$s" ] || echo "sloplint skipped: hallmark is not installed"
+[ ! -f "$s" ] || node "$s" skills/tooling-checkup/dashboard/index.html --genre modern-minimal --scope app
+```
+
 The render tier needs `puppeteer-core`; without it, check the page in a stub
 host (fixture `dash` object, d3, light and dark tokens) with Playwright.
 

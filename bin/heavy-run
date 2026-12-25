@@ -34,13 +34,15 @@
 # run is active and blocks every other run until it ends (use it for timing).
 #
 # `heavy-run --browser <command>` is a normal run that also counts toward the
-# browser limit (HEAVY_RUN_BROWSER_SLOTS, default 1): browser fan-out is what
-# overloaded the Mac on 2026-12-22 (10 pre-push hooks, load 396 on 10 cores).
-# A browser run that waits only for that limit is skipped, like a project at
-# its cap, so later runs that need no browser still start. Inside a heavy-run
-# slot (HEAVY_RUN_HELD) every nested heavy-run, --browser too, runs at once: it
-# cannot wait for the browser limit while its parent holds a slot, so start the
-# outer run with --browser to count it.
+# browser limit (HEAVY_RUN_BROWSER_SLOTS, default 1). A browser test command
+# (playwright test, e2e*/ui* scripts, make e2e, e2e.sh) counts without the flag.
+# The limit exists because browser fan-out is what overloaded the Mac on
+# 2026-12-22 (10 pre-push hooks, load 396 on 10 cores). A browser run that waits
+# only for that limit is skipped, like a project at its cap, so later runs that
+# need no browser still start. Inside a heavy-run slot (HEAVY_RUN_HELD) every
+# nested heavy-run, --browser too, runs at once: it cannot wait for the browser
+# limit while its parent holds a slot, so start the outer run with --browser to
+# count it.
 #
 # Pausing is central too: while a real-time app runs, the scheduler marks runs
 # beyond the oldest HEAVY_RUN_REALTIME_SLOTS paused ($dir/slots/s<n>.paused).
@@ -508,12 +510,67 @@ if [ "${1:-}" = --no-pause ] && [ "$exclusive" = 0 ]; then
   shift
   [ $# -gt 0 ] || { usage >&2; exit 2; }
 fi
+# True when the command is a browser test run, so it counts as --browser
+# without the flag: the agent hook and people type plain `heavy-run` (#887).
+# Same names as agent-hooks/require-heavy-run.sh: playwright test, e2e* and ui*
+# package scripts, make e2e, e2e.sh.
+is_browser_test() {
+  local text='(playwright(@[^[:space:]]*)? +test|(npm|pnpm|yarn|bun) +(run +)?e2e)([^A-Za-z0-9_-]|$)'
+  local tool w found=1
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      env | [A-Za-z_]*=*) shift ;;
+      timeout | gtimeout) shift; [ $# -eq 0 ] || shift ;;
+      *) break ;;
+    esac
+  done
+  [ $# -gt 0 ] || return 1
+  tool=${1##*/}; shift
+  case "$tool" in
+    e2e.sh) return 0 ;;
+    playwright | playwright@*) [ "${1:-}" = test ] ;;
+    bash | sh | zsh)
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          -*c) [[ "${2:-}" =~ $text ]]; return ;;
+          -*) shift ;;
+          *) [ "${1##*/}" = e2e.sh ]; return ;;
+        esac
+      done
+      return 1 ;;
+    make | gmake)
+      for w in "$@"; do
+        case "$w" in
+          -n | --dry-run) return 1 ;;
+          e2e | e2e-*) found=0 ;;
+        esac
+      done
+      return "$found" ;;
+    npx | bunx | npm | pnpm | yarn | bun)
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --filter | -F | --workspace | -w | --prefix | -C | --package | -p) shift; [ $# -eq 0 ] || shift ;;
+          -* | run | run-script | exec | dlx | x) shift ;;
+          workspace) shift; [ $# -eq 0 ] || shift ;;
+          playwright | playwright@*) [ "${2:-}" = test ]; return ;;
+          e2e | e2e:* | e2e-* | ui | ui:* | ui-*) return 0 ;;
+          *) return 1 ;;
+        esac
+      done
+      return 1 ;;
+    *) return 1 ;;
+  esac
+}
+
 # --browser: also counts toward the browser limit (heavy_run_browser_slots).
+# A browser test command counts without it.
 browser=0
 if [ "${1:-}" = --browser ]; then
   browser=1
   shift
   [ $# -gt 0 ] || { usage >&2; exit 2; }
+elif is_browser_test "$@"; then
+  browser=1
 fi
 export HEAVY_RUN_NOPAUSE_RUN=$nopause HEAVY_RUN_BROWSER_RUN=$browser
 

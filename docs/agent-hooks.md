@@ -809,6 +809,19 @@ sees only commands an agent types, not tests that start inside `git push`.
 `heavy_run_browser_slots` (default 1; env `HEAVY_RUN_BROWSER_SLOTS`): over all
 projects, at most that many browser runs go at once.
 
+A browser test command counts without the flag, because the agent hook and
+people type plain `heavy-run`. These are recognized, also behind `env`, `VAR=x`,
+or `timeout N`:
+
+- `playwright test`, also through `npx`, `bunx`, or `npm`/`pnpm`/`yarn` `exec`;
+- `e2e*` and `ui*` package scripts, and `make e2e`;
+- `e2e.sh`, and a `bash -c` or `sh -c` string with `playwright test` or an
+  `e2e` package script.
+
+Other names, such as `npm test` or a gate script that starts a browser inside,
+need `--browser`. To let more browser runs go at once, raise
+`heavy_run_browser_slots`.
+
 - A browser run that waits only for this limit is skipped, like a project at
   its cap. Later runs that need no browser start while it waits. `--status`
   shows `browser limit: 1/1 browser runs`, and marks running ones `[browser]`.

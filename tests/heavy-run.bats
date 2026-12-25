@@ -2287,6 +2287,39 @@ auto_env() {
   release_all
 }
 
+@test "heavy-run: --browser: a browser test command counts without the flag" {
+  local bin="$BATS_TEST_TMPDIR/bin" cmd
+  mkdir -p "$bin"
+  # Each stub prints the status of the slot it runs in.
+  for cmd in playwright npx pnpm npm make e2e.sh; do
+    printf '#!/bin/sh\n"%s" --status\n' "$SCRIPT" >"$bin/$cmd"
+    chmod +x "$bin/$cmd"
+  done
+  unset BASH_ENV # it can put real tools ahead of the stubs
+  export PATH="$bin:$PATH"
+  for cmd in "playwright test" "npx -y playwright@1 test" "pnpm --filter web e2e" "pnpm exec playwright test" \
+    "npm run ui:audit" "make e2e" "e2e.sh" "env CI=1 npx playwright test" "bash -c 'npx playwright test'"; do
+    eval "run \"\$SCRIPT\" $cmd"
+    [[ "$output" == *"slot 1: "*"[browser]"* ]] || { echo "not marked: $cmd: $output"; return 1; }
+  done
+}
+
+@test "heavy-run: --browser: other commands do not count as browser runs" {
+  local bin="$BATS_TEST_TMPDIR/bin" cmd
+  mkdir -p "$bin"
+  for cmd in playwright npm make; do
+    printf '#!/bin/sh\n"%s" --status\n' "$SCRIPT" >"$bin/$cmd"
+    chmod +x "$bin/$cmd"
+  done
+  unset BASH_ENV # it can put real tools ahead of the stubs
+  export PATH="$bin:$PATH"
+  for cmd in "playwright install" "npm test" "npm run build" "make test-all" "make -n e2e" \
+    "bash -c 'npm test'"; do
+    eval "run \"\$SCRIPT\" $cmd"
+    [[ "$output" != *"[browser]"* ]] || { echo "marked: $cmd: $output"; return 1; }
+  done
+}
+
 @test "heavy-run: --browser: needs a command" {
   run "$SCRIPT" --browser
   [ "$status" -eq 2 ]

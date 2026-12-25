@@ -344,11 +344,12 @@ MUTATIONS
   git -C "$REPO" remote add origin "$dest"
   git -C "$REPO" push --quiet origin main
   base="$(git -C "$REPO" rev-parse HEAD)"
-  # The names sort before "main", so the only head that reaches a merged
-  # commit is the last one.
+  # The names sort before "main", and HEAD, which the destination lists first,
+  # is one of them: the only head that reaches a merged commit is the last one.
   for ((n = 1; n <= 300; n++)); do
     printf 'create refs/heads/a-%s %s\n' "$n" "$base"
   done | git -C "$dest" update-ref --stdin
+  git -C "$dest" symbolic-ref HEAD refs/heads/a-1
 
   git -C "$REPO" checkout --quiet -b topic
   printf 'topic\n' > "$REPO/topic.txt"

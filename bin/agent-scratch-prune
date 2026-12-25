@@ -41,7 +41,7 @@
 #      lists in .agents/local-models, LOCAL_MODELS_PRUNE_DAYS after download
 #      (setting local_models_prune_days, 14 in the LaunchAgent). Off when 0
 #      or unset, and in --dry-run it only reports.
-#   7. Old session history: `agent-history --apply` compresses old Claude
+#   7. Old session history: `agent-history --apply` packs old Claude
 #      Code transcripts that agentsview holds, after AGENT_HISTORY_DAYS
 #      (setting agent_history_days, 0 = off by default).
 #

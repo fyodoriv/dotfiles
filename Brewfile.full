@@ -50,6 +50,7 @@ brew "terminal-notifier"
 brew "tealdeer"
 brew "tree"
 brew "yq"
+brew "zstd"            # agent-history joins old sessions into packs
 brew "starship"
 
 # ── Full: Terminal ───────────────────────────────────────────────

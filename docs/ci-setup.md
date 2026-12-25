@@ -103,14 +103,20 @@ Bats selection, the OpenCode categories and the Rust step. The affected-Bats ste
 run the full suite.
 
 Migration inventory uses the same path filter for PRs and pushes to
-`feat/chezmoi`. The ledgers pin Git blob IDs, so any source edit makes the
-committed copy stale. Both inventory jobs therefore run
-`scripts/inventory-ledger-refresh.sh` in their own checkout before the
-tests, and push nothing. You do not refresh the ledgers in your PR. The daily
-[ledger refresh](../.github/workflows/inventory-ledger-refresh.yml) updates
-the committed copy. The hand-kept review files under
-`tests/fixtures/migration-receipts/` are not refreshed: a stale pin there
-still fails the job. To check the committed copy, run
+`feat/chezmoi`. The filter names the ledger tool and the sources that the
+hand-kept reviews in `tests/fixtures/migration-receipts/` pin. Both inventory
+jobs run `scripts/inventory-ledger-refresh.sh` in their own checkout before
+the tests, and push nothing. You do not refresh the ledgers in your PR. The
+daily [ledger refresh](../.github/workflows/inventory-ledger-refresh.yml)
+updates the committed copy.
+
+A hand-kept pin moves by itself when the reviewed program and the byte on each
+side of it are unchanged. When the program changes, the job fails: review the
+new program, then edit its `source_object`, `start` and `end`.
+
+Because the jobs refresh first, they do not fail for a new file without a
+ledger row, a deleted path, a stale generated pin or a hand edit of a generated
+ledger. To check the committed copy, run
 `heavy-run python3 scripts/inventory-ledger.py --check`. It needs `shfmt`
 and the release build of `migration-check`.
 
@@ -298,7 +304,7 @@ previous commit. It uses the fastest run and the paired median to filter noise.
 - **Leak gates stay local.** The private-pattern file lives only on the owner's machine and is never uploaded. A hosted runner cannot run that gate, so the pre-commit hook, the pre-push hook, and `bin/gh` stay the authority ([privacy-gates.md](privacy-gates.md)). No step prints the environment.
 - **Actions and cloned code are pinned.** Every `uses:` names a full commit SHA, and only GitHub-owned actions are used. A workflow that runs `git clone` must also check out a full commit SHA. The coverage job uses the Homebrew Bats, not a clone. `tests/github-workflows.bats` enforces all of this. Dependabot proposes the SHA updates.
 - **Also armed when Actions is on**: `brew-audit.yml` runs on the 1st of each month and may open a public issue. [Release on need](../README.md#releases) publishes eligible changes after green push CI. `release.yml` handles manual `v*` tags.
-- **Bot commits to `feat/chezmoi`**: `inventory-ledger-refresh.yml` runs daily (and by hand: `gh workflow run inventory-ledger-refresh.yml`). It runs `scripts/inventory-ledger-refresh.sh`, which regenerates the Rust inventory ledgers once. The job commits and pushes only when they change. It refuses to commit any file other than the three generated ledgers, and it has no pull request trigger, so fork code never gets its write token. Branch protection is off and Actions cannot open pull requests here, so this is the one exception to the PR-only rule.
+- **Bot commits to `feat/chezmoi`**: `inventory-ledger-refresh.yml` runs daily (and by hand: `gh workflow run inventory-ledger-refresh.yml`). It runs `scripts/inventory-ledger-refresh.sh`, which regenerates the Rust inventory ledgers once. The job commits and pushes only when they change. It refuses to commit any file other than the three generated ledgers and the five hand-kept boundary reviews, and it has no pull request trigger, so fork code never gets its write token. Branch protection is off and Actions cannot open pull requests here, so this is the one exception to the PR-only rule.
 - **Local only**: the leak gates above, and anything that needs `sudo` or a login session.
 - **Turn it off**: `gh api -X PUT repos/fyodoriv/dotfiles/actions/permissions -F enabled=false`. Tests then run nowhere unless a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1` and runs `make check` by hand.
 

@@ -88,3 +88,41 @@ fake_generator() {
   [ "$status" -eq 1 ]
   [ "$(git rev-list --count HEAD)" -eq 1 ]
 }
+
+@test "a hand-kept pin moves with an unchanged program and stays for a changed one" {
+  cd "$REPO"
+  local receipts=tests/fixtures/migration-receipts
+  local review=$receipts/rust-safety-boundary-review.json
+  mkdir -p scripts lib rust/migration-inventory/target/release
+  cp "$BATS_TEST_DIRNAME/../scripts/inventory-ledger.py" scripts/
+  printf '#!/bin/sh\necho "{\\"findings\\": []}"\n' > rust/migration-inventory/target/release/migration-check
+  touch scripts/shfmt
+  chmod +x rust/migration-inventory/target/release/migration-check scripts/shfmt
+  export PATH="$REPO/scripts:$PATH"
+  for name in shell-cold-boundary shell-tooling-boundary setup-service-boundary plugin-workspace-boundary; do
+    echo '{"entries":[]}' > "$receipts/rust-$name-review.json"
+  done
+  printf "jq '.a' one\n" > lib/x.sh
+  printf '{"entries":[{"path":"lib/x.sh","source_object":"%s","language":"jq","start":4,"end":6,"owner":"dotfiles","caller":"cli","state":"exception","reason":"Recorded exception."}]}\n' \
+    "$(git hash-object lib/x.sh)" > "$review"
+  git add -- scripts lib "$receipts" rust/migration-inventory/target/release/migration-check
+  git commit -qm fixture
+  printf '#!/bin/bash\nexec python3 scripts/inventory-ledger.py "$@"\n' > "$GEN"
+  chmod +x "$GEN"
+
+  printf "# moved down\njq '.a' one\n" > lib/x.sh
+  git commit -qm move -- lib/x.sh
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q '"start": 17' "$review"
+  grep -q "$(git rev-parse HEAD:lib/x.sh)" "$review"
+  python3 scripts/inventory-ledger.py --check
+
+  local pinned
+  pinned=$(git rev-parse HEAD:lib/x.sh)
+  printf "# moved down\njq '.ab' one\n" > lib/x.sh
+  git commit -qm change -- lib/x.sh
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q "$pinned" "$review"
+}

@@ -24,11 +24,12 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 STUB
-  # The sandbox stand-in: only a template under TMPDIR works.
+  # The sandbox stand-in: only a template under TMPDIR works. The template is
+  # the last argument (`mktemp -d <template>`).
   cat > "$BATS_TEST_TMPDIR/bin/mktemp" <<'STUB'
 #!/bin/bash
-printf '%s\n' "$*" >> "$MKTEMP_LOG"
-case "${1:-}" in "$TMPDIR"/*) exec /usr/bin/mktemp "$@" ;; esac
+printf '%s\n' "${!#:-}" >> "$MKTEMP_LOG"
+case "${!#:-}" in "$TMPDIR"/*) exec /usr/bin/mktemp "$@" ;; esac
 exit 1
 STUB
   chmod +x "$BATS_TEST_TMPDIR/bin/gh" "$BATS_TEST_TMPDIR/bin/mktemp"

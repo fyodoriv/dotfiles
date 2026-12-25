@@ -12,7 +12,7 @@ setup() {
   export CLAUDE_PROJECTS_DIR="$TEST_DIR/projects" AGENTSVIEW_DATA_DIR="$TEST_DIR/agentsview"
   export AGENT_HISTORY_ARCHIVE_DIR="$TEST_DIR/archive"
   PROJECT="$CLAUDE_PROJECTS_DIR/-secret-project"
-  COPY="$AGENT_HISTORY_ARCHIVE_DIR/-secret-project"
+  PACKS="$AGENT_HISTORY_ARCHIVE_DIR"
   mkdir -p "$HOME" "$PROJECT" "$AGENTSVIEW_DATA_DIR"
 }
 
@@ -20,6 +20,7 @@ teardown() { rm -rf "$TEST_DIR"; }
 
 # _session <name> [touch stamp] — a synthetic transcript, old unless stamped.
 _session() {
+  mkdir -p "$(dirname "$PROJECT/$1.jsonl")"
   printf 'private words of %s\n' "$1" > "$PROJECT/$1.jsonl"
   [ "${2:-}" = new ] || touch -t 202001010000 "$PROJECT/$1.jsonl"
 }
@@ -46,7 +47,7 @@ PY
 _apply_patched() {
   cat > "$TEST_DIR/patch.py"
   run /usr/bin/python3 - "$SCRIPT" "$TEST_DIR/patch.py" <<'PY'
-import atexit, gzip, importlib.machinery, os, sys, types
+import atexit, importlib.machinery, os, sys, types
 loader = importlib.machinery.SourceFileLoader("agent_history", sys.argv[1])
 module = types.ModuleType(loader.name)
 loader.exec_module(module)
@@ -56,6 +57,9 @@ sys.exit(module.main())
 PY
 }
 
+# _count <suffix> — how many files in the pack folder end so.
+_count() { find "$PACKS" -name "*$1" 2>/dev/null | wc -l | tr -d ' '; }
+
 @test "the default is a dry run that changes nothing and names nothing" {
   _session alpha
   _index alpha
@@ -63,20 +67,80 @@ PY
   [ "$status" -eq 0 ]
   [[ "$output" == *"dry run, nothing changes"* ]]
   [[ "$output" == *"rule (14 days) moves: 1 file(s)"* ]]
+  [[ "$output" == *"packs keep "*"measured on a sample"* ]]
+  [[ "$output" == *"expected total after: "* ]]
   [[ "$output" != *alpha* && "$output" != *secret-project* && "$output" != *"private words"* ]]
   [ -f "$PROJECT/alpha.jsonl" ]
-  [ ! -e "$AGENT_HISTORY_ARCHIVE_DIR" ]
+  [ ! -e "$PACKS" ]
 }
 
-@test "apply moves an old indexed transcript into an identical gzip copy" {
+@test "apply joins old sessions into one pack and restore gives one back" {
   _session alpha
-  _index alpha
-  cp -p "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
+  _session beta
+  _index alpha beta
+  cp -p "$PROJECT/beta.jsonl" "$TEST_DIR/original"
   run "$SCRIPT" --apply
   [ "$status" -eq 0 ]
-  [[ "$output" == *"moved: 1 file(s)"* ]]
+  [[ "$output" == *"moved: 2 file(s)"* ]]
+  [ ! -e "$PROJECT/alpha.jsonl" ] && [ ! -e "$PROJECT/beta.jsonl" ]
+  [ "$(_count .zst)" -eq 1 ] && [ "$(_count .index.json)" -eq 1 ]
+  run "$SCRIPT" --restore beta
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"restored 1 of 1 file(s)"* ]]
+  cmp "$PROJECT/beta.jsonl" "$TEST_DIR/original"
   [ ! -e "$PROJECT/alpha.jsonl" ]
-  gzip -dc "$COPY/alpha.jsonl.gz" | cmp - "$TEST_DIR/original"
+  # The time is "now", so the next run leaves the restored session.
+  [ -n "$(find "$PROJECT/beta.jsonl" -mmin -5)" ]
+}
+
+@test "restore brings the subagent files of a session" {
+  _session alpha
+  _session alpha/subagents/agent-1
+  _index alpha alpha/subagents/agent-1
+  "$SCRIPT" --apply
+  rm -rf "$PROJECT/alpha"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"restored 2 of 2 file(s)"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ] && [ -f "$PROJECT/alpha/subagents/agent-1.jsonl" ]
+}
+
+@test "restore never overwrites a file" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  echo "newer words" > "$PROJECT/alpha.jsonl"
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"nothing restored"* ]]
+  [ "$(cat "$PROJECT/alpha.jsonl")" = "newer words" ]
+}
+
+@test "restore takes the newest copy of a session that was packed twice" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  "$SCRIPT" --restore alpha
+  echo more >> "$PROJECT/alpha.jsonl"
+  touch -t 202001020000 "$PROJECT/alpha.jsonl"
+  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
+  _index alpha
+  "$SCRIPT" --apply
+  [ "$(_count .zst)" -eq 2 ]
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 0 ]
+  grep -qx more "$PROJECT/alpha.jsonl"
+}
+
+@test "a damaged pack restores nothing" {
+  _session alpha
+  _index alpha
+  "$SCRIPT" --apply
+  for pack in "$PACKS"/*.zst; do echo broken > "$pack"; done
+  run "$SCRIPT" --restore alpha
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"restored 0 of 1 file(s)"* ]]
+  [ "$(find "$PROJECT" -type f | wc -l | tr -d ' ')" -eq 0 ]
 }
 
 @test "apply keeps new, unindexed, grown and trashed transcripts" {
@@ -101,18 +165,98 @@ db.commit()' "$AGENTSVIEW_DATA_DIR/sessions.db"
   [ -f "$PROJECT/trashed.jsonl" ]
 }
 
-@test "a restored session that grew keeps the earlier copy too" {
+@test "a small pack size makes several packs" {
+  _session alpha
+  _session beta
+  _index alpha beta
+  AGENT_HISTORY_PACK_BYTES=1 run "$SCRIPT" --apply
+  [ "$status" -eq 0 ]
+  [ "$(_count .zst)" -eq 2 ]
+}
+
+@test "a pack that lost a byte keeps the originals and leaves no pack" {
   _session alpha
   _index alpha
-  "$SCRIPT" --apply
-  gzip -dc "$COPY/alpha.jsonl.gz" > "$PROJECT/alpha.jsonl"
-  echo more >> "$PROJECT/alpha.jsonl"
-  touch -t 202001020000 "$PROJECT/alpha.jsonl"
-  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
+  _apply_patched <<'PY'
+module.feed = lambda pipe, block: pipe.write(block[:-1])
+PY
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"failed and kept: 1"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ "$(_count .zst)$(_count .partial)$(_count .index.json)" = 000 ]
+}
+
+@test "a session that changes after its pack is in place stays" {
+  _session alpha
   _index alpha
+  _apply_patched <<'PY'
+sync = module.sync_folder
+
+def sync_then_append(path):
+    sync(path)
+    session = os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project", "alpha.jsonl")
+    # Only the sync after the pack is in place, not the one that made the folder.
+    if path == os.environ["AGENT_HISTORY_ARCHIVE_DIR"]:
+        with open(session, "a") as handle:
+            handle.write("late line\n")
+
+module.sync_folder = sync_then_append
+PY
+  [ "$status" -eq 1 ]
+  grep -q "late line" "$PROJECT/alpha.jsonl"
+}
+
+@test "the pack folder is synced between the new names and the removal" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+events = []
+replace, unlink, sync = os.replace, os.unlink, module.sync_folder
+os.replace = lambda source, target: (events.append("replace"), replace(source, target))
+os.unlink = lambda path: (events.append("unlink " + os.path.basename(path)), unlink(path))
+module.sync_folder = lambda path: (events.append("sync " + os.path.basename(path)), sync(path))
+atexit.register(lambda: print("order:", ", ".join(events[events.index("replace"):])))
+PY
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"order: replace, replace, sync archive, unlink alpha.jsonl"* ]]
+}
+
+@test "a second run waits its turn, and a partial file of a killed run goes" {
+  _session alpha
+  _index alpha
+  mkdir -p "$PACKS"
+  : > "$PACKS/left.partial"
+  run /usr/bin/python3 -c 'import fcntl, subprocess, sys
+with open(sys.argv[1], "a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    sys.exit(subprocess.run(sys.argv[2:]).returncode)' "$PACKS/.lock" "$SCRIPT" --apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"another run is moving files"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ] && [ -f "$PACKS/left.partial" ]
   run "$SCRIPT" --apply
   [ "$status" -eq 0 ]
-  [ "$(find "$COPY" -name '*.gz' | wc -l | tr -d ' ')" -eq 2 ]
+  [ ! -e "$PACKS/left.partial" ]
+}
+
+@test "packs and their folder are for this user only" {
+  _session alpha
+  _index alpha
+  umask 022
+  "$SCRIPT" --apply
+  run /usr/bin/python3 -c 'import os, sys
+print(*sorted({oct(os.stat(os.path.join(sys.argv[1], name)).st_mode & 0o777) for name in os.listdir(sys.argv[1])
+              if name != ".lock"}), oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$PACKS"
+  [ "$output" = "0o600 0o700" ]
+}
+
+@test "without zstd nothing changes" {
+  _session alpha
+  _index alpha
+  AGENT_HISTORY_ZSTD=no-such-zstd run "$SCRIPT" --apply
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"brew install zstd"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
 }
 
 @test "without an agentsview index nothing moves" {
@@ -129,95 +273,6 @@ db.commit()' "$AGENTSVIEW_DATA_DIR/sessions.db"
   [ "$status" -eq 2 ]
   [[ "$output" == *"7 or more"* ]]
   [ -f "$PROJECT/alpha.jsonl" ]
-}
-
-@test "a copy that cannot be written keeps the original" {
-  _session alpha
-  _index alpha
-  mkdir -p "$AGENT_HISTORY_ARCHIVE_DIR"
-  : > "$COPY"
-  run "$SCRIPT" --apply
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"failed and kept: 1"* ]]
-  [ -f "$PROJECT/alpha.jsonl" ]
-}
-
-@test "a corrupt earlier copy keeps the original" {
-  _session alpha
-  _index alpha
-  mkdir -p "$COPY"
-  printf '\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03garbage!' > "$COPY/alpha.jsonl.gz"
-  run "$SCRIPT" --apply
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"failed and kept: 1"* ]]
-  [ -f "$PROJECT/alpha.jsonl" ]
-}
-
-@test "a session that changes after its copy is in place stays" {
-  _session alpha
-  _index alpha
-  _apply_patched <<'PY'
-replace = os.replace
-
-def replace_then_append(source, target):
-    replace(source, target)
-    with open(os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project", "alpha.jsonl"), "a") as session:
-        session.write("late line\n")
-
-os.replace = replace_then_append
-PY
-  [ "$status" -eq 1 ]
-  grep -q "late line" "$PROJECT/alpha.jsonl"
-}
-
-@test "a copy that lost a byte keeps the original" {
-  _session alpha
-  _index alpha
-  _apply_patched <<'PY'
-write = gzip.GzipFile.write
-gzip.GzipFile.write = lambda self, data: write(self, data[:-1])
-PY
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"failed and kept: 1"* ]]
-  [ -f "$PROJECT/alpha.jsonl" ]
-  [ ! -e "$COPY/alpha.jsonl.gz" ]
-}
-
-@test "each run writes a partial file of its own" {
-  _session alpha
-  _index alpha
-  mkdir -p "$COPY/alpha.jsonl.gz.partial"
-  run "$SCRIPT" --apply
-  [ "$status" -eq 0 ]
-  [ ! -e "$PROJECT/alpha.jsonl" ]
-  [ -f "$COPY/alpha.jsonl.gz" ]
-}
-
-@test "the copy folder is synced between the new name and the removal" {
-  _session alpha
-  _index alpha
-  _apply_patched <<'PY'
-events = []
-replace, unlink, sync = os.replace, os.unlink, module.sync_folder
-os.replace = lambda source, target: (events.append("replace"), replace(source, target))
-os.unlink = lambda path: (events.append("unlink " + os.path.basename(path)), unlink(path))
-module.sync_folder = lambda path: (events.append("sync " + os.path.basename(path)), sync(path))
-atexit.register(lambda: print("order:", ", ".join(events[events.index("replace"):])))
-PY
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"order: replace, sync -secret-project, unlink alpha.jsonl"* ]]
-}
-
-@test "copies and their folders are for this user only" {
-  _session alpha
-  _index alpha
-  umask 022
-  "$SCRIPT" --apply
-  run /usr/bin/python3 -c 'import os, sys
-print(*[oct(os.stat(path).st_mode & 0o777) for path in sys.argv[1:]])' \
-    "$AGENT_HISTORY_ARCHIVE_DIR" "$COPY" "$COPY/alpha.jsonl.gz"
-  [ "$output" = "0o700 0o700 0o600" ]
-  [ -z "$(find "$COPY" -name '*.partial')" ]
 }
 
 @test "the scheduled step does not fail without an agentsview index" {

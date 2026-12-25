@@ -415,7 +415,7 @@ SH
   [[ "$output" == *"private pattern scan failed"* && "$output" != *"synthetic matcher diagnostic"* ]]
 }
 
-@test "pre-push stops on git grep and history grep errors after validation" {
+@test "pre-push stops on file read and grep errors after validation" {
   local repo="$TEST_DIR/repo" base tip
   _make_repo "$repo" "public@example.test"
   base="$(git -C "$repo" rev-parse HEAD)"
@@ -426,27 +426,33 @@ SH
   export FIXTURE_GIT FIXTURE_GREP
   FIXTURE_GIT="$(command -v git)"
   FIXTURE_GREP="$(command -v grep)"
-  cat > "$TEST_DIR/bin/git" <<'SH'
-#!/bin/bash
-if [[ " $* " == *" grep "* ]]; then echo "zz-scan-fixture" >&2; exit 2; fi
-exec "$FIXTURE_GIT" "$@"
-SH
-  chmod +x "$TEST_DIR/bin/git"
   export PATH="$TEST_DIR/bin:$PATH"
-  _push_range "$repo" origin "$tip" "$base"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
-
+  local call
+  for call in diff-tree ls-tree 'cat-file blob'; do
+    printf '#!/bin/bash\nif [[ " $* " == *" %s "* ]]; then echo zz-scan-fixture >&2; exit 2; fi\nexec "$FIXTURE_GIT" "$@"\n' \
+      "$call" > "$TEST_DIR/bin/git"
+    chmod +x "$TEST_DIR/bin/git"
+    _push_range "$repo" origin "$tip" "$base"
+    [ "$status" -eq 1 ] || { echo "$call: $status $output"; return 1; }
+    [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
+  done
   rm "$TEST_DIR/bin/git"
+
+  # The changed-file scan reads a file. The history scan reads a pipe.
   cat > "$TEST_DIR/bin/grep" <<'SH'
 #!/bin/bash
-if [ "$1" = -aiE ] && [ "$2" = -f ] && [ -p /dev/stdin ]; then
+if [ "$1" = -aiE ] && [ "$2" = -f ] && [ -f /dev/stdin ]; then
   echo "zz-scan-fixture" >&2
   exit 2
 fi
 exec "$FIXTURE_GREP" "$@"
 SH
   chmod +x "$TEST_DIR/bin/grep"
+  _push_range "$repo" origin "$tip" "$base"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
+
+  sed -i.bak 's| -f /dev/stdin | -p /dev/stdin |' "$TEST_DIR/bin/grep"
   _push_range "$repo" origin "$tip" "$base"
   [ "$status" -eq 1 ]
   [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
@@ -464,6 +470,60 @@ SH
   [ "$status" -ne 0 ]
   [[ "$output" == *"notes.md"* ]]
   [[ "$output" != *"company-private"* ]]
+}
+
+# A "git" that refuses "grep": the scans must read files with grep (#1594).
+_refuse_git_grep() {
+  mkdir -p "$TEST_DIR/no-git-grep"
+  printf '#!/bin/bash\nfor arg; do [ "$arg" != grep ] || exit 2; done\nexec "%s" "$@"\n' \
+    "$(command -v git)" > "$TEST_DIR/no-git-grep/git"
+  chmod +x "$TEST_DIR/no-git-grep/git"
+  export PATH="$TEST_DIR/no-git-grep:$PATH"
+}
+
+@test "pre-push names changed files with unusual names and binary files that match" {
+  local repo="$TEST_DIR/repo" base name
+  local -a names=('with space.md' $'r\xc3\xa9sum\xc3\xa9.md' 'say "hi".md' binary.bin)
+  _make_repo "$repo" "public@example.test"
+  base="$(git -C "$repo" rev-parse HEAD)"
+  for name in "${names[@]}"; do
+    printf 'data\0company-private\n' > "$repo/$name"
+    git -C "$repo" add -- "$name"
+  done
+  git -C "$repo" commit --quiet -m "test: add fixtures"
+  _pattern_env 'company-private'
+  _refuse_git_grep
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$base"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"4 file(s) in the push match"* ]]
+  for name in "${names[@]}"; do
+    [[ "$output" == *"$name"* ]] || { echo "not named: $name"; return 1; }
+  done
+  [[ "$output" != *company-private* ]]
+}
+
+@test "pre-push whole-tree scan reads pattern signs as grep -aiE does" {
+  local repo line expected n=0 pattern='\bzzfix\b|\<zzword\>|zz[[:digit:]]{2}'
+  local zero=0000000000000000000000000000000000000000
+  _pattern_env "$pattern"
+  _refuse_git_grep
+  for line in 'a zzfix here' 'ZZFIX' 'azzfixb' 'one zzword.' 'zzwords' 'zz42' 'zz4'; do
+    n=$((n + 1))
+    repo="$TEST_DIR/signs-$n"
+    _make_repo "$repo" "public@example.test"
+    _commit_file "$repo" 'notes file.md' "$line"
+    rm -rf "$TEST_DIR/dest.git"
+    _destination_has "$repo"
+    expected=0
+    ! grep -aiE -- "$pattern" "$repo/notes file.md" >/dev/null || expected=1
+
+    _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$zero"
+
+    [ "$status" -eq "$expected" ] || { echo "line $n: $status, grep says $expected: $output"; return 1; }
+    [ "$expected" -eq 0 ] || [[ "$output" == *"notes file.md"* ]]
+  done
 }
 
 @test "pre-push allows a clean push when a pattern is configured" {

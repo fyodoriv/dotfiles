@@ -243,7 +243,7 @@ oss_readiness_min_version() {
   printf '%s\n' "${v:-1}"
 }
 
-# Runs a grep or git grep with pattern "$1" on a pipe, never on a command line,
+# Runs a grep with pattern "$1" on a pipe, never on a command line,
 # where every process list would show it. The command names it with
 # "-f /dev/fd/3". Returns 2 for an empty or multi-line pattern, so the caller
 # fails closed: -f reads each line as its own pattern.
@@ -357,20 +357,25 @@ oss_readiness_secret_path_skipped() {
   return 1
 }
 
-# Count private-reference matches in a Git tree. A status of 1 from Git grep
-# can mean an unreadable object when stderr also contains a diagnostic.
+# Count the lines of the files in a Git tree that match the private pattern,
+# as "grep -aiE" reads them. Returns 2 when the tree or a file cannot be read,
+# or the matcher fails.
 oss_readiness_count_tree_refs() {
-  local ref="$1" diagnostics counts status=0
-  git rev-parse -q --verify "$ref" >/dev/null 2>&1 || return 2
-  diagnostics="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-count.XXXXXX")" || return 2
-  counts="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
-    git grep -icE -f /dev/fd/3 "$ref" -- . 2>"$diagnostics")" || status=$?
-  if [ "$status" -gt 1 ] || [ -s "$diagnostics" ]; then
-    rm -f "$diagnostics"
-    return 2
-  fi
-  rm -f "$diagnostics"
-  awk -F: '{s+=$NF} END{print s+0}' <<< "$counts"
+  local ref="$1" work meta count status total=0
+  work="$(mktemp -d "${TMPDIR:-/tmp}/oss-readiness-count.XXXXXX")" || return 2
+  git ls-tree -r -z --full-tree "$ref" > "$work/tree" 2>/dev/null || { rm -rf "$work"; return 2; }
+  while IFS= read -r -d '' meta; do
+    meta="${meta%%$'\t'*}"
+    [[ "$meta" == *" blob "* ]] || continue
+    git cat-file blob "${meta##* }" > "$work/blob" 2>/dev/null || { rm -rf "$work"; return 2; }
+    status=0
+    count="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
+      grep -aicE -f /dev/fd/3 < "$work/blob" 2>/dev/null)" || status=$?
+    [ "$status" -le 1 ] || { rm -rf "$work"; return 2; }
+    total=$((total + count))
+  done < "$work/tree"
+  rm -rf "$work"
+  printf '%s\n' "$total"
 }
 
 # Read the complete matcher output, ignoring allowlisted lines. Return 2 if

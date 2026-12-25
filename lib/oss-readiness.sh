@@ -381,9 +381,9 @@ oss_readiness_count_tree_refs() {
 # Read the complete matcher output, ignoring allowlisted lines. Return 2 if
 # either process fails. Only the result flag leaves the pipeline.
 _oss_readiness_secret_match() {
-  local match
+  local match flags="${2:--nIE}"
   match="$(
-    grep -nIE -f /dev/fd/3 -- "$1" 2>/dev/null |
+    grep "$flags" -f /dev/fd/3 -- "$1" 2>/dev/null |
       awk '!index($0, "# dotfiles-secret-allowlist:") { found=1 } END { print found+0 }' 2>/dev/null
     scan_status=("${PIPESTATUS[@]}")
     [ "${scan_status[0]}" -le 1 ] && [ "${scan_status[1]}" -eq 0 ]
@@ -696,6 +696,114 @@ oss_readiness_scan_secrets_index() {
   return "$hit"
 }
 
+# The fast pass over a push (#1596). One stream holds what all plain commits
+# add. Only when that stream matches, or for a merge, do the scans read commits
+# one by one. A stream must hold every line that the commit-by-commit code
+# reads; more lines only cost the slow pass.
+
+# Splits the commit ids in file "$2" of repo "$1" into "$3/plain" (one parent
+# or none) and "$3/merges". Returns 2 when git failed or left a commit out.
+oss_readiness_split_commits() {
+  local repo="$1" commits="$2" dir="$3" id second n=0 got=0
+  : > "$dir/list" && : > "$dir/plain" && : > "$dir/merges" || return 2
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    printf '%s\n' "$id" >> "$dir/list" || return 2
+    n=$((n + 1))
+  done < "$commits"
+  [ "$n" -gt 0 ] || return 0
+  git -C "$repo" rev-list --no-walk=unsorted --parents --stdin < "$dir/list" > "$dir/parents" 2>/dev/null || return 2
+  while read -r id _ second; do
+    if [ -n "$second" ]; then
+      printf '%s\n' "$id" >> "$dir/merges" || return 2
+    else
+      printf '%s\n' "$id" >> "$dir/plain" || return 2
+    fi
+    got=$((got + 1))
+  done < "$dir/parents"
+  [ "$got" -eq "$n" ] || return 2
+}
+
+# Succeeds when the first word of some line of file "$2" is each id in file
+# "$1". A stream that lacks one is short.
+_oss_readiness_has_ids() {
+  LC_ALL=C awk 'NR == FNR { need[$0] = 1; n++; next }
+    ($1 in need) { delete need[$1]; n-- }
+    END { exit n != 0 }' "$1" "$2" 2>/dev/null
+}
+
+# For the commits in "$2/plain" of repo "$1", writes their diffs to "$2/diff",
+# the names they add to "$2/names", and their messages to "$2/messages", as
+# stored and as Git converts them to UTF-8. Returns 2 when git failed or a
+# stream is short.
+oss_readiness_plain_streams() {
+  local repo="$1" dir="$2"
+  : > "$dir/diff" && : > "$dir/names" && : > "$dir/messages" || return 2
+  # With no id on stdin, "git log" would read HEAD.
+  [ -s "$dir/plain" ] || return 0
+  git -C "$repo" -c core.quotePath=false log --no-walk=unsorted --stdin --root --format=%H -p \
+    --no-color --no-ext-diff --no-textconv --text --unified=0 --src-prefix=a/ --dst-prefix=b/ \
+    < "$dir/plain" > "$dir/diff" 2>/dev/null || return 2
+  git -C "$repo" -c core.quotePath=false log --no-walk=unsorted --stdin --root --format=%H --name-status \
+    < "$dir/plain" > "$dir/status" 2>/dev/null || return 2
+  LC_ALL=C awk -F '\t' '/^[ACR][0-9]*\t/ { print $NF }' "$dir/status" > "$dir/names" || return 2
+  git -C "$repo" cat-file --batch < "$dir/plain" > "$dir/messages" 2>/dev/null || return 2
+  git -C "$repo" log --no-walk=unsorted --stdin --encoding=UTF-8 --format='%H%n%B' \
+    < "$dir/plain" > "$dir/converted" 2>/dev/null || return 2
+  _oss_readiness_has_ids "$dir/plain" "$dir/diff" &&
+    _oss_readiness_has_ids "$dir/plain" "$dir/status" &&
+    _oss_readiness_has_ids "$dir/plain" "$dir/messages" &&
+    _oss_readiness_has_ids "$dir/plain" "$dir/converted" || return 2
+  ! LC_ALL=C grep -a -x -E '[0-9a-f]{40,64} missing' "$dir/messages" >/dev/null || return 2
+  cat "$dir/converted" >> "$dir/messages" || return 2
+}
+
+# Prints the file of commit ids that the secret scan must read one by one: "$2"
+# itself, or only its merges when no file that a plain commit adds or changes
+# has a token format. "$3" is a work folder. Returns 2 when git or the matcher
+# failed or a stream is short.
+oss_readiness_secret_candidates() {
+  local repo="$1" commits="$2" dir="$3" record path mode blob status=0
+  local -a blobs=()
+  local -A seen=()
+  oss_readiness_split_commits "$repo" "$commits" "$dir" || return 2
+  if [ -s "$dir/plain" ]; then
+    git -C "$repo" diff-tree --stdin -r --root --always --diff-filter=ACMR -z \
+      < "$dir/plain" > "$dir/changes" 2>/dev/null || return 2
+    : > "$dir/ids" || return 2
+    # A commit id, then ":<old mode> <new mode> <old sha> <new sha> <status>" and a path.
+    while IFS= read -r -d '' record; do
+      if [[ "$record" != :* ]]; then
+        printf '%s\n' "$record" >> "$dir/ids" || return 2
+        continue
+      fi
+      IFS= read -r -d '' path || return 2
+      read -r _ mode _ blob _ <<< "$record"
+      case "$mode" in 160000 | 000000) continue ;; esac
+      [ -z "${seen[$blob]:-}" ] || continue
+      oss_readiness_secret_path_skipped "$path" && continue
+      seen[$blob]=1
+      blobs+=("$blob")
+    done < "$dir/changes"
+    _oss_readiness_has_ids "$dir/plain" "$dir/ids" || return 2
+  fi
+  if [ "${#blobs[@]}" -gt 0 ]; then
+    printf '%s\n' "${blobs[@]}" > "$dir/blobs" || return 2
+    git -C "$repo" cat-file --batch='%(objectname)' < "$dir/blobs" > "$dir/content" 2>/dev/null || return 2
+    _oss_readiness_has_ids "$dir/blobs" "$dir/content" || return 2
+    ! LC_ALL=C grep -a -x -E '[0-9a-f]{40,64} missing' "$dir/content" >/dev/null || return 2
+    # -a, not -I: one binary file must not hide the text of the others.
+    _oss_readiness_secret_match "$dir/content" -aE \
+      3< <(printf '%s\n' "${OSS_READINESS_SECRET_PATTERNS[@]}") || status=$?
+    [ "$status" -le 1 ] || return 2
+    if [ "$status" -eq 0 ]; then
+      printf '%s\n' "$commits"
+      return 0
+    fi
+  fi
+  printf '%s\n' "$dir/merges"
+}
+
 # Scans every file version that the commits in file "$2" add or change
 # (one commit id per line), in repo "$1". A token that a later commit removes
 # is still public after the push, so each commit counts, not only the tip.
@@ -704,13 +812,17 @@ oss_readiness_scan_secrets_index() {
 # Prints paths and patterns, never the match. Returns 0 on a hit, 1 when
 # clean, and 2 on a read or matcher error. Needs bash 4 for the dedupe table.
 oss_readiness_scan_secrets_commits() {
-  local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key row plan sha held bases i match_status
-  local -a parents=() public=()
+  local repo="$1" commits="$2" hit=1 commit meta path blob mode tmp key row plan sha held bases i match_status work list
+  local -a parents=() public=() todo=()
   local -A seen=()
   # What the destination already holds (pre-push sets it); empty reads all.
   read -r -a public <<< "${OSS_READINESS_TRUSTED_TIPS:-}"
+  work="$(mktemp -d "${TMPDIR:-/tmp}/oss-readiness-fast.XXXXXX")" || return 2
+  list="$(oss_readiness_secret_candidates "$repo" "$commits" "$work")" && mapfile -t todo < "$list" ||
+    { rm -rf "$work"; return 2; }
+  rm -rf "$work"
   tmp="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-commit.XXXXXX")" || return 2
-  while IFS= read -r commit; do
+  for commit in "${todo[@]}"; do
     [ -n "$commit" ] || continue
     row="$(git -C "$repo" rev-list --parents -n 1 "$commit" 2>/dev/null)" || { rm -f "$tmp"; return 2; }
     read -r -a parents <<< "$row"
@@ -764,7 +876,7 @@ oss_readiness_scan_secrets_commits() {
         return 2
       fi
     done < <(git -C "$repo" diff-tree -r -m --root --no-commit-id --diff-filter=ACMR -z "$commit" 2>/dev/null)
-  done < "$commits"
+  done
   rm -f "$tmp"
   return "$hit"
 }

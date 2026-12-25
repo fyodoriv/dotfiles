@@ -255,6 +255,24 @@ stored_emails() {
       print substr($0, RSTART + 1, RLENGTH - 2) "\t" id }'
 }
 
+# The lines that a diff on stdin adds, with their "+".
+added_lines() {
+  awk '/^diff --git( |$)/ { hunk = 0 }
+       /^@@( |$)/ { hunk = 1; next }
+       hunk && /^\+/ { print }'
+}
+
+# The added lines of a diff on stdin, without "+", for the paths that the
+# allowlist regex "$1" does not name.
+marker_lines() {
+  ALLOW_RE="$1" awk '
+    BEGIN { allow = ENVIRON["ALLOW_RE"] }  # -v would eat the regex backslashes
+    /^diff --git( |$)/ { hunk = 0 }
+    /^@@( |$)/ { hunk = 1; next }
+    !hunk && /^\+\+\+ / { p = substr($0, 5); sub(/^b\//, "", p); skip = (allow != "" && p ~ allow); next }
+    hunk && /^\+/ && !skip { print substr($0, 2) }'
+}
+
 scan_failed=0
 # Stdin payload format: <local ref> <local sha> <remote ref> <remote sha>
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -423,19 +441,25 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     fi
   fi
 
+  # One stream of what the plain commits add, for 1b and 1d (#1596). A scan
+  # reads commits one by one only when its stream matches, and for merges.
+  { oss_readiness_split_commits "$CURRENT_REPO" "$marker_dir/commits" "$marker_dir" &&
+    oss_readiness_plain_streams "$CURRENT_REPO" "$marker_dir"; } || private_scan_error
+
   # 1b. History scan: a commit in the range may add a private reference
   # that a later commit removed, so the pushed tip looks clean. Check the
   # lines, file names, and message of each pushed commit. Print commit ids
   # only, never the text. Consume each stream so pipefail retains a match.
   if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ]; then
     history_hits=()
+    history_list="$marker_dir/commits"
+    { added_lines < "$marker_dir/diff" && cat "$marker_dir/names" "$marker_dir/messages"; } \
+      > "$marker_dir/fast" || private_scan_error
+    private_pattern_match < "$marker_dir/fast" || history_list="$marker_dir/merges"
     while IFS= read -r commit; do
       [ -n "$commit" ] || continue
       if {
-        oss_readiness_commit_adds "$CURRENT_REPO" "$commit" |
-          awk '/^diff --git( |$)/ { hunk = 0 }
-               /^@@( |$)/ { hunk = 1; next }
-               hunk && /^\+/ { print }' &&
+        oss_readiness_commit_adds "$CURRENT_REPO" "$commit" | added_lines &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
           commit_message "$commit"
       } | oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -aiE -f /dev/fd/3 >/dev/null 2>&1; then
@@ -445,7 +469,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         # Only a complete history stream and a clean miss may pass.
         private_scan_error
       fi
-    done < "$marker_dir/commits"
+    done < "$history_list"
 
     if [ "${#history_hits[@]}" -gt 0 ]; then
       printf '%s✗ %d commit(s) in the push add lines, file names, or messages that match the private-reference pattern:%s\n' "$RED" "${#history_hits[@]}" "$RST" >&2
@@ -487,19 +511,20 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     allow_re="$(oss_readiness_allow_regex "$CURRENT_REPO" "$allow_base")" || allow_re=""
   fi
   rm -f "$marker_dir"/c.*
+  markers_list="$marker_dir/commits"
+  { marker_lines "$allow_re" < "$marker_dir/diff" && cat "$marker_dir/messages"; } \
+    > "$marker_dir/fast" || private_scan_error
+  awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="$gh_hosts" \
+    -f "$DOTFILES_DIR/lib/private-ref-markers.awk" "$marker_dir/fast" \
+    > "$marker_dir/marker-hits" 2>/dev/null || private_scan_error
+  [ -s "$marker_dir/marker-hits" ] || markers_list="$marker_dir/merges"
   while IFS= read -r commit; do
     [ -n "$commit" ] || continue
     {
-      oss_readiness_commit_adds "$CURRENT_REPO" "$commit" |
-        ALLOW_RE="$allow_re" awk '
-          BEGIN { allow = ENVIRON["ALLOW_RE"] }  # -v would eat the regex backslashes
-          /^diff --git( |$)/ { hunk = 0 }
-          /^@@( |$)/ { hunk = 1; next }
-          !hunk && /^\+\+\+ / { p = substr($0, 5); sub(/^b\//, "", p); skip = (allow != "" && p ~ allow); next }
-          hunk && /^\+/ && !skip { print substr($0, 2) }' &&
+      oss_readiness_commit_adds "$CURRENT_REPO" "$commit" | marker_lines "$allow_re" &&
         commit_message "$commit"
     } > "$marker_dir/c.$commit" || private_scan_error
-  done < "$marker_dir/commits"
+  done < "$markers_list"
   marker_hits=()
   if compgen -G "$marker_dir/c.*" >/dev/null; then
     awk -v home="${HOME:-}" -v me="${HOME##*/}" -v ent="$gh_hosts" \

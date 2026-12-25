@@ -453,6 +453,9 @@ SH
   [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]
 
   sed -i.bak 's| -f /dev/stdin | -p /dev/stdin |' "$TEST_DIR/bin/grep"
+  _commit_file "$repo" notes.md "zz-scan-fixture"
+  _commit_file "$repo" notes.md "plain text again"
+  tip="$(git -C "$repo" rev-parse HEAD)"
   _push_range "$repo" origin "$tip" "$base"
   [ "$status" -eq 1 ]
   [[ "$output" == *"private pattern scan failed"* && "$output" != *zz-scan-fixture* ]]

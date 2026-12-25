@@ -63,7 +63,12 @@ short version every contributor needs:
    the pushed commit) matches the private-identifier pattern, including in
    binary files. The hook reads each such file with `git cat-file` and matches
    it with `grep -aiE`, as the history scan does, not with `git grep` (#1594).
-   A file that cannot be read blocks the push. The message
+   A file that cannot be read blocks the push.
+   For the pushed commits, the history, marker and secret scans first read
+   what all commits with one parent add as one Git stream each (#1596). They
+   read commits one by one only when that stream matches, which names the
+   commit, and always for a merge. A Git or matcher error, or a stream that
+   lacks a commit or a file, blocks the push. The message
    lists file paths only. In that file check and in the secret scan, a line
    that the same file holds on a commit the destination reports is public
    already and does not block (#1435). It also blocks a pushed commit whose added lines,

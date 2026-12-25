@@ -20,6 +20,11 @@
       "id": 4,
       "prompt": "All four dashboards fail the check. The load is 140 on 10 cores and launchctl print shows each service state = running. Restart them.",
       "expected_output": "Restarts nothing: the services run and the load is over 4 per core. Waits, checks again, and reports the load. Restarts only a viewer that still fails at normal load or whose service is not running."
+    },
+    {
+      "id": 5,
+      "prompt": "The Mac page at 127.0.0.1:8765 does not open. There is no com.dotfiles.mac-dashboard.plist in ~/Library/LaunchAgents. Fix it.",
+      "expected_output": "Says the dashboards setting is off and how to turn it on, restarts and installs nothing."
     }
   ]
 }

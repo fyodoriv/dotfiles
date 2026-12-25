@@ -67,6 +67,7 @@ class Slow(BaseHTTPRequestHandler):
             time.sleep(3)
             return
         self.send_response(200); self.end_headers()
+        self.wfile.write(b'{"startup_pending": false}')
     def log_message(self, *a): pass
 s = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
 threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -285,4 +286,129 @@ assert asked == [3], f"stopped after ask {asked}, not at the clear off answer"
 m.PROBES, m.BOARD_PORT, m.RETRY_PAUSE = {}, 1, 0
 assert m.down() == ["agent-board"], "a slow status call hid the board"
 PY
+}
+
+@test "check refuses another server on the agentsview port" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+bodies = [b"<html>any path</html>", b"{}", b"7", b'{"startup_pending": false}']
+class Any(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(bodies[0])
+    def log_message(self, *a): pass
+s = HTTPServer(("127.0.0.1", 0), Any)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+got = []
+while bodies:
+    got.append(m.ask("agentsview", f"http://127.0.0.1:{s.server_port}/"))
+    bodies.pop(0)
+assert got == ["another server holds the port"] * 3 + [None], got
+PY
+}
+
+@test "a Netdata chart with only empty rows is a failed part" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, io, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.urllib.request.urlopen = lambda *a, **k: io.BytesIO(
+    b'{"labels": ["time", "load1"], "data": [[1, null], [2, null]]}')
+m.processes = m.heavy = lambda: None
+out = m.snapshot()
+assert "load" not in out and "disk" not in out, out
+assert "load: ValueError" in out["errors"], out
+PY
+}
+
+@test "a job log keeps its last lines and stays the same file" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+import importlib.machinery, os, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+m.LOG_DIR, m.LOG_LINES = sys.argv[2], 3
+path = sys.argv[2] + "/agentsview.launchagent.log"
+with open(path, "w") as f:
+    f.write("".join(f"line {n}\n" for n in range(9)))
+# launchd opens the log before the job starts and appends to it.
+with open(path, "a") as held:
+    m.trim_log("agentsview")
+    held.write("next\n")
+assert open(path).read() == "line 6\nline 7\nline 8\nnext\n"
+m.trim_log("absent")
+assert not os.path.exists(sys.argv[2] + "/absent.launchagent.log")
+PY
+}
+
+@test "agentsview waits while another agentsview server runs" {
+  cat > "$BATS_TEST_TMPDIR/agentsview" <<'SH'
+#!/bin/bash
+[ "$2" = status ] || exit 1
+echo x >> "${0%/*}/asks"
+if [ "$(($(wc -l < "${0%/*}/asks")))" -lt 3 ]; then
+  echo "agentsview running at http://127.0.0.1:9"
+else
+  echo "No agentsview server is running."
+fi
+SH
+  chmod +x "$BATS_TEST_TMPDIR/agentsview"
+  PATH="$BATS_TEST_TMPDIR:$PATH" python3 - "$BIN" <<'PY'
+import importlib.machinery, sys, types
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+naps = []
+m.time = types.SimpleNamespace(sleep=naps.append)
+assert m.run_agentsview(["agentsview", "serve"]) == 1
+assert naps == [60, 60], naps
+# Another exit code restarts at once, as before.
+naps.clear()
+assert m.run_agentsview(["bash", "-c", "exit 3"]) == 3
+assert naps == [], naps
+PY
+}
+
+@test "a board viewer with no status answer asks again soon" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys, types
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+class Waited(Exception): pass
+naps, answers = [], [None, False]
+def nap(seconds):
+    naps.append(seconds)
+    if not answers:
+        raise Waited
+m.time = types.SimpleNamespace(sleep=nap)
+m.board_on = lambda: answers.pop(0)
+try:
+    m.serve_board(8766)
+except Waited:
+    pass
+assert naps == [30, 300], naps
+PY
+}
+
+@test "the board viewer checks the bytes it sends and serves past an idle connection" {
+  _fake_board
+  cat - >> "$BATS_TEST_TMPDIR/fake_board.py" <<'PY'
+import http.client, socket, threading
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+module, _ = m.board_server(str(tmp), port)
+class Files(module.Page):
+    def reply(self, status, payload, content_type):
+        self.send_response(status); self.end_headers(); self.wfile.write(payload)
+    def do_GET(self):
+        self.reply(200, (tmp / "index.html").read_bytes(), "text/html; charset=utf-8")
+s = module.HTTPServer(("127.0.0.1", port), Files)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+def get():
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request("GET", "/")
+    return c.getresponse().status
+idle = socket.create_connection(("127.0.0.1", port))
+assert get() == 200
+(tmp / "index.html").write_text("changed")
+assert get() == 503
+idle.close()
+PY
+  python3 "$BATS_TEST_TMPDIR/fake_board.py" "$BIN" "$BATS_TEST_TMPDIR"
 }

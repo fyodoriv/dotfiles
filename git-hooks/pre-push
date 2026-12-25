@@ -178,12 +178,14 @@ private_scan_error() {
   exit 1
 }
 
-# Reads stdin; returns 0 on a private-pattern match and 1 on a clean miss.
-# A matcher error stops the push. Call it with a file redirect, never a
-# pipe: a pipe runs it in a subshell, where the stop would not end the hook.
+# Returns 0 when file "$1" holds a private-pattern match and 1 on a clean miss.
+# A file that cannot be read or a matcher error stops the push. NUL ends a line
+# too: the file is matched as it is, and again with each NUL as a line break.
 private_pattern_match() {
   local rc=0
-  oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -aiE -f /dev/fd/3 >/dev/null 2>&1 || rc=$?
+  { cat -- "$1" && printf '\n' && tr '\000' '\n' < "$1"; } > "$marker_dir/match" 2>/dev/null || private_scan_error
+  oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
+    grep -aiE -f /dev/fd/3 -- "$marker_dir/match" >/dev/null 2>&1 || rc=$?
   case "$rc" in
     0) return 0 ;;
     1) return 1 ;;
@@ -255,11 +257,14 @@ stored_emails() {
       print substr($0, RSTART + 1, RLENGTH - 2) "\t" id }'
 }
 
-# The lines that a diff on stdin adds, with their "+".
+# The lines that a diff on stdin adds, with their "+". Some awk versions cut a
+# line at a NUL byte, so NUL passes through awk as another byte.
 added_lines() {
-  awk '/^diff --git( |$)/ { hunk = 0 }
-       /^@@( |$)/ { hunk = 1; next }
-       hunk && /^\+/ { print }'
+  tr '\000' '\001' |
+    awk '/^diff --git( |$)/ { hunk = 0 }
+         /^@@( |$)/ { hunk = 1; next }
+         hunk && /^\+/ { print }' |
+    tr '\001' '\000'
 }
 
 # The added lines of a diff on stdin, without "+", for the paths that the
@@ -295,7 +300,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   ref_short="$(git -C "$CURRENT_REPO" rev-parse --short "$local_sha" 2>/dev/null)" || ref_short="${local_sha:0:7}"
   printf '%s\n%s\n' "$local_ref" "$remote_ref" > "$marker_dir/refnames"
   if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ] &&
-    private_pattern_match < "$marker_dir/refnames"; then
+    private_pattern_match "$marker_dir/refnames"; then
     printf '%s✗ The name of a pushed %s (at %s) matches the private-reference pattern.%s\n' "$RED" "$ref_kind" "$ref_short" "$RST" >&2
     printf '%sRename it, then push it under the new name.%s\n' "$YEL" "$RST" >&2
     scan_failed=1
@@ -312,7 +317,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     sed '1,2d' "$marker_dir/tag" > "$marker_dir/tagbody" || private_scan_error
     tag_name_safe=1
     if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ] &&
-      private_pattern_match < "$marker_dir/tagbody"; then
+      private_pattern_match "$marker_dir/tagbody"; then
       printf '%s✗ The annotated tag %s (at %s) has a message, name or tagger that matches the private-reference pattern.%s\n' "$RED" "${tag_obj:0:7}" "$ref_short" "$RST" >&2
       printf '%sDelete the tag and create it again with a clean message and a public identity.%s\n' "$YEL" "$RST" >&2
       scan_failed=1
@@ -414,23 +419,44 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     if [ "$scan_whole_tree" -eq 1 ] || [ "${#changed[@]}" -gt 0 ]; then
       git -C "$CURRENT_REPO" ls-tree -r -z --full-tree "$local_sha" > "$marker_dir/tree" 2>/dev/null || private_scan_error
       read -r -a public <<< "$trusted_tips"
-      # "git grep" can read the pattern in another way and is far slower with
-      # some patterns (#1594), so each file goes to the same grep as 1b.
+      files=()
+      ids=()
+      unset wanted
+      declare -A wanted=()
+      : > "$marker_dir/blobs" || private_scan_error
       while IFS= read -r -d '' entry; do
         meta="${entry%%$'\t'*}"
         f="${entry#*$'\t'}"
         [[ "$meta" == *" blob "* ]] || continue
         [ "$scan_whole_tree" -eq 1 ] || [ -n "${changed[$f]:-}" ] || continue
-        git -C "$CURRENT_REPO" cat-file blob "${meta##* }" > "$marker_dir/tip" 2>/dev/null || private_scan_error
-        private_pattern_match < "$marker_dir/tip" || continue
+        sha="${meta##* }"
+        files+=("$f")
+        ids+=("$sha")
+        [ -z "${wanted[$sha]:-}" ] || continue
+        wanted[$sha]=1
+        printf '%s\n' "$sha" >> "$marker_dir/blobs" || private_scan_error
+      done < "$marker_dir/tree"
+      # All files in one stream first. Only a match there reads them one by one.
+      if [ "${#files[@]}" -gt 0 ]; then
+        oss_readiness_blob_stream "$CURRENT_REPO" "$marker_dir/blobs" "$marker_dir/content" || private_scan_error
+        private_pattern_match "$marker_dir/content" || files=()
+      fi
+      # "git grep" can read the pattern in another way and is far slower with
+      # some patterns (#1594), so each file goes to the same grep as 1b.
+      for i in "${!files[@]}"; do
+        f="${files[i]}"
+        git -C "$CURRENT_REPO" cat-file blob "${ids[i]}" > "$marker_dir/tip" 2>/dev/null || private_scan_error
+        private_pattern_match "$marker_dir/tip" || continue
         # A line that the same file holds on the destination is public already.
         if [ "$scan_whole_tree" -eq 0 ] && [ "${#public[@]}" -gt 0 ]; then
           oss_readiness_new_lines "$CURRENT_REPO" "$f" "$marker_dir/tip" "${public[@]}" > "$marker_dir/new" ||
             private_scan_error
-          private_pattern_match < "$marker_dir/new" || continue
+          private_pattern_match "$marker_dir/new" || continue
         fi
+        # A name with control characters is printed quoted, never raw.
+        [[ "$f" != *[[:cntrl:]]* ]] || printf -v f '%q' "$f"
         private_hits+=("$f")
-      done < "$marker_dir/tree"
+      done
     fi
 
     if [ "${#private_hits[@]}" -gt 0 ]; then
@@ -455,19 +481,17 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     history_list="$marker_dir/commits"
     { added_lines < "$marker_dir/diff" && cat "$marker_dir/names" "$marker_dir/messages"; } \
       > "$marker_dir/fast" || private_scan_error
-    private_pattern_match < "$marker_dir/fast" || history_list="$marker_dir/merges"
+    private_pattern_match "$marker_dir/fast" || history_list="$marker_dir/merges"
     while IFS= read -r commit; do
       [ -n "$commit" ] || continue
-      if {
+      {
         oss_readiness_commit_adds "$CURRENT_REPO" "$commit" | added_lines &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
           commit_message "$commit"
-      } | oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -aiE -f /dev/fd/3 >/dev/null 2>&1; then
+      } > "$marker_dir/one" || private_scan_error
+      if private_pattern_match "$marker_dir/one"; then
         history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
         [ "${#history_hits[@]}" -ge 20 ] && break
-      elif [ "${PIPESTATUS[*]}" != "0 1" ]; then
-        # Only a complete history stream and a clean miss may pass.
-        private_scan_error
       fi
     done < "$history_list"
 

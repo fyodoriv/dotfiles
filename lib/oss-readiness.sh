@@ -359,24 +359,27 @@ oss_readiness_secret_path_skipped() {
 
 # Count the lines of the files in a Git tree that match the private pattern,
 # as "grep -aiE" reads them. Returns 2 when the tree or a file cannot be read,
-# or the matcher fails.
-oss_readiness_count_tree_refs() {
-  local ref="$1" work meta count status total=0
-  work="$(mktemp -d "${TMPDIR:-/tmp}/oss-readiness-count.XXXXXX")" || return 2
-  git ls-tree -r -z --full-tree "$ref" > "$work/tree" 2>/dev/null || { rm -rf "$work"; return 2; }
+# or the matcher fails. The body is a subshell, so its traps stay in it and
+# remove the work folder also after a signal.
+oss_readiness_count_tree_refs() (
+  ref="$1" total=0
+  work="$(mktemp -d "${TMPDIR:-/tmp}/oss-readiness-count.XXXXXX")" || exit 2
+  trap 'rm -rf "$work"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
+  git ls-tree -r -z --full-tree "$ref" > "$work/tree" 2>/dev/null || exit 2
   while IFS= read -r -d '' meta; do
     meta="${meta%%$'\t'*}"
     [[ "$meta" == *" blob "* ]] || continue
-    git cat-file blob "${meta##* }" > "$work/blob" 2>/dev/null || { rm -rf "$work"; return 2; }
+    git cat-file blob "${meta##* }" > "$work/blob" 2>/dev/null || exit 2
     status=0
     count="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
       grep -aicE -f /dev/fd/3 < "$work/blob" 2>/dev/null)" || status=$?
-    [ "$status" -le 1 ] || { rm -rf "$work"; return 2; }
+    [ "$status" -le 1 ] || exit 2
     total=$((total + count))
   done < "$work/tree"
-  rm -rf "$work"
   printf '%s\n' "$total"
-}
+)
 
 # Read the complete matcher output, ignoring allowlisted lines. Return 2 if
 # either process fails. Only the result flag leaves the pipeline.
@@ -395,6 +398,8 @@ _oss_readiness_secret_match() {
 # matching text. Returns 0 for a hit, 1 for a clean scan, or 2 on error.
 _oss_readiness_secret_hit() {
   local content="$1" label="$2" pattern
+  # A name with control characters is printed quoted, never raw.
+  [[ "$label" != *[[:cntrl:]]* ]] || printf -v label '%q' "$label"
   _oss_readiness_secret_match "$content" \
     3< <(printf '%s\n' "${OSS_READINESS_SECRET_PATTERNS[@]}") || return "$?"
   for pattern in "${OSS_READINESS_SECRET_PATTERNS[@]}"; do
@@ -705,7 +710,7 @@ oss_readiness_scan_secrets_index() {
 # or none) and "$3/merges". Returns 2 when git failed or left a commit out.
 oss_readiness_split_commits() {
   local repo="$1" commits="$2" dir="$3" id second n=0 got=0
-  : > "$dir/list" && : > "$dir/plain" && : > "$dir/merges" || return 2
+  [ -r "$commits" ] && : > "$dir/list" && : > "$dir/plain" && : > "$dir/merges" || return 2
   while IFS= read -r id; do
     [ -n "$id" ] || continue
     printf '%s\n' "$id" >> "$dir/list" || return 2
@@ -732,12 +737,23 @@ _oss_readiness_has_ids() {
     END { exit n != 0 }' "$1" "$2" 2>/dev/null
 }
 
+# Writes the blobs with the ids in file "$2" of repo "$1" to file "$3", each
+# after a line with its id. One Git call. Returns 2 when git failed or a blob
+# is missing.
+oss_readiness_blob_stream() {
+  local status=0
+  git -C "$1" cat-file --batch='%(objectname)' < "$2" > "$3" 2>/dev/null || return 2
+  _oss_readiness_has_ids "$2" "$3" || return 2
+  LC_ALL=C grep -a -x -E '[0-9a-f]{40,64} missing' "$3" >/dev/null || status=$?
+  [ "$status" -eq 1 ] || return 2
+}
+
 # For the commits in "$2/plain" of repo "$1", writes their diffs to "$2/diff",
 # the names they add to "$2/names", and their messages to "$2/messages", as
 # stored and as Git converts them to UTF-8. Returns 2 when git failed or a
 # stream is short.
 oss_readiness_plain_streams() {
-  local repo="$1" dir="$2"
+  local repo="$1" dir="$2" status=0
   : > "$dir/diff" && : > "$dir/names" && : > "$dir/messages" || return 2
   # With no id on stdin, "git log" would read HEAD.
   [ -s "$dir/plain" ] || return 0
@@ -754,7 +770,8 @@ oss_readiness_plain_streams() {
     _oss_readiness_has_ids "$dir/plain" "$dir/status" &&
     _oss_readiness_has_ids "$dir/plain" "$dir/messages" &&
     _oss_readiness_has_ids "$dir/plain" "$dir/converted" || return 2
-  ! LC_ALL=C grep -a -x -E '[0-9a-f]{40,64} missing' "$dir/messages" >/dev/null || return 2
+  LC_ALL=C grep -a -x -E '[0-9a-f]{40,64} missing' "$dir/messages" >/dev/null || status=$?
+  [ "$status" -eq 1 ] || return 2
   cat "$dir/converted" >> "$dir/messages" || return 2
 }
 
@@ -789,9 +806,7 @@ oss_readiness_secret_candidates() {
   fi
   if [ "${#blobs[@]}" -gt 0 ]; then
     printf '%s\n' "${blobs[@]}" > "$dir/blobs" || return 2
-    git -C "$repo" cat-file --batch='%(objectname)' < "$dir/blobs" > "$dir/content" 2>/dev/null || return 2
-    _oss_readiness_has_ids "$dir/blobs" "$dir/content" || return 2
-    ! LC_ALL=C grep -a -x -E '[0-9a-f]{40,64} missing' "$dir/content" >/dev/null || return 2
+    oss_readiness_blob_stream "$repo" "$dir/blobs" "$dir/content" || return 2
     # -a, not -I: one binary file must not hide the text of the others.
     _oss_readiness_secret_match "$dir/content" -aE \
       3< <(printf '%s\n' "${OSS_READINESS_SECRET_PATTERNS[@]}") || status=$?

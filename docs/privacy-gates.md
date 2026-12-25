@@ -68,7 +68,9 @@ short version every contributor needs:
    what all commits with one parent add as one Git stream each (#1596). They
    read commits one by one only when that stream matches, which names the
    commit, and always for a merge. A Git or matcher error, or a stream that
-   lacks a commit or a file, blocks the push. The message
+   lacks a commit or a file, blocks the push. The file scan reads all its files
+   in one stream first too. NUL ends a line in the file and history scans, and a
+   name with control characters is printed quoted. The message
    lists file paths only. In that file check and in the secret scan, a line
    that the same file holds on a commit the destination reports is public
    already and does not block (#1435). It also blocks a pushed commit whose added lines,

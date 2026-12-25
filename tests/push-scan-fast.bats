@@ -30,6 +30,10 @@ EOF
   sed -i.bak 's|_list="$marker_dir/merges"|_list="$marker_dir/commits"|' "$SLOW/git-hooks/pre-push"
   sed -i.bak "s|printf '%s\\\\n' \"\$dir/merges\"|printf '%s\\\\n' \"\$commits\"|" "$SLOW/lib/oss-readiness.sh"
   [ "$(grep -c '_list="$marker_dir/merges"' "$SLOW/git-hooks/pre-push")" -eq 0 ]
+  # The file scan reads every file one by one.
+  sed -i.bak 's/|| files=()$/|| :/' "$SLOW/git-hooks/pre-push"
+  [ "$(grep -c '|| files=()$' "$SLOW/git-hooks/pre-push")" -eq 0 ]
+  [ "$(grep -c '|| files=()$' "$REPO_ROOT/git-hooks/pre-push")" -eq 1 ]
   [ "$(grep -cF '"$dir/merges"' "$REPO_ROOT/lib/oss-readiness.sh")" -gt \
     "$(grep -cF '"$dir/merges"' "$SLOW/lib/oss-readiness.sh")" ]
 
@@ -213,6 +217,83 @@ _same_as_slow() {
       [[ "$output" == *"scan failed"* ]] || { echo "$call, $action: $output"; return 1; }
     done
   done
+}
+
+@test "push scan: a symlink that becomes a file is a changed file" {
+  ln -s a.txt "$REPO/link"
+  _commit "test: add link"
+  git -C "$REPO" push --quiet "$TEST_DIR/dest.git" main
+  BASE="$(git -C "$REPO" rev-parse HEAD)"
+  rm "$REPO/link"
+  printf 'zz-fixture-private\n' > "$REPO/link"
+  _commit "test: link to file"
+  [[ "$(git -C "$REPO" diff-tree --no-commit-id -r --name-status HEAD)" == T$'\t'link ]]
+  _same_as_slow 1
+  [[ "$output" == *"1 file(s) in the push match"*"link"* ]]
+}
+
+@test "push scan: a symlink target that matches" {
+  ln -s zz-fixture-private "$REPO/link"
+  _commit "test: add link"
+  _same_as_slow 1
+  [[ "$output" == *"1 file(s) in the push match"*"link"* ]]
+}
+
+@test "push scan: a name with a line break and a tab is printed quoted" {
+  local name=$'bad\tname\nhere.txt' quoted
+  printf 'zz-fixture-private\n' > "$REPO/$name"
+  _commit "test: add"
+  printf -v quoted '%q' "$name"
+  _same_as_slow 1
+  [[ "$output" == *"$quoted"* ]]
+  [[ "$output" != *"$name"* ]]
+}
+
+@test "push scan: every ref of one push is scanned" {
+  git -C "$REPO" checkout --quiet -b one
+  printf 'clean\n' > "$REPO/one.txt"
+  _commit "feat: one"
+  git -C "$REPO" checkout --quiet -b two main
+  printf 'zz-fixture-private\n' > "$REPO/two.txt"
+  _commit "feat: two"
+
+  run bash -c 'cd "$1" && printf "refs/heads/one %s refs/heads/one %s\nrefs/heads/two %s refs/heads/two %s\n" "$2" "$4" "$3" "$4" |
+    "$5" origin "$6"' _ "$REPO" "$(git -C "$REPO" rev-parse one)" "$(git -C "$REPO" rev-parse two)" "$BASE" \
+    "$REPO_ROOT/git-hooks/pre-push" "$TEST_DIR/dest.git"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"two.txt"* && "$output" != *"one.txt"* ]]
+}
+
+@test "push scan: NUL ends a line, in a file and in the history" {
+  sed -i.bak "s/^OSS_READINESS_INTERNAL_PATTERN=.*/OSS_READINESS_INTERNAL_PATTERN='zz-fixture-private\$'/" "$ENV_FILE"
+  printf 'zz-fixture-private\0tail\n' > "$REPO/f.bin"
+  _commit "test: add"
+  # No public tip: the destination does not answer for this new branch.
+  run bash -c 'cd "$1" && printf "refs/heads/main %s refs/heads/topic %s\n" "$2" "$3" | "$4" origin "$5"' \
+    _ "$REPO" "$(git -C "$REPO" rev-parse HEAD)" "$ZERO" "$REPO_ROOT/git-hooks/pre-push" "$TEST_DIR/missing.git"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"file(s) in the push match"*"f.bin"* ]]
+  [[ "$output" == *"commit(s) in the push add lines"* ]]
+
+  git -C "$REPO" rm --quiet f.bin
+  _commit "test: remove"
+  _same_as_slow 1
+  [[ "$output" == *"1 commit(s) in the push add lines"* ]]
+}
+
+@test "tree count: a signal leaves no work folder" {
+  export TMPDIR="$TEST_DIR/tmp"
+  mkdir -p "$TMPDIR"
+  printf '#!/bin/bash\n[ "$1 $2" != "cat-file blob" ] || { kill -TERM "$PPID"; exit 0; }\nexec "%s" "$@"\n' \
+    "$(command -v git)" > "$TEST_DIR/bin/git"
+  chmod +x "$TEST_DIR/bin/git"
+
+  run bash -c 'cd "$1" && PATH="$2:$PATH" && source "$3" && OSS_READINESS_INTERNAL_PATTERN=zz oss_readiness_count_tree_refs HEAD' \
+    _ "$REPO" "$TEST_DIR/bin" "$REPO_ROOT/lib/oss-readiness.sh"
+
+  [ "$status" -eq 143 ]
+  [ -z "$(ls -A "$TMPDIR")" ]
 }
 
 @test "fast pass: a clean push reads no commit one by one" {

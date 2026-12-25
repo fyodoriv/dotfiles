@@ -15,7 +15,7 @@ setup() {
 case "$1" in
   source-path) printf '%s\n' "$VERIFY_REPO" ;;
   diff) exec sleep 60 ;;
-  doctor) printf 'RESULT CHECK MESSAGE\nerror x-check broken\n' ;;
+  doctor) printf 'RESULT CHECK MESSAGE\n%s\n' "${CHEZMOI_DOCTOR_LINE:-ok version fine}" ;;
   *) exit 1 ;;
 esac
 STUB
@@ -104,6 +104,7 @@ EOF
   module <<'EOF'
 check "slow.ok" "quick check" "true" ""
 EOF
+  export CHEZMOI_DOCTOR_LINE='error x-check broken'
   DOTFILES_CI=0 doctor
   [ "$status" -eq 1 ]
   [[ "$output" == *"Failing checks: "*"chezmoi.x-check"* ]]

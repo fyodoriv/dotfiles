@@ -318,6 +318,67 @@ EOF
   [[ "$output" == *"fail history is stale"* ]]
 }
 
+# A real process stands in for the daemon, so the script has something to stop.
+stub_running_daemon() { # <etime>
+  bash "$SETUP" >/dev/null
+  mkdir -p "$(dirname "$DOTFILES_NETDATA_PLIST_DEST")"
+  cp "$DOTFILES_NETDATA_RENDERED_PLIST" "$DOTFILES_NETDATA_PLIST_DEST"
+  sleep 30 3>&- &
+  DAEMON_PID=$!
+  cat > "$TEST_DIR/bin/ps" <<EOF
+#!/bin/bash
+case "\$*" in
+  # A hand-started Netdata comes first; only the pid of launchd may be stopped.
+  "-A -o pid=,user=,comm=") printf '99999999 %s /opt/homebrew/sbin/netdata\\n' "$(id -un)" ;;
+  "-o etime= -p $DAEMON_PID") printf '  %s\\n' "$1" ;;
+esac
+EOF
+  printf '#!/bin/sh\nprintf "\\tstate = running\\n\\tpid = %s\\n"\n' "$DAEMON_PID" > "$TEST_DIR/bin/launchctl"
+  chmod +x "$TEST_DIR/bin/ps" "$TEST_DIR/bin/launchctl"
+}
+
+@test "--apply restarts a netdata daemon that is older than its config (#1519)" {
+  stub_running_daemon "2-00:00:00"
+  run bash "$SETUP"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"restarted netdata (pid $DAEMON_PID)"* ]]
+  local ended=0
+  wait "$DAEMON_PID" || ended=$?
+  [ "$ended" -eq 143 ]
+}
+
+@test "--apply reads an HH:MM:SS daemon age (#1519)" {
+  stub_running_daemon "02:00:00"
+  # One hour old: newer than a 2 h daemon, older than a misread 2 min one.
+  python3 -c 'import os,sys,time; t=time.time()-3600; os.utime(sys.argv[1],(t,t))' "$HOME/.config/netdata/netdata.conf"
+  run bash "$SETUP"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"restarted netdata (pid $DAEMON_PID)"* ]]
+  local ended=0
+  wait "$DAEMON_PID" || ended=$?
+  [ "$ended" -eq 143 ]
+}
+
+@test "--apply stops nothing when the boot daemon is not loaded (#1519)" {
+  stub_running_daemon "2-00:00:00"
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/bin/launchctl"
+  run bash "$SETUP"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"restarted netdata"* ]]
+  kill -0 "$DAEMON_PID"
+  kill "$DAEMON_PID"
+}
+
+@test "--apply keeps a netdata daemon that started after its config (#1519)" {
+  stub_running_daemon "01:00"
+  touch -t 202001010000 "$HOME/.config/netdata/netdata.conf"
+  run bash "$SETUP"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"restarted netdata"* ]]
+  kill -0 "$DAEMON_PID"
+  kill "$DAEMON_PID"
+}
+
 @test "lifecycle hook runs dotfiles-netdata-setup on macOS only" {
   local hook="$REPO_ROOT/.chezmoiscripts/run_after_netdata-setup.sh.tmpl"
   grep -q '{{ if eq .chezmoi.os "darwin" -}}' "$hook"

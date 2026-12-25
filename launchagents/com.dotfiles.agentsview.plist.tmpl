@@ -13,7 +13,8 @@
     <key>ProgramArguments</key>
     <array>
         <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agentsview</string>
-        <string>/usr/bin/env</string>
+        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/dotfiles-mac-dashboard</string>
+        <string>run-agentsview</string>
         <string>agentsview</string>
         <string>serve</string>
         <string>--no-browser</string>
@@ -29,8 +30,10 @@
     <true/>
     <key>ThrottleInterval</key>
     <integer>60</integer>
+    <!-- Not Background: macOS slows the disk reads of a Background job, and one
+         sync then held the database for up to 40 minutes (#1578). -->
     <key>ProcessType</key>
-    <string>Background</string>
+    <string>Standard</string>
     <key>StandardOutPath</key>
     <string>{{ .chezmoi.homeDir }}/.local/share/dotfiles/logs/agentsview.launchagent.log</string>
     <key>StandardErrorPath</key>

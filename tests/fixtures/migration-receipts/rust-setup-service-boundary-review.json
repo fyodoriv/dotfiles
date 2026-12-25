@@ -4,10 +4,10 @@
   "entries": [
     {
       "path": "lib/brew-cask-adoption.sh",
-      "source_object": "d117213f6c9367dfa88abb55c82e848336d478c6",
+      "source_object": "5fb0f207b5cf07832ce13e0f81ec76d512e5d2e9",
       "language": "jq",
-      "start": 859,
-      "end": 885,
+      "start": 898,
+      "end": 924,
       "owner": "dotfiles",
       "caller": "chezmoi package lifecycle",
       "state": "exception",
@@ -15,10 +15,10 @@
     },
     {
       "path": "lib/brew-cask-adoption.sh",
-      "source_object": "d117213f6c9367dfa88abb55c82e848336d478c6",
+      "source_object": "5fb0f207b5cf07832ce13e0f81ec76d512e5d2e9",
       "language": "jq",
-      "start": 1063,
-      "end": 1285,
+      "start": 1143,
+      "end": 1365,
       "owner": "dotfiles",
       "caller": "chezmoi package lifecycle",
       "state": "exception",

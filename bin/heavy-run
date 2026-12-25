@@ -34,13 +34,15 @@
 # run is active and blocks every other run until it ends (use it for timing).
 #
 # `heavy-run --browser <command>` is a normal run that also counts toward the
-# browser limit (HEAVY_RUN_BROWSER_SLOTS, default 1): browser fan-out is what
-# overloaded the Mac on 2026-12-22 (10 pre-push hooks, load 396 on 10 cores).
-# A browser run that waits only for that limit is skipped, like a project at
-# its cap, so later runs that need no browser still start. Inside a heavy-run
-# slot (HEAVY_RUN_HELD) every nested heavy-run, --browser too, runs at once: it
-# cannot wait for the browser limit while its parent holds a slot, so start the
-# outer run with --browser to count it.
+# browser limit (HEAVY_RUN_BROWSER_SLOTS, default 1). A browser test command
+# (playwright test, e2e*/ui* scripts, make e2e, e2e.sh) counts without the flag.
+# The limit exists because browser fan-out is what overloaded the Mac on
+# 2026-12-22 (10 pre-push hooks, load 396 on 10 cores). A browser run that waits
+# only for that limit is skipped, like a project at its cap, so later runs that
+# need no browser still start. Inside a heavy-run slot (HEAVY_RUN_HELD) every
+# nested heavy-run, --browser too, runs at once: it cannot wait for the browser
+# limit while its parent holds a slot, so start the outer run with --browser to
+# count it.
 #
 # Pausing is central too: while a real-time app runs, the scheduler marks runs
 # beyond the oldest HEAVY_RUN_REALTIME_SLOTS paused ($dir/slots/s<n>.paused).
@@ -60,6 +62,14 @@
 # waiting when its output goes to a file (someone may read it later), when it
 # runs under nohup, or with HEAVY_RUN_KEEP_ORPHAN=1. A running command is never
 # stopped this way.
+#
+# Watchdog (#741): a run is idle when its process tree used under 1% of one
+# core for HEAVY_RUN_IDLE_SECONDS and got no new process. By default this is
+# only reported (--status, one "idle" line in the wait log): a run that waits
+# for a server looks the same as a hung one. With HEAVY_RUN_IDLE_ACTION=stop its
+# tree gets TERM, then KILL 5 s later, the slot is free, and heavy-run exits
+# 124. HEAVY_RUN_MAX_SECONDS (off by default) stops a run after that much run
+# time. Paused time counts for neither.
 #
 # A ticket nobody holds is deleted by the scheduler. A crashed run frees its
 # slot because the kernel drops its flock; liveness never depends on a pid. If
@@ -108,6 +118,12 @@
 #   HEAVY_RUN_SHORT_SECONDS  a command whose last pass took at most this long
 #                       goes first; 0 = arrival order only; 0-3600
 #                       (setting heavy_run_short_seconds; default 60)
+#   HEAVY_RUN_IDLE_SECONDS  a run that used no CPU this long is idle; 0 = off;
+#                       0-86400 (setting heavy_run_idle_seconds; default 600)
+#   HEAVY_RUN_IDLE_ACTION  report or stop an idle run
+#                       (setting heavy_run_idle_action; default report)
+#   HEAVY_RUN_MAX_SECONDS  stop a run after this much run time; 0 = off; 0-86400
+#                       (setting heavy_run_max_seconds; default 0)
 #   HEAVY_RUN_CORES     core count for the auto cap (default: hw.ncpu)
 #   HEAVY_RUN_LOAD_PROBE  a command that prints the 1-minute load (tests)
 #   HEAVY_RUN_PROJECT_SLOTS  most slots one project (a repo and its worktrees,
@@ -321,11 +337,11 @@ common_code='
   }
   # A process and all its descendants, for pausing a run as a whole.
   sub tree {
-    my ($root) = @_;
-    my %kids;
+    my @all = @_;
+    my (%kids, %seen);
     for (split /\n/, cmd_out("ps -A -o pid= -o ppid=")) { push @{$kids{$2}}, $1 if /(\d+)\s+(\d+)/; }
-    my @all = ($root);
-    for (my $i = 0; $i < @all; $i++) { push @all, @{$kids{$all[$i]} // []}; }
+    $seen{$_} = 1 for @all;
+    for (my $i = 0; $i < @all; $i++) { push @all, grep { !$seen{$_}++ } @{$kids{$all[$i]} // []}; }
     return @all;
   }
   # Is someone holding an flock on this file? (We can not get it at once.)
@@ -408,6 +424,12 @@ case "${1:-}" in
         return "" unless defined $start && $start =~ /^\d+(?:\.\d+)?$/ && int($start) <= time;
         return sprintf(" (running: %ds)", time - int($start));
       }
+      sub idle_for {
+        my ($since) = @_;
+        return "" unless defined $since && $since =~ /^\d+$/ && $since <= time;
+        my $s = time - $since;
+        return " (idle for " . ($s >= 60 ? int($s / 60) . "m" : "${s}s") . ")";
+      }
       # CPU cores that a set of process trees uses now, from one ps call.
       sub tree_cpu {
         my %kids; my %cpu;
@@ -433,7 +455,8 @@ case "${1:-}" in
         my %f = fields("$dir/slots/s$s.owner");
         push @pids, $1 if ($f{line} // "") =~ /\bpid=(\d+)/;
         my $p = read1("$dir/slots/s$s.paused");
-        push @busy, "slot $s: " . ($f{line} // "") . elapsed($f{start}) . ($p ne "" ? " (paused: $p)" : "");
+        push @busy, "slot $s: " . ($f{line} // "") . elapsed($f{start}) . ($p ne "" ? " (paused: $p)" : "")
+          . idle_for($f{idle_since}) . ($f{stopped} ? " (stopping: $f{stopped})" : "");
       }
       for my $s (slot_files("$dir/slots")) {
         next unless held("$dir/slots/$s");
@@ -447,6 +470,8 @@ case "${1:-}" in
         $excl = ($f{line} || "an older heavy-run") . elapsed($f{start});
         my $p = read1("$dir/exclusive.paused");
         $excl .= " (paused: $p)" if $p ne "";
+        $excl .= idle_for($f{idle_since});
+        $excl .= " (stopping: $f{stopped})" if $f{stopped};
       }
       if ($excl ne "") { print "exclusive: $excl\n"; }
       elsif (@busy) { printf "busy: %d/%d slots\n", scalar @busy, $n; print "$_\n" for @busy; }
@@ -508,12 +533,69 @@ if [ "${1:-}" = --no-pause ] && [ "$exclusive" = 0 ]; then
   shift
   [ $# -gt 0 ] || { usage >&2; exit 2; }
 fi
+# True when the command is a browser test run, so it counts as --browser
+# without the flag: the agent hook and people type plain `heavy-run` (#887).
+# Same names as agent-hooks/require-heavy-run.sh: playwright test, e2e* and ui*
+# package scripts, make e2e, e2e.sh.
+is_browser_test() {
+  local text='(playwright(@[^[:space:]]*)? +test|(npm|pnpm|yarn|bun) +(run +)?e2e)([^A-Za-z0-9_-]|$)'
+  local tool w found=1
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      env | [A-Za-z_]*=*) shift ;;
+      timeout | gtimeout) shift; [ $# -eq 0 ] || shift ;;
+      *) break ;;
+    esac
+  done
+  [ $# -gt 0 ] || return 1
+  tool=${1##*/}; shift
+  case "$tool" in
+    e2e.sh) return 0 ;;
+    playwright | playwright@*) [ "${1:-}" = test ] ;;
+    bash | sh | zsh)
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          -*c) [[ "${2:-}" =~ $text ]]; return ;;
+          # -o NAME takes a value, also combined as in -euo pipefail.
+          -*[oO] | +*[oO]) shift; [ $# -eq 0 ] || shift ;;
+          -*) shift ;;
+          *) [ "${1##*/}" = e2e.sh ]; return ;;
+        esac
+      done
+      return 1 ;;
+    make | gmake)
+      for w in "$@"; do
+        case "$w" in
+          -n | --dry-run) return 1 ;;
+          e2e | e2e-*) found=0 ;;
+        esac
+      done
+      return "$found" ;;
+    npx | bunx | npm | pnpm | yarn | bun)
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --filter | -F | --workspace | -w | --prefix | -C | --package | -p) shift; [ $# -eq 0 ] || shift ;;
+          -* | run | run-script | exec | dlx | x) shift ;;
+          workspace) shift; [ $# -eq 0 ] || shift ;;
+          playwright | playwright@*) [ "${2:-}" = test ]; return ;;
+          e2e | e2e:* | e2e-* | ui | ui:* | ui-*) return 0 ;;
+          *) return 1 ;;
+        esac
+      done
+      return 1 ;;
+    *) return 1 ;;
+  esac
+}
+
 # --browser: also counts toward the browser limit (heavy_run_browser_slots).
+# A browser test command counts without it.
 browser=0
 if [ "${1:-}" = --browser ]; then
   browser=1
   shift
   [ $# -gt 0 ] || { usage >&2; exit 2; }
+elif is_browser_test "$@"; then
+  browser=1
 fi
 export HEAVY_RUN_NOPAUSE_RUN=$nopause HEAVY_RUN_BROWSER_RUN=$browser
 
@@ -1126,7 +1208,7 @@ exec perl -e "$common_code"'
 
   # Log the end of each run to $dir/runs.tsv, then tune the auto cap from it.
   sub outcome {
-    my ($code, $secs, $load0, $peak, $busy0) = @_;
+    my ($code, $secs, $load0, $peak, $busy0, $by_watchdog) = @_;
     record_duration($secs) if $code == 0;
     (my $pn = $proj) =~ s{.*/}{};
     my $ml = setting("HEAVY_RUN_MAX_LOAD", "heavy_run_max_load", 0, sub { $_[0] eq "auto" || $is_num->($_[0]) });
@@ -1141,7 +1223,8 @@ exec perl -e "$common_code"'
     my $age = time - ((stat "$dir/load-cap")[9] // 0);
     my $waited = time - ((stat "$dir/load-waited")[9] // 0) < 600;
     # 129, 130, 143: the caller hung up or stopped the run; not an overload.
-    my $failed = $code != 0 && $code != 129 && $code != 130 && $code != 143;
+    # A run the watchdog stopped says nothing about load.
+    my $failed = !$by_watchdog && $code != 0 && $code != 129 && $code != 130 && $code != 143;
     my $new;
     if ($failed && $peak >= 0.75 * $now && $age >= 60) {
       $new = $now * 0.8; $new = $lo if $new < $lo;
@@ -1359,6 +1442,126 @@ exec perl -e "$common_code"'
   }
   POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), $set_sig);
   my $t_run = time;
+
+  # --- Watchdog: a hung run must not keep its slot.
+  # Like setting(), but a bad value is not silent: here it decides what stops.
+  sub watch_setting {
+    my ($env, $key, $def, $ok) = @_;
+    my ($name, $v) = ($env, $ENV{$env});
+    if (!defined $v || $v eq "") {
+      my $file = ($ENV{XDG_CONFIG_HOME} || "$ENV{HOME}/.config") . "/chezmoi/chezmoi.yaml";
+      if (open(my $c, "<", $file)) {
+        while (<$c>) { ($name, $v) = ($key, $1) if /^  \Q$key\E: *"?([^"#]*?)"? *(?:#.*)?$/; }
+      }
+    }
+    return $def if !defined $v || $v eq "";
+    return $v if $ok->($v);
+    print STDERR "heavy-run: $name value \"$v\" is not valid, using $def\n";
+    return $def;
+  }
+  my $is_secs = sub { $_[0] =~ /^\d+$/ && $_[0] <= 86400 };
+  my $idle_limit = watch_setting("HEAVY_RUN_IDLE_SECONDS", "heavy_run_idle_seconds", 600, $is_secs);
+  my $idle_action = watch_setting("HEAVY_RUN_IDLE_ACTION", "heavy_run_idle_action", "report", sub { $_[0] =~ /^(report|stop)$/ });
+  my $max_run = watch_setting("HEAVY_RUN_MAX_SECONDS", "heavy_run_max_seconds", 0, $is_secs);
+  my $every = int($idle_limit / 10);
+  $every = $every < 1 ? 1 : $every > 30 ? 30 : $every;
+  # These commands work in a daemon outside the tree, so an idle tree proves nothing.
+  my $outside = qr{(?:^|[\s/])(?:docker|docker-compose|podman|bazel|bazelisk|sccache|ollama|gradlew?)(?:\s|$)|Gradle(?:Wrapper)?Main}m;
+  my $clock = sub { return Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) };
+  my ($last_loop, $ran, $used, $idle_from, $used_from, $looked, $reported, %cpu_seen) = ($clock->(), 0, 0);
+  $idle_from = $used_from = $looked = $last_loop;
+  my ($stop_why, $kill_at, $scanned, %victims) = ("", 0, 0);
+  # "[dd-]hh:mm:ss" (Linux) or "m:ss.cc" (macOS).
+  sub cpu_seconds {
+    my ($t) = @_;
+    my $days = $t =~ s/^(\d+)-// ? $1 : 0;
+    my $s = 0;
+    $s = $s * 60 + $_ for split /:/, $t;
+    return $days * 86400 + $s;
+  }
+  # One ps call: each pid of the tree under $root with its CPU seconds so far,
+  # and whether any of them is stopped (state T).
+  sub tree_times {
+    my ($root) = @_;
+    my (%kids, %cpu, %state);
+    for (split /\n/, cmd_out("ps -A -o pid= -o ppid= -o stat= -o time=")) {
+      next unless /^\s*(\d+)\s+(\d+)\s+(\S+)\s+([\d:.-]+)/;
+      push @{$kids{$2}}, $1; $state{$1} = $3; $cpu{$1} = cpu_seconds($4);
+    }
+    return (0) unless exists $cpu{$root};
+    my @all = ($root);
+    for (my $i = 0; $i < @all; $i++) { push @all, @{$kids{$all[$i]} // []}; }
+    return ((grep { $state{$_} =~ /^T/ } @all) ? 1 : 0, map { $_ => $cpu{$_} } @all);
+  }
+  # The run is not idle (any more): start to count again.
+  my $active = sub {
+    my ($now) = @_;
+    $used = 0;
+    $idle_from = $used_from = $now;
+    put($ownerfile, $record) if $reported;
+    $reported = 0;
+  };
+  my $stop_run = sub {
+    my ($why) = @_;
+    $stop_why = $why;
+    %victims = map { $_ => 1 } tree($pid);
+    print STDERR "heavy-run: stopping the run: $why\n";
+    put($ownerfile, $record . "stopped=$why\n");
+    if (open(my $wl, ">>", $waitlog)) { print $wl stamp(), " stopped pid=$pid slot=$slot reason=$why\n"; close $wl; }
+    kill "TERM", keys %victims;
+    kill "CONT", keys %victims;
+    $kill_at = $clock->() + 5;
+  };
+  # Children started during the grace time must not outlive the run.
+  my $rescan = sub {
+    return if $clock->() - $scanned < 1;
+    $scanned = $clock->();
+    my @live = grep { kill 0, $_ } keys %victims;
+    $victims{$_} = 1 for @live ? tree(@live) : ();
+  };
+  my $watchdog = sub {
+    my $now = $clock->();
+    my $gap = $now - $last_loop;
+    $last_loop = $now;
+    if ($stop_why ne "") {
+      $rescan->();
+      kill "KILL", keys %victims if $now >= $kill_at;
+      return;
+    }
+    # A long gap is a sleeping Mac or a stopped controller: not idle, not run time.
+    if ($stopped || $gap > 30) { %cpu_seen = (); $active->($now); return; }
+    $ran += $gap;
+    return $stop_run->("run time passed ${max_run}s (HEAVY_RUN_MAX_SECONDS)") if $max_run && $ran >= $max_run;
+    return unless $idle_limit && $now - $looked >= $every;
+    $looked = $now;
+    my ($halted, %t) = tree_times($pid);
+    # A new pid is work: ps never shows the CPU of a child that starts and ends
+    # between two looks. A stopped process was paused by someone, not hung.
+    if ($halted || !%t || grep { !exists $cpu_seen{$_} } keys %t) { %cpu_seen = %t; $active->($now); return; }
+    for my $p (keys %t) {
+      my $d = $t{$p} - $cpu_seen{$p};
+      $used += $d if $d > 0;
+    }
+    %cpu_seen = %t;
+    if ($used >= 0.01 * $idle_limit) { $active->($now); return; }
+    return if $now - $used_from < $idle_limit;
+    # A reported period goes on: count the CPU of the next window from zero.
+    if ($reported) { $used = 0; $used_from = $now; return; }
+    return if $now - $idle_from < $idle_limit;
+    my $pids = join(",", keys %t);
+    if (cmd_out("ps -o args= -p $pids") =~ $outside) { $active->($now); return; }
+    return $stop_run->("idle: no CPU for ${idle_limit}s (HEAVY_RUN_IDLE_SECONDS)") if $idle_action eq "stop";
+    $reported = 1;
+    $used = 0;
+    $used_from = $now;
+    my $secs = int($now - $idle_from);
+    put($ownerfile, $record . "idle_since=" . (time - $secs) . "\n");
+    (my $pn = $proj) =~ s{.*/}{};
+    # Only the program name: arguments can hold private text.
+    (my $cn = $cmd[0]) =~ s{.*/}{}s;
+    $cn =~ s/\s+/_/g;
+    if (open(my $wl, ">>", $waitlog)) { print $wl stamp(), " idle pid=$pid slot=$slot seconds=$secs cmd=$cn project=$pn\n"; close $wl; }
+  };
   # The run keeps the scheduler going while it leads, and stops (SIGSTOP) its
   # process tree while the scheduler marks it paused; it goes on (SIGCONT) after.
   while (1) {
@@ -1366,20 +1569,31 @@ exec perl -e "$common_code"'
     last if $r == $pid;
     if ($r == -1) { next if $!{EINTR}; last; }
     step() if $ticket;
+    $watchdog->();
     if (time - $peak_at >= 5) { $peak_at = time; my $l = load1(); $peak = $l if $l > $peak; }
-    my $why = $ticket ? read1($mark) : "";
+    my $why = $ticket && $stop_why eq "" ? read1($mark) : "";
     if ($why ne "" && !$stopped) { kill "STOP", tree($pid); $stopped = 1; print STDERR "heavy-run: paused: $why\n"; }
     elsif ($why eq "" && $stopped) { kill "CONT", tree($pid); $stopped = 0; print STDERR "heavy-run: resumed\n"; }
     select(undef, undef, undef, 0.2);
   }
   my $st = $?;
+  # The command can exit on TERM and leave a child that ignores it.
+  if ($stop_why ne "") {
+    delete $victims{$pid};
+    while ($clock->() < $kill_at && grep { kill 0, $_ } keys %victims) {
+      $rescan->();
+      select(undef, undef, undef, 0.2);
+    }
+    kill "KILL", keys %victims;
+  }
   { local $SIG{PIPE} = "IGNORE"; syswrite($done, "1"); }
   close $done;
   waitpid($watcher, 0);
-  my $code = POSIX::WIFSIGNALED($st) ? 128 + POSIX::WTERMSIG($st) : POSIX::WEXITSTATUS($st);
+  my $code = $stop_why ne "" ? 124
+    : POSIX::WIFSIGNALED($st) ? 128 + POSIX::WTERMSIG($st) : POSIX::WEXITSTATUS($st);
   truncate($ownerfile, 0);
   unlink $mark;
-  outcome($code, time - $t_run, $load0, $peak, $busy0);
+  outcome($code, time - $t_run, $load0, $peak, $busy0, $stop_why ne "");
   ungate() if $ticket;
   exit($code);
 ' "$lock" "$owner" "$level" "$queue" "$dir/seq" "$waitlog" "$priority_code" "$dir" "$exclusive" "$command_umask" "$@"

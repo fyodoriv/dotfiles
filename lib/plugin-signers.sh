@@ -54,7 +54,7 @@ plugin_revoke_signer() { _plugin_write_signer revoke "$@"; }
 
 _plugin_key_fingerprint() {
   local tmp fp
-  tmp="$(mktemp)"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/plugin-signers.XXXXXX")"
   printf '%s\n' "$1" > "$tmp"
   fp="$(ssh-keygen -lf "$tmp" 2>/dev/null | awk '{ print $2 }')"
   rm -f "$tmp"
@@ -92,7 +92,7 @@ plugin_verify_signed_tag() {
   keys="$( { plugin_signers_for "$name"; for key in "$@"; do plugin_normalize_key "$key" && echo; done; } | sed '/^$/d' | sort -u)"
   [ -n "$keys" ] || { echo "no trusted signer for plugin $name; pass --signer <ssh-public-key>"; return 1; }
   oid="$(plugin_tag_object "$dir" "$ref")" || { echo "$oid"; return 1; }
-  scratch="$(mktemp)"
+  scratch="$(mktemp "${TMPDIR:-/tmp}/plugin-signers-scratch.XXXXXX")"
   printf '%s\n' "$keys" | sed "s/^/$name namespaces=\"git\" /" > "$scratch"
   out="$(git -C "$dir" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$scratch" verify-tag "$oid" 2>&1)" || {
     rm -f "$scratch"

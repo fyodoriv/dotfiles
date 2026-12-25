@@ -587,6 +587,92 @@ _guard_repo() {
   done
 }
 
+@test "#1558 no global option hides a refused git command" {
+  local option refused text
+  for option in \
+    '' '-C .' '--no-pager' '-P' '--git-dir .git' '--git-dir=.git' '--work-tree .' \
+    '--namespace x' '--bare' '--literal-pathspecs' '-c a.b=c' '--config-env a.b=HOME' \
+    '--config-env=a.b=HOME' '--attr-source HEAD' '--attr-source=HEAD' '--exec-path=/tmp' \
+    '--list-cmds=x' '--new-option' '--new-option value' "-c user.name='A B'" '-C "a b"'; do
+    for refused in 'reset --hard' 'clean -f' 'checkout .' 'restore .' 'stash' \
+      'stash drop' 'stash clear' 'push --force' 'push -f origin x' \
+      'commit --allow-empty -m x' 'branch -D no-such-topic'; do
+      # An unknown folder has no HEAD to prove that the empty commit is not the
+      # first. The branch check does not read a quoted path with a space (#1555).
+      case "$option|$refused" in '-C "a b"|commit'*|'-C "a b"|branch'*) continue ;; esac
+      text="git $option $refused"
+      _check_command_text "$text"
+      [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+    done
+  done
+}
+
+@test "#1558 harmless commands with global options stay allowed" {
+  local text
+  for text in \
+    'git -c user.name=x commit -m x' \
+    'git -c color.ui=never log' \
+    'git -c core.pager=cat diff' \
+    "git -c user.name='A B' commit -m x" \
+    "git -C . commit -m 'never push --force'" \
+    'git -C . status' \
+    'git --no-pager log --oneline' \
+    'git --attr-source HEAD diff' \
+    'git --config-env=a.b=HOME log' \
+    'git --exec-path=/tmp status' \
+    'git --git-dir=.git log --grep=reset' \
+    'git -c a.b=c stash list' \
+    'git -c a.b=c reset HEAD~1' \
+    'git -c a.b=c restore --staged .'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#1558 aliases and quoted values do not hide a refused command" {
+  local text
+  for text in \
+    "git -c alias.x='reset --hard' x" \
+    'git -c alias.x=reset x --hard' \
+    "git -c Alias.x='stash drop' x" \
+    "git -c alias.x='push --force' x" \
+    "git -C . -c alias.x='clean -f' x" \
+    "sudo git -c alias.x='reset --hard' x" \
+    "bash -c 'git -c alias.x=reset x --hard'" \
+    "git -c alias.x='!git reset --hard' x" \
+    "git -c alias.x='-c a.b=c reset --hard' x" \
+    'git --git-dir="a b" reset --hard' \
+    'git --work-tree="a b" push --force' \
+    'git -c user.name="Jane (bot)" push --force' \
+    'git -c user.name="a;b" reset --hard' \
+    'git -c user.name="a|b" clean -f' \
+    'git -c user.name="a & b" stash drop' \
+    'git -c user.name=Jane\ \(bot\) push --force' \
+    'git -C "a (b)" reset --hard' \
+    'git -c user.name="Jane
+Doe" push --force' \
+    'cd $legit/.git && git commit --allow-empty -m x'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#1558 harmless aliases and quoted values stay allowed" {
+  local text
+  for text in \
+    "git -c alias.l='log --oneline' l" \
+    'git -c alias.l=log l' \
+    "git -c alias.s='stash list' s" \
+    'git --git-dir="a b" log --grep=reset' \
+    'git -c user.name="Jane (bot)" commit -m x' \
+    'git -c user.name="Jane (bot)" log --grep reset' \
+    'git -C "a (b)" push origin topic-x' \
+    'git -c user.name="a;b" commit -m "never push --force"'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
 @test "#880 git stash drop and clear block" {
   local text
   for text in 'git stash drop' 'git stash drop stash@{0}' 'git stash clear'; do
@@ -715,8 +801,665 @@ _guard_repo() {
   done
 }
 
+# Issue #1538: a note body is data, whatever commands follow it.
+# shellcheck disable=SC2016
+@test "#1538 a quoted note stays data when more commands follow" {
+  local text tail_cmds
+  tail_cmds='python3 p.py x n.md 2>&1 | tail -1; timeout 60 orca agent send d5ff "text" --json </dev/null | jq -r .result.status'
+  for text in \
+    $'cat > n.md <<\'EOF\'\n**A branch `gh\nEOF\n'"$tail_cmds" \
+    $'cat > n.md <<\'EOF\'\n- `git reset --hard` drops work; **never** run it.\nEOF\n'"$tail_cmds" \
+    $'git commit -F - <<\'EOF\'\nfix: review\n\nThe `git stash drop` call | tail is unsafe.\nEOF\npython3 p.py 2>&1 | tail -1' \
+    $'gh pr comment 5 --body-file - <<\'EOF\'\n**Review**: `git push --force` and `git branch -D x` are risky.\nEOF\norca agent send d5ff done | jq .'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass, got $status: $text: $output"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a note that a later command can run stays guarded" {
+  local after text
+  for after in 'bash n.md' 'sh < n.md' 'source n.md' './n.md' 'python3 n.md' \
+    'python3 < n.md' 'cat n.md | python3' 'cat n.md | sh' 'eval "$(cat n.md)"' \
+    'chmod +x n.md && ./n.md' 'timeout 5 bash n.md' 'awk -f n.md' \
+    'cp n.md r && ./r' 'f=n.md; "$f"' 'python3 -c "exec(open(\"n.md\").read())"' \
+    'git branch -D topic'; do
+    text=$'cat > n.md <<\'EOF\'\ngit branch -D topic\nEOF\n'"$after"
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a note file named by a glob or a split word stays guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\necho ok; python3 *.md' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nchmod +x *.md && ./n*' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncp *.md r && chmod +x r && ./r' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nfor f in *.md; do python3 "$f"; done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\npython3 < *.md' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nfind . -name \'*.md\' -exec awk -f {} \';\'' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 *.md' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 n\'\'.md' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 n\\.md' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 n.{md,}' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nenv n\'\'.md; chmod +x n.m\'\'d; ./n.m\\d' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\n\\sh n\\.md'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a shell spelled another way stays guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\n/bin/?h *.md' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | \\sh' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | b\\ash' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | timeout 9 \\sh' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | /bin/?h'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a message piped to an interpreter stays guarded" {
+  local text
+  for text in \
+    $'git commit -F - <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\ngit log -1 --format=%B | python3' \
+    $'git commit -F - <<\'EOF\'\nsystem(\'git reset --hard\');\nEOF\ngit log -1 --format=%B | perl' \
+    $'git commit -F - <<\'EOF\'\nBEGIN{system("git reset --hard")}\nEOF\ngit log -1 --format=%B > p; awk -f p' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | at now'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a tool that reads a note without naming it stays guarded" {
+  local text
+  for text in \
+    $'cat > package.json <<\'EOF\'\n{"scripts": {"x": "git reset --hard"}}\nEOF\nnpm run x' \
+    $'cat > CMakeLists.txt <<\'EOF\'\nexecute_process(COMMAND git reset --hard)\nEOF\ncmake .' \
+    $'cat > conf.json <<\'EOF\'\n{"hooks": [ "git reset --hard" ]}\nEOF\nnpx hooks-runner'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 exec behind another word stays guarded" {
+  local text
+  for text in \
+    $'command exec > >(python3)\ncat <<\'EOF\'\nimport os; os.system(\'git reset --hard\')\nEOF' \
+    $'builtin exec > >(python3)\ncat <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a command beside a note that writes a file stays guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncat n.md > r.sh; ./r.sh' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nhead -n 9 n.md > r && chmod +x r && ./r' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncat n.md >> ~/.zshrc; . ~/.zshrc' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit mv n.md r; ./r' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B > r; ./r' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B --output=r; ./r'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a folder variable set after the loop word stays guarded" {
+  local text
+  for text in \
+    $'for d in x*; do export d=\'x branch -D t\'; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'for d in x*; do declare d=\'x branch -D t\'; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'for d in x*; do readonly d=\'x branch -D t\'; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'d=; for d in x*; do : ${d:=\'x branch -D t\'}; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'for d in x\\ branch\\ -D\\ t; do echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 a .json note beside another command stays guarded" {
+  local text
+  for text in \
+    $'cat > lefthook.json <<\'EOF\'\ngit reset --hard\nEOF\ntimeout 60 git commit -m x' \
+    $'cat > .lintstagedrc.json <<\'EOF\'\ngit reset --hard\nEOF\ntimeout 90 git push' \
+    $'cat > package.json <<\'EOF\'\ngit reset --hard\nEOF\ntimeout 90 gh pr create --title t --body b' \
+    $'cat > package.json <<\'EOF\'\ngit reset --hard\nEOF\ngit commit -m x && orca agent send a done' \
+    $'cat > lefthook.json <<\'EOF\'\ngit reset --hard\nEOF\ngit commit -m x; python3 x.py'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 each closed-list rule keeps the note guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nprintf -v x y\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit -c a.b=c status\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit push origin :topic\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngh pr merge 5\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nX=1 ls\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nls &\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca terminal send a\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent stop a\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ntimeout -k 5 orca agent send a b\norca agent send a done'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 a lone .json note and a note beside a send pass" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done' \
+    $'cat > conf.json <<\'EOF\'\ngit reset --hard\nEOF'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass, got $status: $text"; return 1; }
+  done
+}
+
+_note_links() {
+  mkdir -p "$BATS_TEST_TMPDIR/sub"
+  : > "$BATS_TEST_TMPDIR/target"
+  ln -s "$BATS_TEST_TMPDIR/target" "$BATS_TEST_TMPDIR/link.md"
+  ln -s "$BATS_TEST_TMPDIR/target" "$BATS_TEST_TMPDIR/sub/n.md"
+}
+
+@test "#1538 a symlink destination stays guarded, also after cd" {
+  local text
+  _note_links
+  for text in \
+    $'cd sub\ncat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done' \
+    $'cat > link.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done'; do
+    _guard_in "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 a jq failure while listing destinations refuses" {
+  _note_links
+  jq() {
+    case "$*" in *'.destinations[]'*) return 1 ;; esac
+    command jq "$@"
+  }
+  export -f jq
+  _guard_in "$BATS_TEST_TMPDIR" $'cat > link.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done'
+  unset -f jq
+  [ "$status" -eq 2 ]
+}
+
 @test "#1514 the branch refusal says what to do when a command only names it" {
   _check_command_text 'git branch -D topic'
   [ "$status" -eq 2 ]
   [[ "$output" == *"only names the delete"*"with the file tool"*"a command of their own"* ]]
+}
+
+# A command of about $1 bytes: a harmless here-document, then $2.
+_large_command() {
+  local line='    let value = compute(a, b); // "quoted" $x *glob* [1]' body="" i
+  for ((i = 0; i < $1 / 57; i++)); do body+="$line"$'\n'; done
+  printf "cat > a.rs <<'EOF'\n%sEOF\n%s" "$body" "$2"
+}
+
+# Run the guard on $1; set status, output and cpu (processor seconds).
+_guard_cpu() {
+  local dir="$BATS_TEST_TMPDIR" TIMEFORMAT='%U %S'
+  printf '%s' "$1" | jq -Rs '{tool_input: {command: .}}' > "$dir/payload"
+  status=0
+  { time ./agent-hooks/block-dangerous-git.sh < "$dir/payload" > "$dir/out" 2>&1 || status=$?; } 2> "$dir/cpu"
+  output="$(cat "$dir/out")"
+  cpu="$(awk '{ print $1 + $2 }' "$dir/cpu")"
+}
+
+_under() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
+
+@test "#1557 a 20 KB here-document and a harmless git command pass in under 1 s" {
+  _guard_cpu "$(_large_command 20000 'git status && git push')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 1 || { echo "cpu=$cpu"; return 1; }
+}
+
+@test "#1557 a dangerous command after a 20 KB here-document is refused in under 1 s" {
+  _guard_cpu "$(_large_command 20000 'git reset --hard')"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"'git reset --hard' is not permitted"* ]]
+  _under "$cpu" 1 || { echo "cpu=$cpu"; return 1; }
+}
+
+@test "#1557 the guard time grows in line with the command size" {
+  local small
+  _guard_cpu "$(_large_command 40000 'git push')"
+  [ "$status" -eq 0 ]
+  small="$cpu"
+  _guard_cpu "$(_large_command 80000 'git push')"
+  [ "$status" -eq 0 ]
+  # Twice the size: linear work doubles, quadratic work is four times.
+  _under "$cpu" "$(awk -v s="$small" 'BEGIN { print 3 * s + 0.3 }')" || { echo "40k=$small 80k=$cpu"; return 1; }
+}
+
+@test "#1557 thousands of words on one line are read in under 2 s" {
+  local words
+  words="$(printf 'a %.0s' {1..8000})"
+  _guard_cpu "git push origin $words"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 2 || { echo "cpu=$cpu"; return 1; }
+}
+
+@test "#1557 one long line full of quotes and separators is read in under 2 s" {
+  local text
+  text="$(printf 'a b=c (d) "e" ~ %.0s' {1..1200})"
+  _guard_cpu "echo '$text' && git push"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 2 || { echo "cpu=$cpu"; return 1; }
+  _guard_cpu "echo '$text' && git reset --hard"
+  [ "$status" -eq 2 ]
+}
+
+@test "#1557 one long line full of dollar parts is read in under 2 s" {
+  local part line
+  for part in '$HOME' '${HOME}' "\$'a'" '$(a)' '$('; do
+    line="$(for ((i = 0; i < 2300; i++)); do printf '%s ' "$part"; done)"
+    _guard_cpu "echo $line git push"
+    [ "$status" -eq 0 ] || { echo "$part: $output"; return 1; }
+    _under "$cpu" 2 || { echo "$part: cpu=$cpu"; return 1; }
+  done
+}
+
+@test "#1557 a check that dies from a signal refuses" {
+  local hook signal
+  # The parsed scan runs "command -v" in the guard child itself: end it there.
+  command() {
+    [ -z "${_guard_child-}" ] || sh -c 'kill -s "$KILL_WITH" "$PPID"'
+    builtin command "$@"
+  }
+  export -f command
+  _large_command 4000 'git reset --hard' | jq -Rs '{tool_input: {command: .}}' > "$BATS_TEST_TMPDIR/payload"
+  for hook in block-dangerous-git.sh bash-hooks.sh; do
+    for signal in TERM HUP ABRT; do
+      run env KILL_WITH="$signal" bash -c '"$1" < "$2"' _ "./agent-hooks/$hook" "$BATS_TEST_TMPDIR/payload"
+      [ "$status" -eq 2 ] || { unset -f command; echo "$hook $signal: $status $output"; return 1; }
+      [[ "$output" == *"the git guard crashed (status "* ]]
+    done
+  done
+  unset -f command
+}
+
+@test "#1557 past its own limit the guard refuses and stops what it started" {
+  local hook start
+  # Slow only for the git guard child; the other guards use shfmt too.
+  shfmt() { [ -z "${_guard_child-}" ] || sleep 60; command shfmt "$@"; }
+  export -f shfmt
+  _large_command 4000 'git reset --hard' | jq -Rs '{tool_input: {command: .}}' > "$BATS_TEST_TMPDIR/payload"
+  for hook in block-dangerous-git.sh bash-hooks.sh; do
+    start=$SECONDS
+    run env DOTFILES_GIT_GUARD_LIMIT=1 bash -c '"$1" < "$2"' _ "./agent-hooks/$hook" "$BATS_TEST_TMPDIR/payload"
+    [ "$status" -eq 2 ] || { echo "$hook: $status $output"; return 1; }
+    [[ "$output" == *"could not check this command within 1 s. Write the file with the Write tool, then run the git command alone."* ]]
+    # A sleep left behind would hold the output open for a minute.
+    [ $((SECONDS - start)) -lt 30 ]
+  done
+  unset -f shfmt
+}
+
+@test "#1552 the command that rebase -x or submodule foreach runs is checked" {
+  local text
+  for text in \
+    "git rebase -x 'git reset --hard' HEAD~1" \
+    "git rebase --exec 'git stash drop' HEAD~1" \
+    "git submodule foreach 'git reset --hard'" \
+    "git rebase --exec='git reset --hard' HEAD~1" \
+    "git rebase -ix 'git reset --hard' HEAD~1" \
+    "git rebase -x'git reset --hard' HEAD~1" \
+    "git -C . submodule --quiet foreach --recursive 'git clean -f'" \
+    "git rebase -x 'git branch -D topic' HEAD~1" \
+    "git rebase -x'git branch -D topic' HEAD~1" \
+    "git submodule foreach 'git branch -D topic'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#1552 a harmless rebase -x or submodule foreach command passes" {
+  local text
+  for text in \
+    "git rebase -x 'make lint' HEAD~1" \
+    "git rebase -x 'make clean' HEAD~1" \
+    "git submodule foreach 'git status'" \
+    "git rebase main && git commit -m 'never git reset --hard'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#1552 a variable or \$'..' in the run argument does not hide it" {
+  local text
+  for text in \
+    'git rebase --exec="git reset --hard $x" HEAD~1' \
+    'git rebase --exec="$x; git reset --hard" HEAD~1' \
+    'git rebase -x"git reset --hard $(true)" HEAD~1' \
+    'git rebase -ix"git reset --hard $x" HEAD~1' \
+    'git rebase $opts"git reset --hard" main' \
+    'git rebase "$opts"git\ reset\ --hard main' \
+    "git rebase --exec \$'git reset --hard' HEAD~1" \
+    "git rebase -x\$'git reset --hard' HEAD~1" \
+    "git submodule foreach \$'git reset --hard'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#1552 a rebase onto a variable stays allowed" {
+  local text
+  for text in \
+    'git rebase "$base"' \
+    'git rebase --onto "$a" "$b"' \
+    'echo $legit reset --hard' \
+    "git rebase \"\$base\" && git commit -m 'never git reset --hard'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+_expect_refused() {
+  local text
+  for text in "$@"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+_expect_allowed() {
+  local text
+  for text in "$@"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#1555 filter-branch filters and difftool -x are checked" {
+  _expect_refused \
+    "git filter-branch --tree-filter 'git reset --hard' HEAD" \
+    "git filter-branch --msg-filter 'git clean -f' HEAD" \
+    "git difftool -y -x 'git reset --hard' HEAD~1" \
+    "git difftool -yx'git reset --hard' HEAD~1" \
+    "git difftool --extcmd='git stash drop' HEAD~1" \
+    "git filter-branch --tree-filter 'git branch -D topic' HEAD" \
+    "git difftool -x 'git branch -d topic -f' HEAD~1"
+}
+
+@test "#1555 bisect run, grep -O and for-each-repo are checked" {
+  _expect_refused \
+    "git bisect run 'git reset --hard'" \
+    "git grep -O'git reset --hard' needle" \
+    "git grep -nO'git clean -f' needle" \
+    "git grep --open-files-in-pager='git reset --hard' needle" \
+    'git for-each-repo --config=maintenance.repo reset --hard' \
+    'git for-each-repo --config maintenance.repo --keep-going stash drop' \
+    'git for-each-repo --config=maintenance.repo branch -D topic'
+}
+
+@test "#1555 stored and exported commands are checked" {
+  _expect_refused \
+    "git config alias.zap '!git reset --hard'" \
+    "git config --global alias.zap '!git branch -d topic -f'" \
+    "git config core.editor 'git reset --hard'" \
+    "git config --global sequence.editor 'git clean -f'" \
+    "GIT_SEQUENCE_EDITOR='git reset --hard' git rebase -i HEAD~2" \
+    "export GIT_SEQUENCE_EDITOR='git stash drop'; git rebase -i HEAD~2" \
+    "GIT_EDITOR='git reset --hard' git commit --amend"
+}
+
+@test "#1555 transport commands are checked" {
+  _expect_refused \
+    "git fetch --upload-pack='git reset --hard' origin" \
+    "git fetch --upload-pack 'git clean -f' origin" \
+    "git push --receive-pack='git reset --hard' origin topic" \
+    "git push --exec 'git stash drop' origin topic" \
+    "git archive --remote=origin --exec='git reset --hard' HEAD" \
+    "git send-email --sendmail-cmd='git reset --hard' patch.diff"
+}
+
+@test "#1555 quoted option values and inline aliases do not hide a branch delete" {
+  _expect_refused \
+    'git -C "/tmp/a b" branch -D topic' \
+    "git --git-dir='/tmp/a b/.git' branch -D topic" \
+    'git --git-dir "/tmp/a b/.git" branch -d topic -f' \
+    'git -C /tmp/a\ b branch -D topic' \
+    "git -c alias.x='branch -D' x topic" \
+    "git -c 'alias.x=branch -d -f' x topic" \
+    "bash -c 'git -c alias.x=\"branch -D\" x topic'"
+}
+
+@test "#1555 a separator in a quoted -c value inside bash -c does not hide" {
+  _expect_refused \
+    "bash -c 'git -c user.name=\"a;b\" reset --hard'" \
+    "bash -c 'git -c user.name=\"a & b\" push --force'" \
+    'bash -c "git -c user.name=\"a|b\" clean -f"' \
+    "sh -c 'git -C \"a (b)\" stash drop'"
+}
+
+@test "#1555 harmless forms of the same calls stay allowed" {
+  _expect_allowed \
+    "git filter-branch --tree-filter 'rm -f notes.txt' HEAD" \
+    "git difftool -y -x 'diff -u' HEAD~1" \
+    "git bisect run 'make lint'" \
+    "git grep -n 'git reset --hard'" \
+    "git grep -Oless needle" \
+    'git for-each-repo --config=maintenance.repo fetch' \
+    "git config alias.st '!git status'" \
+    "git config core.editor 'code --wait'" \
+    "GIT_SEQUENCE_EDITOR=: git rebase -i HEAD~2" \
+    "git fetch --upload-pack=git-upload-pack origin" \
+    "git push --receive-pack=git-receive-pack origin topic" \
+    "git archive --remote=origin --exec=git-upload-archive HEAD" \
+    "git send-email --sendmail-cmd='msmtp -t' patch.diff" \
+    'git -C "/tmp/a b" branch --list' \
+    "git -c alias.b='branch --list' b" \
+    "bash -c 'git -c user.name=\"a;b\" log --oneline'" \
+    "git commit -m \"git -c alias.x='branch -D' x topic\""
+}
+
+@test "#1555 an unreadable word without the option it could hide stays allowed" {
+  _expect_allowed \
+    'git push -u origin "$(git branch --show-current)" && gh pr create --title t --body "The guard refuses git stash drop"' \
+    'git fetch origin "$(git branch --show-current)" && git commit -m "docs: why git push --force is refused"' \
+    'git pull origin "release/$v" && echo "never run git reset --hard here"' \
+    'git clone "$(pwd)/a" b && echo "never run git reset --hard here"' \
+    'git ls-remote "$(pwd)" && echo "never run git reset --hard here"' \
+    'git archive "$(git rev-parse HEAD)" && echo "never run git reset --hard here"' \
+    'git grep "item-$n" && echo "never run git reset --hard here"' \
+    'git difftool "$(git rev-parse HEAD)" && echo "never run git reset --hard here"' \
+    'git config core.hooksPath "$(pwd)/hooks" && echo "never run git reset --hard here"' \
+    'git clone "$url" d && git -C d push -u origin topic && echo "never run git reset --hard here"' \
+    'git push origin "$b" && ls --ex && echo "never run git reset --hard here"'
+}
+
+@test "#1555 an unreadable value of a named option is still refused" {
+  _expect_refused \
+    'git fetch --upload-pack="git reset --hard $x" origin' \
+    'git push --exec "$x; git reset --hard" origin topic' \
+    'git config core.editor "git reset --hard $x"' \
+    'GIT_EDITOR="git reset --hard $x" git commit --amend'
+}
+
+@test "#1555 a harmless editor value or editor read stays allowed" {
+  _expect_allowed \
+    'GIT_EDITOR=true git rebase --continue && git commit -m "docs: why git push --force is refused"' \
+    'GIT_EDITOR=true git commit -m "docs: git branch -D is refused"' \
+    'GIT_EDITOR=: git commit --amend -m "docs: why git push --force is refused"' \
+    'git config --get core.editor && echo "never run git reset --hard here"' \
+    'git config core.editor vim && echo "never run git reset --hard here"'
+}
+
+@test "#1555 a joined clone -u command is refused" {
+  _expect_refused \
+    "git clone -u'git reset --hard' src dst" \
+    "git clone -qu'git reset --hard' src dst" \
+    "git clone -u'git clean -f' src dst"
+}
+
+@test "#1555 64 KB of prose with many -C and -c words is read in under 3 s" {
+  local words
+  words="$(printf 'use -C x and -c y %.0s' {1..3600})"
+  _guard_cpu "git commit -m '$words'"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 3 || { echo "cpu=$cpu"; return 1; }
+  words="$(printf 'git -C "a" log; %.0s' {1..4000})"
+  _guard_cpu "bash -c '$words'"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  _under "$cpu" 3 || { echo "cpu=$cpu"; return 1; }
+}
+
+# Issue #1553: a loop that only prints each folder's branch.
+_check_in_folder() {
+  local payload
+  payload=$(jq -n --arg command "$2" --arg cwd "$1" '{tool_input: {command: $command}, cwd: $cwd}')
+  run bash -c 'printf "%s" "$1" | ./agent-hooks/block-dangerous-git.sh' _ "$payload"
+}
+
+# shellcheck disable=SC2016
+@test "#1553 a loop that only prints each folder's branch passes" {
+  mkdir -p "$BATS_TEST_TMPDIR/wt.noindex/x1" "$BATS_TEST_TMPDIR/wt.noindex/x2"
+  _check_in_folder "$BATS_TEST_TMPDIR" 'ls -d wt.noindex/x*; for d in wt.noindex/x*; do echo "$d $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  [ "$status" -eq 0 ] || { echo "got $status: $output"; return 1; }
+}
+
+# shellcheck disable=SC2016
+@test "#1553 a loop outside the closed list stays guarded" {
+  local text body
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  body='echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"'
+  for text in \
+    "d=; for d in x*; do $body; export d='x branch -D t'; done" \
+    "IFS=1; for d in x*; do $body; done" \
+    'for PATH in x*; do echo "$(git -C $PATH branch --show-current) $(git -C $PATH status --porcelain)"; done' \
+    "for d in x* 'x branch -D t'; do $body; done" \
+    "for d in x**; do $body; done" \
+    "for d in x*; do $body; git -C \$d branch -D t; done" \
+    "for d in x*; do $body; done; git branch -D t" \
+    "for d in x*; do $body; done > out" \
+    "for d in x*; do $body | sh; done" \
+    'for d in x*; do echo "$(git -C $d branch -D t) $(git -C $d status --porcelain)"; done' \
+    'for d in x*; do echo "$(git -C $d branch --show-current) $(git -C $d $d status --porcelain)"; done'; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# The loop reads $d unquoted, so such a name would become git options.
+# shellcheck disable=SC2016
+@test "#1553 a folder name that splits into words stays guarded" {
+  local name text
+  text='for d in x*; do echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  for name in 'x branch -D t' $'x\tb' $'x\nb'; do
+    rm -rf "$BATS_TEST_TMPDIR/split"
+    mkdir -p "$BATS_TEST_TMPDIR/split/$name"
+    _check_in_folder "$BATS_TEST_TMPDIR/split" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $name"; return 1; }
+  done
+}
+
+# shfmt joins a line at a backslash where the shell runs the next line, and zsh
+# evaluates a subscript after $d.
+# shellcheck disable=SC2016
+@test "#1553 a command hidden from the parser stays guarded" {
+  local text q1 q2 loop
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q1='$(git -C $d branch --show-current)'
+  q2='$(git -C $d status --porcelain | wc -l)'
+  loop="for d in x*; do echo \"$q1 $q2\"; done"
+  for text in \
+    "$loop; ls x "$'\\\r\n'"git branch -D t" \
+    "for d in x*; do echo \"$q1 $q2 "$'$\\\n'"(git branch -D t)\"; done" \
+    "for d in x*; do echo \"\$d["$'$\\\n'"(git branch -D t)] $q1 $q2\"; done" \
+    "for d in x*; do echo \"\$d[PATH=0] $q1 $q2\"; done"; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# Forms outside the closed list.
+# shellcheck disable=SC2016
+@test "#1553 each rule of the closed loop list keeps the loop guarded" {
+  local text q1 q2
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q1='$(git -C $d branch --show-current)'
+  q2='$(git -C $d status --porcelain | wc -l)'
+  for text in \
+    "for d in x*; do printf \"$q1 $q2\"; done" \
+    "for d in x*; do echo \"\$(X=1 git -C \$d branch --show-current) $q2\"; done" \
+    "for d in x*; do echo \"$q1 \$(git -C \$d status --porcelain | wc -c)\"; done" \
+    "for d in x?; do echo \"$q1 $q2\"; done" \
+    "for d in x*; do echo \"\${d} $q1 $q2\"; done"; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# Bash 3.2 ends $( at a comment sign where shfmt reads a comment.
+# shellcheck disable=SC2016
+@test "#1553 a comment sign after \$( stays guarded" {
+  local text
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  for text in \
+    $'for d in x*; do echo "$d $(#) $(git branch -D t)\ngit -C $d branch --show-current)"; done' \
+    $'for d in x*; do echo "$(git -C $d status --porcelain |#) $(git branch -D t)\nwc -l)"; done' \
+    $'for d in x*; do echo "$(git -C $d branch --show-current;#) $(git branch -D t)\n)"; done'; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# Every printable ASCII character that is not on the list, and one byte above.
+# shellcheck disable=SC2016
+@test "#1553 a character outside the closed list stays guarded" {
+  local q c
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q='$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)'
+  _check_in_folder "$BATS_TEST_TMPDIR" "for d in x*; do echo \"$q\"; done"
+  [ "$status" -eq 0 ] || { echo "control got $status: $output"; return 1; }
+  for c in '!' '#' '%' '&' "'" '+' ',' ':' '<' '=' '>' '?' '@' '[' '\' ']' '^' \
+    '_' '`' '{' '}' '~' $'\t' $'\r' 'é'; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "for d in x*; do echo \"$c $q\"; done"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $c"; return 1; }
+  done
+}
+
+# Each case hides a delete in a place that one rule of the filter reads.
+# shellcheck disable=SC2016
+@test "#1553 a delete in another place of the loop stays guarded" {
+  local text q q1 del
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  q1='$(git -C $d branch --show-current)'
+  q="$q1 \$(git -C \$d status --porcelain | wc -l)"
+  del='$(git branch -D t)'
+  for text in \
+    "ls $del; for d in x*; do echo \"$q\"; done" \
+    "for d in x*; do echo \"\$(git -C \$d branch --show-current; git branch -D t) $q\"; done" \
+    "for d in x*; do echo \"\$(git -C $del branch --show-current) $q\"; done" \
+    "for d in x*; do echo \"\$(git -c \$d branch --show-current) $q\"; done" \
+    "for d in x*; do echo \"\$(git -C \$e branch --show-current) $q\"; done" \
+    "for d in x*; do echo $del \"$q\"; done" \
+    "for d in x*; do echo \"$q\"$del; done" \
+    "for d in x*; do echo \"\$(sh -C \$d branch --show-current) $q\"; done" \
+    "for d in x*; do echo \"\$(git -C \$\"\$d\" branch --show-current) $q\"; done" \
+    "for d in x*; do echo \$\"$q\"; done" \
+    "for d in x*; do echo \"\$(git -C \$d status --porcelain || wc -l) $q\"; done" \
+    "select d in x*; do echo \"$q\"; done" \
+    "for d in x* $del; do echo \"$q\"; done"; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
 }

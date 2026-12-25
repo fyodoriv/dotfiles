@@ -81,6 +81,7 @@ agentbrew.env_jenkins_api_token
 agentbrew.claude_no_npm_leftover
 agentbrew.mcp_servers_ready
 agentbrew.global_agentfile_in_sync
+agentbrew.claude_model_in_sync
 agentbrew.local_agentfile_valid
 agentbrew.plugin_agentfile_shared
 agentbrew.plugin_rule_headings

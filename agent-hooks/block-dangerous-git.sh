@@ -22,29 +22,80 @@ fi
 hook_cwd="${_dotfiles_hook_cwd-$(printf '%s' "$input" \
   | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)}"
 
-# Invocation-scoped syntax proof: only a standalone cat text write is inert.
+# The hook runner drops a guard that runs past its limit and then runs the
+# command unchecked. So the checks of a long command run in a child with their
+# own, shorter limit, and a child that passes it is a refusal. Short commands
+# skip the two extra processes. The child gets its own process group, so the
+# kill also ends the programs it started (they hold the runner's pipe open).
+guard_with_limit() {
+  local limit="${DOTFILES_GIT_GUARD_LIMIT:-20}" child timer status=0
+  case "$limit" in ''|*[!0-9]*) limit=20 ;; esac
+  set -m
+  # Bash can report a harmless "setpgid" race when it starts a job. Keep that
+  # off the message the agent reads; the child still writes to stderr (fd 3).
+  exec 3>&2 2>/dev/null
+  (
+    exec 2>&3 3>&-
+    _guard_child=1
+    # shellcheck disable=SC2034 # read by native-dispatch.sh
+    DOTFILES_NATIVE_GUARD_BYPASS=1
+    _dotfiles_hook_dir="$_hook_dir" _dotfiles_hook_input="$input"
+    _dotfiles_hook_command="$command" _dotfiles_hook_cwd="$hook_cwd"
+    set +m
+    # shellcheck source=/dev/null # this file
+    source "${BASH_SOURCE[0]}"
+  ) </dev/null &
+  child=$!
+  (sleep "$limit"; kill -KILL -- "-$child") </dev/null >/dev/null 2>&1 3>&- &
+  timer=$!
+  set +m
+  exec 2>&3 3>&-
+  { wait "$child" || status=$?; } 2>/dev/null
+  kill -KILL -- "-$timer" 2>/dev/null || true
+  { wait "$timer" || true; } 2>/dev/null
+  if [ "$status" -eq 137 ]; then
+    printf '%s\n' "BLOCKED: the git guard could not check this command within ${limit} s. Write the file with the Write tool, then run the git command alone." >&2
+    exit 2
+  fi
+  # A check that died gave no answer: refuse, or the runner lets the command run.
+  if [ "$status" -gt 128 ]; then
+    printf '%s\n' "BLOCKED: the git guard crashed (status $status) before it finished this command. Write the file with the Write tool, then run the git command alone." >&2
+    exit 2
+  fi
+  exit "$status"
+}
+if [ -z "${_guard_child-}" ] && [ "${#command}" -gt 2048 ]; then guard_with_limit; fi
+
+# A note body is data: a here-document with a quoted opener whose reader only
+# keeps the text. Cut each proven body out before any check reads the command.
 # Parser failures, special files, shells and pipelines retain the original check.
+without_note_bodies() {
+  local LC_ALL=C notes destinations path parent spans start end stripped="$command"
+  command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
+  notes=$(printf '%s' "$command" | shfmt --to-json 2>/dev/null |
+    jq -ce -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
+  destinations=$(printf '%s' "$notes" | jq -r '.destinations[]') || return 1
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "$path" in /*) ;; *) path="${hook_cwd:-$PWD}/$path" ;; esac
+    if [ -L "$path" ] || { [ -e "$path" ] && [ ! -f "$path" ]; }; then return 1; fi
+    parent=$(cd "$(dirname "$path")" 2>/dev/null && pwd -P) || return 1
+    case "$parent" in /dev|/dev/*|/proc|/proc/*|/sys|/sys/*) return 1 ;; esac
+  done <<< "$destinations"
+  spans=$(printf '%s' "$notes" | jq -r '.spans[] | @tsv') || return 1
+  while IFS=$'\t' read -r start end; do
+    [[ "$start" =~ ^[0-9]+$ && "$end" =~ ^[0-9]+$ ]] || return 1
+    [ "$start" -le "$end" ] && [ "$end" -le "${#stripped}" ] || return 1
+    stripped="${stripped:0:start}${stripped:end}"
+  done <<< "$spans"
+  printf '%s' "$stripped"
+}
 case "$command" in
   *'<<'*)
-    if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 &&
-      _document_tree=$(printf '%s' "$command" | shfmt --to-json 2>/dev/null | jq -ce -f "$_hook_dir/plain-document-write.jq" 2>/dev/null); then
-      _document_path=$(printf '%s' "$_document_tree" | jq -r '.destination')
-      _document_safe=true
-      if [ -n "$_document_path" ]; then
-        case "$_document_path" in /*) ;; *) _document_path="${hook_cwd:-$PWD}/$_document_path" ;; esac
-        if [ -L "$_document_path" ] || { [ -e "$_document_path" ] && [ ! -f "$_document_path" ]; }; then
-          _document_safe=false
-        fi
-        _document_parent=$(cd "$(dirname "$_document_path")" 2>/dev/null && pwd -P) || _document_safe=false
-        case "${_document_parent:-}" in /dev|/dev/*|/proc|/proc/*|/sys|/sys/*) _document_safe=false ;; esac
-      fi
-      if $_document_safe && _command_code=$(printf '%s' "$_document_tree" | jq '.tree' | shfmt --from-json 2>/dev/null); then
-        command="$_command_code"
-      fi
-    fi
+    if _without_notes=$(without_note_bodies); then command="$_without_notes"; fi
     ;;
 esac
-unset _document_tree _document_path _document_safe _document_parent _command_code
+unset _without_notes
 
 block() {
   echo "BLOCKED: '$1' is not permitted. Ask the user to run it manually." >&2
@@ -133,7 +184,14 @@ branch_is_merged() {
   grep -qx -- "$tip" <<<"$out"
 }
 
-is_git_word() { case "$1" in [gG][iI][tT]) return 0 ;; esac; return 1; }
+# A glued option value still starts a git call: rebase -x<cmd>, grep -O<cmd>,
+# clone -u<cmd>, --extcmd=<cmd> and the ! of a shell alias.
+is_git_word() {
+  case "$1" in
+    [gG][iI][tT]|-[xOu][gG][iI][tT]|-[!-]*[xOu][gG][iI][tT]|*[=!][gG][iI][tT]) return 0 ;;
+  esac
+  return 1
+}
 is_branch_word() { case "$1" in [bB][rR][aA][nN][cC][hH]) return 0 ;; esac; return 1; }
 
 # True when the word is a long option that git would read as --delete (or
@@ -145,6 +203,86 @@ is_long_prefix() {
   [ "${#name}" -ge "$min" ] || return 1
   case "$2" in "$name"*) return 0 ;; esac
   return 1
+}
+
+# Bash 3.2 rescans the whole string for each ${x//y/} match, so a large text
+# with many matches takes minutes. Word splitting reads it once: split the
+# caller's text at every character of $1 and join the fields with $2 (globbing is
+# off). A separator at the very end is dropped, which changes no word.
+rejoin() {
+  local LC_ALL=C IFS="$1"
+  local -a fields
+  # shellcheck disable=SC2206
+  fields=($text)
+  IFS="$2"
+  text="${fields[*]-}"
+}
+
+# Set the caller's array w to the words of the command, quotes and \ dropped.
+unquoted_words() {
+  local text="$command"
+  rejoin "\"'\\" ''
+  # shellcheck disable=SC2206
+  w=($text)
+}
+
+# A command can hide a subcommand from the word checks: a quoted global option
+# value splits at its spaces or separators, an inline alias holds the delete,
+# and for-each-repo names the subcommand after its own options. Set _reworded to
+# the command with those read as Git reads them. The checks read it as well as
+# the command, never in its place.
+_value_re=$'^([^[:space:]"\'\\\\]|\'[^\']*\'|"([^"\\\\]|\\\\.)*"|\\\\"[^"\\\\]*\\\\"|\\\\.)+'
+# Only a value with a quote or backslash, or an alias, can change.
+_option_re=$'^(.*[[:space:]])(-[cC]|--(git-dir|work-tree|namespace|config-env|attr-source))([[:space:]]+|=)(([^[:space:]"\'\\\\]*["\'\\\\]|[aA][lL][iI][aA][sS]\\.).*)$'
+_config_start_re=$'^\\\\?["\']?[A-Za-z][A-Za-z0-9-]*\\.'
+_each_repo_re='^(.*)for-each-repo([[:space:]]+(--con[a-z]*[[:space:]]+[^-[:space:]][^[:space:]]*|-[^[:space:]]*))*([[:space:]].*)$'
+# A command over 8 KB is not rewritten: each match reads the text again and the
+# checks then read it twice, which could pass the guard's time limit.
+reword_options() {
+  local LC_ALL=C rest="$1" out="" opt sep after value plain
+  _reworded="$1"
+  [ "${#1}" -le 8192 ] || return 0
+  case "$1" in *[gG][iI][tT]*) ;; *) return 0 ;; esac
+  case "$1" in *[\"\'\\]*|*[aA][lL][iI][aA][sS].*|*for-each-repo*) ;; *) return 0 ;; esac
+  # A regex over a long command is costly: run it only when an option is there.
+  case "$1" in
+    *[[:space:]]-[cC][[:space:]=]*|*--git-dir*|*--work-tree*|*--namespace*|*--config-env*|*--attr-source*) ;;
+    *) rest="" out="$1" ;;
+  esac
+  while [[ "$rest" =~ $_option_re ]]; do
+    rest="${BASH_REMATCH[1]}" opt="${BASH_REMATCH[2]}" sep="${BASH_REMATCH[4]}"
+    after="${BASH_REMATCH[5]}$out"
+    out="$opt$sep$after"
+    [[ "$after" =~ $_value_re ]] || continue
+    value="${BASH_REMATCH[0]}"
+    case "$opt" in
+      -c|--config-env)
+        # Only a name.key value is git config; bash -c text stays as it is.
+        [[ "$value" =~ $_config_start_re ]] || continue
+        plain="${value//\"/}"
+        plain="${plain//\'/}"
+        plain="${plain//\\/}"
+        case "$plain" in
+          [aA][lL][iI][aA][sS].*=*)
+            plain="${plain#*=}"
+            out="${plain#!}${after:${#value}}"
+            continue ;;
+        esac ;;
+    esac
+    case "$value" in *[\"\'\\]*) out="$opt${sep}Q${after:${#value}}" ;; esac
+  done
+  _reworded="$rest$out"
+  while [[ "$_reworded" =~ $_each_repo_re ]]; do
+    _reworded="${BASH_REMATCH[1]}${BASH_REMATCH[4]}"
+  done
+}
+
+looks_like_branch_delete() {
+  names_branch_delete && return 0
+  reword_options "$command"
+  [ "$_reworded" != "$command" ] || return 1
+  local command="$_reworded"
+  names_branch_delete
 }
 
 # True when the command could destroy or overwrite a local branch: the old
@@ -160,17 +298,13 @@ is_long_prefix() {
 # the git path) that also names branch or update-ref and a delete-like flag is
 # a match too. The strict parser below then rejects every such form, so they
 # block.
-looks_like_branch_delete() {
+names_branch_delete() {
   local -a w rw
-  local n opt norm word base dyn=0 sub=0 flagish=0 rwflag=0 ro=0
+  local n opt word base dyn=0 sub=0 flagish=0 rwflag=0 ro=0
   case "$command" in
     *[gG][iI][tT]" "[bB][rR][aA][nN][cC][hH]" -D"*) return 0 ;;
   esac
-  norm="${command//\'/}"
-  norm="${norm//\"/}"
-  norm="${norm//\\/}"
-  # shellcheck disable=SC2206
-  w=($norm)
+  unquoted_words
   # shellcheck disable=SC2206
   rw=($command)
   n=${#w[@]}
@@ -240,68 +374,76 @@ looks_like_branch_delete() {
   git_words_delete_branch
 }
 
-# True when a git word in the array w (n words, set by the caller) starts a
-# call that could destroy or overwrite a local branch. Every later word counts,
-# so a caller that passes one parsed command checks only that command.
+# True when a git word in the array w (set by the caller) starts a call that
+# could destroy or overwrite a local branch. Every later word counts, so a
+# caller that passes one parsed command checks only that command.
+# One pass: bash 3.2 reads ${w[i]} by walking the array, so no index loops.
+# Later words only add flags, so the first call of each kind covers the rest.
 git_words_delete_branch() {
-  local i j k opt hasD hasd hasf hasM unk
-  for ((i = 0; i < n; i++)); do
-    is_git_word "${w[i]##*/}" || continue
-    hasD=0 hasd=0 hasf=0 hasM=0 unk=0
-    j=$((i + 1))
-    # Skip global options that may precede the subcommand. -c, --config-env and
-    # unknown options can define an alias for a subcommand, so they count.
-    while [ "$j" -lt "$n" ]; do
-      case "${w[j]}" in
-        -C|--git-dir|--work-tree|--namespace) j=$((j + 2)) ;;
-        -c|--config-env) unk=1; j=$((j + 2)) ;;
-        --git-dir=*|--work-tree=*|--namespace=*|--no-pager|-p|--paginate) j=$((j + 1)) ;;
-        -*) unk=1; j=$((j + 1)) ;;
-        *) break ;;
+  # Looking for the subcommand after a git word and its global options:
+  # a plain, b after an option that can define an alias (-c, unknown), c and d
+  # the same two while the next word is an option's value.
+  local word a=0 b=0 c=0 d=0 na nb nc nd found unk
+  # Subcommands seen so far, and the branch flags after each of the two kinds.
+  local rewritten=0 uref=0 push=0 br=0 other=0
+  local hD hd hf hM od=0 of=0
+  for word in ${w[@]+"${w[@]}"}; do
+    if [ "$rewritten" -eq 1 ]; then
+      case "$word" in
+        --*) if is_long_prefix "$word" delete || is_long_prefix "$word" force; then return 0; fi ;;
+        -?*) case "$word" in *[DdfMm]*) return 0 ;; esac ;;
       esac
-    done
-    [ "$j" -lt "$n" ] || continue
-    # A rewritten subcommand ($'branch', $(..), a backtick) cannot be read: it
-    # is a match when a delete-like flag follows, and the parser then blocks.
-    case "${w[j]}" in
-      \$*|*\`*)
-        for ((k = j + 1; k < n; k++)); do
-          case "${w[k]}" in
-            --*) if is_long_prefix "${w[k]}" delete || is_long_prefix "${w[k]}" force; then return 0; fi ;;
-            -?*) case "${w[k]}" in *[DdfMm]*) return 0 ;; esac ;;
-          esac
-        done ;;
-    esac
-    case "${w[j]}" in
-      update-ref)
-        for ((k = j + 1; k < n; k++)); do
-          case "${w[k]}" in -d|--stdin|refs/heads/*|refs/remotes/*) return 0 ;; esac
-        done ;;
-      push)
-        for ((k = j + 1; k < n; k++)); do
-          [ "${w[k]}" = "." ] && return 0
-        done ;;
-    esac
-    if is_branch_word "${w[j]}" || [ "$unk" -eq 1 ]; then
-      for ((k = j + 1; k < n; k++)); do
-        opt="${w[k]}"
-        case "$opt" in
-          --*)
-            if is_long_prefix "$opt" delete; then hasd=1; fi
-            if is_long_prefix "$opt" force; then hasf=1; fi ;;
-          -?*)
-            case "$opt" in *D*) hasD=1 ;; esac
-            case "$opt" in *d*) hasd=1 ;; esac
-            case "$opt" in *f*) hasf=1 ;; esac
-            case "$opt" in *M*) hasM=1 ;; esac ;;
-        esac
-      done
-      if [ "$hasD" -eq 1 ] || { [ "$hasd" -eq 1 ] && [ "$hasf" -eq 1 ]; }; then return 0; fi
-      # Moving or renaming over a branch only counts for the branch subcommand.
-      if is_branch_word "${w[j]}"; then
-        if [ "$hasM" -eq 1 ] || [ "$hasf" -eq 1 ]; then return 0; fi
+    fi
+    if [ "$uref" -eq 1 ]; then
+      case "$word" in -d|--stdin|refs/heads/*|refs/remotes/*) return 0 ;; esac
+    fi
+    if [ "$push" -eq 1 ] && [ "$word" = "." ]; then return 0; fi
+    if [ "$br" -eq 1 ] || [ "$other" -eq 1 ]; then
+      hD=0 hd=0 hf=0 hM=0
+      case "$word" in
+        --*)
+          if is_long_prefix "$word" delete; then hd=1; fi
+          if is_long_prefix "$word" force; then hf=1; fi ;;
+        -?*)
+          case "$word" in *D*) hD=1 ;; esac
+          case "$word" in *d*) hd=1 ;; esac
+          case "$word" in *f*) hf=1 ;; esac
+          case "$word" in *M*) hM=1 ;; esac ;;
+      esac
+      if [ "$br" -eq 1 ]; then
+        # Moving or renaming over a branch only counts for the branch subcommand.
+        if [ "$hD" -eq 1 ] || [ "$hM" -eq 1 ] || [ "$hf" -eq 1 ]; then return 0; fi
+      fi
+      if [ "$other" -eq 1 ]; then
+        [ "$hD" -eq 0 ] || return 0
+        [ "$hd" -eq 0 ] || od=1
+        [ "$hf" -eq 0 ] || of=1
+        if [ "$od" -eq 1 ] && [ "$of" -eq 1 ]; then return 0; fi
       fi
     fi
+    na=$c nb=$d nc=0 nd=0 found=0 unk=0
+    if [ "$a" -eq 1 ] || [ "$b" -eq 1 ]; then
+      case "$word" in
+        -C|--git-dir|--work-tree|--namespace) [ "$a" -eq 0 ] || nc=1; [ "$b" -eq 0 ] || nd=1 ;;
+        -c|--config-env) nd=1 ;;
+        --git-dir=*|--work-tree=*|--namespace=*|--no-pager|-p|--paginate)
+          [ "$a" -eq 0 ] || na=1; [ "$b" -eq 0 ] || nb=1 ;;
+        -*) nb=1 ;;
+        *) found=1 unk=$b ;;
+      esac
+    fi
+    if [ "$found" -eq 1 ]; then
+      # A rewritten subcommand ($'branch', $(..), a backtick) cannot be read: it
+      # is a match when a delete-like flag follows, and the parser then blocks.
+      case "$word" in \$*|*\`*) rewritten=1 ;; esac
+      case "$word" in
+        update-ref) uref=1 ;;
+        push) push=1 ;;
+      esac
+      if is_branch_word "$word"; then br=1; elif [ "$unk" -eq 1 ]; then other=1; fi
+    fi
+    if is_git_word "${word##*/}"; then na=1; fi
+    a=$na b=$nb c=$nc d=$nd
   done
   return 1
 }
@@ -325,6 +467,7 @@ branch_delete_allowed() {
   # can continue the line. Fail closed on any of them, anywhere in the command.
   # A redirect to /dev/null or stderr-to-stdout never changes which branches go,
   # but only as its own word: glued to a name (m2>&1) it stays and fails below.
+  case "$command" in *$'\n'*) return 1 ;; esac
   rest=" $command "
   for _ in 1 2 3; do
     rest="${rest// 2>&1 / }"
@@ -631,6 +774,30 @@ without_inert_branch_text() {
   printf '%s' "$stripped"
 }
 
+# #1553: true when the call is only listings and loops that print each folder's
+# branch. The loop can read $d unquoted, so every name a loop word gives now
+# must stay one plain word. Nothing in such a call adds a name later.
+print_loop_only() {
+  local words LC_ALL=C
+  # shfmt and the shells read some characters differently (a backslash, a
+  # carriage return, a comment sign in $( )). Only the characters that the
+  # #1553 command needs reach the parser.
+  local other=$'*[!A-Za-z0-9 \n"$()*./;|-]*'
+  # shellcheck disable=SC2254 # $other is a pattern.
+  case "$command" in $other) return 1 ;; esac
+  words=$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
+    "$_boundary_jq" -er --arg mode print-loop -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
+  (
+    cd "${hook_cwd:-$PWD}" 2>/dev/null || exit 1
+    IFS=$'\n' name_re='^[A-Za-z0-9_./][A-Za-z0-9_./-]*$'
+    shopt -s nullglob
+    set +f
+    for path in $words; do
+      [[ "$path" =~ $name_re ]] || exit 1
+    done
+  )
+}
+
 case "$command" in
   *gh*issue*create*)
     if find_boundary_parser && _without_issue_body=$(without_literal_issue_body); then
@@ -697,6 +864,9 @@ def word:
     (.Word | word) as $t
     | select(.Op != ">&" or ($t | test("^([0-9]+-?|-)$") | not))
     | "\u0002" + ([$t] | @tsv)
+  elif (.Name? | type) == "object" and .Value? != null and
+    (.Name.Value | IN("GIT_SEQUENCE_EDITOR", "GIT_EDITOR")) and
+    (.Value | word | test("[Gg][Ii][Tt]|^\u0001")) then "\u0003"
   else empty end'
 
 # Set _jd to folder $2 joined to $1, as text (no process: this runs for every
@@ -744,10 +914,84 @@ redirect_is_plain() {
   return 0
 }
 
+# True when the same call's text holds the option an unreadable word could
+# carry. Without this, "$(git branch --show-current)" would count as a command
+# to run. An option of another call in the chain does not count.
+may_hide_option() {
+  local opt re
+  case "$1" in
+    difftool) opt='--ex|[[:space:]"'\'']-[A-Za-z]*x' ;;
+    grep) opt='--op|[[:space:]"'\'']-[A-Za-z]*O' ;;
+    config) opt='[aA][lL][iI][aA][sS]\.|[eE][dD][iI][tT][oO][rR]' ;;
+    fetch|pull) opt='--upl' ;;
+    ls-remote) opt='--upl|--ex' ;;
+    clone) opt='--upl|[[:space:]"'\'']-[A-Za-z]*u' ;;
+    push) opt='--rece|--ex' ;;
+    archive) opt='--ex' ;;
+    *) return 1 ;;
+  esac
+  re="$1[^;&|"$'\n'"]*($opt)"
+  [[ "$command" =~ $re ]]
+}
+
+# True for a git subcommand that runs one of its arguments as a command, or
+# stores one that Git runs later. A bare marker is an unreadable word: it can
+# hide a joined value such as --exec=$v.
+git_runs_argument() {
+  local sub="$1" w key=0
+  shift
+  case "$sub" in
+    difftool|grep|config|fetch|pull|ls-remote|clone|push|archive)
+      for w; do
+        if [ "$w" = $'\001' ] && may_hide_option "$sub"; then return 0; fi
+      done ;;
+  esac
+  case "$sub" in
+    filter-branch|for-each-repo|send-email) return 0 ;;
+    submodule) for w; do [ "$w" != foreach ] || return 0; done ;;
+    bisect) for w; do [ "$w" != run ] || return 0; done ;;
+    rebase)
+      for w; do
+        case "$w" in $'\001'|--ex|--exe|--exec|--ex=*|--exe=*|--exec=*|-x*|-[!-]*x*) return 0 ;; esac
+      done ;;
+    difftool)
+      for w; do
+        case "$w" in --ex*|-x*|-[!-]*x*) return 0 ;; esac
+      done ;;
+    grep)
+      for w; do
+        case "$w" in -O?*|-[!-ef]*O?*|--op*=*) return 0 ;; esac
+      done ;;
+    config)
+      # An alias or editor value matters only when it can name git.
+      for w; do
+        case "$w" in !*[gG][iI][tT]*) return 0 ;; esac
+        if [ "$key" -eq 1 ]; then
+          case "$w" in $'\001'*|*[gG][iI][tT]*) return 0 ;; esac
+        fi
+        case "$w" in
+          [cC][oO][rR][eE].[eE][dD][iI][tT][oO][rR]) key=1 ;;
+          [sS][eE][qQ][uU][eE][nN][cC][eE].[eE][dD][iI][tT][oO][rR]) key=1 ;;
+          *) key=0 ;;
+        esac
+      done ;;
+    fetch|pull|ls-remote|clone|push|archive)
+      for w; do
+        case "$sub:$w" in
+          fetch:--upl*|pull:--upl*|ls-remote:--upl*|ls-remote:--ex*) return 0 ;;
+          clone:--upl*|clone:-u*|clone:-[!-]*u*) return 0 ;;
+          push:--rece*|push:--ex*|archive:--ex*) return 0 ;;
+        esac
+      done ;;
+  esac
+  return 1
+}
+
 # Fail-safe default: quoted words count as data only for a known command that
 # never runs its arguments as code. Any other command (rg --pre, awk system(),
 # make, npm, ...) keeps the conservative scan. git qualifies unless a global
-# -c or --config-env could define an alias that runs a shell.
+# -c or --config-env could define an alias that runs a shell, or the subcommand
+# runs an argument as a command.
 is_inert_call() {
   local i
   case "${1##*/}" in
@@ -757,9 +1001,10 @@ is_inert_call() {
       for ((i = 2; i <= $#; i++)); do
         case "${!i}" in
           -c|-c?*|--config-env|--config-env=*) return 1 ;;
-          -C|--git-dir|--work-tree|--namespace) i=$((i + 1)) ;;
+          -C|--git-dir|--work-tree|--namespace|--super-prefix|--attr-source|--shallow-file)
+            i=$((i + 1)) ;;
           -*) ;;
-          *) return 0 ;;
+          *) ! git_runs_argument "${@:i}"; return ;;
         esac
       done
       return 0 ;;
@@ -795,10 +1040,13 @@ query_git() { "${_query_git:-git}" "$@"; }
 # Replaced history: HEAD shares no commit with the default branch. A shallow
 # clone, a missing default branch, or an unborn HEAD cannot tell, so it passes.
 # Two git calls: one rev-parse answers shallow, HEAD and origin/HEAD at once.
+_history_ok=$'\n'
 check_history() {
   local dir="$1" verb="$2" out def
   local -a f
   [ -n "$dir" ] || return 0
+  # A large text can name push a hundred times: ask git once for each folder.
+  case "$_history_ok" in *$'\n'"$dir"$'\n'*) return 0 ;; esac
   find_query_git
   out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD \
     --abbrev-ref refs/remotes/origin/HEAD 2>/dev/null)" || {
@@ -811,7 +1059,10 @@ check_history() {
   f=(${out//$'\n'/ })
   [ "${#f[@]}" -eq 3 ] && [ "${f[0]}" = false ] || return 0
   def="${f[2]}"
-  query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1 && return 0
+  if query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1; then
+    _history_ok+="$dir"$'\n'
+    return 0
+  fi
   git_block "git $verb" "HEAD shares no commit with $def (git merge-base is empty): this branch carries replaced history. Start a new branch from $def and cherry-pick your commits onto it. If $def is stale, run: git remote set-head origin --auto."
 }
 
@@ -856,18 +1107,46 @@ check_worktree_add() {
 # Check one git invocation. $1 is the folder it runs in (empty when unknown);
 # the rest are the words after the git word.
 check_git_invocation() {
-  local dir="$1" sub w j=0 staged=0 worktree=0 dot=0 msg=0
+  local dir="$1" sub w j=0 staged=0 worktree=0 dot=0 msg=0 value=0
   shift
   local -a a=("$@")
   while [ "$j" -lt "${#a[@]}" ]; do
     case "${a[j]}" in
-      -C) join_dir "$dir" "${a[j+1]-}"; dir="$_jd"; j=$((j + 2)) ;;
-      -c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix) j=$((j + 2)) ;;
-      -*) j=$((j + 1)) ;;
+      -C) join_dir "$dir" "${a[j+1]-}"; dir="$_jd"; value=1; j=$((j + 2)) ;;
+      -c)
+        # An inline alias runs its value: check that with the words after it.
+        case "${a[j+1]-}" in
+          [aA][lL][iI][aA][sS].*=*)
+            w="${a[j+1]#*=}"
+            # shellcheck disable=SC2086
+            check_git_invocation "$dir" $w ${a[@]+"${a[@]:j+2}"} ;;
+        esac
+        value=1; j=$((j + 2)) ;;
+      --git-dir|--work-tree|--namespace|--config-env|--super-prefix|--attr-source|--shallow-file)
+        value=1; j=$((j + 2)) ;;
+      -*=*) value=1; j=$((j + 1)) ;;
+      -p|-P|-v|-h|--paginate|--no-pager|--no-replace-objects|--bare|--literal-pathspecs|\
+      --glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks|--no-lazy-fetch|\
+      --no-advice|--exec-path|--html-path|--man-path|--info-path|--version|--help)
+        j=$((j + 1)) ;;
+      -*)
+        # An unknown option: the next word may be its value or the subcommand.
+        case "${a[j+1]-}" in
+          ''|-*) j=$((j + 1)) ;;
+          *) check_git_invocation "$dir" "${a[@]:j+1}"; value=1; j=$((j + 2)) ;;
+        esac ;;
       *) break ;;
     esac
   done
   [ "$j" -lt "${#a[@]}" ] || return 0
+  # The text scan splits a quoted value at its spaces, so the subcommand may come
+  # later. Only mark a possible hit here; the parsed words then decide.
+  if [ "$_git_detect" -eq 1 ] && [ "$value" -eq 1 ]; then
+    case " ${a[*]:j+1} " in
+      *" reset "*|*" clean "*|*" checkout "*|*" restore "*|*" stash "*|*" push "*|\
+      *" pull "*|*" merge "*|*" commit "*|*" worktree "*) _git_hit=1 ;;
+    esac
+  fi
   sub="${a[j]}"
   a=(${a[@]+"${a[@]:j+1}"})
   case "$sub" in
@@ -962,57 +1241,116 @@ check_git_invocation() {
 
 # Check each git word in one simple command, and follow a literal cd.
 check_call_words() {
-  local i
+  local word i=0
   [ "$#" -gt 0 ] || return 0
-  local -a cw=("$@")
-  if [ "${cw[0]}" = cd ]; then
-    case "${cw[1]-}" in
+  if [ "$1" = cd ]; then
+    case "${2-}" in
       '') join_dir "$_git_dir" "$HOME"; _git_dir="$_jd" ;;
       -) _git_dir="" ;;
-      *) join_dir "$_git_dir" "${cw[1]}"; _git_dir="$_jd" ;;
+      *) join_dir "$_git_dir" "$2"; _git_dir="$_jd" ;;
     esac
     return 0
   fi
-  for ((i = 0; i < ${#cw[@]}; i++)); do
-    is_git_word "${cw[i]##*/}" || continue
-    check_git_invocation "$_git_dir" ${cw[@]+"${cw[@]:i+1}"}
+  # Bash 3.2 saves and restores the arguments on every function call, and reads
+  # ${a[i]} by walking the array: keep the words in an array and do not index.
+  local -a cw=("$@")
+  set --
+  for word in "${cw[@]}"; do
+    i=$((i + 1))
+    is_git_word "${word##*/}" || continue
+    check_git_invocation "$_git_dir" "${cw[@]:i}"
   done
 }
 
-# Word scan of the whole text: $HOME expanded, quotes, backslashes, = and ! dropped,
+# Edit what follows each $ in the caller's text, in one pass: mode "names" puts
+# $HOME in and drops the $' of $'..', mode "paren" turns $( into a new line.
+# Split at $ once; the final "." keeps a $ at the very end.
+edit_after_dollar() {
+  local LC_ALL=C IFS='$' field
+  local -a fields parts
+  # shellcheck disable=SC2206
+  fields=($text.)
+  parts=("${fields[0]}")
+  for field in "${fields[@]:1}"; do
+    case "$1:$field" in
+      names:'{HOME}'*) parts+=("$HOME${field:6}") ;;
+      names:HOME*) parts+=("$HOME${field:4}") ;;
+      names:\'*) parts+=("${field:1}") ;;
+      paren:'('*) parts+=($'\n'"${field:1}") ;;
+      *) parts+=("\$$field") ;;
+    esac
+  done
+  IFS=''
+  text="${parts[*]}"
+  text="${text%?}"
+}
+
+# Set the caller's text to line $1 with quotes dropped and a new line at each
+# shell separator. No pattern spans a line, so line by line gives the same text.
+split_commands() {
+  text="$1"
+  case "$text" in *'$'*) edit_after_dollar names ;; esac # $'git ...' must show the git word.
+  rejoin "\"'\\" ''
+  case "$text" in *'$('*) edit_after_dollar paren ;; esac
+  rejoin ';&|()`{}' $'\n'
+}
+
+# Word scan of the whole text: $HOME expanded, quotes and backslashes dropped,
 # each shell separator starts a new command. It sees every word the parsed
 # scan sees, plus quoted data. Lines and words are split with IFS, not read: a
 # here-string needs a temp file, and a failed one would skip the checks (fail
 # open). Globbing is off.
 text_scan() {
+  reword_options "$command"
+  local reworded="$_reworded"
+  scan_words "$command"
+  if [ "$_git_detect" -eq 1 ] && [ "$_git_hit" -eq 1 ]; then return 0; fi
+  [ "$reworded" = "$command" ] || scan_words "$reworded"
+}
+
+scan_words() {
   local _param_prefix='$'
-  local text="$command" sep line i old_ifs="$IFS"
-  local -a lines cw
-  text="${text//\$\{HOME\}/$HOME}"
-  text="${text//\$HOME/$HOME}"
-  text="${text//\'/}"
-  text="${text//\"/}"
-  text="${text//\\/}"
-  # X='git reset --hard' and alias.x='!git stash drop' must show the git word.
-  text="${text//=/ }"
-  text="${text//!/ }"
-  text="${text//\$(/$'\n'}"
-  for sep in ';' '&' '|' '(' ')' '`' '{' '}'; do
-    text="${text//"$sep"/$'\n'}"
-  done
+  local row text line word tail old_ifs="$IFS"
+  local -a rows lines cw edited
   join_dir "" "${hook_cwd:-$PWD}"; _git_dir="$_jd"
   IFS=$'\n'
   # shellcheck disable=SC2206
-  lines=($text)
+  rows=($1)
   IFS="$old_ifs"
-  for line in ${lines[@]+"${lines[@]}"}; do
+  for row in ${rows[@]+"${rows[@]}"}; do
+    split_commands "$row"
+    IFS=$'\n'
     # shellcheck disable=SC2206
-    cw=($line)
-    [ "${#cw[@]}" -gt 0 ] || continue
-    for ((i = 0; i < ${#cw[@]}; i++)); do
-      case "${cw[i]}" in \~) cw[i]="$HOME" ;; \~/*) cw[i]="$HOME/${cw[i]#\~/}" ;; esac
+    lines=($text)
+    IFS="$old_ifs"
+    for line in ${lines[@]+"${lines[@]}"}; do
+      # shellcheck disable=SC2206
+      cw=($line)
+      [ "${#cw[@]}" -gt 0 ] || continue
+      # Only a word with one of these characters can change below.
+      case "$line" in
+        *\~*|*=*|*'!'*|*'$'*)
+          edited=()
+          for word in "${cw[@]}"; do
+            case "$word" in \~) word="$HOME" ;; \~/*) word="$HOME/${word#\~/}" ;; esac
+            # X='git ...' and alias.x='!git ...' must show the git word. Other words
+            # keep their = and !, so -c name=value stays one value.
+            case "$word" in
+              *[=!]*)
+                tail="${word##*[=!]}"
+                if is_git_word "${tail##*/}"; then word="$tail"; fi ;;
+            esac
+            # $opts"git ..." reaches this scan as $optsgit: it may be a git word.
+            # A path such as $repo/.git is not such a word.
+            case "$word" in */*) ;; \$*[gG][iI][tT]) word=git ;; esac
+            edited+=("$word")
+          done
+          cw=("${edited[@]}") ;;
+      esac
+      check_call_words "${cw[@]}"
+      # The first pass only asks whether anything matches.
+      if [ "$_git_detect" -eq 1 ] && [ "$_git_hit" -eq 1 ]; then return 0; fi
     done
-    check_call_words "${cw[@]}"
   done
 }
 
@@ -1020,7 +1358,7 @@ text_scan() {
 # command runs text the parser cannot read, or the parse fails.
 parsed_scan() {
   local _param_prefix=$'\001$'
-  local calls line runner=0 i old_ifs="$IFS"
+  local calls line runner=0 word old_ifs="$IFS"
   local -a lines cw
   command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
   calls="$(printf '%s' "$command" | shfmt --to-json 2>/dev/null |
@@ -1033,6 +1371,7 @@ parsed_scan() {
   for line in ${lines[@]+"${lines[@]}"}; do
     case "$line" in
       $'\002'*) redirect_is_plain "${line#?}" || runner=1; continue ;;
+      $'\003') runner=1; continue ;; # Git runs this editor value.
     esac
     IFS=$'\t'
     # shellcheck disable=SC2206
@@ -1043,8 +1382,8 @@ parsed_scan() {
     # read from a heredoc.
     case "${cw[0]}" in source|.|$'\001'*) runner=1 ;; esac
     is_inert_call "${cw[@]}" || runner=1
-    for ((i = 0; i < ${#cw[@]}; i++)); do
-      is_runner_word "${cw[i]}" && runner=1
+    for word in "${cw[@]}"; do
+      is_runner_word "$word" && runner=1
     done
     check_call_words "${cw[@]}"
   done
@@ -1059,7 +1398,7 @@ parsed_scan() {
 # is one the parser cannot read ($x, $(..), $"..", a backtick), or the command
 # stores text that a later command runs (git config, gh alias).
 parsed_branch_calls_inert() {
-  local calls line i old_ifs="$IFS" n
+  local calls line word old_ifs="$IFS"
   local -a lines w
   [ -n "$_boundary_shfmt" ] && [ -n "$_boundary_jq" ] || return 1
   # Heredoc bodies stay data only when the deployed document parser is present;
@@ -1075,30 +1414,34 @@ parsed_branch_calls_inert() {
   for line in ${lines[@]+"${lines[@]}"}; do
     case "$line" in
       $'\002'*) redirect_is_plain "${line#?}" || return 1; continue ;;
+      $'\003') return 1 ;;
     esac
     IFS=$'\t'
     # shellcheck disable=SC2206
     w=($line)
     IFS="$old_ifs"
-    n=${#w[@]}
-    [ "$n" -gt 0 ] || continue
+    [ "${#w[@]}" -gt 0 ] || continue
     case "${w[0]}" in source|.|$'\001'*) return 1 ;; esac
     is_inert_call "${w[@]}" || return 1
-    for ((i = 0; i < n; i++)); do
-      is_runner_word "${w[i]}" && return 1
-      case "${w[i]}" in $'\001'*) return 1 ;; esac
+    for word in "${w[@]}"; do
+      is_runner_word "$word" && return 1
+      case "$word" in $'\001'*) return 1 ;; esac
     done
     case "${w[0]##*/}" in
       gh) [ "${w[1]-}" != alias ] || return 1 ;;
       git)
-        for ((i = 1; i < n; i++)); do
-          [ "${w[i]}" != config ] || return 1
+        for word in "${w[@]:1}"; do
+          [ "$word" != config ] || return 1
         done ;;
     esac
     git_words_delete_branch && return 1
   done
   return 0
 }
+
+# A quoted or escaped global option value. It can hold ; | & ( ) or a newline,
+# where the text scan cuts the command before the subcommand.
+_quoted_value_re='(^|[[:space:]])(-[cC][[:space:]]+|--(git-dir|work-tree|namespace|config-env|attr-source)(=|[[:space:]]+))[^[:space:]]*["'"'"'\\]'
 
 # The process-free text scan runs first. Only a possible hit pays for the
 # parse (shfmt and jq, about 20 ms), which then decides.
@@ -1107,7 +1450,7 @@ check_git_commands() {
   _git_detect=1 _git_hit=0
   text_scan
   _git_detect=0
-  [ "$_git_hit" -eq 1 ] || return 0
+  [ "$_git_hit" -eq 1 ] || [[ "$command" =~ $_quoted_value_re ]] || return 0
   parsed_scan || text_scan
 }
 
@@ -1128,6 +1471,7 @@ if looks_like_branch_delete; then
   _segments=""
   find_boundary_parser || true
   if parsed_branch_calls_inert; then exit 0; fi
+  if [ -n "$_boundary_shfmt" ] && [ -n "$_boundary_jq" ] && print_loop_only; then exit 0; fi
   if [ -n "$_boundary_shfmt" ] && [ -n "$_boundary_jq" ] &&
     _without_inert=$(without_inert_branch_text); then
     _original_command="$command"

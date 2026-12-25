@@ -1,20 +1,29 @@
 #!/bin/bash
-# Regenerate the Rust inventory ledgers and commit them, for the daily
-# .github/workflows/inventory-ledger-refresh.yml job. Pushing is left to the
-# caller.
+# Regenerate the Rust inventory ledgers and commit them. Two callers:
+# .github/workflows/inventory-ledger-refresh.yml (daily, pushes the commit) and
+# .github/workflows/migration-inventory.yml (in its own checkout, never pushes).
+# Pushing is left to the caller.
 #
-# The generator hashes the new review before rendering either ledger.
-# One scan produces all three files. Refuse to commit unrelated changes.
+# The generator hashes the new reviews before rendering either ledger. It also
+# moves the pins of hand-kept boundary reviews, so it needs full Git history.
+# Refuse to commit unrelated changes.
 # INVENTORY_LEDGER_CMD overrides the generator (tests).
 set -euo pipefail
 
 GENERATOR=${INVENTORY_LEDGER_CMD:-python3 scripts/inventory-ledger.py}
 inventory=rust/migration-inventory/inventory.tsv
 observations=rust/migration-inventory/observations.tsv
-review=tests/fixtures/migration-receipts/rust-embedded-discovery-review.json
+receipts=tests/fixtures/migration-receipts
+review=$receipts/rust-embedded-discovery-review.json
+pinned="$receipts/rust-shell-cold-boundary-review.json
+$receipts/rust-shell-tooling-boundary-review.json
+$receipts/rust-setup-service-boundary-review.json
+$receipts/rust-plugin-workspace-boundary-review.json
+$receipts/rust-safety-boundary-review.json"
 ALLOWED="$inventory
 $observations
-$review"
+$review
+$pinned"
 
 $GENERATOR --write
 changed=$(git status --porcelain --untracked-files=all | cut -c4-)
@@ -29,12 +38,14 @@ if [ -n "$extra" ]; then
   exit 1
 fi
 printf '%s\n' "$changed" | xargs git add --
-# Verify the staged blob against both pins without another shell scan.
-oid=$(git rev-parse ":$review")
-if [ "$(awk -F '\t' -v p="$review" '$1 == "file" && $2 == p {print $4}' "$inventory")" != "$oid" ] ||
-  [ "$(awk -F '\t' -v p="$review" '$1 == "review" && $2 == p {print $3}' "$observations")" != "$oid" ]; then
-  echo "inventory-ledger-refresh: ledgers do not pin the staged review" >&2
-  exit 1
-fi
+# Verify each staged review against both pins without another shell scan.
+for file in $(printf '%s\n%s\n' "$review" "$changed" | grep '\.json$' | sort -u); do
+  oid=$(git rev-parse ":$file")
+  if [ "$(awk -F '\t' -v p="$file" '$1 == "file" && $2 == p {print $4}' "$inventory")" != "$oid" ] ||
+    [ "$(awk -F '\t' -v p="$file" '$1 == "review" && $2 == p {print $3}' "$observations")" != "$oid" ]; then
+    echo "inventory-ledger-refresh: ledgers do not pin the staged review $file" >&2
+    exit 1
+  fi
+done
 git commit -q -m "chore: refresh the Rust inventory ledgers"
 echo "inventory-ledger-refresh: current after 1 commit(s)"

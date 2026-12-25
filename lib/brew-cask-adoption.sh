@@ -11,13 +11,13 @@ brew_defer_foreign_apps() (
   done < <(awk '/^[[:space:]]*cask "/ { line=$0; sub(/^[[:space:]]*cask "/,"",line); sub(/".*/,"",line); print line }' "$manifest")
   [ "${#casks[@]}" -gt 0 ] || return 0
   trap 'rm -f "$metadata" "$filtered" "$candidate_rows"' EXIT
-  metadata="$(mktemp)" || return 1
+  metadata="$(mktemp "${TMPDIR:-/tmp}/cask-metadata.XXXXXX")" || return 1
   if ! HOMEBREW_NO_AUTO_UPDATE=1 brew info --json=v2 --cask "${casks[@]}" > "$metadata" 2>/dev/null \
       || ! jq -e '.casks | type == "array"' "$metadata" >/dev/null 2>&1; then
     echo "⚠ Cask metadata unavailable; running the bundle unchanged"
     return 0
   fi
-  candidate_rows="$(mktemp)" || return 1
+  candidate_rows="$(mktemp "${TMPDIR:-/tmp}/cask-candidates.XXXXXX")" || return 1
   if ! jq -r '
     .casks[] | select((.installed // "") == "") | .token as $token |
     .artifacts[]? | select(.app? != null) |
@@ -35,7 +35,7 @@ brew_defer_foreign_apps() (
     owner="$(stat -f %u "$app" 2>/dev/null || stat -c %u "$app" 2>/dev/null)" || continue
     [[ "$owner" =~ ^[0-9]+$ ]] || continue
     [ "$owner" != "$current_uid" ] || continue
-    filtered="$(mktemp)" || return 1
+    filtered="$(mktemp "${TMPDIR:-/tmp}/cask-filtered.XXXXXX")" || return 1
     awk -v entry="cask \"$token\"" '{ line=$0; sub(/^[[:space:]]*/,"",line); if (index(line,entry) != 1) print }' "$manifest" > "$filtered" || return 1
     mv "$filtered" "$manifest" || return 1
     printf '%s\n' "$token" >> "$deferred" || return 1

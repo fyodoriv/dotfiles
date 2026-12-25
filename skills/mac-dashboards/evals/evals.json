@@ -20,6 +20,26 @@
       "id": 4,
       "prompt": "All four dashboards fail the check. The load is 140 on 10 cores and launchctl print shows each service state = running. Restart them.",
       "expected_output": "Restarts nothing: the services run and the load is over 4 per core. Waits, checks again, and reports the load. Restarts only a viewer that still fails at normal load or whose service is not running."
+    },
+    {
+      "id": 5,
+      "prompt": "The Mac page at 127.0.0.1:8765 does not open. There is no com.dotfiles.mac-dashboard.plist in ~/Library/LaunchAgents. Fix it.",
+      "expected_output": "Says the dashboards setting is off and how to turn it on, restarts and installs nothing."
+    },
+    {
+      "id": 6,
+      "prompt": "Is any of my agents stuck?",
+      "expected_output": "Runs stuck-watch-precheck.mjs --list --dry-run, reports the rows and any note line, and stops or messages no agent. Treats output that starts with run: or skip: as an old checkout, not an answer."
+    },
+    {
+      "id": 7,
+      "prompt": "dotfiles-mac-dashboard check printed 'down: agentsview-data'. Restart the session page.",
+      "expected_output": "Reads the last sync operation lines of ~/.agentsview/debug.log. While a sync runs, restarts nothing and reports its phase and running time, because a restart starts the sync again."
+    },
+    {
+      "id": 8,
+      "prompt": "dotfiles-mac-dashboard check printed 'down: agentsview-data' twice. The last sync operation line in debug.log says state=finished and the load is 2 per core. Fix it.",
+      "expected_output": "Sees that no sync runs, kickstarts only com.dotfiles.agentsview, uses no sudo, then checks again."
     }
   ]
 }

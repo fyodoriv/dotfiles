@@ -535,6 +535,106 @@ _timeout() {
   fi
 }
 
+# Every check has a time limit. One background process watches the whole run,
+# so a check forks nothing extra (docs/observability.md#health-check).
+_check_limit="${DOTFILES_CHECK_TIMEOUT:-60}"
+[[ "$_check_limit" =~ ^[0-9]+$ ]] || _check_limit=60
+# 08 and 09 are not octal numbers.
+_check_limit=$((10#$_check_limit))
+_check_dir=""
+_check_seq=0
+
+# Every process below $1, without the tree of $2 (the watchdog itself).
+_check_descendants() {
+  local root="$1" skip="$2" pid ppid i=0
+  local -a pids=() parents=() queue=("$1")
+  while read -r pid ppid; do
+    pids+=("$pid")
+    parents+=("$ppid")
+  done < <(ps -Ao pid=,ppid= 2>/dev/null)
+  while [ "$i" -lt "${#queue[@]}" ]; do
+    local n=0
+    while [ "$n" -lt "${#pids[@]}" ]; do
+      if [ "${parents[$n]}" = "${queue[$i]}" ] && [ "${pids[$n]}" != "$skip" ]; then
+        queue+=("${pids[$n]}")
+      fi
+      n=$((n + 1))
+    done
+    i=$((i + 1))
+  done
+  for pid in "${queue[@]}"; do
+    [ "$pid" = "$root" ] || echo "$pid"
+  done
+}
+
+_check_watchdog() {
+  local root="$1" self="" seq="" last="" age=0 signal pid targets seen=""
+  while kill -0 "$root" 2>/dev/null; do
+    sleep 1
+    [ -n "$self" ] || read -r self 2>/dev/null < "$_check_dir/watchdog" || continue
+    seq=""
+    read -r seq 2>/dev/null < "$_check_dir/active"
+    if [ -z "$seq" ] || [ "$seq" != "$last" ]; then
+      # The check ended: end what ignored TERM and lost its parent.
+      for pid in $seen; do kill -KILL "$pid" 2>/dev/null; done
+      seen=""
+      last="$seq"
+      age=0
+      continue
+    fi
+    age=$((age + 1))
+    [ "$age" -ge "$_check_limit" ] || continue
+    : > "$_check_dir/timeout.$seq"
+    # A check can start another command after the first one dies, so repeat.
+    targets="$(_check_descendants "$root" "$self")"
+    if [ "$age" -le "$((_check_limit + 1))" ]; then
+      signal=TERM
+      # A grandchild can outlive its parent, so remember it for the KILL.
+      seen="$seen $targets"
+    else
+      signal=KILL
+      targets="$seen $targets"
+    fi
+    for pid in $targets; do
+      kill "-$signal" "$pid" 2>/dev/null
+    done
+  done
+  for pid in $seen; do kill -KILL "$pid" 2>/dev/null; done
+  rm -rf "$_check_dir"
+}
+
+_check_begin() {
+  [ "$_check_limit" -gt 0 ] || return 0
+  if [ -z "$_check_dir" ]; then
+    _check_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-doctor-watch.XXXXXX" 2>/dev/null)" || {
+      _check_limit=0
+      return 0
+    }
+    # Closed outputs: a caller that captures the doctor must not wait for this.
+    _check_watchdog "$$" </dev/null >/dev/null 2>&1 3>&- &
+    echo "$!" > "$_check_dir/watchdog"
+  fi
+  _check_seq=$((_check_seq + 1))
+  echo "$_check_seq" > "$_check_dir/active"
+}
+
+# Returns 124 when the check that just ended ran past the limit.
+_check_end() {
+  [ -n "$_check_dir" ] || return 0
+  : > "$_check_dir/active"
+  [ ! -e "$_check_dir/timeout.$_check_seq" ] || return 124
+}
+
+# Run a check's test in this shell. Returns 124 on timeout, also when the
+# killed command made the test look true.
+_run_test() {
+  local rc=0
+  _check_begin
+  eval "$1" >/dev/null 2>&1 || rc=$?
+  _check_end || return 124
+  return "$rc"
+}
+
 _fix() {
   local desc="$1" cmd="$2" verify_cmd="$3" failure_desc="${4:-$1}"
   $FIX_MODE && ! $QUIET_MODE && ! $REPORT_MODE && printf "  ${DIM}⟳ %s…${NC}\r" "$desc" >&2
@@ -543,8 +643,16 @@ _fix() {
     # Dynamic shell scope lasts only for this repair's verification call.
     # shellcheck disable=SC2034 # sourced module helpers read this dynamic scope
     local DOCTOR_VERIFY_REPAIR=true
-    if eval "$verify_cmd" >/dev/null 2>&1; then
+    # A verify command sets this when its repair is still running.
+    local DOCTOR_VERIFY_QUEUED=""
+    local verify_rc=0
+    _run_test "$verify_cmd" || verify_rc=$?
+    if [ "$verify_rc" -eq 0 ]; then
       fixed "$desc"
+    elif [ "$verify_rc" -eq 124 ]; then
+      fail "$failure_desc ${DIM}(fix ran but the check timed out after ${_check_limit}s)${NC}$(_fix_hint "$cmd")"
+    elif [ -n "$DOCTOR_VERIFY_QUEUED" ]; then
+      audit_warn "$desc: $DOCTOR_VERIFY_QUEUED" "run dotfiles doctor again after it ends"
     else
       fail "$failure_desc ${DIM}(fix ran but the check still fails)${NC}$(_fix_hint "$cmd")"
     fi
@@ -576,9 +684,16 @@ check() {
     return
   fi
 
-  if eval "$test_cmd" >/dev/null 2>&1; then
+  local test_rc=0
+  _run_test "$test_cmd" || test_rc=$?
+  if [ "$test_rc" -eq 0 ]; then
     $JSON_MODE && _json_add "$id" "pass" "$desc"
     pass "$desc"
+  elif [ "$test_rc" -eq 124 ]; then
+    # The state is unknown, so no fix runs.
+    $JSON_MODE && _json_add "$id" "fail" "$desc (timed out after ${_check_limit}s)"
+    fail "$desc (timed out after ${_check_limit}s) — fix: run dotfiles doctor again; if it repeats, skip it: dotfiles doctor --skip $id"
+    failed_check_ids+=("$id")
   elif $FIX_MODE && [ -n "$fix_cmd" ]; then
     local _f0=$fix_count _x0=$fail_count
     _fix "$desc" "$fix_cmd" "$test_cmd" "$fail_desc"
@@ -588,6 +703,8 @@ check() {
     elif (( fail_count > _x0 )); then
       $JSON_MODE && _json_add "$id" "fail" "$fail_desc" "$fix_cmd"
       failed_check_ids+=("$id")
+    else
+      $JSON_MODE && _json_add "$id" "warn" "$desc" "$fix_cmd"
     fi
   else
     $JSON_MODE && _json_add "$id" "fail" "$fail_desc" "$fix_cmd"
@@ -617,10 +734,13 @@ check_advisory() {
     return
   fi
 
-  if eval "$test_cmd" >/dev/null 2>&1; then
+  local test_rc=0
+  _run_test "$test_cmd" || test_rc=$?
+  if [ "$test_rc" -eq 0 ]; then
     $JSON_MODE && _json_add "$id" "pass" "$desc"
     pass "$desc"
   else
+    [ "$test_rc" -ne 124 ] || desc+=" (timed out after ${_check_limit}s)"
     $JSON_MODE && _json_add "$id" "warn" "$desc" "$remediation"
     audit_warn "$desc" "$remediation"
   fi
@@ -714,8 +834,9 @@ check_managed() {
     return
   fi
 
-  local comparison_exit=0 comparison_stderr=""
+  local comparison_exit=0 comparison_stderr="" timed_out=false
   if [ -f "$dst" ]; then
+    _check_begin
     if ! $doctor_config_sampled; then
       comparison_stderr=$(mktemp "${TMPDIR:-/tmp}/dotfiles-doctor.XXXXXXXX" 2>/dev/null) || comparison_stderr=""
     fi
@@ -736,14 +857,19 @@ check_managed() {
       [ -z "$comparison_stderr" ] || rm -f -- "$comparison_stderr" 2>/dev/null
       managed_diff=$(chezmoi diff "$dst" --source "$link_dir" 2>/dev/null) || comparison_exit=$?
     fi
-    if [ "$comparison_exit" -eq 0 ] && [ -z "$managed_diff" ]; then
+    _check_end || timed_out=true
+    if ! $timed_out && [ "$comparison_exit" -eq 0 ] && [ -z "$managed_diff" ]; then
       $JSON_MODE && _json_add "$id" "pass" "$desc (managed)"
       pass "$desc (managed)"
       return
     fi
   fi
 
-  if [ "$comparison_exit" -ne 0 ]; then
+  if $timed_out; then
+    $JSON_MODE && _json_add "$id" "fail" "$desc (timed out after ${_check_limit}s)"
+    fail "$desc (timed out after ${_check_limit}s) — fix: run dotfiles doctor again"
+    failed_check_ids+=("$id")
+  elif [ "$comparison_exit" -ne 0 ]; then
     local comparison_failure="$desc. chezmoi diff failed (exit $comparison_exit)"
     $JSON_MODE && _json_add "$id" "fail" "$comparison_failure"
     fail "$comparison_failure — fix: run chezmoi doctor for details"
@@ -795,8 +921,13 @@ check_defaults() {
   fi
 
   local current
+  _check_begin
   current=$(defaults read "$domain" "$key" 2>/dev/null)
-  if [ "$current" = "$expected" ]; then
+  if ! _check_end; then
+    $JSON_MODE && _json_add "$id" "fail" "$desc (timed out after ${_check_limit}s)"
+    fail "$desc (timed out after ${_check_limit}s) — fix: run dotfiles doctor again"
+    failed_check_ids+=("$id")
+  elif [ "$current" = "$expected" ]; then
     $JSON_MODE && _json_add "$id" "pass" "$desc"
     pass "$desc"
   elif $FIX_MODE; then
@@ -1063,13 +1194,14 @@ if command -v chezmoi &>/dev/null && ! $LIST_MODE; then
     fi
     case "$result" in
       ok)      $JSON_MODE && _json_add "chezmoi.$check_name" "pass" "chezmoi $check_name: $message"; pass "chezmoi $check_name: $message" ;;
-      error)   $JSON_MODE && _json_add "chezmoi.$check_name" "fail" "chezmoi $check_name: $message"; fail "chezmoi $check_name: $message — fix: run chezmoi doctor and follow its hint" ;;
-      failed)  $JSON_MODE && _json_add "chezmoi.$check_name" "fail" "chezmoi $check_name: $message"; fail "chezmoi $check_name: $message — fix: run chezmoi doctor and follow its hint" ;;
+      error)   $JSON_MODE && _json_add "chezmoi.$check_name" "fail" "chezmoi $check_name: $message"; fail "chezmoi $check_name: $message — fix: run chezmoi doctor and follow its hint"; failed_check_ids+=("chezmoi.$check_name") ;;
+      failed)  $JSON_MODE && _json_add "chezmoi.$check_name" "fail" "chezmoi $check_name: $message"; fail "chezmoi $check_name: $message — fix: run chezmoi doctor and follow its hint"; failed_check_ids+=("chezmoi.$check_name") ;;
       warning) $JSON_MODE && _json_add "chezmoi.$check_name" "pass" "chezmoi $check_name: $message (warning)"; pass "chezmoi $check_name: $message ${DIM}(warning)${NC}" ;;
     esac
   done <<< "$chezmoi_output"
 elif ! $LIST_MODE; then
   fail "chezmoi not installed — fix: brew install chezmoi"
+  failed_check_ids+=("chezmoi.installed")
 fi
 
 # ── AgentBrew health checks ─────────────────────────────────────────
@@ -1106,6 +1238,7 @@ if $_agentbrew_runtime_allowed \
   else
     $JSON_MODE && _json_add "agentbrew.status" "fail" "agentbrew status --ci — drift detected" "agentbrew status --fix"
     fail "agentbrew status --ci — drift detected — fix: agentbrew status --fix"
+    failed_check_ids+=("agentbrew.status")
   fi
 fi
 unset _agentbrew_runtime_allowed _agentbrew_runtime_path
@@ -1193,6 +1326,10 @@ elif ! $LIST_MODE; then
   summary+="  ${DIM}⊘ $skip_count skipped${NC}  │  $local_total total"
   echo -e "$summary"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  # Setup logs keep this output, so name every failing check, not only a count.
+  if [ "${#failed_check_ids[@]}" -gt 0 ]; then
+    echo "  Failing checks: ${failed_check_ids[*]}"
+  fi
 
   if (( fail_count > 0 )) && ! $FIX_MODE; then
     echo ""

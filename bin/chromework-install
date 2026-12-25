@@ -216,8 +216,11 @@ if needs_rebuild; then
   fi
   echo "→ Building ChromeWork.app (profile: $PROFILE_DIR)"
   mkdir -p "$HOME/Applications"
-  TMP_SRC="$(mktemp -t chromework.XXXXXX).applescript"
-  trap 'rm -f "$TMP_SRC"' EXIT
+  # A folder of our own: in /tmp, another user could put a link at a file
+  # name that mktemp did not create.
+  TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/chromework.XXXXXX")"
+  trap 'rm -rf "$TMP_DIR"' EXIT
+  TMP_SRC="$TMP_DIR/chromework.applescript"
   generate_applescript > "$TMP_SRC"
 
   # Always rebuild the full .app bundle. Recompiling only main.scpt leaves

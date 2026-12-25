@@ -1,6 +1,6 @@
 ---
 name: mac-dashboards
-description: Read this Mac's live workload and the history of all agent sessions from the local dashboards, and restart them. Use when asked why the Mac is slow or loaded, what the agents are doing or did, what is queued, or when a dashboard page does not open. Don't use for one command's runtime (use perf-review).
+description: Read this Mac's live workload and the history of all agent sessions from the local dashboards, and restart them. Use when asked why the Mac is slow or loaded, what the agents are doing or did, what is queued, whether an agent is stuck, or when a dashboard page does not open. Don't use for one command's runtime (use perf-review).
 ---
 
 # Mac dashboards
@@ -24,6 +24,26 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 - For agents: `agentsview session list --since 1d --limit 20 --json`. Add
   `--include-one-shot --include-automated --include-children` for helpers.
 - Session text is private. Never paste it into a public place.
+- Longest finished sync of one day, in seconds:
+
+```sh
+grep "^$(date +%Y/%m/%d) .* sync operation: .*state=finished" ~/.agentsview/debug.log |
+  grep -oE ' running=[^ ]+' | awk -F= '{ v=$2; s=0
+    while (match(v, /^[0-9.]+(ms|ns|h|m|s|µs)/)) {
+      t=substr(v, 1, RLENGTH); v=substr(v, RLENGTH+1); u=t; sub(/^[0-9.]+/, "", u)
+      s += t * (u=="h" ? 3600 : u=="m" ? 60 : u=="s" ? 1 : u=="ms" ? 0.001 : 0) }
+    if (s > max) max=s } END { printf "%.1f\n", max }'
+```
+
+## Stuck agents
+
+- `node ~/apps/tooling/agentbrew/scripts/stuck-watch-precheck.mjs --list --dry-run`
+  names quiet agents, agents that wait on a finished PR, agents whose last
+  message names `BLOCKED <repo>#<number>`, and checks queued too long. It reads
+  only.
+- Output that starts with `run:` or `skip:` means that the agentbrew checkout is
+  old. It is not an answer: say so.
+- Report the rows as printed. A `note:` line names what was not checked.
 
 ## Agent message board
 
@@ -33,8 +53,17 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 
 ## Health and repair
 
+The three `com.dotfiles` viewers run only with the `dashboards` setting. When
+`~/Library/LaunchAgents/com.dotfiles.mac-dashboard.plist` is absent, the setting
+is off: say so and restart nothing. `dotfiles-mac-dashboard json` still works.
+
 1. `dotfiles-mac-dashboard check` names each viewer that does not answer twice.
    A `first ask failed` line alone means the viewer was slow once, not down.
+   `agentsview-data` alone means the session page is open but gives no numbers,
+   most often while a long sync runs. Read the last `sync operation` lines of
+   `~/.agentsview/debug.log`. While a sync runs (`state=heartbeat`), do not
+   restart: a restart starts the sync again. Report its `phase` and `running`.
+   When no sync runs and a second check still fails, restart it as in step 4.
 2. Before any restart, compare the service state and the load:
    - `launchctl print gui/$(id -u)/<label> | grep -E 'state =|runs ='` (the first
      `state =` line is the service).

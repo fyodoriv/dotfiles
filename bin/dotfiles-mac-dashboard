@@ -8,6 +8,8 @@ Usage: dotfiles-mac-dashboard [serve [port]]   serve the page (default 8765)
        dotfiles-mac-dashboard check            exit 1 and name what is down
                                                (a failed page is asked twice)
        dotfiles-mac-dashboard board [port]     serve the agent message board (default 8766)
+       dotfiles-mac-dashboard run-agentsview <command...>
+                                               run the agentsview server for launchd
 """
 import hashlib
 import http.client
@@ -15,6 +17,8 @@ import json
 import os
 import re
 import shutil
+import signal
+import socketserver
 import subprocess
 import sys
 import threading
@@ -38,12 +42,22 @@ MAC_TITLE = b"<title>Mac workload</title>"
 PROBES = {
     "mac-dashboard": MAC_PROBE,
     "agentsview": "http://127.0.0.1:8080/api/v1/sync/status",
+    # The status address reads no data. This one reads the database, so it shows
+    # a page that is open but cannot give its numbers.
+    "agentsview-data": "http://127.0.0.1:8080/api/v1/stats",
     "netdata": NETDATA.replace("/data", "/info"),
 }
 # A failed page is asked again. Both asks, the pause and board_on() must end
 # inside 60 seconds: agentbrew's daily report stops `check` there.
 PROBE_TIMEOUT = 20
+DATA_TIMEOUT = 10
+# A field that only the agentsview answer has: a server that answers every path
+# must not pass.
+AGENTSVIEW_FIELD = {"agentsview": "startup_pending", "agentsview-data": "session_count"}
 RETRY_PAUSE = 5
+# The log of each long-running job, trimmed while it runs.
+LOG_DIR = "~/.local/share/dotfiles/logs"
+LOG_LINES = 500
 
 
 def series(chart, seconds=600, points=120):
@@ -52,6 +66,8 @@ def series(chart, seconds=600, points=120):
         d = json.load(r)
     # Netdata returns null for missed samples. Drop them: a gap is not a zero.
     rows = [r for r in d["data"][::-1] if None not in r]
+    if not rows:  # a failed part: the page needs at least one row per tile
+        raise ValueError("no samples")
     return {"labels": d["labels"][1:], "rows": rows}
 
 
@@ -196,9 +212,22 @@ def board_server(web, port):
     # board through DNS rebinding. Accept only our own names.
     allowed = (f"127.0.0.1:{port}", f"localhost:{port}")
 
-    class LocalServer(module.HTTPServer):
+    # A thread per request: one idle connection must not stall the page.
+    class LocalServer(socketserver.ThreadingMixIn, module.HTTPServer):
+        daemon_threads = True
+
         def __init__(self, address, handler):
             class Checked(handler):
+                timeout = 30  # drop a connection that sends nothing
+
+                def reply(self, status, payload, content_type):
+                    # Upstream reads each page file again per request. Check
+                    # the very bytes it is about to send.
+                    page = content_type.startswith(("text/html", "text/css", "text/javascript"))
+                    if page and hashlib.sha256(payload).hexdigest() not in BOARD_WEB_SHA.values():
+                        return self.send_error(503, "A page file changed. Nothing was served.")
+                    return super().reply(status, payload, content_type)
+
                 def parse_request(self):
                     if not super().parse_request():
                         return False
@@ -215,8 +244,12 @@ def board_server(web, port):
 
 def serve_board(port):
     # Nothing listens while the board is off or its page files are not there yet.
-    while not (board_on() and board_files()):
-        time.sleep(300)
+    while True:
+        on = board_on()
+        if on and board_files():
+            break
+        # No answer is not "off": a busy Mac can be slow, so ask again soon.
+        time.sleep(30 if on is None else 300)
     module, board = board_server(os.environ.get("DOTFILES_BOARD_WEB", BOARD_WEB), port)
 
     def stop_when_off():
@@ -232,12 +265,20 @@ def serve_board(port):
 def ask(name, url):
     """None when the viewer answers, else why it did not."""
     try:
-        with urllib.request.urlopen(url, timeout=PROBE_TIMEOUT) as r:
+        limit = DATA_TIMEOUT if name == "agentsview-data" else PROBE_TIMEOUT
+        with urllib.request.urlopen(url, timeout=limit) as r:
             body = r.read()
     except (OSError, http.client.HTTPException) as e:
         return str(e) or type(e).__name__
     if name == "mac-dashboard" and MAC_TITLE not in body:
         return "another server holds the port"
+    if name in AGENTSVIEW_FIELD:
+        try:
+            ours = AGENTSVIEW_FIELD[name] in json.loads(body)
+        except (ValueError, TypeError):
+            ours = False
+        if not ours:
+            return "another server holds the port"
     return None
 
 
@@ -264,12 +305,59 @@ def down():
     return list(failed(list(first)))
 
 
+def trim_log(job):
+    """Keep the last LOG_LINES lines. The file stays: launchd holds it open."""
+    try:
+        with open(os.path.expanduser(f"{LOG_DIR}/{job}.launchagent.log"), "r+b") as f:
+            lines = f.readlines()
+            if len(lines) > LOG_LINES:
+                f.seek(0)
+                f.writelines(lines[-LOG_LINES:])
+                f.truncate()
+    except OSError:
+        pass
+
+
+def keep_log_trimmed(job):
+    def loop():
+        while True:
+            trim_log(job)
+            time.sleep(3600)
+
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def other_agentsview():
+    """True while `agentsview serve status` names a server that runs."""
+    try:
+        return run("agentsview", "serve", "status").startswith("agentsview ")
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def run_agentsview(command):
+    child = subprocess.Popen(command)
+    signal.signal(signal.SIGTERM, lambda *_: child.terminate())
+    code = child.wait()
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    # serve exits 1 when another server runs. Wait for that one to stop, or
+    # launchd starts serve again every 60 seconds.
+    if code == 1:
+        while other_agentsview():
+            time.sleep(60)
+    return code if code >= 0 else 128 - code
+
+
 def main(args):
     global PORT
     command = args[0] if args else "serve"
     if command == "json":
         print(json.dumps(snapshot()))
+    elif command == "run-agentsview" and args[1:]:
+        keep_log_trimmed("agentsview")
+        return run_agentsview(args[1:])
     elif command == "board":
+        keep_log_trimmed("agent-board-web")
         serve_board(int(args[1]) if len(args) > 1 else BOARD_PORT)
     elif command == "check":
         bad = down()
@@ -277,6 +365,7 @@ def main(args):
         return 1 if bad else 0
     elif command == "serve":
         PORT = int(args[1]) if len(args) > 1 else PORT
+        keep_log_trimmed("mac-dashboard")
         print(f"Mac workload: http://127.0.0.1:{PORT}/", flush=True)
         ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
     else:

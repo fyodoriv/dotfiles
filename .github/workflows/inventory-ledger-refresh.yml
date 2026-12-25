@@ -2,7 +2,7 @@ name: Inventory ledger refresh
 
 # The Rust inventory ledgers pin Git blob ids, so every source edit makes
 # them stale. Once a day this job regenerates them on feat/chezmoi and
-# pushes commits that change only the three generated files
+# pushes commits that change only the generated ledgers and moved review pins
 # (scripts/inventory-ledger-refresh.sh). Branch protection is off and
 # Actions cannot open pull requests in this repo, so this is the one bot
 # commit straight to feat/chezmoi (docs/ci-setup.md).
@@ -30,6 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: feat/chezmoi
+          fetch-depth: 0 # the refresh reads the pinned old blobs
           persist-credentials: false
       - name: Install shell parser on Linux
         run: |

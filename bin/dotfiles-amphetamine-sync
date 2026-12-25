@@ -123,7 +123,7 @@ capture_local_subset() {
     return 3
   fi
   local tmp_plist
-  tmp_plist=$(mktemp -t amphetamine-export.XXXXXX.plist)
+  tmp_plist=$(mktemp "${TMPDIR:-/tmp}/amphetamine-export.plist.XXXXXX")
   # `defaults export` writes the entire plist as XML.
   local export_rc=0
   run_with_timeout "$DEFAULTS_TIMEOUT_SEC" defaults export "$DOMAIN" "$tmp_plist" || export_rc=$?
@@ -148,7 +148,7 @@ capture_local_subset() {
 # key as XML into a new plist, and convert only that one.
 plist_subset_json() {
   local src="$1" sub key value rc
-  sub=$(mktemp -t amphetamine-subset.XXXXXX.plist)
+  sub=$(mktemp "${TMPDIR:-/tmp}/amphetamine-subset.plist.XXXXXX")
   {
     printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n'
     for key in "${SYNCED_KEYS[@]}"; do
@@ -178,8 +178,8 @@ apply_one_key() {
 
   # Build a single-key plist with just this key, then extract the value.
   local tmp_plist tmp_xml
-  tmp_plist=$(mktemp -t amphetamine-apply.XXXXXX.plist)
-  tmp_xml=$(mktemp -t amphetamine-val.XXXXXX.xml)
+  tmp_plist=$(mktemp "${TMPDIR:-/tmp}/amphetamine-apply.plist.XXXXXX")
+  tmp_xml=$(mktemp "${TMPDIR:-/tmp}/amphetamine-val.xml.XXXXXX")
   jq --arg k "$key" '{($k): .[$k]}' "$json_file" | plutil -convert xml1 -o "$tmp_plist" -
 
   # plutil -extract emits the inner value (not the wrapping dict), in
@@ -294,7 +294,7 @@ cmd_diff() {
   esac
 
   local local_tmp
-  local_tmp=$(mktemp -t amphetamine-local.XXXXXX.json)
+  local_tmp=$(mktemp "${TMPDIR:-/tmp}/amphetamine-local.json.XXXXXX")
   if ! printf '%s\n' "$subset" | jq -S '.' > "$local_tmp"; then
     err "cannot compare: jq could not read the local preferences"
     rm -f "$local_tmp"
@@ -328,6 +328,10 @@ cmd_status() {
   local_triggers_on=$(run_with_timeout "$DEFAULTS_TIMEOUT_SEC" defaults read "$DOMAIN" "Enable Triggers") || read_rc=$?
   if [ "$read_rc" -eq 124 ]; then
     warn "cannot read Amphetamine prefs (privacy prompt?): timed out after ${DEFAULTS_TIMEOUT_SEC}s"
+    return 0
+  fi
+  if [ "$read_rc" -eq 125 ]; then
+    warn "cannot read Amphetamine prefs: no temporary file could be created"
     return 0
   fi
   [ "$read_rc" -eq 0 ] || local_triggers_on="(absent)"

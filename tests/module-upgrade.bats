@@ -280,7 +280,7 @@ _cask_fixture() {
   FIX_MODE=true
   run source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
   [ "${#lines[@]}" -eq 1 ]
-  [ "$output" = "empty cask app — restore: $(printf 'cp -npR %q %q' "$backup/." "$app")" ]
+  [ "$output" = "empty cask app — if macOS says Operation not permitted, allow your terminal in System Settings → Privacy & Security → App Management; restore: $(printf 'cp -npR %q %q' "$backup/." "$app")" ]
   [ ! -e "$app/Contents" ]
   bash -c "${output#*restore: }"
   [ -f "$app/Contents/Info.plist" ]

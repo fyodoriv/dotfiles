@@ -71,6 +71,12 @@ short version every contributor needs:
    line matches. Those messages give the ref kind and a short id, never the
    matched text. A tagger email gets the same private-email check as a
    commit author (#1149).
+   A push sends the stored objects, so the leak hooks read those. They turn
+   off replace refs (`GIT_NO_REPLACE_OBJECTS`) and the graft file
+   (`GIT_GRAFT_FILE`). Hooks that run after them inherit both settings.
+   Shallow clones work as before.
+   Each read of content asks Git for the stored text: no text converter, no
+   external diff, no `binary` attribute and no output encoding for messages.
    The per-commit scans skip only what the destination itself says it has
    (#1430, #1439); no local ref is trusted. For a known branch that is the
    reported tip, plus the destination's default branch when the range holds a
@@ -83,6 +89,14 @@ short version every contributor needs:
    counting a parent only when the run scans it or a trusted tip reaches it.
    The hook plans each merge once per ref, from one `git diff-tree` per counted
    parent, so files that a merge takes unchanged cost no extra Git call (#1445).
+   Whether a trusted tip reaches a parent is one `git rev-list` call for all
+   tips together, so a destination with many branches adds no calls (#1584).
+   When that call fails, for example on a tip that Git cannot read, the hook
+   blocks the push.
+   To skip the lines that the destination already holds in a matching file,
+   the scan looks that file up on all trusted tips with one
+   `git cat-file --batch-check` call, then reads each distinct version with one
+   `git cat-file --batch` call (#1586). A failed call blocks the push.
    When a pushed ref adds no commit the remote lacks (for example a new
    tag on a commit already on `origin`), the hook still scans the whole
    pushed tree, but it skips the per-commit history and marker scans:

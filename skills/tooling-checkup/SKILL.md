@@ -240,6 +240,7 @@ never `act`. A row counts as explained when a listed app is in its top 3
 processes. `DOTFILES_EXPLAINED_LOAD` (comma or space separated) replaces the
 default list; `~/.config/dotfiles/explained-load` (one name per line) adds to
 it. `load_overload_rows` counts only the unexplained rows.
+`load_overload_rows_unheld`: those with no `heavy-run` holder.
 
 Each line has a verdict:
 
@@ -309,7 +310,7 @@ Read the last 7 days, per project and overall:
 python3 <skill-dir>/scripts/agent_time_review.py --days 7
 ```
 
-It wraps `agent-perf.mjs report` and the `session-report` analyzer. It
+It wraps `agent-perf.mjs report` and, if installed, the `session-report` analyzer. It
 prints the top 3 recurring steps (2+ calls) per project and overall, a `fix:`
 line per known fix, the change since the last checkup, and one speedup line
 per step seen in 2+ sessions at 1+ min/day. A subagent the lead did not wait

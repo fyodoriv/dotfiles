@@ -145,13 +145,80 @@ dotfiles Bash hook and that its p95 stays under half its timeout.
 The guard blocks missing, empty, or malformed command input. It reports a clear
 error instead of allowing an unparsed command to proceed.
 
-The guard uses `shfmt` to recognize one plain `cat` text write or display.
-Only its wholly quoted heredoc bodies are masked before command checks.
-Shell consumers, pipelines, arithmetic, unquoted substitutions, special-file
-outputs, and commands after a heredoc keep the conservative checks. The
-deployment script links the syntax filter beside the hook. A missing parser
-or failed proof also keeps the original command. Homebrew installs `shfmt`
-on both profiles.
+The guard has its own time limit (#1557). A hook that passes the limit of the
+hook runner does not block, so the command would run unchecked. For a command
+over 2 KB the guard runs its checks in a child process. After 20 s
+(`DOTFILES_GIT_GUARD_LIMIT`, in seconds) it kills the child and everything the
+child started, and refuses the command. The message says to write the file with
+the Write tool and to run the git command alone. A child that dies from a signal
+also refuses.
+
+Guard time grows in line with the command size. Bash 3.2 (macOS) rescans a
+whole string for each `${x//y/}` match and walks an array for each `${a[i]}`.
+So the guard edits text by word splitting and joining, never indexes a long
+word list, and calls no function while one is in `$@`.
+Keep new checks to that shape; the `#1557` tests hold the time.
+
+A note body is data (#1538). The guard uses `shfmt` to find each note and cuts
+its body out before any check reads the command. The `note_bodies` filter in
+`plain-document-write.jq` is the one owner of this decision. A note is a
+here-document with a quoted opener, at the top level of the command, read by:
+
+- `cat`, to the terminal or to a `.md`, `.txt` or `.json` file
+- `git commit -F -`
+- `gh issue` or `gh pr` with `--body-file -`
+
+The body is data only when every other command in the call is on this closed
+list, joined by `;`, a new line, `&&`, `||` or a pipe:
+
+- `cat`, `head`, `tail`, `wc`, `grep`, `ls`, `diff`, `jq`, `echo`, `printf`
+  (without `-v`), `true`, `pwd`, `cd`
+- `git status`, `add`, `commit`, `log`, `diff`, `show`, `push` (also after
+  `-C <dir>`), with a short list of options
+- `gh pr` or `gh issue` with `view`, `checks`, `create`, `comment`, `edit`
+- `orca agent send`
+- `python3 <script>.py`
+- `timeout <time>` before any of these
+
+Each word must be taken as written: no expansion, backslash, quote inside a
+word, `*`, `?`, `[` or `{`. No listed command may have a redirect, except
+`2>&1` and `/dev/null`. Anything else keeps the strict reading of the whole
+text, so `bash`, `mv`, `npm`, a loop or a variable beside a note is refused as
+before.
+
+The list trusts a `.py` script that takes the note as data.
+
+Beside another command, only a `.md` or `.txt` note file is trusted: a `.json`
+file can be the command list of a Git hook tool. A relative note path is refused
+when the call contains `cd`.
+
+One loop that only prints each folder's branch passes (#1553):
+
+```bash
+ls -d wt/x*; for d in wt/x*; do echo "$d $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done
+```
+
+The command may hold only these characters, read in the byte locale: ASCII
+letters, digits, space, line feed and `" $ ( ) * . / - ; |`. `shfmt` and the
+shells read some other characters differently, such as a backslash, a carriage
+return or `#` inside `$( )`. Any other character keeps the strict reading.
+
+The `print-loop` mode of the same filter then holds this closed list:
+
+- At the top level: `ls` with plain words, and `for` loops.
+- The loop name is one lowercase letter, `dir`, `repo` or `wt`.
+- A loop word is a plain word without `**`.
+- The loop body is only `echo` with double-quoted words.
+- Inside them: text, `$d`, and `$( )` with one statement: `git -C $d branch
+  --show-current` or `git -C $d status --porcelain`, alone or piped to `wc -l`.
+
+The loop can read `$d` without quotes, so the hook also expands each loop word.
+A folder name with a space or a leading `-` keeps the strict reading.
+
+A shell reader (`bash <<'EOF'`, `cat <<'EOF' | sh`), an unquoted opener and a
+special-file output also keep the conservative checks. The deployment script
+links the syntax filter beside the hook. A missing parser or failed proof keeps
+the original command. Homebrew installs `shfmt` on both profiles.
 
 For a direct `gh issue create` call, the parser can identify one ordinary
 quoted body passed with `--body` or `-b`. The guard omits that body
@@ -221,25 +288,55 @@ How it decides:
    parsed words decide.
 3. Quoted words count as data only in a known inert command: `echo`,
    `printf`, `jq`, `cat`, `gh`, `git` (without a global `-c` or
-   `--config-env`), `test`, and plain file and text tools (`ls`, `grep`,
-   `head`, `diff`, ...). Any other command (`rg --pre`, `awk`, `make`, `npm`,
+   `--config-env`, and without a call that runs an argument as a command, listed
+   below), `test`, and plain file and text tools
+   (`ls`, `grep`, `head`, `diff`, ...). Any other command (`rg --pre`, `awk`, `make`, `npm`,
    a shell, an interpreter, `ssh`), a rewritten command word (`$cmd`), or a
    write to a pipe, device or symlink falls back to the text scan, the old
    conservative check. A failed parse or a missing `shfmt` also falls back.
-   The text scan splits words at `=` and `!` too, so `X='git reset --hard'`
-   and `alias.x='!git ...'` show their `git` word.
-4. The repo checks run in the folder the command acts on: the hook's `cwd`,
+   The text scan also reads the `git` word after a `=` or `!`, so
+   `X='git reset --hard'` and `alias.x='!git ...'` show it.
+4. The subcommand is read after every global option, such as `-c name=value`,
+   `--config-env`, `--attr-source` or `--exec-path=DIR`. An unknown option may
+   take the next word or not, so both readings are checked. An inline alias
+   (`-c alias.x=...`) is checked as the command it runs. A quoted or escaped
+   option value also reaches the parsed check, because it can hold a separator.
+5. The repo checks run in the folder the command acts on: the hook's `cwd`,
    then each `-C <dir>` and literal `cd <dir>`. An unknown folder skips the
    history check. A shallow clone, an unborn `HEAD` or a missing default
    branch also skips it. The default branch is `origin/HEAD`, else
    `origin/main` or `origin/master`. A stale `origin/HEAD` can cause a false
    block; the hint names `git remote set-head origin --auto`.
-5. The history and worktree queries run the first real `git` binary, not a
+6. The history and worktree queries run the first real `git` binary, not a
    script wrapper such as dotfiles `bin/git` (about 20 ms less per call).
    `DOTFILES_TOOLING_ROOT` (default `~/apps/tooling`) names the tooling root.
 
-Known gaps: a `cd` inside a subshell is still followed for later commands; a
-Git alias (`git -c alias.x='stash drop' x`) is not expanded.
+These Git calls run or store an argument as a command, so the whole text gets
+the conservative scan too (#1555):
+
+| Call | Argument |
+|---|---|
+| `rebase`, `difftool` | `-x`, `--exec`, `--extcmd` |
+| `submodule foreach`, `bisect run`, `filter-branch`, `send-email` | the command or filter |
+| `grep` | `-O`, `--open-files-in-pager=` |
+| `for-each-repo` | the subcommand after its options |
+| `config` | a `!` alias, or a `core.editor` or `sequence.editor` value, that names `git` |
+| `fetch`, `pull`, `ls-remote`, `clone` | `--upload-pack` (also `clone -u`, joined or not, and `ls-remote --exec`) |
+| `push`, `archive` | `--receive-pack`, `--exec` |
+| any call after `GIT_SEQUENCE_EDITOR=` or `GIT_EDITOR=` | an editor command that names `git` or cannot be read, also when exported |
+
+An unreadable word, such as `"$(...)"`, counts as such an argument for `rebase`.
+For `difftool`, `grep`, `config` and the transport calls it counts only when the
+command text also holds the option it could hide.
+
+A quoted global option value (`-C "a b"`, `-c user.name="a;b"`), an inline alias
+(`-c alias.x='branch -D'`) and `for-each-repo` can hide the subcommand from a
+word check. Both the Git checks and the branch check also read the command with
+these rewritten the way Git reads them. The rewrite only adds refusals. A command
+over 8 KB is not rewritten, to stay within the time limit.
+
+Known gaps: a `cd` inside a subshell is still followed for later commands. An
+alias from a Git config file or `--config-env` is not expanded.
 
 Replaying the hook by hand: set `DOTFILES_NATIVE_GUARD_BYPASS=1`, and run
 outside the agent sandbox. In the sandbox, bash here-strings and `mktemp -d`
@@ -757,6 +854,21 @@ sees only commands an agent types, not tests that start inside `git push`.
 `heavy_run_browser_slots` (default 1; env `HEAVY_RUN_BROWSER_SLOTS`): over all
 projects, at most that many browser runs go at once.
 
+A browser test command counts without the flag, because the agent hook and
+people type plain `heavy-run`. These are recognized, also behind `env` or
+`timeout N` (without flags). `VAR=x` works only before `heavy-run` or behind
+`env`:
+
+- `playwright test`, also through `npx`, `bunx`, or `npm`/`pnpm`/`yarn` `exec`;
+- `e2e*` and `ui*` package scripts, and `make e2e`;
+- `e2e.sh`, and a `bash -c` or `sh -c` string with `playwright test` or an
+  `e2e` package script.
+
+Other names, such as `npm test` or a gate script that starts a browser inside,
+need `--browser`. `make e2e` counts also in a repo where it starts no browser;
+it then only waits. To let more browser runs go at once, raise
+`heavy_run_browser_slots`.
+
 - A browser run that waits only for this limit is skipped, like a project at
   its cap. Later runs that need no browser start while it waits. `--status`
   shows `browser limit: 1/1 browser runs`, and marks running ones `[browser]`.
@@ -766,6 +878,11 @@ projects, at most that many browser runs go at once.
   `heavy-run --browser make e2e` counts once, and the `heavy-run --browser`
   calls inside it add nothing.
 - The limit does not change any other limit.
+
+To check that overload comes from outside the queue, run
+`skills/tooling-checkup/scripts/machine_metrics.py --hours 24`. The
+`load_overload_rows_unheld` line counts load samples over 2 x CPUs that had no
+`heavy-run` holder. The load sampler records the holder count in each sample.
 
 A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the same day
 (WindowServer watchdog panic). By default, `heavy-run` pauses active runs and queues new runs
@@ -909,6 +1026,35 @@ run, `heavy-run` unloads idle models. Ollama loads a model again on its next cal
   (`~/.local/state/dotfiles/heavy-run-waits.log`). More than 10 an hour for one
   model means a caller keeps loading it: fix the caller.
 - `dotfiles config set heavy_run_free_model 0` or `HEAVY_RUN_FREE_MODEL=0` turns it off.
+
+### Hung runs: idle watchdog and time limit
+
+A hung test run can keep the only slot for a long time while agents wait (#741).
+
+- **Idle run.** Its processes used under 1% of one core for
+  `heavy_run_idle_seconds` (600) and no new process appeared. `0` turns it off.
+- **Report (default).** `heavy-run --status` shows `(idle for 12m)`. The wait
+  log gets one `idle` line for each idle period, with the pid, slot, program
+  name (no arguments) and project.
+  Nothing is stopped: a run that waits for a local server, `ssh` or hosted
+  checks looks the same as a hung one.
+- **A parent that starts a new short process again and again** never counts as
+  idle: `heavy_run_max_seconds` covers it.
+- **Stop (opt in).** `heavy_run_idle_action: stop` ends an idle run.
+- **Time limit (off).** `heavy_run_max_seconds` stops a run after that much run
+  time, for callers that forget `timeout` or `--bail`.
+- **How it stops.** The process tree gets `TERM`, then `KILL` 5 seconds later.
+  `heavy-run` exits 124 and the slot is free. A process that left the tree
+  before the stop, such as `( sleep 60 & )`, stays alive.
+- **Where you see why.** `heavy-run: stopping the run: <reason>` on stderr,
+  `(stopping: <reason>)` in `heavy-run --status`, and a `stopped` line in the
+  wait log.
+- **Not counted as idle.** Time while the run is paused (by `heavy-run` or by
+  `SIGSTOP` from something else) or the Mac sleeps.
+- **Never idle.** A tree with `docker`, `podman`, `bazel`, Gradle, `sccache` or
+  `ollama` in it: their work runs outside the tree.
+- **One run only.** `HEAVY_RUN_IDLE_SECONDS=0 heavy-run <command>`. Set it on the
+  outer run: a nested `heavy-run` does not watch.
 
 ### Auto load cap
 

@@ -7,6 +7,11 @@
 export -n OSS_READINESS_INTERNAL_PATTERN="${OSS_READINESS_INTERNAL_PATTERN:-}"
 export -n OSS_READINESS_PRIVATE_EMAIL_PATTERN="${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}"
 
+# A push sends the stored objects, so the scans read those: no replace refs and
+# no graft file. A path under /dev/null cannot exist, so Git reads no grafts
+# and prints no hint. Git calls of a script that loads this library inherit it.
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/no-grafts
+
 OSS_READINESS_SECRET_PATTERNS=(
   'ghp_[A-Za-z0-9]{36}'
   'gho_[A-Za-z0-9]{36}'
@@ -414,32 +419,55 @@ oss_readiness_scan_secrets() {
   return "$hit"
 }
 
-# Writes the lines of file "$2" that no blob "$3"... of repo "$1" holds.
-# Returns 2 when a blob cannot be read.
+# Writes the lines of file "$2" that no blob "$3"... of repo "$1" holds. One
+# Git call reads each distinct blob once. Returns 2 when a blob cannot be read.
 oss_readiness_lines_not_in() {
+  # The table below needs bash 4. An older shell must never read as clean.
+  [ "${BASH_VERSINFO[0]}" -ge 4 ] || return 2
   local repo="$1" content="$2" sha known status=0
+  local -a ids=()
+  local -A seen=()
   shift 2
-  known="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-known.XXXXXX")" || return 2
   for sha in "$@"; do
-    { git -C "$repo" cat-file blob "$sha" && echo; } >> "$known" 2>/dev/null || { rm -f "$known"; return 2; }
+    [ -n "${seen[$sha]:-}" ] || ids+=("$sha")
+    seen[$sha]=1
   done
+  known="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-known.XXXXXX")" || return 2
+  if [ "${#ids[@]}" -gt 0 ]; then
+    # No input line has a "rest", so the line before each blob is empty.
+    printf '%s\n' "${ids[@]}" | git -C "$repo" cat-file --batch='%(rest)' > "$known" 2>/dev/null ||
+      { rm -f "$known"; return 2; }
+    # A blob that is not there does not fail the call. It prints "<id> missing".
+    LC_ALL=C grep -q -a -x -F -f <(printf '%s missing\n' "${ids[@]}") -- "$known" || status=$?
+    [ "$status" -eq 1 ] || { rm -f "$known"; return 2; }
+    status=0
+  fi
   LC_ALL=C grep -a -v -x -F -f "$known" -- "$content" || status=$?
   rm -f "$known"
   [ "$status" -le 1 ] || return 2
 }
 
 # Writes the lines of file "$3" that no revision "$4"... holds in path "$2"
-# of repo "$1". Returns 2 when a revision cannot be read.
+# of repo "$1". One Git call looks up all revisions, so the cost does not grow
+# with the destination's branches (#1586). Returns 2 when a revision cannot be
+# read.
 oss_readiness_new_lines() {
-  local repo="$1" path="$2" content="$3" rev entry type sha
+  local repo="$1" path="$2" content="$3" rev out tree entry
   local -a blobs=()
   shift 3
-  for rev in "$@"; do
-    entry="$(git -C "$repo" ls-tree --full-tree "$rev" -- "$path" 2>/dev/null)" || return 2
-    # "<mode> <type> <sha><tab><path>", or nothing when the path is not there.
-    read -r _ type sha _ <<< "$entry"
-    [ "$type" != "blob" ] || blobs+=("$sha")
-  done
+  # Treat unusual path names as new lines.
+  if [[ "$path" == *$'\n'* || "$path" == *$'\r'* || "$path" =~ -g[0-9a-fA-F]{4,} ]]; then
+    cat -- "$content" || return 2
+    return 0
+  fi
+  # Two answers for each revision: its tree, to prove that it can be read, and
+  # the entry at the path, which is "<name> missing" when there is none.
+  out="$(for rev in "$@"; do printf '%s^{tree}\n%s:%s\n' "$rev" "$rev" "$path"; done |
+    git -C "$repo" cat-file --batch-check 2>/dev/null)" || return 2
+  while IFS= read -r tree && IFS= read -r entry; do
+    [[ "$tree" =~ ^[0-9a-f]+\ tree\ [0-9]+$ ]] || return 2
+    [[ ! "$entry" =~ ^([0-9a-f]+)\ blob\ [0-9]+$ ]] || blobs+=("${BASH_REMATCH[1]}")
+  done <<< "$out"
   oss_readiness_lines_not_in "$repo" "$content" "${blobs[@]}"
 }
 
@@ -454,7 +482,7 @@ oss_readiness_new_lines() {
 # diff-tree for each of those parents, so the cost does not grow with the files.
 # Returns 2 when git failed.
 oss_readiness_merge_plan() {
-  local repo="$1" commit="$2" out="$3" row parent tip path meta old_mode new_mode old_sha new_sha kind dir known status every=""
+  local repo="$1" commit="$2" out="$3" row parent unreached path meta old_mode new_mode old_sha new_sha kind dir known status every=""
   local -a parents=() tips=() known_parents=() refs=() order=() gone=()
   local -A hits=() modes=() shas=() held=() bases=() folders=()
   [ ! -f "$out" ] || return 0
@@ -469,13 +497,18 @@ oss_readiness_merge_plan() {
       grep -qxF -- "$parent" "$OSS_READINESS_SCAN_LIST" || status=$?
       [ "$status" -le 1 ] || return 2
       [ "$status" -eq 0 ] || known=0
-      for tip in "${tips[@]}"; do
-        [ "$known" -eq 0 ] || break
+      if [ "$known" -eq 0 ] && [ "${#tips[@]}" -gt 0 ]; then
+        # One call for all tips (#1584). It prints nothing when a tip reaches
+        # the parent, and fails when a tip cannot be read. Each "^" must be on
+        # stdin: a --not on the command line does not apply there. Git walks by
+        # commit date: wrong dates can only make the scan look at more commits,
+        # never at fewer.
         status=0
-        git -C "$repo" merge-base --is-ancestor "$parent" "$tip" 2>/dev/null || status=$?
-        [ "$status" -le 1 ] || return 2
-        [ "$status" -ne 0 ] || known=1
-      done
+        unreached="$(printf '^%s\n' "${tips[@]}" |
+          git -C "$repo" rev-list --max-count=1 "$parent" --stdin 2>/dev/null)" || status=$?
+        [ "$status" -eq 0 ] || return 2
+        [ -n "$unreached" ] || known=1
+      fi
     fi
     [ "$known" -eq 0 ] || known_parents+=("$parent")
   done
@@ -558,9 +591,10 @@ oss_readiness_commit_adds() {
   parents=("${parents[@]:1}")
   if [ "${#parents[@]}" -lt 2 ]; then
     if [ "$want" = "names" ]; then
-      git -C "$repo" show --format= --name-only --diff-filter=ACR "$commit" 2>/dev/null || return 2
+      git -C "$repo" -c core.quotePath=false show --root --format= --name-only --diff-filter=ACR "$commit" 2>/dev/null || return 2
     else
-      git -C "$repo" show --format= --no-color --no-ext-diff --text --unified=0 "$commit" 2>/dev/null || return 2
+      git -C "$repo" -c core.quotePath=false show --root --format= --no-color --no-ext-diff --no-textconv --text \
+        --unified=0 --src-prefix=a/ --dst-prefix=b/ "$commit" 2>/dev/null || return 2
     fi
     return 0
   fi

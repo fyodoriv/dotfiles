@@ -106,7 +106,7 @@ plugin_launchagents_render() {
   : > "$state.new" || return 1
   for tmpl in "$src"/*.plist; do
     [ -f "$tmpl" ] || continue
-    rendered="$(mktemp)"
+    rendered="$(mktemp "${TMPDIR:-/tmp}/plugin-rendered.XXXXXX")"
     sed -e "s|@HOME@|$HOME|g" -e "s|@PLUGIN_DIR@|$path|g" "$tmpl" > "$rendered"
     label="$(_plugin_plist_label "$rendered")"
     if [ -z "$label" ] || [[ "$label" == */* || "$label" == *$'\n'* ]]; then
@@ -343,25 +343,25 @@ plugin_settings_user_file() {
 # result and prints conflicts on stderr. Returns 1 on bad JSON.
 plugin_settings_merge() {
   local target="$1" base="$2" out="$3" name path file layers tmp user
-  layers="$(mktemp)"
+  layers="$(mktemp "${TMPDIR:-/tmp}/plugin-layers.XXXXXX")"
   echo '[]' > "$layers"
   while IFS=$'\t' read -r name path; do
     [ -n "$name" ] || continue
     file="$(T="$target" yq -r '.contributes.settings[strenv(T)] // ""' "$path/dotfiles-plugin.yaml")"
     [ -n "$file" ] && [ -f "$path/$file" ] || continue
-    tmp="$(mktemp)"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/plugin-ext.XXXXXX")"
     jq --arg n "plugin $name" --slurpfile s "$path/$file" '. + [{name: $n, kind: "plugin", data: $s[0]}]' \
       "$layers" > "$tmp" || { echo "plugin $name: $file is not valid JSON" >&2; rm -f "$tmp" "$layers"; return 1; }
     mv "$tmp" "$layers"
   done < <(plugin_verified_list)
   user="$(plugin_settings_user_file "$target")"
   if [ -f "$user" ]; then
-    tmp="$(mktemp)"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/plugin-ext.XXXXXX")"
     jq --slurpfile s "$user" '. + [{name: "user", kind: "user", data: $s[0]}]' "$layers" > "$tmp" ||
       { echo "$user is not valid JSON" >&2; rm -f "$tmp" "$layers"; return 1; }
     mv "$tmp" "$layers"
   fi
-  tmp="$(mktemp)"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/plugin-ext.XXXXXX")"
   jq --slurpfile layers "$layers" '
     reduce ($layers[0][] | .data | del(._force)) as $l (.; . * $l)
     | reduce ($layers[0][] | select(.kind == "plugin") | .data._force // {}) as $f (.; . * $f)' \
@@ -455,11 +455,14 @@ plugin_validate_run() {
       while IFS=$'\t' read -r kind msg; do
         case "$kind" in
           PASS) pass "$name: $msg" ;;
-          FAIL) fail "$name: $msg" ;;
+          FAIL) fail "$name: $msg"; failed_check_ids+=("plugin.$name.validate") ;;
           WARN) audit_warn "$name: $msg" ;;
         esac
       done <<< "$out"
-      [ "$status" -eq 0 ] || fail "plugin $name validate script $(basename "$script") failed (exit $status; 142 = timeout)"
+      if [ "$status" -ne 0 ]; then
+        fail "plugin $name validate script $(basename "$script") failed (exit $status; 142 = timeout)"
+        failed_check_ids+=("plugin.$name.validate")
+      fi
     done
   done < <(plugin_verified_list 2>/dev/null)
 }

@@ -102,6 +102,18 @@
 {{- if hasKey . "heavy_run_free_model" -}}
 {{-   $heavyRunFreeModel = .heavy_run_free_model -}}
 {{- end -}}
+{{- $heavyRunIdle := "" -}}
+{{- if hasKey . "heavy_run_idle_seconds" -}}
+{{-   $heavyRunIdle = .heavy_run_idle_seconds -}}
+{{- end -}}
+{{- $heavyRunIdleAction := "" -}}
+{{- if hasKey . "heavy_run_idle_action" -}}
+{{-   $heavyRunIdleAction = .heavy_run_idle_action -}}
+{{- end -}}
+{{- $heavyRunMaxSeconds := "" -}}
+{{- if hasKey . "heavy_run_max_seconds" -}}
+{{-   $heavyRunMaxSeconds = .heavy_run_max_seconds -}}
+{{- end -}}
 {{/* claude_permissions: manage (default) pins bypassPermissions in Claude
      Code and the ~/bin/claude wrapper; keep leaves the person's prompts on. */ -}}
 {{- $claudePermissions := "manage" -}}
@@ -395,6 +407,15 @@ data:
 {{- end }}
 {{- if ne (toString $heavyRunFreeModel) "" }}
   heavy_run_free_model: {{ $heavyRunFreeModel }}
+{{- end }}
+{{- if ne (toString $heavyRunIdle) "" }}
+  heavy_run_idle_seconds: {{ $heavyRunIdle }}
+{{- end }}
+{{- if $heavyRunIdleAction }}
+  heavy_run_idle_action: {{ $heavyRunIdleAction }}
+{{- end }}
+{{- if ne (toString $heavyRunMaxSeconds) "" }}
+  heavy_run_max_seconds: {{ $heavyRunMaxSeconds }}
 {{- end }}
 {{- if ne $claudePermissions "manage" }}
   claude_permissions: {{ $claudePermissions | quote }}

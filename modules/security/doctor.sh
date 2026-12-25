@@ -179,7 +179,7 @@ check_advisory "security.git_gpgsign" "Git commits GPG signed" \
 # semantic (the shell won't send SIGHUP to that job on exit), no blocked
 # binary. See dotfiles/home/zshrc.ai-tools history for the 2026-05-12
 # regression-and-fix trail; the canonical doc lives in
-# agentbrew/skill-plugins/local-llm-warmup/SKILL.md.
+# agentbrew/skill-plugins/workflow/local-llm-warmup/SKILL.md.
 #
 # The check scans the operator's actively-sourced zsh/bash init files
 # for non-comment `nohup` invocations and surfaces them as RED.
@@ -1120,10 +1120,10 @@ if [ "$_endpoint_hardening_on" = "true" ] && [ -d /opt/homebrew/bin ]; then
   fi
   _sandbox_find="$(PATH="$_sandbox_hb_path" command -v find 2>/dev/null || true)"
   if [ "$_sandbox_find" = '/usr/bin/find' ]; then
-    check "security.sandbox_homebrew_only_find_system" \
+    check_advisory "security.sandbox_homebrew_only_find_system" \
       "Homebrew-only sandbox PATH hits /usr/bin/find (system-signed; prepend dotfiles/bin)" \
       "false" \
-      "chezmoi apply  # preToolUse prepend-endpoint-path hook; dotfiles-link-find-shim"
+      "no auto-fix: a shell with this PATH skips dotfiles/bin; agent hooks add it, so use zsh for other subshells"
   elif [ -n "$_sandbox_find" ] && [ "$_sandbox_find" != "$DOTFILES_DIR/bin/find" ] && command -v codesign >/dev/null 2>&1 && [ -f "$_sandbox_find" ]; then
     check "security.sandbox_find_signed" \
       "bare Homebrew gfind is adhoc-signed (endpoint-safe when sandbox PATH skips dotfiles/bin)" \
@@ -1132,17 +1132,17 @@ if [ "$_endpoint_hardening_on" = "true" ] && [ -d /opt/homebrew/bin ]; then
   fi
   _sandbox_grep_sys="$(PATH="$_sandbox_hb_path" command -v grep 2>/dev/null || true)"
   if [ "$_sandbox_grep_sys" = '/usr/bin/grep' ]; then
-    check "security.sandbox_homebrew_only_grep_system" \
+    check_advisory "security.sandbox_homebrew_only_grep_system" \
       "Homebrew-only sandbox PATH hits /usr/bin/grep (system-signed; prepend dotfiles/bin)" \
       "false" \
-      "chezmoi apply  # preToolUse prepend-endpoint-path hook; dotfiles-link-grep-shim"
+      "no auto-fix: a shell with this PATH skips dotfiles/bin; agent hooks add it, so use zsh for other subshells"
   fi
   _sandbox_sed="$(PATH="$_sandbox_hb_path" command -v sed 2>/dev/null || true)"
   if [ "$_sandbox_sed" = '/usr/bin/sed' ]; then
-    check "security.sandbox_homebrew_only_sed_system" \
+    check_advisory "security.sandbox_homebrew_only_sed_system" \
       "Homebrew-only sandbox PATH hits /usr/bin/sed (system-signed; prepend dotfiles/bin)" \
       "false" \
-      "chezmoi apply  # preToolUse prepend-endpoint-path hook; dotfiles-link-sed-shim"
+      "no auto-fix: a shell with this PATH skips dotfiles/bin; agent hooks add it, so use zsh for other subshells"
   elif [ -n "$_sandbox_sed" ] && [ "$_sandbox_sed" != "$DOTFILES_DIR/bin/sed" ] && command -v codesign >/dev/null 2>&1 && [ -f "$_sandbox_sed" ]; then
     check "security.sandbox_sed_signed" \
       "bare Homebrew gsed is adhoc-signed (endpoint-safe when sandbox PATH skips dotfiles/bin)" \
@@ -1151,10 +1151,10 @@ if [ "$_endpoint_hardening_on" = "true" ] && [ -d /opt/homebrew/bin ]; then
   fi
   _sandbox_awk="$(PATH="$_sandbox_hb_path" command -v awk 2>/dev/null || true)"
   if [ "$_sandbox_awk" = '/usr/bin/awk' ]; then
-    check "security.sandbox_homebrew_only_awk_system" \
+    check_advisory "security.sandbox_homebrew_only_awk_system" \
       "Homebrew-only sandbox PATH hits /usr/bin/awk (system-signed; prepend dotfiles/bin)" \
       "false" \
-      "chezmoi apply  # preToolUse prepend-endpoint-path hook; dotfiles-link-awk-shim"
+      "no auto-fix: a shell with this PATH skips dotfiles/bin; agent hooks add it, so use zsh for other subshells"
   elif [ -n "$_sandbox_awk" ] && [ "$_sandbox_awk" != "$DOTFILES_DIR/bin/awk" ] && command -v codesign >/dev/null 2>&1 && [ -f "$_sandbox_awk" ]; then
     check "security.sandbox_awk_signed" \
       "bare Homebrew gawk is adhoc-signed (endpoint-safe when sandbox PATH skips dotfiles/bin)" \
@@ -1163,10 +1163,10 @@ if [ "$_endpoint_hardening_on" = "true" ] && [ -d /opt/homebrew/bin ]; then
   fi
   _sandbox_py="$(PATH="$_sandbox_hb_path" command -v python3 2>/dev/null || true)"
   if [ "$_sandbox_py" = '/usr/bin/python3' ]; then
-    check "security.sandbox_homebrew_only_python3_system" \
+    check_advisory "security.sandbox_homebrew_only_python3_system" \
       "Homebrew-only sandbox PATH hits /usr/bin/python3 (system-signed; prepend dotfiles/bin)" \
       "false" \
-      "chezmoi apply  # preToolUse prepend-endpoint-path hook; dotfiles-link-python-shim"
+      "no auto-fix: a shell with this PATH skips dotfiles/bin; agent hooks add it, so use zsh for other subshells"
   elif [ -n "$_sandbox_py" ] && [ "$_sandbox_py" != "$DOTFILES_DIR/bin/python3" ] && echo "$_sandbox_py" | grep -q '.local/share/uv/python' && command -v codesign >/dev/null 2>&1 && [ -f "$_sandbox_py" ]; then
     check "security.sandbox_python3_signed" \
       "bare uv python3 on sandbox PATH is ad-hoc signed (not publisher-authorized)" \

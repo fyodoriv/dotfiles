@@ -1,4 +1,4 @@
-# Recognize inert text in one direct invocation.
+# Recognize text that the shell never runs: note bodies and read-only words.
 # This filter consumes shfmt's typed tree, not shell source text.
 def quoted_delimiter:
   (.Parts | length) == 1 and
@@ -97,28 +97,209 @@ def inert_branch_spans:
   [literal_argument_spans, repo_branch_comparison_spans]
   | sort_by(.[0]) | reverse | .[] | @tsv;
 
-def plain_document:
-standalone_call
-| .Stmts[0] as $statement
-| select(($statement.Cmd.Args | length) == 1)
-| select(($statement.Cmd.Args[0].Parts | length) == 1 and
-         $statement.Cmd.Args[0].Parts[0].Type == "Lit" and
-         ($statement.Cmd.Args[0].Parts[0].Value | IN("cat", "/bin/cat", "/usr/bin/cat")))
-| ($statement.Redirs // []) as $redirects
-| [$redirects[] | select(.Hdoc != null)] as $heredocs
-| [$redirects[] | select(.Op == ">" or .Op == ">>")] as $outputs
-| select(($heredocs | length) >= 1 and ($outputs | length) <= 1 and
-         ($redirects | length) == (($heredocs | length) + ($outputs | length)))
-| select(all($redirects[]; .N == null))
-| select(all($heredocs[];
-    (.Op == "<<" or .Op == "<<-") and
-    (.Word | quoted_delimiter) and all(.Hdoc.Parts[]; .Type == "Lit")))
-| select(all($outputs[]; .Word | output_path))
-| {
-    destination: ($outputs[0].Word.Parts[0].Value // ""),
-    tree: ((.Stmts[0].Redirs[] | select(.Hdoc) | .Hdoc.Parts[].Value) = "")
-  };
+# Note bodies: a here-document with a quoted opener whose reader only keeps
+# the text (cat, git commit -F -, gh --body-file -). This is the one owner of
+# "which text is a note" for the Git guard. A body is data only when every
+# other command in the call is on the closed list below. Anything this file
+# does not name keeps the strict reading.
+def plain_statement:
+  .Background != true and .Coprocess != true and .Negated != true;
+
+def joined($operators):
+  if plain_statement and ((.Redirs // []) | length) == 0 and
+     .Cmd.Type == "BinaryCmd" and (.Cmd.Op | IN($operators[]))
+  then (.Cmd.X, .Cmd.Y) | joined($operators)
+  else .
+  end;
+
+# The text of a word the shell takes as written: one part, no expansion, and
+# no backslash, glob or brace. Null for every other word.
+def literal_word:
+  (.Parts // []) as $parts
+  | if ($parts | length) != 1 then null
+    else $parts[0]
+      | if .Type == "Lit" then .Value
+        elif .Type == "SglQuoted" and .Dollar != true then .Value
+        elif .Type == "DblQuoted" and .Dollar != true and ((.Parts // []) | length) <= 1 and
+             all((.Parts // [])[]; .Type == "Lit") then (.Parts[0].Value // "")
+        else null
+        end
+      | if . == null or test("[\\\\*?\\[{]") then null else . end
+    end;
+
+def literal_words:
+  [.Cmd.Args[]? | literal_word]
+  | select(length > 0 and all(.[]; . != null));
+
+# 2>&1, or /dev/null on either side: no file is written.
+def quiet_redirect:
+  (.Word | literal_word) as $target
+  | (.Op == ">&" and ($target | IN("1", "2"))) or
+    ((.Op | IN(">", ">>", "<", "&>")) and $target == "/dev/null");
+
+def commit_options:
+  if length == 0 then true
+  elif (.[0] | IN("-m", "--message", "-F", "--file")) then
+    length > 1 and (.[2:] | commit_options)
+  else (.[0] | IN("-q", "--quiet", "-a", "--amend", "--no-edit", "-s", "--signoff", "--file=-")) and
+    (.[1:] | commit_options)
+  end;
+
+def git_call:
+  (if .[1] == "-C" then .[3:] else .[1:] end) as $call
+  | ($call[1:]) as $rest
+  | if ($call[0] | IN("status", "add")) then true
+    elif $call[0] == "commit" then ($rest | commit_options)
+    elif ($call[0] | IN("log", "diff", "show")) then
+      all($rest[]; (startswith("-") | not) or
+        test("^(-[0-9]+|--oneline|--stat|--name-only|--name-status|--cached|--staged|--short|--format=.*|--pretty=.*)$"))
+    elif $call[0] == "push" then
+      all($rest[]; test("^(-u|--set-upstream|-q|--quiet|[A-Za-z0-9_][A-Za-z0-9_./-]*)$"))
+    else false
+    end;
+
+# The closed list: what may stand beside a note.
+def listed_words:
+  .[0] as $command
+  | if ($command | IN("cat", "head", "tail", "wc", "grep", "ls", "diff", "jq", "echo", "true", "pwd", "cd")) then true
+    elif $command == "printf" then all(.[1:][]; startswith("-v") | not)
+    elif $command == "git" then git_call
+    elif $command == "gh" then
+      (.[1] | IN("pr", "issue")) and (.[2] | IN("view", "checks", "create", "comment", "edit"))
+    elif $command == "orca" then .[1] == "agent" and .[2] == "send"
+    elif ($command | IN("python3", "python")) then
+      # A note is .md, .txt or .json, so a .py script is never the note.
+      (.[1] // "" | test("^[A-Za-z0-9_./~][A-Za-z0-9_./~-]*\\.py$"))
+    elif $command == "timeout" then
+      (.[1] // "" | test("^[0-9]+[smh]?$")) and length > 2 and (.[2:] | listed_words)
+    else false
+    end;
+
+def listed_statement:
+  plain_statement and .Cmd.Type == "CallExpr" and ((.Cmd.Assigns // []) | length) == 0 and
+  all((.Redirs // [])[]; quiet_redirect) and
+  ([literal_words | listed_words] == [true]);
+
+def reads_stdin_as_message:
+  . as $w
+  | if $w[0] == "git" then
+      (if $w[1] == "-C" then $w[3:] else $w[1:] end) as $call
+      | $call[0] == "commit" and ($call[1:] | commit_options) and
+        any(range(1; $call | length);
+          (($call[.] | IN("-F", "--file")) and $call[. + 1] == "-") or $call[.] == "--file=-")
+    else
+      $w[0] == "gh" and ($w[1] | IN("issue", "pr")) and
+      ($w[2] | IN("create", "comment", "edit", "review")) and
+      any(range(3; $w | length);
+        (($w[.] | IN("-F", "--body-file")) and $w[. + 1] == "-") or $w[.] == "--body-file=-")
+    end;
+
+def note_statement:
+  select(plain_statement)
+  | select(.Cmd.Type == "CallExpr" and ((.Cmd.Assigns // []) | length) == 0)
+  | (.Redirs // []) as $redirects
+  | [$redirects[] | select(.Hdoc != null)] as $heredocs
+  | [$redirects[] | select(.Hdoc == null)] as $others
+  | select(($heredocs | length) >= 1 and all($heredocs[];
+      .N == null and (.Op == "<<" or .Op == "<<-") and
+      (.Word | quoted_delimiter) and all(.Hdoc.Parts[]; .Type == "Lit")))
+  | literal_words as $words
+  | if (($words | length) == 1 and ($words[0] | IN("cat", "/bin/cat", "/usr/bin/cat"))) then
+      select(($others | length) <= 1 and
+        all($others[]; .N == null and (.Op == ">" or .Op == ">>") and (.Word | output_path)))
+      | {destination: ($others[0].Word.Parts[0].Value // ""), heredocs: $heredocs}
+    else
+      select(($words | reads_stdin_as_message) and all($others[]; quiet_redirect))
+      | {destination: "", heredocs: $heredocs}
+    end;
+
+# A note written to disk must not become code in the same call. Beside another
+# command, a .json file can be a Git hook tool's command list, and a cd would
+# move a relative path away from the folder the hook checks for symlinks.
+def safe_destinations($files; $alone):
+  ($alone or all($files[]; test("\\.(md|txt)$"))) and
+  (all($files[]; startswith("/")) or
+    all(.. | objects | select(.Type? == "CallExpr") | .Args[]? | literal_word; . != "cd"));
+
+# Byte spans of every note body, and the files the notes are written to.
+def note_bodies:
+  select(.Type == "File")
+  | [.Stmts[] | joined(["&&", "||"])] as $items
+  | select(all($items[];
+      ([note_statement] | length) == 1 or all(joined(["&&", "||", "|", "|&"]); listed_statement)))
+  | [$items[] | note_statement] as $notes
+  | select($notes | length > 0)
+  | [$notes[].destination | select(. != "")] as $files
+  | select(safe_destinations($files; ($items | length) == 1))
+  | {destinations: $files,
+     spans: [$notes[].heredocs[].Hdoc
+       | [.Pos.Offset, .Pos.Offset + ([.Parts[].Value | utf8bytelength] | add // 0)]]
+       | sort_by(.[0]) | reverse};
+
+# #1553: one loop that only prints each folder's branch. This is a closed list
+# of shapes: anything not named here keeps the strict reading. The hook first
+# refuses every character the shape does not need, so no redirect, &, !,
+# assignment, brace, bracket, backquote or comment reaches this filter.
+def bare_args:
+  .Cmd | select(.Type == "CallExpr") | .Args // [];
+
+def path_text:
+  plain_word | strings | select(contains("**") | not);
+
+def loop_value($name):
+  .Type == "ParamExp" and .Param.Value == $name;
+
+# $d or "$d", with nothing joined to it.
+def folder_word($name):
+  (.Parts // [])
+  | if length == 1 and .[0].Type == "DblQuoted" and .[0].Dollar != true
+    then .[0].Parts // [] else . end
+  | length == 1 and (.[0] | loop_value($name));
+
+def folder_git($name):
+  (.[0] | plain_word) == "git" and (.[1] | plain_word) == "-C" and
+  (.[2] | folder_word($name)) and
+  ([.[3:][] | plain_word] |
+    . == ["branch", "--show-current"] or . == ["status", "--porcelain"]);
+
+def folder_query($name):
+  if .Cmd.Type == "BinaryCmd" and .Cmd.Op == "|"
+  then ([.Cmd.X | bare_args | folder_git($name)] == [true]) and
+    ([.Cmd.Y | bare_args | [.[] | plain_word]] == [["wc", "-l"]])
+  else [bare_args | folder_git($name)] == [true]
+  end;
+
+def printed_word($name):
+  (.Parts // [])
+  | length == 1 and (.[0] | .Type == "DblQuoted" and .Dollar != true and
+      all((.Parts // [])[];
+        .Type == "Lit" or loop_value($name) or
+        (.Type == "CmdSubst" and ((.Stmts // []) | length) == 1 and
+          (.Stmts[0] | folder_query($name)))));
+
+# The loop's words, or nothing when the loop has another shape.
+def folder_loop_words:
+  .Cmd
+  | select(.Type == "ForClause" and .Select != true)
+  | .Loop.Name.Value as $name
+  | select($name | test("^([a-z]|dir|repo|wt)$"))
+  | [.Loop.Items[]? | path_text] as $words
+  | select(($words | length) == ((.Loop.Items // []) | length))
+  | select(all(.Do[]?;
+      [bare_args | select((.[0] | plain_word) == "echo")
+        | all(.[1:][]; printed_word($name))] == [true]))
+  | $words;
+
+def listing_statement:
+  [bare_args | select((.[0] | plain_word) == "ls")
+    | all(.[1:][]; [path_text] | length == 1)] == [true];
+
+# Every loop word of a call made only of listings and such loops.
+def print_loop_words:
+  select(all(.Stmts[]; listing_statement or ([folder_loop_words] | length) == 1))
+  | .Stmts[] | folder_loop_words | .[];
 
 if $ARGS.named.mode == "issue-body" then issue_body_span
 elif $ARGS.named.mode == "branch-inert" then inert_branch_spans
-else plain_document end
+elif $ARGS.named.mode == "print-loop" then print_loop_words
+else note_bodies end

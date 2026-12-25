@@ -220,7 +220,10 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `heavy_run_min_free_pct` | 25 | Free memory, in percent of RAM, below which `heavy-run` starts no extra run while others run; the first run always starts. 0 = off. The `HEAVY_RUN_MIN_FREE_PCT` env var wins. |
 | *(not prompted)* | `heavy_run_min_free_disk_gb` | 15 | Free disk, in GB on the volume of `$HOME`, below which `heavy-run` starts no run, the first one too: a full disk fails every run. The wait reason is `free disk <n> GB below <floor> GB`. 0 = off; the default is 0 when `CI=true`. The `HEAVY_RUN_MIN_FREE_DISK_GB` env var wins. |
 | *(not prompted)* | `heavy_run_project_slots` | `3` | Most `heavy-run` slots one project (a repo and all its worktrees) holds at once; its next run waits and lets other projects go first. The `HEAVY_RUN_PROJECT_SLOTS` env var wins. |
-| *(not prompted)* | `heavy_run_browser_slots` | `1` | Most `heavy-run --browser` runs at once over all projects. A browser run past the limit waits (`browser limit: 1/1 browser runs` in `heavy-run --status`) and lets runs that need no browser go first. The `HEAVY_RUN_BROWSER_SLOTS` env var wins. |
+| *(not prompted)* | `heavy_run_browser_slots` | `1` | Most browser runs at once over all projects. A browser run past the limit waits (`browser limit: 1/1 browser runs` in `heavy-run --status`) and lets runs that need no browser go first. The `HEAVY_RUN_BROWSER_SLOTS` env var wins. |
+| *(not prompted)* | `heavy_run_idle_seconds` | `600` | A run whose processes used no CPU for this long is idle ([how](docs/agent-hooks.md#hung-runs-idle-watchdog-and-time-limit)). `0` = off. The `HEAVY_RUN_IDLE_SECONDS` env var wins. |
+| *(not prompted)* | `heavy_run_idle_action` | `report` | `report` shows an idle run in `heavy-run --status` and the wait log. `stop` ends it, frees the slot and exits 124. The `HEAVY_RUN_IDLE_ACTION` env var wins. |
+| *(not prompted)* | `heavy_run_max_seconds` | off | `heavy-run` stops a run after this much run time and exits 124. The `HEAVY_RUN_MAX_SECONDS` env var wins. |
 | *(not prompted)* | `heavy_run_memory_guard` | `1` | While memory pressure is high, `heavy-run` stops (SIGSTOP) every run but the oldest, then lets them go on when it clears. `0` turns it off. The `HEAVY_RUN_MEMORY_GUARD` env var wins. |
 | *(not prompted)* | `heavy_run_free_model` | `1` | While memory pressure holds a run, `heavy-run` unloads models of a local Ollama server that nobody used for 60 seconds (`ollama stop`); a pinned model stays ([how](docs/agent-hooks.md#idle-model-unload)). `0` turns it off. The `HEAVY_RUN_FREE_MODEL` env var wins. |
 | *(env only)* | `HEAVY_RUN_KEEP_ORPHAN` | `0` | `1` keeps a waiting `heavy-run` in the queue after its caller dies. By default an orphaned waiter leaves the queue (exit 129) unless its output goes to a file or it runs under `nohup`. |
@@ -1154,8 +1157,12 @@ To see the Mac workload (`http://127.0.0.1:8765/`) and all agent sessions
 `dotfiles apply`. agentsview must be installed. While the agent message board
 is on and agentbrew has installed its page files, its read-only page is at `http://127.0.0.1:8766/`. `dotfiles-mac-dashboard check`
 names a viewer that does not answer twice, so one slow answer on a busy Mac
-does not count. All listen on this Mac only. agentsview can
-download model price lists from GitHub.
+does not count. It also asks the session page for its numbers and prints
+`agentsview-data` when the page is open but cannot give them within 10 seconds.
+All listen on this Mac only. agentsview can
+download model price lists from GitHub. While another agentsview server runs,
+the agentsview job waits for it to stop instead of restarting every minute.
+With `dashboards` off, `status` does not list the three viewer jobs.
 
 Run `dotfiles apply` after changing a job setting. To schedule a 07:00 briefing,
 set `morning_schedule` to `true`, `morning_hour` to `7` and `morning_minute` to `0`. Set both to `0` for midnight.
@@ -1528,11 +1535,12 @@ Restart a process that still has a higher nice value from an older App
 Priority build. The current build clears background CPU and I/O tiers.
 
 The `load-sampler` LaunchAgent writes load, free memory, swap, the top CPU
-processes, and CPU busy % to `~/.local/state/dotfiles/load-samples.tsv` every
-30 seconds. Load also counts threads blocked in the kernel, so high load with
+processes, CPU busy %, and the number of `heavy-run` holders to
+`~/.local/state/dotfiles/load-samples.tsv` every 30 seconds. Load also counts threads blocked in the kernel, so high load with
 low CPU busy % points to a kernel or I/O stall, not CPU saturation.
 A forced power-off loses the macOS log buffer; this file survives it. Run
-`dotfiles-load-sampler --report 24` to see the peak load, overload rows, and
+`dotfiles-load-sampler --report 24` to see the peak load, overload rows, the
+processes that recur in those rows, and
 the last row before each gap (a freeze, sleep, or reboot).
 
 For per-second metrics and charts, dotfiles installs [Netdata](https://www.netdata.cloud/)
@@ -1543,6 +1551,8 @@ config (to both `~/.config/netdata/netdata.conf` and Homebrew's default
 `etc/netdata/netdata.conf`) plus `.opt-out-from-anonymous-statistics` in both config directories
 before any start, so even a manual start never opens a public listener or
 sends anonymous statistics. It backs up a changed Homebrew config first.
+Netdata reads its config only at start, so apply also restarts a boot daemon
+that is older than its config.
 Boot start runs as your unprivileged user (never
 root) through `/Library/LaunchDaemons/com.dotfiles.netdata.plist`; run
 `dotfiles-netdata-setup --boot-steps` for the numbered one-time `sudo` steps,
@@ -1686,8 +1696,8 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `dotfiles-launchagent-drift` | Check loaded arguments, KeepAlive jobs, rendered log paths, and [required tools in a clean Bash environment](docs/module-reference.md#workflow-dynamic) for registered jobs. `--fix` repairs jobs after the safety checks pass. | After `dotfiles apply` (update-tooling) |
 | `dotfiles-background-parity` | Print a machine-independent snapshot of the background setup (each LaunchAgent with its state, plist hash and launcher name, retired and unexpected jobs, power settings). `--compare FILE` lists each difference from another Mac's snapshot with its one fix command and marks setting-driven differences "intended"; `--stale` lists installed jobs older than their template. Read-only (`dotfiles background-parity`, [#1424](https://github.com/fyodoriv/dotfiles/issues/1424)) | On a second Mac, after `dotfiles apply` and `agentbrew sync` |
 | `dotfiles-post-refresh <applied-agentbrew-checkout>` | Check the applied AgentBrew version, sync, shared memory, and stale LaunchAgents. Repair memory only after a failed check. Confidence repair requires a successful dry run and verified backup. Exit 1 on a failed check and list any project-memory sync advisory for the owner. | From the applied dotfiles checkout after a tooling refresh |
-| `dotfiles-agentfile-resync` | Rewrite `~/.config/agentbrew/Agentfile.yaml` from the merge apply writes, then the apply-time sync script in the background (the fix of `agentbrew.global_agentfile_in_sync`) | `dotfiles doctor --fix --module agentbrew` |
-| `dotfiles-load-sampler` | Keep a 7-day load history on disk; `--report [hours]` shows peaks and gaps | Every 30 seconds |
+| `dotfiles-agentfile-resync` | Rewrite `~/.config/agentbrew/Agentfile.yaml` from the merge apply writes, then the apply-time sync script in the background (the fix of `agentbrew.global_agentfile_in_sync` and `agentbrew.claude_model_in_sync`) | `dotfiles doctor --fix --module agentbrew` |
+| `dotfiles-load-sampler` | Keep a 7-day load history on disk; `--report [hours]` shows peaks, top processes under overload, and gaps | Every 30 seconds |
 
 **Git workflow**
 
@@ -1746,7 +1756,7 @@ scratch work.
 | Script | Description |
 |--------|-------------|
 | `bats-affected` | Print bats test files affected by current git changes (`--pairs`: with the changed file behind each) |
-| `heavy-run` | Run heavy commands (full suite, e2e, timing) on this Mac at `nice 15`, one at a time by default, in shared slots under `~/.local/state/heavy-run` (private to you: the folder is mode 0700). The slot count is 1 (set `heavy_run_slots` to run more at once). The first run always starts; another starts only when a slot is free, memory pressure is normal, and the last start was `heavy_run_ramp_seconds` ago (15). `heavy-run --exclusive <command>` runs alone once no job is active. `heavy-run --browser <command>` is a normal queued run that also counts toward `heavy_run_browser_slots` (1): browser tests from every project share that limit, and a browser run that waits only for it never holds back runs that need no browser. A nested `heavy-run` inside a slot runs at once, so start the outer run with `--browser` to count it. It returns status 75 if the wait limit expires while it is still waiting. Once it takes the lock, the command starts even if the last scheduler pass crossed the deadline. A crashed run frees its slot at once (the kernel drops its flock). The command sees `HEAVY_RUN_SLOT`. Waiters run in arrival order, except that a command which last passed in `heavy_run_short_seconds` (60) or less goes ahead of longer ones ([how](docs/agent-hooks.md#short-runs-first-and-wait-reasons)) (numbered ticket files in `queue/`; a ticket nobody holds is dropped; a waiter whose caller died leaves the queue and exits 129 unless its output goes to a file, it runs under `nohup`, or `HEAVY_RUN_KEEP_ORPHAN=1`). One `heavy-run` process at a time is the scheduler: it reads the settings live and decides for every waiter, and older `heavy-run` waiters keep their place through a gate ticket (known limits: a stopped Ctrl-Z scheduler holds the queue until resumed, and a scheduler keeps its code until it exits). `heavy-run status` and `heavy-run --status` list running slots with elapsed time and shows why each queued run waits (no free slot, memory pressure, free disk below `heavy_run_min_free_disk_gb`, ramp, an exclusive run); `scripts/heavy-run-bench.sh` measures the median wait of 1 slot vs. N; each run appends `waited=<seconds>` to `~/.local/state/dotfiles/heavy-run-waits.log` (`HEAVY_RUN_WAIT_LOG` moves it). The agent hook `agent-hooks/require-heavy-run.sh` blocks unwrapped full suites and builds, project gate scripts (`check.sh`, `e2e.sh`, `public-readiness.sh --first-run`) and parallel or whole-suite `pytest`, and prints the exact `heavy-run` command to run instead (single-file runs pass; `HEAVY_RUN_HOOK=off` turns it off). `headless-chrome-unlocked` counts headless Chrome runs outside the lock and names the command, project and git hook that started each one; the resilience doctor warns above 3 |
+| `heavy-run` | Run heavy commands (full suite, e2e, timing) on this Mac at `nice 15`, one at a time by default, in shared slots under `~/.local/state/heavy-run` (private to you: the folder is mode 0700). The slot count is 1 (set `heavy_run_slots` to run more at once). The first run always starts; another starts only when a slot is free, memory pressure is normal, and the last start was `heavy_run_ramp_seconds` ago (15). `heavy-run --exclusive <command>` runs alone once no job is active. `heavy-run --browser <command>` is a normal queued run that also counts toward `heavy_run_browser_slots` (1), and a browser test command (`playwright test`, `e2e*`/`ui*` scripts, `make e2e`, `e2e.sh`) [counts without the flag](docs/agent-hooks.md#browser-runs-heavy-run---browser): browser tests from every project share that limit, and a browser run that waits only for it never holds back runs that need no browser. A nested `heavy-run` inside a slot runs at once, so start the outer run with `--browser` to count it. It returns status 75 if the wait limit expires while it is still waiting. Once it takes the lock, the command starts even if the last scheduler pass crossed the deadline. A crashed run frees its slot at once (the kernel drops its flock). An idle run (no CPU for `heavy_run_idle_seconds`, 600) is [reported, or stopped if you ask](docs/agent-hooks.md#hung-runs-idle-watchdog-and-time-limit). The command sees `HEAVY_RUN_SLOT`. Waiters run in arrival order, except that a command which last passed in `heavy_run_short_seconds` (60) or less goes ahead of longer ones ([how](docs/agent-hooks.md#short-runs-first-and-wait-reasons)) (numbered ticket files in `queue/`; a ticket nobody holds is dropped; a waiter whose caller died leaves the queue and exits 129 unless its output goes to a file, it runs under `nohup`, or `HEAVY_RUN_KEEP_ORPHAN=1`). One `heavy-run` process at a time is the scheduler: it reads the settings live and decides for every waiter, and older `heavy-run` waiters keep their place through a gate ticket (known limits: a stopped Ctrl-Z scheduler holds the queue until resumed, and a scheduler keeps its code until it exits). `heavy-run status` and `heavy-run --status` list running slots with elapsed time and shows why each queued run waits (no free slot, memory pressure, free disk below `heavy_run_min_free_disk_gb`, ramp, an exclusive run); `scripts/heavy-run-bench.sh` measures the median wait of 1 slot vs. N; each run appends `waited=<seconds>` to `~/.local/state/dotfiles/heavy-run-waits.log` (`HEAVY_RUN_WAIT_LOG` moves it). The agent hook `agent-hooks/require-heavy-run.sh` blocks unwrapped full suites and builds, project gate scripts (`check.sh`, `e2e.sh`, `public-readiness.sh --first-run`) and parallel or whole-suite `pytest`, and prints the exact `heavy-run` command to run instead (single-file runs pass; `HEAVY_RUN_HOOK=off` turns it off). `headless-chrome-unlocked` counts headless Chrome runs outside the lock and names the command, project and git hook that started each one; the resilience doctor warns above 3 |
 | `cached-run` | Skip commands when the git working tree hasn't changed; `--per-file` skips each file that already passed unchanged (`make lint`, `make test`, the install e2e) |
 | `check-all` | Run cached lint and test across all `~/apps` repos |
 

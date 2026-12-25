@@ -96,6 +96,17 @@ MOCK
   [[ "$output" == *"peak CPU busy 87%"* ]]
 }
 
+@test "load-sampler --report names the top processes that recur in overload rows (#1519)" {
+  now=$(date +%s)
+  printf '%s\tt1\t25.00\t0\t0\t10\t60\t0\t900\tnode:100 mediaanalysisd:60 node:20\n' "$((now - 120))" > "$DOTFILES_LOAD_SAMPLES"
+  printf '%s\tt2\t30.00\t0\t0\t10\t60\t0\t900\tmediaanalysisd:40 b:1 c:1\n' "$((now - 90))" >> "$DOTFILES_LOAD_SAMPLES"
+  printf '%s\tt3\t3.00\t0\t0\t10\t60\t0\t900\tidle:1\n' "$((now - 60))" >> "$DOTFILES_LOAD_SAMPLES"
+  run "$SAMPLER_CMD" --report 24
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"most frequent top processes in overload rows"*"mediaanalysisd: 2 rows (100.0%), CPU 50%"*"b: 1 rows (50.0%), CPU 1%"*"c: 1 rows"*"node: 1 rows (50.0%), CPU 120%"* ]]
+  [[ "$output" != *"idle"*"rows ("* ]]
+}
+
 @test "load-sampler --report flags kernel-stall rows: high load at low CPU busy" {
   now=$(date +%s)
   printf '%s\tt1\t120.00\t0\t0\t10\t60\t0\t900\tGeForceNOW:40 WindowServer:20\t14\n' "$((now - 120))" > "$DOTFILES_LOAD_SAMPLES"
@@ -200,4 +211,25 @@ MOCK
   chmod 644 "$DOTFILES_LOAD_SAMPLES.tmp"
   "$SAMPLER_CMD"
   [ "$(stat -f %Lp "$DOTFILES_LOAD_SAMPLES")" = 600 ]
+}
+
+@test "load-sampler counts live heavy-run holders and skips ended and crashed runs (#887)" {
+  export HEAVY_RUN_DIR="$TEST_DIR/heavy"
+  mkdir -p "$HEAVY_RUN_DIR/slots"
+  true & dead=$!
+  wait "$dead"
+  printf '10:00:00 pid=%s cwd=/x cmd=a\nproject=/x\n' "$$" > "$HEAVY_RUN_DIR/owner"
+  printf '10:00:00 pid=%s cwd=/x cmd=b\n' "$$" > "$HEAVY_RUN_DIR/slots/s1.owner"
+  printf '10:00:00 pid=%s cwd=/x cmd=c\n' "$dead" > "$HEAVY_RUN_DIR/slots/s2.owner"
+  : > "$HEAVY_RUN_DIR/slots/s3.owner"
+  run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(cut -f13 "$DOTFILES_LOAD_SAMPLES")" = "2" ]
+}
+
+@test "load-sampler records 0 holders when heavy-run has no state folder (#887)" {
+  export HEAVY_RUN_DIR="$TEST_DIR/none"
+  run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(cut -f13 "$DOTFILES_LOAD_SAMPLES")" = "0" ]
 }

@@ -68,7 +68,7 @@ case "$cmd" in
     case "$arch" in arm64|aarch64) arch="arm64" ;; x86_64|amd64) arch="x64" ;; *) echo "unsupported arch: $arch" >&2; exit 1 ;; esac
     tgz="mise-v${MISE_PIN}-${os}-${arch}.tar.gz"
     base="https://github.com/jdx/mise/releases/download/v${MISE_PIN}"
-    tmp="$(mktemp -d)"
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-mise.XXXXXX")"
     trap 'rm -rf "$tmp"' EXIT
     curl -fsSL -o "$tmp/$tgz" "$base/$tgz"
     curl -fsSL -o "$tmp/SHASUMS256.txt" "$base/SHASUMS256.txt"
@@ -112,7 +112,7 @@ case "$cmd" in
       echo "dotfiles-mise: mise not found at $DOTFILES_MISE_BIN (run: dotfiles-mise ensure)" >&2
       exit 1
     fi
-    stamp_dir="$(mktemp -d)"
+    stamp_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-mise-stamp.XXXXXX")"
     trap 'rm -rf "$stamp_dir"' EXIT
     export DOTFILES_MISE_SNAPSHOT_STAMP="$stamp_dir/snapshot-done"
     # Track existing targets before the capture opens so even the first apply

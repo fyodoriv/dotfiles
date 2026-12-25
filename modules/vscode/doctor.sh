@@ -157,7 +157,7 @@ fi
 
 export FIX_TIMEOUT="${FIX_TIMEOUT:-180}"
 
-_vc_ext_tmp="$(mktemp)"
+_vc_ext_tmp="$(mktemp "${TMPDIR:-/tmp}/vscode-ext.XXXXXX")"
 _vc_desired_extensions > "$_vc_ext_tmp" 2>/dev/null || true
 
 # This snapshot belongs to this sourced module run; fix mode always rereads.

@@ -39,6 +39,16 @@ SH
   [[ "$output" == *"fix ran but the check still fails"* ]]
 }
 
+@test "a repair that is still running is a warning, not fixed" {
+  cat > "$VERIFY_REPO/modules/probe/doctor.sh" <<'SH'
+_probe() { [ "${DOCTOR_VERIFY_REPAIR:-}" != true ] || DOCTOR_VERIFY_QUEUED="queued, not ended"; return 1; }
+check "probe.queued" "slow repair" "_probe" "true"
+SH
+  run bash "$VERIFY_REPO/bin/dotfiles-doctor" --module probe --fix --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -r '.[] | select(.id == "probe.queued") | .status')" = warn ]
+}
+
 @test "a failed repair remains failed" {
   printf 'check "probe.failed" "failed repair" "false" "false"\n' > "$VERIFY_REPO/modules/probe/doctor.sh"
   run bash "$VERIFY_REPO/bin/dotfiles-doctor" --module probe --fix --json

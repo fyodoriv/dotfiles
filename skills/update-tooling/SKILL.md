@@ -243,7 +243,7 @@ reader, then report every catalog skill missing from `skills:`:
 
 ```bash
 if command -v yq >/dev/null 2>&1; then
-  skill_compare_dir="$(mktemp -d)"
+  skill_compare_dir="$(mktemp -d "${TMPDIR:-/tmp}/skill-compare.XXXXXX")"
   yq -r '.skills[].name' "$AGENTBREW_APPLIED/src/catalog.yaml" | sort -u > "$skill_compare_dir/catalog"
   yq -r '.skills[]' "$HOME/.config/agentbrew/Agentfile.yaml" | sort -u > "$skill_compare_dir/configured"
   comm -23 "$skill_compare_dir/catalog" "$skill_compare_dir/configured"

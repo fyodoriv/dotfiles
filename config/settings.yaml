@@ -311,7 +311,22 @@ settings:
     type: int:1-64
     default: ""
     optional: true
-    description: Most `heavy-run --browser` runs at once over all projects. Empty = 1. A browser run past the limit waits and lets runs that need no browser go first. HEAVY_RUN_BROWSER_SLOTS wins.
+    description: Most browser runs at once over all projects. Empty = 1. A browser run past the limit waits and lets runs that need no browser go first. HEAVY_RUN_BROWSER_SLOTS wins.
+  heavy_run_idle_seconds:
+    type: int:0-86400
+    default: ""
+    optional: true
+    description: A heavy-run whose process tree used under 1% of one core for this many seconds, with no new process, is idle. Empty = 600; 0 = off. HEAVY_RUN_IDLE_SECONDS wins.
+  heavy_run_idle_action:
+    type: enum:report,stop
+    default: ""
+    optional: true
+    description: What heavy-run does with an idle run. report (empty) shows it in --status and the wait log. stop ends it and frees its slot (exit 124). HEAVY_RUN_IDLE_ACTION wins.
+  heavy_run_max_seconds:
+    type: int:0-86400
+    default: ""
+    optional: true
+    description: heavy-run stops a run after this many seconds of run time (exit 124). Empty or 0 = no limit. HEAVY_RUN_MAX_SECONDS wins.
   heavy_run_memory_guard:
     type: int:0-1
     default: ""

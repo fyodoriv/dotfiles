@@ -5,11 +5,12 @@
 # Row: epoch, time, load1, load5, load15, cpus, free memory %, swap MB used,
 # process count, top 3 processes by CPU (name:cpu, a space in a name as "_"), CPU busy %,
 # and who owns each top process (pid/ppid/parent name/executable with an optional
-# known subcommand; items joined by " | ").
+# known subcommand; items joined by " | "), and how many heavy-run runs hold a
+# slot (state in HEAVY_RUN_DIR, default ~/.local/state/heavy-run).
 # Load counts threads blocked in the kernel too, so a high load with a low
 # CPU busy % means a kernel or I/O stall, not CPU saturation.
 # Usage: dotfiles-load-sampler            # append one row
-#        dotfiles-load-sampler --report [hours]  # peak, overload rows, kernel-stall rows, gaps (default 24h)
+#        dotfiles-load-sampler --report [hours]  # peak, overload rows and their top processes, kernel-stall rows, gaps (default 24h)
 
 set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
@@ -27,7 +28,18 @@ report() {
       rows++
       if ($3 + 0 > peak + 0) { peak = $3; peak_at = $2; peak_top = $10 }
       if ($11 != "" && $11 + 0 > busy + 0) { busy = $11; busy_at = $2 }
-      if ($3 + 0 > 2 * $6) { over++ }
+      if ($3 + 0 > 2 * $6) {
+        over++
+        # Count a name once per row, also when two of the top 3 share it.
+        split("", here)
+        n = split($10, top, " ")
+        for (i = 1; i <= n; i++) {
+          name = top[i]; sub(/:[^:]*$/, "", name)
+          share = top[i]; sub(/.*:/, "", share)
+          cpu[name] += share
+          if (!(name in here)) { here[name] = 1; seen[name]++ }
+        }
+      }
       # High load with a low CPU-busy % is threads stuck in the kernel: the
       # pattern before each crash on 2026-11-01 (WindowServer watchdog).
       if ($11 != "" && $3 + 0 > 8 * $6 && $11 + 0 < 35) { stall++; stall_at = $2; stall_top = $10 }
@@ -42,6 +54,16 @@ report() {
       printf "last %sh: %d rows\n", hours, rows
       printf "peak load1 %s at %s (top: %s)\n", peak, peak_at, peak_top
       if (rows) printf "overload rows (load1 > %d): %d (%.1f%% of rows)\n", limit, over, 100 * over / rows
+      if (over) {
+        print "most frequent top processes in overload rows (CPU is the mean per row):"
+        for (k = 0; k < 5; k++) {
+          best = ""
+          for (name in seen) if (best == "" || seen[name] > seen[best] || (seen[name] == seen[best] && name < best)) best = name
+          if (best == "") break
+          printf "  %s: %d rows (%.1f%%), CPU %.0f%%\n", best, seen[best], 100 * seen[best] / over, cpu[best] / seen[best]
+          delete seen[best]
+        }
+      }
       if (stall) printf "kernel-stall rows (load1 > %d at CPU busy < 35%%): %d, last at %s (top: %s)\n", 4 * limit, stall, stall_at, stall_top
       if (busy_at != "") printf "peak CPU busy %s%% at %s\n", busy, busy_at
       printf "%s", gaps
@@ -102,9 +124,23 @@ for id in $ids; do
   owners="${owners:+$owners | }$pid/$ppid/${parent// /_}/$cmd"
 done
 
-printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+# Who held the heavy-run lock at this moment (#887). heavy-run empties an owner
+# file when its run ends; a killed run leaves one with a dead pid. Only read:
+# taking a lock here could make a queued run skip a free slot.
+heavy_dir="${HEAVY_RUN_DIR:-$HOME/.local/state/heavy-run}"
+holders=0
+for f in "$heavy_dir/owner" "$heavy_dir"/slots/*.owner; do
+  [ -s "$f" ] || continue
+  holder=""
+  read -r _ holder _ 2>/dev/null < "$f" || true
+  holder="${holder#pid=}"
+  case "$holder" in ''|*[!0-9]*) continue ;; esac
+  if kill -0 "$holder" 2>/dev/null; then holders=$((holders + 1)); fi
+done
+
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
   "$(date +%s)" "$(date '+%Y-%m-%dT%H:%M:%S')" "$load1" "$load5" "$load15" \
-  "$cpus" "$mem_free" "${swap_used:-0}" "$procs" "$top" "$cpu_busy" "$owners" >> "$SAMPLES"
+  "$cpus" "$mem_free" "${swap_used:-0}" "$procs" "$top" "$cpu_busy" "$owners" "$holders" >> "$SAMPLES"
 
 rows="$(wc -l < "$SAMPLES" | tr -d ' ')"
 if [ "$rows" -gt "$MAX_ROWS" ]; then

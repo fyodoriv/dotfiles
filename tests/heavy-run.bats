@@ -485,8 +485,8 @@ short_and_long_order() {
   "$SCRIPT" sh -c "echo s >>'$log'"
   FIFO_RELEASE="$BATS_TEST_TMPDIR/release-holder"
   local hold='until (-e $ARGV[0]) { select undef, undef, undef, 0.1 }'
-  "$SCRIPT" --browser perl -e "alarm 60; $hold" "$FIFO_RELEASE" &
-  "$SCRIPT" perl -e "alarm 60; $hold" "$FIFO_RELEASE" &
+  "$SCRIPT" --browser perl -e "\$SIG{ALRM} = 'DEFAULT'; alarm 60; $hold" "$FIFO_RELEASE" &
+  "$SCRIPT" perl -e "\$SIG{ALRM} = 'DEFAULT'; alarm 60; $hold" "$FIFO_RELEASE" &
   wait_held 2
   "$SCRIPT" --browser sh -c "echo b >>'$log'" &
   wait_queued 1
@@ -2287,6 +2287,41 @@ auto_env() {
   release_all
 }
 
+@test "heavy-run: --browser: a browser test command counts without the flag" {
+  local bin="$BATS_TEST_TMPDIR/bin" cmd
+  mkdir -p "$bin"
+  # Each stub prints the status of the slot it runs in.
+  for cmd in playwright npx pnpm npm make e2e.sh; do
+    printf '#!/bin/sh\n"%s" --status\n' "$SCRIPT" >"$bin/$cmd"
+    chmod +x "$bin/$cmd"
+  done
+  unset BASH_ENV # it can put real tools ahead of the stubs
+  export PATH="$bin:$PATH"
+  for cmd in "playwright test" "npx -y playwright@1 test" "pnpm --filter web e2e" "pnpm exec playwright test" \
+    "npm run ui:audit" "make e2e" "e2e.sh" "env CI=1 npx playwright test" "bash -c 'npx playwright test'" \
+    "bash -o pipefail -c 'npx playwright test'" "bash -euo pipefail -c 'npx playwright test'"; do
+    eval "run \"\$SCRIPT\" $cmd"
+    [[ "$output" == *"slot 1: "*"[browser]"* ]] || { echo "not marked: $cmd: $output"; return 1; }
+  done
+}
+
+@test "heavy-run: --browser: other commands do not count as browser runs" {
+  local bin="$BATS_TEST_TMPDIR/bin" cmd
+  mkdir -p "$bin"
+  for cmd in playwright npm make; do
+    printf '#!/bin/sh\n"%s" --status\n' "$SCRIPT" >"$bin/$cmd"
+    chmod +x "$bin/$cmd"
+  done
+  unset BASH_ENV # it can put real tools ahead of the stubs
+  export PATH="$bin:$PATH"
+  for cmd in "playwright install" "npm test" "npm run build" "make test-all" "make -n e2e" \
+    "bash -c 'npm test'"; do
+    eval "run \"\$SCRIPT\" $cmd"
+    [ "$status" -eq 0 ] && [[ "$output" == *"slot 1: "* ]] || { echo "did not run: $cmd: $output"; return 1; }
+    [[ "$output" != *"[browser]"* ]] || { echo "marked: $cmd: $output"; return 1; }
+  done
+}
+
 @test "heavy-run: --browser: needs a command" {
   run "$SCRIPT" --browser
   [ "$status" -eq 2 ]
@@ -2302,4 +2337,124 @@ auto_env() {
 @test "heavy-run: --browser: the command does not see the internal flag" {
   run "$SCRIPT" --browser sh -c 'env | grep -c HEAVY_RUN_BROWSER_RUN || true'
   [ "$output" = 0 ]
+}
+
+# --- Watchdog (#741). The fixtures write their pid so no process is left unchecked.
+
+@test "heavy-run: watchdog: an idle run is stopped and the next ticket gets the slot" {
+  local err="$BATS_TEST_TMPDIR/err" pidfile="$BATS_TEST_TMPDIR/child" code=0
+  HEAVY_RUN_IDLE_ACTION=stop HEAVY_RUN_IDLE_SECONDS=3 "$SCRIPT" sh -c 'echo $$ > "$1"; exec sleep 120' _ "$pidfile" 2>"$err" &
+  local victim=$!
+  rt_probe_wait_path "$pidfile"
+  read -r orphan_pids <"$pidfile"
+  run timeout 40 "$SCRIPT" echo after
+  [ "$status" -eq 0 ]
+  [ "$output" = "after" ]
+  wait "$victim" || code=$?
+  [ "$code" -eq 124 ]
+  grep -q "stopping the run: idle: no CPU for 3s" "$err"
+  grep -q " stopped pid=.*reason=idle" "$HEAVY_RUN_DIR/waits.log"
+  run kill -0 "$orphan_pids"
+  [ "$status" -ne 0 ]
+  orphan_pids=""
+}
+
+@test "heavy-run: watchdog: a child that ignores TERM is killed and --status says why" {
+  local pidfile="$BATS_TEST_TMPDIR/child" child="$BATS_TEST_TMPDIR/child.sh" code=0 i seen=""
+  printf 'trap "" TERM\necho $$ >"$1"\nexec sleep 120\n' >"$child"
+  HEAVY_RUN_IDLE_ACTION=stop HEAVY_RUN_IDLE_SECONDS=3 "$SCRIPT" sh -c 'sh "$1" "$2"; true' _ "$child" "$pidfile" 2>/dev/null &
+  local victim=$!
+  rt_probe_wait_path "$pidfile"
+  read -r orphan_pids <"$pidfile"
+  for i in $(seq 100); do
+    seen=$("$SCRIPT" --status)
+    [[ "$seen" != *"(stopping: idle"* ]] || break
+    sleep 0.2
+  done
+  [[ "$seen" == *"(stopping: idle"* ]]
+  wait "$victim" || code=$?
+  [ "$code" -eq 124 ]
+  wait_for_orphan_cleanup "$orphan_pids"
+  orphan_pids=""
+  run "$SCRIPT" --status
+  [ "$output" = "free: 0/1 slots busy" ]
+}
+
+@test "heavy-run: watchdog: a busy run is not stopped" {
+  HEAVY_RUN_IDLE_ACTION=stop HEAVY_RUN_IDLE_SECONDS=4 run timeout 40 "$SCRIPT" perl -e '$e = time + 10; 1 while time < $e; print "done\n"'
+  [ "$status" -eq 0 ]
+  [ "$output" = "done" ]
+}
+
+@test "heavy-run: watchdog: a client of an outside worker is not stopped as idle" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\nsleep 8\necho built\n' >"$BATS_TEST_TMPDIR/bin/docker"
+  chmod +x "$BATS_TEST_TMPDIR/bin/docker"
+  HEAVY_RUN_IDLE_ACTION=stop HEAVY_RUN_IDLE_SECONDS=3 run timeout 40 "$SCRIPT" "$BATS_TEST_TMPDIR/bin/docker"
+  [ "$status" -eq 0 ]
+  [ "$output" = "built" ]
+}
+
+@test "heavy-run: watchdog: HEAVY_RUN_MAX_SECONDS stops a busy run" {
+  HEAVY_RUN_MAX_SECONDS=2 run timeout 40 "$SCRIPT" perl -e '1 while 1'
+  [ "$status" -eq 124 ]
+  [[ "$output" == *"run time passed 2s"* ]]
+}
+
+@test "heavy-run: watchdog: the chezmoi setting sets the idle limit and env 0 turns it off" {
+  mkdir -p "$HOME/.config/chezmoi"
+  printf 'data:\n  heavy_run_idle_seconds: 3\n  heavy_run_idle_action: stop\n' >"$HOME/.config/chezmoi/chezmoi.yaml"
+  run timeout 40 "$SCRIPT" sleep 120
+  [ "$status" -eq 124 ]
+  HEAVY_RUN_IDLE_SECONDS=0 run timeout 40 "$SCRIPT" sleep 6
+  [ "$status" -eq 0 ]
+}
+
+# 0.3 s of CPU in a child, then 2.7 s of sleep: no look may see the child.
+@test "heavy-run: watchdog: a run with short bursts of work is not stopped" {
+  HEAVY_RUN_IDLE_ACTION=stop HEAVY_RUN_IDLE_SECONDS=8 run timeout 60 "$SCRIPT" sh -c \
+    'for i in 1 2 3 4 5 6; do perl -e "1 while (times)[0] < 0.3"; sleep 2.7; done; echo done'
+  [ "$status" -eq 0 ]
+  [ "$output" = "done" ]
+}
+
+@test "heavy-run: watchdog: by default an idle run is reported once and not stopped" {
+  local code=0 i seen=""
+  HEAVY_RUN_IDLE_SECONDS=3 "$SCRIPT" "$(command -v sleep)" 14 2>/dev/null &
+  local victim=$!
+  for i in $(seq 100); do
+    seen=$("$SCRIPT" --status)
+    [[ "$seen" != *"(idle for "* ]] || break
+    sleep 0.2
+  done
+  [[ "$seen" == *"(idle for "* ]]
+  wait "$victim" || code=$?
+  [ "$code" -eq 0 ]
+  # The program name only: no folder and no argument.
+  [ "$(grep -c " idle pid=[0-9]* slot=1 seconds=[0-9]* cmd=sleep project=" "$HEAVY_RUN_DIR/waits.log")" -eq 1 ]
+  run grep " stopped " "$HEAVY_RUN_DIR/waits.log"
+  [ "$status" -eq 1 ]
+}
+
+@test "heavy-run: watchdog: a run that someone else paused is not idle" {
+  local pidfile="$BATS_TEST_TMPDIR/child" code=0
+  HEAVY_RUN_IDLE_ACTION=stop HEAVY_RUN_IDLE_SECONDS=3 "$SCRIPT" sh -c \
+    'echo $$ > "$1"; kill -STOP $$; echo resumed' _ "$pidfile" >"$BATS_TEST_TMPDIR/out" &
+  local victim=$!
+  rt_probe_wait_path "$pidfile"
+  read -r orphan_pids <"$pidfile"
+  sleep 8
+  kill -CONT "$orphan_pids"
+  wait "$victim" || code=$?
+  orphan_pids=""
+  [ "$code" -eq 0 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/out")" = "resumed" ]
+}
+
+@test "heavy-run: watchdog: a bad value prints one warning and uses the default" {
+  HEAVY_RUN_IDLE_SECONDS=off HEAVY_RUN_MAX_SECONDS=1h run "$SCRIPT" echo ran
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'HEAVY_RUN_IDLE_SECONDS value "off" is not valid, using 600'* ]]
+  [[ "$output" == *'HEAVY_RUN_MAX_SECONDS value "1h" is not valid, using 0'* ]]
+  [[ "$output" == *ran* ]]
 }

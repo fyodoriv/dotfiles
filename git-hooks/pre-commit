@@ -386,22 +386,41 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
   # appends `export PATH=/Users/<name>/...` edits a tracked file. Block a
   # staged line that adds a literal /Users/<name> path there; the line
   # belongs in ~/.zshrc.local (dotfiles-sync moves pure appends there).
-  home_path_hits="$(git diff --cached --unified=0 --no-color -- home/ 2>/dev/null |
-    awk '/^\+\+\+ b\// { file = substr($0, 7); sub(/\t$/, "", file); next }
-         /^\+/ && /\/Users\/[A-Za-z0-9._-]+/ { print file "\t" substr($0, 2) }')"
+  # A name with a tab, a quote or a backslash stays quoted: keep its quoted form.
+  home_path_hits="$(git -c core.quotePath=false diff --cached --unified=0 --no-color --no-ext-diff \
+    --no-textconv --text --src-prefix=a/ --dst-prefix=b/ -- home/ 2>/dev/null |
+    awk '/^diff --git / { hunk = 0; file = ""; next }
+         /^@@ / { hunk = 1; next }
+         !hunk && /^\+\+\+ / { file = substr($0, 5); sub(/\t$/, "", file)
+           if (sub(/^"b\//, "", file)) sub(/"$/, "", file); else sub(/^b\//, "", file)
+           next }
+         hunk && /^\+/ && /\/Users\/[A-Za-z0-9._-]+/ { print file "\t" substr($0, 2) }')"
+  # A binary file is named without its lines.
+  declare -A binary=()
+  while IFS=$'\t' read -r added _ file; do
+    file="${file#\"}"
+    file="${file%\"}"
+    [ "$added" != "-" ] || [ -z "$file" ] || binary[$file]=1
+  done < <(git -c core.quotePath=false diff --cached --numstat --no-renames --no-textconv --no-ext-diff \
+    -- home/ 2>/dev/null)
   # Drop a line that the same file holds at a public merge parent.
   new_hits=""
   while IFS= read -r hit; do
+    [ -n "$hit" ] || continue
     file="${hit%%$'\t'*}"
     line="${hit#*$'\t'}"
-    [ -n "$file" ] || continue
     held=0
     for parent in "${public_parents[@]}"; do
       if git cat-file blob "$parent:$file" 2>/dev/null | grep -xF -- "$line" >/dev/null; then
         held=1
       fi
     done
-    [ "$held" -eq 1 ] || new_hits+="  $file: $line"$'\n'
+    [ "$held" -eq 0 ] || continue
+    if [ -n "$file" ] && [ -n "${binary[$file]:-}" ]; then
+      line="(binary file)"
+      [[ "$new_hits" != *"  $file: $line"$'\n'* ]] || continue
+    fi
+    new_hits+="  $file: $line"$'\n'
   done <<< "$home_path_hits"
   home_path_hits="${new_hits%$'\n'}"
   if [ -n "$home_path_hits" ]; then

@@ -130,16 +130,16 @@ Mac may still want it.
 2. Run `dotfiles apply`. The sync merges the layers in this order: the
    shared `Agentfile.yaml`, plugin Agentfiles, the owner rules (owner
    machines only), this local file, and this Mac's model override. For
-   list keys (`mcp:`, `skills:`, `sources:`, and so on), each layer adds
-   its entries, and an MCP entry with the same name replaces the earlier
-   one.
+   list keys (`mcp:`, `skills:`, `sources:`, `aiderReadSkills:`,
+   `skillDirectories:`, `workSteps:`, and so on), each layer adds its
+   entries, and an MCP entry with the same name replaces the earlier one.
    - The local file may not hold `hooks:`, also not through a YAML anchor
      or merge key (`<<: *base`). In agentbrew's merge, a hook replaces
      every earlier hook with the same event and matcher, so one local
      `Bash` hook would drop the shared `bash-hooks.sh`, which runs
      `block-dangerous-git.sh` and the other Bash guards. A company
      plugin's Agentfile may add to the shared layer but never take from
-     it (hooks, `excludeAgents:`, shared MCP servers, `recommended:`); apply skips one that
+     it (hooks, `excludeAgents:`, shared MCP servers, `recommended:`, `skillsOff:`); apply skips one that
      would ([plugins.md](plugins.md#extension-points)). This local file may
      use `excludeAgents:`, because it is your own choice on this Mac. Taking
      an agent out of `excludeAgents:` again does not bring it back by
@@ -157,8 +157,11 @@ Mac may still want it.
    - With mikefarah `yq` installed (the Brewfile has it), apply also warns
      about a list key written as a single value (for example
      `mcp: figma`; write `mcp:` then `- figma`), a `rules:` that is not
-     text, and a key agentbrew's merge does not use. agentbrew ignores
-     those keys.
+     text, a `jira_project:` that is not a project key such as `PROJ`, and
+     a key agentbrew's merge does not use. agentbrew ignores those keys.
+   - `skillsOff:` is a map of skill name to reason, or a list of skill
+     names. agentbrew refuses the whole file for any other shape, so apply
+     skips the local file.
 3. Check: `dotfiles doctor --module agentbrew`.
    `agentbrew.local_agentfile_valid` names the first problem in the local
    file, and says "checked with yq only" when the doctor finds no agentbrew
@@ -311,9 +314,15 @@ dotfiles apply
 dotfiles doctor --module agentbrew
 ```
 
-If this Mac has a Claude model override and its settings are stale, run
-`dotfiles-agentfile-resync`. It queues a sync even when the global Agentfile
-already matches the merge. See `~/.local/share/dotfiles/logs/agentbrew-sync-fix.log`.
+If this Mac has a Claude model override and its settings are stale, the doctor
+check `agentbrew.claude_model_in_sync` fails. Its fix is
+`dotfiles-agentfile-resync`, which queues a sync even when the global Agentfile
+already matches the merge. The sync reads the same checkout as the check, even
+when `CHEZMOI_SOURCE_DIR` names another one. While that sync runs, the doctor
+says "queued"; run it again after the sync ends. A `claude-code` entry in
+`modelOverrides` turns this check off. See
+`~/.local/share/dotfiles/logs/agentbrew-sync-fix.log`. If that file cannot be
+opened, the sync runs without a log.
 
 If `~/.config/agentbrew/state.yaml` appears corrupt after an interrupted sync,
 back it up before rebuilding:

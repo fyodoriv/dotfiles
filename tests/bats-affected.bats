@@ -39,7 +39,7 @@ setup_file() {
               defaults-preview quickstart dotfiles-upgrade dotfiles-new-module \
               dotfiles-brew-add dotfiles-defaults-add dotfiles-profile \
               cached-run git-maintain gh-wrapper git-wrapper output chezmoi \
-              pre-commit commit-msg commit-msg-chain git-hook-chain brew-audit coverage tasks-lint verify-counts makefile-bats-jobs \
+              pre-commit commit-msg commit-msg-chain git-hook-chain brew-audit coverage tasks-lint verify-counts makefile-bats-jobs perl-alarm \
               agent-artifact-coverage update-tooling-skill tooling-checkup-skill user-stories \
               hook-fixture-verdict github-workflows release; do
     echo "# $name tests" > "$TEST_REPO/tests/$name.bats"
@@ -884,4 +884,12 @@ BATS
 @test "default selector output does not add inferred name matches" {
   result="$(affected_for tools/survey-sample-extras.sh | basenames)"
   [ -z "$result" ]
+}
+
+@test "a changed file with a Perl timer selects the alarm guard" {
+  result="$(affected_for tests/direct-reference.bats | basenames)"
+  [ "$result" = direct-reference ]
+  printf '# alarm\n' >> "$TEST_REPO/tests/direct-reference.bats"
+  result="$(affected_for tests/direct-reference.bats | basenames)"
+  [ "$result" = "$(printf 'direct-reference\nperl-alarm')" ]
 }

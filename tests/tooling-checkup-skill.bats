@@ -733,6 +733,34 @@ EOF2
   [[ "$output" == *"load_overload_rows_explained"*" 17 "* ]]
 }
 
+@test "machine metrics count unexplained overload with no heavy-run holder apart (#887)" {
+  local now=1792153670 samples="$TEST_DIR/load.tsv" ps_file="$TEST_DIR/ps.txt" i holders
+  : > "$samples"
+  # 3 overload rows outside the queue, 2 under a heavy-run holder, 1 quiet row.
+  i=0
+  for holders in 0 0 0 1 4; do
+    printf '%s\tt%s\t35.0\t30.0\t20.0\t10\t40\t1200\t800\tchrome-headless-shell:90.1\t90\t\t%s\n' \
+      "$((now - 3600 + i * 30))" "$i" "$holders" >> "$samples"
+    i=$((i + 1))
+  done
+  printf '%s\tt9\t3.0\t3.0\t3.0\t10\t60\t1200\t800\tclaude:5.0\t10\t\t0\n' "$now" >> "$samples"
+  printf '  PID PRI TTY      COMM\n' > "$ps_file"
+  local common=(--now "$now" --samples "$samples" --ps-file "$ps_file" --state "$TEST_DIR/none.json"
+    --claude-json "$TEST_DIR/none.json" --upgrade-log "$TEST_DIR/none.log" --explained-file "$TEST_DIR/none.txt")
+
+  run env -u DOTFILES_EXPLAINED_LOAD python3 "$SCRIPTS/machine_metrics.py" "${common[@]}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"warn    load_overload_rows_unheld"*" 3 "*"chrome-headless-shell x3"* ]]
+  [[ "$output" == *"--metric machine_overload_rows_unheld_24h=3"* ]]
+
+  # A row from an older sampler has no holder field: unknown, not a lower count.
+  printf '%s\tt10\t35.0\t30.0\t20.0\t10\t40\t1200\t800\tnode:90.1\t90\t\n' "$((now - 10))" >> "$samples"
+  run env -u DOTFILES_EXPLAINED_LOAD python3 "$SCRIPTS/machine_metrics.py" "${common[@]}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unknown load_overload_rows_unheld"*"1 of 6 unexplained overload rows"* ]]
+  [[ "$output" != *"machine_overload_rows_unheld_24h"* ]]
+}
+
 @test "machine metrics trigger the echo test for a PRI 4 terminal session or reported lag" {
   local ps_file="$TEST_DIR/ps.txt"
   printf '  PID PRI TTY      COMM\n 3001   4 ttys001  claude\n' > "$ps_file"

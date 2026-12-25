@@ -61,7 +61,8 @@ def verdict(value, warn, act, higher_is_worse=True):
 
 
 def load_samples(path, hours, now):
-    """Rows: epoch, time, load1, load5, load15, cpus, free %, swap MB, procs, top3, busy %, owners."""
+    """Rows: epoch, time, load1, load5, load15, cpus, free %, swap MB, procs, top3, busy %, owners,
+    heavy-run holders."""
     rows = []
     try:
         lines = Path(path).read_text().splitlines()
@@ -85,6 +86,8 @@ def load_samples(path, hours, now):
                 "swap": float(f[7]),
                 "top": f[9] if len(f) > 9 else "",
                 "owners": f[11] if len(f) > 11 else "",
+                # None: an older sampler wrote the row, so the holder is not known.
+                "holders": int(f[12]) if len(f) > 12 and f[12].isdigit() else None,
             })
         except ValueError:
             continue
@@ -153,6 +156,7 @@ def sampler_metrics(rows, explained=frozenset()):
     out.append(("load_overload_rows_explained", len(known), "warn" if known else "ok",
                 f"overload with an explained app in the top 3 ({', '.join(sorted(explained)) or 'none listed'}); "
                 f"top: {offender_summary(known)}"))
+    out.append(unheld_metric(unknown))
     min_free = min(r["free"] for r in rows)
     out.append(("free_mem_min_pct", min_free, verdict(min_free, FREE_MEM_WARN, FREE_MEM_ACT, False), "lowest free memory"))
     max_swap = max(r["swap"] for r in rows)
@@ -160,6 +164,18 @@ def sampler_metrics(rows, explained=frozenset()):
     gaps = sum(1 for a, b in zip(rows, rows[1:]) if b["epoch"] - a["epoch"] > 300)
     out.append(("sampler_gaps", gaps, "warn" if gaps else "ok", "gaps over 5 min: sleep, a freeze, or a stopped sampler"))
     return out, {"peak_load1": peak["load1"]}
+
+
+def unheld_metric(overload):
+    """Unexplained overload with no heavy-run holder: load that came from outside the queue (#887)."""
+    name = "load_overload_rows_unheld"
+    missing = sum(1 for r in overload if r["holders"] is None)
+    if missing:
+        # A partial count would read lower than the truth.
+        return (name, None, "unknown", f"{missing} of {len(overload)} unexplained overload rows have no heavy-run data")
+    unheld = [r for r in overload if r["holders"] == 0]
+    return (name, len(unheld), "warn" if unheld else "ok",
+            f"unexplained overload with no heavy-run holder; top: {offender_summary(unheld)}")
 
 
 def disk_metric(path="/"):
@@ -264,6 +280,7 @@ def main():
     record = {
         "machine_overload_rows_24h": next(m[1] for m in metrics if m[0] == "load_overload_rows"),
         "machine_overload_rows_explained_24h": next((m[1] for m in metrics if m[0] == "load_overload_rows_explained"), None),
+        "machine_overload_rows_unheld_24h": next((m[1] for m in metrics if m[0] == "load_overload_rows_unheld"), None),
         "machine_peak_load1_24h": extra.get("peak_load1"),
         "claude_sessions": sessions,
     }

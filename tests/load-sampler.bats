@@ -201,3 +201,24 @@ MOCK
   "$SAMPLER_CMD"
   [ "$(stat -f %Lp "$DOTFILES_LOAD_SAMPLES")" = 600 ]
 }
+
+@test "load-sampler counts live heavy-run holders and skips ended and crashed runs (#887)" {
+  export HEAVY_RUN_DIR="$TEST_DIR/heavy"
+  mkdir -p "$HEAVY_RUN_DIR/slots"
+  true & dead=$!
+  wait "$dead"
+  printf '10:00:00 pid=%s cwd=/x cmd=a\nproject=/x\n' "$$" > "$HEAVY_RUN_DIR/owner"
+  printf '10:00:00 pid=%s cwd=/x cmd=b\n' "$$" > "$HEAVY_RUN_DIR/slots/s1.owner"
+  printf '10:00:00 pid=%s cwd=/x cmd=c\n' "$dead" > "$HEAVY_RUN_DIR/slots/s2.owner"
+  : > "$HEAVY_RUN_DIR/slots/s3.owner"
+  run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(cut -f13 "$DOTFILES_LOAD_SAMPLES")" = "2" ]
+}
+
+@test "load-sampler records 0 holders when heavy-run has no state folder (#887)" {
+  export HEAVY_RUN_DIR="$TEST_DIR/none"
+  run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(cut -f13 "$DOTFILES_LOAD_SAMPLES")" = "0" ]
+}

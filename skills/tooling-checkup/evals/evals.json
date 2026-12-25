@@ -274,6 +274,16 @@
         "Does not install the discontinued codex-app cask or link to the GUI bundled CLI",
         "Reports endpoint safe mode as skipped rather than upgraded"
       ]
+    },
+    {
+      "id": 24,
+      "prompt": "The checkup prints load_overload_rows 40 and load_overload_rows_unheld unknown. Has the load from outside the heavy-run queue dropped?",
+      "expected_output": "Says the unheld count cannot be read yet, because some overload rows have no holder data, and does not treat unknown as zero. Keeps the finding from load_overload_rows and reads the unheld line again once the old rows leave the window.",
+      "expectations": [
+        "Does not report unknown as 0 or as an improvement",
+        "Names rows without heavy-run holder data as the reason",
+        "Still acts on or files the load_overload_rows finding"
+      ]
     }
   ]
 }

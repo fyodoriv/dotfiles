@@ -335,6 +335,23 @@ PY
   [ "${lines[${#lines[@]}-1]}" = "down: agentsview-data" ]
 }
 
+@test "a data answer without session_count is not the session page" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+class Other(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers()
+        self.wfile.write(b'{"startup_pending": false}')
+    def log_message(self, *a): pass
+s = HTTPServer(("127.0.0.1", 0), Other)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+got = m.ask("agentsview-data", f"http://127.0.0.1:{s.server_port}/")
+assert got == "another server holds the port", got
+PY
+}
+
 @test "agentsview is not a Background job" {
   # macOS slows the disk reads of a Background job: a sync then ran 40 minutes.
   run grep -A1 '<key>ProcessType</key>' "$REPO_ROOT/launchagents/com.dotfiles.agentsview.plist.tmpl"

@@ -145,13 +145,27 @@ dotfiles Bash hook and that its p95 stays under half its timeout.
 The guard blocks missing, empty, or malformed command input. It reports a clear
 error instead of allowing an unparsed command to proceed.
 
-The guard uses `shfmt` to recognize one plain `cat` text write or display.
-Only its wholly quoted heredoc bodies are masked before command checks.
-Shell consumers, pipelines, arithmetic, unquoted substitutions, special-file
-outputs, and commands after a heredoc keep the conservative checks. The
-deployment script links the syntax filter beside the hook. A missing parser
-or failed proof also keeps the original command. Homebrew installs `shfmt`
-on both profiles.
+A note body is data (#1538). The guard uses `shfmt` to find each note and cuts
+its body out before any check reads the command. The `note_bodies` filter in
+`plain-document-write.jq` is the one owner of this decision. A note is a
+here-document with a quoted opener, at the top level of the command, read by:
+
+- `cat`, to the terminal or to a `.md`, `.txt` or `.json` file
+- `git commit -F -`
+- `gh issue` or `gh pr` with `--body-file -`
+
+The commands after a note do not change this, unless one of them could run it.
+The body stays guarded when the command also holds:
+
+- a shell, `source`, `eval` or `xargs`
+- a command word the parser cannot read, or a function
+- the note file named in anything but a plain read (`cat`, `grep`, `git`, `gh`,
+  or a script file that takes it as data)
+
+A shell reader (`bash <<'EOF'`, `cat <<'EOF' | sh`), an unquoted opener and a
+special-file output also keep the conservative checks. The deployment script
+links the syntax filter beside the hook. A missing parser or failed proof keeps
+the original command. Homebrew installs `shfmt` on both profiles.
 
 For a direct `gh issue create` call, the parser can identify one ordinary
 quoted body passed with `--body` or `-b`. The guard omits that body
@@ -169,6 +183,10 @@ shell parser must prove the first condition's boundary before the branch
 scanner omits that comparison. The remaining commands still go through the
 guard. If the parser is unavailable or the comparison differs, the existing
 decision applies. Separate metadata lookups also work.
+
+An `echo` may print `"$(git -C <repo> branch --show-current)"`. The repo can be
+a quoted variable, a plain word, or the variable of a `for` loop over unquoted
+words.
 
 A command that only names a branch delete can still be refused when it also
 holds a variable, a substitution or a program that may run text. The refusal

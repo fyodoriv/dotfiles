@@ -715,6 +715,55 @@ _guard_repo() {
   done
 }
 
+# Issue #1538: a note body is data, whatever commands follow it.
+# shellcheck disable=SC2016
+@test "#1538 a quoted note stays data when more commands follow" {
+  local text tail_cmds
+  tail_cmds='python3 p.py x n.md 2>&1 | tail -1; timeout 60 orca agent send d5ff "text" --json </dev/null | jq -r .result.status'
+  for text in \
+    $'cat > n.md <<\'EOF\'\n**A branch `gh\nEOF\n'"$tail_cmds" \
+    $'cat > n.md <<\'EOF\'\n- `git reset --hard` drops work; **never** run it.\nEOF\n'"$tail_cmds" \
+    $'git commit -F - <<\'EOF\'\nfix: review\n\nThe `git stash drop` call | tail is unsafe.\nEOF\npython3 p.py 2>&1 | tail -1' \
+    $'gh pr comment 5 --body-file - <<\'EOF\'\n**Review**: `git push --force` and `git branch -D x` are risky.\nEOF\norca agent send d5ff done | jq .'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass, got $status: $text: $output"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a note that a later command can run stays guarded" {
+  local after text
+  for after in 'bash n.md' 'sh < n.md' 'source n.md' './n.md' 'python3 n.md' \
+    'python3 < n.md' 'cat n.md | python3' 'cat n.md | sh' 'eval "$(cat n.md)"' \
+    'chmod +x n.md && ./n.md' 'timeout 5 bash n.md' 'awk -f n.md' \
+    'cp n.md r && ./r' 'f=n.md; "$f"' 'python3 -c "exec(open(\"n.md\").read())"' \
+    'git branch -D topic'; do
+    text=$'cat > n.md <<\'EOF\'\ngit branch -D topic\nEOF\n'"$after"
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a loop that prints each branch name passes" {
+  _check_command_text 'ls -d wt.noindex/x*; for d in wt.noindex/x*; do echo "$d $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  [ "$status" -eq 0 ] || { echo "guard returned $status: $output"; return 1; }
+}
+
+# shellcheck disable=SC2016
+@test "#1538 an unquoted folder that could add a delete stays guarded" {
+  local text rest
+  rest=' $(git -C $d status --porcelain | wc -l)"'
+  for text in \
+    'for d in "x branch -D t"; do echo "$(git -C $d branch --show-current)'"$rest"'; done' \
+    'd="x branch -D t"; echo "$(git -C $d branch --show-current)'"$rest" \
+    'for d in x*; do d=$1; echo "$(git -C $d branch --show-current)'"$rest"'; done' \
+    'for d in x*; do echo "$(git -C $d branch --show-current)"; git -C $d branch -D t; done'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
 @test "#1514 the branch refusal says what to do when a command only names it" {
   _check_command_text 'git branch -D topic'
   [ "$status" -eq 2 ]

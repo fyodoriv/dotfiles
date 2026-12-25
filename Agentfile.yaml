@@ -99,7 +99,7 @@ skills:
   - verification-before-completion  # require evidence before claiming "done"
   - code-smells-aware        # 50+ TS/React static-analysis audits
   - shadcn                   # shadcn/ui component patterns
-  # local-llm-warmup removed: skill doesn't exist in any registered source
+  # local-llm-warmup is opt-in: agentbrew install local-llm-warmup
   # ── dev workflow skills ──────────────────────────────────────────
   - grill-with-docs
   - improve-codebase-architecture

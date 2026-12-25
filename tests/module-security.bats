@@ -666,8 +666,10 @@ EOF
   printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/fakebin/codesign"
   chmod +x "$TEST_DIR/fakebin/codesign"
   ln -sfn /bin/echo "$TEST_DOTFILES/bin/python3"
+  # Bash keeps the path of a tool it already ran, even under a new PATH.
+  set +h
   source "$TEST_DIR/security-doctor.sh"
-  printf '%s\n' "${warn_messages[@]}"
+  set -h
   [[ "${warn_messages[*]}" == *"hits /usr/bin/python3"* ]]
   for tool in sed awk python3 find grep; do
     if failed_ids_contains "security.sandbox_homebrew_only_${tool}_system"; then return 1; fi

@@ -262,7 +262,7 @@ def write_pack(files, projects, archive_dir):
         os.link(pack, name + ".zst")
         try:
             os.link(index, name + ".index.json")
-        except OSError:
+        except BaseException:  # Ctrl-C too: no pack may stay without an index
             os.unlink(name + ".zst")
             raise
     finally:
@@ -335,12 +335,19 @@ def apply(move, projects, archive_dir):
             return 0
         # Under the lock, a partial file can only be left by a killed run.
         names = os.listdir(archive_dir)
-        # So can a pack with no index that is still linked to its partial file:
-        # it was never finished, and its originals are still there.
+        # So can a pack with no index that is the same file as a partial one: it
+        # was never finished, and its originals are still there. A link count is
+        # no proof, because a person or a folder copy can add a link too.
+        partial = set()
+        for name in names:
+            if name.endswith(".partial"):
+                info = os.lstat(os.path.join(archive_dir, name))
+                partial.add((info.st_dev, info.st_ino))
         for name in names:
             if name.endswith(".zst") and f"{name[:-len('.zst')]}.index.json" not in names:
                 unfinished = os.path.join(archive_dir, name)
-                if os.lstat(unfinished).st_nlink > 1:
+                info = os.lstat(unfinished)
+                if (info.st_dev, info.st_ino) in partial:
                     os.unlink(unfinished)
         for name in names:
             if name.endswith(".partial"):
@@ -532,7 +539,7 @@ def restore_locked(session, projects, archive_dir):
         print(f"  {older} older copy(ies) with other content restored beside them, named *.jsonl.older-*")
     if edited:
         print(f"  {edited} *.jsonl.older-* file(s) exist with other content and were left as they are;")
-        print("  the packed older copy was not restored there (the pack still holds it)")
+        print("  the packed older copy was not restored there")
     if failed:
         print(f"  failed: {failed}; run it again after the pack is repaired")
     return 1 if failed or damaged or linked else 0

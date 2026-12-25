@@ -528,6 +528,7 @@ PY
   [ "$status" -eq 0 ]
   [[ "$output" == *"exist with other content"* ]]
   [[ "$output" == *"packed older copy was not restored"* ]]
+  [[ "$output" != *"still holds"* ]]
   [ "$(cat "${older[0]}")" = edited ]
 }
 
@@ -595,12 +596,36 @@ PY
   [ "$status" -eq 9 ]
   [ -f "$PROJECT/alpha.jsonl" ]
   [ "$(_count .zst)$(_count .index.json)" = 10 ]
-  # A finished pack that lost its index has one link: it stays.
+  # A finished pack that lost its index stays, with one link or with an
+  # outside one. A folder with a pack name does not stop the run.
   echo kept > "$PACKS/1-1.zst"
+  echo linked > "$PACKS/2-2.zst"
+  ln "$PACKS/2-2.zst" "$TEST_DIR/outside"
+  mkdir "$PACKS/3-3.zst"
   run "$SCRIPT" --apply
   [ "$status" -eq 0 ]
   [ "$(cat "$PACKS/1-1.zst")" = kept ]
-  [ "$(_count .zst)$(_count .index.json)$(_count .partial)" = 210 ]
+  [ "$(cat "$PACKS/2-2.zst")" = linked ]
+  [ -d "$PACKS/3-3.zst" ]
+  [ "$(_count .zst)$(_count .index.json)$(_count .partial)" = 410 ]
+}
+
+@test "ctrl-c before the index is linked leaves no pack" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+link = os.link
+
+def stopped_before_the_index(source, target):
+    if target.endswith(".index.json"):
+        raise KeyboardInterrupt
+    link(source, target)
+
+os.link = stopped_before_the_index
+PY
+  [ "$status" -ne 0 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ "$(_count .zst)$(_count .index.json)$(_count .partial)" = 000 ]
 }
 
 @test "without zstd nothing changes" {

@@ -580,3 +580,113 @@ _home_path() {
 
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
+
+# The scans read the stored text, whatever the Git config asks to print.
+
+# A converter that prints the same clean line for every file.
+_converter() {
+  mkdir -p "$TEST_DIR/bin"
+  printf '#!/bin/bash\necho clean\n' > "$TEST_DIR/bin/convert"
+  chmod +x "$TEST_DIR/bin/convert"
+  printf '%s\n' "$TEST_DIR/bin/convert"
+}
+
+_attribute() {
+  mkdir -p "$REPO/.git/info"
+  printf '%s\n' "$1" >> "$REPO/.git/info/attributes"
+}
+
+# A committed dotfiles layout, then a staged home path.
+_staged_home_path() {
+  mkdir -p "$REPO/bin" "$REPO/home"
+  : > "$REPO/bin/dotfiles-doctor"
+  printf 'plain\n' > "$REPO/home/zshrc"
+  _commit "test: dotfiles layout"
+  printf 'export P=%s\n' "$(_home_path new)" >> "$REPO/home/zshrc"
+  git -C "$REPO" add -- home/zshrc
+}
+
+_assert_history_refusal() {
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add lines, file names, or messages that match"* ]]
+}
+
+@test "pre-push reads the stored text of a file with a text converter" {
+  printf 'zz-fixture-private\n' > "$REPO/own.txt"
+  _commit "test: own line"
+  git -C "$REPO" rm --quiet own.txt
+  _commit "test: remove it"
+  git -C "$REPO" config diff.convert.textconv "$(_converter)"
+  _attribute '*.txt diff=convert'
+
+  _push_topic
+
+  _assert_history_refusal
+}
+
+@test "pre-push reads a commit message in its stored encoding" {
+  git -C "$REPO" commit --quiet --allow-empty -m "test: zz-fixture-private"
+  git -C "$REPO" config i18n.logOutputEncoding UTF-16
+
+  _push_topic
+
+  _assert_history_refusal
+}
+
+@test "pre-commit reads a home path through a text converter" {
+  _staged_home_path
+  git -C "$REPO" config diff.convert.textconv "$(_converter)"
+  _attribute 'home/* diff=convert'
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+}
+
+@test "pre-commit reads a home path when an external diff is configured" {
+  _staged_home_path
+  git -C "$REPO" config diff.external "$(_converter)"
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+}
+
+@test "pre-commit reads a home path in a file marked as binary" {
+  _staged_home_path
+  _attribute 'home/* -diff'
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+}
+
+@test "pre-commit reads a home path when diff prefixes are configured" {
+  _staged_home_path
+  git -C "$REPO" config diff.mnemonicPrefix true
+
+  _run_pre_commit
+
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"add a home path"* ]]
+}
+
+@test "the hooks still allow a clean binary file and an LFS pointer" {
+  mkdir -p "$REPO/bin" "$REPO/home"
+  : > "$REPO/bin/dotfiles-doctor"
+  printf 'data\0more\0\n' > "$REPO/home/icon.bin"
+  printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%064d\nsize 12\n' 0 > "$REPO/home/large.lfs"
+  git -C "$REPO" config diff.lfs.textconv "$(_converter)"
+  _attribute '*.lfs diff=lfs'
+  git -C "$REPO" add -- bin home
+
+  _run_pre_commit
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+
+  git -C "$REPO" commit --quiet -m "test: clean binary and pointer"
+  _push_topic
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}

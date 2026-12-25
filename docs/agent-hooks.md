@@ -167,12 +167,16 @@ list, joined by `;`, a new line, `&&`, `||` or a pipe:
 - `timeout <time>` before any of these
 
 Each word must be taken as written: no expansion, backslash, quote inside a
-word, `*`, `?`, `[` or `{`. No listed command may write a file: only `2>&1` and
-`/dev/null` redirects pass. Anything else keeps the strict reading of the whole
+word, `*`, `?`, `[` or `{`. No listed command may have a redirect, except
+`2>&1` and `/dev/null`. Anything else keeps the strict reading of the whole
 text, so `bash`, `mv`, `npm`, a loop or a variable beside a note is refused as
 before.
 
 The list trusts a `.py` script that takes the note as data.
+
+Beside another command, only a `.md` or `.txt` note file is trusted: a `.json`
+file can be the command list of a Git hook tool. A relative note path is refused
+when the call contains `cd`.
 
 A shell reader (`bash <<'EOF'`, `cat <<'EOF' | sh`), an unquoted opener and a
 special-file output also keep the conservative checks. The deployment script

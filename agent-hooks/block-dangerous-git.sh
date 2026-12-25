@@ -26,17 +26,18 @@ hook_cwd="${_dotfiles_hook_cwd-$(printf '%s' "$input" \
 # keeps the text. Cut each proven body out before any check reads the command.
 # Parser failures, special files, shells and pipelines retain the original check.
 without_note_bodies() {
-  local LC_ALL=C notes path parent spans start end stripped="$command"
+  local LC_ALL=C notes destinations path parent spans start end stripped="$command"
   command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
   notes=$(printf '%s' "$command" | shfmt --to-json 2>/dev/null |
     jq -ce -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
+  destinations=$(printf '%s' "$notes" | jq -r '.destinations[]') || return 1
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     case "$path" in /*) ;; *) path="${hook_cwd:-$PWD}/$path" ;; esac
     if [ -L "$path" ] || { [ -e "$path" ] && [ ! -f "$path" ]; }; then return 1; fi
     parent=$(cd "$(dirname "$path")" 2>/dev/null && pwd -P) || return 1
     case "$parent" in /dev|/dev/*|/proc|/proc/*|/sys|/sys/*) return 1 ;; esac
-  done <<< "$(printf '%s' "$notes" | jq -r '.destinations[]')"
+  done <<< "$destinations"
   spans=$(printf '%s' "$notes" | jq -r '.spans[] | @tsv') || return 1
   while IFS=$'\t' read -r start end; do
     [[ "$start" =~ ^[0-9]+$ && "$end" =~ ^[0-9]+$ ]] || return 1

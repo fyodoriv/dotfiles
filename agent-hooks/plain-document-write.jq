@@ -213,6 +213,14 @@ def note_statement:
       | {destination: "", heredocs: $heredocs}
     end;
 
+# A note written to disk must not become code in the same call. Beside another
+# command, a .json file can be a Git hook tool's command list, and a cd would
+# move a relative path away from the folder the hook checks for symlinks.
+def safe_destinations($files; $alone):
+  ($alone or all($files[]; test("\\.(md|txt)$"))) and
+  (all($files[]; startswith("/")) or
+    all(.. | objects | select(.Type? == "CallExpr") | .Args[]? | literal_word; . != "cd"));
+
 # Byte spans of every note body, and the files the notes are written to.
 def note_bodies:
   select(.Type == "File")
@@ -221,7 +229,9 @@ def note_bodies:
       ([note_statement] | length) == 1 or all(joined(["&&", "||", "|", "|&"]); listed_statement)))
   | [$items[] | note_statement] as $notes
   | select($notes | length > 0)
-  | {destinations: [$notes[].destination | select(. != "")],
+  | [$notes[].destination | select(. != "")] as $files
+  | select(safe_destinations($files; ($items | length) == 1))
+  | {destinations: $files,
      spans: [$notes[].heredocs[].Hdoc
        | [.Pos.Offset, .Pos.Offset + ([.Parts[].Value | utf8bytelength] | add // 0)]]
        | sort_by(.[0]) | reverse};

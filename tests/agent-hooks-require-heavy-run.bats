@@ -408,3 +408,62 @@ CASES
     [ "$status" -eq 0 ] || { echo "expected 0, got $status for $c"; return 1; }
   done
 }
+
+# #1523: each of these ran a test in Bash or zsh and passed the hook.
+@test "#1523 blocks runs behind here-doc openers, fed shells, redirects and modifiers" {
+  command -v shfmt >/dev/null 2>&1 || skip "needs shfmt"
+  local c failures=0
+  for c in $'cat <<EOF\n$(cargo test)\nEOF' $'cat <<\'EOF\' | bash\ncargo test\nEOF' \
+           "echo 'cargo test' | sh" $'echo "<<EOF"\ncargo test\nEOF' $'# <<EOF\ncargo test\nEOF' \
+           $'cat <<\'EOF\' > "$(bash)"\ncargo test\nEOF' "<<E cargo test;#'" $'<<E cargo test\n#<#' \
+           $'#<#\n- cargo test' $'#\'\ncargo test' \
+           $'printf \'cargo test\\n\' | bash -s' "bash <<< 'cargo test'" "echo cargo test | timeout 5 bash -eu" \
+           $'{ echo \'make e2e\'; } | (sh)' $'cat <<A | cat | sh\nmake e2e\nA' \
+           '> out.log cargo test' '2>/dev/null make e2e' 'noglob cargo test' '<<A <<B cargo test'; do
+    run_hook "$c"
+    [ "$status" -eq 2 ] || { echo "passed: $c"; failures=$((failures + 1)); }
+  done
+  [ "$failures" -eq 0 ]
+}
+
+@test "#1523 keeps text that no shell runs, and queued runs" {
+  local c failures=0
+  for c in "echo 'cargo test' | grep cargo" "echo 'cargo test' | sh -n" "echo 'cargo test' | bash lint.sh" \
+           "echo 'cargo test' | shasum" "echo 'cargo test' || sh" "echo 'cargo test' | heavy-run bash" \
+           "echo hello | sh" "bash <<< 'echo \"cargo test\"'" \
+           $'cat <<\'EOF\'\n$(cargo test)\nEOF' $'cat <<EOF\n$(heavy-run cargo test)\nEOF' \
+           $'cat <<\'EOF\' | grep make\nmake e2e\nEOF' $'bash -c \'cat\' <<\'EOF\'\nmake e2e\nEOF' \
+           $'git commit -F - <<\'EOF\'\necho \'cargo test\' | sh\nEOF' \
+           $'gh pr create --body "$(cat <<\'EOF\'\nran `cargo test` | sh\nEOF\n)"' \
+           '2>/dev/null ls' '> out.log heavy-run cargo test'; do
+    run_hook "$c"
+    [ "$status" -eq 0 ] || { echo "blocked: $c ($output)"; failures=$((failures + 1)); }
+  done
+  [ "$failures" -eq 0 ]
+}
+
+# Review of #1536: a skip of "-" in raw text refused Markdown bullets in notes.
+@test "#1523 keeps notes with Markdown bullets and code tags" {
+  local c failures=0
+  for c in $'ls # it\'s here\necho \'Next:\n- cargo test\n\'' \
+           $'cat > notes.md <<\\EOF\n- cargo test\nEOF' $'cat > notes.md <<\'END NOTES\'\n- cargo test\nEND NOTES' \
+           $'cat > notes.md <<\'!\'\n- cargo test\n!' $'cat <<A > a.md; cat <<B > b.md\n- cargo test\nA\n- cargo test\nB' \
+           $'cat > a.html <<\\EOF\n<code> cargo test</code>\nEOF' $'cat > notes.md <<\\EOF\n- make test\nnoglob cargo test\nEOF' \
+           $'git commit -m \'notes\n- cargo test\n\'' "noglob heavy-run cargo test" "noglob ls" \
+           "echo '$(printf 'x%.0s' {1..20000})' | sh"; do
+    run_hook "$c"
+    [ "$status" -eq 0 ] || { echo "blocked: ${c:0:200} ($output)"; failures=$((failures + 1)); }
+  done
+  [ "$failures" -eq 0 ]
+}
+
+@test "#1523 gives no retry command that starts a zsh word as a program" {
+  command -v shfmt >/dev/null 2>&1 || skip "needs shfmt"
+  local d="$BATS_TEST_TMPDIR/plain" c
+  mkdir -p "$d"
+  for c in "noglob cargo test" "cargo build; - cargo test"; do
+    run_hook_in "$d" "$c"
+    [ "$status" -eq 2 ] || { echo "passed: $c"; return 1; }
+    [[ "$output" != *'Run this exact command instead'* ]] || { echo "suggested: $output"; return 1; }
+  done
+}

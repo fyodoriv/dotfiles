@@ -587,6 +587,30 @@ After `exec`, `dlx`, or `x`, the program is read like a plain command (`pnpm exe
 `bun x vitest`, `pnpm exec turbo run test`). `timeout 600`, `nice -n 5`, `caffeinate -i`, and
 shell flags with values (`bash -euo pipefail -c`) may come before `bash -c`.
 
+A second pass reads the `shfmt` syntax tree (#1523). It runs for a command
+with `<<`, with a pipe into a shell, or with a part that starts with a
+redirection, `-`, `noglob` or `nocorrect`. It only adds refusals. It refuses:
+
+- a command behind a `<<` that is only text, such as a comment or a quoted
+  string;
+- a command substitution in an unquoted here-document;
+- text that a shell reads from stdin: `echo 'cargo test' | sh`,
+  `cat <<'EOF' | bash`, `bash <<< 'cargo test'`, or a shell inside a
+  redirect target;
+- a run behind a leading redirection (`> log make e2e`) or behind the zsh
+  words `-`, `noglob` and `nocorrect`. Only this pass skips them, so a
+  Markdown bullet in a note is not a command. It gives no retry command.
+
+`sh -n`, `bash script.sh` and `| heavy-run bash` do not count.
+
+Only the text pass decides without `shfmt`, when `shfmt` cannot parse the
+command, and for a command longer than 16,384 characters. The second pass also
+stops after 100 separate checks (fed shells, and commands with `<<` or a
+backslash). Not covered:
+`. /dev/stdin <<EOF`, `source <(echo …)`, `bash <(echo …)`,
+`eval "$(cat <<EOF …)"`, `… | xargs -0 sh -c`, `… | $SHELL`, `cat file | sh`
+and other programs whose output the hook cannot know.
+
 The hook checks `yarn workspace web test` like `yarn test`. See the
 [shared wrapper rules](#block-local-tests-dotfiles-hook) for shell input and launchers.
 A single spec through `turbo --filter` may still count as a full run. The

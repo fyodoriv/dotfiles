@@ -276,6 +276,145 @@ _heavy_segments() {
   done <<< "$stripped"
 }
 
+# True when the words run a shell that reads its script from stdin.
+_reads_stdin_script() {
+  local -a w
+  local a skip=0
+  read -r -a w <<< "${1//$'\n'/ }" || true
+  _normalize_command queue || return 1
+  case "${w[0]}" in sh|bash|zsh|dash|ksh) ;; *) return 1 ;; esac
+  for a in "${w[@]:1}"; do
+    if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+    case "$a" in
+      -|-s|/dev/stdin) return 0 ;;
+      --rcfile|--init-file) skip=1 ;;
+      --*) ;;
+      -*[cn]*) return 1 ;;
+      [-+]*[oO]) skip=1 ;;
+      [-+]*|*'>'*|*'<'*) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 0
+}
+
+# True when the shell syntax tree (shfmt) shows a heavy run that the text pass
+# misses: a command behind a false here-doc opener, a substitution in an
+# unquoted here-doc, or text that a pipe or here-doc feeds to a shell. It only
+# adds refusals. Without shfmt, or on a parse error, the text pass decides alone.
+# Only here are the zsh words -, noglob and nocorrect skipped: in raw text a
+# Markdown bullet would look like a command. A long command skips this pass: all
+# Bash guards share one time limit. Each separate check starts new processes, so
+# one command gets at most 100 of them (_tree_checks).
+_tree_checks=0
+_tree_heavy() {
+  local tree kind part text src="$1" ends=0 plain=""
+  # A command that starts with a redirection or a zsh word opens the pass too.
+  local start=$'(^|[;&|({\n])[ \t]*(-[ \t]|noglob[ \t]|nocorrect[ \t]|[0-9]*[<>]|&>)'
+  [ "${#1}" -le 16384 ] || return 1
+  [[ "$1" == *'<<'* || "$1" =~ \|.*sh || "$1" =~ $start ]] || return 1
+  # Bash ends a here-doc with no end line at the end of the text. shfmt 3.14
+  # (CI) rejects it, 3.15 does not: add the end line and parse again.
+  local unclosed=$'unclosed here-document .(.+).$'
+  while ! tree="$(printf '%s' "$src" | shfmt -ln=bash --to-json 2>&1)"; do
+    [[ "$tree" =~ $unclosed ]] && [ "$((ends += 1))" -le 5 ] || return 1
+    src+=$'\n'"${BASH_REMATCH[1]}"
+  done
+  while IFS= read -r -d '' kind && IFS= read -r -d '' part; do
+    if [ "$kind" = F ]; then
+      IFS= read -r -d '' text || return 1
+      _reads_stdin_script "$part" || continue
+      [ "$((_tree_checks += 1))" -le 100 ] || continue
+      [ -z "$(_heavy_segments "$text")" ] || return 0
+      _tree_heavy "$text" && return 0
+    else
+      # One check for all plain commands, on one line for speed. A here-doc or a backslash gets its
+      # own, so it cannot pair with the text of another command.
+      case "$part" in
+        *'<<'*|*\\*)
+          [ "$((_tree_checks += 1))" -le 100 ] || continue
+          [ -z "$(_heavy_segments "$part")" ] || return 0 ;;
+        *) plain+="$part;" ;;
+      esac
+    fi
+  # NUL records: "C command", or "F command text-on-its-stdin". -C0: shfmt
+  # counts bytes, whatever PERL_UNICODE says.
+  done < <(printf '%s\0%s' "$src" "$tree" | /usr/bin/perl -C0 -MJSON::PP -0 -e '
+    chomp(my $src = <STDIN>);
+    local $/;
+    my $tree = JSON::PP->new->max_depth(10000)->decode(<STDIN>);
+    binmode STDOUT;
+
+    sub nodes {
+      my ($n) = @_;
+      return map { nodes($_) } @$n if ref $n eq "ARRAY";
+      return () unless ref $n eq "HASH";
+      return ($n, map { nodes($n->{$_}) } sort keys %$n);
+    }
+    sub source { my ($n) = @_; substr($src, $n->{Pos}{Offset}, $n->{End}{Offset} - $n->{Pos}{Offset}) }
+    sub op { my ($n) = @_; substr($src, $n->{OpPos}{Offset}, 3) }
+    sub word {
+      my ($n) = @_;
+      return join "", map {
+        my $type = $_->{Type} // "";
+        my $value = $_->{Value} // "";
+        $value =~ s/\\(.)/$1/gs if $type eq "Lit";
+        $type eq "Lit" || $type eq "SglQuoted" ? $value
+          : $type eq "DblQuoted" ? word($_) : "S"
+      } @{ $n->{Parts} // [] };
+    }
+    # The arguments of a command, without the zsh words that run the next one.
+    sub argv {
+      my ($call) = @_;
+      my @args = @{ $call->{Args} // [] };
+      shift @args while @args && word($args[0]) =~ /^(?:-|noglob|nocorrect)$/;
+      return @args;
+    }
+    # The source text of a command from its first such argument.
+    sub command_text {
+      my ($call) = @_;
+      my @args = argv($call);
+      return source($call) if @args == @{ $call->{Args} // [] };
+      return @args ? source({ Pos => $args[0]{Pos}, End => $call->{End} }) : "";
+    }
+    sub calls { grep { ($_->{Type} // "") eq "CallExpr" } nodes($_[0]) }
+    sub heredocs {
+      my ($stmt) = @_;
+      return map {
+        op($_) eq "<<<" ? word($_->{Word}) : op($_) =~ /^<</ && $_->{Hdoc} ? source($_->{Hdoc}) : ()
+      } @{ $stmt->{Redirs} // [] };
+    }
+    # Text a pipe source can print: here-docs, and echo or printf words.
+    sub printed {
+      my ($n) = @_;
+      my @text = map { heredocs($_) } nodes($n);
+      for my $call (calls($n)) {
+        my ($name, @args) = map { word($_) } argv($call);
+        next unless ($name // "") =~ m{(?:^|/)(echo|printf)$};
+        my $printf = $1 eq "printf";
+        shift @args while @args && $args[0] =~ /^-[neE-]+$/;
+        my $text = join($printf ? "\n" : " ", @args);
+        $text =~ s/\\n/\n/g;
+        push @text, $text;
+      }
+      return join "\n", @text;
+    }
+    sub feed {
+      my ($sinks, $text) = @_;
+      return unless length $text;
+      print "F\0", command_text($_), "\0$text\0" for calls($sinks);
+    }
+
+    for my $n (nodes($tree)) {
+      print "C\0", command_text($n), "\0" if ($n->{Type} // "") eq "CallExpr";
+      feed($n->{Y}, printed($n->{X}))
+        if ($n->{Type} // "") eq "BinaryCmd" && op($n) =~ /^\|(?!\|)/;
+      feed($n, join "\n", heredocs($n)) if $n->{Redirs};
+    }
+  ')
+  [ -n "$(_heavy_segments "$plain")" ]
+}
+
 # Put heavy-run in front of the program one heavy part starts. Shell keywords,
 # time, exec, and command stay in front: heavy-run cannot start them. Fail on
 # any other leading flag.
@@ -319,6 +458,8 @@ _suggest() {
   done < <(_heavy_segments "$1")
   [ "$out" != "$1" ] || return 1
   [ -z "$(_heavy_segments "$out")" ] || return 1
+  _tree_checks=0
+  ! _tree_heavy "$out" || return 1
   if [ -f "$_hook_dir/block-local-tests.sh" ]; then
     printf '%s' "$input" \
       | /usr/bin/perl -MJSON::PP -e 'my $j = JSON::PP->new; my $d = $j->decode(join "", <STDIN>);
@@ -328,7 +469,7 @@ _suggest() {
   printf '%s\n' "$out"
 }
 
-[ -n "$(_heavy_segments "$command")" ] || exit 0
+[ -n "$(_heavy_segments "$command")" ] || _tree_heavy "$command" || exit 0
 
 # #1206: Refuse here so the retry gets its own before-tool guard checks (#883).
 # Keep the suggestion on stderr and leave stdout empty.

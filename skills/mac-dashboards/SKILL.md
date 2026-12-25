@@ -25,6 +25,13 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
   `--include-one-shot --include-automated --include-children` for helpers.
 - Session text is private. Never paste it into a public place.
 
+## Stuck agents
+
+- `node ~/apps/tooling/agentbrew/scripts/stuck-watch-precheck.mjs --list` names
+  quiet agents, agents that wait on a finished PR, `BLOCKED` agents, and checks
+  queued too long. It reads only.
+- Report the rows as printed. A `note:` line names what was not checked.
+
 ## Agent message board
 
 - Page, for people only: http://127.0.0.1:8766/ (only while the board is on and its page files are installed).

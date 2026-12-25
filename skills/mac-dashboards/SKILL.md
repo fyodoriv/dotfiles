@@ -33,6 +33,10 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 
 ## Health and repair
 
+The three `com.dotfiles` viewers run only with the `dashboards` setting. When
+`~/Library/LaunchAgents/com.dotfiles.mac-dashboard.plist` is absent, the setting
+is off: say so and restart nothing. `dotfiles-mac-dashboard json` still works.
+
 1. `dotfiles-mac-dashboard check` names each viewer that does not answer twice.
    A `first ask failed` line alone means the viewer was slow once, not down.
 2. Before any restart, compare the service state and the load:

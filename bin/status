@@ -56,6 +56,8 @@ for plist in "$DOTFILES_DIR"/launchagents/*.plist "$DOTFILES_DIR"/launchagents/*
   agent_name="${label#com.dotfiles.}"
   if launchctl print "gui/$user_id/$label" >/dev/null 2>&1; then
     echo -e "  ${GREEN}●${NC} $agent_name"
+  elif [[ "$agent_name" =~ ^(mac-dashboard|agentsview|agent-board-web)$ ]] && [ ! -f "$HOME/Library/LaunchAgents/$label.plist" ]; then
+    : # opt-in (dashboards): apply installs no plist while the setting is off
   else
     echo -e "  ${RED}○${NC} $agent_name ${DIM}(not loaded)${NC}"
   fi

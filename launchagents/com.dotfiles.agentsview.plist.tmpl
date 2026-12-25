@@ -13,7 +13,8 @@
     <key>ProgramArguments</key>
     <array>
         <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/launchagents/bin/dotfiles-agentsview</string>
-        <string>/usr/bin/env</string>
+        <string>{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}/bin/dotfiles-mac-dashboard</string>
+        <string>run-agentsview</string>
         <string>agentsview</string>
         <string>serve</string>
         <string>--no-browser</string>

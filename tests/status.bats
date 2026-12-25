@@ -173,3 +173,19 @@ DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
   grep -q 'Branch:' "$tmpout"
   rm -f "$tmpout"
 }
+
+@test "status hides a dashboards job that is not installed" {
+  local stub="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$stub" "$BATS_TEST_TMPDIR/home/Library/LaunchAgents"
+  printf '#!/bin/sh\nexit 1\n' > "$stub/launchctl"
+  printf '#!/bin/sh\nexit 0\n' > "$stub/fastfetch"
+  printf '#!/bin/sh\nexit 0\n' > "$stub/lsof"
+  chmod +x "$stub"/*
+  touch "$BATS_TEST_TMPDIR/home/Library/LaunchAgents/com.dotfiles.agentsview.plist"
+  HOME="$BATS_TEST_TMPDIR/home" PATH="$stub:$PATH" run /bin/bash "$STATUS_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"mac-dashboard"* ]]
+  [[ "$output" != *"agent-board-web"* ]]
+  [[ "$output" == *"agentsview"*"(not loaded)"* ]]
+  [[ "$output" == *"dotfiles-sync"* ]]
+}

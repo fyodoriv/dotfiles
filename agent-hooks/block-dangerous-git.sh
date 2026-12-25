@@ -774,6 +774,24 @@ without_inert_branch_text() {
   printf '%s' "$stripped"
 }
 
+# #1553: true when the call is only listings and loops that print each folder's
+# branch. The loop can read $d unquoted, so every name a loop word gives now
+# must stay one plain word. Nothing in such a call adds a name later.
+print_loop_only() {
+  local words
+  words=$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
+    "$_boundary_jq" -er --arg mode print-loop -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
+  (
+    cd "${hook_cwd:-$PWD}" 2>/dev/null || exit 1
+    LC_ALL=C IFS=$'\n' name_re='^[A-Za-z0-9_./][A-Za-z0-9_./-]*$'
+    shopt -s nullglob
+    set +f
+    for path in $words; do
+      [[ "$path" =~ $name_re ]] || exit 1
+    done
+  )
+}
+
 case "$command" in
   *gh*issue*create*)
     if find_boundary_parser && _without_issue_body=$(without_literal_issue_body); then
@@ -1447,6 +1465,7 @@ if looks_like_branch_delete; then
   _segments=""
   find_boundary_parser || true
   if parsed_branch_calls_inert; then exit 0; fi
+  if [ -n "$_boundary_shfmt" ] && [ -n "$_boundary_jq" ] && print_loop_only; then exit 0; fi
   if [ -n "$_boundary_shfmt" ] && [ -n "$_boundary_jq" ] &&
     _without_inert=$(without_inert_branch_text); then
     _original_command="$command"

@@ -192,6 +192,24 @@ Beside another command, only a `.md` or `.txt` note file is trusted: a `.json`
 file can be the command list of a Git hook tool. A relative note path is refused
 when the call contains `cd`.
 
+One loop that only prints each folder's branch passes (#1553):
+
+```bash
+ls -d wt/x*; for d in wt/x*; do echo "$d $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done
+```
+
+The `print-loop` mode of the same filter holds this closed list:
+
+- At the top level: `ls` with plain words, and `for` loops. No redirect.
+- The loop name is one lowercase letter, `dir`, `repo` or `wt`.
+- A loop word has only letters, digits, `_`, `.`, `/`, `-` and single `*`.
+- The loop body is only `echo` with double-quoted words.
+- Inside them: text, `$d`, and `$( )` with `git -C $d branch --show-current` or
+  `git -C $d status --porcelain`, each alone or piped to `wc -l`.
+
+The loop can read `$d` without quotes, so the hook also expands each loop word.
+A folder name with a space or a leading `-` keeps the strict reading.
+
 A shell reader (`bash <<'EOF'`, `cat <<'EOF' | sh`), an unquoted opener and a
 special-file output also keep the conservative checks. The deployment script
 links the syntax filter beside the hook. A missing parser or failed proof keeps

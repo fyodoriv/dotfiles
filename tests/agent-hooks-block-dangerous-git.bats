@@ -1321,3 +1321,52 @@ _expect_allowed() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   _under "$cpu" 3 || { echo "cpu=$cpu"; return 1; }
 }
+
+# Issue #1553: a loop that only prints each folder's branch.
+_check_in_folder() {
+  local payload
+  payload=$(jq -n --arg command "$2" --arg cwd "$1" '{tool_input: {command: $command}, cwd: $cwd}')
+  run bash -c 'printf "%s" "$1" | ./agent-hooks/block-dangerous-git.sh' _ "$payload"
+}
+
+# shellcheck disable=SC2016
+@test "#1553 a loop that only prints each folder's branch passes" {
+  mkdir -p "$BATS_TEST_TMPDIR/wt.noindex/x1" "$BATS_TEST_TMPDIR/wt.noindex/x2"
+  _check_in_folder "$BATS_TEST_TMPDIR" 'ls -d wt.noindex/x*; for d in wt.noindex/x*; do echo "$d $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  [ "$status" -eq 0 ] || { echo "got $status: $output"; return 1; }
+}
+
+# shellcheck disable=SC2016
+@test "#1553 a loop outside the closed list stays guarded" {
+  local text body
+  mkdir -p "$BATS_TEST_TMPDIR/x1"
+  body='echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"'
+  for text in \
+    "d=; for d in x*; do $body; export d='x branch -D t'; done" \
+    "IFS=1; for d in x*; do $body; done" \
+    'for PATH in x*; do echo "$(git -C $PATH branch --show-current) $(git -C $PATH status --porcelain)"; done' \
+    "for d in x* 'x branch -D t'; do $body; done" \
+    "for d in x**; do $body; done" \
+    "for d in x*; do $body; git -C \$d branch -D t; done" \
+    "for d in x*; do $body; done; git branch -D t" \
+    "for d in x*; do $body; done > out" \
+    "for d in x*; do $body | sh; done" \
+    'for d in x*; do echo "$(git -C $d branch -D t) $(git -C $d status --porcelain)"; done' \
+    'for d in x*; do echo "$(git -C $d branch --show-current) $(git -C $d $d status --porcelain)"; done'; do
+    _check_in_folder "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# The loop reads $d unquoted, so such a name would become git options.
+# shellcheck disable=SC2016
+@test "#1553 a folder name that splits into words stays guarded" {
+  local name text
+  text='for d in x*; do echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  for name in 'x branch -D t' $'x\tb' $'x\nb'; do
+    rm -rf "$BATS_TEST_TMPDIR/split"
+    mkdir -p "$BATS_TEST_TMPDIR/split/$name"
+    _check_in_folder "$BATS_TEST_TMPDIR/split" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $name"; return 1; }
+  done
+}

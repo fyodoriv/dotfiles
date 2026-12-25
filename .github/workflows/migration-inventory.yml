@@ -9,6 +9,16 @@ on:
     paths: &affected_paths
       - rust/migration-inventory/**
       - scripts/inventory-ledger.py
+      - scripts/inventory-ledger-refresh.sh
+      # Sources that the hand-kept reviews pin.
+      - .chezmoiscripts/**
+      - .github/scripts/**
+      - lib/**
+      - modules/*/doctor.sh
+      - macos-apps.sh
+      - scripts/benchmark-run.sh
+      - scripts/proof.sh
+      - rust/vendor/**
       - tests/fixtures/migration-receipts/rust-*-review.json
       - .github/workflows/migration-inventory.yml
   push:
@@ -31,6 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the refresh reads the pinned old blobs
       - &install_shell_parser
         name: Install shell parser on Linux
         run: |
@@ -76,6 +87,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the refresh reads the pinned old blobs
       - *install_shell_parser
       - *refresh_ledgers
       - name: Check the pinned source offline

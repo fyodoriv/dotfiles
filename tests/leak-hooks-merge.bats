@@ -791,16 +791,40 @@ _assert_history_refusal() {
   [[ "$output" != *"$(_home_path new)"* ]]
 }
 
-@test "pre-push reads a commit message in the encoding its header names" {
+# Puts an empty commit on HEAD whose header names encoding "$1", with message
+# "$2" stored as given. The dates have no "+", which UTF-7 cannot convert.
+_commit_with_encoding() {
   local commit
-  # "+AHo-" is the letter z in UTF-7.
-  commit="$(git -C "$REPO" -c i18n.commitEncoding=UTF-7 commit-tree -p HEAD \
-    -m 'test: +AHo-z-fixture-private' 'HEAD^{tree}')"
+  commit="$(GIT_AUTHOR_DATE='1700000000 -0500' GIT_COMMITTER_DATE='1700000000 -0500' \
+    git -C "$REPO" -c "i18n.commitEncoding=$1" commit-tree -p HEAD -m "$2" 'HEAD^{tree}')"
   git -C "$REPO" reset --quiet --soft "$commit"
+}
+
+@test "pre-push reads a commit message in the encoding its header names" {
+  # "+AHo-" is the letter z in UTF-7.
+  _commit_with_encoding UTF-7 'test: +AHo-z-fixture-private'
 
   _push_topic
 
   _assert_history_refusal
+}
+
+@test "pre-push reads a commit message as it is stored" {
+  # IBM037 turns these ASCII bytes into other characters.
+  _commit_with_encoding IBM037 'test: zz-fixture-private'
+
+  _push_topic
+
+  _assert_history_refusal
+}
+
+@test "pre-push reads the author email as it is stored" {
+  GIT_AUTHOR_EMAIL=author@private.example _commit_with_encoding IBM037 'test: clean'
+
+  _push_topic
+
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Private author or committer emails"* ]]
 }
 
 @test "pre-push reads author emails when the config sets an output encoding" {

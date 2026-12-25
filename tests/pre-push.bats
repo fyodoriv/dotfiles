@@ -423,7 +423,7 @@ SH
   FIXTURE_GREP="$(command -v grep)"
   cat > "$TEST_DIR/bin/git" <<'SH'
 #!/bin/bash
-if [ "$3" = grep ]; then echo "zz-scan-fixture" >&2; exit 2; fi
+if [[ " $* " == *" grep "* ]]; then echo "zz-scan-fixture" >&2; exit 2; fi
 exec "$FIXTURE_GIT" "$@"
 SH
   chmod +x "$TEST_DIR/bin/git"

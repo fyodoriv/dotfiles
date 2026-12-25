@@ -398,6 +398,8 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
   # A binary file is named without its lines.
   declare -A binary=()
   while IFS=$'\t' read -r added _ file; do
+    file="${file#\"}"
+    file="${file%\"}"
     [ "$added" != "-" ] || [ -z "$file" ] || binary[$file]=1
   done < <(git -c core.quotePath=false diff --cached --numstat --no-renames --no-textconv --no-ext-diff \
     -- home/ 2>/dev/null)

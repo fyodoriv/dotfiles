@@ -235,17 +235,23 @@ ask_destination() {
 # it to UTF-8 from the encoding its header names. "git log" never prints the
 # stored bytes, and prints nothing when the conversion garbles the header.
 commit_message() {
-  git -C "$CURRENT_REPO" cat-file commit "$1" 2>/dev/null | LC_ALL=C sed '1,/^$/d' &&
+  # The stored form is the message, and the tag text of each "mergetag" header.
+  git -C "$CURRENT_REPO" cat-file commit "$1" 2>/dev/null | LC_ALL=C awk '
+    body { print; next }
+    /^$/ { body = 1; next }
+    /^mergetag / { tag = 1; print substr($0, 10); next }
+    tag && /^ / { print substr($0, 2); next }
+    { tag = 0 }' &&
     git -C "$CURRENT_REPO" log -1 --encoding=UTF-8 --format=%B "$1" 2>/dev/null
 }
 
-# Prints "<email><TAB><commit>" for the stored author and committer lines of
-# each commit id on stdin.
+# Prints "<email><TAB><commit>" for the stored author and committer lines, and
+# the tagger line of a "mergetag" header, of each commit id on stdin.
 stored_emails() {
   git -C "$CURRENT_REPO" cat-file --batch 2>/dev/null | LC_ALL=C awk '
     /^[0-9a-f]+ commit [0-9]+$/ { id = $1; header = 1; next }
     /^$/ { header = 0 }
-    header && /^(author|committer) / && match($0, /<[^<>]*>/) {
+    header && /^(author|committer| tagger) / && match($0, /<[^<>]*>/) {
       print substr($0, RSTART + 1, RLENGTH - 2) "\t" id }'
 }
 

@@ -949,3 +949,29 @@ _note_links() {
     [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
   done
 }
+
+@test "#1552 a variable or \$'..' in the run argument does not hide it" {
+  local text
+  for text in \
+    'git rebase --exec="git reset --hard $x" HEAD~1' \
+    'git rebase --exec="$x; git reset --hard" HEAD~1' \
+    'git rebase -x"git reset --hard $(true)" HEAD~1' \
+    'git rebase -ix"git reset --hard $x" HEAD~1' \
+    "git rebase --exec \$'git reset --hard' HEAD~1" \
+    "git rebase -x\$'git reset --hard' HEAD~1" \
+    "git submodule foreach \$'git reset --hard'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#1552 a rebase onto a variable stays allowed" {
+  local text
+  for text in \
+    'git rebase "$base"' \
+    'git rebase --onto "$a" "$b"' \
+    "git rebase \"\$base\" && git commit -m 'never git reset --hard'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}

@@ -760,7 +760,8 @@ git_runs_argument() {
   case "$sub" in
     rebase)
       for w; do
-        case "$w" in --ex|--exe|--exec|--ex=*|--exe=*|--exec=*|-x*|-[!-]*x*) return 0 ;; esac
+        # A bare marker is an unreadable word: it can hide a joined --exec=$v.
+        case "$w" in $'\001'|--ex|--exe|--exec|--ex=*|--exe=*|--exec=*|-x*|-[!-]*x*) return 0 ;; esac
       done ;;
     submodule)
       for w; do [ "$w" != foreach ] || return 0; done ;;
@@ -1015,6 +1016,7 @@ text_scan() {
   local -a lines cw
   text="${text//\$\{HOME\}/$HOME}"
   text="${text//\$HOME/$HOME}"
+  text="${text//\$\'/}" # $'git ...' must show the git word.
   text="${text//\'/}"
   text="${text//\"/}"
   text="${text//\\/}"

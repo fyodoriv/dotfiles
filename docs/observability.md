@@ -36,12 +36,12 @@ snapshot only when you ask for one.
 | `~/.dotfiles-stats.jsonl` | `lib/stats.sh` `log_run`, and the doctor | One JSON line per automation run: `task`, `timestamp`, `seconds_saved`, `units`, `ok` (true or false), `duration_ms`; doctor runs add `pass`, `fail`, `fixed`, `warn`, `skip` counts. `bin/dotfiles-install run` adds one `install` line per real run, with the heal doctor's `fail` count. An interactive zsh adds one `shell-start` line a day (`duration_ms` from `~/.zshrc` start to the first prompt). No paths or messages. | `dotfiles stats`, `dotfiles doctor --trends`, [metrics.md](metrics.md) |
 | `~/.local/state/dotfiles/commands.jsonl` | `bin/dotfiles` through `lib/stats.sh` `log_command` | One JSON line per `dotfiles <command>` run: `command` (the top-level command name from the dispatch list, never an argument), `timestamp`, `ok`, `duration_ms`. Nothing else. | `jq`, [Telemetry](#telemetry) |
 | `~/.local/state/dotfiles/errors.jsonl` | `lib/errors-log.sh` `log_error` | One JSON line per failure (see [Errors](#errors)) | `jq` (below) |
-| `~/.local/state/dotfiles/load-samples.tsv` (mode `600`) | `bin/dotfiles-load-sampler` (every 30 s) | Load, CPU, memory, swap, process count, top 3 process names, and who owns each (PID, parent PID, parent name, executable basename and an optional known subcommand) | `dotfiles-load-sampler --report 24`, `dotfiles metrics`, the `load` dataset of the tooling health dashboard |
+| `~/.local/state/dotfiles/load-samples.tsv` (mode `600`) | `bin/dotfiles-load-sampler` (every 30 s) | Load, CPU, memory, swap, process count, top 3 process names, and who owns each (PID, parent PID, parent name, executable basename and an optional known subcommand), and the number of `heavy-run` holders | `dotfiles-load-sampler --report 24` (also the processes that recur under overload), `dotfiles metrics`, the `load` dataset of the tooling health dashboard |
 | `~/.local/share/netdata/` (dbengine `home`) and `~/.local/state/netdata/` (`cache`, `lib`, `lock`, `log`; mode `700`) | `com.dotfiles.netdata` (`/opt/homebrew/sbin/netdata -D`, unprivileged user, at boot) | Per-second CPU, load, memory, swap, disk I/O and space (no per-process metrics: `apps.plugin` is off); 2 days at 1 s (Tier 0) + 30 days at 1 min (Tier 1) | `http://127.0.0.1:19999/api/v1/charts`, `dotfiles-netdata-setup --verify` |
 | `~/.local/state/dotfiles/gate-timings.jsonl` | `scripts/gate-timed.sh` (each `make check` step) | `ts`, `step`, `seconds`, `status` | `dotfiles metrics --table`, the speed review in `/tooling-checkup`, the `gate` dataset of the tooling health dashboard |
 | `~/.local/state/dotfiles/scorecard.json` | `scripts/benchmark-run.sh` (full runs) | The latest competitive scorecard | `dotfiles metrics --table` |
 | `~/.agentsview/` | `com.dotfiles.agentsview` (only with the `dashboards` setting) | A local copy of agent session files and their usage numbers; telemetry off; it can download model price lists (LiteLLM, genai-prices) from GitHub | `http://127.0.0.1:8080/`, `agentsview session list` |
-| `~/.local/share/dotfiles/logs/*.log` | each LaunchAgent | Free-text job output, trimmed by each job | `tail`, `rg` |
+| `~/.local/share/dotfiles/logs/*.log` | each LaunchAgent | Free-text job output, trimmed by each job (the three dashboard viewers keep the last 500 lines and trim at start and every hour) | `tail`, `rg` |
 
 Netdata is local-only: it binds to `127.0.0.1:19999` with read-only charts/data
 API permissions (the Homebrew bottle omits the web dashboard), sends no
@@ -800,3 +800,8 @@ prints one line per check. Every failing line ends with its fix:
   health report.
 - `tests/errors-log.bats` fails when a `fail` line in `bin/dotfiles-doctor`
   has no fix.
+- Each check has a time limit of 60 seconds. Change it with
+  `DOTFILES_CHECK_TIMEOUT` (seconds; `0` turns it off). A check that runs
+  longer says `timed out`, and `--fix` does not repair it. Checks in company
+  plugins run in their own process and have no limit from this setting.
+- The end of the output names every failing check ID (`Failing checks: …`).

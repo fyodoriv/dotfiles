@@ -919,3 +919,59 @@ _note_links() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"only names the delete"*"with the file tool"*"a command of their own"* ]]
 }
+
+@test "#1552 the command that rebase -x or submodule foreach runs is checked" {
+  local text
+  for text in \
+    "git rebase -x 'git reset --hard' HEAD~1" \
+    "git rebase --exec 'git stash drop' HEAD~1" \
+    "git submodule foreach 'git reset --hard'" \
+    "git rebase --exec='git reset --hard' HEAD~1" \
+    "git rebase -ix 'git reset --hard' HEAD~1" \
+    "git rebase -x'git reset --hard' HEAD~1" \
+    "git -C . submodule --quiet foreach --recursive 'git clean -f'" \
+    "git rebase -x 'git branch -D topic' HEAD~1" \
+    "git rebase -x'git branch -D topic' HEAD~1" \
+    "git submodule foreach 'git branch -D topic'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#1552 a harmless rebase -x or submodule foreach command passes" {
+  local text
+  for text in \
+    "git rebase -x 'make lint' HEAD~1" \
+    "git rebase -x 'make clean' HEAD~1" \
+    "git submodule foreach 'git status'" \
+    "git rebase main && git commit -m 'never git reset --hard'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}
+
+@test "#1552 a variable or \$'..' in the run argument does not hide it" {
+  local text
+  for text in \
+    'git rebase --exec="git reset --hard $x" HEAD~1' \
+    'git rebase --exec="$x; git reset --hard" HEAD~1' \
+    'git rebase -x"git reset --hard $(true)" HEAD~1' \
+    'git rebase -ix"git reset --hard $x" HEAD~1' \
+    "git rebase --exec \$'git reset --hard' HEAD~1" \
+    "git rebase -x\$'git reset --hard' HEAD~1" \
+    "git submodule foreach \$'git reset --hard'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+  done
+}
+
+@test "#1552 a rebase onto a variable stays allowed" {
+  local text
+  for text in \
+    'git rebase "$base"' \
+    'git rebase --onto "$a" "$b"' \
+    "git rebase \"\$base\" && git commit -m 'never git reset --hard'"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "blocked: $text: $output"; return 1; }
+  done
+}

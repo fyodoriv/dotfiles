@@ -844,6 +844,76 @@ _guard_repo() {
   done
 }
 
+@test "#1538 a .json note beside another command stays guarded" {
+  local text
+  for text in \
+    $'cat > lefthook.json <<\'EOF\'\ngit reset --hard\nEOF\ntimeout 60 git commit -m x' \
+    $'cat > .lintstagedrc.json <<\'EOF\'\ngit reset --hard\nEOF\ntimeout 90 git push' \
+    $'cat > package.json <<\'EOF\'\ngit reset --hard\nEOF\ntimeout 90 gh pr create --title t --body b' \
+    $'cat > package.json <<\'EOF\'\ngit reset --hard\nEOF\ngit commit -m x && orca agent send a done' \
+    $'cat > lefthook.json <<\'EOF\'\ngit reset --hard\nEOF\ngit commit -m x; python3 x.py'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 each closed-list rule keeps the note guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nprintf -v x y\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit -c a.b=c status\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit push origin :topic\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngh pr merge 5\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nX=1 ls\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nls &\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca terminal send a\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent stop a\norca agent send a done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ntimeout -k 5 orca agent send a b\norca agent send a done'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 a lone .json note and a note beside a send pass" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done' \
+    $'cat > conf.json <<\'EOF\'\ngit reset --hard\nEOF'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass, got $status: $text"; return 1; }
+  done
+}
+
+_note_links() {
+  mkdir -p "$BATS_TEST_TMPDIR/sub"
+  : > "$BATS_TEST_TMPDIR/target"
+  ln -s "$BATS_TEST_TMPDIR/target" "$BATS_TEST_TMPDIR/link.md"
+  ln -s "$BATS_TEST_TMPDIR/target" "$BATS_TEST_TMPDIR/sub/n.md"
+}
+
+@test "#1538 a symlink destination stays guarded, also after cd" {
+  local text
+  _note_links
+  for text in \
+    $'cd sub\ncat > n.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done' \
+    $'cat > link.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done'; do
+    _guard_in "$BATS_TEST_TMPDIR" "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+@test "#1538 a jq failure while listing destinations refuses" {
+  _note_links
+  jq() {
+    case "$*" in *'.destinations[]'*) return 1 ;; esac
+    command jq "$@"
+  }
+  export -f jq
+  _guard_in "$BATS_TEST_TMPDIR" $'cat > link.md <<\'EOF\'\ngit reset --hard\nEOF\norca agent send a done'
+  unset -f jq
+  [ "$status" -eq 2 ]
+}
+
 @test "#1514 the branch refusal says what to do when a command only names it" {
   _check_command_text 'git branch -D topic'
   [ "$status" -eq 2 ]

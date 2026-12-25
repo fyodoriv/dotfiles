@@ -83,40 +83,6 @@ MOCK
   [ "$(wc -l < "$DOTFILES_LOAD_SAMPLES")" -eq 2 ]
 }
 
-mock_media_analysis() {
-  cat > "$TEST_BIN/ps" <<'MOCK'
-#!/bin/bash
-case "$*" in
-  *"pri=,comm="*) printf '701 58 /System/Library/PrivateFrameworks/MediaAnalysis.framework/Versions/A/mediaanalysisd\n702 4 /System/Library/PrivateFrameworks/PhotoAnalysis.framework/Versions/A/Support/photoanalysisd\n703 31 /usr/bin/node\n' ;;
-esac
-MOCK
-  cat > "$TEST_BIN/taskpolicy" <<'MOCK'
-#!/bin/bash
-echo "$*" >> "$HOME/taskpolicy.log"
-MOCK
-  chmod +x "$TEST_BIN/ps" "$TEST_BIN/taskpolicy"
-}
-
-@test "load-sampler moves media analysis to background priority, once (#1519)" {
-  mock_media_analysis
-  run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
-  [ "$status" -eq 0 ]
-  # 702 is already at background priority; 703 is not media analysis.
-  [ "$(cat "$HOME/taskpolicy.log")" = "-b -p 701" ]
-}
-
-@test "load-sampler leaves media analysis alone when the option is off (#1519)" {
-  mock_media_analysis
-  cat > "$TEST_BIN/yq" <<'MOCK'
-#!/bin/bash
-case "$*" in *".type"*) echo boolean ;; *".default"*) echo false ;; esac
-MOCK
-  chmod +x "$TEST_BIN/yq"
-  run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
-  [ "$status" -eq 0 ]
-  [ ! -e "$HOME/taskpolicy.log" ]
-}
-
 @test "load-sampler --report names the peak, overload rows, and gaps" {
   now=$(date +%s)
   printf '%s\tt1\t4.00\t0\t0\t10\t60\t0\t300\tnode:10\n' "$((now - 4000))" > "$DOTFILES_LOAD_SAMPLES"

@@ -168,7 +168,7 @@ Git repository maintenance uses Git's own `~/Library/LaunchAgents/org.git-scm.gi
 | `telemetry` | Every 15 minutes | Sends anonymous performance numbers to PostHog EU at most once a day. Installed only while your telemetry answer is yes, or an org policy manages consent ([observability](observability.md#org-log-sink)) |
 | `agent-scratch-prune` | Every 6 hours when free space is below 150 GB | Deletes idle agent build output, clean fully pushed agent worktrees (`git worktree remove`), and mktemp/goal scratch folders idle 30+ days, and per-user temp entries idle 3+ days (not `com.*`), ignored build folders in clean, fully pushed, idle repo and Orca worktrees (the checkout stays); and package manager caches once a week. Every run first lists the folders and files that processes use, and their command lines (compared in memory, never printed), and skips what they name; skips symlinks |
 | `gui-path` | At login | Sets PATH for GUI apps via `launchctl setenv` |
-| `load-sampler` | Every 30s | Appends load, memory, and swap rows to `~/.local/state/dotfiles/load-samples.tsv`; lowers the priority of your own `mediaanalysisd` and `photoanalysisd` with `taskpolicy -b` |
+| `load-sampler` | Every 30s | Appends read-only load, memory, and swap rows to `~/.local/state/dotfiles/load-samples.tsv` |
 
 Scheduled doctor repairs, periodic App Priority, the daily project memory fallback, and the Remote Control background service are retired. Run `dotfiles doctor --fix`, `dotfiles-memory-sync-projects`, and `claude remote-control` by hand; apply removes their old plists and fails in `dotfiles doctor` if a retired label reappears.
 

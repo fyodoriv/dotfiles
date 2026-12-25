@@ -329,7 +329,6 @@ last plugin in lock order wins. Lists: union.
 | `chrome.no_freeze` | Default `false`. `true` adds `--disable-background-timer-throttling`, `--disable-renderer-backgrounding`, and `--disable-backgrounding-occluded-windows`, so background agent tabs keep running. |
 | `chrome.restart_on_crash` | Default `false`. `true` sets `KeepAlive` to `{SuccessfulExit: false}`: launchd restarts Chrome after a crash, not after a quit or log out (both exit 0). |
 | `spotlight.exclude_worktrees` | Default true. False skips the agent-worktree Spotlight check. |
-| `load.defer_media_analysis` | Default true. False leaves media analysis at its macOS priority. |
 | `mas.skip_ids` | `dotfiles-mas-upgrade` never upgrades these App Store ids. |
 | `brew.skip` | Removed from the core Brewfile; the doctor skips their `tool.<name>` checks. |
 

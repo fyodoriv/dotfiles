@@ -1,7 +1,5 @@
 #!/bin/bash
 # Keep an on-disk history of system load, so a freeze leaves evidence.
-# Each run also moves macOS media analysis to background priority, so it
-# yields to foreground work (option load.defer_media_analysis, default true).
 # A forced power-off drops the unified log buffer; this file survives it.
 # The LaunchAgent appends one row every 30 seconds and keeps about 7 days.
 # Row: epoch, time, load1, load5, load15, cpus, free memory %, swap MB used,
@@ -48,29 +46,6 @@ report() {
       if (busy_at != "") printf "peak CPU busy %s%% at %s\n", busy, busy_at
       printf "%s", gaps
     }' "$SAMPLES"
-}
-
-# macOS starts media analysis at normal priority. PRIO_DARWIN_BG (pri 4) makes
-# it yield the CPU and disk to everything else. It lasts until the process
-# exits, so a new process gets it on the next run.
-defer_media_analysis() {
-  local ids pid lib dir
-  command -v taskpolicy >/dev/null 2>&1 || return 0
-  ids="$(ps -U "$(id -u)" -o pid=,pri=,comm= 2>/dev/null |
-    awk '$2 + 0 > 4 && $3 ~ /\/(mediaanalysisd|photoanalysisd)$/ { print $1 }')"
-  [ -n "$ids" ] || return 0
-  # Read the option only now: yq on every run would cost more than it saves.
-  dir="$(cd "$(dirname "$0")/.." && pwd)"
-  if command -v yq >/dev/null 2>&1; then
-    for lib in plugin plugin-capabilities plugin-extensions; do
-      # shellcheck source=/dev/null
-      source "$dir/lib/$lib.sh"
-    done
-    [ "$(plugin_option load.defer_media_analysis 2>/dev/null)" != false ] || return 0
-  fi
-  for pid in $ids; do
-    taskpolicy -b -p "$pid" >/dev/null 2>&1 || echo "could not defer media analysis (pid $pid)" >&2
-  done
 }
 
 if [ "${1:-}" = "--report" ]; then
@@ -138,5 +113,3 @@ if [ "$rows" -gt "$MAX_ROWS" ]; then
   tail -n "$MAX_ROWS" "$SAMPLES" > "$tmp"
   mv "$tmp" "$SAMPLES"
 fi
-
-defer_media_analysis

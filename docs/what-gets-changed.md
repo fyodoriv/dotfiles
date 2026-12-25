@@ -300,7 +300,7 @@ and the session query succeeds.
 | `podman-idle-stop` | Every 10 minutes | opt-in | Stops one named local Podman machine after a verified idle window |
 | `chrome-dock-guard` | At load, always running | all | Raises or starts your own Chrome when a hidden agent Chrome takes the front; never touches the agent Chromes; skips without `swiftc` |
 | `pmset-drift-watch` | On power-plist write + every 5 min | all | Read-only log of power-settings changes and the processes alive at that moment |
-| `load-sampler` | Every 30s | all | 7-day load, memory, and top-process history in `~/.local/state/dotfiles/load-samples.tsv`; moves `mediaanalysisd` and `photoanalysisd` to background priority |
+| `load-sampler` | Every 30s | all | Read-only 7-day load, memory, and top-process history in `~/.local/state/dotfiles/load-samples.tsv` |
 | `morning` | Configurable (default 8:30 AM) | full with `morning_schedule: true` | Morning briefing |
 | `sleepwatcher` | At load | `keep_awake_tools` and sleepwatcher installed | Run `~/.sleep` and `~/.wakeup` (one quiet `network-watchdog` run per wake). |
 | `agent-browser-chrome` | At load, not kept alive | full | The one agents Chrome with remote debugging on port 9223; manual close for logout/shutdown is respected |

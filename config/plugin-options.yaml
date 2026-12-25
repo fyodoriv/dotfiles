@@ -40,10 +40,6 @@ options:
     type: boolean
     default: true
     description: Keep agent worktree folders out of the Spotlight index.
-  load.defer_media_analysis:
-    type: boolean
-    default: true
-    description: The load sampler moves mediaanalysisd and photoanalysisd to background priority.
   mas.skip_ids:
     type: list
     default: []

@@ -1225,7 +1225,7 @@ launchd still lists the label.
 | `com.dotfiles.sleepwatcher` | Run scripts on sleep/wake events |
 | `com.dotfiles.chrome-dock-guard` | Event-driven: when a hidden agent Chrome takes the front (Dock click, Cmd-Tab), raise or start your own Chrome (`logs/chrome-dock-guard.log`). If Swift is unavailable or a rebuild fails, the launcher runs the last cached guard and retries the build at the next start. Off with core option `chrome.dock_guard: false` and a headed purpose Chrome |
 | `com.dotfiles.pmset-drift-watch` | Records power-settings changes and running processes in `logs/pmset-drift.log`. The drift check verifies its tools before repair. |
-| `com.dotfiles.load-sampler` | Append load, memory, swap, and top CPU processes every 30s (`~/.local/state/dotfiles/load-samples.tsv`); move media analysis to background priority |
+| `com.dotfiles.load-sampler` | Read-only: append load, memory, swap, and top CPU processes every 30s (`~/.local/state/dotfiles/load-samples.tsv`) |
 
 **Login-time (run once at login)**
 
@@ -1532,9 +1532,7 @@ processes, and CPU busy % to `~/.local/state/dotfiles/load-samples.tsv` every
 low CPU busy % points to a kernel or I/O stall, not CPU saturation.
 A forced power-off loses the macOS log buffer; this file survives it. Run
 `dotfiles-load-sampler --report 24` to see the peak load, overload rows, and
-the last row before each gap (a freeze, sleep, or reboot). Each run also moves
-macOS media analysis to background priority
-([what competes with agents](docs/observability.md#background-work-that-competes-with-agents)).
+the last row before each gap (a freeze, sleep, or reboot).
 
 For per-second metrics and charts, dotfiles installs [Netdata](https://www.netdata.cloud/)
 from Homebrew in **local-only** mode: it binds to `127.0.0.1:19999` with

@@ -68,26 +68,6 @@ any bats test unless the test sets `DOTFILES_ERRORS_LOG=1` or
 `DOTFILES_STATS_LOG=1`, and the Makefile and `tests/test_helper.bash` also
 export both as `0`. `tests/errors-log.bats` fails if any of this goes away.
 
-### Background work that competes with agents
-
-Measured on 2026-12-24 over 7 days of load samples on a 10-core Mac. 43% of
-rows had load1 above 20. The counts are overloaded rows where the process was
-in the top 3 by CPU.
-
-| Work | Rows of 4491 | Average CPU | What happens now |
-|---|---|---|---|
-| Agent builds and tests (`rustc`, `node`, `bash`, `python`) | the most | 48-124% | This is the work itself. `heavy-run` queues it. |
-| `mediaanalysisd` | 395 | 59% | The load sampler moves it to background priority. |
-| Netdata `apps.plugin` | 98 | 19% | Off in the managed Netdata config. |
-| Spotlight file indexing (`mds`, `mdworker`) | not in the top 40 | - | Indexing was off on this Mac. Where it is on, `dotfiles doctor` checks the exclusions. |
-| `corespotlightd`, `dasd`, `Siri_AI` | 201-322 | 48-78% | macOS services. dotfiles leaves them alone. |
-| Activity Monitor | not in the top 40 | 4% when checked | Quit it when you are not reading it. |
-| First agentsview sync | once | - | A one-time cost. |
-
-To turn off the media analysis change, set the plugin option
-`load.defer_media_analysis` to false ([plugins](plugins.md)). If the share of
-overloaded rows drops by less than a quarter in a week, run fewer agents at once.
-
 ## Errors
 
 `log_error <story> <source> <code> [check]` appends one line to

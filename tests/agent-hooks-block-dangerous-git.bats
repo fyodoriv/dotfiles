@@ -745,20 +745,100 @@ _guard_repo() {
 }
 
 # shellcheck disable=SC2016
-@test "#1538 a loop that prints each branch name passes" {
-  _check_command_text 'ls -d wt.noindex/x*; for d in wt.noindex/x*; do echo "$d $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
-  [ "$status" -eq 0 ] || { echo "guard returned $status: $output"; return 1; }
+@test "#1538 a note file named by a glob or a split word stays guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\necho ok; python3 *.md' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nchmod +x *.md && ./n*' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncp *.md r && chmod +x r && ./r' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nfor f in *.md; do python3 "$f"; done' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\npython3 < *.md' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nfind . -name \'*.md\' -exec awk -f {} \';\'' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 *.md' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 n\'\'.md' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 n\\.md' \
+    $'cat > n.md <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\necho ok; python3 n.{md,}' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nenv n\'\'.md; chmod +x n.m\'\'d; ./n.m\\d' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\n\\sh n\\.md'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
 }
 
 # shellcheck disable=SC2016
-@test "#1538 an unquoted folder that could add a delete stays guarded" {
-  local text rest
-  rest=' $(git -C $d status --porcelain | wc -l)"'
+@test "#1538 a shell spelled another way stays guarded" {
+  local text
   for text in \
-    'for d in "x branch -D t"; do echo "$(git -C $d branch --show-current)'"$rest"'; done' \
-    'd="x branch -D t"; echo "$(git -C $d branch --show-current)'"$rest" \
-    'for d in x*; do d=$1; echo "$(git -C $d branch --show-current)'"$rest"'; done' \
-    'for d in x*; do echo "$(git -C $d branch --show-current)"; git -C $d branch -D t; done'; do
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\n/bin/?h *.md' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | \\sh' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | b\\ash' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | timeout 9 \\sh' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | /bin/?h'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a message piped to an interpreter stays guarded" {
+  local text
+  for text in \
+    $'git commit -F - <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF\ngit log -1 --format=%B | python3' \
+    $'git commit -F - <<\'EOF\'\nsystem(\'git reset --hard\');\nEOF\ngit log -1 --format=%B | perl' \
+    $'git commit -F - <<\'EOF\'\nBEGIN{system("git reset --hard")}\nEOF\ngit log -1 --format=%B > p; awk -f p' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B | at now'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a tool that reads a note without naming it stays guarded" {
+  local text
+  for text in \
+    $'cat > package.json <<\'EOF\'\n{"scripts": {"x": "git reset --hard"}}\nEOF\nnpm run x' \
+    $'cat > CMakeLists.txt <<\'EOF\'\nexecute_process(COMMAND git reset --hard)\nEOF\ncmake .' \
+    $'cat > conf.json <<\'EOF\'\n{"hooks": [ "git reset --hard" ]}\nEOF\nnpx hooks-runner'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 exec behind another word stays guarded" {
+  local text
+  for text in \
+    $'command exec > >(python3)\ncat <<\'EOF\'\nimport os; os.system(\'git reset --hard\')\nEOF' \
+    $'builtin exec > >(python3)\ncat <<\'EOF\'\nimport os\nos.system(\'git reset --hard\')\nEOF'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a command beside a note that writes a file stays guarded" {
+  local text
+  for text in \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncat n.md > r.sh; ./r.sh' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\nhead -n 9 n.md > r && chmod +x r && ./r' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ncat n.md >> ~/.zshrc' \
+    $'cat > n.md <<\'EOF\'\ngit reset --hard\nEOF\ngit mv n.md r; ./r' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B > r' \
+    $'git commit -F - <<\'EOF\'\ngit reset --hard\nEOF\ngit log -1 --format=%B --output=r'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1538 a folder variable set after the loop word stays guarded" {
+  local text
+  for text in \
+    $'for d in x*; do export d=\'x branch -D t\'; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'for d in x*; do declare d=\'x branch -D t\'; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'for d in x*; do readonly d=\'x branch -D t\'; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'d=; for d in x*; do : ${d:=\'x branch -D t\'}; echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done' \
+    $'for d in x\\ branch\\ -D\\ t; do echo "$(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'; do
     _check_command_text "$text"
     [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
   done

@@ -33,10 +33,15 @@ _normalize_command() {
   while [ "${#w[@]}" -gt 0 ]; do
     # Strip shell escapes and paths at each level, including the wrapper.
     w[0]="${w[0]//\\/}"
+    # A redirection may come first (`<<E make e2e`, `> log make e2e`).
+    case "${w[0]}" in
+      '<'|'>'|'<<'|'>>'|'<<-'|'<<<'|'&>'|[0-9]'>'|[0-9]'>>'|[0-9]'<') w=("${w[@]:2}"); continue ;;
+      '<'*|'>'*|'&>'*|[0-9]'>'*|[0-9]'<'*) w=("${w[@]:1}"); continue ;;
+    esac
     case "${w[0]}" in *=*) w=("${w[@]:1}"); continue ;; esac
     w[0]="${w[0]##*/}"
     case "${w[0]}" in
-      if|while|until|then|do|else|elif|'!') w=("${w[@]:1}") ;;
+      if|while|until|then|do|else|elif|'!'|-|noglob|nocorrect) w=("${w[@]:1}") ;;
       command)
         w=("${w[@]:1}")
         [ "$1" = queue ] && [ "${2:-0}" = 1 ] && _lookup_only && return 1

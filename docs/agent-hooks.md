@@ -587,6 +587,22 @@ After `exec`, `dlx`, or `x`, the program is read like a plain command (`pnpm exe
 `bun x vitest`, `pnpm exec turbo run test`). `timeout 600`, `nice -n 5`, `caffeinate -i`, and
 shell flags with values (`bash -euo pipefail -c`) may come before `bash -c`.
 
+A command with `<<`, or with a pipe into a shell, gets a second pass over the
+`shfmt` syntax tree (#1523). That pass only adds refusals. It refuses:
+
+- a command behind a `<<` that is only text, such as a comment or a quoted
+  string;
+- a command substitution in an unquoted here-document;
+- text that a shell reads from stdin: `echo 'cargo test' | sh`,
+  `cat <<'EOF' | bash`, `bash <<< 'cargo test'`, or a shell inside a
+  redirect target.
+
+`sh -n`, `bash script.sh` and `| heavy-run bash` do not count. Without `shfmt`,
+or when it cannot parse the command, only the text pass decides. The hook also
+skips a leading redirection (`> log make e2e`) and the zsh words `-`, `noglob`
+and `nocorrect`. It cannot see what `cat file | sh` or a program such as
+`yes | sh` prints.
+
 The hook checks `yarn workspace web test` like `yarn test`. See the
 [shared wrapper rules](#block-local-tests-dotfiles-hook) for shell input and launchers.
 A single spec through `turbo --filter` may still count as a full run. The

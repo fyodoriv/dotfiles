@@ -408,3 +408,36 @@ CASES
     [ "$status" -eq 0 ] || { echo "expected 0, got $status for $c"; return 1; }
   done
 }
+
+# #1523: each of these ran a test in Bash or zsh and passed the hook.
+@test "#1523 blocks runs behind here-doc openers, fed shells, redirects and modifiers" {
+  command -v shfmt >/dev/null 2>&1 || skip "needs shfmt"
+  local c failures=0
+  for c in $'cat <<EOF\n$(cargo test)\nEOF' $'cat <<\'EOF\' | bash\ncargo test\nEOF' \
+           "echo 'cargo test' | sh" $'echo "<<EOF"\ncargo test\nEOF' $'# <<EOF\ncargo test\nEOF' \
+           $'cat <<\'EOF\' > "$(bash)"\ncargo test\nEOF' "<<E cargo test;#'" $'<<E cargo test\n#<#' \
+           $'#<#\n- cargo test' $'#\'\ncargo test' \
+           $'printf \'cargo test\\n\' | bash -s' "bash <<< 'cargo test'" "echo cargo test | timeout 5 bash -eu" \
+           $'{ echo \'make e2e\'; } | (sh)' $'cat <<A | cat | sh\nmake e2e\nA' \
+           '> out.log cargo test' '2>/dev/null make e2e' 'noglob cargo test'; do
+    run_hook "$c"
+    [ "$status" -eq 2 ] || { echo "passed: $c"; failures=$((failures + 1)); }
+  done
+  [ "$failures" -eq 0 ]
+}
+
+@test "#1523 keeps text that no shell runs, and queued runs" {
+  local c failures=0
+  for c in "echo 'cargo test' | grep cargo" "echo 'cargo test' | sh -n" "echo 'cargo test' | bash lint.sh" \
+           "echo 'cargo test' | shasum" "echo 'cargo test' || sh" "echo 'cargo test' | heavy-run bash" \
+           "echo hello | sh" "bash <<< 'echo \"cargo test\"'" \
+           $'cat <<\'EOF\'\n$(cargo test)\nEOF' $'cat <<EOF\n$(heavy-run cargo test)\nEOF' \
+           $'cat <<\'EOF\' | grep make\nmake e2e\nEOF' $'bash -c \'cat\' <<\'EOF\'\nmake e2e\nEOF' \
+           $'git commit -F - <<\'EOF\'\necho \'cargo test\' | sh\nEOF' \
+           $'gh pr create --body "$(cat <<\'EOF\'\nran `cargo test` | sh\nEOF\n)"' \
+           '2>/dev/null ls' '> out.log heavy-run cargo test'; do
+    run_hook "$c"
+    [ "$status" -eq 0 ] || { echo "blocked: $c ($output)"; failures=$((failures + 1)); }
+  done
+  [ "$failures" -eq 0 ]
+}

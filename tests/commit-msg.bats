@@ -105,6 +105,13 @@ SH
   done
 }
 
+@test "commit-msg accepts the breaking-change mark with and without a scope" {
+  run_hook "refactor!: remove x"
+  [ "$status" -eq 0 ]
+  run_hook "refactor(cli)!: remove x"
+  [ "$status" -eq 0 ]
+}
+
 # ── Invalid messages ─────────────────────────────────────────────
 
 @test "commit-msg rejects message without type prefix" {
@@ -131,6 +138,14 @@ SH
 @test "commit-msg rejects capitalized type" {
   run_hook "Feat: add login flow"
   [ "$status" -ne 0 ]
+}
+
+@test "commit-msg rejects a misplaced or doubled breaking-change mark" {
+  for header in "refactor!!: remove x" "refactor!(cli): remove x" \
+    "refactor !: remove x" "refactor!: " "feature!: remove x"; do
+    run_hook "$header"
+    [ "$status" -ne 0 ] || return 1
+  done
 }
 
 # ── Header length enforcement ────────────────────────────────────

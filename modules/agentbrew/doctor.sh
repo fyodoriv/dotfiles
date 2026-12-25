@@ -196,10 +196,16 @@ _agentbrew_global_agentfile_in_sync() (
     fi
     rm -f "$expected"
     mkdir -p "$(dirname "$log")" "$(dirname "$lock")"
+    # A redirect that fails would stop the child before it can free the lock.
+    if ! true 2>/dev/null >> "$log"; then
+      echo "cannot open $log; the sync runs without a log" >&2
+      log=/dev/null
+    fi
     # A lock left by a killed run is freed after an hour.
     [ -z "$(find "$lock" -maxdepth 0 -mmin +60 2>/dev/null)" ] || rmdir "$lock" 2>/dev/null
     if mkdir "$lock" 2>/dev/null; then
-      nohup bash -c 'trap "rmdir \"$1\"" EXIT; bash "$2"' _ "$lock" \
+      # The sync must read the checkout this check read.
+      CHEZMOI_SOURCE_DIR="$DOTFILES_DIR" nohup bash -c 'trap "rmdir \"$1\"" EXIT; bash "$2"' _ "$lock" \
         "$DOTFILES_DIR/.chezmoiscripts/run_after_agentbrew-sync.sh" >> "$log" 2>&1 < /dev/null &
     fi
     return 0
@@ -210,6 +216,35 @@ _agentbrew_global_agentfile_in_sync() (
 
 check "agentbrew.global_agentfile_in_sync" "global Agentfile matches dotfiles/overlay merge" \
   "_agentbrew_global_agentfile_in_sync" \
+  "bash '$DOTFILES_DIR/bin/dotfiles-agentfile-resync'"
+
+# A matching global Agentfile says nothing about Claude's own settings, so
+# this compares them with this Mac's model choice (#1489). No agentbrew start.
+_agentbrew_claude_model_in_sync() (
+  local settings="$HOME/.claude/settings.json" global="$HOME/.config/agentbrew/Agentfile.yaml"
+  [ -f "$settings" ] && [ -f "$global" ] && [ -f "$DOTFILES_DIR/lib/claude-model-layer.sh" ] || return 0
+  command -v agentbrew >/dev/null 2>&1 && command -v yq >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+
+  local layer want
+  # shellcheck source=../lib/claude-model-layer.sh
+  source "$DOTFILES_DIR/lib/claude-model-layer.sh"
+  layer="$(mktemp "${TMPDIR:-/tmp}/dotfiles-claude-model.XXXXXX")" || return 1
+  claude_model_layer_write "$layer" || { rm -f "$layer"; return 0; }
+  want="$(yq -r '.defaultModel // ""' "$layer")"
+  rm -f "$layer"
+  [ -n "$want" ] || return 0
+  # A per-agent override wins; null leaves Claude's own model alone.
+  if [ "$(yq -r '(.modelOverrides // {}) | has("claude-code")' "$global" 2>/dev/null)" = true ]; then
+    want="$(yq -r '.modelOverrides."claude-code" // ""' "$global")"
+    [ -n "$want" ] || return 0
+  fi
+  [ "$(jq -r '.model // ""' "$settings" 2>/dev/null)" != "$want" ] || return 0
+  # Right after the repair, the queued sync may still be running.
+  [ "${DOCTOR_VERIFY_REPAIR:-}" = true ] && [ -d "$HOME/.local/state/dotfiles/agentbrew-sync-fix.lock" ]
+)
+
+check "agentbrew.claude_model_in_sync" "Claude uses this Mac's model choice" \
+  "_agentbrew_claude_model_in_sync" \
   "bash '$DOTFILES_DIR/bin/dotfiles-agentfile-resync'"
 
 # This Mac's local Agentfile layer (lib/agentfile-layers.sh). A file with an

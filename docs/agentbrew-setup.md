@@ -311,9 +311,13 @@ dotfiles apply
 dotfiles doctor --module agentbrew
 ```
 
-If this Mac has a Claude model override and its settings are stale, run
-`dotfiles-agentfile-resync`. It queues a sync even when the global Agentfile
-already matches the merge. See `~/.local/share/dotfiles/logs/agentbrew-sync-fix.log`.
+If this Mac has a Claude model override and its settings are stale, the doctor
+check `agentbrew.claude_model_in_sync` fails. Its fix is
+`dotfiles-agentfile-resync`, which queues a sync even when the global Agentfile
+already matches the merge. The sync reads the same checkout as the check, even
+when `CHEZMOI_SOURCE_DIR` names another one. See
+`~/.local/share/dotfiles/logs/agentbrew-sync-fix.log`. If that file cannot be
+opened, the sync runs without a log.
 
 If `~/.config/agentbrew/state.yaml` appears corrupt after an interrupted sync,
 back it up before rebuilding:

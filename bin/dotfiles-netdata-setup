@@ -12,7 +12,8 @@
 # owner's password, so --boot-steps prints the exact numbered Terminal steps.
 #
 # Usage:
-#   dotfiles-netdata-setup                 converge config/dirs/plist, print boot steps if needed
+#   dotfiles-netdata-setup                 converge config/dirs/plist, print boot steps if needed,
+#                                          restart a daemon that is older than its config
 #   dotfiles-netdata-setup --check         read-only static checks (exit 0/1)
 #   dotfiles-netdata-setup --verify        live checks: listeners, charts, freshness, history, overhead
 #   dotfiles-netdata-setup --boot-steps    print the numbered owner steps for boot start
@@ -271,6 +272,30 @@ root_netdata_pid() {
   ps -A -o pid=,user=,comm= 2>/dev/null | awk '$2 == "root" && $3 ~ /(^|\/)netdata$/ { print $1; exit }'
 }
 
+# Netdata reads its config only at start. Stop a daemon that is older than the
+# config; KeepAlive of the boot daemon starts it again. The pid comes from
+# launchd, so a Netdata started by hand is never stopped. 0 = stopped.
+restart_stale_netdata() {
+  local job pid age mtime
+  job="$("$LAUNCHCTL" print system/com.dotfiles.netdata 2>/dev/null)" || return 1
+  pid="$(printf '%s\n' "$job" | awk '$1 == "pid" && $2 == "=" && !found { print $3; found = 1 }')"
+  [ -n "$pid" ] || return 1
+  # etime is [[days-]hours:]minutes:seconds.
+  age="$(ps -o etime= -p "$pid" 2>/dev/null | awk -F'[-:]' '
+    NF == 4 { print $1 * 86400 + $2 * 3600 + $3 * 60 + $4 }
+    NF == 3 { print $1 * 3600 + $2 * 60 + $3 }
+    NF == 2 { print $1 * 60 + $2 }')"
+  [ -n "$age" ] || return 1
+  if [ "$(uname -s)" = Darwin ]; then
+    mtime="$(stat -f '%m' "$CONFIG_FILE")"
+  else
+    mtime="$(stat -c '%Y' "$CONFIG_FILE")"
+  fi
+  [ "$mtime" -gt $(($(date +%s) - age)) ] || return 1
+  kill "$pid" 2>/dev/null || return 1
+  info_line "restarted netdata (pid $pid) to load the new config; check with dotfiles-netdata-setup --verify"
+}
+
 boot_epoch() {
   if [ -n "${DOTFILES_NETDATA_BOOT_EPOCH:-}" ]; then
     printf '%s\n' "$DOTFILES_NETDATA_BOOT_EPOCH"
@@ -432,8 +457,10 @@ case "$mode" in
     cmd_check || true
     if [ ! -f "$DAEMON_PLIST" ]; then
       cmd_boot_steps
-    elif [ -n "$(main_netdata_pid || true)" ]; then
-      cmd_verify || true
+    else
+      if [ -n "$(main_netdata_pid || true)" ] && ! restart_stale_netdata; then
+        cmd_verify || true
+      fi
     fi
     ;;
   --check)

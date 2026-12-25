@@ -311,7 +311,7 @@ settings:
     type: int:1-64
     default: ""
     optional: true
-    description: Most `heavy-run --browser` runs at once over all projects. Empty = 1. A browser run past the limit waits and lets runs that need no browser go first. HEAVY_RUN_BROWSER_SLOTS wins.
+    description: Most browser runs at once over all projects. Empty = 1. A browser run past the limit waits and lets runs that need no browser go first. HEAVY_RUN_BROWSER_SLOTS wins.
   heavy_run_memory_guard:
     type: int:0-1
     default: ""

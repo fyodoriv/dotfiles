@@ -316,6 +316,18 @@ doctor_hook_check() {
   [[ "$output" == *"recommended: true installs the whole recommended set"* ]]
 }
 
+@test "a plugin Agentfile that turns off a skill (skillsOff) is skipped, naming the plugin and the skill (#1576)" {
+  for yaml in 'skillsOff: {handoff: unused}' 'skillsOff: [handoff]'; do
+    layer "$TEST_DIR/acme" "$yaml"
+    run layers "$REPO_ROOT/Agentfile.yaml" acme="$TEST_DIR/acme/Agentfile.yaml"
+    echo "$output"
+    [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
+    [[ "$output" == *"its skillsOff: turns off skills the shared layer keeps on: handoff"* ]]
+    run kept "$REPO_ROOT/Agentfile.yaml" acme="$TEST_DIR/acme/Agentfile.yaml"
+    [ -z "$output" ]
+  done
+}
+
 @test "a plugin cannot add a second, weaker copy of a shared hook under another agents list" {
   HOOKS_YAML='hooks:
   - event: PreToolUse

@@ -130,7 +130,7 @@ _agentfile_local_yq_check() {
   if [ "$(_agentfile_flat_q 'has("hooks")')" = true ]; then
     _agentfile_local_hooks_error
   fi
-  for key in mcp skills sources commands agents excludeAgents memoryPacks; do
+  for key in mcp skills sources commands agents excludeAgents memoryPacks aiderReadSkills; do
     kind="$(K="$key" _agentfile_flat_q '.[strenv(K)] | type')"
     case "$kind" in
       '!!seq' | '!!null' | '') ;;
@@ -145,7 +145,8 @@ _agentfile_local_yq_check() {
   _agentfile_flat_q 'keys | .[]' | while IFS= read -r key; do
     case "$key" in
       mcp | skills | sources | commands | agents | rules | hooks | recommended | excludeAgents | \
-        defaultModel | defaultEffort | modelOverrides | task_backend | repo | project | memory | memoryPacks) ;;
+        defaultModel | defaultEffort | modelOverrides | task_backend | repo | project | memory | memoryPacks | \
+        aiderReadSkills) ;;
       *) echo "warning: $key: agentbrew's merge does not use this key; it is ignored" ;;
     esac
   done

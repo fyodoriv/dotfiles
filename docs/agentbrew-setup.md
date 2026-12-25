@@ -130,7 +130,7 @@ Mac may still want it.
 2. Run `dotfiles apply`. The sync merges the layers in this order: the
    shared `Agentfile.yaml`, plugin Agentfiles, the owner rules (owner
    machines only), this local file, and this Mac's model override. For
-   list keys (`mcp:`, `skills:`, `sources:`, and so on), each layer adds
+   list keys (`mcp:`, `skills:`, `sources:`, `aiderReadSkills:`, and so on), each layer adds
    its entries, and an MCP entry with the same name replaces the earlier
    one.
    - The local file may not hold `hooks:`, also not through a YAML anchor

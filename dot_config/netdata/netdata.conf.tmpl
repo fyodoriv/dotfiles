@@ -63,7 +63,9 @@
     macos = yes
     proc = yes
     diskspace = yes
-    apps = yes
+    # Off: apps.plugin scans every process each second. The load sampler
+    # already records which processes are on top.
+    apps = no
     otel = no
     python.d = no
     charts.d = no

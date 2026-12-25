@@ -419,32 +419,55 @@ oss_readiness_scan_secrets() {
   return "$hit"
 }
 
-# Writes the lines of file "$2" that no blob "$3"... of repo "$1" holds.
-# Returns 2 when a blob cannot be read.
+# Writes the lines of file "$2" that no blob "$3"... of repo "$1" holds. One
+# Git call reads each distinct blob once. Returns 2 when a blob cannot be read.
 oss_readiness_lines_not_in() {
+  # The table below needs bash 4. An older shell must never read as clean.
+  [ "${BASH_VERSINFO[0]}" -ge 4 ] || return 2
   local repo="$1" content="$2" sha known status=0
+  local -a ids=()
+  local -A seen=()
   shift 2
-  known="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-known.XXXXXX")" || return 2
   for sha in "$@"; do
-    { git -C "$repo" cat-file blob "$sha" && echo; } >> "$known" 2>/dev/null || { rm -f "$known"; return 2; }
+    [ -n "${seen[$sha]:-}" ] || ids+=("$sha")
+    seen[$sha]=1
   done
+  known="$(mktemp "${TMPDIR:-/tmp}/oss-readiness-known.XXXXXX")" || return 2
+  if [ "${#ids[@]}" -gt 0 ]; then
+    # No input line has a "rest", so the line before each blob is empty.
+    printf '%s\n' "${ids[@]}" | git -C "$repo" cat-file --batch='%(rest)' > "$known" 2>/dev/null ||
+      { rm -f "$known"; return 2; }
+    # A blob that is not there does not fail the call. It prints "<id> missing".
+    LC_ALL=C grep -q -a -x -F -f <(printf '%s missing\n' "${ids[@]}") -- "$known" || status=$?
+    [ "$status" -eq 1 ] || { rm -f "$known"; return 2; }
+    status=0
+  fi
   LC_ALL=C grep -a -v -x -F -f "$known" -- "$content" || status=$?
   rm -f "$known"
   [ "$status" -le 1 ] || return 2
 }
 
 # Writes the lines of file "$3" that no revision "$4"... holds in path "$2"
-# of repo "$1". Returns 2 when a revision cannot be read.
+# of repo "$1". One Git call looks up all revisions, so the cost does not grow
+# with the destination's branches (#1586). Returns 2 when a revision cannot be
+# read.
 oss_readiness_new_lines() {
-  local repo="$1" path="$2" content="$3" rev entry type sha
+  local repo="$1" path="$2" content="$3" rev out tree entry
   local -a blobs=()
   shift 3
-  for rev in "$@"; do
-    entry="$(git -C "$repo" ls-tree --full-tree "$rev" -- "$path" 2>/dev/null)" || return 2
-    # "<mode> <type> <sha><tab><path>", or nothing when the path is not there.
-    read -r _ type sha _ <<< "$entry"
-    [ "$type" != "blob" ] || blobs+=("$sha")
-  done
+  # Treat unusual path names as new lines.
+  if [[ "$path" == *$'\n'* || "$path" == *$'\r'* || "$path" =~ -g[0-9a-fA-F]{4,} ]]; then
+    cat -- "$content" || return 2
+    return 0
+  fi
+  # Two answers for each revision: its tree, to prove that it can be read, and
+  # the entry at the path, which is "<name> missing" when there is none.
+  out="$(for rev in "$@"; do printf '%s^{tree}\n%s:%s\n' "$rev" "$rev" "$path"; done |
+    git -C "$repo" cat-file --batch-check 2>/dev/null)" || return 2
+  while IFS= read -r tree && IFS= read -r entry; do
+    [[ "$tree" =~ ^[0-9a-f]+\ tree\ [0-9]+$ ]] || return 2
+    [[ ! "$entry" =~ ^([0-9a-f]+)\ blob\ [0-9]+$ ]] || blobs+=("${BASH_REMATCH[1]}")
+  done <<< "$out"
   oss_readiness_lines_not_in "$repo" "$content" "${blobs[@]}"
 }
 

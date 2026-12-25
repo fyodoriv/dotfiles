@@ -93,6 +93,10 @@ short version every contributor needs:
    tips together, so a destination with many branches adds no calls (#1584).
    When that call fails, for example on a tip that Git cannot read, the hook
    blocks the push.
+   To skip the lines that the destination already holds in a matching file,
+   the scan looks that file up on all trusted tips with one
+   `git cat-file --batch-check` call, then reads each distinct version with one
+   `git cat-file --batch` call (#1586). A failed call blocks the push.
    When a pushed ref adds no commit the remote lacks (for example a new
    tag on a commit already on `origin`), the hook still scans the whole
    pushed tree, but it skips the per-commit history and marker scans:

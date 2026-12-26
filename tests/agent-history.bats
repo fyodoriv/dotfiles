@@ -675,3 +675,90 @@ PY
   DRY_RUN=false AGENT_HISTORY_DAYS=14 prune_agent_history
   [ ! -e "$PROJECT/alpha.jsonl" ]
 }
+
+_weekly_fixture() {
+  _session alpha
+  _index alpha
+  mkdir -p "$TEST_DIR/bin"
+  export PATH="$TEST_DIR/bin:$PATH" AGENT_HISTORY_WEEKLY=1
+  cat > "$TEST_DIR/bin/agentsview" <<'SH'
+#!/bin/sh
+[ "$*" = "serve status" ] && [ "${STOPPED:-0}" = 0 ] || exit 1
+echo "agentsview running"
+SH
+  cat > "$TEST_DIR/bin/lsof" <<'SH'
+#!/bin/sh
+printf 'p123\0\nf3\0D0x1\0i1\0\n'
+if [ -n "${OPEN_CHAT:-}" ]; then
+  python3 -c 'import os, sys
+s = os.stat(os.environ["OPEN_CHAT"])
+sys.stdout.buffer.write(f"f4\0D{s.st_dev:#x}\0i{s.st_ino}\0\n".encode())'
+fi
+SH
+  chmod +x "$TEST_DIR/bin/"*
+}
+
+_weekly_run() {
+  run python3 - "$SCRIPT" <<'PY'
+import os, sqlite3, subprocess, sys
+from pathlib import Path
+script = Path(sys.argv[1]).resolve()
+db = Path(os.environ["AGENTSVIEW_DATA_DIR"]) / "sessions.db"
+if db.exists():
+    viewer = sqlite3.connect(db)
+    viewer.execute("select count(*) from sessions").fetchone()
+wrapper = script.parents[1] / "launchagents/bin/dotfiles-agent-history"
+result = subprocess.run([wrapper, script, "--days", "7", "--apply"], capture_output=True)
+assert not result.stderr
+assert b'alpha' not in result.stdout and b'secret-project' not in result.stdout
+sys.stdout.buffer.write(result.stdout)
+sys.exit(result.returncode)
+PY
+}
+
+@test "weekly job packs once and a second pass creates no new pack" {
+  _weekly_fixture
+  _weekly_run
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$PROJECT/alpha.jsonl" ]
+  [ "$(_count .zst)" = 1 ]
+  [ -f "$PACKS/.last-weekly-success" ]
+  _weekly_run
+  [ "$status" -eq 0 ]
+  [ "$(_count .zst)" = 1 ]
+  [[ "$output" == *"moved: 0"* ]]
+}
+
+@test "weekly job leaves stopped and missing indexes alone with status 2" {
+  _weekly_fixture
+  export STOPPED=1
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [ ! -e "$PACKS" ]
+  unset STOPPED
+  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+  [ ! -e "$AGENTSVIEW_DATA_DIR/sessions.db" ]
+}
+
+@test "weekly job skips a chat held open by another program" {
+  _weekly_fixture
+  export OPEN_CHAT="$PROJECT/alpha.jsonl"
+  _weekly_run
+  [ "$status" -eq 0 ]
+  [ -f "$OPEN_CHAT" ]
+  [ "$(_count .zst)" = 0 ]
+}
+
+@test "weekly scheduling is off for zero and ages below seven" {
+  launchagent_preference_off() { return 1; }
+  eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
+  AGENT_HISTORY_DAYS=0 should_skip_agent agent-history
+  AGENT_HISTORY_DAYS=6 should_skip_agent agent-history
+  run env true
+  AGENT_HISTORY_DAYS=7 run should_skip_agent agent-history
+  [ "$status" -eq 1 ]
+}

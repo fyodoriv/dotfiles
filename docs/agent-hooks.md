@@ -97,6 +97,11 @@ runs each allowed Git operation once.
 
 ## One Bash hook: bash-hooks.sh (#921)
 
+For large quoted writes, the local test guard scans for the letters of
+`bats` and `make` in order. It accepts gaps for shell escapes. Repeated
+partial names no longer multiply the search. The dispatcher regression
+times a 60 KB note and checks that a test command after it still blocks.
+
 The dotfiles Agentfile registers one `PreToolUse` Bash hook,
 `agent-hooks/bash-hooks.sh`, with `timeout: 60`. An agent starts every
 registered hook as its own program on every Bash call and waits for the

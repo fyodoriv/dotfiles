@@ -89,6 +89,82 @@ _commit_merge() {
   git -C "$REPO" commit --quiet --no-edit
 }
 
+# A train off topic, separate from the destination's newer main. Use one
+# process to build the timing fixture instead of hundreds of checkouts.
+_merge_train() {
+  local count=${1:-0} i base now
+  git -C "$REPO" checkout -qb train
+  _flagged T > "$REPO/train.txt"
+  _commit "test: train"
+  if [ "$count" -gt 0 ]; then
+    base="$(git -C "$REPO" rev-parse HEAD)"
+    now="$(date +%s)"
+    {
+      for ((i=1; i<=count; i++)); do
+        printf 'commit refs/heads/side\nmark :%d\ncommitter Test <public@example.test> %s +0000\ndata 4\n%04d\nfrom %s\n\n' "$i" "$now" "$i" "$TOPIC_ON_ORIGIN"
+        printf 'commit refs/heads/train\nmark :%d\ncommitter Test <public@example.test> %s +0000\ndata 5\nmerge\nfrom %s\nmerge :%d\n\n' "$((count+i))" "$now" "$base" "$i"
+        base=":$((count+i))"
+      done
+    } | git -C "$REPO" fast-import --quiet
+  fi
+  git -C "$REPO" checkout -q topic
+  printf 'own\n' > "$REPO/own.txt"
+  _commit "test: own"
+  git -C "$REPO" merge --quiet --no-edit train
+}
+
+@test "existing topic scans just its own commit and merge after a published train" {
+  _merge_train 200
+  [ "$(git -C "$REPO" rev-list --count --merges train)" -eq 200 ]
+  git -C "$REPO" push -q origin train
+  # Record the scan walk, excluding the preliminary merge probe.
+  export REAL_GIT SCAN="$TEST_DIR/scan"
+  REAL_GIT="$(command -v git)"
+  mkdir "$TEST_DIR/bin"
+  cat > "$TEST_DIR/bin/git" <<'SH'
+#!/bin/bash
+set -o pipefail
+if [[ "$3" = rev-list && "$5" = --not ]]; then
+  "$REAL_GIT" "$@" | tee "$SCAN"
+else
+  exec "$REAL_GIT" "$@"
+fi
+SH
+  chmod +x "$TEST_DIR/bin/git"
+  export PATH="$TEST_DIR/bin:$PATH"
+  export GIT_CONFIG_VALUE_0="$(dirname "$PRE_PUSH")"
+  local start=$SECONDS
+  run git -C "$REPO" push -q origin topic
+  printf '200 merges: %d commits scanned in %ds\n' "$(wc -l < "$SCAN")" "$((SECONDS-start))" >&3
+  [ "$(wc -l < "$SCAN")" -eq 2 ]
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "existing topic still blocks its own private text after a published train" {
+  _merge_train
+  git -C "$REPO" push -q origin train
+  _foreign_commit
+  _push_topic
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"foreign.txt: matches"* ]]
+}
+
+@test "existing topic scans a merged train held only by a local tracking ref" {
+  _merge_train
+  git -C "$REPO" update-ref refs/remotes/origin/train train
+  _push_topic
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"train.txt: matches"* ]]
+}
+
+@test "existing topic rescans a published train if the destination cannot answer" {
+  _merge_train
+  git -C "$REPO" push -q origin train
+  _push_topic "$TEST_DIR/missing.git"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"train.txt: matches"*"Run git fetch"* ]]
+}
+
 # Pushes HEAD to "$1" (the push URL). "$2" is what the remote reports for the
 # branch: the topic tip on origin, or zeros for a new branch.
 _push_topic() {

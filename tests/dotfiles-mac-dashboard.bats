@@ -467,3 +467,31 @@ PY
   run grep -A1 '<key>ProcessType</key>' "$REPO_ROOT/launchagents/com.dotfiles.mac-dashboard.plist.tmpl"
   [[ "$output" == *"<string>Standard</string>"* ]]
 }
+
+@test "session counts read a committed snapshot during a sync without exposing text" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+import json, pathlib, sqlite3, subprocess, sys
+path = pathlib.Path(sys.argv[2]) / "copy #1.db"
+db = sqlite3.connect(path)
+db.execute("pragma journal_mode=wal")
+db.execute("create table sessions(started_at, deleted_at, outcome, first_message)")
+db.execute("insert into sessions values(datetime('now'), null, 'abandoned', 'fixture')")
+db.execute("insert into sessions values(datetime('now','-2 days'), null, 'completed', 'fixture')")
+db.execute("insert into sessions values(datetime('now'), 1, 'completed', 'fixture')")
+db.commit()
+db.execute("insert into sessions values(datetime('now'), null, 'completed', 'pending')")
+result = subprocess.run([sys.argv[1], "session-counts", str(path)], capture_output=True, timeout=5)
+assert result.returncode == 0, result.returncode
+assert not result.stderr
+assert json.loads(result.stdout) == {"sessions": 1, "abandoned": 1}
+db.rollback()
+db.close()
+PY
+}
+
+@test "missing session snapshot is unknown and never created" {
+  run "$BIN" session-counts "$BATS_TEST_TMPDIR/missing.db"
+  [ "$status" -eq 1 ]
+  [ "$output" = "session counts unavailable" ]
+  [ ! -e "$BATS_TEST_TMPDIR/missing.db" ]
+}

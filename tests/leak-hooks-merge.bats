@@ -117,24 +117,18 @@ _merge_train() {
   _merge_train 200
   [ "$(git -C "$REPO" rev-list --count --merges train)" -eq 200 ]
   git -C "$REPO" push -q origin train
-  # Record the scan walk, excluding the preliminary merge probe.
-  export REAL_GIT SCAN="$TEST_DIR/scan"
-  REAL_GIT="$(command -v git)"
-  mkdir "$TEST_DIR/bin"
-  cat > "$TEST_DIR/bin/git" <<'SH'
-#!/bin/bash
-set -o pipefail
-if [[ "$3" = rev-list && "$5" = --not ]]; then
-  "$REAL_GIT" "$@" | tee "$SCAN"
-else
-  exec "$REAL_GIT" "$@"
-fi
-SH
-  chmod +x "$TEST_DIR/bin/git"
-  export PATH="$TEST_DIR/bin:$PATH"
-  export GIT_CONFIG_VALUE_0="$(dirname "$PRE_PUSH")"
+  # Copy the hook and save the exact list before the hook removes its scratch.
+  export SCAN="$TEST_DIR/scan" GIT_CONFIG_VALUE_0="$TEST_DIR/git-hooks"
+  mkdir "$GIT_CONFIG_VALUE_0"
+  ln -s "$BATS_TEST_DIRNAME/../lib" "$TEST_DIR/lib"
+  ln -s "$BATS_TEST_DIRNAME/../config" "$TEST_DIR/config"
+  sed '/^  scan_whole_tree=0$/i\
+  cp "$marker_dir/commits" "$SCAN"
+' "$PRE_PUSH" > "$GIT_CONFIG_VALUE_0/pre-push"
+  chmod +x "$GIT_CONFIG_VALUE_0/pre-push"
   local start=$SECONDS
   run git -C "$REPO" push -q origin topic
+  [ -s "$SCAN" ] || { echo "$output"; return 1; }
   printf '200 merges: %d commits scanned in %ds\n' "$(wc -l < "$SCAN")" "$((SECONDS-start))" >&3
   [ "$(wc -l < "$SCAN")" -eq 2 ]
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -146,6 +140,7 @@ SH
   _foreign_commit
   _push_topic
   [ "$status" -ne 0 ]
+  [[ "$output" == *"private-reference pattern"* ]]
   [[ "$output" == *"foreign.txt: matches"* ]]
 }
 
@@ -154,6 +149,7 @@ SH
   git -C "$REPO" update-ref refs/remotes/origin/train train
   _push_topic
   [ "$status" -ne 0 ]
+  [[ "$output" == *"private-reference pattern"* ]]
   [[ "$output" == *"train.txt: matches"* ]]
 }
 

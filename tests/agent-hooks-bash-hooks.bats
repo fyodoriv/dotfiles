@@ -110,6 +110,58 @@ agentfile_hooks() {
   grep -q "git reset --hard" "$BATS_TEST_TMPDIR/err"
 }
 
+@test "a guard cannot outlive a killed dispatcher or its own deadline" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  # A quiet guard holds a lock even after its output pipes lose their readers.
+  # Its own sleep bounds the fixture even on a broken dispatcher.
+  cat > "$copy/agent-hooks/block-local-tests.sh" <<'SH'
+exec /usr/bin/perl -e '
+  open my $lock, ">", $ENV{LOCK} or die $!;
+  flock $lock, 2 or die $!;
+  syswrite $lock, "ready";
+  sleep 15;
+'
+SH
+  sed 's/^_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  for mode in orphan deadline; do
+    env -u BASH_ENV -u ENV LOCK="$copy/$mode" python3 - "$copy/agent-hooks/bash-hooks.sh" "$mode" <<'PY'
+import fcntl, os, pathlib, subprocess, sys, time
+
+lock = pathlib.Path(os.environ["LOCK"])
+with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as hook:
+    try:
+        hook.stdin.write(b'{"tool_input":{"command":"echo hello"},"cwd":"/tmp"}')
+        hook.stdin.close()
+        until = time.monotonic() + 4
+        while not lock.exists() or not lock.stat().st_size:
+            assert time.monotonic() < until, "guard did not start"
+            time.sleep(0.02)
+        if sys.argv[2] == "orphan":
+            hook.stdout.close()
+            hook.stderr.close()
+            hook.kill()
+            hook.wait(timeout=2)
+        else:
+            assert hook.wait(timeout=4) == 2
+            assert b"BLOCKED" in hook.stderr.read()
+        until = time.monotonic() + 3
+        with lock.open() as fd:
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    assert time.monotonic() < until, "guard still running"
+                    time.sleep(0.05)
+    finally:
+        if hook.poll() is None:
+            hook.kill()
+PY
+  done
+}
+
 # Done-when of #921: an agent starts all registered dotfiles Bash hooks at
 # once on every Bash call and waits for the slowest. Their p95 must stay under
 # half of the shortest timeout, so load spikes do not reach it.

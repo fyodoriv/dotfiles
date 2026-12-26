@@ -135,6 +135,38 @@ agentfile_hooks() {
   [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: Bash checks stopped before completion (limit 45 seconds)." ]
 }
 
+@test "killing just a guard or just the PATH updater blocks and discards output" {
+  local copy name
+  for name in block-dangerous-git.sh prepend-endpoint-path.sh; do
+    copy="$BATS_TEST_TMPDIR/$name"
+    mkdir -p "$copy"
+    cp -R agent-hooks lib "$copy/"
+    # exec retains the individual check PID. It never targets the worker.
+    cat > "$copy/agent-hooks/$name" <<'SH'
+exec /bin/sh -c 'kill -KILL "$$"'
+SH
+    if [ "$name" = block-dangerous-git.sh ]; then
+      printf 'echo unexpected\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+      run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "git reset --hard" /tmp)"
+    else
+      run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+    fi
+    [ "$status" -eq 2 ]
+    [ -z "$output" ]
+    grep -q 'BLOCKED' "$BATS_TEST_TMPDIR/err"
+  done
+}
+
+@test "a guard that explicitly exits 137 keeps its non-blocking verdict" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  printf 'exit 137\n' > "$copy/agent-hooks/block-local-tests.sh"
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+  [ "$status" -eq 0 ]
+  grep -q 'block-local-tests.sh failed with status 137; not blocking' "$BATS_TEST_TMPDIR/err"
+}
+
 @test "an unavailable supervisor blocks before checks start" {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy"
@@ -185,11 +217,11 @@ git reset --hard" "$PWD")"
 exec /usr/bin/perl -e '
   open my $lock, ">", $ENV{LOCK} or die $!;
   flock $lock, 2 or die $!;
-  syswrite $lock, "ready";
+  syswrite $lock, scalar getpgrp();
   sleep 15;
 '
 SH
-  for mode in orphan deadline; do
+  for mode in orphan supervisor deadline; do
     if [ "$mode" = deadline ]; then
       sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
     fi
@@ -210,6 +242,14 @@ with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PI
             hook.stderr.close()
             hook.kill()
             hook.wait(timeout=2)
+        elif sys.argv[2] == "supervisor":
+            # The guard and supervisor share a private process group.
+            group = int(lock.read_text())
+            assert group > 1 and group != os.getpgrp()
+            os.kill(group, 9)
+            hook.stdin = None
+            out, err = hook.communicate(timeout=4)
+            assert hook.returncode == 2 and not out and b"BLOCKED" in err
         else:
             assert hook.wait(timeout=4) == 2
             assert hook.stdout.read() == b""

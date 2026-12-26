@@ -501,7 +501,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       [ -n "$commit" ] || continue
       rm -f "$OSS_READINESS_PLAN_DIR/has-picture"
       {
-        oss_readiness_commit_adds "$CURRENT_REPO" "$commit" | added_lines &&
+        oss_readiness_commit_adds "$CURRENT_REPO" "$commit" pictures | added_lines &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
           commit_message "$commit"
       } > "$marker_dir/one" || private_scan_error

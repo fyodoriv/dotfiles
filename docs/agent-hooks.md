@@ -112,6 +112,12 @@ registered hook as its own program on every Bash call and waits for the
 slowest. Five separate dotfiles hooks took 4 to 24 s each on a loaded,
 managed Mac, mostly in program start-up.
 
+The dispatcher gives the checks a private process group. An independent
+timer stops that group if the caller or dispatcher disappears, even when
+a guard reads no input and writes no output. At 45 seconds the timer stops
+unfinished checks and the dispatcher blocks the call with exit 2. This
+leaves time to report the refusal before the outer hook timeout.
+
 - It reads the hook input once, with bash builtins, and reads the command
   once with `plutil`. Guards read `cwd` from that input in parallel after
   their fast exits. The hook loads the PATH setup once.

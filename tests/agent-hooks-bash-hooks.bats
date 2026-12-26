@@ -124,8 +124,10 @@ exec /usr/bin/perl -e '
   sleep 15;
 '
 SH
-  sed 's/^_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
   for mode in orphan deadline; do
+    if [ "$mode" = deadline ]; then
+      sed 's/^_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+    fi
     env -u BASH_ENV -u ENV LOCK="$copy/$mode" python3 - "$copy/agent-hooks/bash-hooks.sh" "$mode" <<'PY'
 import fcntl, os, pathlib, subprocess, sys, time
 

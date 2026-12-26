@@ -12,6 +12,13 @@
 set -euo pipefail
 unset BASH_ENV ENV
 
+# One group for the checks, another for the timer. A caller can kill just
+# this shell (even with SIGKILL), so an EXIT trap here cannot own cleanup.
+_dotfiles_deadline=45
+set -m
+(
+set +m
+
 case "${BASH_SOURCE[0]}" in
   */*) _dotfiles_hook_dir="${BASH_SOURCE[0]%/*}" ;;
   *) _dotfiles_hook_dir=. ;;
@@ -65,3 +72,27 @@ done
 [ "$_dotfiles_blocked" -eq 0 ] || exit 2
 [ -z "$_dotfiles_output" ] || printf '%s\n' "$_dotfiles_output"
 exit "$_dotfiles_output_status"
+) <&0 &
+_dotfiles_worker=$!
+# The timer must survive this shell and must not keep the caller's pipes open.
+# The worker group belongs to this invocation, never to the calling agent.
+# shellcheck disable=SC2016 # Perl variables
+/usr/bin/perl -e '
+  my ($dispatcher, $caller, $worker, $seconds) = @ARGV;
+  for (1 .. $seconds) {
+    last if getppid() != $dispatcher || !kill(0, $caller);
+    sleep 1;
+  }
+  kill "KILL", -$worker;
+' "$$" "$PPID" "$_dotfiles_worker" "$_dotfiles_deadline" </dev/null >/dev/null 2>&1 &
+_dotfiles_timer=$!
+set +m
+_dotfiles_status=0
+{ wait "$_dotfiles_worker" || _dotfiles_status=$?; } 2>/dev/null
+kill -KILL "$_dotfiles_timer" 2>/dev/null || true
+{ wait "$_dotfiles_timer" || true; } 2>/dev/null
+if [ "$_dotfiles_status" -gt 128 ]; then
+  printf 'BLOCKED: Bash checks stopped before completion (limit %s seconds).\n' "$_dotfiles_deadline" >&2
+  exit 2
+fi
+exit "$_dotfiles_status"

@@ -158,13 +158,32 @@ SH
 }
 
 @test "a guard that explicitly exits 137 keeps its non-blocking verdict" {
-  local copy="$BATS_TEST_TMPDIR/copy"
+  local copy="$BATS_TEST_TMPDIR/copy" p layout updater err="$BATS_TEST_TMPDIR/err"
   mkdir -p "$copy"
   cp -R agent-hooks lib "$copy/"
   printf 'exit 137\n' > "$copy/agent-hooks/block-local-tests.sh"
-  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+  # Trace the actual trap and wait records in the fixture only, before
+  # validation. A mismatch would otherwise discard both values.
+  sed '/open my [$]err,/a\
+    print $err $header;
+' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  p="$(payload "echo hello" /tmp)"
+  for layout in without-bin with-bin; do
+    if [ "$layout" = with-bin ]; then mkdir -p "$TEST_DOTFILES/bin"; fi
+    # An empty PATH prefix can make the updater itself return nonzero.
+    run hook "$copy/agent-hooks/prepend-endpoint-path.sh" "$p"
+    updater=$status
+    run hook "$copy/agent-hooks/bash-hooks.sh" "$p"
+    printf '# Bash %s %s standalone updater=%s dispatcher=%s\n' "$BASH_VERSION" "$layout" "$updater" "$status" >&3
+    awk '$2 == "block-local-tests.sh" || $2 == "updater" { print "#", $0 }' "$err" >&3
+    cat "$err"
+    [ "$status" -eq "$updater" ]
+    grep -q '^done block-local-tests.sh 137$' "$err"
+    grep -q '^wait block-local-tests.sh ' "$err"
+    grep -q 'block-local-tests.sh failed with status 137; not blocking' "$err"
+  done
   [ "$status" -eq 0 ]
-  grep -q 'block-local-tests.sh failed with status 137; not blocking' "$BATS_TEST_TMPDIR/err"
+  printf '%s' "$output" | jq -e '.hookSpecificOutput.updatedInput.command | endswith("; echo hello")'
 }
 
 @test "an unavailable supervisor blocks before checks start" {

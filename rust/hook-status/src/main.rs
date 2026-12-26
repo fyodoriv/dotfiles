@@ -17,8 +17,13 @@ fn private_input(input: &[u8]) -> io::Result<(std::fs::File, std::ffi::CString)>
     use std::io::{Seek, SeekFrom, Write};
     use std::os::fd::FromRawFd;
     use std::os::unix::fs::MetadataExt;
+    use std::os::unix::ffi::OsStringExt;
 
-    let mut template = b"/tmp/.dotfiles-hook-XXXXXX\0".to_vec();
+    let dir = std::env::var_os("TMPDIR").filter(|d| !d.is_empty())
+        .unwrap_or_else(|| "/tmp".into());
+    let path = std::path::PathBuf::from(dir).join(".dotfiles-hook-XXXXXX");
+    let mut template = path.into_os_string().into_vec();
+    template.push(0);
     // SAFETY: template is writable, NUL-terminated, and ends with six Xs.
     let fd = unsafe { libc::mkstemp(template.as_mut_ptr().cast()) };
     if fd < 0 { return Err(io::Error::last_os_error()); }

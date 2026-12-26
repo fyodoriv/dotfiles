@@ -10,6 +10,8 @@ shell guard. The guard checks the binary digest before use and blocks if a
 selected native execution cannot provide a valid completion receipt. Other
 commands fall back to the existing guard. Fallback input is stored locally in
 an owner-only temporary file, unlinked before it is written and closed on exit.
+The guard uses the calling process’s `TMPDIR`. It uses `/tmp` only when
+`TMPDIR` is unset or empty. An unwritable directory stops the fallback.
 
 `bin/gh` and `git-hooks/commit-msg` are **backstop** enforcement now. The
 primary enforcement happens via agentbrew Claude Code hooks deployed to

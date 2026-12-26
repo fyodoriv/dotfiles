@@ -514,6 +514,12 @@ if case in ("-wal", "-shm"):
     db.close()
     other = "-shm" if case == "-wal" else "-wal"
     pathlib.Path(str(path) + other).touch()
+elif case == "open":
+    db.close()
+    path = root / "directory"
+    path.mkdir()
+    for suffix in ("-wal", "-shm"):
+        pathlib.Path(str(path) + suffix).touch()
 elif case == "stall":
     # Block inside connect, before SQLite can invoke a progress callback.
     (root / "sitecustomize.py").write_text("""
@@ -561,4 +567,8 @@ PY
 
 @test "session counts kill a stalled database open and report unknown" {
   _session_failure stall
+}
+
+@test "session counts hide open failures even with both sidecars present" {
+  _session_failure open
 }

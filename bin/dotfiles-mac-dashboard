@@ -354,11 +354,13 @@ def run_agentsview(command):
 
 def session_counts(database):
     """One statement sees a committed SQLite snapshot even during a WAL write."""
-    deadline = time.monotonic() + 3
+    # A mode=ro WAL reader can coexist with the writer without a copy.
+    # Require both existing sidecars so SQLite need not create either one.
+    if not all(Path(str(database) + suffix).is_file() for suffix in ("-wal", "-shm")):
+        raise FileNotFoundError
     uri = database.absolute().as_uri() + "?mode=ro"
     db = sqlite3.connect(uri, uri=True, timeout=1)
     try:
-        db.set_progress_handler(lambda: time.monotonic() >= deadline, 10000)
         db.execute("PRAGMA trusted_schema=OFF")
         # Only aggregates leave SQLite. Treat a missing or old schema as unknown.
         total, abandoned = db.execute("""
@@ -379,11 +381,21 @@ def main(args):
         print(json.dumps(snapshot()))
     elif command == "session-counts" and len(args) <= 2:
         try:
+            # run kills and reaps a timed-out reader, even if open or close stalls.
+            result = subprocess.run(
+                [sys.executable, __file__, "_read-session-counts", *args[1:]],
+                capture_output=True, check=True, timeout=3,
+            )
+            print(json.dumps(json.loads(result.stdout)))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            print("session counts unavailable", file=sys.stderr)
+            return 1
+    elif command == "_read-session-counts" and len(args) <= 2:
+        try:
             folder = os.environ.get("AGENTSVIEW_DATA_DIR") or "~/.agentsview"
             database = Path(args[1]) if len(args) == 2 else Path(folder).expanduser() / "sessions.db"
             print(json.dumps(session_counts(database)))
         except (sqlite3.Error, OSError, RuntimeError, ValueError):
-            print("session counts unavailable", file=sys.stderr)
             return 1
     elif command == "run-agentsview" and args[1:]:
         keep_log_trimmed("agentsview")

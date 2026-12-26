@@ -650,10 +650,15 @@ It returns two numbers for non-deleted sessions started in the past 24 hours.
 viewer’s outcome label, which can be wrong. Neither number includes session
 text. A sync in progress can leave both numbers behind until it commits.
 
-The command uses a read-only SQLite statement snapshot. It honors
-`AGENTSVIEW_DATA_DIR`. Give a database filename as the last argument to
-inspect a copy. It waits up to one second for locks and checks a three-second
-deadline during SQL execution. Exit 1 means unknown. Keep running
+The reader uses one read-only SQLite query on the active WAL database.
+It makes no copy. It honors `AGENTSVIEW_DATA_DIR`. To select another
+active database, give its filename as the last argument. Both `-wal` and
+`-shm` must already exist. A standalone backup does not meet this condition.
+
+The parent stops the reader after three seconds, including file checks,
+open, query and close. A timeout, missing sidecar, open failure or incompatible
+schema means unknown. The command exits 1 with empty stdout and only
+`session counts unavailable` on stderr. Keep running
 `dotfiles-mac-dashboard check` separately to measure actual page health.
 
 ### Measure persistence privately

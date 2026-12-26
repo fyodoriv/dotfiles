@@ -21,11 +21,11 @@ command="${_dotfiles_hook_command-$(printf '%s' "$input" \
   | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)}"
 [ -n "$command" ] || exit 0
 
-# Allow for escapes or quotes between the letters of a command name.
-case "$command" in
-  *b*a*t*s*|*m*a*k*e*) ;;
-  *) exit 0 ;;
-esac
+# Keep escapes and quotes between letters. The old star globs retried
+# every combination of partial names in a long note. Each negated class
+# stops at the first possible next letter, even across newlines.
+runner_letters='^([^b]*b[^a]*a[^t]*t[^s]*s|[^m]*m[^a]*a[^k]*k[^e]*e)'
+[[ "$command" =~ $runner_letters ]] || exit 0
 
 # Load the shared PATH setup only past the fast exit: the steps above use
 # absolute paths, and the bootstrap doubles the hook's time.

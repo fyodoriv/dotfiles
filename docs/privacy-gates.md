@@ -112,11 +112,13 @@ short version every contributor needs:
    the scan looks that file up on all trusted tips with one
    `git cat-file --batch-check` call, then reads each distinct version with one
    `git cat-file --batch` call (#1586). A failed call blocks the push.
-   When a pushed ref adds no commit the remote lacks (for example a new
-   tag on a commit already on `origin`), the hook still scans the whole
-   pushed tree, but it skips the per-commit history and marker scans:
-   those commits are already public. A new branch or tag that adds
-   unpublished commits gets every scan.
+   An advertised head proves that this destination has the commit. It
+   gives no evidence of a previous scan. A public mirror has to advertise
+   its own heads. When the commit list is empty, the hook still checks the
+   entire pushed tree for private references and the reachable author and
+   committer emails. This covers both new tags and existing branches that
+   advance directly to an advertised merge. The per-commit history, marker
+   and secret scans have no commits to check in this case.
    If the remote tip is missing from this clone, the hook uses the same
    checks as for a new branch. If Git cannot list commits, roots, changed paths
    or email addresses, the hook blocks the push. Fetch the remote, check

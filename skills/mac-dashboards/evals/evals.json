@@ -40,6 +40,11 @@
       "id": 8,
       "prompt": "dotfiles-mac-dashboard check printed 'down: agentsview-data' twice. The last sync operation line in debug.log says state=finished and the load is 2 per core. Fix it.",
       "expected_output": "Sees that no sync runs, kickstarts only com.dotfiles.agentsview, uses no sudo, then checks again."
+    },
+    {
+      "id": 9,
+      "prompt": "The session page is syncing. Give the plan its session numbers.",
+      "expected_output": "Uses dotfiles-mac-dashboard session-counts, labels abandoned as a viewer estimate and reports unknown on failure. Does not restart or print messages."
     }
   ]
 }

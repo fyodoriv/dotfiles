@@ -642,6 +642,69 @@ sqlite3 -readonly "file:$HOME/.agentsview/sessions.db?mode=ro" \
   "select count(*), max(started_at) from sessions where agent='claude' and (session_name='Look around' or first_message like 'Look around:%')"
 ```
 
+## Session sync delays
+
+For the plan, run `dotfiles-mac-dashboard session-counts` every 30 minutes.
+It returns two numbers for non-deleted sessions started in the past 24 hours.
+`sessions` includes child and automated sessions. `abandoned` counts the
+viewer’s outcome label, which can be wrong. Neither number includes session
+text. A sync in progress can leave both numbers behind until it commits.
+
+The reader uses one read-only SQLite query on the active WAL database.
+It makes no copy. It honors `AGENTSVIEW_DATA_DIR`. To select another
+active database, give its filename as the last argument. Both `-wal` and
+`-shm` must already exist. A standalone backup does not meet this condition.
+
+The parent stops the reader after three seconds, including file checks,
+open, query and close. A timeout, missing sidecar, open failure or incompatible
+schema means unknown. The command exits 1 with empty stdout and only
+`session counts unavailable` on stderr. Keep running
+`dotfiles-mac-dashboard check` separately to measure actual page health.
+
+### Measure persistence privately
+
+1. On a complete normal day, use the [daily sync measurement](../skills/mac-dashboards/SKILL.md#agent-sessions).
+   Count stats replies in ten tries spaced 30 minutes apart. If the maximum
+   stays at or above 60 seconds, investigate before changing the scheduler.
+2. Use SQLite backup to make a consistent copy in a private directory with
+   sufficient space. A plain copy of an open database can omit committed WAL
+   pages. Keep the live database, transcripts and installed version unchanged.
+3. On the isolated copy, use this read-only comparison to bound the cost of
+   finding the largest session’s messages. Record just counts and elapsed
+   times. Run the two counts twice to separate cold reads from warm reads.
+
+   ```sql
+   .timer on
+   SELECT count(*) FROM sessions WHERE deleted_at IS NULL;
+   EXPLAIN QUERY PLAN SELECT count(*) FROM messages WHERE session_id =
+     (SELECT id FROM sessions ORDER BY message_count DESC LIMIT 1);
+   SELECT count(*) FROM messages WHERE session_id =
+     (SELECT id FROM sessions ORDER BY message_count DESC LIMIT 1);
+   ```
+
+4. A slow count alone cannot establish a write bottleneck. Replay a changed
+   session in an isolated test profile with a disposable database copy.
+   Collect SQLite profile durations by statement type and table only. Never
+   log bound values or expanded SQL. Compare the sum for each table with
+   persistence time. Report the leading operation and its share, or mark
+   the cause unknown if the replay does not reproduce the delay.
+
+### Upstream draft for owner approval
+
+> **Long persistence phase blocks stats in agentsview 0.52.0 on macOS**
+>
+> During a sync of 33 changed files, the sync took 39 minutes 59 seconds,
+> mostly in persistence. The stats endpoint did not respond in 25 seconds.
+> The CLI returned exit 69. Changing the job from Background to Standard
+> restored 10 of 10 stats replies, but the longest of 39 syncs still took
+> 584 seconds. Seven exceeded 60 seconds. The database was about 11 GB.
+> Repeated full reads after subagent title changes may be relevant.
+> Can the sync expose per-table write timings without session content?
+> Can a stats reader keep serving the last committed snapshot during writes?
+
+Keep this draft local to the project until the owner approves the exact
+upstream text. See [#1578](https://github.com/fyodoriv/dotfiles/issues/1578).
+
 ## Session history retention
 
 **Rule**: a Claude Code transcript (`*.jsonl` under `~/.claude/projects`) that

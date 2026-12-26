@@ -374,3 +374,52 @@ EOF
   run grep -cE ' show --root|rev-list --parents -n 1|cat-file commit ' "$TEST_DIR/git-calls"
   [ "$output" = 0 ]
 }
+
+_picture() {
+  python3 - "$REPO/image" "$1" <<'PY'
+import struct, sys, zlib
+
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+marker = b"zz-fixture-private"
+mode = sys.argv[2]
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(marker), 1, 8, 0, 0, 0, 0))
+if mode == "text":
+    png += chunk(b"tEXt", b"Title\0" + marker)
+if mode == "compressed":
+    png += chunk(b"zTXt", b"Title\0\0" + zlib.compress(marker))
+pixels = marker if mode in ("pixels", "broken") else bytes(len(marker))
+png += chunk(b"IDAT", zlib.compress(b"\0" + pixels, 0))
+if mode != "broken":
+    png += chunk(b"IEND", b"")
+open(sys.argv[1], "wb").write(png)
+PY
+  _commit "test: picture"
+}
+
+@test "picture pixels do not stop a push" {
+  _picture pixels
+  _same_as_slow 0
+}
+
+@test "picture text stops a push and identifies the picture" {
+  _picture text
+  _hook "$REPO_ROOT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *picture*image* ]]
+}
+
+@test "compressed picture text stops a push even after removal" {
+  _picture compressed
+  git -C "$REPO" rm -q image
+  _commit "test: remove"
+  _hook "$REPO_ROOT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *picture* ]]
+}
+
+@test "a truncated picture still gets a full scan" {
+  _picture broken
+  _same_as_slow 1
+}

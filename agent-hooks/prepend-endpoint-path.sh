@@ -111,7 +111,9 @@ esac
 
 cmd="${_dotfiles_hook_command-$(printf '%s' "$input" \
   | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)}"
-if [ -z "${cmd//[[:space:]]/}" ]; then
+# Look for the first non-space. Removing every space recopies the suffix
+# for each match on long commands in Bash.
+if [[ ! "$cmd" =~ [^[:space:]] ]]; then
   _emit_no_update
   exit 0
 fi

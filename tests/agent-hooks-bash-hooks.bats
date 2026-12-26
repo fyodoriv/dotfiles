@@ -140,6 +140,7 @@ $body
 END" "$PWD")"
   run perl -MTime::HiRes=time -e '
     my $start = time;
+    $SIG{ALRM} = "DEFAULT";
     alarm 5;
     open my $in, "|-", "./agent-hooks/bash-hooks.sh" or die $!;
     print $in shift;

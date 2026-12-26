@@ -110,6 +110,185 @@ agentfile_hooks() {
   grep -q "git reset --hard" "$BATS_TEST_TMPDIR/err"
 }
 
+@test "explicit high PATH updater statuses pass through unchanged" {
+  local copy="$BATS_TEST_TMPDIR/copy" code
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  for code in 141 255; do
+    printf 'echo updated\nexit %s\n' "$code" > "$copy/agent-hooks/prepend-endpoint-path.sh"
+    run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+    [ "$status" -eq "$code" ]
+    [ "$output" = updated ]
+    [ ! -s "$BATS_TEST_TMPDIR/err" ]
+  done
+}
+
+@test "a signal killing the worker blocks instead of returning a high exit code" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  # In a command substitution $$ identifies the worker shell.
+  printf '%s\n' 'kill -KILL "$$"' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: Bash checks stopped before completion (limit 45 seconds)." ]
+}
+
+@test "killing just a guard or just the PATH updater blocks and discards output" {
+  local copy name
+  for name in block-dangerous-git.sh prepend-endpoint-path.sh; do
+    copy="$BATS_TEST_TMPDIR/$name"
+    mkdir -p "$copy"
+    cp -R agent-hooks lib "$copy/"
+    # exec retains the individual check PID. It never targets the worker.
+    cat > "$copy/agent-hooks/$name" <<'SH'
+exec /bin/sh -c 'kill -KILL "$$"'
+SH
+    if [ "$name" = block-dangerous-git.sh ]; then
+      printf 'echo unexpected\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+      run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "git reset --hard" /tmp)"
+    else
+      run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+    fi
+    [ "$status" -eq 2 ]
+    [ -z "$output" ]
+    grep -q 'BLOCKED' "$BATS_TEST_TMPDIR/err"
+  done
+}
+
+@test "a guard that explicitly exits 137 keeps its non-blocking verdict" {
+  local copy="$BATS_TEST_TMPDIR/copy" p layout updater err="$BATS_TEST_TMPDIR/err"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  printf 'exit 137\n' > "$copy/agent-hooks/block-local-tests.sh"
+  # Trace the actual trap and wait records in the fixture only, before
+  # validation. A mismatch would otherwise discard both values.
+  sed '/open my [$]err,/a\
+    print $err $header;
+' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  p="$(payload "echo hello" /tmp)"
+  for layout in without-bin with-bin; do
+    if [ "$layout" = with-bin ]; then mkdir -p "$TEST_DOTFILES/bin"; fi
+    # An empty PATH prefix can make the updater itself return nonzero.
+    run hook "$copy/agent-hooks/prepend-endpoint-path.sh" "$p"
+    updater=$status
+    run hook "$copy/agent-hooks/bash-hooks.sh" "$p"
+    printf '# Bash %s %s standalone updater=%s dispatcher=%s\n' "$BASH_VERSION" "$layout" "$updater" "$status" >&3
+    awk '$2 == "block-local-tests.sh" || $2 == "updater" { print "#", $0 }' "$err" >&3
+    cat "$err"
+    [ "$status" -eq "$updater" ]
+    grep -q '^done block-local-tests.sh 137$' "$err"
+    grep -q '^wait block-local-tests.sh ' "$err"
+    grep -q 'block-local-tests.sh failed with status 137; not blocking' "$err"
+  done
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.hookSpecificOutput.updatedInput.command | endswith("; echo hello")'
+}
+
+@test "an unavailable supervisor blocks before checks start" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  sed 's|/usr/bin/perl|/missing/perl|g' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  printf 'echo unexpected\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: Bash checks stopped before completion (limit 45 seconds)." ]
+}
+
+@test "a launcher can exit while the dispatcher finishes a valid check" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  printf 'sleep 2\necho updated\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+  payload "echo hello" /tmp > "$copy/input"
+  run env -u BASH_ENV -u ENV python3 - "$copy" <<'PY'
+import subprocess, sys
+result = subprocess.run(["sh", "-c", './agent-hooks/bash-hooks.sh < input & exit 0'],
+                        cwd=sys.argv[1], capture_output=True, timeout=6, check=True)
+assert result.stdout == b"updated\n", result
+assert result.stderr == b"", result
+PY
+  [ "$status" -eq 0 ]
+}
+
+@test "the dispatcher sees a forbidden command beyond 64 KiB of pipe input" {
+  local body
+  body="$(perl -e 'print "note text\n" x 7000')"
+  run hook ./agent-hooks/bash-hooks.sh "$(payload "cat > a.txt <<'END'
+$body
+END
+git reset --hard" "$PWD")"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  grep -q 'git reset --hard' "$BATS_TEST_TMPDIR/err"
+}
+
+@test "a guard cannot outlive a killed dispatcher or its own deadline" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  # A quiet guard holds a lock even after its output pipes lose their readers.
+  # Its own sleep bounds the fixture even on a broken dispatcher.
+  cat > "$copy/agent-hooks/block-local-tests.sh" <<'SH'
+exec /usr/bin/perl -e '
+  open my $lock, ">", $ENV{LOCK} or die $!;
+  flock $lock, 2 or die $!;
+  syswrite $lock, scalar getpgrp();
+  sleep 15;
+'
+SH
+  for mode in orphan supervisor deadline; do
+    if [ "$mode" = deadline ]; then
+      sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+    fi
+    env -u BASH_ENV -u ENV LOCK="$copy/$mode" python3 - "$copy/agent-hooks/bash-hooks.sh" "$mode" <<'PY'
+import fcntl, os, pathlib, subprocess, sys, time
+
+lock = pathlib.Path(os.environ["LOCK"])
+with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as hook:
+    try:
+        hook.stdin.write(b'{"tool_input":{"command":"echo hello"},"cwd":"/tmp"}')
+        hook.stdin.close()
+        until = time.monotonic() + 4
+        while not lock.exists() or not lock.stat().st_size:
+            assert time.monotonic() < until, "guard did not start"
+            time.sleep(0.02)
+        if sys.argv[2] == "orphan":
+            hook.stdout.close()
+            hook.stderr.close()
+            hook.kill()
+            hook.wait(timeout=2)
+        elif sys.argv[2] == "supervisor":
+            # The guard and supervisor share a private process group.
+            group = int(lock.read_text())
+            assert group > 1 and group != os.getpgrp()
+            os.kill(group, 9)
+            hook.stdin = None
+            out, err = hook.communicate(timeout=4)
+            assert hook.returncode == 2 and not out and b"BLOCKED" in err
+        else:
+            assert hook.wait(timeout=4) == 2
+            assert hook.stdout.read() == b""
+            assert hook.stderr.read() == b"BLOCKED: Bash checks stopped before completion (limit 2 seconds).\n"
+        until = time.monotonic() + 3
+        with lock.open() as fd:
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    assert time.monotonic() < until, "guard still running"
+                    time.sleep(0.05)
+    finally:
+        if hook.poll() is None:
+            hook.kill()
+PY
+  done
+}
+
 # Done-when of #921: an agent starts all registered dotfiles Bash hooks at
 # once on every Bash call and waits for the slowest. Their p95 must stay under
 # half of the shortest timeout, so load spikes do not reach it.

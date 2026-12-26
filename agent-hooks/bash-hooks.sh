@@ -12,12 +12,44 @@
 set -euo pipefail
 unset BASH_ENV ENV
 
-# One group for the checks, another for the timer. A caller can kill just
-# this shell (even with SIGKILL), so an EXIT trap here cannot own cleanup.
-_dotfiles_deadline=45
-set -m
-(
-set +m
+# Keep the dispatcher alive as the runner's child. The supervisor owns the
+# group until cleanup and watches this shell, not its possibly short-lived
+# launcher. Only a normal worker exit supplies a status on the private pipe.
+if [ "${1-}" != --supervised ]; then
+  _dotfiles_deadline=45
+  exec 3>&1 4>&2
+  # shellcheck disable=SC2016 # Perl variables
+  if _dotfiles_code="$(exec /usr/bin/perl -e '
+    my ($dispatcher, $seconds, $bash, $script) = @ARGV;
+    setpgrp(0, 0) or die;
+    die unless getpgrp() == $$;
+    sub stop_group { kill "KILL", -$$; exit 1 }
+    $SIG{ALRM} = sub {
+      stop_group() if getppid() != $dispatcher || --$seconds <= 0;
+      alarm 1;
+    };
+    alarm 1;
+    defined(my $worker = fork) or die;
+    if (!$worker) {
+      open STDOUT, ">&3" or exit 2;
+      open STDERR, ">&4" or exit 2;
+      exec {$bash} $bash, $script, "--supervised";
+      exit 2;
+    }
+    while (waitpid($worker, 0) < 0) { stop_group() unless $!{EINTR} }
+    my $status = $?;
+    alarm 0;
+    stop_group() if $status & 127;
+    print($status >> 8);
+  ' "$$" "$_dotfiles_deadline" "$BASH" "${BASH_SOURCE[0]}" 2>/dev/null)" &&
+    [[ "$_dotfiles_code" =~ ^[0-9]+$ ]]; then
+    exit "$_dotfiles_code"
+  fi
+  printf 'BLOCKED: Bash checks stopped before completion (limit %s seconds).\n' "$_dotfiles_deadline" >&2
+  exit 2
+fi
+shift
+exec 3>&- 4>&-
 
 case "${BASH_SOURCE[0]}" in
   */*) _dotfiles_hook_dir="${BASH_SOURCE[0]%/*}" ;;
@@ -72,27 +104,3 @@ done
 [ "$_dotfiles_blocked" -eq 0 ] || exit 2
 [ -z "$_dotfiles_output" ] || printf '%s\n' "$_dotfiles_output"
 exit "$_dotfiles_output_status"
-) <&0 &
-_dotfiles_worker=$!
-# The timer must survive this shell and must not keep the caller's pipes open.
-# The worker group belongs to this invocation, never to the calling agent.
-# shellcheck disable=SC2016 # Perl variables
-/usr/bin/perl -e '
-  my ($dispatcher, $caller, $worker, $seconds) = @ARGV;
-  for (1 .. $seconds) {
-    last if getppid() != $dispatcher || !kill(0, $caller);
-    sleep 1;
-  }
-  kill "KILL", -$worker;
-' "$$" "$PPID" "$_dotfiles_worker" "$_dotfiles_deadline" </dev/null >/dev/null 2>&1 &
-_dotfiles_timer=$!
-set +m
-_dotfiles_status=0
-{ wait "$_dotfiles_worker" || _dotfiles_status=$?; } 2>/dev/null
-kill -KILL "$_dotfiles_timer" 2>/dev/null || true
-{ wait "$_dotfiles_timer" || true; } 2>/dev/null
-if [ "$_dotfiles_status" -gt 128 ]; then
-  printf 'BLOCKED: Bash checks stopped before completion (limit %s seconds).\n' "$_dotfiles_deadline" >&2
-  exit 2
-fi
-exit "$_dotfiles_status"

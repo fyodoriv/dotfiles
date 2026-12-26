@@ -112,11 +112,16 @@ registered hook as its own program on every Bash call and waits for the
 slowest. Five separate dotfiles hooks took 4 to 24 s each on a loaded,
 managed Mac, mostly in program start-up.
 
-The dispatcher gives the checks a private process group. An independent
-timer stops that group if the caller or dispatcher disappears, even when
-a guard reads no input and writes no output. At 45 seconds the timer stops
-unfinished checks and the dispatcher blocks the call with exit 2. This
-leaves time to report the refusal before the outer hook timeout.
+The dispatcher starts a Perl supervisor before any checks. The supervisor
+leads a private process group and stays in it through cleanup. It checks
+once per second that the dispatcher still exists. A launcher can exit
+after starting the dispatcher. If the dispatcher dies, the supervisor
+stops its own group, including guards that never read or write.
+
+The dispatcher blocks with exit 2 if supervision cannot start, a signal
+kills the worker, or checks exceed 45 seconds. This leaves time to refuse
+before the outer hook timeout. On a normal exit the supervisor returns
+the worker's exact code, including explicit PATH updater exits above 128.
 
 - It reads the hook input once, with bash builtins, and reads the command
   once with `plutil`. Guards read `cwd` from that input in parallel after

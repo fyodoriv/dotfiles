@@ -123,6 +123,18 @@ agentfile_hooks() {
   done
 }
 
+@test "a signal killing the worker blocks instead of returning a high exit code" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  # In a command substitution $$ identifies the worker shell.
+  printf '%s\n' 'kill -KILL "$$"' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: Bash checks stopped before completion (limit 45 seconds)." ]
+}
+
 @test "an unavailable supervisor blocks before checks start" {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy"
@@ -179,7 +191,7 @@ exec /usr/bin/perl -e '
 SH
   for mode in orphan deadline; do
     if [ "$mode" = deadline ]; then
-      sed 's/^_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+      sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
     fi
     env -u BASH_ENV -u ENV LOCK="$copy/$mode" python3 - "$copy/agent-hooks/bash-hooks.sh" "$mode" <<'PY'
 import fcntl, os, pathlib, subprocess, sys, time

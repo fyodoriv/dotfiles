@@ -110,6 +110,59 @@ agentfile_hooks() {
   grep -q "git reset --hard" "$BATS_TEST_TMPDIR/err"
 }
 
+@test "explicit high PATH updater statuses pass through unchanged" {
+  local copy="$BATS_TEST_TMPDIR/copy" code
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  for code in 141 255; do
+    printf 'echo updated\nexit %s\n' "$code" > "$copy/agent-hooks/prepend-endpoint-path.sh"
+    run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+    [ "$status" -eq "$code" ]
+    [ "$output" = updated ]
+    [ ! -s "$BATS_TEST_TMPDIR/err" ]
+  done
+}
+
+@test "an unavailable supervisor blocks before checks start" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  sed 's|/usr/bin/perl|/missing/perl|g' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  printf 'echo unexpected\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: Bash checks stopped before completion (limit 45 seconds)." ]
+}
+
+@test "a launcher can exit while the dispatcher finishes a valid check" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  printf 'sleep 2\necho updated\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+  payload "echo hello" /tmp > "$copy/input"
+  run env -u BASH_ENV -u ENV python3 - "$copy" <<'PY'
+import subprocess, sys
+result = subprocess.run(["sh", "-c", './agent-hooks/bash-hooks.sh < input & exit 0'],
+                        cwd=sys.argv[1], capture_output=True, timeout=6, check=True)
+assert result.stdout == b"updated\n", result
+assert result.stderr == b"", result
+PY
+  [ "$status" -eq 0 ]
+}
+
+@test "the dispatcher sees a forbidden command beyond 64 KiB of pipe input" {
+  local body
+  body="$(perl -e 'print "note text\n" x 7000')"
+  run hook ./agent-hooks/bash-hooks.sh "$(payload "cat > a.txt <<'END'
+$body
+END
+git reset --hard" "$PWD")"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  grep -q 'git reset --hard' "$BATS_TEST_TMPDIR/err"
+}
+
 @test "a guard cannot outlive a killed dispatcher or its own deadline" {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy" "$TEST_DOTFILES/bin"
@@ -147,7 +200,8 @@ with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PI
             hook.wait(timeout=2)
         else:
             assert hook.wait(timeout=4) == 2
-            assert b"BLOCKED" in hook.stderr.read()
+            assert hook.stdout.read() == b""
+            assert hook.stderr.read() == b"BLOCKED: Bash checks stopped before completion (limit 2 seconds).\n"
         until = time.monotonic() + 3
         with lock.open() as fd:
             while True:

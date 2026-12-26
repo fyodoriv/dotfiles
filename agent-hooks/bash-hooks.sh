@@ -12,31 +12,34 @@
 set -euo pipefail
 unset BASH_ENV ENV
 
-# Keep the dispatcher alive as the runner's child. The supervisor owns the
-# group until cleanup and watches this shell, not its possibly short-lived
-# launcher. Only a normal worker exit supplies a status on the private pipe.
+# The supervisor watches this dispatcher, not its possibly short-lived launcher.
+# Only a normal worker exit supplies a status on the private pipe.
 if [ "${1-}" != --supervised ]; then
   _dotfiles_deadline=45
   exec 3>&1 4>&2
   # shellcheck disable=SC2016 # Perl variables
   if _dotfiles_code="$(exec /usr/bin/perl -e '
+    use Fcntl qw(F_SETFL O_NONBLOCK);
     my ($dispatcher, $seconds, $bash, $script) = @ARGV;
-    setpgrp(0, 0) or die;
-    die unless getpgrp() == $$;
-    my $group = $$;
-    sub stop_group { kill "KILL", -$group; exit 1 }
-    # Only the supervisor holds the write end after fork. EOF without a
-    # release byte means it died. The reader keeps the group ID reserved.
+    # The backup owns the group. Closing the pipe (including on supervisor
+    # death) stops any remaining descendants without signalling a stale PID.
     pipe(my $watch, my $release) or die;
     defined(my $backup = fork) or die;
     if (!$backup) {
       close $release;
-      my $ok;
-      stop_group() unless sysread($watch, $ok, 1) == 1;
-      exit 0;
+      my $unused;
+      sysread($watch, $unused, 1);
+      kill "KILL", -$$ if getpgrp() == $$;
+      exit 1;
     }
+    # Establish the group once, before the worker can try to join it.
+    setpgrp($backup, $backup) or die;
     close $watch;
+    sub stop_group { exit 1 } # Closing the release pipe stops the group.
     pipe(my $reports, my $send) or die;
+    # A background helper may still have fd 5. After worker exit drain only
+    # buffered reports, without waiting for that helper to close its copy.
+    $SIG{CHLD} = sub { fcntl($reports, F_SETFL, O_NONBLOCK) or stop_group() };
     $SIG{ALRM} = sub {
       stop_group() if getppid() != $dispatcher || --$seconds <= 0;
       alarm 1;
@@ -45,6 +48,7 @@ if [ "${1-}" != --supervised ]; then
     defined(my $worker = fork) or die;
     if (!$worker) {
       close $release;
+      setpgrp(0, $backup) or exit 2;
       open STDOUT, ">&", $send or exit 2;
       open STDERR, ">&4" or exit 2;
       exec {$bash} $bash, $script, "--supervised";
@@ -55,11 +59,15 @@ if [ "${1-}" != --supervised ]; then
     while (1) {
       my $n = sysread($reports, $data, 65536, length($data));
       next if !defined($n) && $!{EINTR};
+      last if !defined($n) && $!{EAGAIN};
       stop_group() unless defined $n;
       last unless $n;
     }
     while (waitpid($worker, 0) < 0) { stop_group() unless $!{EINTR} }
     my $status = $?;
+    $SIG{CHLD} = "DEFAULT";
+    close $release;
+    waitpid($backup, 0);
     stop_group() if $status & 127;
     # Each EXIT trap must agree with the status Bash actually observed.
     # The updater output starts only after the worker has waited for all.
@@ -80,11 +88,18 @@ if [ "${1-}" != --supervised ]; then
       }
     }
     stop_group() if keys %done;
-    alarm 0;
-    syswrite($release, "1") == 1 or stop_group();
-    waitpid($backup, 0);
+    close $err or die;
     open my $out, ">&3" or die;
-    print $out $output;
+    # Avoid a buffered flush on exit if the reader stalls at the deadline.
+    my $offset = 0;
+    while ($offset < length $output) {
+      my $n = syswrite($out, $output, length($output) - $offset, $offset);
+      next if !defined($n) && $!{EINTR};
+      stop_group() unless $n;
+      $offset += $n;
+    }
+    close $out or die;
+    alarm 0;
     print($status >> 8);
   ' "$$" "$_dotfiles_deadline" "$BASH" "${BASH_SOURCE[0]}" 2>/dev/null)" &&
     [[ "$_dotfiles_code" =~ ^[0-9]+$ ]]; then
@@ -95,6 +110,8 @@ if [ "${1-}" != --supervised ]; then
 fi
 shift
 exec 3>&- 4>&- 5>&1
+# shellcheck disable=SC2034 # used by the sourced Git guard
+_dotfiles_supervised=1
 
 case "${BASH_SOURCE[0]}" in
   */*) _dotfiles_hook_dir="${BASH_SOURCE[0]%/*}" ;;
@@ -126,6 +143,8 @@ set +e
 # A guard writes only to stderr; its own stdout goes there too.
 for _dotfiles_guard in "${_dotfiles_guards[@]}"; do
   (
+    # The dispatcher owns EXIT here and in the updater. Sourced code must
+    # preserve the original status and the single completion on fd 5.
     trap 'printf "done %s %d\n" "$_dotfiles_guard" "$?" >&5' EXIT
     # shellcheck disable=SC1090 # each guard is checked as its own file
     source "$_dotfiles_hook_dir/$_dotfiles_guard"

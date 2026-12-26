@@ -25,12 +25,16 @@ hook_cwd="${_dotfiles_hook_cwd-$(printf '%s' "$input" \
 # The hook runner drops a guard that runs past its limit and then runs the
 # command unchecked. So the checks of a long command run in a child with their
 # own, shorter limit, and a child that passes it is a refusal. Short commands
-# skip the two extra processes. The child gets its own process group, so the
-# kill also ends the programs it started (they hold the runner's pipe open).
+# skip the two extra processes. Standalone calls own their groups. Under
+# bash-hooks.sh the supervisor cleans up the entire group, including sleep.
 guard_with_limit() {
-  local limit="${DOTFILES_GIT_GUARD_LIMIT:-20}" child timer status=0
+  local limit="${DOTFILES_GIT_GUARD_LIMIT:-20}" child timer status=0 group_prefix=-
   case "$limit" in ''|*[!0-9]*) limit=20 ;; esac
-  set -m
+  if [ "${_dotfiles_supervised:-}" = 1 ]; then
+    group_prefix=
+  else
+    set -m
+  fi
   # Bash can report a harmless "setpgid" race when it starts a job. Keep that
   # off the message the agent reads; the child still writes to stderr (fd 3).
   exec 3>&2 2>/dev/null
@@ -46,12 +50,12 @@ guard_with_limit() {
     source "${BASH_SOURCE[0]}"
   ) </dev/null &
   child=$!
-  (sleep "$limit"; kill -KILL -- "-$child") </dev/null >/dev/null 2>&1 3>&- &
+  (sleep "$limit"; kill -KILL -- "$group_prefix$child") </dev/null >/dev/null 2>&1 3>&- &
   timer=$!
   set +m
   exec 2>&3 3>&-
   { wait "$child" || status=$?; } 2>/dev/null
-  kill -KILL -- "-$timer" 2>/dev/null || true
+  kill -KILL -- "$group_prefix$timer" 2>/dev/null || true
   { wait "$timer" || true; } 2>/dev/null
   if [ "$status" -eq 137 ]; then
     printf '%s\n' "BLOCKED: the git guard could not check this command within ${limit} s. Write the file with the Write tool, then run the git command alone." >&2

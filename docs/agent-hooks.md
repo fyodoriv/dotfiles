@@ -112,21 +112,28 @@ registered hook as its own program on every Bash call and waits for the
 slowest. Five separate dotfiles hooks took 4 to 24 s each on a loaded,
 managed Mac, mostly in program start-up.
 
-The dispatcher starts a Perl supervisor before any checks. The supervisor
-leads a private process group and stays in it through cleanup. It checks
-once per second that the dispatcher still exists. A launcher can exit
-after starting the dispatcher. If the dispatcher dies, the supervisor
-stops its own group, including guards that never read or write.
+The Perl supervisor checks once per second that the dispatcher still exists.
+The launcher can exit after starting the dispatcher. A backup process leads
+a private group containing the worker, guards, long Git check, timer and
+their helpers. When the worker exits, the supervisor drains the buffered
+reports without waiting for helpers to close their copies of the pipe.
+It then closes a separate control pipe. The backup sends SIGKILL to its
+whole group, including itself. The same cleanup runs if the dispatcher
+dies, the supervisor dies or the deadline expires during checks.
 
 The dispatcher blocks with exit 2 if supervision fails, a signal kills
-the worker or an individual check, or checks exceed 45 seconds. A second
-process waits on a private pipe. If the supervisor dies before it signals
-completion, the pipe closes and that process stops the group.
+the worker or an individual check, or the call exceeds 45 seconds.
+The deadline includes the last write of the PATH update.
 
 Each guard and the PATH updater reports its exit code before returning.
 The supervisor compares those reports with the statuses Bash observed.
 Missing or mismatched reports block the call and discard the PATH update.
 An explicit PATH updater exit above 128 still passes through unchanged.
+
+The dispatcher owns the EXIT trap in each guard and updater subshell.
+Sourced scripts must leave it in place and keep descriptor 5 open. Use a
+nested subshell for a separate cleanup trap. The dispatcher must report
+the original exit status exactly once in a `done` record on descriptor 5.
 
 - It reads the hook input once, with bash builtins, and reads the command
   once with `plutil`. Guards read `cwd` from that input in parallel after
@@ -173,8 +180,10 @@ error instead of allowing an unparsed command to proceed.
 The guard has its own time limit (#1557). A hook that passes the limit of the
 hook runner does not block, so the command would run unchecked. For a command
 over 2 KB the guard runs its checks in a child process. After 20 s
-(`DOTFILES_GIT_GUARD_LIMIT`, in seconds) it kills the child and everything the
-child started, and refuses the command. The message says to write the file with
+(`DOTFILES_GIT_GUARD_LIMIT`, in seconds) it kills the child and refuses the
+command. Standalone, it kills the child and timer groups. Under the dispatcher,
+both stay in the worker group for cleanup as described above.
+The message says to write the file with
 the Write tool and to run the git command alone. A child that dies from a signal
 also refuses.
 

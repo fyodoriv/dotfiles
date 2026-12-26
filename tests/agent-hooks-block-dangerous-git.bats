@@ -960,6 +960,33 @@ Doe" push --force' \
   done
 }
 
+@test "quoted chat text can mention a branch and a later compiler flag" {
+  _check_command_text $'orca agent send a "$(cat <<\'E\'\nCheck git branch first.\nBuild with -DDEBUG next.\nE\n)"'
+  [ "$status" -eq 0 ]
+}
+
+@test "quoted review text can discuss the branch and base" {
+  _check_command_text $'gh pr review 7 --comment --body "$(cat <<\'E\'\nCompare git branch with the `base` revision.\nE\n)"'
+  [ "$status" -eq 0 ]
+}
+
+@test "a quoted note path beside a review and a send keeps prose inert" {
+  _check_command_text $'cat > "review.md" <<\'E\'\nCheck git branch first.\nBuild with -DDEBUG next.\nE\ngh pr review 7 --comment --body-file review.md\norca agent send a done'
+  [ "$status" -eq 0 ]
+}
+
+@test "a shell heredoc, an executable substitution and an adjacent delete stay guarded" {
+  local text
+  for text in \
+    $'bash <<\'E\'\ngit branch -D topic\nE' \
+    $'bash -c "$(cat <<\'E\'\ngit branch -D topic\nE\n)"' \
+    $'orca agent send a "$(cat <<\'E\'\nnote\nE\ngit branch -D topic)"' \
+    $'cat > "review.md" <<\'E\'\nnote\nE\ngit branch -D topic'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ]
+  done
+}
+
 @test "#1538 a lone .json note and a note beside a send pass" {
   local text
   for text in \

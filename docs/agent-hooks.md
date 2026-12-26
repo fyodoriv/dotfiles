@@ -112,6 +112,22 @@ registered hook as its own program on every Bash call and waits for the
 slowest. Five separate dotfiles hooks took 4 to 24 s each on a loaded,
 managed Mac, mostly in program start-up.
 
+The dispatcher starts a Perl supervisor before any checks. The supervisor
+leads a private process group and stays in it through cleanup. It checks
+once per second that the dispatcher still exists. A launcher can exit
+after starting the dispatcher. If the dispatcher dies, the supervisor
+stops its own group, including guards that never read or write.
+
+The dispatcher blocks with exit 2 if supervision fails, a signal kills
+the worker or an individual check, or checks exceed 45 seconds. A second
+process waits on a private pipe. If the supervisor dies before it signals
+completion, the pipe closes and that process stops the group.
+
+Each guard and the PATH updater reports its exit code before returning.
+The supervisor compares those reports with the statuses Bash observed.
+Missing or mismatched reports block the call and discard the PATH update.
+An explicit PATH updater exit above 128 still passes through unchanged.
+
 - It reads the hook input once, with bash builtins, and reads the command
   once with `plutil`. Guards read `cwd` from that input in parallel after
   their fast exits. The hook loads the PATH setup once.
@@ -130,8 +146,8 @@ managed Mac, mostly in program start-up.
 - At the same time it runs `prepend-endpoint-path.sh` for the PATH update.
   The updater builds the PATH prefix only for commands that need it.
   Its JSON is the hook output, unless a guard blocks.
-- Exit 2 from any guard blocks the call with that guard's message. Another
-  failure is reported on stderr and does not block, as before.
+- Exit 2 from any guard blocks the call with that guard's message. Other
+  explicit guard errors are reported on stderr and do not block.
 - Each guard still works as a standalone hook with the same verdicts.
   Inside `bash-hooks.sh`, the Git guard skips the native `git status`
   shortcut: it would start a second program.
@@ -173,9 +189,15 @@ its body out before any check reads the command. The `note_bodies` filter in
 `plain-document-write.jq` is the one owner of this decision. A note is a
 here-document with a quoted opener, at the top level of the command, read by:
 
-- `cat`, to the terminal or to a `.md`, `.txt` or `.json` file
+- `cat`, to the terminal or to a `.md`, `.txt` or `.json` file. A literal
+  path can be quoted. The guard checks the same destination either way.
 - `git commit -F -`
 - `gh issue` or `gh pr` with `--body-file -`
+
+The final message of `orca agent send <id>` or `gh pr review --body` (also
+`-b`) can also be a double-quoted command substitution containing only
+`cat` with a quoted here-document. A shell reader, a second command inside
+the substitution or a pipe to a shell keeps the strict check.
 
 The body is data only when every other command in the call is on this closed
 list, joined by `;`, a new line, `&&`, `||` or a pipe:
@@ -185,6 +207,7 @@ list, joined by `;`, a new line, `&&`, `||` or a pipe:
 - `git status`, `add`, `commit`, `log`, `diff`, `show`, `push` (also after
   `-C <dir>`), with a short list of options
 - `gh pr` or `gh issue` with `view`, `checks`, `create`, `comment`, `edit`
+- `gh pr review`
 - `orca agent send`
 - `python3 <script>.py`
 - `timeout <time>` before any of these

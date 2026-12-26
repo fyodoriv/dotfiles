@@ -14,6 +14,10 @@ setup() {
   PROJECT="$CLAUDE_PROJECTS_DIR/-secret-project"
   PACKS="$AGENT_HISTORY_ARCHIVE_DIR"
   mkdir -p "$HOME" "$PROJECT" "$AGENTSVIEW_DATA_DIR"
+  mkdir -p "$TEST_DIR/bin"
+  export PATH="$TEST_DIR/bin:$PATH"
+  printf '%s\n' '#!/bin/sh' 'printf "p123\\0\\nf3\\0D0x1\\0i1\\0\\n"' > "$TEST_DIR/bin/lsof"
+  chmod +x "$TEST_DIR/bin/lsof"
 }
 
 teardown() { rm -rf "$TEST_DIR"; }
@@ -275,6 +279,41 @@ PY
   [[ "$output" == *"failed and kept: 1"* ]]
   [ -f "$PROJECT/alpha.jsonl" ]
   [ "$(_count .zst)$(_count .partial)$(_count .index.json)" = 000 ]
+}
+
+@test "an append at the last operation on the original path survives" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+original = os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project", "alpha.jsonl")
+def race(operation):
+    def append(path, *args):
+        if path == original:
+            with open(path, "a") as writer:
+                writer.write("last line\n")
+        return operation(path, *args)
+    return append
+os.unlink = race(os.unlink)
+os.rename = race(os.rename)
+PY
+  [ "$status" -eq 1 ]
+  grep -qx 'last line' "$PROJECT/alpha.jsonl"
+}
+
+@test "a writer holding the staged chat forces restoration on manual apply" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+rename = os.rename
+writers = []
+def hold(source, target):
+    writers.append(open(source, "a"))
+    rename(source, target)
+os.rename = hold
+module.open_files = lambda: {(s.st_dev, s.st_ino) for s in map(lambda f: os.fstat(f.fileno()), writers)}
+PY
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
 }
 
 @test "a session that changes after its pack is in place stays" {
@@ -655,6 +694,12 @@ PY
 }
 
 _weekly_fixture() {
+  export STATE="$HOME/.local/state/revamp"
+  mkdir -p "$STATE"
+  touch "$STATE/owner-time.lock"
+  local now
+  now="$(date +%s)"
+  printf '{"prompts_through":%s,"app_through":%s}\n' "$now" "$now" > "$STATE/owner-time-meta.json"
   _session alpha
   _index alpha
   mkdir -p "$TEST_DIR/bin"
@@ -681,8 +726,10 @@ _weekly_run() {
   run python3 - "$SCRIPT" <<'PY'
 import os, sqlite3, subprocess, sys, time
 from pathlib import Path
-# Avoid the midnight catch-up guard regardless of the CI runner clock.
-os.environ["TZ"] = "UTC12" if time.gmtime().tm_hour == 0 else "UTC0"
+if os.environ.get("SNAPSHOT_BUSY"):
+    import fcntl
+    lock = open(Path(os.environ["STATE"]) / "owner-time.lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
 script = Path(sys.argv[1]).resolve()
 db = Path(os.environ["AGENTSVIEW_DATA_DIR"]) / "sessions.db"
 if db.exists():
@@ -695,6 +742,47 @@ assert b'alpha' not in result.stdout and b'secret-project' not in result.stdout
 sys.stdout.buffer.write(result.stdout)
 sys.exit(result.returncode)
 PY
+}
+
+@test "manual apply skips an open chat before writing a pack" {
+  _weekly_fixture
+  unset AGENT_HISTORY_WEEKLY
+  export OPEN_CHAT="$PROJECT/alpha.jsonl"
+  run "$SCRIPT" --apply
+  [ "$status" -eq 0 ]
+  [ -f "$OPEN_CHAT" ]
+  [ "$(_count .zst)" = 0 ]
+}
+
+@test "weekly job waits for a complete snapshot this week even after wake" {
+  _weekly_fixture
+  export SNAPSHOT_BUSY=1
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"snapshot"* ]]
+  unset SNAPSHOT_BUSY
+  for meta in '{"prompts_through":1,"app_through":1}' '{}' invalid; do
+    echo "$meta" > "$STATE/owner-time-meta.json"
+    _weekly_run
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"snapshot"* ]]
+  done
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+}
+
+@test "weekly success rejects a linked marker without touching its target" {
+  _weekly_fixture
+  mkdir "$PACKS"
+  touch -t 202001010000 "$TEST_DIR/target" "$TEST_DIR/reference"
+  ln -s "$TEST_DIR/target" "$PACKS/.last-weekly-success"
+  _weekly_run
+  [ "$status" -eq 1 ]
+  [ ! "$TEST_DIR/target" -nt "$TEST_DIR/reference" ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  touch "$TEST_DIR/target"
+  run "$SCRIPT" --check-weekly
+  [ "$status" -eq 1 ]
 }
 
 @test "weekly job packs once and a second pass creates no new pack" {

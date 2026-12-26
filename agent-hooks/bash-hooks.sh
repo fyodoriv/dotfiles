@@ -12,6 +12,90 @@
 set -euo pipefail
 unset BASH_ENV ENV
 
+# Keep the dispatcher alive as the runner's child. The supervisor owns the
+# group until cleanup and watches this shell, not its possibly short-lived
+# launcher. Only a normal worker exit supplies a status on the private pipe.
+if [ "${1-}" != --supervised ]; then
+  _dotfiles_deadline=45
+  exec 3>&1 4>&2
+  # shellcheck disable=SC2016 # Perl variables
+  if _dotfiles_code="$(exec /usr/bin/perl -e '
+    my ($dispatcher, $seconds, $bash, $script) = @ARGV;
+    setpgrp(0, 0) or die;
+    die unless getpgrp() == $$;
+    my $group = $$;
+    sub stop_group { kill "KILL", -$group; exit 1 }
+    # Only the supervisor holds the write end after fork. EOF without a
+    # release byte means it died. The reader keeps the group ID reserved.
+    pipe(my $watch, my $release) or die;
+    defined(my $backup = fork) or die;
+    if (!$backup) {
+      close $release;
+      my $ok;
+      stop_group() unless sysread($watch, $ok, 1) == 1;
+      exit 0;
+    }
+    close $watch;
+    pipe(my $reports, my $send) or die;
+    $SIG{ALRM} = sub {
+      stop_group() if getppid() != $dispatcher || --$seconds <= 0;
+      alarm 1;
+    };
+    alarm 1;
+    defined(my $worker = fork) or die;
+    if (!$worker) {
+      close $release;
+      open STDOUT, ">&", $send or exit 2;
+      open STDERR, ">&4" or exit 2;
+      exec {$bash} $bash, $script, "--supervised";
+      exit 2;
+    }
+    close $send;
+    my $data = "";
+    while (1) {
+      my $n = sysread($reports, $data, 65536, length($data));
+      next if !defined($n) && $!{EINTR};
+      stop_group() unless defined $n;
+      last unless $n;
+    }
+    while (waitpid($worker, 0) < 0) { stop_group() unless $!{EINTR} }
+    my $status = $?;
+    stop_group() if $status & 127;
+    # Each EXIT trap must agree with the status Bash actually observed.
+    # The updater output starts only after the worker has waited for all.
+    my ($header, $output) = split /^output\n/m, $data, 2;
+    stop_group() unless defined $output;
+    my %done;
+    open my $err, ">&4" or die;
+    for (split /\n/, $header) {
+      if (/^done (\S+) (\d+)$/) {
+        stop_group() if exists $done{$1};
+        $done{$1} = $2;
+      } elsif (/^wait (\S+) (\d+)$/) {
+        stop_group() unless exists $done{$1} && delete($done{$1}) == $2;
+        print $err "dotfiles hook $1 failed with status $2; not blocking.\n"
+          if $1 ne "updater" && $2 != 0 && $2 != 2;
+      } else {
+        stop_group();
+      }
+    }
+    stop_group() if keys %done;
+    alarm 0;
+    syswrite($release, "1") == 1 or stop_group();
+    waitpid($backup, 0);
+    open my $out, ">&3" or die;
+    print $out $output;
+    print($status >> 8);
+  ' "$$" "$_dotfiles_deadline" "$BASH" "${BASH_SOURCE[0]}" 2>/dev/null)" &&
+    [[ "$_dotfiles_code" =~ ^[0-9]+$ ]]; then
+    exit "$_dotfiles_code"
+  fi
+  printf 'BLOCKED: Bash checks stopped before completion (limit %s seconds).\n' "$_dotfiles_deadline" >&2
+  exit 2
+fi
+shift
+exec 3>&- 4>&- 5>&1
+
 case "${BASH_SOURCE[0]}" in
   */*) _dotfiles_hook_dir="${BASH_SOURCE[0]%/*}" ;;
   *) _dotfiles_hook_dir=. ;;
@@ -41,27 +125,31 @@ set +e
 # Each guard runs in a forked subshell, side by side, like separate hooks did.
 # A guard writes only to stderr; its own stdout goes there too.
 for _dotfiles_guard in "${_dotfiles_guards[@]}"; do
-  # shellcheck disable=SC1090 # each guard is checked as its own file
-  (source "$_dotfiles_hook_dir/$_dotfiles_guard") </dev/null >&2 &
+  (
+    trap 'printf "done %s %d\n" "$_dotfiles_guard" "$?" >&5' EXIT
+    # shellcheck disable=SC1090 # each guard is checked as its own file
+    source "$_dotfiles_hook_dir/$_dotfiles_guard"
+  ) </dev/null >&2 &
   _dotfiles_guard_pids+=("$!")
 done
-# shellcheck source=prepend-endpoint-path.sh
-_dotfiles_output="$(source "$_dotfiles_hook_dir/prepend-endpoint-path.sh" </dev/null)"
+_dotfiles_output="$(
+  trap 'printf "done updater %d\n" "$?" >&5' EXIT
+  # shellcheck source=prepend-endpoint-path.sh
+  source "$_dotfiles_hook_dir/prepend-endpoint-path.sh" </dev/null
+)"
 _dotfiles_output_status=$?
+printf 'wait updater %d\n' "$_dotfiles_output_status"
 
-# Exit 2 blocks the call. Any other failure keeps the old meaning of a
-# non-blocking hook error: report it and go on.
+# Only the supervisor can tell an explicit exit from a signal. It checks
+# each wait against its EXIT record before publishing any PATH output.
 _dotfiles_blocked=0
 for _dotfiles_i in "${!_dotfiles_guards[@]}"; do
-  wait "${_dotfiles_guard_pids[$_dotfiles_i]}"
+  wait "${_dotfiles_guard_pids[$_dotfiles_i]}" 2>/dev/null
   _dotfiles_status=$?
-  case "$_dotfiles_status" in
-    0) ;;
-    2) _dotfiles_blocked=1 ;;
-    *) printf 'dotfiles hook %s failed with status %s; not blocking.\n' \
-         "${_dotfiles_guards[$_dotfiles_i]}" "$_dotfiles_status" >&2 ;;
-  esac
+  printf 'wait %s %d\n' "${_dotfiles_guards[$_dotfiles_i]}" "$_dotfiles_status"
+  if [ "$_dotfiles_status" -eq 2 ]; then _dotfiles_blocked=1; fi
 done
+printf 'output\n'
 [ "$_dotfiles_blocked" -eq 0 ] || exit 2
 [ -z "$_dotfiles_output" ] || printf '%s\n' "$_dotfiles_output"
 exit "$_dotfiles_output_status"

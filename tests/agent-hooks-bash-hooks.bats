@@ -150,7 +150,14 @@ END" "$PWD")"
     exit($elapsed >= 1 ? 1 : 0);
   ' "$p"
   echo "${output##*elapsed=}"
-  [ "$status" -eq 0 ]
+  if [ "$status" -ne 0 ]; then
+    local guard
+    for guard in "${GUARDS[@]}" prepend-endpoint-path.sh; do
+      printf '%s ' "$guard"
+      perl scripts/bash-hooks-benchmark.pl --runs 1 --payload "$p" "./agent-hooks/$guard"
+    done
+    return 1
+  fi
   run hook ./agent-hooks/bash-hooks.sh "$(payload "cat > a.txt <<'END'
 $body
 END

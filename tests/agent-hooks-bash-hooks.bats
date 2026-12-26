@@ -226,6 +226,55 @@ git reset --hard" "$PWD")"
   grep -q 'git reset --hard' "$BATS_TEST_TMPDIR/err"
 }
 
+@test "a completed worker does not wait for an inherited report descriptor" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  printf 'sleep 12 </dev/null >/dev/null 2>&1 &\nexit 0\n' > "$copy/agent-hooks/block-local-tests.sh"
+  env -u BASH_ENV -u ENV python3 - "$copy/agent-hooks/bash-hooks.sh" <<'PY'
+import subprocess, sys
+result = subprocess.run([sys.argv[1]], input=b'{"tool_input":{"command":"echo ok"}}',
+                        capture_output=True, timeout=4)
+assert result.returncode == 0 and result.stdout and not result.stderr, result
+PY
+}
+
+@test "the deadline covers the last write to a stalled output pipe" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  printf 'echo update\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+  env -u BASH_ENV -u ENV python3 - "$copy/agent-hooks/bash-hooks.sh" <<'PY'
+import os, subprocess, sys
+reader, writer = os.pipe()
+try:
+    os.set_blocking(writer, False)
+    try:
+        while True:
+            os.write(writer, b"x" * 4096)
+    except BlockingIOError:
+        pass
+    os.set_blocking(writer, True)
+    result = subprocess.run([sys.argv[1]], input=b'{"tool_input":{"command":"echo ok"}}',
+                            stdout=writer, stderr=subprocess.PIPE, timeout=5)
+    assert result.returncode == 2 and b"BLOCKED" in result.stderr, result
+finally:
+    os.close(reader)
+    os.close(writer)
+PY
+}
+
+@test "a guard replacing the dispatcher EXIT trap cannot silently pass" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  printf 'trap : EXIT\nexit 0\n' > "$copy/agent-hooks/block-local-tests.sh"
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+}
+
 @test "a guard cannot outlive a killed dispatcher or its own deadline" {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy" "$TEST_DOTFILES/bin"
@@ -240,17 +289,24 @@ exec /usr/bin/perl -e '
   sleep 15;
 '
 SH
-  for mode in orphan supervisor deadline; do
+  for mode in orphan supervisor deadline long-git; do
+    if [ "$mode" = long-git ]; then
+      # Pause inside the real long-command child after it starts its timer.
+      sed '/then guard_with_limit; fi/r '"$copy/agent-hooks/block-local-tests.sh" \
+        agent-hooks/block-dangerous-git.sh > "$copy/agent-hooks/block-dangerous-git.sh"
+      cp agent-hooks/block-local-tests.sh agent-hooks/bash-hooks.sh "$copy/agent-hooks/"
+    fi
     if [ "$mode" = deadline ]; then
       sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
     fi
     env -u BASH_ENV -u ENV LOCK="$copy/$mode" python3 - "$copy/agent-hooks/bash-hooks.sh" "$mode" <<'PY'
-import fcntl, os, pathlib, subprocess, sys, time
+import fcntl, json, os, pathlib, subprocess, sys, time
 
 lock = pathlib.Path(os.environ["LOCK"])
 with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as hook:
     try:
-        hook.stdin.write(b'{"tool_input":{"command":"echo hello"},"cwd":"/tmp"}')
+        command = "echo " + ("a" * 4096 if sys.argv[2] == "long-git" else "hello")
+        hook.stdin.write(json.dumps(dict(tool_input=dict(command=command), cwd="/tmp")).encode())
         hook.stdin.close()
         until = time.monotonic() + 4
         while not lock.exists() or not lock.stat().st_size:
@@ -261,11 +317,11 @@ with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PI
             hook.stderr.close()
             hook.kill()
             hook.wait(timeout=2)
-        elif sys.argv[2] == "supervisor":
-            # The guard and supervisor share a private process group.
-            group = int(lock.read_text())
-            assert group > 1 and group != os.getpgrp()
-            os.kill(group, 9)
+        elif sys.argv[2] in ("supervisor", "long-git"):
+            processes = subprocess.check_output(["ps", "-axo", "pid=,ppid="], text=True)
+            supervisor, = [int(pid) for pid, parent in map(str.split, processes.splitlines())
+                           if int(parent) == hook.pid]
+            os.kill(supervisor, 9)
             hook.stdin = None
             out, err = hook.communicate(timeout=4)
             assert hook.returncode == 2 and not out and b"BLOCKED" in err

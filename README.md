@@ -1159,6 +1159,8 @@ is on and agentbrew has installed its page files, its read-only page is at `http
 names a viewer that does not answer twice, so one slow answer on a busy Mac
 does not count. It also asks the session page for its numbers and prints
 `agentsview-data` when the page is open but cannot give them within 10 seconds.
+For counts during a sync, `dotfiles-mac-dashboard session-counts` reads a
+[committed snapshot](docs/observability.md#session-sync-delays) without calling the daemon.
 All listen on this Mac only. agentsview can
 download model price lists from GitHub. While another agentsview server runs,
 the agentsview job waits for it to stop instead of restarting every minute.

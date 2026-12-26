@@ -20,6 +20,12 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 
 ## Agent sessions
 
+- For the plan’s 30-minute check, run `dotfiles-mac-dashboard session-counts`.
+  Report the past 24 hours’ session count and how many the viewer marked
+  abandoned. The command reads a committed snapshot directly. Keep page
+  health separate. If it fails, mark counts unknown. Never turn a timeout
+  into zero sessions. See [sync diagnosis](../../docs/observability.md#session-sync-delays).
+
 - Page: http://127.0.0.1:8080/
 - For agents: `agentsview session list --since 1d --limit 20 --json`. Add
   `--include-one-shot --include-automated --include-children` for helpers.

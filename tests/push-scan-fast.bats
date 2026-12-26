@@ -423,3 +423,32 @@ PY
   _picture broken
   _same_as_slow 1
 }
+
+@test "picture metadata includes compressed international text, EXIF, XMP and GIF comments" {
+  python3 - "$REPO_ROOT/lib" <<'PY'
+import struct, sys, zlib
+sys.path.insert(0, sys.argv[1])
+from picture_scan import metadata
+
+word = b"zz-fixture-private"
+be = lambda n: struct.pack(">I", n)
+le = lambda n: struct.pack("<I", n)
+def chunk(tag, data):
+    return be(len(data)) + tag + data + be(zlib.crc32(tag + data))
+
+png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", be(1)*2 + bytes([8,0,0,0,0]))
+       + chunk(b"iTXt", b"Title\0\1\0en\0\0" + zlib.compress(word))
+       + chunk(b"IDAT", zlib.compress(bytes(2))) + chunk(b"IEND", b""))
+gif = (b"GIF89a" + b"\1\0"*2 + bytes(3) + b"!\xfe" + bytes([len(word)]) + word
+       + b"\0," + bytes(4) + b"\1\0"*2 + b"\0\2\2D\1\0;")
+webp = b"WEBPVP8L" + le(6) + b"/" + bytes(5) + b"XMP " + le(len(word)) + word
+webp = b"RIFF" + le(len(webp)) + webp
+exif = b"Exif\0\0" + word
+jpeg = (b"\xff\xd8\xff\xe1" + struct.pack(">H",len(exif)+2) + exif
+        + b"\xff\xc0\0\x0b" + bytes(9) + b"\xff\xda\0\x08" + bytes(7) + b"\xff\xd9")
+for picture in (png, gif, webp, jpeg):
+    assert word in metadata(picture)
+    assert metadata(picture[:-1]) is None
+assert metadata(b"binary\0" + word) is None
+PY
+}

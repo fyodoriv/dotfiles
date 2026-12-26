@@ -63,6 +63,14 @@ short version every contributor needs:
    the pushed commit) matches the private-identifier pattern, including in
    binary files. The hook reads each such file with `git cat-file` and matches
    it with `grep -aiE`, as the history scan does, not with `git grep` (#1594).
+   For PNG, JPEG, GIF and WebP, the private-reference check uses file
+   signatures and reads metadata in both the tip and earlier commits.
+   It checks names separately and skips encoded pixels. This includes PNG
+   tEXt, zTXt and iTXt, EXIF, XMP and comments. The parser checks container
+   structure, not visual content. It does no OCR. Unsupported files and
+   parse failures get the full byte scan. A refusal labels pictures.
+   The hook keeps extracted metadata in its temporary directory for one
+   push. It removes the directory on exit. Secret checks still see raw bytes.
    A file that cannot be read blocks the push.
    For the pushed commits, the history, marker and secret scans first read
    what all commits with one parent add as one Git stream each (#1596). They

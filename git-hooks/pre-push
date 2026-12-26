@@ -259,10 +259,15 @@ stored_emails() {
       print substr($0, RSTART + 1, RLENGTH - 2) "\t" id }'
 }
 
+# Parsed metadata lives in the per-ref plan directory until hook cleanup.
+picture_stream() {
+  python3 -I "$DOTFILES_DIR/lib/push-pictures.py" "$OSS_READINESS_PLAN_DIR" "$@" 2>/dev/null
+}
+
 # The lines that a diff on stdin adds, with their "+". Some awk versions cut a
 # line at a NUL byte, so NUL passes through awk as another byte.
 added_lines() {
-  LC_ALL=C tr '\000' '\001' |
+  picture_stream | LC_ALL=C tr '\000' '\001' |
     LC_ALL=C awk '/^diff --git( |$)/ { hunk = 0 }
          /^@@( |$)/ { hunk = 1; next }
          hunk && /^\+/ { print }' |
@@ -440,14 +445,21 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       done < "$marker_dir/tree"
       # All files in one stream first. Only a match there reads them one by one.
       if [ "${#files[@]}" -gt 0 ]; then
-        oss_readiness_blob_stream "$CURRENT_REPO" "$marker_dir/blobs" "$marker_dir/content" || private_scan_error
+        oss_readiness_blob_stream "$CURRENT_REPO" "$marker_dir/blobs" "$marker_dir/raw" || private_scan_error
+        git -C "$CURRENT_REPO" cat-file --batch-check < "$marker_dir/blobs" > "$marker_dir/sizes" 2>/dev/null || private_scan_error
+        picture_stream "$marker_dir/blobs" "$marker_dir/sizes" < "$marker_dir/raw" > "$marker_dir/content" || private_scan_error
         private_pattern_match "$marker_dir/content" || files=()
       fi
       # "git grep" can read the pattern in another way and is far slower with
       # some patterns (#1594), so each file goes to the same grep as 1b.
       for i in "${!files[@]}"; do
         f="${files[i]}"
-        git -C "$CURRENT_REPO" cat-file blob "${ids[i]}" > "$marker_dir/tip" 2>/dev/null || private_scan_error
+        picture="$OSS_READINESS_PLAN_DIR/picture-${ids[i]}"
+        if [ -f "$picture" ]; then
+          cp "$picture" "$marker_dir/tip" || private_scan_error
+        else
+          git -C "$CURRENT_REPO" cat-file blob "${ids[i]}" > "$marker_dir/tip" 2>/dev/null || private_scan_error
+        fi
         private_pattern_match "$marker_dir/tip" || continue
         # A line that the same file holds on the destination is public already.
         if [ "$scan_whole_tree" -eq 0 ] && [ "${#public[@]}" -gt 0 ]; then
@@ -457,6 +469,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         fi
         # A name with control characters is printed quoted, never raw.
         [[ "$f" != *[[:cntrl:]]* ]] || printf -v f '%q' "$f"
+        [ ! -f "$picture" ] || f="picture: $f"
         private_hits+=("$f")
       done
     fi
@@ -486,13 +499,16 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     private_pattern_match "$marker_dir/fast" || history_list="$marker_dir/merges"
     while IFS= read -r commit; do
       [ -n "$commit" ] || continue
+      rm -f "$OSS_READINESS_PLAN_DIR/has-picture"
       {
         oss_readiness_commit_adds "$CURRENT_REPO" "$commit" | added_lines &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
           commit_message "$commit"
       } > "$marker_dir/one" || private_scan_error
       if private_pattern_match "$marker_dir/one"; then
-        history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
+        label="$(git -C "$CURRENT_REPO" rev-parse --short "$commit")"
+        [ ! -f "$OSS_READINESS_PLAN_DIR/has-picture" ] || label="$label (includes picture)"
+        history_hits+=("$label")
         [ "${#history_hits[@]}" -ge 20 ] && break
       fi
     done < "$history_list"

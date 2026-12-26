@@ -130,3 +130,29 @@ agentfile_hooks() {
   [ -n "$p95" ]
   [ "$p95" -lt $((timeout * 1000 / 2)) ]
 }
+
+@test "a 60 KB quoted note with repeated partial runner names completes in under a second" {
+  local body p
+  mkdir -p "$TEST_DOTFILES/bin"
+  body="$(perl -e 'print "bat mat git\n" x 5000')"
+  p="$(payload "cat > a.txt <<'END'
+$body
+END" "$PWD")"
+  run perl -MTime::HiRes=time -e '
+    my $start = time;
+    alarm 5;
+    open my $in, "|-", "./agent-hooks/bash-hooks.sh" or die $!;
+    print $in shift;
+    close $in or die "hook failed";
+    my $elapsed = time - $start;
+    print "elapsed=$elapsed\n";
+    exit($elapsed >= 1 ? 1 : 0);
+  ' "$p"
+  echo "${output##*elapsed=}"
+  [ "$status" -eq 0 ]
+  run hook ./agent-hooks/bash-hooks.sh "$(payload "cat > a.txt <<'END'
+$body
+END
+make test" "$PWD")"
+  [ "$status" -eq 2 ]
+}

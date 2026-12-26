@@ -189,9 +189,15 @@ its body out before any check reads the command. The `note_bodies` filter in
 `plain-document-write.jq` is the one owner of this decision. A note is a
 here-document with a quoted opener, at the top level of the command, read by:
 
-- `cat`, to the terminal or to a `.md`, `.txt` or `.json` file
+- `cat`, to the terminal or to a `.md`, `.txt` or `.json` file. A literal
+  path can be quoted. The guard checks the same destination either way.
 - `git commit -F -`
 - `gh issue` or `gh pr` with `--body-file -`
+
+The final message of `orca agent send <id>` or `gh pr review --body` (also
+`-b`) can also be a double-quoted command substitution containing only
+`cat` with a quoted here-document. A shell reader, a second command inside
+the substitution or a pipe to a shell keeps the strict check.
 
 The body is data only when every other command in the call is on this closed
 list, joined by `;`, a new line, `&&`, `||` or a pipe:
@@ -201,6 +207,7 @@ list, joined by `;`, a new line, `&&`, `||` or a pipe:
 - `git status`, `add`, `commit`, `log`, `diff`, `show`, `push` (also after
   `-C <dir>`), with a short list of options
 - `gh pr` or `gh issue` with `view`, `checks`, `create`, `comment`, `edit`
+- `gh pr review`
 - `orca agent send`
 - `python3 <script>.py`
 - `timeout <time>` before any of these

@@ -84,6 +84,7 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `agentsview` | Local page of all agent sessions (opt-in: `dashboards: true`) | At login, kept alive |
 | `agent-board-web` | Read-only message board page, only while the board is on and its page files are installed (opt-in: `dashboards: true`) | At login, kept alive |
 | `load-sampler` | Append one system-load row to `~/.local/state/dotfiles/load-samples.tsv`, so a freeze leaves evidence | At login + every 30s |
+| `agent-history` | Pack closed chats that the running viewer has indexed at the same size | Sunday 04:30 local when enabled |
 | `agent-scratch-prune` | Prune idle agent build output, clean pushed worktrees, and old scratch folders | At login + every 6 hours |
 | `telemetry` | Send anonymous performance numbers at most once a day; installed only while the telemetry answer is yes | At login + every hour |
 

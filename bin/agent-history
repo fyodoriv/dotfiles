@@ -27,12 +27,13 @@ Usage: agent-history [--days N] [--apply]
                it as *.jsonl.older-*
 
 Exit status: 0 done; 1 a file failed or was refused (originals and existing
-files stay); 2 bad use or no agentsview index; 3 zstd is missing.
+files stay); 2 bad use, no index or weekly viewer unavailable; 3 zstd is missing.
 
 Overrides (tests): CLAUDE_PROJECTS_DIR, AGENTSVIEW_DATA_DIR,
 AGENT_HISTORY_ARCHIVE_DIR, AGENT_HISTORY_PACK_BYTES, AGENT_HISTORY_ZSTD.
 """
 import argparse
+import datetime
 import errno
 import fcntl
 import hashlib
@@ -48,6 +49,8 @@ import time
 import urllib.parse
 
 LIMIT_GB = 15
+WEEKLY = os.environ.get("AGENT_HISTORY_WEEKLY") == "1"
+SUCCESS = ".last-weekly-success"
 AGES = (7, 14, 30, 60, 90)
 # A restore reads its pack from the start, so a pack stays near this size.
 PACK_BYTES = 10**9
@@ -87,15 +90,58 @@ def gigabytes(size):
     return f"{size / 1e9:.2f} GB"
 
 
+def viewer_ready(database):
+    if not all(os.path.isfile(database + suffix) for suffix in ("", "-wal", "-shm")):
+        return False
+    try:
+        result = subprocess.run(["agentsview", "serve", "status"], capture_output=True, timeout=10)
+        return result.returncode == 0 and result.stdout.startswith(b"agentsview ")
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def open_files():
+    """One lsof pass per decision. Device and inode also cover hard links."""
+    try:
+        result = subprocess.run(["lsof", "-nP", "-F0fDi"], capture_output=True,
+                                check=True, timeout=30)
+        held = set()
+        for line in result.stdout.splitlines():
+            if not line.startswith(b"f"):
+                continue
+            fields = {part[:1]: part[1:] for part in line.split(b"\0")}
+            if b"D" in fields and b"i" in fields:
+                held.add((int(fields[b"D"], 16), int(fields[b"i"])))
+        if held:
+            return held
+    except (subprocess.SubprocessError, ValueError):
+        pass
+    raise OSError("open files unknown")
+
+
+def weekly_current(archive_dir, now):
+    """Compare the last success or first install with the last two local Sundays."""
+    sunday = now.replace(hour=4, minute=30, second=0, microsecond=0)
+    sunday -= datetime.timedelta(days=now.isoweekday() % 7)
+    if sunday > now:
+        sunday -= datetime.timedelta(days=7)
+    marker = os.path.join(archive_dir, SUCCESS)
+    if not os.path.exists(marker):
+        marker = os.path.expanduser("~/Library/LaunchAgents/com.dotfiles.agent-history.plist")
+    return os.path.getmtime(marker) >= (sunday - datetime.timedelta(days=7)).timestamp()
+
+
 def indexed_sessions(data_dir):
     """Map transcript path to the size agentsview stored; None without an index."""
     database = os.path.join(data_dir, "sessions.db")
     if not os.path.isfile(database):
         return None
+    if WEEKLY and not viewer_ready(database):
+        return None
     address = f"file:{urllib.parse.quote(database)}?mode=ro"
     # A stopped agentsview leaves no -wal file, and SQLite then refuses a plain
     # read-only open. With no -wal file there is no writer, so immutable is safe.
-    addresses = [address] if os.path.exists(database + "-wal") else [address, address + "&immutable=1"]
+    addresses = [address] if WEEKLY or os.path.exists(database + "-wal") else [address, address + "&immutable=1"]
     for candidate in addresses:
         try:
             connection = sqlite3.connect(candidate, uri=True, timeout=30)
@@ -271,11 +317,12 @@ def write_pack(files, projects, archive_dir):
                 os.unlink(path)
     # The new names must be on disk before the originals go.
     sync_folder(archive_dir)
+    held = open_files() if WEEKLY else set()
     moved = 0
     for path, info, _, _, _, complete in records:
         # Last step before the removal: a session that changed stays.
         try:
-            if complete and identity(os.lstat(path)) == identity(info):
+            if complete and (info.st_dev, info.st_ino) not in held and identity(os.lstat(path)) == identity(info):
                 os.unlink(path)
                 moved += 1
         except OSError:
@@ -331,6 +378,8 @@ def apply(move, projects, archive_dir):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            if WEEKLY:
+                return 1
             print("  another run is moving files; nothing to do")
             return 0
         # Under the lock, a partial file can only be left by a killed run.
@@ -361,6 +410,9 @@ def apply(move, projects, archive_dir):
                 continue
             moved += count
             packed_bytes += size
+        if WEEKLY and moved == len(move):
+            with open(os.path.join(archive_dir, SUCCESS), "ab") as stamp:
+                os.utime(stamp.fileno())
     failed = len(move) - moved
     print(f"  moved: {moved} file(s) into {gigabytes(packed_bytes)}; failed and kept: {failed}")
     return 1 if failed else 0
@@ -566,6 +618,7 @@ def main():
     parser.add_argument("--days", type=int, default=14)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--apply", action="store_true")
+    action.add_argument("--check-weekly", action="store_true", help="exit 1 after two missed Sunday runs")
     action.add_argument("--restore", metavar="SESSION_ID")
     options = parser.parse_args()
     if options.restore is not None and (not options.restore or os.sep in options.restore or options.restore in (".", "..")):
@@ -576,7 +629,18 @@ def main():
     projects = os.path.realpath(folder("CLAUDE_PROJECTS_DIR", "~/.claude/projects"))
     data_dir = folder("AGENTSVIEW_DATA_DIR", "~/.agentsview")
     archive_dir = folder("AGENT_HISTORY_ARCHIVE_DIR", "~/.local/share/dotfiles/agent-history")
+    if options.check_weekly:
+        return 0 if weekly_current(archive_dir, datetime.datetime.now()) else 1
+    if WEEKLY:
+        # A launchd catch-up on wake must also follow the 00:05 snapshot.
+        if not options.apply or datetime.datetime.now().time() < datetime.time(0, 6):
+            return 2
+        index = indexed_sessions(data_dir)
+        if index is None:
+            return 2
     if not ZSTD:
+        if WEEKLY:
+            return 3
         print("agent-history: zstd is missing, nothing changed. Run: brew install zstd", file=sys.stderr)
         return 3
     if options.restore:
@@ -587,6 +651,13 @@ def main():
 
     def older(days):
         return [(path, info) for path, info in transcripts if now - info.st_mtime > days * 86400]
+
+    if WEEKLY:
+        eligible = [(path, info) for path, info in older(options.days) if index.get(path) == info.st_size]
+        held = open_files() if eligible else set()
+        move = [(path, info) for path, info in eligible if (info.st_dev, info.st_ino) not in held]
+        print(f"  eligible: {len(eligible)} file(s), {gigabytes(disk_bytes(eligible))}; open: {len(eligible) - len(move)}")
+        return apply(sorted(move), projects, archive_dir)
 
     sizes = {
         "transcripts": disk_bytes(files),
@@ -627,4 +698,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except OSError:
+        if not WEEKLY:
+            raise
+        print("  failed runs: 1")
+        sys.exit(1)

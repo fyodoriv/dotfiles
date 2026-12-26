@@ -106,6 +106,13 @@ _default() {
   local I d ref refs out=false
   _row "$1"
   d="${DEFAULTS[$I]}"
+  if [ "$1" = agent_history_days ]; then
+    local VAL
+    _value owner_machine
+    DEF=0
+    if [ "$VAL" = true ]; then DEF=7; fi
+    return 0
+  fi
   case "$d" in
     @*)
       IFS='|' read -r -a refs <<< "${d#@}"
@@ -138,7 +145,8 @@ _allowed() {
   t="${TYPES[$I]}"
   case "$t" in
     bool) ALLOWED="true|false" ;;
-    int:*) ALLOWED="${t#int:}" ;;
+    int:*) ALLOWED="${t#int:}"
+      if [ "$1" = agent_history_days ]; then ALLOWED="0|7-365"; fi ;;
     intauto:*) ALLOWED="${t#intauto:}|auto" ;;
     enum:*) ALLOWED="${t#enum:}"; ALLOWED="${ALLOWED//,/|}" ;;
     text) ALLOWED="one line" ;;
@@ -159,6 +167,10 @@ _validate() {
   _row "$1"
   t="${TYPES[$I]}"
   WHY=""
+  if [ "$1" = agent_history_days ] && [[ "$v" =~ ^0*[1-6]$ ]]; then
+    WHY="use 0 to disable or 7 to 365 days"
+    return 1
+  fi
   if [ -z "$v" ] && [ "${OPTIONALS[$I]}" = "true" ]; then NEW=""; return 0; fi
   case "$v" in *$'\n'* | *$'\t'*) WHY="use one line"; return 1 ;; esac
   case "$t" in

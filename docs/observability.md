@@ -725,9 +725,22 @@ agent-history --restore <session>   # put one session back
 du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  # monthly
 ```
 
-- **Scheduled**: off. After you accept the dry-run numbers, run
-  `dotfiles config set agent_history_days 14`, then `dotfiles apply`. The
-  [disk guard](../README.md#standalone-scripts) then applies the rule every 6 hours.
+- **Weekly packing** runs on Sundays at 04:30 local time after the 00:05
+  owner-time snapshot. The named launcher runs at nice 15 with low-priority
+  I/O. The six-hour scratch job does no packing. The log contains only
+  counts and sizes.
+- **Settings** use the same base configuration on personal and work Macs.
+  Owner Macs default to seven days. Other Macs default to off. Explicit
+  settings take precedence. Set `dotfiles config set agent_history_days 0`
+  to disable the job or select 7–365 days to enable it. Existing values below
+  seven stay off. The next configuration deployment removes a disabled job.
+- **Safety** requires a running viewer and its readable WAL index. If either
+  is missing, the job exits 2 without touching history. It checks open files
+  before packing and again before removal. If the check fails, originals stay.
+  A successful run, even with zero eligible chats, updates the archive’s
+  `.last-weekly-success` marker. After two missed Sundays, the workflow
+  doctor warns under `disk.agent_history`. Until the first success it uses
+  the installed plist time.
 - **Restore** (needed to resume an old session): the session ID is the file
   name without `.jsonl`. Its subagent files come back too, each from the newest
   pack that has it, with its file mode. A file that is already there is never
@@ -740,8 +753,8 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
 - **Dry run**: it sends about 2 GB of old transcripts through `zstd` to measure
   the copies. It keeps nothing and prints no file name or text.
 - **Needs `zstd`** (in both Brewfiles). Without it nothing changes.
-- **No agentsview database**: nothing moves, and the scheduled job does not
-  fail. An old `sessions.db` left after you turn `dashboards` off still counts.
+- **Manual runs** can use a closed viewer index. Without a readable index
+  nothing moves and the command exits 2.
 - **Claude Code's own cleanup** can delete a transcript after
   `cleanupPeriodDays` (30 by default), so keep N below it.
 - **The agentsview database is the larger part**: the rule never shrinks it,

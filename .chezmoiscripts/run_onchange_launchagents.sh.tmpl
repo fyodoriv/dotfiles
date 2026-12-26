@@ -37,6 +37,7 @@ KEEP_AWAKE_TOOLS="{{ dig "keep_awake_tools" (eq .profile "full") . }}"
 # local_ai_agents: use_local_ai or owner_machine unless set (see .chezmoi.yaml.tmpl).
 LOCAL_AI_AGENTS="{{ dig "local_ai_agents" (or (dig "use_local_ai" false .) (dig "owner_machine" false .)) . }}"
 ENDPOINT_HARDENING="{{ dig "endpoint_hardening" true . }}"
+AGENT_HISTORY_DAYS="{{ dig "agent_history_days" (ternary 7 0 (dig "owner_machine" false .)) . | int }}"
 # dashboards: opt-in, because agentsview holds hundreds of MB (rule 15).
 DASHBOARDS="{{ dig "dashboards" false . }}"
 # capslock_control: owner_machine unless set (see .chezmoi.yaml.tmpl).
@@ -78,6 +79,8 @@ should_skip_agent() {
   local short="$1"
   launchagent_preference_off "com.dotfiles.$short" && return 0
   case "$short" in
+    agent-history)
+      [ "${AGENT_HISTORY_DAYS:-0}" -ge 7 ] && [ "$AGENT_HISTORY_DAYS" -le 365 ] || return 0 ;;
     capslock-control)
       [ "$CAPSLOCK_CONTROL" = "false" ] && return 0 ;;
     podman-idle-stop)

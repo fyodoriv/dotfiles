@@ -654,28 +654,6 @@ PY
   [ -f "$PROJECT/alpha.jsonl" ]
 }
 
-@test "the scheduled step does not fail without an agentsview index" {
-  source "$BATS_TEST_DIRNAME/../bin/agent-scratch-prune"
-  _session alpha
-  AGENT_HISTORY_DAYS=14 prune_agent_history
-  [ -f "$PROJECT/alpha.jsonl" ]
-}
-
-@test "the scheduled step is off unless agent_history_days is 7 or more" {
-  source "$BATS_TEST_DIRNAME/../bin/agent-scratch-prune"
-  _session alpha
-  _index alpha
-  AGENT_HISTORY_DAYS=0 prune_agent_history
-  AGENT_HISTORY_DAYS=6 prune_agent_history
-  unset AGENT_HISTORY_DAYS
-  prune_agent_history
-  [ -f "$PROJECT/alpha.jsonl" ]
-  DRY_RUN=true AGENT_HISTORY_DAYS=14 prune_agent_history
-  [ -f "$PROJECT/alpha.jsonl" ]
-  DRY_RUN=false AGENT_HISTORY_DAYS=14 prune_agent_history
-  [ ! -e "$PROJECT/alpha.jsonl" ]
-}
-
 _weekly_fixture() {
   _session alpha
   _index alpha
@@ -689,6 +667,7 @@ SH
   cat > "$TEST_DIR/bin/lsof" <<'SH'
 #!/bin/sh
 printf 'p123\0\nf3\0D0x1\0i1\0\n'
+[ "${LSOF_FAIL:-0}" = 0 ] || exit 1
 if [ -n "${OPEN_CHAT:-}" ]; then
   python3 -c 'import os, sys
 s = os.stat(os.environ["OPEN_CHAT"])
@@ -700,8 +679,10 @@ SH
 
 _weekly_run() {
   run python3 - "$SCRIPT" <<'PY'
-import os, sqlite3, subprocess, sys
+import os, sqlite3, subprocess, sys, time
 from pathlib import Path
+# Avoid the midnight catch-up guard regardless of the CI runner clock.
+os.environ["TZ"] = "UTC12" if time.gmtime().tm_hour == 0 else "UTC0"
 script = Path(sys.argv[1]).resolve()
 db = Path(os.environ["AGENTSVIEW_DATA_DIR"]) / "sessions.db"
 if db.exists():
@@ -758,7 +739,39 @@ PY
   eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
   AGENT_HISTORY_DAYS=0 should_skip_agent agent-history
   AGENT_HISTORY_DAYS=6 should_skip_agent agent-history
-  run env true
-  AGENT_HISTORY_DAYS=7 run should_skip_agent agent-history
+  AGENT_HISTORY_DAYS=7
+  run should_skip_agent agent-history
   [ "$status" -eq 1 ]
+}
+
+@test "weekly job cannot remove chats when the open file list fails" {
+  _weekly_fixture
+  export LSOF_FAIL=1
+  _weekly_run
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+}
+
+@test "weekly health warns only after two missed Sunday slots" {
+  python3 - "$SCRIPT" "$PACKS" <<'PY'
+import datetime as dt, os, pathlib, runpy, sys
+module = runpy.run_path(sys.argv[1])
+current = module["weekly_current"]
+archive = pathlib.Path(sys.argv[2])
+plist = pathlib.Path.home() / "Library/LaunchAgents/com.dotfiles.agent-history.plist"
+plist.parent.mkdir(parents=True)
+plist.touch()
+installed = dt.datetime(2026, 12, 12, 10).timestamp()
+os.utime(plist, (installed, installed))
+assert current(archive, dt.datetime(2026, 12, 20, 4, 29))
+assert not current(archive, dt.datetime(2026, 12, 20, 4, 31))
+archive.mkdir()
+stamp = archive / ".last-weekly-success"
+stamp.touch()
+success = dt.datetime(2026, 12, 20, 4, 32).timestamp()
+os.utime(stamp, (success, success))
+assert current(archive, dt.datetime(2026, 12, 27, 5))
+assert not current(archive, dt.datetime(2027, 1, 3, 5))
+PY
 }

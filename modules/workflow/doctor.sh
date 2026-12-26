@@ -120,6 +120,11 @@ for plist in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do
   fi
 
   check "$agent_id" "$agent_desc" "$agent_test" "$agent_fix"
+  if [ "$short" = agent-history ]; then
+    check_advisory "disk.agent_history" "agent_history_days weekly pack missed fewer than two Sundays" \
+      "'$DOTFILES_DIR/bin/agent-history' --check-weekly" \
+      "check agentsview serve status, its index and the counts in agent-history.log"
+  fi
 done
 
 # Spotlight exclusions. The marker alone proves nothing: some macOS versions

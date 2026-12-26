@@ -89,10 +89,14 @@ short version every contributor needs:
    Each read of content asks Git for the stored text: no text converter, no
    external diff, no `binary` attribute and no output encoding for messages.
    The per-commit scans skip only what the destination itself says it has
-   (#1430, #1439); no local ref is trusted. For a known branch that is the
-   reported tip, plus the destination's default branch when the range holds a
-   merge. For a new branch it is the destination's branch heads that this
-   clone has. The hook asks with one `git ls-remote` on the push URL per push
+   (#1430, #1439). A local ref alone proves nothing. For a known branch,
+   the hook excludes the reported branch tip. When the range has a merge
+   and this clone has the destination's default tip, it also excludes all
+   advertised branch heads available locally. The same heads establish
+   trusted merge parents. This avoids rescanning published trains (#1607).
+   An unknown default tip leaves only the reported branch tip excluded.
+   A new branch uses the advertised heads available locally.
+   The hook asks with one `git ls-remote` on the push URL per push
    (5-second limit); a plain push to a known branch asks nothing. With no
    answer nothing extra is skipped, so a new branch is scanned whole: run
    `git fetch` and push again. For a merge commit, the content, history, marker

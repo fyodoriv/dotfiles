@@ -349,10 +349,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # Commits the destination already has are public, so no scan reads them
   # again: a merge of the default branch must not bring its text into the
   # range (#1430). Only the destination says what it has (#1439): for a known
-  # branch the commit it reports (remote_sha) and, when the range holds a
-  # merge, its default branch tip; for a new branch, or a remote_sha this clone
-  # has never fetched, its branch heads. With no answer the whole branch is
-  # scanned.
+  # branch keep the reported remote_sha. For a merge, also exclude advertised
+  # heads when the default tip is known (#1607). New or unfetched branches
+  # use the advertised heads alone. No answer means no extra exclusions.
   zero_sha=0000000000000000000000000000000000000000
   new_ref=0
   if [ "$remote_sha" = "$zero_sha" ] ||
@@ -373,8 +372,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     if [ -n "$merges" ]; then
       ask_destination
       if [ -n "$remote_tip" ]; then
-        range_args+=("$remote_tip")
-        trusted_tips+=" $remote_tip"
+        range_args+=("${remote_heads[@]}")
+        trusted_tips+=" ${remote_heads[*]}"
       else
         tip_unknown=1
       fi

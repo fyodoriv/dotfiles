@@ -24,7 +24,7 @@ command="${_dotfiles_hook_command-$(printf '%s' "$input" \
 # Keep escapes and quotes between letters. The old star globs retried
 # every combination of partial names in a long note. Each negated class
 # stops at the first possible next letter, even across newlines.
-runner_letters='b[^a]*a[^t]*t[^s]*s|m[^a]*a[^k]*k[^e]*e'
+runner_letters='^([^b]*b[^a]*a[^t]*t[^s]*s|[^m]*m[^a]*a[^k]*k[^e]*e)'
 [[ "$command" =~ $runner_letters ]] || exit 0
 
 # Load the shared PATH setup only past the fast exit: the steps above use

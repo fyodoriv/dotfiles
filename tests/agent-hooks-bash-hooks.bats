@@ -149,7 +149,7 @@ END" "$PWD")"
     print "elapsed=$elapsed\n";
     exit($elapsed >= 1 ? 1 : 0);
   ' "$p"
-  echo "${output##*elapsed=}"
+  case "$output" in *elapsed=*) echo "${output##*elapsed=}" ;; esac
   if [ "$status" -ne 0 ]; then
     local guard
     for guard in "${GUARDS[@]}" prepend-endpoint-path.sh; do
@@ -163,4 +163,18 @@ $body
 END
 make test" "$PWD")"
   [ "$status" -eq 2 ]
+}
+
+@test "large PATH updates preserve the body and apply the same explicit shim" {
+  local body command
+  mkdir -p "$TEST_DOTFILES/bin"
+  body="$(perl -e 'print "regular text\n" x 500')"
+  command="/usr/bin/grep value <<'END'
+$body
+END"
+  run hook ./agent-hooks/bash-hooks.sh "$(payload "$command" "$PWD")"
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e --arg expected "$TEST_DOTFILES/bin/grep value <<'END'
+$body
+END" '.hookSpecificOutput.updatedInput.command | endswith($expected)'
 }

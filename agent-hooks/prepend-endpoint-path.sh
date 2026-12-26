@@ -90,7 +90,11 @@ _emit_updated_input() {
   # readable policy-guard classification without changing JSON semantics.
   # Match ASCII escapes byte by byte, even on a long UTF-8 PATH.
   local LC_ALL=C
-  updated="${updated//\\\//$slash}"
+  if [ "${#updated}" -gt 2048 ]; then
+    updated="$(printf '%s' "$updated" | /usr/bin/perl -pe 's{\\/}{/}g')"
+  else
+    updated="${updated//\\\//$slash}"
+  fi
   if $_is_claude; then
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":%s}}\n' "$updated"
   elif $_is_codex; then
@@ -128,6 +132,11 @@ fi
 # Keep explicit Apple Python paths so the hook preserves the interpreter choice.
 _original_cmd="$cmd"
 _shim="${_dotfiles_dir}/bin"
+if [ "${#cmd}" -gt 2048 ]; then
+  # Bash 3.2 tries a pattern against every suffix even on a miss.
+  cmd="$(printf '%s' "$cmd" | SHIM_DIR="$_shim" /usr/bin/perl -pe '
+    s{/usr/bin/(curl|jq|perl|grep|sed|awk|find|otool)}{$ENV{SHIM_DIR}/$1}g')"
+else
 while IFS='|' read -r old new; do
   cmd="${cmd//$old/$new}"
 done <<EOF
@@ -140,6 +149,7 @@ done <<EOF
 /usr/bin/find|$_shim/find
 /usr/bin/otool|$_shim/otool
 EOF
+fi
 
 if $_is_claude && [ "$tool" = "Bash" ]; then
   case "$_permission_mode" in

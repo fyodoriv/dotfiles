@@ -4,9 +4,6 @@ def quoted_delimiter:
   (.Parts | length) == 1 and
   (.Parts[0] | .Type == "SglQuoted" or
     (.Type == "DblQuoted" and all(.Parts[]; .Type == "Lit")));
-def output_path:
-  (.Parts | length) == 1 and .Parts[0].Type == "Lit" and
-  (.Parts[0].Value | test("^[A-Za-z0-9_./-]+\\.(md|txt|json)$"));
 
 def standalone_call:
   select(.Type == "File" and (.Stmts | length) == 1)
@@ -67,13 +64,16 @@ def static_repo_operand:
       (.[0] | .Type == "ParamExp" and .Short == true and
         (.Param.Value | test("^[A-Za-z_][A-Za-z0-9_]*$")))));
 
-def repo_branch_query:
+def quoted_substitution:
   select((.Parts | length) == 1 and .Parts[0].Type == "DblQuoted" and .Parts[0].Dollar != true)
   | .Parts[0].Parts
   | select(length == 1 and .[0].Type == "CmdSubst" and .[0].Backquotes != true)
   | .[0].Stmts
   | select(length == 1)
-  | .[0] | simple_call | .Cmd.Args
+  | .[0];
+
+def repo_branch_query:
+  quoted_substitution | simple_call | .Cmd.Args
   | select(length == 5 and
       (.[0] | plain_word) == "git" and (.[1] | plain_word) == "-C" and
       (.[2] | static_repo_operand) and
@@ -165,7 +165,8 @@ def listed_words:
     elif $command == "printf" then all(.[1:][]; startswith("-v") | not)
     elif $command == "git" then git_call
     elif $command == "gh" then
-      (.[1] | IN("pr", "issue")) and (.[2] | IN("view", "checks", "create", "comment", "edit"))
+      (.[1] == "pr" and .[2] == "review") or
+      ((.[1] | IN("pr", "issue")) and (.[2] | IN("view", "checks", "create", "comment", "edit")))
     elif $command == "orca" then .[1] == "agent" and .[2] == "send"
     elif ($command | IN("python3", "python")) then
       # A note is .md, .txt or .json, so a .py script is never the note.
@@ -194,7 +195,7 @@ def reads_stdin_as_message:
         (($w[.] | IN("-F", "--body-file")) and $w[. + 1] == "-") or $w[.] == "--body-file=-")
     end;
 
-def note_statement:
+def direct_note:
   select(plain_statement)
   | select(.Cmd.Type == "CallExpr" and ((.Cmd.Assigns // []) | length) == 0)
   | (.Redirs // []) as $redirects
@@ -206,12 +207,30 @@ def note_statement:
   | literal_words as $words
   | if (($words | length) == 1 and ($words[0] | IN("cat", "/bin/cat", "/usr/bin/cat"))) then
       select(($others | length) <= 1 and
-        all($others[]; .N == null and (.Op == ">" or .Op == ">>") and (.Word | output_path)))
-      | {destination: ($others[0].Word.Parts[0].Value // ""), heredocs: $heredocs}
+        all($others[]; .N == null and (.Op == ">" or .Op == ">>")))
+      | (if $others == [] then "" else
+          $others[0].Word | literal_word | strings | select(test("^[A-Za-z0-9_./-]+\\.(md|txt|json)\\z"))
+        end) as $path
+      | {destination: $path, heredocs: $heredocs}
     else
       select(($words | reads_stdin_as_message) and all($others[]; quiet_redirect))
       | {destination: "", heredocs: $heredocs}
     end;
+
+# Only a message argument may receive the output of a single quoted cat.
+# In particular, a shell can run that same output as code.
+def message_note:
+  simple_call | .Cmd.Args
+  | [.[0:-1][] | literal_word] as $prefix
+  | select(all($prefix[]; . != null))
+  | select(($prefix[:3] == ["orca", "agent", "send"] and ($prefix | length) == 4) or
+      ($prefix[:3] == ["gh", "pr", "review"] and ($prefix[-1] | IN("--body", "-b"))))
+  | .[-1] | quoted_substitution
+  | select(.Cmd.Args[0] | literal_word | IN("cat", "/bin/cat", "/usr/bin/cat"))
+  | direct_note | select(.destination == "");
+
+def note_statement:
+  direct_note, message_note;
 
 # A note written to disk must not become code in the same call. Beside another
 # command, a .json file can be a Git hook tool's command list, and a cd would

@@ -130,8 +130,33 @@ _merge_train() {
   run git -C "$REPO" push -q origin topic
   [ -s "$SCAN" ] || { echo "$output"; return 1; }
   printf '200 merges: %d commits scanned in %ds\n' "$(wc -l < "$SCAN")" "$((SECONDS-start))" >&3
-  [ "$(wc -l < "$SCAN")" -eq 2 ]
+  git -C "$REPO" rev-parse HEAD HEAD^1 > "$TEST_DIR/expected"
+  diff -u "$TEST_DIR/expected" "$SCAN"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "advancing the default branch to an advertised merge checks the whole tree" {
+  git -C "$DEST" symbolic-ref HEAD refs/heads/topic
+  _merge_train
+  git -C "$REPO" push -q origin HEAD:refs/heads/published
+
+  _push_topic
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"match the private-reference pattern"*"train.txt"* ]]
+}
+
+@test "a public mirror scans a train advertised only by the private destination" {
+  local mirror="$TEST_DIR/public.git"
+  git clone -q --bare "$DEST" "$mirror"
+  _merge_train
+  git -C "$REPO" push -q origin train
+  _push_topic "$DEST"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  git -C "$REPO" push -q origin topic
+
+  _push_topic "$mirror"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"train.txt: matches"* ]]
 }
 
 @test "existing topic still blocks its own private text after a published train" {

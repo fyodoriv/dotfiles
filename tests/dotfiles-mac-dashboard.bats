@@ -495,3 +495,70 @@ PY
   [ "$output" = "session counts unavailable" ]
   [ ! -e "$BATS_TEST_TMPDIR/missing.db" ]
 }
+
+_session_failure() {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" <<'PY'
+import os, pathlib, sqlite3, subprocess, sys, time
+
+binary, folder, case = sys.argv[1:]
+root = pathlib.Path(folder)
+path = root / "fixture.db"
+db = sqlite3.connect(path)
+db.execute("pragma journal_mode=wal")
+columns = "other" if case == "schema" else "started_at, deleted_at, outcome"
+db.execute(f"create table sessions({columns})")
+db.commit()
+env = os.environ.copy()
+if case in ("-wal", "-shm"):
+    # Closing the only writer checkpoints the fixture. Keep one sidecar.
+    db.close()
+    other = "-shm" if case == "-wal" else "-wal"
+    pathlib.Path(str(path) + other).touch()
+elif case == "stall":
+    # Block inside connect, before SQLite can invoke a progress callback.
+    (root / "sitecustomize.py").write_text("""
+import os, sqlite3, time
+def stalled(*args, **kwargs):
+    with open(os.environ['READER_PID'], 'w') as f:
+        f.write(str(os.getpid()))
+    time.sleep(30)
+sqlite3.connect = stalled
+""")
+    env.update(PYTHONPATH=folder, READER_PID=str(root / "pid"))
+else:
+    assert all(pathlib.Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm"))
+start = time.monotonic()
+result = subprocess.run([binary, "session-counts", str(path)], env=env,
+                        capture_output=True, timeout=6)
+assert time.monotonic() - start < 5
+assert result.returncode == 1, result.returncode
+assert result.stdout == b""
+assert result.stderr == b"session counts unavailable\n"
+if case in ("-wal", "-shm"):
+    assert not pathlib.Path(str(path) + case).exists()
+elif case == "stall":
+    try:
+        os.kill(int((root / "pid").read_text()), 0)
+    except ProcessLookupError:
+        pass
+    else:
+        raise AssertionError("reader still running")
+db.close()
+PY
+}
+
+@test "session counts leave a missing WAL absent" {
+  _session_failure -wal
+}
+
+@test "session counts leave missing shared memory absent" {
+  _session_failure -shm
+}
+
+@test "session counts hide incompatible schema errors" {
+  _session_failure schema
+}
+
+@test "session counts kill a stalled database open and report unknown" {
+  _session_failure stall
+}

@@ -12,13 +12,18 @@ fn send_receipt(value: u8) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn private_input(input: &[u8]) -> io::Result<(std::fs::File, std::ffi::CString)> {
     use std::io::{Seek, SeekFrom, Write};
     use std::os::fd::FromRawFd;
     use std::os::unix::fs::MetadataExt;
+    use std::os::unix::ffi::OsStringExt;
 
-    let mut template = b"/tmp/.dotfiles-hook-XXXXXX\0".to_vec();
+    let dir = std::env::var_os("TMPDIR").filter(|d| !d.is_empty())
+        .unwrap_or_else(|| "/tmp".into());
+    let path = std::path::PathBuf::from(dir).join(".dotfiles-hook-XXXXXX");
+    let mut template = path.into_os_string().into_vec();
+    template.push(0);
     // SAFETY: template is writable, NUL-terminated, and ends with six Xs.
     let fd = unsafe { libc::mkstemp(template.as_mut_ptr().cast()) };
     if fd < 0 { return Err(io::Error::last_os_error()); }
@@ -128,7 +133,31 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
+    #[test]
+    fn fallback_uses_caller_temp_dir() {
+        use std::os::unix::ffi::OsStrExt;
+        use std::path::Path;
+
+        // Set TMPDIR only in a child so concurrent tests keep their environment.
+        if std::env::var_os("HOOK_TMP_CHILD").is_none() {
+            let dir = std::env::temp_dir().join(format!("hook test {}", std::process::id()));
+            std::fs::create_dir(&dir).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tests::fallback_uses_caller_temp_dir"])
+                .env("HOOK_TMP_CHILD", "1")
+                .env("TMPDIR", &dir)
+                .status().unwrap();
+            std::fs::remove_dir(dir).unwrap();
+            assert!(status.success());
+            return;
+        }
+        let (_, name) = super::private_input(b"fixture").unwrap();
+        let path = Path::new(std::ffi::OsStr::from_bytes(name.to_bytes()));
+        assert_eq!(path.parent(), Some(std::env::temp_dir().as_path()));
+    }
+
+    #[cfg(unix)]
     #[test]
     fn fallback_input_is_unlinked_before_use() {
         use std::io::Read;

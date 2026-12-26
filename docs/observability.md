@@ -727,18 +727,31 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
 
 - **Weekly packing** runs on Sundays at 04:30 local time after the 00:05
   owner-time snapshot. The named launcher runs at nice 15 with low-priority
-  I/O. The six-hour scratch job does no packing. The log contains only
-  counts and sizes.
+  I/O. The six-hour scratch job does no packing. The log contains counts,
+  sizes and a fixed skip reason. On wake, the job takes a shared lock on
+  `owner-time.lock` for the run. It requires matching `prompts_through` and
+  `app_through` timestamps in `owner-time-meta.json` since Sunday midnight
+  local time. A busy lock or missing proof skips the job with exit 2.
 - **Settings** use the same base configuration on personal and work Macs.
   Owner Macs default to seven days. Other Macs default to off. Explicit
   settings take precedence. Set `dotfiles config set agent_history_days 0`
   to disable the job or select 7–365 days to enable it. Existing values below
   seven stay off. The next configuration deployment removes a disabled job.
+  Old templates wrote zero even without a choice. On an owner Mac with
+  that legacy value, the next init asks once about weekly packing. The
+  default answer enables seven days. Answer no or set zero with the config
+  command before unattended init to keep it off. Both record
+  `agent_history_configured` so later upgrades keep the choice.
 - **Safety** requires a running viewer and its readable WAL index. If either
   is missing, the job exits 2 without touching history. It checks open files
-  before packing and again before removal. If the check fails, originals stay.
+  before packing and again before removal. Manual apply does this too.
+  Both move originals into private `.agent-history-stage-*` directories
+  beside the chats after pack verification. They check device, inode, size,
+  timestamps, open handles and bytes there. Changed or open files go back.
+  The next apply recovers interrupted moves. If a new chat took the old
+  name, both copies stay. Compare them before moving the staged copy aside.
   A successful run, even with zero eligible chats, updates the archive’s
-  `.last-weekly-success` marker. After two missed Sundays, the workflow
+  `.last-weekly-success` marker. Linked markers fail the check. After two missed Sundays, the workflow
   doctor warns under `disk.agent_history`. Until the first success it uses
   the installed plist time.
 - **Restore** (needed to resume an old session): the session ID is the file

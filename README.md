@@ -192,7 +192,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Encryption | `use_encryption` | `false` | age encryption for secrets (requires key at `~/.config/chezmoi/key.txt`) |
 | age recipient | `age_recipient` | `unused-no-encryption-configured` | Your age public key. Prompted only when `use_encryption` is `true`. |
 | Agent scratch idle days | `agent_scratch_idle_days` | `30` | Days an agent scratch folder in `~/.local/state` sits unchanged before `com.dotfiles.agent-scratch-prune` deletes it (7-365). |
-| Agent history days | `agent_history_days` | `7` on owner Macs, otherwise `0` | Weekly [packing](docs/observability.md#session-history-retention) starts at this age in days (7–365). Set 0 to turn it off. |
+| Agent history days | `agent_history_days` | `7` on owner Macs, otherwise `0` | Weekly [packing](docs/observability.md#session-history-retention) starts at this age in days (7–365). For an old owner zero, decline the upgrade prompt or run `dotfiles config set agent_history_days 0` before unattended init to stay off. |
 | Local model prune days | `local_models_prune_days` | `14` | Days after download before `com.dotfiles.agent-scratch-prune` removes an unreserved Ollama model outside managed families; unreserved old family members go once the current model passes a prompt check ([local AI models](#local-ai-models)). `0` turns it off (0-365). |
 | *(not prompted)* | `morning_schedule` | `false` | Opt in to a daily briefing on the full profile. Run `morning` by hand at any time. |
 | Morning briefing time | `morning_hour` / `morning_minute` | `8` / `30` | When the `morning` LaunchAgent runs. Set these values in the config. |

@@ -316,6 +316,22 @@ PY
   [ -f "$PROJECT/alpha.jsonl" ]
 }
 
+@test "a recreated chat cannot overwrite a staged original or be overwritten" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+rename = os.rename
+def recreate(source, target):
+    rename(source, target)
+    with open(source, "x") as writer:
+        writer.write("new version\n")
+os.rename = recreate
+PY
+  [ "$status" -eq 1 ]
+  grep -qx 'new version' "$PROJECT/alpha.jsonl"
+  grep -qx 'private words of alpha' "$PROJECT"/.agent-history-stage-*/alpha.jsonl
+}
+
 @test "a session that changes after its pack is in place stays" {
   _session alpha
   _index alpha
@@ -458,8 +474,9 @@ def killed(path):
 os.unlink = killed
 PY
   [ "$status" -eq 9 ]
-  cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
+  cmp "$PROJECT"/.agent-history-stage-*/alpha.jsonl "$TEST_DIR/original"
   "$SCRIPT" --apply
+  cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
   "$SCRIPT" --restore alpha
   cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
 }

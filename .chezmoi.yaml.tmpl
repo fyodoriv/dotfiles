@@ -351,7 +351,15 @@ data:
   age_recipient: {{ $ageRecipient | quote }}
   agent_scratch_idle_days: {{ $agentScratchIdleDays }}
   local_models_prune_days: {{ $localModelsPruneDays }}
-  agent_history_days: {{ dig "agent_history_days" (ternary 7 0 $ownerMachine) . | int }}
+  {{- $historyDays := dig "agent_history_days" (ternary 7 0 $ownerMachine) . | int }}
+  {{- /* Older installs wrote zero even when nobody made a choice. */}}
+  {{- if and $ownerMachine (eq $historyDays 0) (not (dig "agent_history_configured" false .)) }}
+  {{-   if promptBoolOnce . "agent_history_upgrade" "Enable weekly packing of closed chats older than seven days" true }}
+  {{-     $historyDays = 7 }}
+  {{-   end }}
+  {{- end }}
+  agent_history_days: {{ $historyDays }}
+  agent_history_configured: true
   morning_schedule: {{ $morningSchedule }}
   morning_hour: {{ dig "morning_hour" 8 . | int }}
   morning_minute: {{ dig "morning_minute" 30 . | int }}

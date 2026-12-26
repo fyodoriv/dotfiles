@@ -23,7 +23,7 @@
 BGP_LAUNCHCTL="${DOTFILES_LAUNCHCTL:-launchctl}"
 
 # Settings that feed the snapshot. arch is added by bgp_settings.
-BGP_SETTING_KEYS="profile auto_sync auto_upgrade morning_schedule morning_hour morning_minute dotfiles_dir launchagents_off capslock_control endpoint_hardening keep_awake_tools local_ai_agents is_enterprise git_maintenance agent_scratch_idle_days local_models_prune_days agent_history_days use_ai_tools podman_idle_machine podman_idle_minutes login_apps dashboards"
+BGP_SETTING_KEYS="profile owner_machine auto_sync auto_upgrade morning_schedule morning_hour morning_minute dotfiles_dir launchagents_off capslock_control endpoint_hardening keep_awake_tools local_ai_agents is_enterprise git_maintenance agent_scratch_idle_days local_models_prune_days agent_history_days use_ai_tools podman_idle_machine podman_idle_minutes login_apps dashboards"
 # The subset that changes a rendered plist. A plist hash that differs while one
 # of these differs is intended, not drift.
 BGP_PLIST_SETTING_KEYS="arch dotfiles_dir morning_schedule morning_hour morning_minute agent_scratch_idle_days local_models_prune_days agent_history_days use_ai_tools endpoint_hardening podman_idle_machine podman_idle_minutes"
@@ -86,9 +86,12 @@ bgp_setting() {
 # bgp_load_skip_rules <dotfiles dir>: define should_skip_agent from the apply
 # script, with the variables it reads taken from BGP_SETTINGS.
 bgp_load_skip_rules() {
-  local root="$1" src podman
+  local root="$1" src podman history_default=0
   SOURCE_DIR="$root"
   PROFILE="$(bgp_setting profile core)"
+  if [ "$(bgp_setting owner_machine false)" = true ]; then history_default=7; fi
+  AGENT_HISTORY_DAYS="$(bgp_setting agent_history_days "$history_default")"
+  export AGENT_HISTORY_DAYS
   AUTO_SYNC="$(bgp_setting auto_sync false)"
   AUTO_UPGRADE="$(bgp_setting auto_upgrade false)"
   MORNING_SCHEDULE="$(bgp_setting morning_schedule false)"

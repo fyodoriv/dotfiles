@@ -415,6 +415,40 @@ assert naps == [], naps
 PY
 }
 
+@test "the agentsview job turns the Friction Log on and keeps the owner's choice" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+import importlib.machinery, os, stat, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+os.environ["AGENTSVIEW_DATA_DIR"] = sys.argv[2]
+path = sys.argv[2] + "/config.toml"
+def config(text):
+    with open(path, "w") as f:
+        f.write(text)
+    os.chmod(path, 0o600)
+def read():
+    with open(path) as f:
+        return f.read()
+
+# No file yet: agentsview creates it, with its own secrets.
+m.enable_friction_log()
+assert not os.path.exists(path)
+
+# The last line may have no newline.
+config('name = "x"\n[other]\nkey = 1')
+m.enable_friction_log()
+assert read() == 'name = "x"\n[other]\nkey = 1\n\n[friction]\nenabled = true\n', read()
+assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+m.enable_friction_log()
+assert read().count("[friction]") == 1
+
+for chosen in ("[friction]\nenabled = false\n", "[friction.kata]\nauto_file = false\n",
+               " [ friction ]\n", "friction.enabled = false\n", "friction = { enabled = false }\n"):
+    config(chosen)
+    m.enable_friction_log()
+    assert read() == chosen, chosen
+PY
+}
+
 @test "a board viewer with no status answer asks again soon" {
   python3 - "$BIN" <<'PY'
 import importlib.machinery, sys, types

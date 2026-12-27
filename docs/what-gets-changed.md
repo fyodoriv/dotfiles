@@ -292,7 +292,7 @@ and the session query succeeds.
 | `tooling-sync` | Every 60 min + at load | `auto_sync: true` | Fetch agentbrew and fast-forward only a clean checkout. The job never commits or pushes local work. |
 | `telemetry` | Every 15 minutes, at load | all | Sends the anonymous performance numbers at most once a day. Installed only while your telemetry answer is yes (or an org policy manages consent); `dotfiles telemetry off` removes it ([telemetry](observability.md#telemetry)) |
 | `agent-history` | Daily check at 04:30 local, weekly pack | owner default or explicit opt-in | [Pack indexed session history](observability.md#session-history-retention) at low priority. |
-| `agent-scratch-prune` | Every 6 hours | all | Checks free space and prunes idle scratch, idle worktree build output and (once a week) package caches below 150 decimal GB. Checks model age independently. |
+| `agent-scratch-prune` | Every 6 hours | all | Checks free space and prunes idle scratch, idle worktree build output and (once a week) package caches below 150 decimal GB. Checks model age independently. [Temp cleanup limits](#temp-cleanup-limits) apply to manual runs too. |
 | `org.git-scm.git.*` (Git's own jobs, via `bin/dotfiles-git-maintenance`) | Hourly / daily / weekly | `git_maintenance` (default `true`) | `git maintenance` prefetch, commit-graph, loose-objects, and incremental repack across registered repos |
 | `capslock-control` | At load | `capslock_control` (default `owner_machine`) | Remap Caps Lock to Control (skipped and cleared when `capslock_control` is false) |
 | `gui-path` | At load | all | Ensure GUI apps inherit shell PATH |
@@ -384,6 +384,22 @@ Deployed to `~/.config/` via chezmoi's `dot_config/` source directory:
 | `dot_config/agentbrew/hooks-overlay/modify_manifest.yaml` | `~/.config/agentbrew/hooks-overlay/manifest.yaml` | agentbrew hook overlay. Keeps the machine's own content and adds missing opt-in hooks to `enabled:`: on the owner's Macs only (`owner_machine`), the owner-workflow hooks (`gh-pr-body-requires-docs`, `perf-task-review`, and others); none on a new user's Mac. The next `agentbrew sync` in `dotfiles apply` deploys them. |
 
 ---
+
+### Temp cleanup limits
+
+On macOS and Linux, manual, weekly, low-space and dry runs share one
+per-user lock. The kernel releases it when the job exits. The whole job
+has 20 minutes by default (`AGENT_SCRATCH_TIMEOUT_SECONDS=1200`). A caller
+can set a shorter deadline. The weekly maintenance pass has its own
+five-minute limit.
+
+Temp cleanup checks up to 512 entries at a time. It checks open paths and
+running commands again before each batch of removals. Missing or incomplete
+answers keep the entries. Linux needs `lsof`, `timeout` and an explicit
+`AGENT_SCRATCH_TMP_DIR`. It never defaults to the shared system temp folder.
+The count left includes protected entries. On timeout, the next deleting
+run starts at the saved batch offset and wraps around. The lock file stores
+only this number. A dry run leaves the offset unchanged.
 
 ## 6. Other Home Directory Files
 

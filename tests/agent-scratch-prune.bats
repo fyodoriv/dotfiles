@@ -607,7 +607,7 @@ age_built() {
 stub_lsof() {
   mkdir -p "$TEST_DIR/stub"
   printf '#!/bin/bash\necho Darwin\n' > "$TEST_DIR/stub/uname"
-  printf '#!/bin/bash\nshift 2\nexec "$@"\n' > "$TEST_DIR/stub/gtimeout"
+  printf '#!/bin/bash\nif [ "$1" = --foreground ]; then shift; fi\nshift 2\nexec "$@"\n' > "$TEST_DIR/stub/gtimeout"
   printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/lsof"
   chmod +x "$TEST_DIR/stub/"*
   export PATH="$TEST_DIR/stub:$PATH"
@@ -1038,7 +1038,7 @@ prune_old_tmp() {
 prune_old_tmp
 SH
   stub_lsof 'cat "$HOME/open"'
-  python3 - "$SCRIPT" "$TEST_DIR" <<'PY'
+  python3 - "$SCRIPT" "$TEST_DIR" 2>&3 <<'PY'
 import os, pathlib, re, subprocess, sys
 script, base = sys.argv[1], pathlib.Path(sys.argv[2])
 root = base / "T"
@@ -1072,7 +1072,7 @@ assert sample == ["dir-0", "old-0"] and before > 8 * 0.05, (sample, before)
 populate(1, 5000)
 names, after = measure([script, "--dry-run"])
 assert names == sorted(name[:-1] + str(i) for i in range(5000) for name in sample)
-print(f"reference {before} starts for 8 entries, grouped {after} for 40000", file=sys.stderr)
+print(f"# reference {before} starts for 8 entries, grouped {after} for 40000", file=sys.stderr)
 assert 0 < after <= 2000, after
 PY
 }
@@ -1093,6 +1093,23 @@ PY
   [ "$status" -eq 0 ]
   [ -f "$TMPD/held" ]
   [ ! -e "$TMPD/other" ]
+}
+
+@test "a nested write during refresh and a reserved temp folder both stay" {
+  mkdir -p "$TMPD/dir/deep" "$TMPD/TemporaryItems"
+  touch "$TMPD/dir/deep/file" "$TMPD/TemporaryItems/state" "$TMPD/old"
+  age "$TMPD" 5
+  stub_lsof 'if [ -f "$HOME/seen" ]; then
+    echo new >> "$AGENT_SCRATCH_TMP_DIR/dir/deep/file"
+  fi
+  touch "$HOME/seen"
+  echo n/nonexistent'
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fx new "$TMPD/dir/deep/file"
+  [ -f "$TMPD/TemporaryItems/state" ]
+  [ ! -e "$TMPD/old" ]
+  [[ "$output" == *"2 temp entries left"* ]]
 }
 
 @test "one lock covers dry runs and scheduled jobs and a timeout leaves work for next time" {

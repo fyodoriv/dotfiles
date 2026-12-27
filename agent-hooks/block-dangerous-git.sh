@@ -59,11 +59,11 @@ guard_with_limit() {
   kill -KILL -- "$group_prefix$timer" 2>/dev/null || true
   { wait "$timer" || true; } 2>/dev/null
   if [ "$status" -eq 137 ]; then
-    refuse "the git guard could not check this command within ${limit} s. Write the file with the Write tool, then run the git command alone."
+    refuse "the git guard could not check this command within ${limit} s. No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>."
   fi
   # A check that died gave no answer: refuse, or the runner lets the command run.
   if [ "$status" -gt 128 ]; then
-    refuse "the git guard crashed (status $status) before it finished this command. Write the file with the Write tool, then run the git command alone."
+    refuse "the git guard crashed (status $status) before it finished this command. No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>."
   fi
   exit "$status"
 }
@@ -142,19 +142,29 @@ gh_with_timeout() {
 # Print the default branch ref (refs/remotes/origin/<name>) or fail closed. A
 # forged origin/HEAD that points outside refs/remotes/origin/ is refused.
 default_ref() {
-  local target cand
-  if target="$(git symbolic-ref -q refs/remotes/origin/HEAD 2>/dev/null)"; then
+  # Status 1: git says there is no default branch. Status 2: git gave no answer.
+  # With "strict", status 3: a branch was found, but after a lookup error.
+  local target cand got status=1 g="${_query_git:-git}"
+  if target="$("$g" symbolic-ref -q refs/remotes/origin/HEAD 2>/dev/null)"; then
     case "$target" in
       refs/remotes/origin/?*) printf '%s\n' "$target"; return 0 ;;
       *) return 1 ;;
     esac
+  else
+    got=$?
+    [ "$got" -eq 1 ] || status=2
   fi
   for cand in main master; do
-    if git show-ref --verify --quiet "refs/remotes/origin/$cand"; then
-      printf 'refs/remotes/origin/%s\n' "$cand"; return 0
+    if "$g" show-ref --verify --quiet "refs/remotes/origin/$cand"; then
+      printf 'refs/remotes/origin/%s\n' "$cand"
+      [ "${1-}" = strict ] && [ "$status" -eq 2 ] && return 3
+      return 0
+    else
+      got=$?
+      [ "$got" -eq 1 ] || status=2
     fi
   done
-  return 1
+  return "$status"
 }
 
 # Patch-ids of the default branch's last 200 commits, computed once per run.
@@ -1046,26 +1056,56 @@ query_git() { "${_query_git:-git}" "$@"; }
 # clone, a missing default branch, or an unborn HEAD cannot tell, so it passes.
 # Two git calls: one rev-parse answers shallow, HEAD and origin/HEAD at once.
 _history_ok=$'\n'
+# A folder with no HEAD to read: remember "not a repository" and an unborn HEAD.
+remember_unanswered() {
+  local got=0
+  query_git -C "$1" rev-parse --git-dir >/dev/null 2>&1 || got=$?
+  if [ "$got" -eq 0 ]; then
+    query_git -C "$1" rev-parse -q --verify HEAD >/dev/null 2>&1 || got=$?
+    [ "$got" -eq 1 ] || return 0
+  else
+    [ "$got" -eq 128 ] || return 0
+  fi
+  _history_ok+="$1"$'\n'
+}
 check_history() {
-  local dir="$1" verb="$2" out def
+  local dir="$1" verb="$2" out def got unsure=0
   local -a f
   [ -n "$dir" ] || return 0
   # A large text can name push a hundred times: ask git once for each folder.
+  # Remember a folder only after a definite answer. After a timeout, a signal or
+  # another error, the next call for this folder asks again.
   case "$_history_ok" in *$'\n'"$dir"$'\n'*) return 0 ;; esac
   find_query_git
   out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD \
     --abbrev-ref refs/remotes/origin/HEAD 2>/dev/null)" || {
+    # A missing ref gives 128. Another status is a lookup error.
+    [ "$?" -eq 128 ] || unsure=1
     # No origin/HEAD: fall back to origin/main or origin/master.
-    out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD 2>/dev/null)" || return 0
-    def="$(cd "$dir" && default_ref)" || return 0
+    out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD 2>/dev/null)" || {
+      # The push passes here. The calls below only decide what to remember.
+      remember_unanswered "$dir"
+      return 0
+    }
+    got=0
+    def="$(cd "$dir" && default_ref strict)" || got=$?
+    case "$got" in
+      0) ;;
+      3) unsure=1 ;;
+      *)
+        [ "$got" -ne 1 ] || [ "$unsure" -eq 1 ] || _history_ok+="$dir"$'\n'
+        return 0 ;;
+    esac
     out="$out"$'\n'"${def#refs/remotes/}"
   }
   # shellcheck disable=SC2206
   f=(${out//$'\n'/ })
-  [ "${#f[@]}" -eq 3 ] && [ "${f[0]}" = false ] || return 0
+  [ "${#f[@]}" -eq 3 ] || return 0
   def="${f[2]}"
-  if query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1; then
-    _history_ok+="$dir"$'\n'
+  # A shallow clone cannot tell. A block is never remembered.
+  if [ "${f[0]}" != false ] ||
+    query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1; then
+    [ "$unsure" -eq 1 ] || _history_ok+="$dir"$'\n'
     return 0
   fi
   git_block "git $verb" "HEAD shares no commit with $def (git merge-base is empty): this branch carries replaced history. Start a new branch from $def and cherry-pick your commits onto it. If $def is stale, run: git remote set-head origin --auto."

@@ -181,7 +181,7 @@ PY
   run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
   [ "$status" -eq 2 ]
   [ -z "$output" ]
-  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: Bash checks stopped before completion (limit 45 seconds)." ]
+  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: Bash checks stopped before completion (limit 45 seconds). No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>." ]
 }
 
 @test "killing just a guard or just the PATH updater blocks and discards output" {
@@ -244,7 +244,7 @@ SH
   run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
   [ "$status" -eq 2 ]
   [ -z "$output" ]
-  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: Bash checks stopped before completion (limit 45 seconds)." ]
+  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: Bash checks stopped before completion (limit 45 seconds). No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>." ]
 }
 
 @test "a launcher can exit while the dispatcher finishes a valid check" {
@@ -493,7 +493,7 @@ with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PI
         else:
             assert hook.wait(timeout=4) == 2
             assert hook.stdout.read() == b""
-            assert hook.stderr.read() == b"BLOCKED: Bash checks stopped before completion (limit 2 seconds).\n"
+            assert hook.stderr.read() == b"BLOCKED: Bash checks stopped before completion (limit 2 seconds). No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>.\n"
         until = time.monotonic() + 3
         with lock.open() as fd:
             while True:

@@ -169,7 +169,7 @@ if [ "${1-}" != --supervised ]; then
     [ "$_dotfiles_code" != 2 ] || refuse
     exit "$_dotfiles_code"
   fi
-  refuse --timed "Bash checks stopped before completion (limit $_dotfiles_deadline seconds)."
+  refuse --timed "Bash checks stopped before completion (limit $_dotfiles_deadline seconds). No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>."
 fi
 shift
 exec 3>&- 4>&- 5>&1

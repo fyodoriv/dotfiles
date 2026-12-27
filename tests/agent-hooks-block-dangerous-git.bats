@@ -727,6 +727,124 @@ Doe" push --force' \
   done
 }
 
+# A git that answers with $2 for the calls that match $1, until the second
+# history lookup. It has no shebang line, so the guard takes it as a real git.
+_flaky_git() {
+  export REAL_GIT FLAKY_FAIL="$1" FLAKY_STATUS="$2" FLAKY_COUNT="$BATS_TEST_TMPDIR/lookups"
+  REAL_GIT="$(type -P git)"
+  : >"$FLAKY_COUNT"
+  mkdir -p "$BATS_TEST_TMPDIR/flaky"
+  cat >"$BATS_TEST_TMPDIR/flaky/git" <<'SH'
+case "$*" in *--abbrev-ref*) echo x >>"$FLAKY_COUNT" ;; esac
+if [ "$(wc -l <"$FLAKY_COUNT")" -lt 2 ]; then
+  case "$*" in $FLAKY_FAIL) exit "$FLAKY_STATUS" ;; esac
+  case "$*" in ${FLAKY_ALSO:-none}) exit "$FLAKY_STATUS" ;; esac
+fi
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/flaky/git"
+}
+
+_replaced_repo() {
+  _guard_repo "$1"
+  git -C "$1" update-ref refs/remotes/origin/main HEAD
+  git -C "$1" checkout -q --orphan fresh
+  git -C "$1" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m new
+}
+
+@test "#2869 a history lookup with no definite answer is asked again" {
+  local repo="$BATS_TEST_TMPDIR/replaced" case_
+  _replaced_repo "$repo"
+  # A timeout, a signal and another status, for every call and for the ref lookup.
+  for case_ in '*:124' '*:137' '*:1' 'show-ref*:124' 'show-ref*:137' 'show-ref*:128'; do
+    _flaky_git "${case_%:*}" "${case_##*:}"
+    PATH="$BATS_TEST_TMPDIR/flaky:$PATH" _guard_in "$repo" "git push; git push"
+    [ "$status" -eq 2 ] || { echo "passed after $case_: $output"; return 1; }
+    [[ "$output" == *"replaced history"* ]] || { echo "$case_: $output"; return 1; }
+  done
+}
+
+@test "#2869 a failed diagnostic call does not let one push through" {
+  local repo="$BATS_TEST_TMPDIR/replaced" pattern
+  _replaced_repo "$repo"
+  for pattern in '*--git-dir*' '*--verify HEAD*'; do
+    _flaky_git "$pattern" 124
+    PATH="$BATS_TEST_TMPDIR/flaky:$PATH" _guard_in "$repo" "git push"
+    [ "$status" -eq 2 ] || { echo "passed when $pattern failed: $output"; return 1; }
+    [[ "$output" == *"replaced history"* ]] || { echo "$pattern: $output"; return 1; }
+  done
+}
+
+@test "#2869 an answer from the fallback after a lookup error is asked again" {
+  local repo="$BATS_TEST_TMPDIR/replaced" case_
+  _replaced_repo "$repo"
+  # origin/main has no shared commit, origin/master has one.
+  git -C "$repo" update-ref refs/remotes/origin/master HEAD
+  for case_ in 'show-ref*origin/main:124' 'symbolic-ref*:137' '*--abbrev-ref*:124'; do
+    _flaky_git "${case_%:*}" "${case_##*:}"
+    [ "${case_%:*}" = 'show-ref*origin/main' ] || export FLAKY_ALSO='show-ref*origin/main'
+    PATH="$BATS_TEST_TMPDIR/flaky:$PATH" _guard_in "$repo" "git push; git push"
+    unset FLAKY_ALSO
+    [ "$status" -eq 2 ] || { echo "passed after $case_: $output"; return 1; }
+    [[ "$output" == *"replaced history"* ]] || { echo "$case_: $output"; return 1; }
+  done
+}
+
+@test "#2869 a subshell that changes the folder is checked in that folder" {
+  local repo="$BATS_TEST_TMPDIR/replaced" good="$BATS_TEST_TMPDIR/good"
+  _replaced_repo "$repo"
+  _guard_repo "$good"
+  git -C "$good" update-ref refs/remotes/origin/main HEAD
+  _guard_in "$good" "git push; (cd $repo && git push)"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"replaced history"* ]]
+}
+
+@test "#2869 a variable in cd does not drop the checks around it" {
+  local repo="$BATS_TEST_TMPDIR/replaced" good="$BATS_TEST_TMPDIR/good" text
+  _replaced_repo "$repo"
+  _guard_repo "$good"
+  git -C "$good" update-ref refs/remotes/origin/main HEAD
+  for text in "cd \"\$DIR\" && git -C $repo push" "git -C $repo push; cd \"\$DIR\" && git push"; do
+    _guard_in "$good" "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+    [[ "$output" == *"replaced history"* ]]
+  done
+}
+
+# agentbrew#2869: each history check starts git. A text that names push on many
+# lines started up to three of them for each line outside a clone with origin,
+# and the guard passed its time limit.
+@test "#2869 history checks ask git once for each folder, also when they pass" {
+  local repo="$BATS_TEST_TMPDIR/no-origin" plain="$BATS_TEST_TMPDIR/plain" unborn="$BATS_TEST_TMPDIR/unborn" dir text i
+  _guard_repo "$repo"
+  mkdir -p "$plain"
+  git init -q "$unborn"
+  text=$'python3 - <<\'EOF\'\n'
+  for i in 1 2 3 4 5 6 7 8 9 10; do text+=$'x = "git push"\ny = "git pull"\n'; done
+  text+=$'EOF\n'
+  for dir in "$plain" "$repo" "$unborn"; do
+    rm -f "$BATS_TEST_TMPDIR/trace"
+    GIT_TRACE="$BATS_TEST_TMPDIR/trace" _guard_in "$dir" "$text"
+    [ "$status" -eq 0 ] || { echo "blocked in $dir: $output"; return 1; }
+    i="$(grep -c -e '--is-shallow-repository' "$BATS_TEST_TMPDIR/trace")"
+    [ "$i" -le 2 ] || { echo "$i history checks in $dir"; return 1; }
+  done
+}
+
+@test "#2869 a pass in one folder does not cover a replaced history in another" {
+  local repo="$BATS_TEST_TMPDIR/replaced" plain="$BATS_TEST_TMPDIR/plain"
+  _guard_repo "$repo"
+  git -C "$repo" checkout -q --orphan fresh
+  git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m new
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  git -C "$repo" checkout -q main
+  mkdir -p "$plain"
+  _guard_in "$plain" "git push; git push; git -C $repo push"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"replaced history"* ]]
+}
+
 @test "#880 an empty commit blocks, except the first commit of a new repo" {
   local repo="$BATS_TEST_TMPDIR/empty" fresh="$BATS_TEST_TMPDIR/fresh"
   _guard_repo "$repo"
@@ -1133,7 +1251,7 @@ _under() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
     start=$SECONDS
     run env DOTFILES_GIT_GUARD_LIMIT=1 bash -c '"$1" < "$2"' _ "./agent-hooks/$hook" "$BATS_TEST_TMPDIR/payload"
     [ "$status" -eq 2 ] || { echo "$hook: $status $output"; return 1; }
-    [[ "$output" == *"could not check this command within 1 s. Write the file with the Write tool, then run the git command alone."* ]]
+    [[ "$output" == *"could not check this command within 1 s. No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>."* ]]
     # A sleep left behind would hold the output open for a minute.
     [ $((SECONDS - start)) -lt 30 ]
   done

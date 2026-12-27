@@ -59,7 +59,7 @@ fi
 # ── fnm: fast Node.js version manager (Rust, ~1ms init) ──────────────
 if (( $+commands[fnm] )) && (( ! DOTFILES_JETBRAINS_FAST_SHELL )); then
   [ -f ~/.cache/zsh/fnm.zsh ] && source ~/.cache/zsh/fnm.zsh || \
-    eval "$(fnm env --arch "$(uname -m | sed 's/x86_64/x64/')" --use-on-cd --corepack-enabled --version-file-strategy=recursive --shell zsh)"
+    eval "$(fnm env --arch "${CPUTYPE/x86_64/x64}" --use-on-cd --corepack-enabled --version-file-strategy=recursive --shell zsh)"
 fi
 
 # ── PATH ─────────────────────────────────────────────────────────────

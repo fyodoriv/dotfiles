@@ -220,14 +220,143 @@ link_of() { sed -n 's/^FNM_MULTISHELL_PATH=//p'; }
   [[ "$output" != *"no such file"* ]]
 }
 
-@test "home/zshrc and home/zshenv start no uname, sed or readlink" {
+@test "home/zshrc and home/zshenv start no uname, sed, grep or readlink" {
   local code
   code="$(sed -n '1,/^# ── Shell history/p' "$REPO_ROOT/home/zshrc" | grep -v '^ *#'
     grep -v '^ *#' "$ZSHENV")"
   [[ "$code" != *'uname -m'* ]]
+  [[ "$code" != *'| sed '* ]]
+  [[ "$code" != *'| grep '* ]]
   [[ "$code" != *'readlink '* ]]
   [[ "$code" != *'$(dirname'* ]]
   # The zshrc fnm fallback runs only without ~/.cache/zsh/fnm.zsh (#1626).
   [[ "$(grep -v '^ *#' "$ZSHENV")" != *'$(fnm env'* ]]
   [[ "$code" != *'brew shellenv)'* ]]
+}
+
+# Run the brew step from folder $1 with the given variables.
+brew_in() {
+  local dir="$1"
+  shift
+  (cd "$dir" && env -i PATH=/usr/bin:/bin "$@" /bin/zsh -dfc \
+    'source "$1"; _dotfiles_brew_shellenv "$2"; eval "$REPLY"; print -r -- "$HOMEBREW_PREFIX"' \
+    zsh "$CACHE_LIB" "$T/p/bin/brew")
+}
+
+@test "a relative XDG_CACHE_HOME or HOME never names a folder under the current one" {
+  make_brew "$T/p" "$T/p"
+  local work="$T/work" home
+  mkdir -p "$work"
+  [ "$(brew_in "$work" HOME="$H" XDG_CACHE_HOME=rel)" = "$T/p" ]
+  [ ! -e "$work/rel" ]
+  [ -d "$SAVED" ]
+  : >"$CALLS"
+  for home in relhome ""; do
+    [ "$(brew_in "$work" HOME="$home")" = "$T/p" ]
+    [ "$(brew_in "$work" HOME="$home" XDG_CACHE_HOME=rel)" = "$T/p" ]
+  done
+  [ "$(brew_calls)" -eq 4 ]
+  [ -z "$(ls -A "$work")" ]
+}
+
+@test "a saved file that others can change, or a link, is not run" {
+  make_brew "$T/p" "$T/p"
+  brew_env "$T/p" >/dev/null
+  local file
+  file="$(echo "$SAVED"/brew-*)"
+  local case
+  for case in folder file link; do
+    : >"$CALLS"
+    case "$case" in
+      folder) chmod 777 "$SAVED" ;;
+      file) chmod 666 "$file" ;;
+      link) mv "$file" "$T/elsewhere" && ln -s "$T/elsewhere" "$file" ;;
+    esac
+    [[ "$(brew_env "$T/p")" == *"HOMEBREW_PREFIX=$T/p"* ]]
+    [ "$(brew_calls)" -eq 1 ]
+    chmod 700 "$SAVED"
+    # The next shell makes a good file again, except in an open folder.
+    rm -f "$file"
+    brew_env "$T/p" >/dev/null
+  done
+}
+
+@test "shells with another language setting share the saved file" {
+  make_brew "$T/pré" "$T/pré"
+  local lang
+  for lang in C.UTF-8 C C.UTF-8; do
+    (cd "$T" && env -i PATH=/usr/bin:/bin HOME="$H" LC_ALL="$lang" /bin/zsh -dfc \
+      'source "$1"; _dotfiles_brew_shellenv "$2"' zsh "$CACHE_LIB" "$T/pré/bin/brew")
+  done
+  [ "$(brew_calls)" -eq 1 ]
+}
+
+@test "home/zshrc brew block: PATH and HOMEBREW_PREFIX on Apple and Intel" {
+  local cpu prefix
+  make_brew "$T/apple" "$T/apple"
+  make_brew "$T/intel" "$T/intel/Homebrew"
+  mkdir -p "$T/rc"
+  cp "$CACHE_LIB" "$T/rc/"
+  sed -n '/^# ── Homebrew (arm64/,/^# ── fnm/p' "$REPO_ROOT/home/zshrc" |
+    sed "s|/opt/homebrew|$T/apple|g; s|/usr/local|$T/intel|g" >"$T/rc/block.zsh"
+  for cpu in arm64 x86_64; do
+    prefix="$T/apple"
+    [ "$cpu" = arm64 ] || prefix="$T/intel"
+    run env -i HOME="$H" PATH="$T/apple/bin:/usr/bin::/bin" /bin/zsh -dfc \
+      'CPUTYPE=$2; DOTFILES_JETBRAINS_FAST_SHELL=0; source "$1"; print -r -- "$HOMEBREW_PREFIX"; print -r -- "$PATH"' \
+      zsh "$T/rc/block.zsh" "$cpu"
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = "$prefix" ]
+    [[ "${lines[1]}" == "$prefix/bin:$prefix/sbin:"* ]]
+    if [ "$cpu" = x86_64 ]; then
+      # The arm64 folders are gone, and an empty entry stays.
+      [ "${lines[1]}" = "$prefix/bin:$prefix/sbin:/usr/bin::/bin" ]
+    fi
+  done
+}
+
+@test "a HOME with spaces works" {
+  H="$T/a home"
+  SAVED="$H/.cache/dotfiles/shell-init"
+  mkdir -p "$H"
+  fnm_env >/dev/null
+  [[ "$(fnm_env)" == *"FNM_FAKE_VERSION=1"* ]]
+  [ "$(fnm_calls)" -eq 1 ]
+}
+
+@test "nounset, errexit and noclobber in the caller do not break a start" {
+  local i
+  for i in first saved damaged; do
+    [ "$i" != damaged ] || echo junk >"$(echo "$SAVED"/fnm-*)"
+    run env -i HOME="$H" PATH="$T/bin:/usr/bin:/bin" /bin/zsh -dfc \
+      'setopt nounset errexit noclobber; source "$1"; print -r -- "$FNM_FAKE_VERSION"' zsh "$ZSHENV"
+    [ "$status" -eq 0 ]
+    [ "$output" = 1 ]
+  done
+}
+
+@test "20 shells at once get 20 different fnm links" {
+  fnm_env >/dev/null
+  local i
+  for i in $(seq 1 20); do
+    fnm_env 2>"$T/err-$i" | link_of >"$T/link-$i" &
+  done
+  wait
+  [ "$(cat "$T"/link-* | sort -u | wc -l | tr -d ' ')" -eq 20 ]
+  [ -z "$(cat "$T"/err-*)" ]
+}
+
+@test "a relative link and a link to a link for ~/.zshenv find the saved files" {
+  mkdir -p "$T/repo/home"
+  cp "$ZSHENV" "$CACHE_LIB" "$T/repo/home/"
+  ln -s ../repo/home/zshenv "$H/.zshenv"
+  ln -s .zshenv "$H/chain"
+  local start
+  for start in "$H/.zshenv" "$H/chain"; do
+    run env -i HOME="$H" PATH="$T/bin:/usr/bin:/bin" /bin/zsh -dfc \
+      'source "$1"; print -r -- "$FNM_FAKE_VERSION"' zsh "$start"
+    [ "$status" -eq 0 ]
+    [ "$output" = 1 ]
+  done
+  [ "$(fnm_calls)" -eq 1 ]
 }

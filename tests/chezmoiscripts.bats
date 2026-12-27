@@ -971,7 +971,8 @@ YAML
   local before after setting
   before="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
   for setting in 'agent_scratch_idle_days: 10' \
-    'local_models_prune_days: 7' 'agent_history_days: 14' 'use_ai_tools: true'; do
+    'local_models_prune_days: 7' 'agent_history_days: 14' \
+    'agent_history_owner_timezone: UTC' 'use_ai_tools: true'; do
     after="$(render_launchagent_hash "$TEST_DOTFILES" 7 30 "$setting")"
     [ "$before" != "$after" ] || { echo "Ignored $setting"; return 1; }
   done

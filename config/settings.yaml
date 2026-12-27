@@ -184,8 +184,16 @@ settings:
     description: Days an agent scratch folder (~/.local/state mktemp or goal folders) sits unchanged before com.dotfiles.agent-scratch-prune deletes it. Build output goes after 2 days, clean pushed agent worktrees after 7.
   agent_history_days:
     type: int:0-365
-    default: 0
-    description: Age in days after which com.dotfiles.agent-scratch-prune moves a Claude Code transcript that agentsview holds into a zstd pack (see agent-history). 7 or more turns it on; 0 to 6 leaves it off. Run agent-history first to see the numbers.
+    default: derived
+    description: Weekly packing age for closed, indexed chats. Daily check at 04:30 local, one pack run per week. Defaults to 7 on owner Macs and 0 elsewhere. Use 0 to disable or 7 to 365 days.
+  agent_history_configured:
+    type: bool
+    default: true
+    description: Records that the weekly packing choice was saved. Keeps an explicit zero off during upgrades.
+  agent_history_owner_timezone:
+    type: text
+    default: ""
+    description: IANA time zone for the weekly snapshot check. Empty uses the Mac's system time zone.
   local_models_prune_days:
     type: int:0-365
     default: 14

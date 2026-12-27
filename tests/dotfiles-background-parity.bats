@@ -103,6 +103,23 @@ healthy_mac() {
 # line <regex>: the output has a matching line.
 line() { printf '%s\n' "$output" | grep -Eq -- "$1"; }
 
+@test "history parity uses the owner default and saved ages on either profile" {
+  job_template agent-history
+  for profile in core full; do
+    healthy_mac main "$profile"
+    DOTFILES_PARITY_SETTINGS+=$'\nowner_machine=true'
+    run "$SCRIPT"
+    line '^job com.dotfiles.agent-history want=on state=missing '
+    DOTFILES_PARITY_SETTINGS+=$'\nagent_history_days=0'
+    run "$SCRIPT"
+    line '^job com.dotfiles.agent-history want=off state=off '
+    mac other "$profile"
+    DOTFILES_PARITY_SETTINGS+=$'\nowner_machine=false\nagent_history_days=21'
+    run "$SCRIPT"
+    line '^job com.dotfiles.agent-history want=on state=missing '
+  done
+}
+
 @test "a snapshot lists each job with want, state, launcher name and a plist hash" {
   healthy_mac main
   run "$SCRIPT"
@@ -310,6 +327,21 @@ PMSET
   [ "$status" -eq 2 ]
   run "$SCRIPT" --bogus
   [ "$status" -eq 2 ]
+}
+
+@test "stale: history uses the owner default and respects a saved zero" {
+  healthy_mac main
+  job_template agent-history
+  install_job agent-history
+  printf 'old\n' > "$HOME/Library/LaunchAgents/com.dotfiles.agent-history.plist"
+  DOTFILES_PARITY_SETTINGS+=$'\nowner_machine=true'
+  run "$SCRIPT" --stale
+  [ "$status" -eq 1 ]
+  line '^stale com.dotfiles.agent-history: older than its template'
+  DOTFILES_PARITY_SETTINGS+=$'\nagent_history_days=0'
+  run "$SCRIPT" --stale
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 @test "stale: an installed plist older than its template is listed" {

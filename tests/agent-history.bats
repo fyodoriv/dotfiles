@@ -14,6 +14,10 @@ setup() {
   PROJECT="$CLAUDE_PROJECTS_DIR/-secret-project"
   PACKS="$AGENT_HISTORY_ARCHIVE_DIR"
   mkdir -p "$HOME" "$PROJECT" "$AGENTSVIEW_DATA_DIR"
+  mkdir -p "$TEST_DIR/bin"
+  export PATH="$TEST_DIR/bin:$PATH"
+  printf '%s\n' '#!/bin/sh' 'printf "p123\\0\\nf3\\0D0x1\\0i1\\0\\n"' > "$TEST_DIR/bin/lsof"
+  chmod +x "$TEST_DIR/bin/lsof"
 }
 
 teardown() { rm -rf "$TEST_DIR"; }
@@ -277,6 +281,76 @@ PY
   [ "$(_count .zst)$(_count .partial)$(_count .index.json)" = 000 ]
 }
 
+@test "an append at the last operation on the original path survives" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+original = os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project", "alpha.jsonl")
+def race(operation):
+    def append(path, *args):
+        if path == original:
+            with open(path, "a") as writer:
+                writer.write("last line\n")
+        return operation(path, *args)
+    return append
+os.unlink = race(os.unlink)
+os.rename = race(os.rename)
+PY
+  [ "$status" -eq 1 ]
+  grep -qx 'last line' "$PROJECT/alpha.jsonl"
+}
+
+@test "a writer holding the staged chat forces restoration on manual apply" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+rename = os.rename
+writers = []
+def hold(source, target):
+    writers.append(open(source, "a"))
+    rename(source, target)
+os.rename = hold
+module.open_files = lambda: {(s.st_dev, s.st_ino) for s in map(lambda f: os.fstat(f.fileno()), writers)}
+PY
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+}
+
+@test "a recreated chat cannot overwrite a staged original or be overwritten" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+rename = os.rename
+def recreate(source, target):
+    rename(source, target)
+    with open(source, "x") as writer:
+        writer.write("new version\n")
+os.rename = recreate
+PY
+  [ "$status" -eq 1 ]
+  grep -qx 'new version' "$PROJECT/alpha.jsonl"
+  grep -qx 'private words of alpha' "$PROJECT"/.agent-history-stage-*/alpha.jsonl
+}
+
+@test "a handle opened during staged readback prevents removal" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+read = module.read_exactly
+held = set()
+def hold_after_read(stream, size):
+    result = read(stream, size)
+    if isinstance(stream.name, str) and stream.name.endswith(".jsonl"):
+        info = os.fstat(stream.fileno())
+        held.add((info.st_dev, info.st_ino))
+    return result
+module.read_exactly = hold_after_read
+module.open_files = lambda: held.copy()
+PY
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+}
+
 @test "a session that changes after its pack is in place stays" {
   _session alpha
   _index alpha
@@ -419,10 +493,36 @@ def killed(path):
 os.unlink = killed
 PY
   [ "$status" -eq 9 ]
-  cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
+  cmp "$PROJECT"/.agent-history-stage-*/alpha.jsonl "$TEST_DIR/original"
   "$SCRIPT" --apply
+  cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
   "$SCRIPT" --restore alpha
   cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
+}
+
+@test "interrupted recovery preserves a reopened chat and restores other staged chats" {
+  _session alpha
+  _session beta
+  _index alpha beta
+  _apply_patched <<'PY'
+calls = 0
+def interrupted():
+    global calls
+    calls += 1
+    if calls == 2:
+        os._exit(9)
+    return set()
+module.open_files = interrupted
+PY
+  [ "$status" -eq 9 ]
+  printf 'reopened\n' > "$PROJECT/alpha.jsonl"
+  run "$SCRIPT" --apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"staged conflicts: 1"* ]]
+  [[ "$output" != *alpha* && "$output" != *secret-project* ]]
+  grep -qx reopened "$PROJECT/alpha.jsonl"
+  grep -qx 'private words of alpha' "$PROJECT"/.agent-history-conflict-*/alpha.jsonl
+  grep -qx 'private words of beta' "$PROJECT/beta.jsonl"
 }
 
 @test "a relative archive folder works" {
@@ -654,24 +754,289 @@ PY
   [ -f "$PROJECT/alpha.jsonl" ]
 }
 
-@test "the scheduled step does not fail without an agentsview index" {
-  source "$BATS_TEST_DIRNAME/../bin/agent-scratch-prune"
+_weekly_fixture() {
+  export STATE="$HOME/.local/state/revamp"
+  mkdir -p "$STATE"
+  touch "$STATE/owner-time.lock"
+  local now
+  now="$(date +%s)"
+  printf '{"prompts_through":%s,"app_through":%s}\n' "$now" "$now" > "$STATE/owner-time-meta.json"
   _session alpha
-  AGENT_HISTORY_DAYS=14 prune_agent_history
+  _index alpha
+  mkdir -p "$TEST_DIR/bin"
+  export PATH="$TEST_DIR/bin:$PATH" AGENT_HISTORY_WEEKLY=1
+  cat > "$TEST_DIR/bin/agentsview" <<'SH'
+#!/bin/sh
+[ "$*" = "serve status" ] && [ "${STOPPED:-0}" = 0 ] || exit 1
+echo "agentsview running"
+SH
+  cat > "$TEST_DIR/bin/lsof" <<'SH'
+#!/bin/sh
+printf 'p123\0\nf3\0D0x1\0i1\0\n'
+[ "${LSOF_FAIL:-0}" = 0 ] || exit 1
+if [ -n "${OPEN_CHAT:-}" ]; then
+  python3 -c 'import os, sys
+s = os.stat(os.environ["OPEN_CHAT"])
+sys.stdout.buffer.write(f"f4\0D{s.st_dev:#x}\0i{s.st_ino}\0\n".encode())'
+fi
+SH
+  chmod +x "$TEST_DIR/bin/"*
+}
+
+_weekly_run() {
+  run python3 - "$SCRIPT" <<'PY'
+import os, sqlite3, subprocess, sys, time
+from pathlib import Path
+if os.environ.get("SNAPSHOT_BUSY"):
+    import fcntl
+    lock = open(Path(os.environ["STATE"]) / "owner-time.lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+script = Path(sys.argv[1]).resolve()
+db = Path(os.environ["AGENTSVIEW_DATA_DIR"]) / "sessions.db"
+if db.exists():
+    viewer = sqlite3.connect(db)
+    viewer.execute("select count(*) from sessions").fetchone()
+wrapper = script.parents[1] / "launchagents/bin/dotfiles-agent-history"
+result = subprocess.run([wrapper, script, "--days", "7", "--apply"], capture_output=True)
+assert not result.stderr
+assert b'alpha' not in result.stdout and b'secret-project' not in result.stdout
+sys.stdout.buffer.write(result.stdout)
+sys.exit(result.returncode)
+PY
+}
+
+@test "manual apply skips an open chat before writing a pack" {
+  _weekly_fixture
+  unset AGENT_HISTORY_WEEKLY
+  export OPEN_CHAT="$PROJECT/alpha.jsonl"
+  run "$SCRIPT" --apply
+  [ "$status" -eq 0 ]
+  [ -f "$OPEN_CHAT" ]
+  [ "$(_count .zst)" = 0 ]
+}
+
+@test "weekly job waits for a complete snapshot this week even after wake" {
+  _weekly_fixture
+  export SNAPSHOT_BUSY=1
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"snapshot"* ]]
+  unset SNAPSHOT_BUSY
+  for meta in '{"prompts_through":1,"app_through":1}' '{}' invalid; do
+    echo "$meta" > "$STATE/owner-time-meta.json"
+    _weekly_run
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"snapshot"* ]]
+  done
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+}
+
+@test "both snapshot times must fall in the owner's current Sunday week" {
+  _weekly_fixture
+  TZ=UTC AGENT_HISTORY_OWNER_TZ=Asia/Tokyo python3 - "$SCRIPT" <<'PY'
+import datetime, json, os, pathlib, runpy, sys, time
+ready = runpy.run_path(sys.argv[1])["snapshot_ready"]
+now = datetime.datetime(2026, 12, 27, 6, tzinfo=datetime.timezone.utc).timestamp()
+time.time = lambda: now
+state = pathlib.Path(os.environ["STATE"])
+meta = state / "owner-time-meta.json"
+# Saturday 15:00 UTC is Sunday midnight in the owner's zone.
+start = now - 15 * 3600
+for prompts, apps in ((start-1, start-1), (start, start-1), (start-1, start), (now+1, now+1)):
+    meta.write_text(json.dumps(dict(prompts_through=prompts, app_through=apps)))
+    assert ready() is None
+meta.write_text(json.dumps(dict(prompts_through=start+300, app_through=start+300)))
+with ready():
+    pass
+os.environ["AGENT_HISTORY_OWNER_TZ"] = "Unknown/Zone"
+assert ready() is None
+PY
+}
+
+@test "Tokyo retries on Monday after Toronto Sunday and skips the next nightly snapshot" {
+  _weekly_fixture
+  AGENT_HISTORY_OWNER_TZ=America/Toronto python3 - "$SCRIPT" "$PACKS" <<'PY'
+import datetime, json, os, pathlib, runpy, sys, time
+from zoneinfo import ZoneInfo
+ready = runpy.run_path(sys.argv[1])["snapshot_ready"]
+class Tokyo(ZoneInfo):
+    @classmethod
+    def from_file(cls, stream):
+        return ZoneInfo("Asia/Tokyo")
+ready.__globals__["ZoneInfo"] = Tokyo
+def at(day, hour, minute, zone):
+    return datetime.datetime(2026, 12, day, hour, minute, tzinfo=ZoneInfo(zone)).timestamp()
+def daily(day, snapshot_day):
+    time.time = lambda: at(day, 4, 30, "Asia/Tokyo")
+    stamp = at(snapshot_day, 0, 5, "America/Toronto")
+    meta = pathlib.Path(os.environ["STATE"]) / "owner-time-meta.json"
+    meta.write_text(json.dumps(dict(prompts_through=stamp, app_through=stamp)))
+    return ready()
+assert daily(27, 26) is None
+archive = pathlib.Path(sys.argv[2])
+archive.mkdir()
+with daily(28, 27) as proof:
+    marker = archive / ".last-weekly-success"
+    marker.touch()
+    os.utime(marker, (time.time(), time.time()))
+    assert ready.__globals__["packed_this_week"](archive, proof.week_start)
+with daily(29, 28) as proof:
+    assert ready.__globals__["packed_this_week"](archive, proof.week_start)
+PY
+}
+
+@test "weekly job defers without snapshot metadata or the real lock" {
+  _weekly_fixture
+  mv "$STATE/owner-time.lock" "$STATE/other"
+  ln -s other "$STATE/owner-time.lock"
+  _weekly_run
+  [ "$status" -eq 2 ]
+  rm "$STATE/owner-time.lock"
+  mv "$STATE/other" "$STATE/owner-time.lock"
+  rm "$STATE/owner-time-meta.json"
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+}
+
+@test "weekly success rejects a linked marker without touching its target" {
+  _weekly_fixture
+  mkdir "$PACKS"
+  touch -t 202001010000 "$TEST_DIR/target" "$TEST_DIR/reference"
+  ln -s "$TEST_DIR/target" "$PACKS/.last-weekly-success"
+  _weekly_run
+  [ "$status" -eq 1 ]
+  [ ! "$TEST_DIR/target" -nt "$TEST_DIR/reference" ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  touch "$TEST_DIR/target"
+  run "$SCRIPT" --check-weekly
+  [ "$status" -eq 1 ]
+  rm "$TEST_DIR/target"
+  _weekly_run
+  [ "$status" -eq 1 ]
+  [ ! -e "$TEST_DIR/target" ]
   [ -f "$PROJECT/alpha.jsonl" ]
 }
 
-@test "the scheduled step is off unless agent_history_days is 7 or more" {
-  source "$BATS_TEST_DIRNAME/../bin/agent-scratch-prune"
-  _session alpha
-  _index alpha
-  AGENT_HISTORY_DAYS=0 prune_agent_history
-  AGENT_HISTORY_DAYS=6 prune_agent_history
-  unset AGENT_HISTORY_DAYS
-  prune_agent_history
-  [ -f "$PROJECT/alpha.jsonl" ]
-  DRY_RUN=true AGENT_HISTORY_DAYS=14 prune_agent_history
-  [ -f "$PROJECT/alpha.jsonl" ]
-  DRY_RUN=false AGENT_HISTORY_DAYS=14 prune_agent_history
+_recover_twice() {
+  _weekly_fixture
+  local stage="$PROJECT/.agent-history-stage-test"
+  mkdir -m 700 "$stage"
+  printf 'reopened\n' > "$PROJECT/live.jsonl"
+  if [ "$1" = link ]; then
+    ln "$PROJECT/live.jsonl" "$stage/live.jsonl"
+  else
+    printf 'previous\n' > "$stage/live.jsonl"
+  fi
+  _weekly_run
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ ! -e "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$stage" ]
+  if [ "$1" = link ]; then
+    [[ "$output" != *conflicts* ]]
+    [ "$(find "$PROJECT/live.jsonl" -links 1 | wc -l)" -eq 1 ]
+  else
+    [[ "$output" == *"staged conflicts: 1"* ]]
+  fi
+  touch -t 202001010000 "$PACKS/.last-weekly-success"
+  _session alpha
+  _weekly_run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *conflicts* ]]
+  [ "$(_count .zst)" = 2 ]
+  grep -qx reopened "$PROJECT/live.jsonl"
+  if [ "$1" != link ]; then
+    grep -qx previous "$PROJECT"/.agent-history-conflict-*/live.jsonl
+  fi
+}
+
+@test "a reopened chat leaves both copies and permits two weekly packs" {
+  _recover_twice conflict
+}
+
+@test "two names after interrupted restoration permit two weekly packs" {
+  _recover_twice link
+}
+
+@test "weekly job packs once and a second pass creates no new pack" {
+  _weekly_fixture
+  _weekly_run
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$PROJECT/alpha.jsonl" ]
+  [ "$(_count .zst)" = 1 ]
+  [ -f "$PACKS/.last-weekly-success" ]
+  _session alpha
+  _weekly_run
+  [ "$status" -eq 0 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ "$(_count .zst)" = 1 ]
+  [[ "$output" == *"moved: 0"* ]]
+}
+
+@test "weekly job leaves stopped and missing indexes alone with status 2" {
+  _weekly_fixture
+  export STOPPED=1
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [ ! -e "$PACKS" ]
+  unset STOPPED
+  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+  [ ! -e "$AGENTSVIEW_DATA_DIR/sessions.db" ]
+}
+
+@test "weekly job skips a chat held open by another program" {
+  _weekly_fixture
+  export OPEN_CHAT="$PROJECT/alpha.jsonl"
+  _weekly_run
+  [ "$status" -eq 0 ]
+  [ -f "$OPEN_CHAT" ]
+  [ "$(_count .zst)" = 0 ]
+}
+
+@test "weekly scheduling is off for zero and ages below seven" {
+  launchagent_preference_off() { return 1; }
+  eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
+  AGENT_HISTORY_DAYS=0 should_skip_agent agent-history
+  AGENT_HISTORY_DAYS=6 should_skip_agent agent-history
+  AGENT_HISTORY_DAYS=7
+  run should_skip_agent agent-history
+  [ "$status" -eq 1 ]
+}
+
+@test "weekly job cannot remove chats when the open file list fails" {
+  _weekly_fixture
+  export LSOF_FAIL=1
+  _weekly_run
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+}
+
+@test "weekly health warns only after two missed Sunday slots" {
+  python3 - "$SCRIPT" "$PACKS" <<'PY'
+import datetime as dt, os, pathlib, runpy, sys
+module = runpy.run_path(sys.argv[1])
+current = module["weekly_current"]
+archive = pathlib.Path(sys.argv[2])
+plist = pathlib.Path.home() / "Library/LaunchAgents/com.dotfiles.agent-history.plist"
+plist.parent.mkdir(parents=True)
+plist.touch()
+installed = dt.datetime(2026, 12, 12, 10).timestamp()
+os.utime(plist, (installed, installed))
+assert current(archive, dt.datetime(2026, 12, 20, 4, 29))
+assert not current(archive, dt.datetime(2026, 12, 20, 4, 31))
+archive.mkdir()
+stamp = archive / ".last-weekly-success"
+stamp.touch()
+success = dt.datetime(2026, 12, 20, 4, 32).timestamp()
+os.utime(stamp, (success, success))
+assert current(archive, dt.datetime(2026, 12, 27, 5))
+assert not current(archive, dt.datetime(2027, 1, 3, 5))
+PY
 }

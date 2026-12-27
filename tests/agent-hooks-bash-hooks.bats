@@ -275,6 +275,85 @@ finally:
 PY
 }
 
+@test "real forbidden writes and Git timeouts refuse even when stderr cannot drain" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  # Pause only the long Git child. The real timer and refusal run unchanged.
+  sed '/then guard_with_limit; fi/a\
+[ -z "${_guard_child-}" ] || sleep 12
+' agent-hooks/block-dangerous-git.sh > "$copy/agent-hooks/block-dangerous-git.sh"
+  # Resume the nonblocking reader after the guard exits, before the supervisor
+  # could report status 1 as an ordinary warning and publish the PATH update.
+  sed -e 's/_dotfiles_deadline=45$/_dotfiles_deadline=4/' -e '/^  _dotfiles_status=\$?$/a\
+  if [ "${_dotfiles_guards[$_dotfiles_i]}" = "$WATCH_GUARD" ]; then\
+    echo "$_dotfiles_status" > "$PROBE/result"\
+    while [ ! -e "$PROBE/resume" ]; do sleep 0.02; done\
+  fi
+' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  cat > "$copy/agent-hooks/prepend-endpoint-path.sh" <<'SH'
+/usr/bin/perl -e '
+  open my $lock, ">", "$ENV{PROBE}/lock" or die;
+  flock $lock, 2 or die;
+  syswrite $lock, "1";
+  sleep 12;
+' </dev/null >/dev/null 2>&1 &
+while [ ! -s "$PROBE/lock" ]; do sleep 0.02; done
+echo unexpected
+SH
+  env -u BASH_ENV -u ENV DOTFILES_GIT_GUARD_LIMIT=1 python3 - "$copy" <<'PY'
+import fcntl, json, os, pathlib, subprocess, sys, time
+root = pathlib.Path(sys.argv[1])
+for guard, command, reason in (
+    ("block-guard-limits-edit.sh", "echo x > guard-limits.env", b"agents may not edit"),
+    ("block-dangerous-git.sh", "git status -- " + "a"*4096, b"within 1 s"),
+):
+    for mode in ("drain", "closed", "stalled"):
+        probe = root / (guard + mode)
+        probe.mkdir()
+        reader, writer = os.pipe()
+        try:
+            os.set_blocking(writer, False)
+            try:
+                while True:
+                    os.write(writer, b"x" * 4096)
+            except BlockingIOError:
+                pass
+            if mode == "closed":
+                os.close(reader)
+                reader = None
+            os.set_blocking(writer, mode != "drain")
+            env = dict(os.environ, WATCH_GUARD=guard, PROBE=str(probe))
+            with subprocess.Popen([root / "agent-hooks/bash-hooks.sh"], env=env,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=writer) as hook:
+                hook.stdin.write(json.dumps(dict(tool_input=dict(command=command), cwd="/tmp")).encode())
+                hook.stdin.close()
+                until = time.monotonic() + 4
+                while not (probe / "result").exists():
+                    assert time.monotonic() < until, (guard, mode)
+                    time.sleep(.01)
+                if mode == "drain":
+                    os.set_blocking(reader, False)
+                    try:
+                        while os.read(reader, 65536):
+                            pass
+                    except BlockingIOError:
+                        pass
+                (probe / "resume").touch()
+                assert hook.wait(timeout=6) == 2, (guard, mode, hook.returncode)
+                assert hook.stdout.read() == b""
+                assert (probe / "result").read_text().strip() == "2"
+                if mode == "drain":
+                    assert reason in os.read(reader, 65536)
+            with (probe / "lock").open() as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            if reader is not None:
+                os.close(reader)
+            os.close(writer)
+PY
+}
+
 @test "a guard replacing the dispatcher EXIT trap cannot silently pass" {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy" "$TEST_DOTFILES/bin"

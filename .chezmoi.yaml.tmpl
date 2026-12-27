@@ -165,11 +165,6 @@
 {{- if hasKey . "local_models_prune_days" -}}
 {{-   $localModelsPruneDays = int .local_models_prune_days -}}
 {{- end -}}
-{{/* agent_history_days: age in days after which scheduled agent-history compresses a transcript; 0 = off */ -}}
-{{- $agentHistoryDays := 0 -}}
-{{- if hasKey . "agent_history_days" -}}
-{{-   $agentHistoryDays = int .agent_history_days -}}
-{{- end -}}
 {{- $morningSchedule := dig "morning_schedule" false . -}}
 {{/* ── Git identity ────────────────────────────────────────────────── */ -}}
 {{- $gitWorkName := or (env "DOTFILES_INSTALL_NAME") (promptStringOnce . "git_work_name" "Git commit name for work/default identity" "") -}}
@@ -356,7 +351,16 @@ data:
   age_recipient: {{ $ageRecipient | quote }}
   agent_scratch_idle_days: {{ $agentScratchIdleDays }}
   local_models_prune_days: {{ $localModelsPruneDays }}
-  agent_history_days: {{ $agentHistoryDays }}
+  {{- $historyDays := dig "agent_history_days" (ternary 7 0 $ownerMachine) . | int }}
+  {{- /* Older installs wrote zero even when nobody made a choice. */}}
+  {{- if and $ownerMachine (eq $historyDays 0) (not (dig "agent_history_configured" false .)) }}
+  {{-   if promptBoolOnce . "agent_history_upgrade" "Enable weekly packing of closed chats older than seven days" true }}
+  {{-     $historyDays = 7 }}
+  {{-   end }}
+  {{- end }}
+  agent_history_days: {{ $historyDays }}
+  agent_history_configured: true
+  agent_history_owner_timezone: {{ dig "agent_history_owner_timezone" "" . | quote }}
   morning_schedule: {{ $morningSchedule }}
   morning_hour: {{ dig "morning_hour" 8 . | int }}
   morning_minute: {{ dig "morning_minute" 30 . | int }}

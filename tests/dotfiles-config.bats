@@ -69,6 +69,8 @@ cfg_hash() { shasum -a 256 "$CFG" | awk '{ print $1 }'; }
   cp "$TEST_DIR/legacy" "$CFG"
   cfg set agent_history_days 0
   [ "$status" -eq 0 ]
+  [ "$(yq -r '.data.agent_history_configured' "$CFG")" = true ]
+  "$REAL_CHEZMOI" init --source "$REPO_ROOT" --config "$CFG" --config-path "$CFG" --promptDefaults >/dev/null 2>&1
   "$REAL_CHEZMOI" init --source "$REPO_ROOT" --config "$CFG" --config-path "$CFG" --promptDefaults >/dev/null 2>&1
   cfg get agent_history_days
   [ "$output" = 0 ]

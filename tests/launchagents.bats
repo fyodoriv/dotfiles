@@ -462,7 +462,7 @@ PY
   for enterprise in true false; do
     for age in default 21; do
       printf 'data:\n  dotfiles_dir: dotfiles\n  owner_machine: true\n  is_enterprise: %s\n' "$enterprise" > "$config"
-      [ "$age" = default ] || printf '  agent_history_days: %s\n' "$age" >> "$config"
+      [ "$age" = default ] || printf '  agent_history_days: %s\n  agent_history_owner_timezone: Asia/Tokyo\n' "$age" >> "$config"
       chezmoi execute-template --config "$config" --source "$REPO_ROOT" \
         < "$LAUNCHAGENTS/com.dotfiles.agent-history.plist.tmpl" > "$plist"
       python3 - "$plist" "$age" <<'PY'
@@ -476,6 +476,7 @@ args = job["ProgramArguments"]
 assert args[0] == job["Program"] and args[1].endswith("/bin/agent-history")
 assert args[2:] == ["--days", "7" if sys.argv[2] == "default" else sys.argv[2], "--apply"]
 assert job["EnvironmentVariables"]["AGENT_HISTORY_WEEKLY"] == "1"
+assert job["EnvironmentVariables"]["AGENT_HISTORY_OWNER_TZ"] == ("" if sys.argv[2] == "default" else "Asia/Tokyo")
 assert job["StandardErrorPath"] == "/dev/null"
 PY
     done

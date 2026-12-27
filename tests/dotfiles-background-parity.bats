@@ -329,6 +329,21 @@ PMSET
   [ "$status" -eq 2 ]
 }
 
+@test "stale: history uses the owner default and respects a saved zero" {
+  healthy_mac main
+  job_template agent-history
+  install_job agent-history
+  printf 'old\n' > "$HOME/Library/LaunchAgents/com.dotfiles.agent-history.plist"
+  DOTFILES_PARITY_SETTINGS+=$'\nowner_machine=true'
+  run "$SCRIPT" --stale
+  [ "$status" -eq 1 ]
+  line '^stale com.dotfiles.agent-history: older than its template'
+  DOTFILES_PARITY_SETTINGS+=$'\nagent_history_days=0'
+  run "$SCRIPT" --stale
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 @test "stale: an installed plist older than its template is listed" {
   healthy_mac main
   printf '<plist version="1.0"><dict><key>Label</key><string>old</string></dict></plist>\n' > "$HOME/Library/LaunchAgents/com.dotfiles.gui-path.plist"

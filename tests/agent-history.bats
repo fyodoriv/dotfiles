@@ -481,6 +481,30 @@ PY
   cmp "$PROJECT/alpha.jsonl" "$TEST_DIR/original"
 }
 
+@test "interrupted recovery preserves a reopened chat and restores other staged chats" {
+  _session alpha
+  _session beta
+  _index alpha beta
+  _apply_patched <<'PY'
+calls = 0
+def interrupted():
+    global calls
+    calls += 1
+    if calls == 2:
+        os._exit(9)
+    return set()
+module.open_files = interrupted
+PY
+  [ "$status" -eq 9 ]
+  printf 'reopened\n' > "$PROJECT/alpha.jsonl"
+  run "$SCRIPT" --apply
+  [ "$status" -eq 1 ]
+  [[ "$output" != *alpha* && "$output" != *secret-project* ]]
+  grep -qx reopened "$PROJECT/alpha.jsonl"
+  grep -qx 'private words of alpha' "$PROJECT"/.agent-history-stage-*/alpha.jsonl
+  grep -qx 'private words of beta' "$PROJECT/beta.jsonl"
+}
+
 @test "a relative archive folder works" {
   _session alpha
   _index alpha
@@ -788,6 +812,43 @@ PY
   [ ! -e "$PACKS" ]
 }
 
+@test "both snapshot times must fall in the owner's current Sunday week" {
+  _weekly_fixture
+  TZ=UTC AGENT_HISTORY_OWNER_TZ=Asia/Tokyo python3 - "$SCRIPT" <<'PY'
+import datetime, json, os, pathlib, runpy, sys, time
+ready = runpy.run_path(sys.argv[1])["snapshot_ready"]
+now = datetime.datetime(2026, 12, 27, 6, tzinfo=datetime.timezone.utc).timestamp()
+time.time = lambda: now
+state = pathlib.Path(os.environ["STATE"])
+meta = state / "owner-time-meta.json"
+# Saturday 15:00 UTC is Sunday midnight in the owner's zone.
+start = now - 15 * 3600
+for prompts, apps in ((start-1, start-1), (start, start-1), (start-1, start), (now+1, now+1)):
+    meta.write_text(json.dumps(dict(prompts_through=prompts, app_through=apps)))
+    assert ready() is None
+meta.write_text(json.dumps(dict(prompts_through=start+300, app_through=start+300)))
+with ready():
+    pass
+os.environ["AGENT_HISTORY_OWNER_TZ"] = "Unknown/Zone"
+assert ready() is None
+PY
+}
+
+@test "weekly job defers without snapshot metadata or the real lock" {
+  _weekly_fixture
+  mv "$STATE/owner-time.lock" "$STATE/other"
+  ln -s other "$STATE/owner-time.lock"
+  _weekly_run
+  [ "$status" -eq 2 ]
+  rm "$STATE/owner-time.lock"
+  mv "$STATE/other" "$STATE/owner-time.lock"
+  rm "$STATE/owner-time-meta.json"
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+}
+
 @test "weekly success rejects a linked marker without touching its target" {
   _weekly_fixture
   mkdir "$PACKS"
@@ -800,6 +861,11 @@ PY
   touch "$TEST_DIR/target"
   run "$SCRIPT" --check-weekly
   [ "$status" -eq 1 ]
+  rm "$TEST_DIR/target"
+  _weekly_run
+  [ "$status" -eq 1 ]
+  [ ! -e "$TEST_DIR/target" ]
+  [ -f "$PROJECT/alpha.jsonl" ]
 }
 
 @test "weekly job packs once and a second pass creates no new pack" {

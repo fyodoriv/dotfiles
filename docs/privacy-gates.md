@@ -89,10 +89,14 @@ short version every contributor needs:
    Each read of content asks Git for the stored text: no text converter, no
    external diff, no `binary` attribute and no output encoding for messages.
    The per-commit scans skip only what the destination itself says it has
-   (#1430, #1439); no local ref is trusted. For a known branch that is the
-   reported tip, plus the destination's default branch when the range holds a
-   merge. For a new branch it is the destination's branch heads that this
-   clone has. The hook asks with one `git ls-remote` on the push URL per push
+   (#1430, #1439). A local ref alone proves nothing. For a known branch,
+   the hook excludes the reported branch tip. When the range has a merge
+   and this clone has the destination's default tip, it also excludes all
+   advertised branch heads available locally. The same heads establish
+   trusted merge parents. This avoids rescanning published trains (#1607).
+   An unknown default tip leaves only the reported branch tip excluded.
+   A new branch uses the advertised heads available locally.
+   The hook asks with one `git ls-remote` on the push URL per push
    (5-second limit); a plain push to a known branch asks nothing. With no
    answer nothing extra is skipped, so a new branch is scanned whole: run
    `git fetch` and push again. For a merge commit, the content, history, marker
@@ -108,11 +112,13 @@ short version every contributor needs:
    the scan looks that file up on all trusted tips with one
    `git cat-file --batch-check` call, then reads each distinct version with one
    `git cat-file --batch` call (#1586). A failed call blocks the push.
-   When a pushed ref adds no commit the remote lacks (for example a new
-   tag on a commit already on `origin`), the hook still scans the whole
-   pushed tree, but it skips the per-commit history and marker scans:
-   those commits are already public. A new branch or tag that adds
-   unpublished commits gets every scan.
+   An advertised head proves that this destination has the commit. It
+   gives no evidence of a previous scan. A public mirror has to advertise
+   its own heads. When the commit list is empty, the hook still checks the
+   entire pushed tree for private references and the reachable author and
+   committer emails. This covers both new tags and existing branches that
+   advance directly to an advertised merge. The per-commit history, marker
+   and secret scans have no commits to check in this case.
    If the remote tip is missing from this clone, the hook uses the same
    checks as for a new branch. If Git cannot list commits, roots, changed paths
    or email addresses, the hook blocks the push. Fetch the remote, check

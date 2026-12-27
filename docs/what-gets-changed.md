@@ -393,9 +393,9 @@ has 20 minutes by default (`AGENT_SCRATCH_TIMEOUT_SECONDS=1200`). A caller
 can set a shorter deadline. The weekly maintenance pass has its own
 five-minute limit.
 
-Temp cleanup checks up to 512 entries at a time. It checks open paths and
-running commands again before each batch of removals. Missing or incomplete
-answers keep the entries. Linux needs `lsof`, `timeout` and an explicit
+Temp cleanup checks open paths and running commands again before removing
+each batch. Missing or incomplete answers keep the entries.
+Linux needs `lsof`, `timeout` and an explicit
 `AGENT_SCRATCH_TMP_DIR`. It never defaults to the shared system temp folder.
 The count left includes protected entries. On timeout, the next deleting
 run starts at the saved batch offset and wraps around. The lock file stores

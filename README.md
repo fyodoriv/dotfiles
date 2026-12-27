@@ -1166,6 +1166,10 @@ For counts during a sync, `dotfiles-mac-dashboard session-counts` reads a
 All listen on this Mac only. agentsview can
 download model price lists from GitHub. While another agentsview server runs,
 the agentsview job waits for it to stop instead of restarting every minute.
+The job also turns on the agentsview Friction Log, a daily list of failures
+that stays on this Mac. It adds `[friction] enabled = true` to
+`~/.agentsview/config.toml` when the file has no friction setting. Set
+`enabled = false` there to keep it off.
 With `dashboards` off, `status` does not list the three viewer jobs.
 
 Run `dotfiles apply` after changing a job setting. To schedule a 07:00 briefing,

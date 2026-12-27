@@ -61,6 +61,8 @@ These files in the repo's `home/` directory are symlinked into `~/`:
 | `home/wakeup` | `~/.wakeup` | Sleepwatcher hook: runs wake recovery when sleepwatcher runs |
 | `home/zshrc.ai-tools` | `~/.zshrc.ai-tools` | AI agent tooling: tmux launchers, agent-browser tuning (opt-in) |
 
+`home/zshenv` and `home/zshrc` save the output of `fnm env` and `brew shellenv` in `~/.cache/dotfiles/shell-init/` (mode 600), through `home/shell-init-cache.zsh`. A shell uses a saved file only while the program's path, size and time are the same. A missing or damaged file means a direct call. Delete the folder at any time.
+
 Chezmoi renders [the Git template](../dot_gitconfig.tmpl) as `~/.gitconfig`. It includes your local identity file and can set `core.hooksPath` to the managed hooks.
 
 ### Yours first

@@ -34,20 +34,24 @@ export DOTFILES_IS_JETBRAINS_TERMINAL DOTFILES_JETBRAINS_FAST_SHELL
 # universal /usr/local equivalents that the x86_64 shell expects.
 if (( DOTFILES_JETBRAINS_FAST_SHELL )); then
   # Claude Code needs Homebrew tools on PATH, not the rest of brew shellenv.
-  if [ "$(uname -m)" = "arm64" ] && [ -d "/opt/homebrew/bin" ]; then
+  if [ "$CPUTYPE" = "arm64" ] && [ -d "/opt/homebrew/bin" ]; then
     export PATH="$PATH:/opt/homebrew/bin:/opt/homebrew/sbin"
   elif [ -d "/usr/local/bin" ]; then
     export PATH="$PATH:/usr/local/bin:/usr/local/sbin"
   fi
-elif [ "$(uname -m)" = "arm64" ] && [ -d "/opt/homebrew/bin" ]; then
-  eval "$(/opt/homebrew/bin/brew shellenv)"
+elif [ "$CPUTYPE" = "arm64" ] && [ -d "/opt/homebrew/bin" ]; then
+  source "${${(%):-%x}:A:h}/shell-init-cache.zsh"
+  _dotfiles_brew_shellenv /opt/homebrew/bin/brew
+  eval "$REPLY"
 elif [ -x "/usr/local/bin/brew" ]; then
-  eval "$(/usr/local/bin/brew shellenv)"
+  source "${${(%):-%x}:A:h}/shell-init-cache.zsh"
+  _dotfiles_brew_shellenv /usr/local/bin/brew
+  eval "$REPLY"
 fi
 
 # Purge any inherited arm64 Homebrew entries from PATH when running under
 # Rosetta — the parent shell may have injected /opt/homebrew before exec.
-if [ "$(uname -m)" = "x86_64" ]; then
+if [ "$CPUTYPE" = "x86_64" ]; then
   PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v '^/opt/homebrew' | tr '\n' ':' | sed 's/:$//')"
   export PATH
 fi
@@ -77,10 +81,13 @@ done
 unset _curl_keg
 # Derive dotfiles dir from this file's symlink target (works regardless of clone
 # location). When ~/.zshrc isn't a symlink (rare — chezmoi installs it as one
-# via symlink_dot_zshrc.tmpl), `readlink` returns empty, `_dotfiles_bin` stays
+# via symlink_dot_zshrc.tmpl), the link target is empty, `_dotfiles_bin` stays
 # empty, and the `[ -d ]` test below falls through to the dotfiles-less PATH.
-_dotfiles_zshrc="$(readlink "$HOME/.zshrc" 2>/dev/null || true)"
-_dotfiles_bin="${_dotfiles_zshrc:+$(dirname "$(dirname "$_dotfiles_zshrc")")/bin}"
+# zstat and `:h` are built into zsh, so this starts no process (#1462).
+_dotfiles_zshrc=()
+zmodload -F zsh/stat b:zstat 2>/dev/null &&
+  zstat -L -A _dotfiles_zshrc +link -- "$HOME/.zshrc" 2>/dev/null
+_dotfiles_bin="${_dotfiles_zshrc[1]:+${_dotfiles_zshrc[1]:h:h}/bin}"
 [ -n "$_dotfiles_bin" ] && [ -d "$_dotfiles_bin" ] && export PATH="$_dotfiles_bin:$HOME/bin:$PATH" || export PATH="$HOME/bin:$PATH"
 unset _dotfiles_bin _dotfiles_zshrc
 

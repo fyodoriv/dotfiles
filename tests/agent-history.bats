@@ -834,7 +834,7 @@ PY
   [ ! -e "$PACKS" ]
 }
 
-@test "both snapshot times must fall in the owner's current Sunday week" {
+@test "only the prompts time must fall in the owner's current Sunday week" {
   _weekly_fixture
   TZ=UTC AGENT_HISTORY_OWNER_TZ=Asia/Tokyo python3 - "$SCRIPT" <<'PY'
 import datetime, json, os, pathlib, runpy, sys, time
@@ -845,12 +845,14 @@ state = pathlib.Path(os.environ["STATE"])
 meta = state / "owner-time-meta.json"
 # Saturday 15:00 UTC is Sunday midnight in the owner's zone.
 start = now - 15 * 3600
-for prompts, apps in ((start-1, start-1), (start, start-1), (start-1, start), (now+1, now+1)):
-    meta.write_text(json.dumps(dict(prompts_through=prompts, app_through=apps)))
-    assert ready() is None
-meta.write_text(json.dumps(dict(prompts_through=start+300, app_through=start+300)))
-with ready():
-    pass
+for prompts in (start-1, now+1):
+    meta.write_text(json.dumps(dict(prompts_through=prompts, app_through=start+300)))
+    assert ready() is None, prompts
+# The app usage mark says nothing about the chats: old, or never set.
+for saved in (dict(prompts_through=start, app_through=1), dict(prompts_through=start+300)):
+    meta.write_text(json.dumps(saved))
+    with ready():
+        pass
 os.environ["AGENT_HISTORY_OWNER_TZ"] = "Unknown/Zone"
 assert ready() is None
 PY
@@ -1043,16 +1045,26 @@ assert not current(archive, dt.datetime(2027, 1, 3, 5))
 PY
 }
 
-# _owner_time <folder> [exit status] — a synthetic `owner-time` that records
-# each call. It saves a current snapshot, or fails and saves nothing.
+# _owner_time <folder> [exit status] — a synthetic `owner-time` under launchd:
+# it cannot read the app data, so only `snapshot --prompts` can save. It records
+# each call, and saves current prompts or fails and saves nothing.
+# OWNER_TIME_OLD=1 is an owner-time from before --prompts.
 _owner_time() {
   export CALLS="$TEST_DIR/owner-time.calls" OWNER_TIME_STATUS="${2:-0}"
   mkdir -p "$1"
   cat > "$1/owner-time" <<'SH'
 #!/bin/sh
 printf '%s\n' "$*" >> "$CALLS"
-if [ "$OWNER_TIME_STATUS" != 0 ]; then
+if [ "${OWNER_TIME_OLD:-0}" = 1 ] && [ "$*" != snapshot ]; then
+  echo "usage: owner-time snapshot | owner-time weeks --json" >&2
+  exit 64
+fi
+if [ "$*" != "snapshot --prompts" ]; then
   echo "owner-time: cannot read the app usage database (needs Full Disk Access)" >&2
+  exit 2
+fi
+if [ "$OWNER_TIME_STATUS" != 0 ]; then
+  echo "owner-time: could not read 1 transcript files or folders" >&2
   echo "owner-time: /synthetic/private/path" >&2
   exit "$OWNER_TIME_STATUS"
 fi
@@ -1060,7 +1072,7 @@ fi
 # The real command creates its lock before it saves.
 touch "$STATE/owner-time.lock"
 now=$(date +%s)
-printf '{"prompts_through":%s,"app_through":%s}\n' "$now" "$now" > "$STATE/owner-time-meta.json"
+printf '{"prompts_through":%s,"app_through":1}\n' "$now" > "$STATE/owner-time-meta.json"
 SH
   chmod +x "$1/owner-time"
 }
@@ -1075,7 +1087,7 @@ _old_snapshot() {
   _old_snapshot
   _weekly_run
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(cat "$CALLS")" = snapshot ]
+  [ "$(cat "$CALLS")" = "snapshot --prompts" ]
   [ ! -e "$PROJECT/alpha.jsonl" ]
   [ "$(_count .zst)" = 1 ]
 }
@@ -1086,13 +1098,14 @@ _old_snapshot() {
   rm "$STATE/owner-time-meta.json" "$STATE/owner-time.lock"
   _weekly_run
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(cat "$CALLS")" = snapshot ]
+  [ "$(cat "$CALLS")" = "snapshot --prompts" ]
   [ "$(_count .zst)" = 1 ]
 }
 
-@test "weekly job keeps a current snapshot and does not take another" {
+@test "weekly job keeps a current prompt snapshot whatever the app mark says" {
   _weekly_fixture
   _owner_time "$HOME/apps/tooling/agentbrew/revamp/bin"
+  printf '{"prompts_through":%s,"app_through":1}\n' "$(date +%s)" > "$STATE/owner-time-meta.json"
   _weekly_run
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ ! -e "$CALLS" ]
@@ -1105,7 +1118,21 @@ _old_snapshot() {
   _old_snapshot
   _weekly_run
   [ "$status" -eq 2 ]
-  [ "$output" = "  skipped: 1 (weekly snapshot unavailable: owner-time snapshot exit 2: app usage database)" ]
+  [ "$output" = "  skipped: 1 (weekly snapshot unavailable: owner-time snapshot exit 2: transcript files or folders)" ]
+  [ "$(cat "$CALLS")" = "snapshot --prompts" ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+}
+
+@test "weekly job asks for an agentbrew update when owner-time does not know --prompts" {
+  _weekly_fixture
+  _owner_time "$HOME/apps/tooling/agentbrew/revamp/bin"
+  _old_snapshot
+  export OWNER_TIME_OLD=1
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [ "$output" = "  skipped: 1 (weekly snapshot unavailable: owner-time does not know snapshot --prompts; update agentbrew)" ]
+  [ "$(cat "$CALLS")" = "snapshot --prompts" ]
   [ -f "$PROJECT/alpha.jsonl" ]
   [ ! -e "$PACKS" ]
 }
@@ -1137,7 +1164,7 @@ with open(state / "owner-time.lock", "a") as lock:
     held.touch()
     time.sleep(4)
     now = time.time()
-    (state / "owner-time-meta.json").write_text(json.dumps(dict(prompts_through=now, app_through=now)))
+    (state / "owner-time-meta.json").write_text(json.dumps(dict(prompts_through=now, app_through=1)))
 PY
   while [ ! -e "$TEST_DIR/held" ]; do sleep 0.1; done
   _weekly_run

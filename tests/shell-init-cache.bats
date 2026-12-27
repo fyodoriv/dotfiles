@@ -272,7 +272,8 @@ brew_in() {
       file) chmod 666 "$file" ;;
       link) mv "$file" "$T/elsewhere" && ln -s "$T/elsewhere" "$file" ;;
     esac
-    [[ "$(brew_env "$T/p")" == *"HOMEBREW_PREFIX=$T/p"* ]]
+    [[ "$(brew_env "$T/p" 2>"$T/err")" == *"HOMEBREW_PREFIX=$T/p"* ]]
+    [ "$(cat "$T/err")" = "" ]
     [ "$(brew_calls)" -eq 1 ]
     chmod 700 "$SAVED"
     # The next shell makes a good file again.
@@ -313,6 +314,13 @@ brew_in() {
       [ "${lines[1]}" = "$prefix/bin:$prefix/sbin:/usr/bin::/bin" ]
     fi
   done
+
+  # An empty last entry (the current folder) goes away on x86_64.
+  run env -i HOME="$H" PATH="/usr/bin:/bin:" /bin/zsh -dfc \
+    'CPUTYPE=x86_64; DOTFILES_JETBRAINS_FAST_SHELL=0; source "$1"; print -r -- "$PATH"' \
+    zsh "$T/rc/block.zsh"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$T/intel/bin:$T/intel/sbin:/usr/bin:/bin" ]
 }
 
 @test "a HOME with spaces works" {
@@ -359,4 +367,26 @@ brew_in() {
     [ "$output" = 1 ]
   done
   [ "$(fnm_calls)" -eq 1 ]
+}
+
+@test "a relative link and a link to a link for ~/.zshrc put the repo bin on PATH" {
+  mkdir -p "$T/repo/home" "$T/repo/bin" "$T/work"
+  : >"$T/repo/home/zshrc"
+  sed -n '/^# Derive dotfiles dir/,/^unset _dotfiles_bin/p' "$REPO_ROOT/home/zshrc" >"$T/lookup.zsh"
+  path_after() {
+    (cd "$T/work" && env -i HOME="$H" PATH=/usr/bin:/bin /bin/zsh -dfc \
+      'source "$1"; print -r -- "$PATH"' zsh "$T/lookup.zsh")
+  }
+
+  ln -s ../repo/home/zshrc "$H/.zshrc"
+  [ "$(path_after)" = "$T/repo/bin:$H/bin:/usr/bin:/bin" ]
+
+  mv "$H/.zshrc" "$H/.zshrc-next"
+  ln -s .zshrc-next "$H/.zshrc"
+  [ "$(path_after)" = "$T/repo/bin:$H/bin:/usr/bin:/bin" ]
+
+  # A plain file names no dotfiles folder.
+  rm "$H/.zshrc"
+  : >"$H/.zshrc"
+  [ "$(path_after)" = "$H/bin:/usr/bin:/bin" ]
 }

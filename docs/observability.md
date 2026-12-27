@@ -734,11 +734,12 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   The named launcher runs at nice 15 with low-priority
   I/O. The six-hour scratch job does no packing. The log contains counts,
   sizes and a fixed skip reason. The job makes the snapshot itself: when
-  this week's snapshot is missing or old, it runs `owner-time snapshot` from
-  agentbrew's checkout (`revamp/bin/owner-time`), else from `PATH`, for at
+  this week's snapshot is missing or old, it runs `owner-time snapshot
+  --prompts` from agentbrew's checkout (`revamp/bin/owner-time`), else from `PATH`, for at
   most 30 minutes. A failed or missing command packs nothing and the line
-  names the failed step. `owner-time` reads macOS app usage, so launchd needs
-  the access that this takes (Full Disk Access).
+  names the failed step. It needs no Full Disk Access, because packing moves
+  chat files only and `--prompts` saves the prompts without reading macOS app
+  usage. An agentbrew without `--prompts` packs nothing: update it.
   A snapshot that is already running is not a missing one: the job waits up
   to 10 minutes for it, then checks the proof again. If it still runs, the
   job starts no second snapshot and exits 2. `agent-history.lock` beside the
@@ -746,9 +747,9 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   A chat that opens after the job listed it can reach a pack. Its original
   stays when it grew or is open, and a later run packs the whole chat.
   On wake, the job takes a shared lock on
-  `owner-time.lock` for the run. It requires matching `prompts_through` and
-  `app_through` timestamps in `owner-time-meta.json` since Sunday midnight
-  in the owner's time zone. Set `agent_history_owner_timezone` to an IANA
+  `owner-time.lock` for the run. It requires a `prompts_through` time in
+  `owner-time-meta.json` since Sunday midnight in the owner's time zone; the
+  app usage mark does not count. Set `agent_history_owner_timezone` to an IANA
   zone if it differs from the Mac's system zone. An empty setting uses the
   system zone even when the shell overrides `TZ`. If the Mac reaches Sunday
   first, packing waits until the owner's Sunday starts. A linked lock, a

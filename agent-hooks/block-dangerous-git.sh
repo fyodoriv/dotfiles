@@ -143,6 +143,7 @@ gh_with_timeout() {
 # forged origin/HEAD that points outside refs/remotes/origin/ is refused.
 default_ref() {
   # Status 1: git says there is no default branch. Status 2: git gave no answer.
+  # With "strict", status 3: a branch was found, but after a lookup error.
   local target cand got status=1 g="${_query_git:-git}"
   if target="$("$g" symbolic-ref -q refs/remotes/origin/HEAD 2>/dev/null)"; then
     case "$target" in
@@ -155,7 +156,9 @@ default_ref() {
   fi
   for cand in main master; do
     if "$g" show-ref --verify --quiet "refs/remotes/origin/$cand"; then
-      printf 'refs/remotes/origin/%s\n' "$cand"; return 0
+      printf 'refs/remotes/origin/%s\n' "$cand"
+      [ "${1-}" = strict ] && [ "$status" -eq 2 ] && return 3
+      return 0
     else
       got=$?
       [ "$got" -eq 1 ] || status=2
@@ -1053,8 +1056,20 @@ query_git() { "${_query_git:-git}" "$@"; }
 # clone, a missing default branch, or an unborn HEAD cannot tell, so it passes.
 # Two git calls: one rev-parse answers shallow, HEAD and origin/HEAD at once.
 _history_ok=$'\n'
+# A folder with no HEAD to read: remember "not a repository" and an unborn HEAD.
+remember_unanswered() {
+  local got=0
+  query_git -C "$1" rev-parse --git-dir >/dev/null 2>&1 || got=$?
+  if [ "$got" -eq 0 ]; then
+    query_git -C "$1" rev-parse -q --verify HEAD >/dev/null 2>&1 || got=$?
+    [ "$got" -eq 1 ] || return 0
+  else
+    [ "$got" -eq 128 ] || return 0
+  fi
+  _history_ok+="$1"$'\n'
+}
 check_history() {
-  local dir="$1" verb="$2" out def got
+  local dir="$1" verb="$2" out def got unsure=0
   local -a f
   [ -n "$dir" ] || return 0
   # A large text can name push a hundred times: ask git once for each folder.
@@ -1064,25 +1079,23 @@ check_history() {
   find_query_git
   out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD \
     --abbrev-ref refs/remotes/origin/HEAD 2>/dev/null)" || {
-    # Status 128 here: not a repository.
-    query_git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || {
-      got=$?
-      [ "$got" -ne 128 ] || _history_ok+="$dir"$'\n'
-      return 0
-    }
-    # Status 1 here: an unborn HEAD.
-    query_git -C "$dir" rev-parse -q --verify HEAD >/dev/null 2>&1 || {
-      got=$?
-      [ "$got" -ne 1 ] || _history_ok+="$dir"$'\n'
-      return 0
-    }
+    # A missing ref gives 128. Another status is a lookup error.
+    [ "$?" -eq 128 ] || unsure=1
     # No origin/HEAD: fall back to origin/main or origin/master.
-    out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD 2>/dev/null)" || return 0
-    def="$(cd "$dir" && default_ref)" || {
-      got=$?
-      [ "$got" -ne 1 ] || _history_ok+="$dir"$'\n'
+    out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD 2>/dev/null)" || {
+      # The push passes here. The calls below only decide what to remember.
+      remember_unanswered "$dir"
       return 0
     }
+    got=0
+    def="$(cd "$dir" && default_ref strict)" || got=$?
+    case "$got" in
+      0) ;;
+      3) unsure=1 ;;
+      *)
+        [ "$got" -ne 1 ] || [ "$unsure" -eq 1 ] || _history_ok+="$dir"$'\n'
+        return 0 ;;
+    esac
     out="$out"$'\n'"${def#refs/remotes/}"
   }
   # shellcheck disable=SC2206
@@ -1092,7 +1105,7 @@ check_history() {
   # A shallow clone cannot tell. A block is never remembered.
   if [ "${f[0]}" != false ] ||
     query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1; then
-    _history_ok+="$dir"$'\n'
+    [ "$unsure" -eq 1 ] || _history_ok+="$dir"$'\n'
     return 0
   fi
   git_block "git $verb" "HEAD shares no commit with $def (git merge-base is empty): this branch carries replaced history. Start a new branch from $def and cherry-pick your commits onto it. If $def is stale, run: git remote set-head origin --auto."

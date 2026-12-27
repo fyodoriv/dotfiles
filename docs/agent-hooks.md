@@ -211,7 +211,9 @@ The replaced-history check starts `git`. It runs once for each folder in a
 command, so a long text that names push on many lines stays fast. A folder is
 remembered only after a definite answer from `git`: a pass, "not a repository",
 an unborn `HEAD` or no default branch. After a timeout, a signal or another error
-the next push in the same command asks again. A block is not remembered.
+the next push in the same command asks again. The same holds when the check
+finds `origin/main` or `origin/master` after a lookup error. A block is not
+remembered.
 
 Guard time grows in line with the command size. Bash 3.2 (macOS) rescans a
 whole string for each `${x//y/}` match and walks an array for each `${a[i]}`.

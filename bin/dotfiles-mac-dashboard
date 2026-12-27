@@ -339,6 +339,25 @@ def other_agentsview():
         return False
 
 
+def enable_friction_log():
+    """Have agentsview build its daily failure digests; it ships them off.
+
+    A friction setting that is already in the file stays as it is."""
+    folder = os.environ.get("AGENTSVIEW_DATA_DIR") or "~/.agentsview"
+    config = Path(folder).expanduser() / "config.toml"
+    try:
+        text = config.read_text()
+        if not re.search(r"^[ \t]*(\[[ \t]*)?friction\b", text, re.MULTILINE):
+            # Append only: the file holds the server token and keeps its mode.
+            with config.open("a") as held:
+                held.write("\n\n[friction]\nenabled = true\n" if not text.endswith("\n")
+                           else "\n[friction]\nenabled = true\n")
+    except FileNotFoundError:
+        pass  # agentsview writes the file on its first start.
+    except (OSError, UnicodeDecodeError):
+        print("could not turn the agentsview Friction Log on", file=sys.stderr)
+
+
 def run_agentsview(command):
     child = subprocess.Popen(command)
     signal.signal(signal.SIGTERM, lambda *_: child.terminate())
@@ -399,6 +418,7 @@ def main(args):
             return 1
     elif command == "run-agentsview" and args[1:]:
         keep_log_trimmed("agentsview")
+        enable_friction_log()
         return run_agentsview(args[1:])
     elif command == "board":
         keep_log_trimmed("agent-board-web")

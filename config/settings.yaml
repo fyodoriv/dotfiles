@@ -185,7 +185,7 @@ settings:
   agent_history_days:
     type: int:0-365
     default: derived
-    description: Weekly packing age for closed, indexed chats. Sunday 04:30 local. Defaults to 7 on owner Macs and 0 elsewhere. Use 0 to disable or 7 to 365 days.
+    description: Weekly packing age for closed, indexed chats. Daily check at 04:30 local, one pack run per week. Defaults to 7 on owner Macs and 0 elsewhere. Use 0 to disable or 7 to 365 days.
   agent_history_configured:
     type: bool
     default: true

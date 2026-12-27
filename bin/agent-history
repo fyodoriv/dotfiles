@@ -61,6 +61,7 @@ SAMPLE_RUNS = 8
 BLOCK = 1 << 20
 RESTORING = ".agent-history-"
 STAGING = ".agent-history-stage-"
+CONFLICT = ".agent-history-conflict-"
 # A 128 MB window. On real sessions --long=30 gave the same size and needed
 # 1.3 GB of memory instead of 0.3 GB.
 LONG = "--long=27"
@@ -77,7 +78,9 @@ def files_under(root, pending=None):
     for directory, children, names in os.walk(root):
         if pending is not None:
             for child in children[:]:
-                if child.startswith(STAGING):
+                if child.startswith(CONFLICT):
+                    children.remove(child)
+                elif child.startswith(STAGING):
                     children.remove(child)
                     pending.append(os.path.join(directory, child))
         for name in names:
@@ -159,6 +162,7 @@ def snapshot_ready():
         start = datetime.datetime.combine(sunday, datetime.time(), tzinfo=owner).timestamp()
         through = meta["prompts_through"]
         if through == meta["app_through"] and start <= through <= now:
+            lock.week_start = start
             return lock
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -177,6 +181,12 @@ def success_marker(archive_dir):
     if info.st_nlink != 1:
         raise OSError("unsafe success marker")
     return info
+
+
+def packed_this_week(archive_dir, week_start):
+    # Nightly snapshots advance every day. Only Sunday resets eligibility.
+    marker = success_marker(archive_dir)
+    return marker is not None and marker.st_mtime >= week_start
 
 
 def weekly_current(archive_dir, now):
@@ -341,13 +351,18 @@ def verify(pack, records):
 
 def put_back(source, target):
     # Never overwrite a chat recreated while its previous version was staged.
-    os.link(source, target, follow_symlinks=False)
+    try:
+        os.link(source, target, follow_symlinks=False)
+    except FileExistsError:
+        # A previous restore may have stopped after link and before unlink.
+        if not os.path.samestat(os.lstat(source), os.lstat(target)):
+            raise
     os.unlink(source)
 
 
 def recover_stages(pending):
     """Under the archive lock, recover interrupted moves before the next pack."""
-    conflicts = 0
+    recovered, conflicts = set(), 0
     for folder_path in pending:
         info = os.lstat(folder_path)
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
@@ -356,14 +371,21 @@ def recover_stages(pending):
             source = os.path.join(folder_path, name)
             if not name.endswith(".jsonl") or not stat.S_ISREG(os.lstat(source).st_mode):
                 raise OSError("unexpected staged file")
+            target = os.path.join(os.path.dirname(folder_path), name)
+            recovered.add(target)
             try:
-                put_back(source, os.path.join(os.path.dirname(folder_path), name))
+                put_back(source, target)
             except FileExistsError:
                 # Leave both versions, but finish recovering the other chats.
                 conflicts += 1
-        if not os.listdir(folder_path):
+        if os.listdir(folder_path):
+            # Only genuine conflicts remain. Keep them private beside the
+            # project and out of both discovery and future recovery passes.
+            destination = tempfile.mkdtemp(dir=os.path.dirname(folder_path), prefix=CONFLICT)
+            os.replace(folder_path, destination)
+        else:
             os.rmdir(folder_path)
-    return conflicts
+    return recovered, conflicts
 
 
 def retire(records):
@@ -391,7 +413,8 @@ def retire(records):
             with open(target, "rb") as stream:
                 if read_exactly(stream, info.st_size) != digest or stream.read(1):
                     continue
-            if identity(os.lstat(target)) == identity(current):
+            if ((info.st_dev, info.st_ino) not in open_files()
+                    and identity(os.lstat(target)) == identity(current)):
                 os.unlink(target)
                 del staged[target]
                 moved += 1
@@ -496,7 +519,7 @@ def kept_share(files):
     return packed / raw if raw else 0
 
 
-def apply(move, projects, archive_dir, pending):
+def apply(move, projects, archive_dir, pending, week_start=None):
     private_folders(archive_dir)
     with open(os.path.join(archive_dir, ".lock"), "a") as lock:
         try:
@@ -506,12 +529,15 @@ def apply(move, projects, archive_dir, pending):
                 return 1
             print("  another run is moving files; nothing to do")
             return 0
-        if WEEKLY:
-            success_marker(archive_dir)
-        conflicts = recover_stages(pending)
+        # A second launch may have waited for a previous run during discovery.
+        if WEEKLY and packed_this_week(archive_dir, week_start):
+            print("  moved: 0 (already packed this week)")
+            return 0
+        recovered, conflicts = recover_stages(pending)
         if conflicts:
-            print(f"  staged conflicts: {conflicts}")
-            return 1
+            print(f"  staged conflicts: {conflicts} (both copies kept)")
+        # Recovery changes the link count and ctime after discovery.
+        move = [(path, info) for path, info in move if path not in recovered]
         # Under the lock, a partial file can only be left by a killed run.
         names = os.listdir(archive_dir)
         # So can a pack with no index that is the same file as a partial one: it
@@ -771,11 +797,14 @@ def main():
             print("  skipped: 1 (weekly snapshot unavailable)")
             return 2
         with snapshot:
-            return run_history(options, projects, data_dir, archive_dir)
+            if packed_this_week(archive_dir, snapshot.week_start):
+                print("  moved: 0 (already packed this week)")
+                return 0
+            return run_history(options, projects, data_dir, archive_dir, snapshot.week_start)
     return run_history(options, projects, data_dir, archive_dir)
 
 
-def run_history(options, projects, data_dir, archive_dir):
+def run_history(options, projects, data_dir, archive_dir, week_start=None):
     if WEEKLY:
         index = indexed_sessions(data_dir)
         if index is None:
@@ -800,7 +829,7 @@ def run_history(options, projects, data_dir, archive_dir):
         held = open_files() if eligible else set()
         move = [(path, info) for path, info in eligible if (info.st_dev, info.st_ino) not in held]
         print(f"  eligible: {len(eligible)} file(s), {gigabytes(disk_bytes(eligible))}; open: {len(eligible) - len(move)}")
-        return apply(sorted(move), projects, archive_dir, pending)
+        return apply(sorted(move), projects, archive_dir, pending, week_start)
 
     sizes = {
         "transcripts": disk_bytes(files),

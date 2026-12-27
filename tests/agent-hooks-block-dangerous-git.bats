@@ -727,17 +727,76 @@ Doe" push --force' \
   done
 }
 
+# A git that answers with $2 for the calls that match $1, until the second
+# history lookup. It has no shebang line, so the guard takes it as a real git.
+_flaky_git() {
+  export REAL_GIT FLAKY_FAIL="$1" FLAKY_STATUS="$2" FLAKY_COUNT="$BATS_TEST_TMPDIR/lookups"
+  REAL_GIT="$(type -P git)"
+  : >"$FLAKY_COUNT"
+  mkdir -p "$BATS_TEST_TMPDIR/flaky"
+  cat >"$BATS_TEST_TMPDIR/flaky/git" <<'SH'
+case "$*" in *--abbrev-ref*) echo x >>"$FLAKY_COUNT" ;; esac
+if [ "$(wc -l <"$FLAKY_COUNT")" -lt 2 ]; then
+  case "$*" in $FLAKY_FAIL) exit "$FLAKY_STATUS" ;; esac
+fi
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/flaky/git"
+}
+
+_replaced_repo() {
+  _guard_repo "$1"
+  git -C "$1" update-ref refs/remotes/origin/main HEAD
+  git -C "$1" checkout -q --orphan fresh
+  git -C "$1" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m new
+}
+
+@test "#2869 a history lookup with no definite answer is asked again" {
+  local repo="$BATS_TEST_TMPDIR/replaced" case_
+  _replaced_repo "$repo"
+  # A timeout, a signal and another status, for every call and for the ref lookup.
+  for case_ in '*:124' '*:137' '*:1' 'show-ref*:124' 'show-ref*:137' 'show-ref*:128'; do
+    _flaky_git "${case_%:*}" "${case_##*:}"
+    PATH="$BATS_TEST_TMPDIR/flaky:$PATH" _guard_in "$repo" "git push; git push"
+    [ "$status" -eq 2 ] || { echo "passed after $case_: $output"; return 1; }
+    [[ "$output" == *"replaced history"* ]] || { echo "$case_: $output"; return 1; }
+  done
+}
+
+@test "#2869 a subshell that changes the folder is checked in that folder" {
+  local repo="$BATS_TEST_TMPDIR/replaced" good="$BATS_TEST_TMPDIR/good"
+  _replaced_repo "$repo"
+  _guard_repo "$good"
+  git -C "$good" update-ref refs/remotes/origin/main HEAD
+  _guard_in "$good" "git push; (cd $repo && git push)"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"replaced history"* ]]
+}
+
+@test "#2869 a variable in cd does not drop the checks around it" {
+  local repo="$BATS_TEST_TMPDIR/replaced" good="$BATS_TEST_TMPDIR/good" text
+  _replaced_repo "$repo"
+  _guard_repo "$good"
+  git -C "$good" update-ref refs/remotes/origin/main HEAD
+  for text in "cd \"\$DIR\" && git -C $repo push" "git -C $repo push; cd \"\$DIR\" && git push"; do
+    _guard_in "$good" "$text"
+    [ "$status" -eq 2 ] || { echo "passed: $text"; return 1; }
+    [[ "$output" == *"replaced history"* ]]
+  done
+}
+
 # agentbrew#2869: each history check starts git. A text that names push on many
 # lines started up to three of them for each line outside a clone with origin,
 # and the guard passed its time limit.
 @test "#2869 history checks ask git once for each folder, also when they pass" {
-  local repo="$BATS_TEST_TMPDIR/no-origin" plain="$BATS_TEST_TMPDIR/plain" dir text i
+  local repo="$BATS_TEST_TMPDIR/no-origin" plain="$BATS_TEST_TMPDIR/plain" unborn="$BATS_TEST_TMPDIR/unborn" dir text i
   _guard_repo "$repo"
   mkdir -p "$plain"
+  git init -q "$unborn"
   text=$'python3 - <<\'EOF\'\n'
   for i in 1 2 3 4 5 6 7 8 9 10; do text+=$'x = "git push"\ny = "git pull"\n'; done
   text+=$'EOF\n'
-  for dir in "$plain" "$repo"; do
+  for dir in "$plain" "$repo" "$unborn"; do
     rm -f "$BATS_TEST_TMPDIR/trace"
     GIT_TRACE="$BATS_TEST_TMPDIR/trace" _guard_in "$dir" "$text"
     [ "$status" -eq 0 ] || { echo "blocked in $dir: $output"; return 1; }

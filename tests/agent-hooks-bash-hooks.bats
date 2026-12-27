@@ -42,7 +42,7 @@ agentfile_hooks() {
 
 @test "the installer links bash-hooks.sh and every guard it runs" {
   local name
-  for name in bash-hooks.sh "${GUARDS[@]}" prepend-endpoint-path.sh bootstrap-endpoint-path.sh; do
+  for name in bash-hooks.sh "${GUARDS[@]}" refuse.sh prepend-endpoint-path.sh bootstrap-endpoint-path.sh; do
     grep -qE "^for hook in (.* )?$name( |;)" "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_agent-hooks.sh" \
       || { echo "not linked: $name"; return 1; }
   done
@@ -50,6 +50,55 @@ agentfile_hooks() {
     grep -qE "^_dotfiles_guards=\((.* )?$name( |\))" "$BATS_TEST_DIRNAME/../agent-hooks/bash-hooks.sh" \
       || { echo "not run: $name"; return 1; }
   done
+}
+
+@test "standalone guards refuse with closed stderr, a dead reader or no temporary directory" {
+  local copy="$BATS_TEST_TMPDIR/solo"
+  mkdir -p "$copy/.git" "$copy/bin"
+  cp -R agent-hooks lib "$copy/"
+  touch "$copy/bin/dotfiles-doctor"
+  printf 'task_backend: github-issues\n' > "$copy/Agentfile.yaml"
+  # Use the actual Git timer and refusal, pausing only the long-command child.
+  sed '/then guard_with_limit; fi/a\
+[ -z "${_guard_child-}" ] || sleep 8
+' agent-hooks/block-dangerous-git.sh > "$copy/agent-hooks/block-dangerous-git.sh"
+  env -u BASH_ENV -u ENV -u DOTFILES_ALLOW_LOCAL_TESTS -u DOTFILES_ALLOW_TASKS_MD_EDIT \
+    HEAVY_RUN_HOOK=on DOTFILES_GIT_GUARD_LIMIT=1 ORCA_STRUCTURED_SESSION=1 python3 - "$copy" <<'PY'
+import json, os, pathlib, subprocess, sys
+root = pathlib.Path(sys.argv[1])
+for name, tool, args, reason in (
+    ("block-guard-limits-edit", "Write", dict(file_path="guard-limits.env"), b"agents may not edit"),
+    ("block-tasks-md-edit", "Edit", dict(file_path="TASKS.md"), b"GitHub issues"),
+    ("kimi-orca-goal-guard", "CreateGoal", {}, b"Kimi goal mode"),
+    ("block-local-tests", "Bash", dict(command="bats tests/x.bats"), b"dotfiles tests"),
+    ("require-heavy-run", "Bash", dict(command="npm test"), b"Mac-wide lock"),
+    ("block-dangerous-git", "Bash", dict(command="git reset --hard"), b"not permitted"),
+    ("block-dangerous-git", "Bash", dict(command="git status -- " + "a"*4096), b"within 1 s"),
+    ("bash-hooks", "Bash", dict(command="echo x > guard-limits.env"), b"agents may not edit"),
+):
+    script = root / "agent-hooks" / (name + ".sh")
+    payload = json.dumps(dict(tool_name=tool, cwd=str(root), tool_input=args)).encode()
+    for mode in ("normal", "closed", "gone", "missing"):
+        env = os.environ.copy()
+        command = [str(script)]
+        err = subprocess.PIPE
+        if mode == "closed":
+            command = ["/bin/bash", "-c", 'exec "$1" 2>&-', "_", str(script)]
+        elif mode == "gone":
+            reader, err = os.pipe()
+            os.close(reader)
+        elif mode == "missing":
+            env.update(TMPDIR=str(root / "absent/tmp"), XDG_CACHE_HOME=str(root / "absent/cache"))
+        try:
+            result = subprocess.run(command, env=env, input=payload, stdout=subprocess.PIPE,
+                                    stderr=err, timeout=7)
+        finally:
+            if mode == "gone":
+                os.close(err)
+        assert result.returncode == 2 and not result.stdout, (name, mode, result)
+        if mode in ("normal", "missing"):
+            assert reason in result.stderr, (name, mode, result)
+PY
 }
 
 @test "bash-hooks.sh gives the standalone verdicts and the same PATH update" {

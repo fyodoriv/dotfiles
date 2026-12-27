@@ -30,6 +30,9 @@ Exit status: 0 done; 1 a file failed or was refused (originals and existing
 files stay); 2 bad use, no index or weekly viewer or snapshot unavailable;
 3 zstd is missing.
 
+The weekly job runs agentbrew's `owner-time snapshot` itself when this week's
+snapshot is missing. A failed snapshot moves nothing.
+
 Overrides (tests): CLAUDE_PROJECTS_DIR, AGENTSVIEW_DATA_DIR,
 AGENT_HISTORY_ARCHIVE_DIR, AGENT_HISTORY_PACK_BYTES, AGENT_HISTORY_ZSTD.
 """
@@ -65,6 +68,9 @@ CONFLICT = ".agent-history-conflict-"
 # A 128 MB window. On real sessions --long=30 gave the same size and needed
 # 1.3 GB of memory instead of 0.3 GB.
 LONG = "--long=27"
+SNAPSHOT_SECONDS = 1800
+# owner-time's own lines can hold paths, so the log gets these words only.
+SNAPSHOT_REASONS = ("app usage database", "transcript files or folders", "chat folder is missing")
 ZSTD = shutil.which(os.environ.get("AGENT_HISTORY_ZSTD") or "zstd")
 
 
@@ -169,6 +175,38 @@ def snapshot_ready():
     if lock:
         lock.close()
     return None
+
+
+def owner_time():
+    """agentbrew's owner-time: from its checkout, else a command on PATH."""
+    roots = [os.environ.get("AGENTBREW_DIR")]
+    for base in (os.environ.get("DOTFILES_REPOS_DIR"), os.path.expanduser("~/apps")):
+        if base:
+            roots += [os.path.join(base, "tooling", "agentbrew"), os.path.join(base, "agentbrew")]
+    for root in filter(None, roots):
+        command = os.path.join(root, "revamp", "bin", "owner-time")
+        if os.path.isfile(command) and os.access(command, os.X_OK):
+            return command
+    return shutil.which("owner-time")
+
+
+def make_snapshot():
+    """Run `owner-time snapshot`; return why it failed, or None."""
+    command = owner_time()
+    if command is None:
+        return "agentbrew owner-time not found"
+    try:
+        result = subprocess.run([command, "snapshot"], stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=SNAPSHOT_SECONDS, check=False)
+    except subprocess.TimeoutExpired:
+        return f"owner-time snapshot ran over {SNAPSHOT_SECONDS // 60} minutes"
+    except OSError:
+        return "owner-time snapshot could not start"
+    if not result.returncode:
+        return None
+    text = result.stderr.decode(errors="replace")
+    named = ", ".join(reason for reason in SNAPSHOT_REASONS if reason in text)
+    return f"owner-time snapshot exit {result.returncode}" + (f": {named}" if named else "")
 
 
 def success_marker(archive_dir):
@@ -792,9 +830,15 @@ def main():
     if options.check_weekly:
         return 0 if weekly_current(archive_dir, datetime.datetime.now()) else 1
     if WEEKLY:
-        snapshot = snapshot_ready()
-        if not options.apply or snapshot is None:
-            print("  skipped: 1 (weekly snapshot unavailable)")
+        snapshot = snapshot_ready() if options.apply else None
+        reason = "not an apply run"
+        if snapshot is None and options.apply:
+            reason = make_snapshot()
+            if reason is None:
+                snapshot = snapshot_ready()
+                reason = "no current snapshot after owner-time"
+        if snapshot is None:
+            print(f"  skipped: 1 (weekly snapshot unavailable: {reason})")
             return 2
         with snapshot:
             if packed_this_week(archive_dir, snapshot.week_start):

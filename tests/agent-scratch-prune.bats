@@ -1391,7 +1391,7 @@ PY
   [ ! -e "$TMPD/clone" ]
 }
 
-@test "stalled Ollama list and ps release the lock before a working model prune" {
+setup_model_prune() {
   mkdir -p "$HOME/apps/a/.agents" "$TEST_DIR/man/big"
   echo "keep:1b" > "$HOME/apps/a/.agents/local-models"
   touch "$TEST_DIR/man/big/1b" "$TEST_DIR/current"
@@ -1405,7 +1405,16 @@ fi
 case "$1" in
   list) printf 'NAME ID SIZE MOD\nbig:1b a 1 GB x\n' ;;
   ps) echo "NAME ID SIZE PROCESSOR UNTIL" ;;
-  rm) echo "$2" >> "$HOME/removed" ;;
+  rm)
+    case "${INTERRUPT:-}" in
+      signal)
+        touch "$HOME/removing"
+        kill -KILL "$PPID"
+        # Keep the inherited control socket open after the sender dies.
+        exec sleep 12 ;;
+      error) exit 1 ;;
+    esac
+    echo "$2" >> "$HOME/removed" ;;
 esac
 SH
   chmod +x "$TEST_DIR/ollama"
@@ -1413,6 +1422,32 @@ SH
   export LOCAL_MODELS_MANIFESTS="$TEST_DIR/man" LOCAL_MODELS_CURRENT="$TEST_DIR/current"
   export LOCAL_MODELS_OPENCODE="$TEST_DIR/none" LOCAL_MODELS_EXTRA="$TEST_DIR/none"
   export LOCAL_MODELS_PRUNE_DAYS=14
+}
+
+@test "interrupted model cleanup defers due package caches and releases the lock" {
+  setup_model_prune
+  printf '#!/bin/bash\necho header\necho "vol 0 0 1000 0%% /"\n' > "$TEST_DIR/stub/df"
+  export AGENT_SCRATCH_CLEANUP="$TEST_DIR/stub/cleanup-stub"
+  printf '#!/bin/bash\necho "$*" >> "$HOME/packages"\n' > "$AGENT_SCRATCH_CLEANUP"
+  chmod +x "$TEST_DIR/stub/df" "$AGENT_SCRATCH_CLEANUP"
+  for failure in signal error; do
+    SECONDS=0
+    INTERRUPT="$failure" AGENT_SCRATCH_TIMEOUT_SECONDS=4 run gtimeout --kill-after=2 9 "$SCRIPT" --low-space
+    [ "$status" -eq 1 ]
+    [ "$SECONDS" -lt 8 ]
+    [[ "$output" == *"agent-scratch-prune: model cleanup failed"* ]]
+    [ ! -e "$HOME/packages" ]
+    [ ! -e "$HOME/.local/share/dotfiles/package-caches-cleared" ]
+  done
+  [ -e "$HOME/removing" ]
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  grep -Fx big:1b "$HOME/removed"
+  grep -Fx -- --caches "$HOME/packages"
+}
+
+@test "stalled Ollama list and ps release the lock before a working model prune" {
+  setup_model_prune
   for stalled in list ps; do
     SECONDS=0
     STALL="$stalled" AGENT_SCRATCH_TIMEOUT_SECONDS=3 run "$SCRIPT"

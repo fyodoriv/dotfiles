@@ -202,9 +202,14 @@ over 2 KB the guard runs its checks in a child process. After 20 s
 (`DOTFILES_GIT_GUARD_LIMIT`, in seconds) it kills the child and refuses the
 command. Standalone, it kills the child and timer groups. Under the dispatcher,
 both stay in the worker group for cleanup as described above.
-The message says to write the file with
-the Write tool and to run the git command alone. A child that dies from a signal
-also refuses.
+A child that dies from a signal also refuses. Both messages name the next step:
+save the long text with the Write tool, then run one short command that reads it
+(`git commit -F <message-file>` or `gh pr create --body-file <body-file>`). The
+`bash-hooks` time-limit refusal names the same step.
+
+The replaced-history check starts `git`. It runs once for each folder in a
+command, so a long text that names push on many lines stays fast. A block is not
+remembered.
 
 Guard time grows in line with the command size. Bash 3.2 (macOS) rescans a
 whole string for each `${x//y/}` match and walks an array for each `${a[i]}`.

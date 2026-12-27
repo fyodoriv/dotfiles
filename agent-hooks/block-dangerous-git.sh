@@ -59,11 +59,11 @@ guard_with_limit() {
   kill -KILL -- "$group_prefix$timer" 2>/dev/null || true
   { wait "$timer" || true; } 2>/dev/null
   if [ "$status" -eq 137 ]; then
-    refuse "the git guard could not check this command within ${limit} s. Write the file with the Write tool, then run the git command alone."
+    refuse "the git guard could not check this command within ${limit} s. No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>."
   fi
   # A check that died gave no answer: refuse, or the runner lets the command run.
   if [ "$status" -gt 128 ]; then
-    refuse "the git guard crashed (status $status) before it finished this command. Write the file with the Write tool, then run the git command alone."
+    refuse "the git guard crashed (status $status) before it finished this command. No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>."
   fi
   exit "$status"
 }
@@ -1050,8 +1050,10 @@ check_history() {
   local dir="$1" verb="$2" out def
   local -a f
   [ -n "$dir" ] || return 0
-  # A large text can name push a hundred times: ask git once for each folder.
+  # A large text can name push a hundred times: ask git once for each folder,
+  # also when the folder has no clone, no origin or a shallow history.
   case "$_history_ok" in *$'\n'"$dir"$'\n'*) return 0 ;; esac
+  _history_ok+="$dir"$'\n'
   find_query_git
   out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD \
     --abbrev-ref refs/remotes/origin/HEAD 2>/dev/null)" || {
@@ -1064,10 +1066,9 @@ check_history() {
   f=(${out//$'\n'/ })
   [ "${#f[@]}" -eq 3 ] && [ "${f[0]}" = false ] || return 0
   def="${f[2]}"
-  if query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1; then
-    _history_ok+="$dir"$'\n'
-    return 0
-  fi
+  query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1 && return 0
+  # A block is never remembered: each later call for this folder blocks too.
+  _history_ok="${_history_ok%"$dir"$'\n'}"
   git_block "git $verb" "HEAD shares no commit with $def (git merge-base is empty): this branch carries replaced history. Start a new branch from $def and cherry-pick your commits onto it. If $def is stale, run: git remote set-head origin --auto."
 }
 

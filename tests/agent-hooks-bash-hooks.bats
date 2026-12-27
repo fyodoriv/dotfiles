@@ -190,7 +190,7 @@ SH
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy"
   cp -R agent-hooks lib "$copy/"
-  sed 's|/usr/bin/perl|/missing/perl|g' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  sed 's|exec /usr/bin/perl|exec /missing/perl|' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
   printf 'echo unexpected\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
   run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
   [ "$status" -eq 2 ]
@@ -239,14 +239,14 @@ assert result.returncode == 0 and result.stdout and not result.stderr, result
 PY
 }
 
-@test "the deadline covers the last write to a stalled output pipe" {
+@test "the deadline covers stalled stdout, stalled stderr and a broken diagnostic pipe" {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy" "$TEST_DOTFILES/bin"
   cp -R agent-hooks lib "$copy/"
   sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
   printf 'echo update\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
   env -u BASH_ENV -u ENV python3 - "$copy/agent-hooks/bash-hooks.sh" <<'PY'
-import os, subprocess, sys
+import os, pathlib, subprocess, sys
 reader, writer = os.pipe()
 try:
     os.set_blocking(writer, False)
@@ -259,8 +259,18 @@ try:
     result = subprocess.run([sys.argv[1]], input=b'{"tool_input":{"command":"echo ok"}}',
                             stdout=writer, stderr=subprocess.PIPE, timeout=5)
     assert result.returncode == 2 and b"BLOCKED" in result.stderr, result
+    # A failed supervisor must also refuse if the diagnostic cannot drain.
+    pathlib.Path(sys.argv[1]).with_name("prepend-endpoint-path.sh").write_text('kill -KILL "$$"\n')
+    for broken in (False, True):
+        if broken:
+            os.close(reader)
+            reader = None
+        result = subprocess.run([sys.argv[1]], input=b'{"tool_input":{"command":"echo ok"}}',
+                                stdout=subprocess.PIPE, stderr=writer, timeout=5)
+        assert result.returncode == 2 and not result.stdout, result
 finally:
-    os.close(reader)
+    if reader is not None:
+        os.close(reader)
     os.close(writer)
 PY
 }
@@ -289,7 +299,19 @@ exec /usr/bin/perl -e '
   sleep 15;
 '
 SH
-  for mode in orphan supervisor deadline long-git; do
+  cp "$copy/agent-hooks/block-local-tests.sh" "$copy/hold"
+  for mode in orphan supervisor backup deadline paused long-git gh; do
+    if [ "$mode" = gh ]; then
+      local tmo
+      tmo="$(command -v gtimeout || command -v timeout || true)"
+      [ -n "$tmo" ] || continue
+      { echo '#!/bin/bash'; cat "$copy/hold"; } > "$copy/gh-stub"
+      chmod +x "$copy/gh-stub"
+      export DOTFILES_GH="$copy/gh-stub" DOTFILES_TIMEOUT_BIN="$tmo"
+      awk '/^gh_with_timeout\(\) {/ { inside=1 } { print }
+           inside && /^}/ { print "gh_with_timeout pr list"; inside=0 }' \
+        agent-hooks/block-dangerous-git.sh > "$copy/agent-hooks/block-dangerous-git.sh"
+    fi
     if [ "$mode" = long-git ]; then
       # Pause inside the real long-command child after it starts its timer.
       sed '/then guard_with_limit; fi/r '"$copy/agent-hooks/block-local-tests.sh" \
@@ -317,11 +339,24 @@ with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PI
             hook.stderr.close()
             hook.kill()
             hook.wait(timeout=2)
-        elif sys.argv[2] in ("supervisor", "long-git"):
+        elif sys.argv[2] in ("supervisor", "long-git", "backup", "gh", "paused"):
             processes = subprocess.check_output(["ps", "-axo", "pid=,ppid="], text=True)
             supervisor, = [int(pid) for pid, parent in map(str.split, processes.splitlines())
                            if int(parent) == hook.pid]
-            os.kill(supervisor, 9)
+            if sys.argv[2] == "paused":
+                import signal
+                os.kill(supervisor, signal.SIGSTOP)
+                try:
+                    time.sleep(2.2)
+                finally:
+                    os.kill(supervisor, signal.SIGCONT)
+                assert hook.wait(timeout=0.9) == 2
+            elif sys.argv[2] == "backup":
+                leader = int(lock.read_text())
+                assert (str(leader), str(supervisor)) in [tuple(line.split()) for line in processes.splitlines()]
+                os.kill(leader, 9)
+            else:
+                os.kill(supervisor, 9)
             hook.stdin = None
             out, err = hook.communicate(timeout=4)
             assert hook.returncode == 2 and not out and b"BLOCKED" in err

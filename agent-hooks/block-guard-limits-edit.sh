@@ -29,19 +29,23 @@ case "$input" in
   *) exit 0 ;;
 esac
 
+case "${BASH_SOURCE[0]}" in
+  */*) _hook_dir="${BASH_SOURCE[0]%/*}" ;;
+  *) _hook_dir=. ;;
+esac
+# shellcheck source=refuse.sh
+source "$_hook_dir/refuse.sh" || exit 2
+
 _json_field() {
   printf '%s' "$input" | /usr/bin/plutil -extract "$1" raw -o - -- - 2>/dev/null || true
 }
 
 _block() {
-  cat >&2 <<'MSG'
-BLOCKED: agents may not edit ~/.config/dotfiles/guard-limits.env or its log.
+  refuse 'agents may not edit ~/.config/dotfiles/guard-limits.env or its log.
 Those hold the agent-usage-guard limits the owner approved.
   See them:        dotfiles guard-limits
   Propose a change: dotfiles guard-limits set <KEY> <value>   (the owner approves it)
-  Check the file:  dotfiles guard-limits check
-MSG
-  exit 2
+  Check the file:  dotfiles guard-limits check'
 }
 
 # Case-insensitive, like the default macOS file system. Bash matching, not a

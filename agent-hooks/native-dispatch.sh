@@ -24,5 +24,4 @@ case "$_native_receipt" in
   A) [ "$_native_status" -eq 0 ] && exit 0 ;;
   F) exit "$_native_status" ;;
 esac
-printf '%s\n' 'BLOCKED: native guard could not complete safely.' >&2
-exit 2
+refuse 'native guard could not complete safely.'

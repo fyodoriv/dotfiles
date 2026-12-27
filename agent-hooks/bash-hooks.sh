@@ -11,6 +11,12 @@
 
 set -euo pipefail
 unset BASH_ENV ENV
+case "${BASH_SOURCE[0]}" in
+  */*) _dotfiles_hook_dir="${BASH_SOURCE[0]%/*}" ;;
+  *) _dotfiles_hook_dir=. ;;
+esac
+# shellcheck source=refuse.sh
+source "$_dotfiles_hook_dir/refuse.sh" || exit 2
 
 # The supervisor watches this dispatcher, not its possibly short-lived launcher.
 # Only a normal worker exit supplies a status on the private pipe.
@@ -18,7 +24,7 @@ if [ "${1-}" != --supervised ]; then
   _dotfiles_deadline=45
   # Only timed writers may use the original stderr. Bash itself can report
   # a child killed by a signal even when that child redirects its own stderr.
-  exec 3>&1 4>&2 2>/dev/null || exit 2
+  exec 3>&1 4>&2 2>/dev/null || refuse
   # shellcheck disable=SC2016 # Perl variables
   if _dotfiles_code="$(exec /usr/bin/perl -e '
     use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
@@ -160,33 +166,16 @@ if [ "${1-}" != --supervised ]; then
     print($status >> 8);
   ' "$$" "$_dotfiles_deadline" "$BASH" "${BASH_SOURCE[0]}" 2>/dev/null)" &&
     [[ "$_dotfiles_code" =~ ^[0-9]+$ ]]; then
+    [ "$_dotfiles_code" != 2 ] || refuse
     exit "$_dotfiles_code"
   fi
-  # The runner may have stopped draining stderr. Bound even this last
-  # diagnostic and refuse regardless of timeout, SIGPIPE or write failure.
-  # shellcheck disable=SC2016
-  /usr/bin/perl -e '
-    use POSIX qw(_exit);
-    $SIG{PIPE} = "IGNORE";
-    $SIG{ALRM} = sub { _exit(2) };
-    alarm 1;
-    my $write = "";
-    vec($write, fileno(STDOUT), 1) = 1;
-    select(undef, $write, undef, 1) > 0 or _exit(2);
-    syswrite STDOUT, "BLOCKED: Bash checks stopped before completion (limit $ARGV[0] seconds).\n";
-    _exit(2);
-  ' "$_dotfiles_deadline" >&4 || :
-  exit 2
+  refuse --timed "Bash checks stopped before completion (limit $_dotfiles_deadline seconds)."
 fi
 shift
 exec 3>&- 4>&- 5>&1
 # shellcheck disable=SC2034 # used by the sourced Git guard
 _dotfiles_supervised=1
 
-case "${BASH_SOURCE[0]}" in
-  */*) _dotfiles_hook_dir="${BASH_SOURCE[0]%/*}" ;;
-  *) _dotfiles_hook_dir=. ;;
-esac
 _dotfiles_hook_dir="$(cd "$_dotfiles_hook_dir" && pwd -P)"
 # The guards use PATH and need no individual tool exports.
 # shellcheck disable=SC2034 # read by bootstrap-endpoint-path.sh
@@ -239,6 +228,6 @@ for _dotfiles_i in "${!_dotfiles_guards[@]}"; do
   if [ "$_dotfiles_status" -eq 2 ]; then _dotfiles_blocked=1; fi
 done
 printf 'output\n'
-[ "$_dotfiles_blocked" -eq 0 ] || exit 2
+[ "$_dotfiles_blocked" -eq 0 ] || refuse
 [ -z "$_dotfiles_output" ] || printf '%s\n' "$_dotfiles_output"
 exit "$_dotfiles_output_status"

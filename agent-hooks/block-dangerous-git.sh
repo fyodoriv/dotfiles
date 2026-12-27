@@ -7,6 +7,8 @@ set -f # Keep branch words literal when split below.
 # SECONDS counts the hook's whole run; it caps the total time spent in gh.
 SECONDS=0
 _hook_dir="${_dotfiles_hook_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"; unset BASH_ENV ENV
+# shellcheck source=refuse.sh
+source "$_hook_dir/refuse.sh" || exit 2
 # shellcheck source=native-dispatch.sh
 if [ -r "$_hook_dir/native-dispatch.sh" ]; then source "$_hook_dir/native-dispatch.sh"; fi
 # shellcheck source=bootstrap-endpoint-path.sh
@@ -16,8 +18,7 @@ input="${_dotfiles_hook_input-$(cat)}"
 command="${_dotfiles_hook_command-$(printf '%s' "$input" \
   | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)}"
 if [ -z "$command" ]; then
-  printf '%s\n' 'BLOCKED: missing or invalid command input.' >&2
-  exit 2
+  refuse 'missing or invalid command input.'
 fi
 hook_cwd="${_dotfiles_hook_cwd-$(printf '%s' "$input" \
   | /usr/bin/plutil -extract cwd raw -o - -- - 2>/dev/null || true)}"
@@ -58,13 +59,11 @@ guard_with_limit() {
   kill -KILL -- "$group_prefix$timer" 2>/dev/null || true
   { wait "$timer" || true; } 2>/dev/null
   if [ "$status" -eq 137 ]; then
-    printf '%s\n' "BLOCKED: the git guard could not check this command within ${limit} s. Write the file with the Write tool, then run the git command alone." >&2
-    exit 2
+    refuse "the git guard could not check this command within ${limit} s. Write the file with the Write tool, then run the git command alone."
   fi
   # A check that died gave no answer: refuse, or the runner lets the command run.
   if [ "$status" -gt 128 ]; then
-    printf '%s\n' "BLOCKED: the git guard crashed (status $status) before it finished this command. Write the file with the Write tool, then run the git command alone." >&2
-    exit 2
+    refuse "the git guard crashed (status $status) before it finished this command. Write the file with the Write tool, then run the git command alone."
   fi
   exit "$status"
 }
@@ -102,15 +101,13 @@ esac
 unset _without_notes
 
 block() {
-  echo "BLOCKED: '$1' is not permitted. Ask the user to run it manually." >&2
-  exit 2
+  refuse "'$1' is not permitted. Ask the user to run it manually."
 }
 
 # The merged-branch allowance needs one plain git call. Say so, so an agent
 # retries in that form instead of handing a safe delete to the user.
 block_branch_delete() {
-  echo "BLOCKED: 'git branch -D' is allowed only for a branch whose PR is merged, as one plain command with nothing before git and no chain: git -C <absolute repo path> branch -D <branch>. Retry in that form; if it still blocks, the branch is not proven merged, so ask the user. If the command only names the delete (a note, a search, a loop that reads branch names): write the text or script with the file tool and pass the file, and read branch names in a command of their own." >&2
-  exit 2
+  refuse "'git branch -D' is allowed only for a branch whose PR is merged, as one plain command with nothing before git and no chain: git -C <absolute repo path> branch -D <branch>. Retry in that form; if it still blocks, the branch is not proven merged, so ask the user. If the command only names the delete (a note, a search, a loop that reads branch names): write the text or script with the file tool and pass the file, and read branch names in a command of their own."
 }
 
 # A squash merge leaves the branch commits off the default branch, so the safe
@@ -823,8 +820,7 @@ esac
 # the whole text, the conservative check from before.
 
 block_hint() {
-  echo "BLOCKED: '$1' is not permitted. $2" >&2
-  exit 2
+  refuse "'$1' is not permitted. $2"
 }
 
 # In detect mode (the first, process-free text scan) a hit is only recorded;

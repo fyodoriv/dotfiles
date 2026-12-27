@@ -126,7 +126,14 @@ Supervised Git checks use GNU timeout's `--foreground` option so that
 
 The dispatcher blocks with exit 2 if supervision fails, a signal kills
 the worker or an individual check, or the call exceeds 45 seconds.
-Guards write messages to a private blocking pipe. The supervisor drains
+Standalone and supervised guards call `refuse` from `agent-hooks/refuse.sh`.
+It ignores SIGPIPE, uses the shell's printf without temporary storage and
+exits 2 even if the diagnostic fails. Call it without arguments to relay
+an existing refusal. The dispatcher's final message uses its timed mode.
+`make lint` checks for refusal messages and direct refusal exits outside
+the helper.
+
+Supervised guards write messages to a private blocking pipe. The supervisor drains
 it alongside the separate completion reports, stops the helper group,
 then forwards messages if the runner can read them. A full or closed
 error pipe can drop a diagnostic. The refusal still returns exit 2

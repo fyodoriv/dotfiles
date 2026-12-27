@@ -6,6 +6,8 @@
 
 set -euo pipefail
 _hook_dir="${_dotfiles_hook_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
+# shellcheck source=refuse.sh
+source "$_hook_dir/refuse.sh" || exit 2
 # shellcheck source=bootstrap-endpoint-path.sh
 source "$_hook_dir/bootstrap-endpoint-path.sh"
 
@@ -104,7 +106,7 @@ source "$_hook_dir/test-command.sh"
 # True when one simple command (no && ; |) is a heavy run.
 _is_heavy() {
   local -a w
-  read -r -a w <<< "$1" || true
+  read -r -a w < <(printf '%s\n' "$1") || true
   _normalize_command queue "$_lookup_ok" || return 1
   # uv run / uvx / python -m pytest / bash <script>.sh run the program after them.
   case "${w[0]}" in
@@ -263,7 +265,7 @@ _heavy_segments() {
   # output feeds nothing: no pipe (| or |&) or process substitution anywhere in
   # the command, and not a line lifted out of $(...), backticks, sh -c, or eval
   # text.
-  grep -qE '(^|[^|])\|([^|]|$)|[<>]\(' <<< "$stripped" && piped=1
+  grep -qE '(^|[^|])\|([^|]|$)|[<>]\(' < <(printf '%s\n' "$stripped") && piped=1
   while IFS= read -r line; do
     _lookup_ok=1
     [ "$piped" -eq 0 ] || _lookup_ok=0
@@ -273,14 +275,14 @@ _heavy_segments() {
       case "$seg" in heavy-run|heavy-run\ *) continue ;; esac
       _is_heavy "$seg" && printf '%s\n' "$seg"
     done < <(printf '%s\n' "$line" | sed -E 's/\{\}/ARG/g; s/(&&|\|\||;|\||[(){}])/\n/g')
-  done <<< "$stripped"
+  done < <(printf '%s\n' "$stripped")
 }
 
 # True when the words run a shell that reads its script from stdin.
 _reads_stdin_script() {
   local -a w
   local a skip=0
-  read -r -a w <<< "${1//$'\n'/ }" || true
+  read -r -a w < <(printf '%s\n' "${1//$'\n'/ }") || true
   _normalize_command queue || return 1
   case "${w[0]}" in sh|bash|zsh|dash|ksh) ;; *) return 1 ;; esac
   for a in "${w[@]:1}"; do
@@ -473,12 +475,11 @@ _suggest() {
 
 # #1206: Refuse here so the retry gets its own before-tool guard checks (#883).
 # Keep the suggestion on stderr and leave stdout empty.
-echo "BLOCKED: a full test suite or build must queue on the Mac-wide lock. Run this as \`heavy-run <command>\`." >&2
-if suggestion="$(_suggest "$command")"; then
-  {
-    echo "Run this exact command instead:"
-    printf '%s\n' "$suggestion"
-    echo "In Claude Code, also set run_in_background: true. A queued run can wait longer than the Bash timeout."
-  } >&2
+reason='a full test suite or build must queue on the Mac-wide lock. Run this as `heavy-run <command>`.'
+if suggestion="$(_suggest "$command" 2>/dev/null)"; then
+  reason+="
+Run this exact command instead:
+$suggestion
+In Claude Code, also set run_in_background: true. A queued run can wait longer than the Bash timeout."
 fi
-exit 2
+refuse "$reason"

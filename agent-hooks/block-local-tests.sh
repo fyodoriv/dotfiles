@@ -30,6 +30,8 @@ runner_letters='^([^b]*b[^a]*a[^t]*t[^s]*s|[^m]*m[^a]*a[^k]*k[^e]*e)'
 # Load the shared PATH setup only past the fast exit: the steps above use
 # absolute paths, and the bootstrap doubles the hook's time.
 _hook_dir="${_dotfiles_hook_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
+# shellcheck source=refuse.sh
+source "$_hook_dir/refuse.sh" || exit 2
 # shellcheck source=bootstrap-endpoint-path.sh
 source "$_hook_dir/bootstrap-endpoint-path.sh"
 
@@ -74,7 +76,7 @@ done < <(printf '%s\n' "$stripped" \
 # True when one simple command runs a test suite.
 _is_test_run() {
   local -a w
-  read -r -a w <<< "$1" || true
+  read -r -a w < <(printf '%s\n' "$1") || true
   _normalize_command local || return 1
   local tool="${w[0]##*/}" a
   case "$tool" in
@@ -131,21 +133,18 @@ while IFS= read -r line; do
     if _is_test_run "$seg"; then hit="$seg"; break 2; fi
   # An empty {} is an xargs or find placeholder, not a brace group.
   done < <(printf '%s\n' "$line" | sed -E 's/\{\}/ARG/g; s/(&&|\|\||;|\||[(){}])/\n/g')
-done <<< "$stripped"
+done < <(printf '%s\n' "$stripped")
 [ -n "$hit" ] || exit 0
 
 for d in "${dirs[@]}"; do
   if _is_dotfiles_checkout "$d"; then
-    cat >&2 <<'MSG'
-BLOCKED: dotfiles tests run on CI only, not on this Mac.
+    refuse 'dotfiles tests run on CI only, not on this Mac.
 Run `make lint` (or `shellcheck <file>`) locally. Then push the branch and read CI:
   gh run list --repo fyodoriv/dotfiles --workflow CI --commit "$(git rev-parse HEAD)"
   bash ~/.claude/codeassist/hooks-scripts/lib/ci-watch-fail-fast.sh <run-id> --repo fyodoriv/dotfiles
   gh run view <run-id> --log-failed
   gh pr checks <number> --repo fyodoriv/dotfiles   (one look, before merge)
-See docs/ci-setup.md ("Lint local, tests on CI").
-MSG
-    exit 2
+See docs/ci-setup.md ("Lint local, tests on CI").'
   fi
 done
 exit 0

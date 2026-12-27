@@ -1033,8 +1033,9 @@ less, and runs over 5 minutes used 78% of the run time.
 - A command is short when its last passed run in the same project took
   `heavy_run_short_seconds` or less (default 60). A new command keeps arrival order.
 - Short runs go first, from shortest to longest. Ties keep arrival order.
-  No run passes an exclusive ticket or a ticket that has waited 5 times
-  the limit (300 seconds by default).
+  Duration sorting stops at an exclusive ticket or a ticket that has waited
+  5 times the limit (300 seconds by default). The scheduler can still skip
+  an aged ticket when its project or browser has reached its cap.
 - Only the order changes. Slots, the project cap, the load cap and the memory
   checks stay the same.
 - Only a run that exits 0 counts. A failed or killed run changes nothing.

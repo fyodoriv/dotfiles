@@ -419,27 +419,35 @@ queue_short_commands() {
   : > "$log"
   start_fifo_holder
   wait_held
-  "$SCRIPT" sh -c "echo slower >>'$log'" &
+  "$SCRIPT" sh -c "echo unknown >>'$log'" &
   wait_queued 1
+  "$SCRIPT" sh -c "echo slower >>'$log'" &
+  wait_queued 2
   if [ "$1" = aged ]; then
-    perl -e 'my $then = time() - 301; for (@ARGV) { next unless m{/\d+-[1-9]\d*$}; utime $then, $then, $_ or die }' "$HEAVY_RUN_DIR"/queue/*-*
+    # Age only the second ticket. Aging the first would mask overtaking.
+    perl -e '
+      my @tickets = sort grep { m{/\d+-[1-9]\d*$} } @ARGV;
+      die unless @tickets == 2;
+      my $then = time() - 301;
+      utime $then, $then, $tickets[1] or die;
+    ' "$HEAVY_RUN_DIR"/queue/*-*
   fi
   "$SCRIPT" sh -c "echo first >>'$log'" &
-  wait_queued 2
-  "$SCRIPT" sh -c "echo second >>'$log'" &
   wait_queued 3
+  "$SCRIPT" sh -c "echo second >>'$log'" &
+  wait_queued 4
   release_fifo_holder
   wait
 }
 
 @test "heavy-run: the shortest known runs start first with stable ties" {
   queue_short_commands fresh
-  [ "$(cat "$BATS_TEST_TMPDIR/order")" = $'first\nsecond\nslower' ]
+  [ "$(cat "$BATS_TEST_TMPDIR/order")" = $'first\nsecond\nslower\nunknown' ]
 }
 
-@test "heavy-run: a short ticket waiting five minutes cannot be passed" {
+@test "heavy-run: duration sorting stops at a short ticket waiting five minutes" {
   queue_short_commands aged
-  [ "$(cat "$BATS_TEST_TMPDIR/order")" = $'slower\nfirst\nsecond' ]
+  [ "$(cat "$BATS_TEST_TMPDIR/order")" = $'unknown\nslower\nfirst\nsecond' ]
 }
 
 @test "heavy-run: a run behind a later short run names it as its blocker" {

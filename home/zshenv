@@ -1,3 +1,7 @@
+# Saved `fnm env` and `brew shellenv` output (#1462). This file is a link into
+# the repo, so `:A` finds the file beside it.
+source "${${(%):-%x}:A:h}/shell-init-cache.zsh"
+
 # Make Node available in all shells (including non-interactive IDE terminals).
 # WebStorm's terminal identifies itself before zshrc loads. Its fast path needs
 # the default Node for Claude Code, but does not need fnm's per-directory setup.
@@ -16,11 +20,13 @@ if (( _dotfiles_fast_jetbrains )); then
   if [[ -n "$_dotfiles_node_version" && -x "$_dotfiles_node_bin/node" ]]; then
     export PATH="$_dotfiles_node_bin:$PATH"
   elif command -v fnm &>/dev/null; then
-    eval "$(fnm env --arch "$(uname -m | sed 's/x86_64/x64/')" --corepack-enabled --version-file-strategy=recursive --shell zsh 2>/dev/null)"
+    _dotfiles_fnm_env --arch "${CPUTYPE/x86_64/x64}" --corepack-enabled --version-file-strategy=recursive --shell zsh
+    eval "$REPLY"
   fi
   unset _dotfiles_node_version _dotfiles_node_bin
 elif command -v fnm &>/dev/null; then
-  eval "$(fnm env --arch "$(uname -m | sed 's/x86_64/x64/')" --corepack-enabled --version-file-strategy=recursive --shell zsh 2>/dev/null)"
+  _dotfiles_fnm_env --arch "${CPUTYPE/x86_64/x64}" --corepack-enabled --version-file-strategy=recursive --shell zsh
+  eval "$REPLY"
 fi
 unset _dotfiles_fast_jetbrains
 

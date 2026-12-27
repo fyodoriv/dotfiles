@@ -35,7 +35,8 @@ ZSHENV="$REPO_ROOT/home/zshenv"
   # Mock a fresh dotfiles tree, symlink ~/.zshrc to it, and source just
   # the PATH block. The block must put `<repo>/bin` on PATH.
   local tmp
-  tmp=$(mktemp -d)
+  # The block names the real folder, and /var is a link on macOS.
+  tmp=$(cd "$(mktemp -d)" && pwd -P)
   mkdir -p "$tmp/dotfiles/home" "$tmp/dotfiles/bin" "$tmp/home"
   cp "$ZSHRC" "$tmp/dotfiles/home/zshrc"
   ln -s "$tmp/dotfiles/home/zshrc" "$tmp/home/.zshrc"
@@ -43,7 +44,7 @@ ZSHENV="$REPO_ROOT/home/zshenv"
   chmod +x "$tmp/dotfiles/bin/morning"
 
   # Source just the PATH block (lines 28-37 in the current file).
-  HOME="$tmp/home" PATH="/usr/bin:/bin" bash -c '
+  HOME="$tmp/home" PATH="/usr/bin:/bin" /bin/zsh -dfc '
     set -e
     sed -n "/^# ── PATH/,/^unset _dotfiles_bin/p" "'"$tmp"'/dotfiles/home/zshrc" > "'"$tmp"'/path-block.sh"
     # shellcheck disable=SC1091
@@ -68,7 +69,7 @@ ZSHENV="$REPO_ROOT/home/zshenv"
   # Plain file, not a symlink.
   echo '# placeholder' > "$tmp/home/.zshrc"
 
-  HOME="$tmp/home" PATH="/usr/bin:/bin" bash -c '
+  HOME="$tmp/home" PATH="/usr/bin:/bin" /bin/zsh -dfc '
     set -e
     sed -n "/^# ── PATH/,/^unset _dotfiles_bin/p" "'"$tmp"'/zshrc" > "'"$tmp"'/path-block.sh"
     # shellcheck disable=SC1091
@@ -255,11 +256,11 @@ FNM
   mkdir -p "$tmp/home/.opencode/bin"
   sed -n "/^# ── PATH/,/^unset _dotfiles_bin/p" "$ZSHRC" > "$tmp/path-block.sh"
 
-  run env HOME="$tmp/home" PATH="/usr/bin:/bin" bash -c '. "$1"; echo "PATH=$PATH"' _ "$tmp/path-block.sh"
+  run env HOME="$tmp/home" PATH="/usr/bin:/bin" /bin/zsh -dfc '. "$1"; echo "PATH=$PATH"' _ "$tmp/path-block.sh"
   [[ "$output" == *"$tmp/home/.opencode/bin:"* ]]
 
   rmdir "$tmp/home/.opencode/bin"
-  run env HOME="$tmp/home" PATH="/usr/bin:/bin" bash -c '. "$1"; echo "PATH=$PATH"' _ "$tmp/path-block.sh"
+  run env HOME="$tmp/home" PATH="/usr/bin:/bin" /bin/zsh -dfc '. "$1"; echo "PATH=$PATH"' _ "$tmp/path-block.sh"
   [[ "$output" != *".opencode/bin"* ]]
   rm -rf "$tmp"
 }

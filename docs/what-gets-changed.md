@@ -19,6 +19,21 @@ Running `chezmoi apply` (or `dotfiles apply`) will:
 > `dotfiles defaults-preview` for managed preferences. These previews
 > cover different parts of apply.
 
+### Review file differences without applying
+
+Compare templates from the branch under review with the installed files.
+Run `chezmoi execute-template` with the template on standard input and
+keep the installed source directory in the template data. Pointing
+`--source` at a temporary worktree changes Git’s hooks path in the preview.
+Report only filenames and whether the settings match.
+
+| File | Which settings to keep |
+|---|---|
+| `netdata.conf` | Use the template’s disabled apps collector. The load sampler already records the busiest processes. |
+| `.gitconfig` | Keep the installed checkout’s hooks path. Review any local maintenance registrations before replacing the file. |
+| `.npmrc` | Compare the output of `modify_private_dot_npmrc` with its input in memory. Keep local credentials and mode `0600`. Formatting alone needs no repair. |
+| `com.dotfiles.*.plist` | Compare each installed job with its rendered template. Leave matching jobs alone. A file match does not prove that launchd loaded it. |
+
 > **Undo.** Run `dotfiles uninstall --dry-run` to review job and symlink
 > removal. Use the installer’s `restore` command for backed-up files and
 > macOS preferences. Packages and other lifecycle side effects can remain.

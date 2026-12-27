@@ -227,6 +227,7 @@ link_of() { sed -n 's/^FNM_MULTISHELL_PATH=//p'; }
   [[ "$code" != *'uname -m'* ]]
   [[ "$code" != *'readlink '* ]]
   [[ "$code" != *'$(dirname'* ]]
-  [[ "$code" != *'$(fnm env'* ]]
+  # The zshrc fnm fallback runs only without ~/.cache/zsh/fnm.zsh (#1626).
+  [[ "$(grep -v '^ *#' "$ZSHENV")" != *'$(fnm env'* ]]
   [[ "$code" != *'brew shellenv)'* ]]
 }

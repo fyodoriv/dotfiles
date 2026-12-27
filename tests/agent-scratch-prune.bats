@@ -1403,7 +1403,10 @@ if [ "$1" = "${STALL:-}" ]; then
   if [ "$1" = rm ]; then sleep 4; else exec sleep 15; fi
 fi
 case "$1" in
-  list) printf 'NAME ID SIZE MOD\nbig:1b a 1 GB x\n' ;;
+  list)
+    printf 'NAME ID SIZE MOD\nbig:1b a 1 GB x\n'
+    if [ "${INTERRUPT:-}" = prompt ]; then echo 'big:2b b 2 GB x'; fi ;;
+  run) exit 1 ;;
   ps) echo "NAME ID SIZE PROCESSOR UNTIL" ;;
   rm)
     case "${INTERRUPT:-}" in
@@ -1424,26 +1427,31 @@ SH
   export LOCAL_MODELS_PRUNE_DAYS=14
 }
 
-@test "interrupted model cleanup defers due package caches and releases the lock" {
+@test "low space clears due caches before model failure and releases the lock" {
   setup_model_prune
   printf '#!/bin/bash\necho header\necho "vol 0 0 1000 0%% /"\n' > "$TEST_DIR/stub/df"
   export AGENT_SCRATCH_CLEANUP="$TEST_DIR/stub/cleanup-stub"
   printf '#!/bin/bash\necho "$*" >> "$HOME/packages"\n' > "$AGENT_SCRATCH_CLEANUP"
   chmod +x "$TEST_DIR/stub/df" "$AGENT_SCRATCH_CLEANUP"
-  for failure in signal error; do
+  local stamp="$HOME/.local/share/dotfiles/package-caches-cleared"
+  for failure in signal error prompt; do
+    rm -f "$stamp" "$HOME/packages"
+    if [ "$failure" = prompt ]; then echo 'big big:2b' > "$LOCAL_MODELS_CURRENT"; fi
     SECONDS=0
     INTERRUPT="$failure" AGENT_SCRATCH_TIMEOUT_SECONDS=4 run gtimeout --kill-after=2 9 "$SCRIPT" --low-space
     [ "$status" -eq 1 ]
     [ "$SECONDS" -lt 8 ]
     [[ "$output" == *"agent-scratch-prune: model cleanup failed"* ]]
-    [ ! -e "$HOME/packages" ]
-    [ ! -e "$HOME/.local/share/dotfiles/package-caches-cleared" ]
+    if [ "$failure" = prompt ]; then [[ "$output" == *"test prompt failed"* ]]; fi
+    [ "$(cat "$HOME/packages")" = "--caches" ]
+    [ -f "$stamp" ]
   done
   [ -e "$HOME/removing" ]
+  : > "$LOCAL_MODELS_CURRENT"
   run "$SCRIPT" --low-space
   [ "$status" -eq 0 ]
   grep -Fx big:1b "$HOME/removed"
-  grep -Fx -- --caches "$HOME/packages"
+  [ "$(cat "$HOME/packages")" = "--caches" ]
 }
 
 @test "stalled Ollama list and ps release the lock before a working model prune" {

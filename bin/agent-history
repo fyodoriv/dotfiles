@@ -27,12 +27,14 @@ Usage: agent-history [--days N] [--apply]
                it as *.jsonl.older-*
 
 Exit status: 0 done; 1 a file failed or was refused (originals and existing
-files stay); 2 bad use or no agentsview index; 3 zstd is missing.
+files stay); 2 bad use, no index or weekly viewer or snapshot unavailable;
+3 zstd is missing.
 
 Overrides (tests): CLAUDE_PROJECTS_DIR, AGENTSVIEW_DATA_DIR,
 AGENT_HISTORY_ARCHIVE_DIR, AGENT_HISTORY_PACK_BYTES, AGENT_HISTORY_ZSTD.
 """
 import argparse
+import datetime
 import errno
 import fcntl
 import hashlib
@@ -46,8 +48,11 @@ import sys
 import tempfile
 import time
 import urllib.parse
+from zoneinfo import ZoneInfo
 
 LIMIT_GB = 15
+WEEKLY = os.environ.get("AGENT_HISTORY_WEEKLY") == "1"
+SUCCESS = ".last-weekly-success"
 AGES = (7, 14, 30, 60, 90)
 # A restore reads its pack from the start, so a pack stays near this size.
 PACK_BYTES = 10**9
@@ -55,6 +60,8 @@ SAMPLE_BYTES = 2 * 10**9
 SAMPLE_RUNS = 8
 BLOCK = 1 << 20
 RESTORING = ".agent-history-"
+STAGING = ".agent-history-stage-"
+CONFLICT = ".agent-history-conflict-"
 # A 128 MB window. On real sessions --long=30 gave the same size and needed
 # 1.3 GB of memory instead of 0.3 GB.
 LONG = "--long=27"
@@ -66,9 +73,16 @@ def folder(variable, default):
     return os.path.abspath(os.path.expanduser(os.environ.get(variable) or default))
 
 
-def files_under(root):
+def files_under(root, pending=None):
     """Yield (path, lstat) for every regular file; never follows a link."""
-    for directory, _, names in os.walk(root):
+    for directory, children, names in os.walk(root):
+        if pending is not None:
+            for child in children[:]:
+                if child.startswith(CONFLICT):
+                    children.remove(child)
+                elif child.startswith(STAGING):
+                    children.remove(child)
+                    pending.append(os.path.join(directory, child))
         for name in names:
             path = os.path.join(directory, name)
             try:
@@ -87,15 +101,120 @@ def gigabytes(size):
     return f"{size / 1e9:.2f} GB"
 
 
+def viewer_ready(database):
+    if not all(os.path.isfile(database + suffix) for suffix in ("", "-wal", "-shm")):
+        return False
+    try:
+        result = subprocess.run(["agentsview", "serve", "status"], capture_output=True, timeout=10)
+        return result.returncode == 0 and result.stdout.startswith(b"agentsview ")
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def open_files():
+    """One lsof pass per decision. Device and inode also cover hard links."""
+    try:
+        result = subprocess.run(["lsof", "-nP", "-F0fDi"], capture_output=True,
+                                check=True, timeout=30)
+        held = set()
+        for line in result.stdout.splitlines():
+            if not line.startswith(b"f"):
+                continue
+            fields = {part[:1]: part[1:] for part in line.split(b"\0")}
+            if b"D" in fields and b"i" in fields:
+                held.add((int(fields[b"D"], 16), int(fields[b"i"])))
+        if held:
+            return held
+    except (subprocess.SubprocessError, ValueError):
+        pass
+    raise OSError("open files unknown")
+
+
+def proof_file(path):
+    """Open only regular files. A redirected lock cannot prove exclusion."""
+    stream = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        stream.close()
+        raise OSError("invalid proof file")
+    return stream
+
+
+def snapshot_ready():
+    """Hold owner-time's shared lock until packing finishes, including on wake."""
+    state = os.path.expanduser("~/.local/state/revamp")
+    lock = None
+    try:
+        lock = proof_file(os.path.join(state, "owner-time.lock"))
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        with proof_file(os.path.join(state, "owner-time-meta.json")) as source:
+            meta = json.load(source)
+        # owner-time publishes both watermarks with the same run timestamp
+        # only after saving both sources. The weekly job starts a Sunday week.
+        # Ignore the invoking shell's TZ. If launchd reaches Sunday before
+        # the owner does, a snapshot from the previous week cannot qualify.
+        with open("/etc/localtime", "rb") as source:
+            machine = ZoneInfo.from_file(source)
+        zone = os.environ.get("AGENT_HISTORY_OWNER_TZ")
+        owner = ZoneInfo(zone) if zone else machine
+        now = time.time()
+        day = max(datetime.datetime.fromtimestamp(now, tz).date() for tz in (owner, machine))
+        sunday = day - datetime.timedelta(days=day.isoweekday() % 7)
+        start = datetime.datetime.combine(sunday, datetime.time(), tzinfo=owner).timestamp()
+        through = meta["prompts_through"]
+        if through == meta["app_through"] and start <= through <= now:
+            lock.week_start = start
+            return lock
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    if lock:
+        lock.close()
+    return None
+
+
+def success_marker(archive_dir):
+    path = os.path.join(archive_dir, SUCCESS)
+    try:
+        with proof_file(path) as marker:
+            info = os.fstat(marker.fileno())
+    except FileNotFoundError:
+        return None
+    if info.st_nlink != 1:
+        raise OSError("unsafe success marker")
+    return info
+
+
+def packed_this_week(archive_dir, week_start):
+    # Nightly snapshots advance every day. Only Sunday resets eligibility.
+    marker = success_marker(archive_dir)
+    return marker is not None and marker.st_mtime >= week_start
+
+
+def weekly_current(archive_dir, now):
+    """Compare the last success or first install with the last two local Sundays."""
+    sunday = now.replace(hour=4, minute=30, second=0, microsecond=0)
+    sunday -= datetime.timedelta(days=now.isoweekday() % 7)
+    if sunday > now:
+        sunday -= datetime.timedelta(days=7)
+    try:
+        marker = success_marker(archive_dir)
+        if marker is None:
+            marker = os.stat(os.path.expanduser("~/Library/LaunchAgents/com.dotfiles.agent-history.plist"))
+        return marker.st_mtime >= (sunday - datetime.timedelta(days=7)).timestamp()
+    except OSError:
+        return False
+
+
 def indexed_sessions(data_dir):
     """Map transcript path to the size agentsview stored; None without an index."""
     database = os.path.join(data_dir, "sessions.db")
     if not os.path.isfile(database):
         return None
+    if WEEKLY and not viewer_ready(database):
+        return None
     address = f"file:{urllib.parse.quote(database)}?mode=ro"
     # A stopped agentsview leaves no -wal file, and SQLite then refuses a plain
     # read-only open. With no -wal file there is no writer, so immutable is safe.
-    addresses = [address] if os.path.exists(database + "-wal") else [address, address + "&immutable=1"]
+    addresses = [address] if WEEKLY or os.path.exists(database + "-wal") else [address, address + "&immutable=1"]
     for candidate in addresses:
         try:
             connection = sqlite3.connect(candidate, uri=True, timeout=30)
@@ -150,7 +269,7 @@ def private_folders(path):
 
 def identity(info):
     # ctime too: a rewrite can put the size and the mtime back.
-    return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 def feed(pipe, block):
@@ -230,6 +349,89 @@ def verify(pack, records):
         raise OSError("zstd failed")
 
 
+def put_back(source, target):
+    # Never overwrite a chat recreated while its previous version was staged.
+    try:
+        os.link(source, target, follow_symlinks=False)
+    except FileExistsError:
+        # A previous restore may have stopped after link and before unlink.
+        if not os.path.samestat(os.lstat(source), os.lstat(target)):
+            raise
+    os.unlink(source)
+
+
+def recover_stages(pending):
+    """Under the archive lock, recover interrupted moves before the next pack."""
+    recovered, conflicts = set(), 0
+    for folder_path in pending:
+        info = os.lstat(folder_path)
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise OSError("unsafe staging directory")
+        for name in os.listdir(folder_path):
+            source = os.path.join(folder_path, name)
+            if not name.endswith(".jsonl") or not stat.S_ISREG(os.lstat(source).st_mode):
+                raise OSError("unexpected staged file")
+            target = os.path.join(os.path.dirname(folder_path), name)
+            recovered.add(target)
+            try:
+                put_back(source, target)
+            except FileExistsError:
+                # Leave both versions, but finish recovering the other chats.
+                conflicts += 1
+        if os.listdir(folder_path):
+            # Only genuine conflicts remain. Keep them private beside the
+            # project and out of both discovery and future recovery passes.
+            destination = tempfile.mkdtemp(dir=os.path.dirname(folder_path), prefix=CONFLICT)
+            os.replace(folder_path, destination)
+        else:
+            os.rmdir(folder_path)
+    return recovered, conflicts
+
+
+def retire(records):
+    """Remove only closed originals that still match the verified pack."""
+    folders, staged = {}, {}
+    moved = 0
+    try:
+        for path, info, _, _, digest, complete in records:
+            if not complete or info.st_nlink != 1 or identity(os.lstat(path)) != identity(info):
+                continue
+            parent = os.path.dirname(path)
+            if parent not in folders:
+                folders[parent] = tempfile.mkdtemp(dir=parent, prefix=STAGING)
+            target = os.path.join(folders[parent], os.path.basename(path))
+            os.rename(path, target)
+            staged[target] = (path, info, digest)
+        held = open_files() if staged else set()
+        for target, (path, info, digest) in list(staged.items()):
+            current = os.lstat(target)
+            # Rename changes ctime. Verify the bytes too, in case a writer
+            # restored the size and mtime before the rename.
+            if (identity(current)[:-1] != identity(info)[:-1] or current.st_nlink != 1
+                    or (info.st_dev, info.st_ino) in held or os.path.lexists(path)):
+                continue
+            with open(target, "rb") as stream:
+                if read_exactly(stream, info.st_size) != digest or stream.read(1):
+                    continue
+            if ((info.st_dev, info.st_ino) not in open_files()
+                    and identity(os.lstat(target)) == identity(current)):
+                os.unlink(target)
+                del staged[target]
+                moved += 1
+    finally:
+        for target, (path, _, _) in staged.items():
+            try:
+                put_back(target, path)
+            except OSError:
+                pass  # Keep both versions on a name collision.
+        for folder_path in folders.values():
+            try:
+                os.rmdir(folder_path)
+            except OSError:
+                pass  # A retained original still needs this directory.
+    return moved
+
+
 def write_pack(files, projects, archive_dir):
     """Move files into one verified pack; return (moved, pack size on disk)."""
     name = os.path.join(archive_dir, f"{time.time_ns()}-{os.getpid()}")
@@ -271,15 +473,7 @@ def write_pack(files, projects, archive_dir):
                 os.unlink(path)
     # The new names must be on disk before the originals go.
     sync_folder(archive_dir)
-    moved = 0
-    for path, info, _, _, _, complete in records:
-        # Last step before the removal: a session that changed stays.
-        try:
-            if complete and identity(os.lstat(path)) == identity(info):
-                os.unlink(path)
-                moved += 1
-        except OSError:
-            pass
+    moved = retire(records)
     return moved, sum(os.lstat(name + end).st_blocks * 512 for end in (".zst", ".index.json"))
 
 
@@ -325,14 +519,25 @@ def kept_share(files):
     return packed / raw if raw else 0
 
 
-def apply(move, projects, archive_dir):
+def apply(move, projects, archive_dir, pending, week_start=None):
     private_folders(archive_dir)
     with open(os.path.join(archive_dir, ".lock"), "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            if WEEKLY:
+                return 1
             print("  another run is moving files; nothing to do")
             return 0
+        # A second launch may have waited for a previous run during discovery.
+        if WEEKLY and packed_this_week(archive_dir, week_start):
+            print("  moved: 0 (already packed this week)")
+            return 0
+        recovered, conflicts = recover_stages(pending)
+        if conflicts:
+            print(f"  staged conflicts: {conflicts} (both copies kept)")
+        # Recovery changes the link count and ctime after discovery.
+        move = [(path, info) for path, info in move if path not in recovered]
         # Under the lock, a partial file can only be left by a killed run.
         names = os.listdir(archive_dir)
         # So can a pack with no index that is the same file as a partial one: it
@@ -361,6 +566,13 @@ def apply(move, projects, archive_dir):
                 continue
             moved += count
             packed_bytes += size
+        if WEEKLY and moved == len(move):
+            success_marker(archive_dir)
+            # Replace the directory entry. Even a link swapped in after the
+            # check cannot redirect a write or timestamp change to its target.
+            handle, stamp = tempfile.mkstemp(dir=archive_dir, suffix=".partial")
+            os.close(handle)
+            os.replace(stamp, os.path.join(archive_dir, SUCCESS))
     failed = len(move) - moved
     print(f"  moved: {moved} file(s) into {gigabytes(packed_bytes)}; failed and kept: {failed}")
     return 1 if failed else 0
@@ -566,6 +778,7 @@ def main():
     parser.add_argument("--days", type=int, default=14)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--apply", action="store_true")
+    action.add_argument("--check-weekly", action="store_true", help="exit 1 after two missed Sunday runs")
     action.add_argument("--restore", metavar="SESSION_ID")
     options = parser.parse_args()
     if options.restore is not None and (not options.restore or os.sep in options.restore or options.restore in (".", "..")):
@@ -576,17 +789,47 @@ def main():
     projects = os.path.realpath(folder("CLAUDE_PROJECTS_DIR", "~/.claude/projects"))
     data_dir = folder("AGENTSVIEW_DATA_DIR", "~/.agentsview")
     archive_dir = folder("AGENT_HISTORY_ARCHIVE_DIR", "~/.local/share/dotfiles/agent-history")
+    if options.check_weekly:
+        return 0 if weekly_current(archive_dir, datetime.datetime.now()) else 1
+    if WEEKLY:
+        snapshot = snapshot_ready()
+        if not options.apply or snapshot is None:
+            print("  skipped: 1 (weekly snapshot unavailable)")
+            return 2
+        with snapshot:
+            if packed_this_week(archive_dir, snapshot.week_start):
+                print("  moved: 0 (already packed this week)")
+                return 0
+            return run_history(options, projects, data_dir, archive_dir, snapshot.week_start)
+    return run_history(options, projects, data_dir, archive_dir)
+
+
+def run_history(options, projects, data_dir, archive_dir, week_start=None):
+    if WEEKLY:
+        index = indexed_sessions(data_dir)
+        if index is None:
+            return 2
     if not ZSTD:
+        if WEEKLY:
+            return 3
         print("agent-history: zstd is missing, nothing changed. Run: brew install zstd", file=sys.stderr)
         return 3
     if options.restore:
         return restore(options.restore, projects, archive_dir)
     now = time.time()
-    files = list(files_under(projects))
+    pending = []
+    files = list(files_under(projects, pending))
     transcripts = [(path, info) for path, info in files if path.endswith(".jsonl")]
 
     def older(days):
         return [(path, info) for path, info in transcripts if now - info.st_mtime > days * 86400]
+
+    if WEEKLY:
+        eligible = [(path, info) for path, info in older(options.days) if index.get(path) == info.st_size]
+        held = open_files() if eligible else set()
+        move = [(path, info) for path, info in eligible if (info.st_dev, info.st_ino) not in held]
+        print(f"  eligible: {len(eligible)} file(s), {gigabytes(disk_bytes(eligible))}; open: {len(eligible) - len(move)}")
+        return apply(sorted(move), projects, archive_dir, pending, week_start)
 
     sizes = {
         "transcripts": disk_bytes(files),
@@ -608,6 +851,9 @@ def main():
     move, kept = [], []
     for path, info in older(options.days):
         (move if index.get(path) == info.st_size else kept).append((path, info))
+    if options.apply and move:
+        held = open_files()
+        move = [(path, info) for path, info in move if (info.st_dev, info.st_ino) not in held]
     print(f"  rule ({options.days} days) moves: {len(move)} file(s), {gigabytes(disk_bytes(move))}")
     print(f"  kept, not in agentsview at this size: {len(kept)} file(s), {gigabytes(disk_bytes(kept))}")
     # Path order puts a session next to its subagents and its project.
@@ -623,8 +869,14 @@ def main():
         print(f"  packs keep {share:.0%} of the size (measured on a sample): about {gigabytes(copies)}")
         print(f"  expected total after: {gigabytes(left + copies)}")
         return 0
-    return apply(move, projects, archive_dir)
+    return apply(move, projects, archive_dir, pending)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except OSError:
+        if not WEEKLY:
+            raise
+        print("  failed runs: 1")
+        sys.exit(1)

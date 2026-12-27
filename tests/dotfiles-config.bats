@@ -44,6 +44,38 @@ cfg() { run bash "$REPO_ROOT/bin/dotfiles" config "$@"; }
 table_keys() { yq -r '.settings | keys | .[]' "$TABLE"; }
 cfg_hash() { shasum -a 256 "$CFG" | awk '{ print $1 }'; }
 
+@test "history defaults to seven only on owner Macs and accepts zero to disable" {
+  cfg get agent_history_days
+  [ "$output" = 0 ]
+  sed -i.bak 's/^  owner_machine: false$/  owner_machine: true/' "$CFG" && rm -f "$CFG.bak"
+  cfg get agent_history_days
+  [ "$output" = 7 ]
+  cfg set agent_history_days 6
+  [ "$status" -eq 2 ]
+  cfg set agent_history_days 0
+  [ "$status" -eq 0 ]
+  cfg get agent_history_days
+  [ "$output" = 0 ]
+}
+
+@test "owner upgrade offers seven for legacy zero and remembers an explicit off" {
+  [ -n "$REAL_CHEZMOI" ] || skip "chezmoi is unavailable"
+  sed -i.bak 's/^  owner_machine: false$/  owner_machine: true/' "$CFG" && rm -f "$CFG.bak"
+  echo '  agent_history_days: 0' >> "$CFG"
+  cp "$CFG" "$TEST_DIR/legacy"
+  "$REAL_CHEZMOI" init --source "$REPO_ROOT" --config "$CFG" --config-path "$CFG" --promptDefaults >/dev/null 2>&1
+  cfg get agent_history_days
+  [ "$output" = 7 ]
+  cp "$TEST_DIR/legacy" "$CFG"
+  cfg set agent_history_days 0
+  [ "$status" -eq 0 ]
+  [ "$(yq -r '.data.agent_history_configured' "$CFG")" = true ]
+  "$REAL_CHEZMOI" init --source "$REPO_ROOT" --config "$CFG" --config-path "$CFG" --promptDefaults >/dev/null 2>&1
+  "$REAL_CHEZMOI" init --source "$REPO_ROOT" --config "$CFG" --config-path "$CFG" --promptDefaults >/dev/null 2>&1
+  cfg get agent_history_days
+  [ "$output" = 0 ]
+}
+
 @test "owner-machine scope default is off and explicit choices survive init" {
   [ -n "$REAL_CHEZMOI" ] || skip "chezmoi is unavailable"
   local choice dir config actual

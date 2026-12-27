@@ -48,6 +48,7 @@ import sys
 import tempfile
 import time
 import urllib.parse
+from zoneinfo import ZoneInfo
 
 LIMIT_GB = 15
 WEEKLY = os.environ.get("AGENT_HISTORY_WEEKLY") == "1"
@@ -126,22 +127,38 @@ def open_files():
     raise OSError("open files unknown")
 
 
+def proof_file(path):
+    """Open only regular files. A redirected lock cannot prove exclusion."""
+    stream = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        stream.close()
+        raise OSError("invalid proof file")
+    return stream
+
+
 def snapshot_ready():
     """Hold owner-time's shared lock until packing finishes, including on wake."""
     state = os.path.expanduser("~/.local/state/revamp")
     lock = None
     try:
-        lock = open(os.path.join(state, "owner-time.lock"), "rb")
+        lock = proof_file(os.path.join(state, "owner-time.lock"))
         fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        with open(os.path.join(state, "owner-time-meta.json"), encoding="utf-8") as source:
+        with proof_file(os.path.join(state, "owner-time-meta.json")) as source:
             meta = json.load(source)
         # owner-time publishes both watermarks with the same run timestamp
         # only after saving both sources. The weekly job starts a Sunday week.
-        now = datetime.datetime.now()
-        sunday = now.date() - datetime.timedelta(days=now.isoweekday() % 7)
-        start = datetime.datetime.combine(sunday, datetime.time()).timestamp()
+        # Ignore the invoking shell's TZ. If launchd reaches Sunday before
+        # the owner does, a snapshot from the previous week cannot qualify.
+        with open("/etc/localtime", "rb") as source:
+            machine = ZoneInfo.from_file(source)
+        zone = os.environ.get("AGENT_HISTORY_OWNER_TZ")
+        owner = ZoneInfo(zone) if zone else machine
+        now = time.time()
+        day = max(datetime.datetime.fromtimestamp(now, tz).date() for tz in (owner, machine))
+        sunday = day - datetime.timedelta(days=day.isoweekday() % 7)
+        start = datetime.datetime.combine(sunday, datetime.time(), tzinfo=owner).timestamp()
         through = meta["prompts_through"]
-        if through == meta["app_through"] and start <= through <= now.timestamp():
+        if through == meta["app_through"] and start <= through <= now:
             return lock
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -153,10 +170,11 @@ def snapshot_ready():
 def success_marker(archive_dir):
     path = os.path.join(archive_dir, SUCCESS)
     try:
-        info = os.lstat(path)
+        with proof_file(path) as marker:
+            info = os.fstat(marker.fileno())
     except FileNotFoundError:
         return None
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+    if info.st_nlink != 1:
         raise OSError("unsafe success marker")
     return info
 
@@ -329,6 +347,7 @@ def put_back(source, target):
 
 def recover_stages(pending):
     """Under the archive lock, recover interrupted moves before the next pack."""
+    conflicts = 0
     for folder_path in pending:
         info = os.lstat(folder_path)
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
@@ -337,8 +356,14 @@ def recover_stages(pending):
             source = os.path.join(folder_path, name)
             if not name.endswith(".jsonl") or not stat.S_ISREG(os.lstat(source).st_mode):
                 raise OSError("unexpected staged file")
-            put_back(source, os.path.join(os.path.dirname(folder_path), name))
-        os.rmdir(folder_path)
+            try:
+                put_back(source, os.path.join(os.path.dirname(folder_path), name))
+            except FileExistsError:
+                # Leave both versions, but finish recovering the other chats.
+                conflicts += 1
+        if not os.listdir(folder_path):
+            os.rmdir(folder_path)
+    return conflicts
 
 
 def retire(records):
@@ -483,7 +508,10 @@ def apply(move, projects, archive_dir, pending):
             return 0
         if WEEKLY:
             success_marker(archive_dir)
-        recover_stages(pending)
+        conflicts = recover_stages(pending)
+        if conflicts:
+            print(f"  staged conflicts: {conflicts}")
+            return 1
         # Under the lock, a partial file can only be left by a killed run.
         names = os.listdir(archive_dir)
         # So can a pack with no index that is the same file as a partial one: it
@@ -514,6 +542,8 @@ def apply(move, projects, archive_dir, pending):
             packed_bytes += size
         if WEEKLY and moved == len(move):
             success_marker(archive_dir)
+            # Replace the directory entry. Even a link swapped in after the
+            # check cannot redirect a write or timestamp change to its target.
             handle, stamp = tempfile.mkstemp(dir=archive_dir, suffix=".partial")
             os.close(handle)
             os.replace(stamp, os.path.join(archive_dir, SUCCESS))

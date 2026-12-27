@@ -731,7 +731,11 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   sizes and a fixed skip reason. On wake, the job takes a shared lock on
   `owner-time.lock` for the run. It requires matching `prompts_through` and
   `app_through` timestamps in `owner-time-meta.json` since Sunday midnight
-  local time. A busy lock or missing proof skips the job with exit 2.
+  in the owner's time zone. Set `agent_history_owner_timezone` to an IANA
+  zone if it differs from the Mac's system zone. An empty setting uses the
+  system zone even when the shell overrides `TZ`. If the Mac reaches Sunday
+  first, packing waits for the owner's Sunday snapshot. A busy or linked
+  lock, invalid zone or missing, incomplete or old proof means exit 2.
 - **Settings** use the same base configuration on personal and work Macs.
   Owner Macs default to seven days. Other Macs default to off. Explicit
   settings take precedence. Set `dotfiles config set agent_history_days 0`
@@ -749,7 +753,9 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   beside the chats after pack verification. They check device, inode, size,
   timestamps, open handles and bytes there. Changed or open files go back.
   The next apply recovers interrupted moves. If a new chat took the old
-  name, both copies stay. Compare them before moving the staged copy aside.
+  name, both copies stay. Recovery continues for other staged chats, reports
+  the conflict count and exits 1 before packing. Compare both copies before
+  moving the staged copy aside.
   A successful run, even with zero eligible chats, updates the archive’s
   `.last-weekly-success` marker. Linked markers fail the check. After two missed Sundays, the workflow
   doctor warns under `disk.agent_history`. Until the first success it uses

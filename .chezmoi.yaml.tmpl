@@ -360,6 +360,7 @@ data:
   {{- end }}
   agent_history_days: {{ $historyDays }}
   agent_history_configured: true
+  agent_history_owner_timezone: {{ dig "agent_history_owner_timezone" "" . | quote }}
   morning_schedule: {{ $morningSchedule }}
   morning_hour: {{ dig "morning_hour" 8 . | int }}
   morning_minute: {{ dig "morning_minute" 30 . | int }}

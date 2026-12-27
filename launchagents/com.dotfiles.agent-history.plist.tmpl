@@ -43,6 +43,8 @@
         <string>{{ .chezmoi.homeDir }}</string>
         <key>AGENT_HISTORY_WEEKLY</key>
         <string>1</string>
+        <key>AGENT_HISTORY_OWNER_TZ</key>
+        <string>{{ dig "agent_history_owner_timezone" "" . | html }}</string>
     </dict>
 </dict>
 </plist>

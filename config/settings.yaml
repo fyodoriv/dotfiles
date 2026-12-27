@@ -190,6 +190,10 @@ settings:
     type: bool
     default: true
     description: Records that the weekly packing choice was saved. Keeps an explicit zero off during upgrades.
+  agent_history_owner_timezone:
+    type: text
+    default: ""
+    description: IANA time zone for the weekly snapshot check. Empty uses the Mac's system time zone.
   local_models_prune_days:
     type: int:0-365
     default: 14

@@ -414,7 +414,10 @@ finish even if it crosses the deadline. The weekly maintenance caller
 waits up to five minutes. If the caller exits, the supervisor stops
 outstanding reads and lets an active removal finish before releasing
 the lock. For models, `ollama list` and `ollama ps` are reads. Only
-`ollama rm` can continue past the deadline.
+`ollama rm` can continue past the deadline. If the process that requested
+a removal exits, the supervisor stops waiting for its completion signal.
+A failed or interrupted model cleanup stops the run. Package caches
+stay due for the next low-space run.
 
 Temp cleanup checks open paths and running commands again before removing
 each batch. A warning, failed filter, unresolved working directory or

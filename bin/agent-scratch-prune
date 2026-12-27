@@ -510,7 +510,10 @@ prune_local_models() {
     "$lm" prune --min-age-days "$days"
   else
     "$lm" prune --yes --min-age-days "$days"
-  fi
+  fi || {
+    echo "agent-scratch-prune: model cleanup failed, stopping this run" >&2
+    return 1
+  }
 }
 
 agent_scratch_prune_main() {
@@ -555,8 +558,8 @@ agent_scratch_prune_main() {
   fi
   if ! $scan_scratch; then
     echo "agent-scratch-prune: scratch skipped ($skip_reason)"
-    prune_local_models || cleanup_failed=1
-    return "$cleanup_failed"
+    prune_local_models || return 1
+    return 0
   fi
   _settings
   # Keep the LaunchAgent log bounded (it appends one line per removal).
@@ -586,7 +589,7 @@ agent_scratch_prune_main() {
   prune_old_scratch
   _check_budget
   prune_old_tmp || return 1
-  prune_local_models || cleanup_failed=1
+  prune_local_models || return 1
   if $low_space; then
     prune_package_caches || cleanup_failed=1
   fi

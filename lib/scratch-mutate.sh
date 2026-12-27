@@ -11,7 +11,7 @@ _check_budget() {
 scratch_mutate() {
   local reply status=0
   _check_budget
-  printf B >&"$SCRATCH_CONTROL" || exit 1
+  printf 'B%010d' "$$" >&"$SCRATCH_CONTROL" || exit 1
   IFS= read -r -n 1 -u "$SCRATCH_CONTROL" reply || exit 1
   [ "$reply" = Y ] || exit 1
   "$@" || status=$?

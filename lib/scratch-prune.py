@@ -51,17 +51,29 @@ def supervise(command, deadline):
             os.close(fd)
             child.close()
         with job:
-            active = False
+            sender = None
             while True:
-                wait = None if active else max(0, deadline - now())
+                wait = 0.25 if sender else max(0, deadline - now())
                 # EOF on stdin and deadline expiry have the same effect.
                 # Finish an acknowledged removal before acting on either.
-                ready = select.select([parent] if active else [parent, 0], [], [], wait)[0]
+                ready = select.select([parent] if sender else [parent, 0], [], [], wait)[0]
+                if sender and not ready:
+                    # A child can keep the socket open after the sender dies
+                    # without sending E. Reap the shell if it was the sender.
+                    if sender == job.pid and job.poll() is not None:
+                        return job.returncode
+                    try:
+                        os.kill(sender, 0)
+                    except ProcessLookupError:
+                        sender = None
+                        if job.poll() is not None:
+                            return job.returncode
+                    continue
                 if not ready or 0 in ready:
                     break
                 message = parent.recv(1)
                 if not message:
-                    if active:
+                    if sender:
                         return job.wait()
                     try:
                         return job.wait(timeout=max(0, deadline - now()))
@@ -69,13 +81,17 @@ def supervise(command, deadline):
                         break
                 # The shell and temp worker remove sequentially. No worker
                 # can pass its start request (B) until the parent replies.
-                if message == b"B" and not active:
-                    if now() >= deadline:
+                if message == b"B":
+                    # Both senders append a fixed-width decimal PID to B.
+                    if not select.select([parent], [], [], 1)[0]:
+                        break
+                    pid = parent.recv(10)
+                    if len(pid) != 10 or not pid.isdigit() or not int(pid) or now() >= deadline:
                         break
                     parent.sendall(b"Y")
-                    active = True
-                elif message == b"E" and active:
-                    active = False
+                    sender = int(pid)
+                elif message == b"E":
+                    sender = None
             # Stop the entire read, including descendants holding pipes.
             try:
                 os.killpg(job.pid, signal.SIGKILL)
@@ -228,7 +244,7 @@ def remove(root, path, expected, log):
                 return False
             # All scans and checkout checks run under the read deadline.
             # Only the final identity check and staged removal need the grant.
-            os.write(control, b"B")
+            os.write(control, b"B%010d" % os.getpid())
             if os.read(control, 1) != b"Y":
                 raise SystemExit(1)
             active = True

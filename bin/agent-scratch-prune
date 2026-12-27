@@ -589,10 +589,10 @@ agent_scratch_prune_main() {
   prune_old_scratch
   _check_budget
   prune_old_tmp || return 1
-  prune_local_models || return 1
   if $low_space; then
     prune_package_caches || cleanup_failed=1
   fi
+  prune_local_models || return 1
 
   local verb="freed"
   $DRY_RUN && verb="would free"

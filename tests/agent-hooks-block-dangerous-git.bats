@@ -727,6 +727,38 @@ Doe" push --force' \
   done
 }
 
+# agentbrew#2869: each history check starts git. A text that names push on many
+# lines started up to three of them for each line outside a clone with origin,
+# and the guard passed its time limit.
+@test "#2869 history checks ask git once for each folder, also when they pass" {
+  local repo="$BATS_TEST_TMPDIR/no-origin" plain="$BATS_TEST_TMPDIR/plain" dir text i
+  _guard_repo "$repo"
+  mkdir -p "$plain"
+  text=$'python3 - <<\'EOF\'\n'
+  for i in 1 2 3 4 5 6 7 8 9 10; do text+=$'x = "git push"\ny = "git pull"\n'; done
+  text+=$'EOF\n'
+  for dir in "$plain" "$repo"; do
+    rm -f "$BATS_TEST_TMPDIR/trace"
+    GIT_TRACE="$BATS_TEST_TMPDIR/trace" _guard_in "$dir" "$text"
+    [ "$status" -eq 0 ] || { echo "blocked in $dir: $output"; return 1; }
+    i="$(grep -c -e '--is-shallow-repository' "$BATS_TEST_TMPDIR/trace")"
+    [ "$i" -le 2 ] || { echo "$i history checks in $dir"; return 1; }
+  done
+}
+
+@test "#2869 a pass in one folder does not cover a replaced history in another" {
+  local repo="$BATS_TEST_TMPDIR/replaced" plain="$BATS_TEST_TMPDIR/plain"
+  _guard_repo "$repo"
+  git -C "$repo" checkout -q --orphan fresh
+  git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m new
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  git -C "$repo" checkout -q main
+  mkdir -p "$plain"
+  _guard_in "$plain" "git push; git push; git -C $repo push"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"replaced history"* ]]
+}
+
 @test "#880 an empty commit blocks, except the first commit of a new repo" {
   local repo="$BATS_TEST_TMPDIR/empty" fresh="$BATS_TEST_TMPDIR/fresh"
   _guard_repo "$repo"
@@ -1133,7 +1165,7 @@ _under() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
     start=$SECONDS
     run env DOTFILES_GIT_GUARD_LIMIT=1 bash -c '"$1" < "$2"' _ "./agent-hooks/$hook" "$BATS_TEST_TMPDIR/payload"
     [ "$status" -eq 2 ] || { echo "$hook: $status $output"; return 1; }
-    [[ "$output" == *"could not check this command within 1 s. Write the file with the Write tool, then run the git command alone."* ]]
+    [[ "$output" == *"could not check this command within 1 s. No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>."* ]]
     # A sleep left behind would hold the output open for a minute.
     [ $((SECONDS - start)) -lt 30 ]
   done

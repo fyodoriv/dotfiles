@@ -20,28 +20,41 @@ if [ "${1-}" != --supervised ]; then
   # shellcheck disable=SC2016 # Perl variables
   if _dotfiles_code="$(exec /usr/bin/perl -e '
     use Fcntl qw(F_SETFL O_NONBLOCK);
+    use POSIX qw(WNOHANG _exit);
+    use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
     my ($dispatcher, $seconds, $bash, $script) = @ARGV;
+    my $deadline = clock_gettime(CLOCK_MONOTONIC) + $seconds;
     # The backup owns the group. Closing the pipe (including on supervisor
     # death) stops any remaining descendants without signalling a stale PID.
     pipe(my $watch, my $release) or die;
+    pipe(my $reply, my $ack) or die;
     defined(my $backup = fork) or die;
     if (!$backup) {
       close $release;
-      my $unused;
-      sysread($watch, $unused, 1);
+      close $reply;
+      my $byte;
+      if (sysread($watch, $byte, 1) && $byte eq "R") {
+        # Remain the group leader until killed. EOF still means cleanup
+        # if the supervisor dies between the handshake and the group kill.
+        $SIG{PIPE} = "IGNORE";
+        syswrite($ack, "A");
+        sysread($watch, $byte, 1);
+      }
       kill "KILL", -$$ if getpgrp() == $$;
       exit 1;
     }
     # Establish the group once, before the worker can try to join it.
     setpgrp($backup, $backup) or die;
     close $watch;
-    sub stop_group { exit 1 } # Closing the release pipe stops the group.
+    close $ack;
+    # Until waitpid reaps the leader its PID cannot be reused.
+    sub stop_group { kill "KILL", -$backup if defined $backup; _exit(1) }
     pipe(my $reports, my $send) or die;
     # A background helper may still have fd 5. After worker exit drain only
     # buffered reports, without waiting for that helper to close its copy.
     $SIG{CHLD} = sub { fcntl($reports, F_SETFL, O_NONBLOCK) or stop_group() };
     $SIG{ALRM} = sub {
-      stop_group() if getppid() != $dispatcher || --$seconds <= 0;
+      stop_group() if getppid() != $dispatcher || clock_gettime(CLOCK_MONOTONIC) >= $deadline;
       alarm 1;
     };
     alarm 1;
@@ -55,20 +68,35 @@ if [ "${1-}" != --supervised ]; then
       exit 2;
     }
     close $send;
+    $SIG{PIPE} = "IGNORE";
     my $data = "";
+    my $flags = 0;
     while (1) {
       my $n = sysread($reports, $data, 65536, length($data));
       next if !defined($n) && $!{EINTR};
-      last if !defined($n) && $!{EAGAIN};
+      if (!defined($n) && $!{EAGAIN}) {
+        # SIGCHLD may be the backup. Never wait for a still-running
+        # worker after losing supervision.
+        $flags = WNOHANG;
+        last;
+      }
       stop_group() unless defined $n;
       last unless $n;
     }
-    while (waitpid($worker, 0) < 0) { stop_group() unless $!{EINTR} }
+    my $finished;
+    while (($finished = waitpid($worker, $flags)) < 0) { stop_group() unless $!{EINTR} }
     my $status = $?;
+    stop_group() unless $finished == $worker;
     $SIG{CHLD} = "DEFAULT";
-    close $release;
-    waitpid($backup, 0);
     stop_group() if $status & 127;
+    my $byte;
+    syswrite($release, "R") == 1 or stop_group();
+    sysread($reply, $byte, 1) == 1 && $byte eq "A" or stop_group();
+    kill "KILL", -$backup or stop_group();
+    my $leader = $backup;
+    undef $backup;
+    waitpid($leader, 0) == $leader && ($? & 127) == 9 or stop_group();
+    close $release;
     # Each EXIT trap must agree with the status Bash actually observed.
     # The updater output starts only after the worker has waited for all.
     my ($header, $output) = split /^output\n/m, $data, 2;
@@ -99,13 +127,18 @@ if [ "${1-}" != --supervised ]; then
       $offset += $n;
     }
     close $out or die;
+    stop_group() if clock_gettime(CLOCK_MONOTONIC) >= $deadline;
     alarm 0;
     print($status >> 8);
   ' "$$" "$_dotfiles_deadline" "$BASH" "${BASH_SOURCE[0]}" 2>/dev/null)" &&
     [[ "$_dotfiles_code" =~ ^[0-9]+$ ]]; then
     exit "$_dotfiles_code"
   fi
-  printf 'BLOCKED: Bash checks stopped before completion (limit %s seconds).\n' "$_dotfiles_deadline" >&2
+  # The runner may have stopped draining stderr. Bound even this last
+  # diagnostic and refuse regardless of timeout, SIGPIPE or write failure.
+  # shellcheck disable=SC2016
+  { /usr/bin/perl -e 'alarm 1; syswrite STDOUT, "BLOCKED: Bash checks stopped before completion (limit $ARGV[0] seconds).\n"' \
+      "$_dotfiles_deadline" >&4 || :; } 2>/dev/null
   exit 2
 fi
 shift

@@ -320,6 +320,8 @@ SH
     fi
     if [ "$mode" = deadline ]; then
       sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+    elif [ "$mode" = paused ]; then
+      sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=4/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
     fi
     env -u BASH_ENV -u ENV LOCK="$copy/$mode" python3 - "$copy/agent-hooks/bash-hooks.sh" "$mode" <<'PY'
 import fcntl, json, os, pathlib, subprocess, sys, time
@@ -347,10 +349,10 @@ with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PI
                 import signal
                 os.kill(supervisor, signal.SIGSTOP)
                 try:
-                    time.sleep(2.2)
+                    time.sleep(4.2)
                 finally:
                     os.kill(supervisor, signal.SIGCONT)
-                assert hook.wait(timeout=0.9) == 2
+                assert hook.wait(timeout=2) == 2
             elif sys.argv[2] == "backup":
                 leader = int(lock.read_text())
                 assert (str(leader), str(supervisor)) in [tuple(line.split()) for line in processes.splitlines()]

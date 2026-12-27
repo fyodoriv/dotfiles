@@ -117,13 +117,19 @@ The launcher can exit after starting the dispatcher. A backup process leads
 a private group containing the worker, guards, long Git check, timer and
 their helpers. When the worker exits, the supervisor drains the buffered
 reports without waiting for helpers to close their copies of the pipe.
-It then closes a separate control pipe. The backup sends SIGKILL to its
-whole group, including itself. The same cleanup runs if the dispatcher
-dies, the supervisor dies or the deadline expires during checks.
+The backup must acknowledge a release byte before any verdict can pass.
+The supervisor then kills the group and verifies the leader's exit.
+If the backup dies early, the supervisor kills the group and refuses the
+call. If the supervisor dies, the backup sees EOF and kills the group.
+Supervised Git checks use GNU timeout's `--foreground` option so that
+`gh` stays in this group.
 
 The dispatcher blocks with exit 2 if supervision fails, a signal kills
 the worker or an individual check, or the call exceeds 45 seconds.
-The deadline includes the last write of the PATH update.
+The supervisor measures elapsed time with a monotonic clock, including
+the last write of the PATH update. A stalled or broken stderr pipe cannot
+change the refusal. The final diagnostic gets at most one extra second
+of write time and the dispatcher still exits 2 if the write fails.
 
 Each guard and the PATH updater reports its exit code before returning.
 The supervisor compares those reports with the statuses Bash observed.

@@ -134,7 +134,12 @@ gh_with_timeout() {
   left=$(( budget - SECONDS ))
   [ "$left" -gt 0 ] || return 1
   [ "$t" -le "$left" ] || t="$left"
-  "$tmo" "$t" "${DOTFILES_GH:-gh}" "$@"
+  # GNU timeout otherwise moves gh out of the supervised process group.
+  if [ "${_dotfiles_supervised:-}" = 1 ]; then
+    "$tmo" --foreground "$t" "${DOTFILES_GH:-gh}" "$@"
+  else
+    "$tmo" "$t" "${DOTFILES_GH:-gh}" "$@"
+  fi
 }
 
 # Print the default branch ref (refs/remotes/origin/<name>) or fail closed. A

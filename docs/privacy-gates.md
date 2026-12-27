@@ -116,13 +116,33 @@ short version every contributor needs:
    gives no evidence of a previous scan. A public mirror has to advertise
    its own heads. When the commit list is empty, the hook still checks the
    entire pushed tree for private references and the reachable author and
-   committer emails. This covers both new tags and existing branches that
-   advance directly to an advertised merge. The per-commit history, marker
+   committer emails. It skips a file only when the destination's default
+   branch holds it unchanged at the same path, so a second branch name for a
+   public commit is not refused for old pictures (#1614). Another branch does
+   not count. The whole tree is scanned when this clone lacks the default
+   branch, or when the destination's `HEAD` names no branch (a detached
+   `HEAD`, or a server that does not say). A listing that the hook cannot read
+   to its end blocks the push. This covers both new tags and existing branches that advance
+   directly to an advertised merge. The per-commit history, marker
    and secret scans have no commits to check in this case.
    If the remote tip is missing from this clone, the hook uses the same
    checks as for a new branch. If Git cannot list commits, roots, changed paths
    or email addresses, the hook blocks the push. Fetch the remote, check
    the local history and retry.
+
+   So a new private pattern does not report a file that is already public and
+   unchanged: a push does not publish it again. To audit a whole repository,
+   run this in it. It prints the number of lines that match in the files of
+   `HEAD`:
+
+   ```bash
+   bash -c 'source ~/apps/tooling/dotfiles/lib/oss-readiness.sh &&
+     oss_readiness_load_private_env dotfiles && oss_readiness_check_private_env >&2 &&
+     oss_readiness_count_tree_refs HEAD'
+   ```
+
+   It reads one commit. It does not read path names, older commits or
+   `.oss-readiness-allow`.
 
    One normalizer, `oss_readiness_remote_key` in `lib/oss-readiness.sh`,
    turns a remote URL into the `host/owner/repo` key that every list is

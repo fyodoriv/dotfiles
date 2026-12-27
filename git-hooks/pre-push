@@ -199,27 +199,34 @@ private_pattern_match() {
 # heads. Local refs can be set to anything, or be left over from an earlier URL,
 # so none of them says what the destination holds. Sets remote_heads and
 # remote_tip to the commits it named that this clone has; a failed or timed-out
-# call leaves both empty.
+# call leaves both empty. default_tip is remote_tip only when HEAD there names an
+# advertised branch at that commit: a detached HEAD can sit on any commit.
 destination_asked=0
 destination_answered=0
 heads_missing=0
 tip_unknown=0
 new_ref_unbounded=0
 remote_tip=""
+default_tip=""
 remote_heads=()
 ask_destination() {
-  local out value name type head=""
+  local out value name type head="" head_ref="" branch_tip=""
   local -a ids=()
   [ "$destination_asked" -eq 0 ] || return 0
   destination_asked=1
   out="$(GIT_TERMINAL_PROMPT=0 run_with_timeout 5 \
-    git -C "$CURRENT_REPO" ls-remote -- "$remote_url" HEAD 'refs/heads/*' < /dev/null)" || return 0
+    git -C "$CURRENT_REPO" ls-remote --symref -- "$remote_url" HEAD 'refs/heads/*' < /dev/null)" || return 0
   destination_answered=1
   while IFS=$'\t' read -r value name; do
     case "$name" in HEAD | refs/heads/*) ;; *) continue ;; esac
+    if [ "$name" = "HEAD" ] && [[ "$value" == "ref: refs/heads/"* ]]; then
+      head_ref="${value#ref: }"
+      continue
+    fi
     [[ "$value" =~ ^[0-9a-f]{40,64}$ ]] || continue
     ids+=("$value")
     [ "$name" != "HEAD" ] || head="$value"
+    [ "$name" != "$head_ref" ] || branch_tip="$value"
   done <<< "$out"
   [ "${#ids[@]}" -gt 0 ] || return 0
   # One process tells which of the commits are here.
@@ -233,6 +240,7 @@ ask_destination() {
       heads_missing=1
     fi
   done < "$marker_dir/heads"
+  [ "$branch_tip" != "$head" ] || default_tip="$remote_tip"
 }
 
 # Prints the message of commit "$1" twice: as it is stored, and as Git converts
@@ -396,6 +404,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     # Another machine may have published this tip without scanning it.
     scan_whole_tree=1
     range_args=("$local_sha")
+    ask_destination
   fi
 
   # 1. Content scan: files changed in the pushed range, read AT THE PUSHED
@@ -416,18 +425,41 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       done < "$marker_dir/paths"
     fi
     if [ "$scan_whole_tree" -eq 1 ] || [ "${#changed[@]}" -gt 0 ]; then
-      git -C "$CURRENT_REPO" ls-tree -r -z --full-tree "$local_sha" > "$marker_dir/tree" 2>/dev/null || private_scan_error
+      # Each listing ends with an "end" record, written only when ls-tree
+      # succeeds. "read" fails the same way on an error and at the end of a
+      # file, so a loop that does not meet that record did not read it all.
+      { git -C "$CURRENT_REPO" ls-tree -r -z --full-tree "$local_sha" && printf 'end\0'; } \
+        > "$marker_dir/tree" 2>/dev/null || private_scan_error
       read -r -a public <<< "$trusted_tips"
+      # A file that the destination's default branch holds unchanged is public
+      # there, so this push does not add it (#1614). Only the default branch
+      # counts: another branch can be the unscanned tip itself. A default
+      # branch that is unknown here leaves every file to the scan.
+      unset published
+      declare -A published=()
+      if [ "$scan_whole_tree" -eq 1 ] && [ -n "$default_tip" ]; then
+        { git -C "$CURRENT_REPO" ls-tree -r -z --full-tree "$default_tip" && printf 'end\0'; } \
+          > "$marker_dir/published" 2>/dev/null || private_scan_error
+        complete=0
+        while IFS= read -r -d '' entry; do
+          [ "$entry" != "end" ] || { complete=1; continue; }
+          published[$entry]=1
+        done < "$marker_dir/published"
+        [ "$complete" -eq 1 ] || private_scan_error
+      fi
       files=()
       ids=()
       unset wanted
       declare -A wanted=()
       : > "$marker_dir/blobs" || private_scan_error
+      complete=0
       while IFS= read -r -d '' entry; do
+        [ "$entry" != "end" ] || { complete=1; continue; }
         meta="${entry%%$'\t'*}"
         f="${entry#*$'\t'}"
         [[ "$meta" == *" blob "* ]] || continue
         [ "$scan_whole_tree" -eq 1 ] || [ -n "${changed[$f]:-}" ] || continue
+        [ -z "${published[$entry]:-}" ] || continue
         sha="${meta##* }"
         files+=("$f")
         ids+=("$sha")
@@ -435,6 +467,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         wanted[$sha]=1
         printf '%s\n' "$sha" >> "$marker_dir/blobs" || private_scan_error
       done < "$marker_dir/tree"
+      [ "$complete" -eq 1 ] || private_scan_error
       # All files in one stream first. Only a match there reads them one by one.
       if [ "${#files[@]}" -gt 0 ]; then
         oss_readiness_blob_stream "$CURRENT_REPO" "$marker_dir/blobs" "$marker_dir/content" || private_scan_error

@@ -272,6 +272,14 @@ _destination_has() {
   export GIT_CONFIG_VALUE_0="https://github.com/fyodoriv/dotfiles.git"
 }
 
+# Like _destination_has, but "$1"'s HEAD is only a second branch there: the
+# default branch stays at the first commit.
+_destination_has_side() {
+  _destination_has "$1"
+  git -C "$TEST_DIR/dest.git" update-ref refs/heads/side refs/heads/main
+  git -C "$TEST_DIR/dest.git" update-ref refs/heads/main "$(git -C "$1" rev-list --max-parents=0 HEAD)"
+}
+
 _commit_file() {
   # $1 repo, $2 file, $3 content
   printf '%s\n' "$3" > "$1/$2"
@@ -528,7 +536,7 @@ _refuse_git_grep() {
     _make_repo "$repo" "public@example.test"
     _commit_file "$repo" 'notes file.md' "$line"
     rm -rf "$TEST_DIR/dest.git"
-    _destination_has "$repo"
+    _destination_has_side "$repo"
     expected=0
     ! grep -aiE -- "$pattern" "$repo/notes file.md" >/dev/null || expected=1
 
@@ -620,17 +628,242 @@ _refuse_git_grep() {
   [[ "$output" != *"old.md"* ]]
 }
 
-@test "pre-push new-branch push with no new commits scans the whole tree" {
+@test "pre-push new-branch push with no new commits scans files the default branch lacks" {
   local repo="$TEST_DIR/repo"
   _make_repo "$repo" "public@example.test"
   _commit_file "$repo" tracked.md "company-private here"
-  _destination_has "$repo"
+  # Only a second branch of the destination holds the commit.
+  _destination_has_side "$repo"
   _pattern_env 'company-private'
 
   _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" 0000000000000000000000000000000000000000
 
   [ "$status" -ne 0 ]
   [[ "$output" == *"tracked.md"* ]]
+}
+
+# A picture whose PNG text block matches the pattern.
+_commit_picture() {
+  # $1 repo, $2 name
+  printf '\211PNG\r\n\032\n\000\000\000\025tEXtComment\000company-private\000' > "$1/$2"
+  git -C "$1" add "$2"
+  git -C "$1" commit --quiet -m "docs: add $2"
+}
+
+_ZERO=0000000000000000000000000000000000000000
+
+@test "pre-push: a second branch name for a public commit skips pictures the default branch holds" {
+  local repo="$TEST_DIR/repo" older
+  _make_repo "$repo" "public@example.test"
+  _commit_picture "$repo" old.png
+  _commit_file "$repo" notes.md "clean"
+  older="$(git -C "$repo" rev-parse HEAD)"
+  _commit_file "$repo" notes.md "clean, later"
+  _destination_has "$repo"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+  [ "$status" -eq 0 ] || { echo "tip: $output"; return 1; }
+
+  _push_range "$repo" origin "$older" "$_ZERO"
+  [ "$status" -eq 0 ] || { echo "older: $output"; return 1; }
+}
+
+@test "pre-push: a second branch name still scans text the default branch removed" {
+  local repo="$TEST_DIR/repo" older
+  _make_repo "$repo" "public@example.test"
+  _commit_picture "$repo" old.png
+  _commit_file "$repo" notes.md "company-private"
+  older="$(git -C "$repo" rev-parse HEAD)"
+  _commit_file "$repo" notes.md "clean"
+  _destination_has "$repo"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$older" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"notes.md"* && "$output" != *"old.png"* ]]
+}
+
+@test "pre-push: a picture the default branch lacks is scanned in full" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _commit_picture "$repo" new.png
+  _destination_has_side "$repo"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"new.png"* ]]
+}
+
+@test "pre-push: a new commit with a picture is scanned in full" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _destination_has "$repo"
+  _commit_picture "$repo" new.png
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"new.png"* ]]
+}
+
+@test "pre-push: a first push to an empty destination is scanned in full" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _commit_picture "$repo" new.png
+  git init --quiet --bare --initial-branch=main "$TEST_DIR/dest.git"
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$TEST_DIR/dest.git.insteadOf"
+  export GIT_CONFIG_VALUE_0="https://github.com/fyodoriv/dotfiles.git"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"new.png"* ]]
+}
+
+@test "pre-push: a default branch this clone lacks leaves the whole tree scanned" {
+  local repo="$TEST_DIR/repo" other="$TEST_DIR/other"
+  _make_repo "$repo" "public@example.test"
+  _commit_picture "$repo" old.png
+  _destination_has_side "$repo"
+  git clone --quiet "$TEST_DIR/dest.git" "$other"
+  git -C "$other" -c core.hooksPath="$TEST_DIR/no-hooks" -c commit.gpgsign=false -c user.name=Other \
+    -c user.email=public@example.test commit --quiet --allow-empty -m "test: elsewhere"
+  git -C "$other" push --quiet --no-verify origin HEAD:main
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"old.png"* ]]
+}
+
+# Adds the commits of "$1" to the destination as branch "side". The default
+# branch there stays where it is.
+_publish_side() {
+  git -C "$1" push --quiet "$TEST_DIR/dest.git" HEAD:refs/heads/side
+}
+
+@test "pre-push: a detached destination HEAD leaves the whole tree scanned" {
+  local repo="$TEST_DIR/repo" tip
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" tracked.md "company-private here"
+  _destination_has_side "$repo"
+  tip="$(git -C "$repo" rev-parse HEAD)"
+  git -C "$TEST_DIR/dest.git" update-ref --no-deref HEAD "$tip"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$tip" "$_ZERO"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"tracked.md"* ]]
+}
+
+# A git whose listing of commit "$FIXTURE_CUT" loses its last byte, as a
+# listing that was not written or read to its end does.
+_cut_listing_git() {
+  local real
+  real="$(command -v git)"
+  mkdir -p "$TEST_DIR/cut"
+  cat > "$TEST_DIR/cut/git" <<EOF
+#!/bin/bash
+if [ "\$3" = ls-tree ] && [ "\${!#}" = "\$FIXTURE_CUT" ]; then
+  "$real" "\$@" > "$TEST_DIR/cut/listing" || exit
+  head -c "\$((\$(wc -c < "$TEST_DIR/cut/listing") - 1))" "$TEST_DIR/cut/listing"
+  exit
+fi
+exec "$real" "\$@"
+EOF
+  chmod +x "$TEST_DIR/cut/git"
+}
+
+@test "pre-push: a listing of the pushed tree that stops early refuses the push" {
+  local repo="$TEST_DIR/repo" tip
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" zz-last.md "company-private here"
+  _destination_has_side "$repo"
+  tip="$(git -C "$repo" rev-parse HEAD)"
+  _pattern_env 'company-private'
+  _cut_listing_git
+
+  FIXTURE_CUT="$tip" PATH="$TEST_DIR/cut:$PATH" _push_range "$repo" origin "$tip" "$_ZERO"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"private pattern scan failed"* ]]
+}
+
+@test "pre-push: a listing of the default branch that stops early refuses the push" {
+  local repo="$TEST_DIR/repo" base
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" notes.md "clean"
+  base="$(git -C "$repo" rev-parse HEAD)"
+  _destination_has "$repo"
+  _commit_file "$repo" notes.md "clean, later"
+  _publish_side "$repo"
+  _pattern_env 'company-private'
+  _cut_listing_git
+
+  FIXTURE_CUT="$base" PATH="$TEST_DIR/cut:$PATH" \
+    _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"private pattern scan failed"* ]]
+}
+
+@test "pre-push: a renamed picture is scanned in full" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _commit_picture "$repo" old.png
+  _destination_has "$repo"
+  git -C "$repo" mv old.png new.png
+  git -C "$repo" commit --quiet -m "docs: rename a picture"
+  _publish_side "$repo"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"new.png"* ]]
+}
+
+@test "pre-push: a file that became a symlink to the same bytes is scanned" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  printf 'company-private' > "$repo/pointer"
+  git -C "$repo" add pointer
+  git -C "$repo" commit --quiet -m "docs: add pointer"
+  _destination_has "$repo"
+  rm "$repo/pointer"
+  ln -s company-private "$repo/pointer"
+  git -C "$repo" add pointer
+  git -C "$repo" commit --quiet -m "docs: make pointer a link"
+  _publish_side "$repo"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"pointer"* ]]
+}
+
+@test "pre-push: odd file names are compared whole" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _commit_picture "$repo" $'held \tone\nx.png'
+  _destination_has "$repo"
+  _commit_picture "$repo" $'added \ttwo\ny.png'
+  _publish_side "$repo"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"two"* && "$output" != *"held"* ]]
 }
 
 _public_history_repo() {

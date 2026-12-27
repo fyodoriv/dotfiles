@@ -343,7 +343,25 @@ names_branch_delete() {
     # git) and global options; a delete-like flag counts only after it. Words
     # of other commands (commit messages, search patterns) never count (#502).
     local g=0 skip=0 dynw bare
+    # here follows one exact "$(git [-C dir] branch --show-current)": 1 after
+    # "$(git", 2 after -C, 3 after branch. named: an earlier word is a git word.
+    local here=0 named=0
     for opt in "${w[@]}" ";"; do
+      case "$here:$opt" in
+        *:*'$(git') [ "$named" -eq 0 ] && [ "$sub" -eq 0 ] && here=1 || here=0 ;;
+        1:-C) here=2 ;;
+        2:*[';&|()`']*) here=0 ;;
+        2:*) here=1 ;;
+        1:branch) here=3 ;;
+        3:'--show-current)'*)
+          # That call only reads and is closed: the next words are not its
+          # flags. g stays 1, so the result still counts as a possible git word.
+          here=0 g=1 skip=0 sub=0 flagish=0 rwflag=0 ro=0
+          case "$opt" in *';'*|*'&'*|*'|'*) g=0 ;; *) continue ;; esac ;;
+        *)
+          here=0
+          case "${opt##*/}" in *[gG][iI][tT]*) named=1 ;; esac ;;
+      esac
       case "$opt" in
         *\;|\;*|'&&'|'||'|'|'|'&')
           # A rewritten word could expand to a flag, unless the command is in a
@@ -351,7 +369,7 @@ names_branch_delete() {
           if [ "$sub" -eq 1 ] && { [ "$flagish" -eq 1 ] || { [ "$rwflag" -eq 1 ] && [ "$ro" -eq 0 ]; }; }; then
             return 0
           fi
-          g=0 skip=0 sub=0 flagish=0 rwflag=0 ro=0
+          g=0 skip=0 sub=0 flagish=0 rwflag=0 ro=0 named=0
           continue ;;
       esac
       dynw=0

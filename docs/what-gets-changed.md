@@ -403,18 +403,23 @@ Deployed to `~/.config/` via chezmoi's `dot_config/` source directory:
 ### Temp cleanup limits
 
 On macOS and Linux, manual, weekly, low-space and dry runs share one
-per-user lock. The kernel releases it when the job exits. By default,
+per-user lock. Only the supervisor holds it. Child processes cannot
+keep the lock after the supervisor exits. By default,
 cleanup stops starting removals after 20 minutes
 (`AGENT_SCRATCH_TIMEOUT_SECONDS=1200`). All workers use the same system
 monotonic clock. A late worker gets only the time left. At the deadline
 the supervisor stops a read such as Git status and its child processes.
 Before a removal, the worker asks the supervisor to let that operation
 finish even if it crosses the deadline. The weekly maintenance caller
-waits up to five minutes.
+waits up to five minutes. If the caller exits, the supervisor stops
+outstanding reads and lets an active removal finish before releasing
+the lock. For models, `ollama list` and `ollama ps` are reads. Only
+`ollama rm` can continue past the deadline.
 
 Temp cleanup checks open paths and running commands again before removing
 each batch. A warning, failed filter, unresolved working directory or
 missing answer keeps the entries, even if `lsof` reports success.
+Commands using a shortened `.noindex` path protect nested checkouts too.
 Cleanup skips an entry if another user owns it or anything inside it.
 It checks identity again after the last scan, moves the entry into a
 private `.agent-scratch-trash-*` folder under the same root and verifies

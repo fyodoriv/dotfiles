@@ -122,25 +122,6 @@ _under_root() {
   return 1
 }
 
-# Stop between operations. Killing a running rm or Git can leave a checkout
-# with its metadata gone and its files still in the next scan.
-_check_budget() {
-  if (( SECONDS >= ${SCRATCH_LIMIT:-1200} )); then exit 124; fi
-}
-
-# The supervisor bounds all reads, including Git helpers in pipelines.
-# Ask it to wait through this one mutation before doing any more checks.
-_mutate() {
-  local reply status=0
-  _check_budget
-  printf B >&"$SCRATCH_CONTROL" || exit 1
-  IFS= read -r -n 1 -u "$SCRATCH_CONTROL" reply || exit 1
-  [ "$reply" = Y ] || exit 1
-  "$@" || status=$?
-  printf E >&"$SCRATCH_CONTROL" || exit 1
-  return "$status"
-}
-
 _remove() {
   local label="$1" path="$2" kb="${3:-}"
   [ -L "$path" ] && return 0
@@ -153,7 +134,7 @@ _remove() {
   if $DRY_RUN; then
     echo "[dry-run] would remove $label: $path ($((kb / 1024)) MiB)"
   else
-    if ! _mutate rm -rf "$path" 2>/dev/null; then
+    if ! scratch_mutate rm -rf "$path" 2>/dev/null; then
       echo "agent-scratch-prune: could not remove $label" >&2
       cleanup_failed=1
       return 0
@@ -310,12 +291,12 @@ prune_worktrees() {
       if $DRY_RUN; then
         echo "[dry-run] would remove clean, pushed worktree: $checkout ($((kb / 1024)) MiB)"
       else
-        _mutate git -C "$checkout" worktree remove "$checkout" 2>/dev/null || {
+        scratch_mutate git -C "$checkout" worktree remove "$checkout" 2>/dev/null || {
           echo "kept (git worktree remove refused): $checkout" >&2
           continue
         }
         if [ "$entry" != "$checkout" ] && [ -d "$entry" ] && [ -z "$(find "$entry" -type f -print -quit 2>/dev/null)" ]; then
-          _mutate rm -rf "$entry"
+          scratch_mutate rm -rf "$entry"
         fi
         echo "removed clean, pushed worktree: $checkout ($((kb / 1024)) MiB)"
       fi
@@ -338,7 +319,7 @@ prune_repo_worktrees() {
     for repo in "$root"/*; do
       [ -d "$repo/.git" ] && [ ! -L "$repo" ] || continue
       _check_budget
-      $DRY_RUN || _mutate git -C "$repo" worktree prune 2>/dev/null || true
+      $DRY_RUN || scratch_mutate git -C "$repo" worktree prune 2>/dev/null || true
       while IFS= read -r -d '' checkout; do
         [ -n "$checkout" ] && [ -d "$checkout" ] || continue
         [ "$(cd "$checkout" && pwd -P)" = "$(cd "$repo" && pwd -P)" ] && continue
@@ -347,7 +328,7 @@ prune_repo_worktrees() {
         if $DRY_RUN; then
           echo "[dry-run] would remove clean, pushed repo worktree: $checkout ($((kb / 1024)) MiB)"
         else
-          _mutate git -C "$repo" worktree remove "$checkout" 2>/dev/null || {
+          scratch_mutate git -C "$repo" worktree remove "$checkout" 2>/dev/null || {
             echo "kept (git worktree remove refused): $checkout" >&2
             continue
           }
@@ -515,7 +496,7 @@ prune_package_caches() {
   # download its packages again four times a day.
   local stamp="$HOME/.local/share/dotfiles/package-caches-cleared"
   [ -z "$(find "$stamp" -mtime -7 2>/dev/null)" ] || return 0
-  _mutate "$cleanup" --caches || return 1
+  scratch_mutate "$cleanup" --caches || return 1
   mkdir -p "${stamp%/*}" && touch "$stamp"
 }
 
@@ -528,7 +509,7 @@ prune_local_models() {
   if $DRY_RUN; then
     "$lm" prune --min-age-days "$days"
   else
-    _mutate "$lm" prune --yes --min-age-days "$days"
+    "$lm" prune --yes --min-age-days "$days"
   fi
 }
 
@@ -536,6 +517,8 @@ agent_scratch_prune_main() {
   local scan_scratch=true low_space=false rt_app cleanup_failed=0 skip_reason=""
   local scratch_bin
   scratch_bin="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+  # shellcheck source=../lib/scratch-mutate.sh
+  source "$scratch_bin/../lib/scratch-mutate.sh"
   case "${1:-}" in
     -h | --help)
       sed -n '/^#!/d; /^$/q; /^[^#]/q; s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"

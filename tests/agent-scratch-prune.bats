@@ -521,6 +521,7 @@ stub_chezmoi() {
   mkdir -p "$TEST_DIR/apps/app/bin" "$TEST_DIR/apps/app/lib"
   cp "$SCRIPT" "$TEST_DIR/apps/app/bin/"
   cp "$BATS_TEST_DIRNAME/../lib/scratch-prune.py" "$TEST_DIR/apps/app/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/scratch-mutate.sh" "$TEST_DIR/apps/app/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/repo-worktrees.sh" "$TEST_DIR/apps/app/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/realtime-hold.sh" "$BATS_TEST_DIRNAME/../lib/dotfiles-source-dir.sh" "$TEST_DIR/apps/app/lib/"
   git -C "$TEST_DIR/apps/app" add bin lib
@@ -1399,7 +1400,7 @@ PY
 #!/bin/bash
 if [ "$1" = "${STALL:-}" ]; then
   touch "$HOME/stalled-$1"
-  exec sleep 15
+  if [ "$1" = rm ]; then sleep 4; else exec sleep 15; fi
 fi
 case "$1" in
   list) printf 'NAME ID SIZE MOD\nbig:1b a 1 GB x\n' ;;
@@ -1425,6 +1426,18 @@ SH
     grep -Fx big:1b "$HOME/removed"
     rm "$HOME/removed"
   done
+  # The same caller timeout must let an actual model removal finish.
+  STALL=rm python3 - "$SCRIPT" "$BATS_TEST_DIRNAME/../lib/work-session-maintenance.py" <<'PY'
+import runpy, sys
+weekly = runpy.run_path(sys.argv[2])
+try:
+    weekly["command"]([sys.argv[1], "--weekly"], 3)
+except weekly["StepError"] as error:
+    assert str(error) == "time limit reached"
+else:
+    raise AssertionError("the weekly caller did not time out")
+PY
+  grep -Fx big:1b "$HOME/removed"
 }
 
 @test "a command through a nested .noindex alias protects its enclosing temp folder" {

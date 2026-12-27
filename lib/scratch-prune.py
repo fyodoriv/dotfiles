@@ -23,15 +23,30 @@ def now():
     return time.clock_gettime(time.CLOCK_MONOTONIC)
 
 
-def supervise(command, lock, deadline):
-    """Only a removal acknowledged by this parent may outlive the deadline."""
+def launch(script, *args):
+    """The caller owns the write end. Even SIGKILL closes it on exit."""
+    command = [sys.executable, __file__, "worker", script, *args]
+    with subprocess.Popen(command, stdin=subprocess.PIPE, start_new_session=True) as worker:
+        # Let the weekly caller wait for read cleanup during its TERM grace
+        # period. A longer removal stays protected after the caller exits.
+        def cancel(*_):
+            worker.stdin.close()
+
+        signal.signal(signal.SIGTERM, cancel)
+        signal.signal(signal.SIGINT, cancel)
+        return worker.wait()
+
+
+def supervise(command, deadline):
+    """The lock owner watches the caller and every read in the job group."""
     parent, child = socket.socketpair()
     with parent, child:
         # Keep clear of the shell's log descriptors 3 and 4.
         fd = fcntl.fcntl(child, fcntl.F_DUPFD, 11)
         os.environ["SCRATCH_CONTROL"] = str(fd)
         try:
-            job = subprocess.Popen(command, start_new_session=True, pass_fds=(lock, fd))
+            job = subprocess.Popen(command, start_new_session=True,
+                                   stdin=subprocess.DEVNULL, pass_fds=(fd,))
         finally:
             os.close(fd)
             child.close()
@@ -39,7 +54,10 @@ def supervise(command, lock, deadline):
             active = False
             while True:
                 wait = None if active else max(0, deadline - now())
-                if not select.select([parent], [], [], wait)[0]:
+                # EOF on stdin and deadline expiry have the same effect.
+                # Finish an acknowledged removal before acting on either.
+                ready = select.select([parent] if active else [parent, 0], [], [], wait)[0]
+                if not ready or 0 in ready:
                     break
                 message = parent.recv(1)
                 if not message:
@@ -58,8 +76,7 @@ def supervise(command, lock, deadline):
                     active = True
                 elif message == b"E" and active:
                     active = False
-            # No removal is authorized. Stop the entire read, including
-            # descendants holding command pipes or the inherited lock.
+            # Stop the entire read, including descendants holding pipes.
             try:
                 os.killpg(job.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -68,7 +85,7 @@ def supervise(command, lock, deadline):
             return 124
 
 
-def run(script, *args):
+def worker(script, *args):
     limit = int(os.environ.get("AGENT_SCRATCH_TIMEOUT_SECONDS", "1200"))
     if limit < 1:
         return 2
@@ -78,21 +95,24 @@ def run(script, *args):
     info = os.fstat(lock)
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid():
         return 1
-    # Descriptors 3 and 4 carry the temp pass log through the shell.
-    lock = fcntl.fcntl(lock, fcntl.F_DUPFD, 10)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         print("agent-scratch-prune: already running")
         return 0
-    os.environ["SCRATCH_LOCK_FD"] = str(lock)
+    # No child inherits the locked open file description. The temp pass
+    # reopens the same inode independently to update its numeric cursor.
+    os.environ["SCRATCH_CURSOR"] = f"{info.st_dev}:{info.st_ino}"
     command = ["/bin/bash", "-c", 'source "$1" || exit 1; shift; agent_scratch_prune_main "$@"',
                "scratch-worker", script, *args]
     # Stop starting removals at the deadline. Let an active rm or Git finish.
     deadline = now() + limit
     os.environ["SCRATCH_DEADLINE"] = str(deadline)
     os.environ["SCRATCH_LIMIT"] = str(limit)
-    status = supervise(command, lock, deadline)
+    try:
+        status = supervise(command, deadline)
+    finally:
+        os.close(lock)
     if status == 124 or now() >= deadline:
         root = os.environ.get("AGENT_SCRATCH_TMP_DIR")
         if not root and sys.platform == "darwin":
@@ -125,9 +145,11 @@ class Active:
                 self.commands.add(match[1])
 
     def holds(self, path):
+        name = os.path.basename(path)
         i = bisect.bisect_left(self.paths, path)
         j = bisect.bisect_left(self.paths, path + "/")
-        return (os.path.basename(path) in self.commands
+        return (name in self.commands
+                or (name.endswith(".noindex") and name[:-len(".noindex")] in self.commands)
                 or (i < len(self.paths) and self.paths[i] == path)
                 or (j < len(self.paths) and self.paths[j].startswith(path + "/")))
 
@@ -258,15 +280,18 @@ def temp(script, directory, days, dry):
     cutoff = int(time.time()) - int(days) * 86400
     names = sorted(os.listdir(root))
     # A batch offset survives a deadline, without recording any temp names.
-    lock = int(os.environ["SCRATCH_LOCK_FD"])
-    offset = int(os.pread(lock, 20, 0) or 0) % max(len(names), 1)
+    cursor = os.open(Path.home() / ".dotfiles-scratch-prune.flock", os.O_RDWR | os.O_NOFOLLOW)
+    info = os.fstat(cursor)
+    if f"{info.st_dev}:{info.st_ino}" != os.environ["SCRATCH_CURSOR"]:
+        return 1
+    offset = int(os.pread(cursor, 20, 0) or 0) % max(len(names), 1)
     names = names[offset:] + names[:offset]
     total = count = failed = 0
     for start in range(0, len(names), BATCH):
         remaining()
         batch = names[start:start + BATCH]
         if dry == "false":
-            os.pwrite(lock, f"{(offset + start + len(batch)) % len(names):020d}".encode(), 0)
+            os.pwrite(cursor, f"{(offset + start + len(batch)) % len(names):020d}".encode(), 0)
         candidates = []
         for name in batch:
             if name.startswith(("com.", ".com.", "..", ".agent-scratch-trash-")) or name in (".git", "TemporaryItems"):
@@ -318,7 +343,7 @@ def temp(script, directory, days, dry):
                 failed = 1
     else:
         if dry == "false":
-            os.ftruncate(lock, 0)
+            os.ftruncate(cursor, 0)
     print(f"agent-scratch-prune: {len(os.listdir(root))} temp entries left", file=log)
     print(total, count)
     return failed
@@ -331,5 +356,5 @@ if __name__ == "__main__":
         except (OSError, subprocess.SubprocessError, ValueError):
             sys.exit(1)
         sys.exit(0)
-    action = {"run": run, "temp": temp}[sys.argv[1]]
+    action = {"run": launch, "worker": worker, "temp": temp}[sys.argv[1]]
     sys.exit(action(*sys.argv[2:]))

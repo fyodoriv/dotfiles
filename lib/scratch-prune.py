@@ -5,7 +5,10 @@ import fcntl
 import os
 import re
 import secrets
+import select
 import shutil
+import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -13,6 +16,56 @@ import time
 from pathlib import Path
 
 BATCH = 512
+
+
+def now():
+    # On macOS before Python 3.10, monotonic() has a process-local origin.
+    return time.clock_gettime(time.CLOCK_MONOTONIC)
+
+
+def supervise(command, lock, deadline):
+    """Only a removal acknowledged by this parent may outlive the deadline."""
+    parent, child = socket.socketpair()
+    with parent, child:
+        # Keep clear of the shell's log descriptors 3 and 4.
+        fd = fcntl.fcntl(child, fcntl.F_DUPFD, 11)
+        os.environ["SCRATCH_CONTROL"] = str(fd)
+        try:
+            job = subprocess.Popen(command, start_new_session=True, pass_fds=(lock, fd))
+        finally:
+            os.close(fd)
+            child.close()
+        with job:
+            active = False
+            while True:
+                wait = None if active else max(0, deadline - now())
+                if not select.select([parent], [], [], wait)[0]:
+                    break
+                message = parent.recv(1)
+                if not message:
+                    if active:
+                        return job.wait()
+                    try:
+                        return job.wait(timeout=max(0, deadline - now()))
+                    except subprocess.TimeoutExpired:
+                        break
+                # The shell and temp worker remove sequentially. No worker
+                # can pass its start request (B) until the parent replies.
+                if message == b"B" and not active:
+                    if now() >= deadline:
+                        break
+                    parent.sendall(b"Y")
+                    active = True
+                elif message == b"E" and active:
+                    active = False
+            # No removal is authorized. Stop the entire read, including
+            # descendants holding command pipes or the inherited lock.
+            try:
+                os.killpg(job.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            job.wait()
+            return 124
 
 
 def run(script, *args):
@@ -36,11 +89,11 @@ def run(script, *args):
     command = ["/bin/bash", "-c", 'source "$1" || exit 1; shift; agent_scratch_prune_main "$@"',
                "scratch-worker", script, *args]
     # Stop starting removals at the deadline. Let an active rm or Git finish.
-    deadline = time.monotonic() + limit
+    deadline = now() + limit
     os.environ["SCRATCH_DEADLINE"] = str(deadline)
     os.environ["SCRATCH_LIMIT"] = str(limit)
-    result = subprocess.run(command, start_new_session=True, pass_fds=(lock,))
-    if result.returncode == 124 or time.monotonic() >= deadline:
+    status = supervise(command, lock, deadline)
+    if status == 124 or now() >= deadline:
         root = os.environ.get("AGENT_SCRATCH_TMP_DIR")
         if not root and sys.platform == "darwin":
             root = subprocess.getoutput("getconf DARWIN_USER_TEMP_DIR")
@@ -49,11 +102,11 @@ def run(script, *args):
         except OSError:
             left = "unknown"
         print(f"agent-scratch-prune: time limit reached, {left} temp entries left")
-    return 0 if result.returncode == 124 else result.returncode
+    return 0 if status == 124 else status
 
 
 def remaining():
-    seconds = float(os.environ.get("SCRATCH_DEADLINE", "inf")) - time.monotonic()
+    seconds = float(os.environ.get("SCRATCH_DEADLINE", "inf")) - now()
     if seconds <= 0:
         raise SystemExit(124)
     return seconds
@@ -88,7 +141,8 @@ def read_processes(*args):
 
 def listing():
     data = read_processes("lsof", "-nP", "-u", str(os.getuid()), "-Fn")
-    if any(line.startswith(("lsof:", "WARNING:")) for line in data.splitlines()):
+    if any(line.startswith(("lsof:", "WARNING:")) or
+           (line.startswith("n") and "(readlink:" in line) for line in data.splitlines()):
         raise ValueError("incomplete process snapshot")
     return data
 
@@ -137,6 +191,8 @@ def safe_checkout(script, path, days, log):
 def remove(root, path, expected, log):
     """Pin both parents. Never recurse through the original name after rename."""
     remaining()
+    control = int(os.environ["SCRATCH_CONTROL"])
+    active = False
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     name = os.path.basename(path)
     trash = ".agent-scratch-trash-" + secrets.token_hex(16)
@@ -148,6 +204,12 @@ def remove(root, path, expected, log):
             folder = os.fstat(private)
             if folder.st_uid != os.getuid() or folder.st_mode & 0o077:
                 return False
+            # All scans and checkout checks run under the read deadline.
+            # Only the final identity check and staged removal need the grant.
+            os.write(control, b"B")
+            if os.read(control, 1) != b"Y":
+                raise SystemExit(1)
+            active = True
             remaining()
             last = os.stat(name, dir_fd=parent, follow_symlinks=False)
             if not os.path.samestat(last, expected) or last.st_ctime_ns != expected.st_ctime_ns:
@@ -181,6 +243,8 @@ def remove(root, path, expected, log):
                 pass
     finally:
         os.close(parent)
+        if active:
+            os.write(control, b"E")
 
 
 def temp(script, directory, days, dry):

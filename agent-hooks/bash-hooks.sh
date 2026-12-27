@@ -16,7 +16,9 @@ unset BASH_ENV ENV
 # Only a normal worker exit supplies a status on the private pipe.
 if [ "${1-}" != --supervised ]; then
   _dotfiles_deadline=45
-  exec 3>&1 4>&2
+  # Only timed writers may use the original stderr. Bash itself can report
+  # a child killed by a signal even when that child redirects its own stderr.
+  exec 3>&1 4>&2 2>/dev/null || exit 2
   # shellcheck disable=SC2016 # Perl variables
   if _dotfiles_code="$(exec /usr/bin/perl -e '
     use Fcntl qw(F_SETFL O_NONBLOCK);
@@ -137,8 +139,17 @@ if [ "${1-}" != --supervised ]; then
   # The runner may have stopped draining stderr. Bound even this last
   # diagnostic and refuse regardless of timeout, SIGPIPE or write failure.
   # shellcheck disable=SC2016
-  { /usr/bin/perl -e 'alarm 1; syswrite STDOUT, "BLOCKED: Bash checks stopped before completion (limit $ARGV[0] seconds).\n"' \
-      "$_dotfiles_deadline" >&4 || :; } 2>/dev/null
+  /usr/bin/perl -e '
+    use POSIX qw(_exit);
+    $SIG{PIPE} = "IGNORE";
+    $SIG{ALRM} = sub { _exit(2) };
+    alarm 1;
+    my $write = "";
+    vec($write, fileno(STDOUT), 1) = 1;
+    select(undef, $write, undef, 1) > 0 or _exit(2);
+    syswrite STDOUT, "BLOCKED: Bash checks stopped before completion (limit $ARGV[0] seconds).\n";
+    _exit(2);
+  ' "$_dotfiles_deadline" >&4 || :
   exit 2
 fi
 shift

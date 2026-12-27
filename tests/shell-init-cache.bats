@@ -264,8 +264,8 @@ brew_in() {
   brew_env "$T/p" >/dev/null
   local file
   file="$(echo "$SAVED"/brew-*)"
-  local case
-  for case in folder file link; do
+  local kind
+  for kind in folder file link; do
     : >"$CALLS"
     case "$kind" in
       folder) chmod 777 "$SAVED" ;;

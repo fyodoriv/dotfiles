@@ -603,11 +603,9 @@ age_built() {
   [ -f "$TEST_DIR/apps/app/node_modules/x/a.js" ]
 }
 
-# Pretend to be a Mac where lsof runs the body in $1.
+# Use synthetic process lists on both platforms.
 stub_lsof() {
   mkdir -p "$TEST_DIR/stub"
-  printf '#!/bin/bash\necho Darwin\n' > "$TEST_DIR/stub/uname"
-  printf '#!/bin/bash\nif [ "$1" = --foreground ]; then shift; fi\nshift 2\nexec "$@"\n' > "$TEST_DIR/stub/gtimeout"
   printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/lsof"
   chmod +x "$TEST_DIR/stub/"*
   export PATH="$TEST_DIR/stub:$PATH"
@@ -1115,7 +1113,7 @@ PY
 @test "one lock covers dry runs and scheduled jobs and a timeout leaves work for next time" {
   touch "$TMPD/old"
   age "$TMPD" 5
-  stub_lsof 'touch "$HOME/started"; sleep 30'
+  stub_lsof 'touch "$HOME/started"; exec sleep 30'
   AGENT_SCRATCH_TIMEOUT_SECONDS=3 "$SCRIPT" --dry-run > "$TEST_DIR/log" &
   local job=$!
   for _ in {1..50}; do [ ! -f "$HOME/started" ] || break; sleep 0.04; done
@@ -1250,4 +1248,28 @@ PY
   [ -f "$TMPD/foreign/file" ]
   [ -f "$TMPD/mixed/file" ]
   [ ! -e "$TMPD/old" ]
+}
+
+@test "a swap at rename preserves the changed entry and the reopened name" {
+  echo checked > "$TMPD/item"
+  age "$TMPD" 5
+  cat > "$TEST_DIR/sitecustomize.py" <<'PY'
+import os, pathlib
+root = pathlib.Path(os.environ["AGENT_SCRATCH_TMP_DIR"])
+rename = os.rename
+def swap(src, dst, **kwargs):
+    if src != "item":
+        return rename(src, dst, **kwargs)
+    rename(root / "item", root.parent / "checked")
+    (root / "item").write_text("replacement")
+    rename(src, dst, **kwargs)
+    (root / "item").write_text("reopened")
+os.rename = swap
+PY
+  PYTHONPATH="$TEST_DIR" run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fx checked "$TEST_DIR/checked"
+  grep -Fx reopened "$TMPD/item"
+  local trash=("$TMPD"/.agent-scratch-trash-*)
+  grep -Fx replacement "${trash[0]}/entry"
 }

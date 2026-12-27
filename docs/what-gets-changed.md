@@ -388,14 +388,21 @@ Deployed to `~/.config/` via chezmoi's `dot_config/` source directory:
 ### Temp cleanup limits
 
 On macOS and Linux, manual, weekly, low-space and dry runs share one
-per-user lock. The kernel releases it when the job exits. The whole job
-has 20 minutes by default (`AGENT_SCRATCH_TIMEOUT_SECONDS=1200`). A caller
-can set a shorter deadline. The weekly maintenance pass has its own
-five-minute limit.
+per-user lock. The kernel releases it when the job exits. By default,
+cleanup stops starting removals after 20 minutes
+(`AGENT_SCRATCH_TIMEOUT_SECONDS=1200`). An active removal can finish
+after the deadline. The weekly maintenance caller waits up to five minutes.
 
 Temp cleanup checks open paths and running commands again before removing
-each batch. Missing or incomplete answers keep the entries.
-Linux needs `lsof`, `timeout` and an explicit
+each batch. A warning, failed filter or missing answer keeps the entries.
+Cleanup skips an entry if another user owns it or anything inside it.
+It checks identity again after the last scan, moves the entry into a
+private `.agent-scratch-trash-*` folder under the same root and verifies
+the moved inode before deletion. Later runs skip these folders. Inspect
+any leftovers manually, since a stopped removal can leave only part of
+a checkout or a changed entry there.
+
+Linux needs `lsof` and an explicit
 `AGENT_SCRATCH_TMP_DIR`. It never defaults to the shared system temp folder.
 The count left includes protected entries. On timeout, the next deleting
 run starts at the saved batch offset and wraps around. The lock file stores

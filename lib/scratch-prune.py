@@ -4,8 +4,8 @@ import bisect
 import fcntl
 import os
 import re
+import secrets
 import shutil
-import signal
 import stat
 import subprocess
 import sys
@@ -35,33 +35,28 @@ def run(script, *args):
     os.environ["SCRATCH_LOCK_FD"] = str(lock)
     command = ["/bin/bash", "-c", 'source "$1" || exit 1; shift; agent_scratch_prune_main "$@"',
                "scratch-worker", script, *args]
-    with subprocess.Popen(command, start_new_session=True, pass_fds=(lock,)) as job:
-        def kill_group():
-            try:
-                os.killpg(job.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            job.wait()
-
-        def stop(*_):
-            kill_group()
-            raise SystemExit(1)
-
-        signal.signal(signal.SIGTERM, stop)
-        signal.signal(signal.SIGINT, stop)
+    # Stop starting removals at the deadline. Let an active rm or Git finish.
+    deadline = time.monotonic() + limit
+    os.environ["SCRATCH_DEADLINE"] = str(deadline)
+    os.environ["SCRATCH_LIMIT"] = str(limit)
+    result = subprocess.run(command, start_new_session=True, pass_fds=(lock,))
+    if result.returncode == 124 or time.monotonic() >= deadline:
+        root = os.environ.get("AGENT_SCRATCH_TMP_DIR")
+        if not root and sys.platform == "darwin":
+            root = subprocess.getoutput("getconf DARWIN_USER_TEMP_DIR")
         try:
-            return job.wait(timeout=limit)
-        except subprocess.TimeoutExpired:
-            kill_group()
-            root = os.environ.get("AGENT_SCRATCH_TMP_DIR")
-            if not root and sys.platform == "darwin":
-                root = subprocess.getoutput("getconf DARWIN_USER_TEMP_DIR")
-            try:
-                left = len(os.listdir(root)) if root else 0
-            except OSError:
-                left = "unknown"
-            print(f"agent-scratch-prune: time limit reached, {left} temp entries left")
-            return 0
+            left = len(os.listdir(root)) if root else 0
+        except OSError:
+            left = "unknown"
+        print(f"agent-scratch-prune: time limit reached, {left} temp entries left")
+    return 0 if result.returncode == 124 else result.returncode
+
+
+def remaining():
+    seconds = float(os.environ.get("SCRATCH_DEADLINE", "inf")) - time.monotonic()
+    if seconds <= 0:
+        raise SystemExit(124)
+    return seconds
 
 
 class Active:
@@ -84,14 +79,23 @@ class Active:
                 or (j < len(self.paths) and self.paths[j].startswith(path + "/")))
 
 
-def refresh(roots):
-    def read(*args):
-        data = subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=30)
-        return os.fsdecode(data)
+def read_processes(*args):
+    result = subprocess.run(args, capture_output=True, timeout=min(30, remaining()))
+    if result.returncode or result.stderr or not result.stdout.strip():
+        raise ValueError("incomplete process snapshot")
+    return os.fsdecode(result.stdout)
 
-    listing = read("lsof", "-nP", "-u", str(os.getuid()), "-Fn")
-    paths = [line[1:] for line in listing.split("\n") if line.startswith("n/")]
-    return Active(paths, read("ps", "-axww", "-o", "command="), roots)
+
+def listing():
+    data = read_processes("lsof", "-nP", "-u", str(os.getuid()), "-Fn")
+    if any(line.startswith(("lsof:", "WARNING:")) for line in data.splitlines()):
+        raise ValueError("incomplete process snapshot")
+    return data
+
+
+def refresh(roots):
+    paths = [line[1:] for line in listing().split("\n") if line.startswith("n/")]
+    return Active(paths, read_processes("ps", "-axww", "-o", "command="), roots)
 
 
 def scan(path, cutoff):
@@ -100,8 +104,11 @@ def scan(path, cutoff):
     blocks = 0
     found = git = False
     while pending:
+        remaining()
         item = pending.pop()
         info = os.lstat(item)
+        if info.st_uid != os.getuid():
+            return None
         if os.path.basename(item) == ".git":
             git = True
         if stat.S_ISDIR(info.st_mode):
@@ -127,12 +134,61 @@ def safe_checkout(script, path, days, log):
     return result.returncode == 0
 
 
+def remove(root, path, expected, log):
+    """Pin both parents. Never recurse through the original name after rename."""
+    remaining()
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    name = os.path.basename(path)
+    trash = ".agent-scratch-trash-" + secrets.token_hex(16)
+    parent = os.open(root, flags)
+    try:
+        os.mkdir(trash, 0o700, dir_fd=parent)
+        private = os.open(trash, flags, dir_fd=parent)
+        try:
+            folder = os.fstat(private)
+            if folder.st_uid != os.getuid() or folder.st_mode & 0o077:
+                return False
+            remaining()
+            last = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            if not os.path.samestat(last, expected) or last.st_ctime_ns != expected.st_ctime_ns:
+                return False
+            os.rename(name, "entry", src_dir_fd=parent, dst_dir_fd=private)
+            # Rename changes ctime. Check the moved inode in case the source
+            # was swapped between the final stat and rename. Never overwrite
+            # a new arrival at the original name, even on a failed check.
+            moved = os.stat("entry", dir_fd=private, follow_symlinks=False)
+            if not os.path.samestat(moved, expected):
+                print("agent-scratch-prune: changed entry retained in private trash", file=log)
+                return False
+            if stat.S_ISDIR(moved.st_mode):
+                # Python 3.9 lacks rmtree(dir_fd=...). This worker is single-threaded.
+                cwd = os.open(".", flags)
+                try:
+                    os.fchdir(private)
+                    shutil.rmtree("entry")
+                finally:
+                    os.fchdir(cwd)
+                    os.close(cwd)
+            else:
+                os.unlink("entry", dir_fd=private)
+            return True
+        finally:
+            os.close(private)
+            # A nonempty wrapper is evidence of an interrupted removal.
+            try:
+                os.rmdir(trash, dir_fd=parent)
+            except OSError:
+                pass
+    finally:
+        os.close(parent)
+
+
 def temp(script, directory, days, dry):
     log = os.fdopen(3, "w", buffering=1)
     root = os.path.realpath(directory)
     if root == "/" or not os.path.isabs(directory) or not days.isdecimal():
         return 1
-    roots = {directory, root, root.replace(".noindex/", "/", 1)}
+    roots = {directory, root, (root + "/").replace(".noindex/", "/", 1).rstrip("/")}
     paths, commands = os.fsdecode(sys.stdin.buffer.read()).split("\0", 1)
     first = Active(paths.splitlines(), commands, roots)
     cutoff = int(time.time()) - int(days) * 86400
@@ -143,19 +199,20 @@ def temp(script, directory, days, dry):
     names = names[offset:] + names[:offset]
     total = count = failed = 0
     for start in range(0, len(names), BATCH):
+        remaining()
         batch = names[start:start + BATCH]
         if dry == "false":
             os.pwrite(lock, f"{(offset + start + len(batch)) % len(names):020d}".encode(), 0)
         candidates = []
         for name in batch:
-            if name.startswith(("com.", ".com.", "..")) or name in (".git", "TemporaryItems"):
+            if name.startswith(("com.", ".com.", "..", ".agent-scratch-trash-")) or name in (".git", "TemporaryItems"):
                 continue
             path = os.path.join(root, name)
             if first.holds(path) or "\n" in path:
                 continue
             try:
                 info = os.lstat(path)
-                if stat.S_ISLNK(info.st_mode):
+                if info.st_uid != os.getuid() or stat.S_ISLNK(info.st_mode):
                     continue
                 result = scan(path, cutoff)
                 if result:
@@ -172,6 +229,7 @@ def temp(script, directory, days, dry):
             print("agent-scratch-prune: open paths unknown, keeping remaining entries", file=log)
             break
         for path, info, kb, git in candidates:
+            remaining()
             try:
                 now = os.lstat(path)
                 if (current.holds(path) or not os.path.samestat(info, now)
@@ -185,9 +243,8 @@ def temp(script, directory, days, dry):
                             continue
                         if git and not safe_checkout(script, path, days, log):
                             continue
-                        shutil.rmtree(path)
-                    else:
-                        os.unlink(path)
+                    if not remove(root, path, info, log):
+                        continue
                     verb = "removed"
                 display = os.path.join(directory, os.path.basename(path))
                 print(f"{verb} old temp entry: {display} ({kb // 1024} MiB)", file=log)
@@ -204,5 +261,11 @@ def temp(script, directory, days, dry):
 
 
 if __name__ == "__main__":
-    action = run if sys.argv[1] == "run" else temp
+    if sys.argv[1] == "listing":
+        try:
+            sys.stdout.write(listing())
+        except (OSError, subprocess.SubprocessError, ValueError):
+            sys.exit(1)
+        sys.exit(0)
+    action = {"run": run, "temp": temp}[sys.argv[1]]
     sys.exit(action(*sys.argv[2:]))

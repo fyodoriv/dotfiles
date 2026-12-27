@@ -122,6 +122,12 @@ _under_root() {
   return 1
 }
 
+# Stop between operations. Killing a running rm or Git can leave a checkout
+# with its metadata gone and its files still in the next scan.
+_check_budget() {
+  if (( SECONDS >= ${SCRATCH_LIMIT:-1200} )); then exit 124; fi
+}
+
 _remove() {
   local label="$1" path="$2" kb="${3:-}"
   [ -L "$path" ] && return 0
@@ -134,6 +140,7 @@ _remove() {
   if $DRY_RUN; then
     echo "[dry-run] would remove $label: $path ($((kb / 1024)) MiB)"
   else
+    _check_budget
     if ! rm -rf "$path" 2>/dev/null; then
       echo "agent-scratch-prune: could not remove $label" >&2
       cleanup_failed=1
@@ -291,11 +298,15 @@ prune_worktrees() {
       if $DRY_RUN; then
         echo "[dry-run] would remove clean, pushed worktree: $checkout ($((kb / 1024)) MiB)"
       else
+        _check_budget
         git -C "$checkout" worktree remove "$checkout" 2>/dev/null || {
           echo "kept (git worktree remove refused): $checkout" >&2
           continue
         }
-        [ "$entry" != "$checkout" ] && [ -d "$entry" ] && [ -z "$(find "$entry" -type f -print -quit 2>/dev/null)" ] && rm -rf "$entry"
+        if [ "$entry" != "$checkout" ] && [ -d "$entry" ] && [ -z "$(find "$entry" -type f -print -quit 2>/dev/null)" ]; then
+          _check_budget
+          rm -rf "$entry"
+        fi
         echo "removed clean, pushed worktree: $checkout ($((kb / 1024)) MiB)"
       fi
       freed_kb=$((freed_kb + kb))
@@ -316,6 +327,7 @@ prune_repo_worktrees() {
     [ -d "$root" ] || continue
     for repo in "$root"/*; do
       [ -d "$repo/.git" ] && [ ! -L "$repo" ] || continue
+      _check_budget
       $DRY_RUN || git -C "$repo" worktree prune 2>/dev/null || true
       while IFS= read -r -d '' checkout; do
         [ -n "$checkout" ] && [ -d "$checkout" ] || continue
@@ -325,6 +337,7 @@ prune_repo_worktrees() {
         if $DRY_RUN; then
           echo "[dry-run] would remove clean, pushed repo worktree: $checkout ($((kb / 1024)) MiB)"
         else
+          _check_budget
           git -C "$repo" worktree remove "$checkout" 2>/dev/null || {
             echo "kept (git worktree remove refused): $checkout" >&2
             continue
@@ -461,7 +474,10 @@ prune_old_tmp() {
   # numeric totals return on stdout. Descriptor 3 carries ordinary output.
   totals="$(printf '%s\0%s' "$active_dirs" "$process_list" |
     PROTECTED_CHECKOUTS="$PROTECTED_CHECKOUTS" python3 "$scratch_bin/../lib/scratch-prune.py" \
-      temp "$scratch_bin/agent-scratch-prune" "$TMP_DIR" "$TMP_IDLE_DAYS" "$DRY_RUN" 3>&4)" || return 1
+      temp "$scratch_bin/agent-scratch-prune" "$TMP_DIR" "$TMP_IDLE_DAYS" "$DRY_RUN" 3>&4)" || {
+    case "$?" in 124) exit 124 ;; esac
+    return 1
+  }
   read -r kb count <<< "$totals"
   freed_kb=$((freed_kb + kb))
   removed_count=$((removed_count + count))
@@ -470,10 +486,9 @@ prune_old_tmp() {
 # Folders a process works in and files it holds open, one path per line, and
 # the command lines of running programs. Never print either.
 _read_active_paths() {
-  local list timer=gtimeout
-  command -v gtimeout >/dev/null || timer="timeout"
-  list="$("$timer" --foreground --kill-after=2 30 lsof -nP -u "$(id -un)" -Fn 2>/dev/null)" || return 1
-  active_dirs="$(printf '%s\n' "$list" | awk '/^n\// {print substr($0, 2)}' | sort -u)"
+  local list
+  list="$(python3 "${BASH_SOURCE[0]%/*}/../lib/scratch-prune.py" listing)" || return 1
+  active_dirs="$(printf '%s\n' "$list" | awk '/^n\// {print substr($0, 2)}' | sort -u)" || return 1
   [ -n "$active_dirs" ] || return 1
   process_list="$(ps -axww -o command= 2>/dev/null)" || return 1
   [ -n "$process_list" ]
@@ -491,6 +506,7 @@ prune_package_caches() {
   # download its packages again four times a day.
   local stamp="$HOME/.local/share/dotfiles/package-caches-cleared"
   [ -z "$(find "$stamp" -mtime -7 2>/dev/null)" ] || return 0
+  _check_budget
   "$cleanup" --caches || return 1
   mkdir -p "${stamp%/*}" && touch "$stamp"
 }
@@ -504,6 +520,7 @@ prune_local_models() {
   if $DRY_RUN; then
     "$lm" prune --min-age-days "$days"
   else
+    _check_budget
     "$lm" prune --yes --min-age-days "$days"
   fi
 }
@@ -564,14 +581,20 @@ agent_scratch_prune_main() {
   removed_count=0
 
   _find_protected_checkouts
+  _check_budget
   prune_worktrees
+  _check_budget
   prune_repo_worktrees
+  _check_budget
   prune_worktree_build_output
+  _check_budget
   prune_build_output "$STATE_DIR"
   [ -n "$CLAUDE_TMP_DIR" ] && prune_build_output "$CLAUDE_TMP_DIR"
   local root
   for root in $WORKTREE_ROOTS; do prune_build_output "$root"; done
+  _check_budget
   prune_old_scratch
+  _check_budget
   prune_old_tmp || cleanup_failed=1
   prune_local_models || cleanup_failed=1
   if $low_space; then

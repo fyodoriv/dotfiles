@@ -21,8 +21,6 @@ if [ "${1-}" != --supervised ]; then
   exec 3>&1 4>&2 2>/dev/null || exit 2
   # shellcheck disable=SC2016 # Perl variables
   if _dotfiles_code="$(exec /usr/bin/perl -e '
-    use Fcntl qw(F_SETFL O_NONBLOCK);
-    use POSIX qw(WNOHANG _exit);
     use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
     my ($dispatcher, $seconds, $bash, $script) = @ARGV;
     my $deadline = clock_gettime(CLOCK_MONOTONIC) + $seconds;
@@ -50,11 +48,17 @@ if [ "${1-}" != --supervised ]; then
     close $watch;
     close $ack;
     # Until waitpid reaps the leader its PID cannot be reused.
-    sub stop_group { kill "KILL", -$backup if defined $backup; _exit(1) }
+    sub stop_group {
+      kill "KILL", -$backup if defined $backup;
+      require POSIX;
+      POSIX::_exit(1);
+    }
     pipe(my $reports, my $send) or die;
-    # A background helper may still have fd 5. After worker exit drain only
-    # buffered reports, without waiting for that helper to close its copy.
-    $SIG{CHLD} = sub { fcntl($reports, F_SETFL, O_NONBLOCK) or stop_group() };
+    # Guard scripts use errexit. An EAGAIN on runner stderr must never
+    # replace a refusal with the status of the diagnostic command.
+    pipe(my $errors, my $diagnostic) or die;
+    my $child_exit = 0;
+    $SIG{CHLD} = sub { $child_exit = 1 };
     $SIG{ALRM} = sub {
       stop_group() if getppid() != $dispatcher || clock_gettime(CLOCK_MONOTONIC) >= $deadline;
       alarm 1;
@@ -65,25 +69,40 @@ if [ "${1-}" != --supervised ]; then
       close $release;
       setpgrp(0, $backup) or exit 2;
       open STDOUT, ">&", $send or exit 2;
-      open STDERR, ">&4" or exit 2;
+      open STDERR, ">&", $diagnostic or exit 2;
       exec {$bash} $bash, $script, "--supervised";
       exit 2;
     }
     close $send;
+    close $diagnostic;
     $SIG{PIPE} = "IGNORE";
-    my $data = "";
-    my $flags = 0;
-    while (1) {
-      my $n = sysread($reports, $data, 65536, length($data));
-      next if !defined($n) && $!{EINTR};
-      if (!defined($n) && $!{EAGAIN}) {
-        # SIGCHLD may be the backup. Never wait for a still-running
-        # worker after losing supervision.
-        $flags = WNOHANG;
+    # Drain both pipes together so a long diagnostic cannot fill its pipe.
+    # After SIGCHLD take only buffered bytes. A helper may still hold a copy.
+    my ($data, $messages, $mask, $flags) = ("", "", "", 0);
+    my @streams = ([$reports, \$data], [$errors, \$messages]);
+    vec($mask, fileno($_->[0]), 1) = 1 for @streams;
+    while ($mask =~ /[^\0]/) {
+      my $ready = $mask;
+      my $draining = $child_exit;
+      my $count = select($ready, undef, undef, $draining ? 0 : 1);
+      next if $count < 0 && $!{EINTR};
+      stop_group() if $count < 0;
+      next if !$count && !$draining;
+      if (!$count) {
+        # Only a child exit with pipes still open needs a nonblocking
+        # wait. The backup may have died while the worker is still live.
+        require POSIX;
+        $flags = POSIX::WNOHANG();
         last;
       }
-      stop_group() unless defined $n;
-      last unless $n;
+      for my $stream (@streams) {
+        my ($fh, $buffer) = @$stream;
+        next unless vec($ready, fileno($fh), 1);
+        my $n = sysread($fh, $$buffer, 65536, length($$buffer));
+        next if !defined($n) && $!{EINTR};
+        stop_group() unless defined $n;
+        vec($mask, fileno($fh), 1) = 0 unless $n;
+      }
     }
     my $finished;
     while (($finished = waitpid($worker, $flags)) < 0) { stop_group() unless $!{EINTR} }
@@ -105,6 +124,13 @@ if [ "${1-}" != --supervised ]; then
     stop_group() unless defined $output;
     my %done;
     open my $err, ">&4" or die;
+    # Forward only after cleanup. A closed or full pipe can drop the
+    # message but cannot change the verdict or leave a helper running.
+    if (length $messages) {
+      my $write = "";
+      vec($write, fileno($err), 1) = 1;
+      syswrite($err, $messages) if select(undef, $write, undef, 0) > 0;
+    }
     for (split /\n/, $header) {
       if (/^done (\S+) (\d+)$/) {
         stop_group() if exists $done{$1};
@@ -184,7 +210,7 @@ _dotfiles_guards=(block-guard-limits-edit.sh block-local-tests.sh require-heavy-
 _dotfiles_guard_pids=()
 set +e
 # Each guard runs in a forked subshell, side by side, like separate hooks did.
-# A guard writes only to stderr; its own stdout goes there too.
+# Both streams go to the private diagnostic pipe, separate from fd 5.
 for _dotfiles_guard in "${_dotfiles_guards[@]}"; do
   (
     # The dispatcher owns EXIT here and in the updater. Sourced code must

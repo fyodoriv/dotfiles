@@ -126,6 +126,12 @@ Supervised Git checks use GNU timeout's `--foreground` option so that
 
 The dispatcher blocks with exit 2 if supervision fails, a signal kills
 the worker or an individual check, or the call exceeds 45 seconds.
+Guards write messages to a private blocking pipe. The supervisor drains
+it alongside the separate completion reports, stops the helper group,
+then forwards messages if the runner can read them. A full or closed
+error pipe can drop a diagnostic. The refusal still returns exit 2
+with empty stdout.
+
 The supervisor measures elapsed time with a monotonic clock, including
 the last write of the PATH update. A stalled or broken stderr pipe cannot
 change the refusal. The final diagnostic gets at most one extra second

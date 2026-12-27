@@ -743,6 +743,129 @@ _ZERO=0000000000000000000000000000000000000000
   [[ "$output" == *"old.png"* ]]
 }
 
+# Adds the commits of "$1" to the destination as branch "side". The default
+# branch there stays where it is.
+_publish_side() {
+  git -C "$1" push --quiet "$TEST_DIR/dest.git" HEAD:refs/heads/side
+}
+
+@test "pre-push: a detached destination HEAD leaves the whole tree scanned" {
+  local repo="$TEST_DIR/repo" tip
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" tracked.md "company-private here"
+  _destination_has_side "$repo"
+  tip="$(git -C "$repo" rev-parse HEAD)"
+  git -C "$TEST_DIR/dest.git" update-ref --no-deref HEAD "$tip"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$tip" "$_ZERO"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"tracked.md"* ]]
+}
+
+# A git whose listing of commit "$FIXTURE_CUT" loses its last byte, as a
+# listing that was not written or read to its end does.
+_cut_listing_git() {
+  local real
+  real="$(command -v git)"
+  mkdir -p "$TEST_DIR/cut"
+  cat > "$TEST_DIR/cut/git" <<EOF
+#!/bin/bash
+if [ "\$3" = ls-tree ] && [ "\${!#}" = "\$FIXTURE_CUT" ]; then
+  "$real" "\$@" > "$TEST_DIR/cut/listing" || exit
+  head -c "\$((\$(wc -c < "$TEST_DIR/cut/listing") - 1))" "$TEST_DIR/cut/listing"
+  exit
+fi
+exec "$real" "\$@"
+EOF
+  chmod +x "$TEST_DIR/cut/git"
+}
+
+@test "pre-push: a listing of the pushed tree that stops early refuses the push" {
+  local repo="$TEST_DIR/repo" tip
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" zz-last.md "company-private here"
+  _destination_has_side "$repo"
+  tip="$(git -C "$repo" rev-parse HEAD)"
+  _pattern_env 'company-private'
+  _cut_listing_git
+
+  FIXTURE_CUT="$tip" PATH="$TEST_DIR/cut:$PATH" _push_range "$repo" origin "$tip" "$_ZERO"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"private pattern scan failed"* ]]
+}
+
+@test "pre-push: a listing of the default branch that stops early refuses the push" {
+  local repo="$TEST_DIR/repo" base
+  _make_repo "$repo" "public@example.test"
+  _commit_file "$repo" notes.md "clean"
+  base="$(git -C "$repo" rev-parse HEAD)"
+  _destination_has "$repo"
+  _commit_file "$repo" notes.md "clean, later"
+  _publish_side "$repo"
+  _pattern_env 'company-private'
+  _cut_listing_git
+
+  FIXTURE_CUT="$base" PATH="$TEST_DIR/cut:$PATH" \
+    _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"private pattern scan failed"* ]]
+}
+
+@test "pre-push: a renamed picture is scanned in full" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _commit_picture "$repo" old.png
+  _destination_has "$repo"
+  git -C "$repo" mv old.png new.png
+  git -C "$repo" commit --quiet -m "docs: rename a picture"
+  _publish_side "$repo"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"new.png"* ]]
+}
+
+@test "pre-push: a file that became a symlink to the same bytes is scanned" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  printf 'company-private' > "$repo/pointer"
+  git -C "$repo" add pointer
+  git -C "$repo" commit --quiet -m "docs: add pointer"
+  _destination_has "$repo"
+  rm "$repo/pointer"
+  ln -s company-private "$repo/pointer"
+  git -C "$repo" add pointer
+  git -C "$repo" commit --quiet -m "docs: make pointer a link"
+  _publish_side "$repo"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"pointer"* ]]
+}
+
+@test "pre-push: odd file names are compared whole" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" "public@example.test"
+  _commit_picture "$repo" $'held \tone\nx.png'
+  _destination_has "$repo"
+  _commit_picture "$repo" $'added \ttwo\ny.png'
+  _publish_side "$repo"
+  _pattern_env 'company-private'
+
+  _push_range "$repo" origin "$(git -C "$repo" rev-parse HEAD)" "$_ZERO"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"two"* && "$output" != *"held"* ]]
+}
+
 _public_history_repo() {
   # Public history: one commit adds a private reference and another
   # user's home path, a later commit removes them. origin has both.

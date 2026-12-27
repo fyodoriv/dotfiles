@@ -738,6 +738,7 @@ _flaky_git() {
 case "$*" in *--abbrev-ref*) echo x >>"$FLAKY_COUNT" ;; esac
 if [ "$(wc -l <"$FLAKY_COUNT")" -lt 2 ]; then
   case "$*" in $FLAKY_FAIL) exit "$FLAKY_STATUS" ;; esac
+  case "$*" in ${FLAKY_ALSO:-none}) exit "$FLAKY_STATUS" ;; esac
 fi
 exec "$REAL_GIT" "$@"
 SH
@@ -758,6 +759,32 @@ _replaced_repo() {
   for case_ in '*:124' '*:137' '*:1' 'show-ref*:124' 'show-ref*:137' 'show-ref*:128'; do
     _flaky_git "${case_%:*}" "${case_##*:}"
     PATH="$BATS_TEST_TMPDIR/flaky:$PATH" _guard_in "$repo" "git push; git push"
+    [ "$status" -eq 2 ] || { echo "passed after $case_: $output"; return 1; }
+    [[ "$output" == *"replaced history"* ]] || { echo "$case_: $output"; return 1; }
+  done
+}
+
+@test "#2869 a failed diagnostic call does not let one push through" {
+  local repo="$BATS_TEST_TMPDIR/replaced" pattern
+  _replaced_repo "$repo"
+  for pattern in '*--git-dir*' '*--verify HEAD*'; do
+    _flaky_git "$pattern" 124
+    PATH="$BATS_TEST_TMPDIR/flaky:$PATH" _guard_in "$repo" "git push"
+    [ "$status" -eq 2 ] || { echo "passed when $pattern failed: $output"; return 1; }
+    [[ "$output" == *"replaced history"* ]] || { echo "$pattern: $output"; return 1; }
+  done
+}
+
+@test "#2869 an answer from the fallback after a lookup error is asked again" {
+  local repo="$BATS_TEST_TMPDIR/replaced" case_
+  _replaced_repo "$repo"
+  # origin/main has no shared commit, origin/master has one.
+  git -C "$repo" update-ref refs/remotes/origin/master HEAD
+  for case_ in 'show-ref*origin/main:124' 'symbolic-ref*:137' '*--abbrev-ref*:124'; do
+    _flaky_git "${case_%:*}" "${case_##*:}"
+    [ "${case_%:*}" = 'show-ref*origin/main' ] || export FLAKY_ALSO='show-ref*origin/main'
+    PATH="$BATS_TEST_TMPDIR/flaky:$PATH" _guard_in "$repo" "git push; git push"
+    unset FLAKY_ALSO
     [ "$status" -eq 2 ] || { echo "passed after $case_: $output"; return 1; }
     [[ "$output" == *"replaced history"* ]] || { echo "$case_: $output"; return 1; }
   done

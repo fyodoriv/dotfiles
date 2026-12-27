@@ -422,7 +422,7 @@ queue_short_commands() {
   "$SCRIPT" sh -c "echo slower >>'$log'" &
   wait_queued 1
   if [ "$1" = aged ]; then
-    perl -e 'for (@ARGV) { next unless m{/\d+-[1-9]\d*$}; utime time-301, time-301, $_ or die }' "$HEAVY_RUN_DIR"/queue/*-*
+    perl -e 'my $then = time() - 301; for (@ARGV) { next unless m{/\d+-[1-9]\d*$}; utime $then, $then, $_ or die }' "$HEAVY_RUN_DIR"/queue/*-*
   fi
   "$SCRIPT" sh -c "echo first >>'$log'" &
   wait_queued 2

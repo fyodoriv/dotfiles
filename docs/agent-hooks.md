@@ -470,12 +470,6 @@ flag after it is a match too. A rewritten word that could expand to a flag
 `git branch --list ${x}` passes. A plain `$var` or `$(...)` in an ordinary
 `git branch` command is not a match.
 
-An exact `$(git branch --show-current)` or
-`$(git -C <dir> branch --show-current)` ends at its `)`. A later `$word` or
-`-f` is not its flag. It stays a match when an earlier word of the same command
-is a git word (`git $(git branch --show-current) -D x`), and the words after it
-are still checked as if they could follow a git word.
-
 The branch scanner can set aside an exact leading comparison of
 `$(git branch --show-current)` with a literal branch name, plain or in single
 quotes. It also accepts that comparison immediately after a plain `set -e`

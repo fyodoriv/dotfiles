@@ -385,6 +385,13 @@ _verify_replacements() {
 # pruned, and a failed replacement prompt only blocks that family's old models.
 cmd_prune() {
   local yes=false min_age=0 files refs reserved installed installed_tags models
+  local remove=("$OLLAMA" rm)
+  # Keep listing, prompts and loaded-model checks under the read deadline.
+  if [ -n "${SCRATCH_CONTROL:-}" ]; then
+    # shellcheck source=../lib/scratch-mutate.sh
+    source "$(dirname "${BASH_SOURCE[0]}")/../lib/scratch-mutate.sh" || return 1
+    remove=(scratch_mutate "$OLLAMA" rm)
+  fi
   local loaded initially_loaded tag size age current kind detail n_old=0 n_aged=0 failed=0
   local aged_candidates="" old_candidates="" checked="" verified=""
   while [ $# -gt 0 ]; do
@@ -462,7 +469,7 @@ cmd_prune() {
         printf 'kept newly reserved model: %s\n' "$tag"
         continue
       fi
-      if "$OLLAMA" rm "$tag" >/dev/null 2>&1; then
+      if "${remove[@]}" "$tag" >/dev/null 2>&1; then
         echo "removed unreserved model: $tag ($size)"
       else
         printf 'local-models: could not remove %s\n' "$tag" >&2

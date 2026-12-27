@@ -29,6 +29,8 @@ setup() {
   CTMP="$TEST_DIR/claude-tmp"
   mkdir -p "$CTMP"
   export AGENT_SCRATCH_REPO_ROOTS="$TEST_DIR/apps" AGENT_SCRATCH_CLAUDE_TMP_DIR="$CTMP"
+  stub_lsof 'echo n/nonexistent'
+  stub_ps 'echo idle'
 }
 
 @test "automatic scratch cleanup starts only below 150 decimal GB" {
@@ -518,6 +520,8 @@ stub_chezmoi() {
   make_repo_worktree "$TEST_DIR/apps/app/.claude/worktrees/seed"
   mkdir -p "$TEST_DIR/apps/app/bin" "$TEST_DIR/apps/app/lib"
   cp "$SCRIPT" "$TEST_DIR/apps/app/bin/"
+  cp "$BATS_TEST_DIRNAME/../lib/scratch-prune.py" "$TEST_DIR/apps/app/lib/"
+  cp "$BATS_TEST_DIRNAME/../lib/scratch-mutate.sh" "$TEST_DIR/apps/app/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/repo-worktrees.sh" "$TEST_DIR/apps/app/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/realtime-hold.sh" "$BATS_TEST_DIRNAME/../lib/dotfiles-source-dir.sh" "$TEST_DIR/apps/app/lib/"
   git -C "$TEST_DIR/apps/app" add bin lib
@@ -600,11 +604,9 @@ age_built() {
   [ -f "$TEST_DIR/apps/app/node_modules/x/a.js" ]
 }
 
-# Pretend to be a Mac where lsof runs the body in $1.
+# Use synthetic process lists on both platforms.
 stub_lsof() {
   mkdir -p "$TEST_DIR/stub"
-  printf '#!/bin/bash\necho Darwin\n' > "$TEST_DIR/stub/uname"
-  printf '#!/bin/bash\nshift 2\nexec "$@"\n' > "$TEST_DIR/stub/gtimeout"
   printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/lsof"
   chmod +x "$TEST_DIR/stub/"*
   export PATH="$TEST_DIR/stub:$PATH"
@@ -990,4 +992,505 @@ make_old_worktrees_with_clone() {
   [ "$status" -eq 0 ]
   [ -f "$wt/.venv/src/foo/g" ]
   [ ! -e "$plain" ]
+}
+
+@test "bulk dry run matches the old scan and starts at most 50 processes per thousand entries" {
+  [ "$OSTYPE" = linux-gnu ] || skip "Linux strace"
+  # Freeze the two functions from 79db76a9 for a small reference sample.
+  cat > "$TEST_DIR/reference" <<'SH'
+source "$1"
+_settings
+DRY_RUN=true
+_read_active_paths
+_tmp_scan() {
+  # Marker paths end in /.git, distinct from the two numeric stat fields.
+  find "$1" \( ! -name .git -o -print \) \
+    \( -type f -o -type l \) -exec stat -f '%m %b' {} + 2>/dev/null \
+    | awk -v cut="$2" '/\/\.git$/ { prefix = "git:"; next }
+        { n++; if ($1 > cut) r = 1; b += $2 }
+        END { if (r) print "recent"; else if (n == 0) print "empty"; else print prefix int(b / 2) }'
+}
+
+prune_old_tmp() {
+  local entry scan cutoff
+  [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ] || return 0
+  cutoff=$(($(date +%s) - TMP_IDLE_DAYS * 86400))
+  for entry in "$TMP_DIR"/* "$TMP_DIR"/.[!.]*; do
+    [ -e "$entry" ] && [ ! -L "$entry" ] || continue
+    [ -f "$entry" ] || [ -d "$entry" ] || continue
+    case "${entry##*/}" in
+      com.* | .com.* | TemporaryItems) continue ;;
+    esac
+    scan="$(_tmp_scan "$entry" "$cutoff")" || continue
+    # "empty": a folder with no files may be a tool's fresh work area.
+    case "$scan" in
+      recent | empty | "") continue ;;
+      git:*)
+        _scratch_safe_to_remove "$entry" "$TMP_IDLE_DAYS" || continue
+        scan="${scan#git:}"
+        ;;
+    esac
+    _remove "old temp entry" "$entry" "$scan"
+  done
+}
+
+prune_old_tmp
+SH
+  stub_lsof 'cat "$HOME/open"'
+  python3 - "$SCRIPT" "$TEST_DIR" 2>&3 <<'PY'
+import os, pathlib, re, subprocess, sys
+script, base = sys.argv[1], pathlib.Path(sys.argv[2])
+root = base / "T"
+def populate(start, stop):
+    with (base / "home/open").open("a") as opened:
+        for i in range(start, stop):
+            for name in ("old", "recent", "held", "com.app", ".com.app", "dir"):
+                path = root / f"{name}-{i}"
+                if name in ("dir", "held"):
+                    path.mkdir()
+                    path /= "nested"
+                path.touch()
+                if name == "held":
+                    print("n" + str(path.resolve()), file=opened)
+                if name != "recent":
+                    os.utime(path, (1, 1))
+            (root / f"empty-{i}").mkdir()
+            (root / f"link-{i}").symlink_to(root / f"old-{i}")
+
+def measure(args):
+    log = base / "forks"
+    text = subprocess.check_output(["strace", "-f", "-qq", "-e", "trace=clone,clone3,fork,vfork",
+                                    "-o", str(log), *args], text=True, timeout=100)
+    count = len(re.findall(r"= [1-9]\d*\s*$", log.read_text(), re.M))
+    names = re.findall(r"old temp entry: .*/([^/]+) \(", text)
+    return sorted(names), count
+
+populate(0, 1)
+sample, before = measure(["/bin/bash", str(base / "reference"), script])
+assert sample == ["dir-0", "old-0"] and before > 8 * 0.05, (sample, before)
+populate(1, 5000)
+names, after = measure([script, "--dry-run"])
+assert names == sorted(name[:-1] + str(i) for i in range(5000) for name in sample)
+print(f"# reference {before} starts for 8 entries, grouped {after} for 40000", file=sys.stderr)
+assert 0 < after <= 2000, after
+PY
+}
+
+@test "a refresh keeps newly open entries and fails closed on an incomplete list" {
+  touch "$TMPD/held" "$TMPD/other"
+  age "$TMPD" 5
+  stub_lsof 'if [ -e "$HOME/seen" ]; then
+    echo "n$AGENT_SCRATCH_TMP_DIR/held"
+    exit "${REFRESH_STATUS:-0}"
+  fi
+  touch "$HOME/seen"
+  echo n/nonexistent'
+  REFRESH_STATUS=1 run "$SCRIPT"
+  [ -f "$TMPD/other" ]
+  rm -f "$HOME/seen"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/held" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "a nested write during refresh and a reserved temp folder both stay" {
+  mkdir -p "$TMPD/dir/deep" "$TMPD/TemporaryItems"
+  touch "$TMPD/dir/deep/file" "$TMPD/TemporaryItems/state" "$TMPD/old"
+  age "$TMPD" 5
+  stub_lsof 'if [ -f "$HOME/seen" ]; then
+    echo new >> "$AGENT_SCRATCH_TMP_DIR/dir/deep/file"
+  fi
+  touch "$HOME/seen"
+  echo n/nonexistent'
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fx new "$TMPD/dir/deep/file"
+  [ -f "$TMPD/TemporaryItems/state" ]
+  [ ! -e "$TMPD/old" ]
+  [[ "$output" == *"2 temp entries left"* ]]
+}
+
+@test "one lock covers dry runs and scheduled jobs and a timeout leaves work for next time" {
+  touch "$TMPD/old"
+  age "$TMPD" 5
+  stub_lsof 'touch "$HOME/started"; exec sleep 30'
+  AGENT_SCRATCH_TIMEOUT_SECONDS=3 "$SCRIPT" --dry-run > "$TEST_DIR/log" &
+  local job=$!
+  for _ in {1..50}; do [ ! -f "$HOME/started" ] || break; sleep 0.04; done
+  run "$SCRIPT" --weekly
+  [[ "$output" == *"already running"* ]]
+  wait "$job"
+  grep -F '1 temp entries left' "$TEST_DIR/log"
+  stub_lsof 'echo n/nonexistent'
+  run "$SCRIPT" --dry-run
+  [[ "$output" == *"would remove old temp entry"* ]]
+}
+
+@test "lsof warnings at startup or refresh and partial filtering keep the batch" {
+  touch "$TMPD/old"
+  age "$TMPD" 5
+  stub_lsof 'echo n/nonexistent
+  if [ -f "$HOME/seen" ] || [ "$WHEN" = start ]; then
+    echo "WARNING: Output information may be incomplete." >&2
+  fi
+  touch "$HOME/seen"'
+  for when in start refresh; do
+    rm -f "$HOME/seen"
+    WHEN="$when" run "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ -e "$TMPD/old" ]
+  done
+  stub_lsof 'echo n/nonexistent'
+  printf '#!/bin/bash\ncat\nexit 1\n' > "$TEST_DIR/stub/sort"
+  chmod +x "$TEST_DIR/stub/sort"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -e "$TMPD/old" ]
+}
+
+@test "a command through the alias of a temp root ending in .noindex keeps its entry" {
+  TMPD="$TEST_DIR/T.noindex"
+  make_linked_tmp
+  stub_ps "echo $TEST_DIR/T/used/bin/run"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/used/f" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "a nonzero offset visits the tail first and wraps around" {
+  touch "$TMPD/a" "$TMPD/b" "$TMPD/c"
+  age "$TMPD" 5
+  printf '%020d' 2 > "$HOME/.dotfiles-scratch-prune.flock"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"/c ("*"/a ("*"/b ("* ]]
+  [ ! -s "$HOME/.dotfiles-scratch-prune.flock" ]
+}
+
+@test "an interruption after .git disappears leaves recognizable private trash" {
+  make_worktree seed
+  git clone -q -b main "$TEST_DIR/remote.git" "$TMPD/clone"
+  age "$TMPD" 40
+  cat > "$TEST_DIR/sitecustomize.py" <<'PY'
+import os, pathlib, shutil
+original = shutil.rmtree
+def interrupted(path, *args, **kwargs):
+    marker = pathlib.Path(path) / ".git"
+    if marker.is_dir():
+        original(marker)
+        os._exit(9)
+    return original(path, *args, **kwargs)
+shutil.rmtree = interrupted
+PY
+  PYTHONPATH="$TEST_DIR" run "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [ ! -e "$TMPD/clone" ]
+  local trash=("$TMPD"/.agent-scratch-trash-*)
+  [ -f "${trash[0]}/entry/f" ]
+  [ ! -e "${trash[0]}/entry/.git" ]
+  touch "$TMPD/other"
+  age "$TMPD" 40
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "${trash[0]}/entry/f" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "a deletion crossing the deadline finishes and the next one waits" {
+  mkdir "$TMPD/a" "$TMPD/b"
+  touch "$TMPD/a/file" "$TMPD/b/file"
+  age "$TMPD" 5
+  cat > "$TEST_DIR/sitecustomize.py" <<'PY'
+import shutil, time
+original = shutil.rmtree
+def slow(*args, **kwargs):
+    time.sleep(4)
+    return original(*args, **kwargs)
+shutil.rmtree = slow
+PY
+  PYTHONPATH="$TEST_DIR" AGENT_SCRATCH_TIMEOUT_SECONDS=3 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMPD/a" ]
+  [ -f "$TMPD/b/file" ]
+  [[ "$output" == *"1 temp entries left"* ]]
+}
+
+@test "a replacement during the last scan and foreign owners at either depth stay" {
+  mkdir "$TMPD/race" "$TMPD/foreign" "$TMPD/mixed" "$TEST_DIR/new"
+  touch "$TMPD/race/file" "$TMPD/foreign/file" "$TMPD/mixed/file" "$TMPD/old" "$TEST_DIR/new/file"
+  age "$TMPD" 5
+  age "$TEST_DIR/new" 5
+  cat > "$TEST_DIR/sitecustomize.py" <<'PY'
+import os, types
+original = os.lstat
+seen = 0
+root = os.path.realpath(os.environ["AGENT_SCRATCH_TMP_DIR"])
+def inspect(path, *args, **kwargs):
+    global seen
+    info = original(path, *args, **kwargs)
+    if path in (root + "/foreign", root + "/mixed/file"):
+        attrs = {k: getattr(info, k) for k in dir(info) if k.startswith("st_")}
+        attrs["st_uid"] += 1
+        return types.SimpleNamespace(**attrs)
+    if path == root + "/race/file":
+        seen += 1
+        if seen == 2:
+            os.rename(root + "/race", root + "/../original")
+            os.rename(root + "/../new", root + "/race")
+    return info
+os.lstat = inspect
+PY
+  PYTHONPATH="$TEST_DIR" run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TEST_DIR/original/file" ]
+  [ -f "$TMPD/race/file" ]
+  [ -f "$TMPD/foreign/file" ]
+  [ -f "$TMPD/mixed/file" ]
+  [ ! -e "$TMPD/old" ]
+}
+
+@test "a swap at rename preserves the changed entry and the reopened name" {
+  echo checked > "$TMPD/item"
+  age "$TMPD" 5
+  cat > "$TEST_DIR/sitecustomize.py" <<'PY'
+import os, pathlib
+root = pathlib.Path(os.environ["AGENT_SCRATCH_TMP_DIR"])
+rename = os.rename
+def swap(src, dst, **kwargs):
+    if src != "item":
+        return rename(src, dst, **kwargs)
+    rename(root / "item", root.parent / "checked")
+    (root / "item").write_text("replacement")
+    rename(src, dst, **kwargs)
+    (root / "item").write_text("reopened")
+os.rename = swap
+PY
+  PYTHONPATH="$TEST_DIR" run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fx checked "$TEST_DIR/checked"
+  grep -Fx reopened "$TMPD/item"
+  local trash=("$TMPD"/.agent-scratch-trash-*)
+  grep -Fx replacement "${trash[0]}/entry"
+}
+
+@test "a late worker inherits only the unused time despite a process-local clock origin" {
+  # Run just the supervisor and a delayed budget probe. Simulate the old
+  # Mac interpreter starting its monotonic counter at worker startup.
+  export PRUNE_LIB="$BATS_TEST_DIRNAME/../lib/scratch-prune.py"
+  cat > "$TEST_DIR/delayed" <<'SH'
+agent_scratch_prune_main() {
+  sleep 1
+  python3 - <<'PY'
+import os, runpy, time
+worker = runpy.run_path(os.environ["PRUNE_LIB"])
+time.monotonic = lambda: 0.0
+left = worker["remaining"]()
+assert 0 < left < 9.5, left
+print("shared deadline")
+PY
+}
+SH
+  AGENT_SCRATCH_TIMEOUT_SECONDS=10 run python3 "$PRUNE_LIB" run "$TEST_DIR/delayed"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"shared deadline"* ]]
+}
+
+@test "a hung checkout status releases the lock and a second run can prune" {
+  make_worktree seed
+  git clone -q -b main "$TEST_DIR/remote.git" "$TMPD/clone"
+  age "$TMPD" 40
+  export REAL_GIT
+  REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/stub/git" <<'SH'
+#!/bin/bash
+case " $* " in
+  *" status "*)
+    touch "$HOME/check-started"
+    sleep 12
+    touch "$HOME/check-finished"
+    exit 1 ;;
+esac
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$TEST_DIR/stub/git"
+  SECONDS=0
+  AGENT_SCRATCH_TIMEOUT_SECONDS=3 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$SECONDS" -lt 9 ]
+  [[ "$output" == *"time limit reached"* ]]
+  [ -f "$HOME/check-started" ]
+  [ ! -e "$HOME/check-finished" ]
+  [ -d "$TMPD/clone/.git" ]
+  rm "$TEST_DIR/stub/git"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMPD/clone" ]
+}
+
+@test "a valid path plus an unresolved lsof cwd keeps the batch at startup and refresh" {
+  touch "$TMPD/old"
+  age "$TMPD" 5
+  stub_lsof 'echo n/nonexistent
+  if [ -f "$HOME/seen" ] || [ "$WHEN" = start ]; then
+    printf "fcwd\\nn(readlink: Permission denied)\\n"
+  fi
+  touch "$HOME/seen"
+  exit 0'
+  for when in start refresh; do
+    rm -f "$HOME/seen"
+    WHEN="$when" run "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ -f "$TMPD/old" ]
+    if [ "$when" = start ]; then
+      [[ "$output" == *"active working directories could not be checked"* ]]
+    else
+      [[ "$output" == *"open paths unknown"* ]]
+    fi
+  done
+}
+
+@test "weekly timeout stops a stalled Git read and the next run takes the lock" {
+  make_worktree seed
+  git clone -q -b main "$TEST_DIR/remote.git" "$TMPD/clone"
+  age "$TMPD" 40
+  export REAL_GIT
+  REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/stub/git" <<'SH'
+#!/bin/bash
+case " $* " in
+  *" status "*)
+    exec python3 -c 'import fcntl, os, time
+f = open(os.path.expanduser("~/reading"), "w")
+fcntl.flock(f, fcntl.LOCK_EX)
+f.write("started")
+f.flush()
+time.sleep(15)' ;;
+esac
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$TEST_DIR/stub/git"
+  python3 - "$SCRIPT" "$BATS_TEST_DIRNAME/../lib/work-session-maintenance.py" <<'PY'
+import fcntl, pathlib, runpy, sys
+weekly = runpy.run_path(sys.argv[2])
+try:
+    weekly["command"]([sys.argv[1], "--weekly"], 3)
+except weekly["StepError"] as error:
+    assert str(error) == "time limit reached"
+else:
+    raise AssertionError("the weekly caller did not time out")
+with (pathlib.Path.home() / "reading").open() as probe:
+    assert probe.read() == "started"
+    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+PY
+  [ -d "$TMPD/clone/.git" ]
+  rm "$TEST_DIR/stub/git"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMPD/clone" ]
+}
+
+setup_model_prune() {
+  mkdir -p "$HOME/apps/a/.agents" "$TEST_DIR/man/big"
+  echo "keep:1b" > "$HOME/apps/a/.agents/local-models"
+  touch "$TEST_DIR/man/big/1b" "$TEST_DIR/current"
+  age "$TEST_DIR/man" 40
+  cat > "$TEST_DIR/ollama" <<'SH'
+#!/bin/bash
+if [ "$1" = "${STALL:-}" ]; then
+  touch "$HOME/stalled-$1"
+  if [ "$1" = rm ]; then sleep 4; else exec sleep 15; fi
+fi
+case "$1" in
+  list)
+    printf 'NAME ID SIZE MOD\nbig:1b a 1 GB x\n'
+    if [ "${INTERRUPT:-}" = prompt ]; then echo 'big:2b b 2 GB x'; fi ;;
+  run) exit 1 ;;
+  ps) echo "NAME ID SIZE PROCESSOR UNTIL" ;;
+  rm)
+    case "${INTERRUPT:-}" in
+      signal)
+        touch "$HOME/removing"
+        kill -KILL "$PPID"
+        # Keep the inherited control socket open after the sender dies.
+        exec sleep 12 ;;
+      error) exit 1 ;;
+    esac
+    echo "$2" >> "$HOME/removed" ;;
+esac
+SH
+  chmod +x "$TEST_DIR/ollama"
+  export LOCAL_MODELS_ROOTS="$HOME/apps" LOCAL_MODELS_OLLAMA="$TEST_DIR/ollama"
+  export LOCAL_MODELS_MANIFESTS="$TEST_DIR/man" LOCAL_MODELS_CURRENT="$TEST_DIR/current"
+  export LOCAL_MODELS_OPENCODE="$TEST_DIR/none" LOCAL_MODELS_EXTRA="$TEST_DIR/none"
+  export LOCAL_MODELS_PRUNE_DAYS=14
+}
+
+@test "low space clears due caches before model failure and releases the lock" {
+  setup_model_prune
+  printf '#!/bin/bash\necho header\necho "vol 0 0 1000 0%% /"\n' > "$TEST_DIR/stub/df"
+  export AGENT_SCRATCH_CLEANUP="$TEST_DIR/stub/cleanup-stub"
+  printf '#!/bin/bash\necho "$*" >> "$HOME/packages"\n' > "$AGENT_SCRATCH_CLEANUP"
+  chmod +x "$TEST_DIR/stub/df" "$AGENT_SCRATCH_CLEANUP"
+  local stamp="$HOME/.local/share/dotfiles/package-caches-cleared"
+  for failure in signal error prompt; do
+    rm -f "$stamp" "$HOME/packages"
+    if [ "$failure" = prompt ]; then echo 'big big:2b' > "$LOCAL_MODELS_CURRENT"; fi
+    SECONDS=0
+    INTERRUPT="$failure" AGENT_SCRATCH_TIMEOUT_SECONDS=4 run gtimeout --kill-after=2 9 "$SCRIPT" --low-space
+    [ "$status" -eq 1 ]
+    [ "$SECONDS" -lt 8 ]
+    [[ "$output" == *"agent-scratch-prune: model cleanup failed"* ]]
+    if [ "$failure" = prompt ]; then [[ "$output" == *"test prompt failed"* ]]; fi
+    [ "$(cat "$HOME/packages")" = "--caches" ]
+    [ -f "$stamp" ]
+  done
+  [ -e "$HOME/removing" ]
+  : > "$LOCAL_MODELS_CURRENT"
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  grep -Fx big:1b "$HOME/removed"
+  [ "$(cat "$HOME/packages")" = "--caches" ]
+}
+
+@test "stalled Ollama list and ps release the lock before a working model prune" {
+  setup_model_prune
+  for stalled in list ps; do
+    SECONDS=0
+    STALL="$stalled" AGENT_SCRATCH_TIMEOUT_SECONDS=3 run "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$SECONDS" -lt 9 ]
+    [ -f "$HOME/stalled-$stalled" ]
+    [[ "$output" == *"time limit reached"* ]]
+    [ ! -e "$HOME/removed" ]
+    run "$SCRIPT"
+    [ "$status" -eq 0 ]
+    grep -Fx big:1b "$HOME/removed"
+    rm "$HOME/removed"
+  done
+  # The same caller timeout must let an actual model removal finish.
+  STALL=rm python3 - "$SCRIPT" "$BATS_TEST_DIRNAME/../lib/work-session-maintenance.py" <<'PY'
+import runpy, sys
+weekly = runpy.run_path(sys.argv[2])
+try:
+    weekly["command"]([sys.argv[1], "--weekly"], 3)
+except weekly["StepError"] as error:
+    assert str(error) == "time limit reached"
+else:
+    raise AssertionError("the weekly caller did not time out")
+PY
+  grep -Fx big:1b "$HOME/removed"
+}
+
+@test "a command through a nested .noindex alias protects its enclosing temp folder" {
+  make_worktree seed
+  git clone -q -b main "$TEST_DIR/remote.git" "$TMPD/box.noindex/clone"
+  touch "$TMPD/other"
+  age "$TMPD" 40
+  stub_ps "echo node $TMPD/box/clone/tool"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -d "$TMPD/box.noindex/clone/.git" ]
+  [ ! -e "$TMPD/other" ]
 }

@@ -53,6 +53,7 @@ fi
 # Rosetta — the parent shell may have injected /opt/homebrew before exec.
 if [ "$CPUTYPE" = "x86_64" ]; then
   path=("${(@)path:#/opt/homebrew*}") # "(@)" keeps empty entries
+  PATH=${PATH%:} # an empty last entry is the current folder
   export PATH
 fi
 
@@ -81,13 +82,12 @@ done
 unset _curl_keg
 # Derive dotfiles dir from this file's symlink target (works regardless of clone
 # location). When ~/.zshrc isn't a symlink (rare — chezmoi installs it as one
-# via symlink_dot_zshrc.tmpl), the link target is empty, `_dotfiles_bin` stays
-# empty, and the `[ -d ]` test below falls through to the dotfiles-less PATH.
-# zstat and `:h` are built into zsh, so this starts no process (#1462).
-_dotfiles_zshrc=()
-zmodload -F zsh/stat b:zstat 2>/dev/null &&
-  zstat -L -A _dotfiles_zshrc +link -- "$HOME/.zshrc" 2>/dev/null
-_dotfiles_bin="${_dotfiles_zshrc[1]:+${_dotfiles_zshrc[1]:h:h}/bin}"
+# via symlink_dot_zshrc.tmpl), `_dotfiles_bin` stays empty, and the `[ -d ]`
+# test below falls through to the dotfiles-less PATH.
+# `:A` follows every link level, relative ones too, and starts no process (#1462).
+_dotfiles_zshrc="$HOME/.zshrc"
+_dotfiles_bin=""
+[[ -L $_dotfiles_zshrc ]] && _dotfiles_bin="${_dotfiles_zshrc:A:h:h}/bin"
 [ -n "$_dotfiles_bin" ] && [ -d "$_dotfiles_bin" ] && export PATH="$_dotfiles_bin:$HOME/bin:$PATH" || export PATH="$HOME/bin:$PATH"
 unset _dotfiles_bin _dotfiles_zshrc
 

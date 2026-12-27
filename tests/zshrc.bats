@@ -35,7 +35,8 @@ ZSHENV="$REPO_ROOT/home/zshenv"
   # Mock a fresh dotfiles tree, symlink ~/.zshrc to it, and source just
   # the PATH block. The block must put `<repo>/bin` on PATH.
   local tmp
-  tmp=$(mktemp -d)
+  # The block names the real folder, and /var is a link on macOS.
+  tmp=$(cd "$(mktemp -d)" && pwd -P)
   mkdir -p "$tmp/dotfiles/home" "$tmp/dotfiles/bin" "$tmp/home"
   cp "$ZSHRC" "$tmp/dotfiles/home/zshrc"
   ln -s "$tmp/dotfiles/home/zshrc" "$tmp/home/.zshrc"

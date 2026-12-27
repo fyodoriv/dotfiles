@@ -756,6 +756,8 @@ PY
 
 _weekly_fixture() {
   export STATE="$HOME/.local/state/revamp"
+  # Only a stub under this HOME may act as agentbrew.
+  unset AGENTBREW_DIR DOTFILES_REPOS_DIR
   mkdir -p "$STATE"
   touch "$STATE/owner-time.lock"
   local now
@@ -1039,4 +1041,93 @@ os.utime(stamp, (success, success))
 assert current(archive, dt.datetime(2026, 12, 27, 5))
 assert not current(archive, dt.datetime(2027, 1, 3, 5))
 PY
+}
+
+# _owner_time <folder> [exit status] — a synthetic `owner-time` that records
+# each call. It saves a current snapshot, or fails and saves nothing.
+_owner_time() {
+  export CALLS="$TEST_DIR/owner-time.calls" OWNER_TIME_STATUS="${2:-0}"
+  mkdir -p "$1"
+  cat > "$1/owner-time" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$CALLS"
+if [ "$OWNER_TIME_STATUS" != 0 ]; then
+  echo "owner-time: cannot read the app usage database (needs Full Disk Access)" >&2
+  echo "owner-time: /synthetic/private/path" >&2
+  exit "$OWNER_TIME_STATUS"
+fi
+[ "${NO_PROOF:-0}" = 0 ] || exit 0
+# The real command creates its lock before it saves.
+touch "$STATE/owner-time.lock"
+now=$(date +%s)
+printf '{"prompts_through":%s,"app_through":%s}\n' "$now" "$now" > "$STATE/owner-time-meta.json"
+SH
+  chmod +x "$1/owner-time"
+}
+
+_old_snapshot() {
+  echo '{"prompts_through":1,"app_through":1}' > "$STATE/owner-time-meta.json"
+}
+
+@test "weekly job makes an old snapshot itself and then packs" {
+  _weekly_fixture
+  _owner_time "$HOME/apps/tooling/agentbrew/revamp/bin"
+  _old_snapshot
+  _weekly_run
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$CALLS")" = snapshot ]
+  [ ! -e "$PROJECT/alpha.jsonl" ]
+  [ "$(_count .zst)" = 1 ]
+}
+
+@test "weekly job makes a missing snapshot with the installed owner-time" {
+  _weekly_fixture
+  _owner_time "$TEST_DIR/bin"
+  rm "$STATE/owner-time-meta.json" "$STATE/owner-time.lock"
+  _weekly_run
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$CALLS")" = snapshot ]
+  [ "$(_count .zst)" = 1 ]
+}
+
+@test "weekly job keeps a current snapshot and does not take another" {
+  _weekly_fixture
+  _owner_time "$HOME/apps/tooling/agentbrew/revamp/bin"
+  _weekly_run
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$CALLS" ]
+  [ "$(_count .zst)" = 1 ]
+}
+
+@test "weekly job packs nothing after a failed snapshot and says why in one line" {
+  _weekly_fixture
+  _owner_time "$HOME/apps/tooling/agentbrew/revamp/bin" 2
+  _old_snapshot
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [ "$output" = "  skipped: 1 (weekly snapshot unavailable: owner-time snapshot exit 2: app usage database)" ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+}
+
+@test "weekly job names a missing owner-time and packs nothing" {
+  _weekly_fixture
+  _old_snapshot
+  PATH="$TEST_DIR/bin:/usr/bin:/bin" _weekly_run
+  [ "$status" -eq 2 ]
+  [ "$output" = "  skipped: 1 (weekly snapshot unavailable: agentbrew owner-time not found)" ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
+}
+
+@test "weekly job packs nothing when the snapshot run saves no current proof" {
+  _weekly_fixture
+  _owner_time "$HOME/apps/tooling/agentbrew/revamp/bin"
+  _old_snapshot
+  export NO_PROOF=1
+  _weekly_run
+  [ "$status" -eq 2 ]
+  [ "$output" = "  skipped: 1 (weekly snapshot unavailable: no current snapshot after owner-time)" ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$PACKS" ]
 }

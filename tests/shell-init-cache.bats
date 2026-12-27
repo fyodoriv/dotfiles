@@ -267,7 +267,7 @@ brew_in() {
   local case
   for case in folder file link; do
     : >"$CALLS"
-    case "$case" in
+    case "$kind" in
       folder) chmod 777 "$SAVED" ;;
       file) chmod 666 "$file" ;;
       link) mv "$file" "$T/elsewhere" && ln -s "$T/elsewhere" "$file" ;;
@@ -275,7 +275,7 @@ brew_in() {
     [[ "$(brew_env "$T/p")" == *"HOMEBREW_PREFIX=$T/p"* ]]
     [ "$(brew_calls)" -eq 1 ]
     chmod 700 "$SAVED"
-    # The next shell makes a good file again, except in an open folder.
+    # The next shell makes a good file again.
     rm -f "$file"
     brew_env "$T/p" >/dev/null
   done

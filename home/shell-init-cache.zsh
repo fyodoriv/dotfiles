@@ -3,13 +3,28 @@
 #
 # Each function puts the script in REPLY, and the caller runs `eval "$REPLY"`
 # at top level. A saved script is used only while the program's path, size and
-# time are the same. A missing or damaged file means a direct call.
+# time are the same. A missing or damaged file means a direct call. So does a
+# folder or a file that another user can change, and a linked file.
 
-zmodload -F zsh/stat b:zstat 2>/dev/null
-zmodload -F zsh/files b:zf_ln b:zf_mkdir b:zf_mv b:zf_rm 2>/dev/null
-zmodload zsh/datetime 2>/dev/null
+zmodload -F zsh/stat b:zstat 2>/dev/null || :
+zmodload -F zsh/files b:zf_ln b:zf_mkdir b:zf_mv b:zf_rm 2>/dev/null || :
+zmodload zsh/datetime 2>/dev/null || :
 
-typeset -g _dotfiles_init_dir="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/shell-init"
+# Only an absolute path: a relative one would run a file from the current
+# folder. Empty means that nothing is saved.
+typeset -g _dotfiles_init_dir=""
+if [[ ${XDG_CACHE_HOME-} == /* ]]; then
+  _dotfiles_init_dir="$XDG_CACHE_HOME/dotfiles/shell-init"
+elif [[ ${HOME-} == /* ]]; then
+  _dotfiles_init_dir="$HOME/.cache/dotfiles/shell-init"
+fi
+
+# True for a path that you own and that no one else can write.
+_dotfiles_init_private() {
+  emulate -L zsh
+  local -A st
+  [[ -O $1 ]] && zstat -H st -- "$1" 2>/dev/null && (( ! (st[mode] & 8#22) ))
+}
 
 # REPLY = path, size and time of each file that exists.
 _dotfiles_init_stamp() {
@@ -29,13 +44,15 @@ _dotfiles_init_stamp() {
 # Fails when the file is missing, has another key, or is damaged.
 _dotfiles_init_read() {
   emulate -L zsh
+  setopt no_multibyte # the length is in bytes, in every language setting
   local all head body
-  [[ -f $1 && -O $1 && -r $1 ]] || return 1
+  [[ -f $1 && ! -L $1 && -r $1 ]] || return 1
+  _dotfiles_init_private "${1:h}" && _dotfiles_init_private "$1" || return 1
   all="$(<$1)"
   head="${all%%$'\n'*}"
   [[ $head == 'v1 '<-> && $all == *$'\n#end' ]] || return 1
   body="${all#*$'\n'}"
-  [[ ${body%%$'\n'*} == "${(q)2}" ]] || return 1
+  [[ ${body%%$'\n'*} == "${2//$'\n'/ }" ]] || return 1
   body="${body#*$'\n'}"
   body="${body%$'\n#end'}"
   (( ${#body} == ${head#v1 } )) || return 1
@@ -46,10 +63,12 @@ _dotfiles_init_read() {
 # cannot be written is not an error.
 _dotfiles_init_write() {
   emulate -L zsh
+  setopt no_multibyte
   local tmp="$1.$$.$RANDOM"
   [[ -d ${1:h} ]] || zf_mkdir -p -m 700 -- ${1:h} 2>/dev/null || return 0
+  _dotfiles_init_private "${1:h}" || return 0
   {
-    (umask 077 && print -rn -- "v1 ${#3}"$'\n'"${(q)2}"$'\n'"$3"$'\n#end\n' >| "$tmp") &&
+    (umask 077 && print -rn -- "v1 ${#3}"$'\n'"${2//$'\n'/ }"$'\n'"$3"$'\n#end\n' >| "$tmp") &&
       zf_mv -f -- "$tmp" "$1"
   } 2>/dev/null || zf_rm -f -- "$tmp" 2>/dev/null
   return 0
@@ -63,7 +82,7 @@ _dotfiles_brew_shellenv() {
   [[ "$PATH:" == "$prefix/bin:$prefix/sbin:"* ]] && first=1
   file="$_dotfiles_init_dir/brew-${${prefix#/}//\//-}-$first"
   # Homebrew updates change shellenv.sh and can leave bin/brew as it was.
-  if _dotfiles_init_stamp "$brew" "${brew:A:h:h}/Library/Homebrew/cmd/shellenv.sh"; then
+  if [[ -n $_dotfiles_init_dir ]] && _dotfiles_init_stamp "$brew" "${brew:A:h:h}/Library/Homebrew/cmd/shellenv.sh"; then
     key="$brew $first $REPLY"
     _dotfiles_init_read "$file" "$key" && return 0
   fi
@@ -80,9 +99,9 @@ _dotfiles_fnm_env() {
   local key="" file="" mask="" name saved dir target link out
   local -a st
   local -i now
-  if _dotfiles_init_stamp "${commands[fnm]}"; then
-    key="$* $REPLY HOME=$HOME"
-    [[ -d $HOME/.fnm ]] && key+=" legacy"
+  if [[ -n $_dotfiles_init_dir ]] && _dotfiles_init_stamp "${commands[fnm]}"; then
+    key="$* $REPLY HOME=${HOME-}"
+    [[ -d ${HOME-}/.fnm ]] && key+=" legacy"
     # Variables that change what `fnm env` prints. The mask is in the file
     # name, so a login shell and its child shells do not replace each other.
     for name in FNM_DIR FNM_NODE_DIST_MIRROR FNM_LOGLEVEL FNM_COREPACK_ENABLED \

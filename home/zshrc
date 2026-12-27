@@ -52,7 +52,7 @@ fi
 # Purge any inherited arm64 Homebrew entries from PATH when running under
 # Rosetta — the parent shell may have injected /opt/homebrew before exec.
 if [ "$CPUTYPE" = "x86_64" ]; then
-  PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v '^/opt/homebrew' | tr '\n' ':' | sed 's/:$//')"
+  path=("${(@)path:#/opt/homebrew*}") # "(@)" keeps empty entries
   export PATH
 fi
 

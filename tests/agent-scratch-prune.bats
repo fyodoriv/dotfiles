@@ -1127,3 +1127,127 @@ PY
   run "$SCRIPT" --dry-run
   [[ "$output" == *"would remove old temp entry"* ]]
 }
+
+@test "lsof warnings at startup or refresh and partial filtering keep the batch" {
+  touch "$TMPD/old"
+  age "$TMPD" 5
+  stub_lsof 'echo n/nonexistent
+  if [ -f "$HOME/seen" ] || [ "$WHEN" = start ]; then
+    echo "WARNING: Output information may be incomplete." >&2
+  fi
+  touch "$HOME/seen"'
+  for when in start refresh; do
+    rm -f "$HOME/seen"
+    WHEN="$when" run "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ -e "$TMPD/old" ]
+  done
+  stub_lsof 'echo n/nonexistent'
+  printf '#!/bin/bash\ncat\nexit 1\n' > "$TEST_DIR/stub/sort"
+  chmod +x "$TEST_DIR/stub/sort"
+  run "$SCRIPT"
+  [[ "$output" == *"active working directories could not be checked"* ]]
+  [ -e "$TMPD/old" ]
+}
+
+@test "a command through the alias of a temp root ending in .noindex keeps its entry" {
+  TMPD="$TEST_DIR/T.noindex"
+  make_linked_tmp
+  stub_ps "echo $TEST_DIR/T/used/bin/run"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/used/f" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "a nonzero offset visits the tail first and wraps around" {
+  touch "$TMPD/a" "$TMPD/b" "$TMPD/c"
+  age "$TMPD" 5
+  printf '%020d' 2 > "$HOME/.dotfiles-scratch-prune.flock"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"/c ("*"/a ("*"/b ("* ]]
+  [ ! -s "$HOME/.dotfiles-scratch-prune.flock" ]
+}
+
+@test "an interruption after .git disappears leaves recognizable private trash" {
+  make_worktree seed
+  git clone -q -b main "$TEST_DIR/remote.git" "$TMPD/clone"
+  age "$TMPD" 40
+  cat > "$TEST_DIR/sitecustomize.py" <<'PY'
+import os, pathlib, shutil
+original = shutil.rmtree
+def interrupted(path, *args, **kwargs):
+    marker = pathlib.Path(path) / ".git"
+    if marker.is_dir():
+        original(marker)
+        os._exit(9)
+    return original(path, *args, **kwargs)
+shutil.rmtree = interrupted
+PY
+  PYTHONPATH="$TEST_DIR" run "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [ ! -e "$TMPD/clone" ]
+  local trash=("$TMPD"/.agent-scratch-trash-*)
+  [ -f "${trash[0]}/entry/f" ]
+  [ ! -e "${trash[0]}/entry/.git" ]
+  touch "$TMPD/other"
+  age "$TMPD" 40
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "${trash[0]}/entry/f" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "a deletion crossing the deadline finishes and the next one waits" {
+  mkdir "$TMPD/a" "$TMPD/b"
+  touch "$TMPD/a/file" "$TMPD/b/file"
+  age "$TMPD" 5
+  cat > "$TEST_DIR/sitecustomize.py" <<'PY'
+import shutil, time
+original = shutil.rmtree
+def slow(*args, **kwargs):
+    time.sleep(4)
+    return original(*args, **kwargs)
+shutil.rmtree = slow
+PY
+  PYTHONPATH="$TEST_DIR" AGENT_SCRATCH_TIMEOUT_SECONDS=3 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMPD/a" ]
+  [ -f "$TMPD/b/file" ]
+  [[ "$output" == *"1 temp entries left"* ]]
+}
+
+@test "a replacement during the last scan and foreign owners at either depth stay" {
+  mkdir "$TMPD/race" "$TMPD/foreign" "$TMPD/mixed" "$TEST_DIR/new"
+  touch "$TMPD/race/file" "$TMPD/foreign/file" "$TMPD/mixed/file" "$TMPD/old" "$TEST_DIR/new/file"
+  age "$TMPD" 5
+  age "$TEST_DIR/new" 5
+  cat > "$TEST_DIR/sitecustomize.py" <<'PY'
+import os, types
+original = os.lstat
+seen = 0
+root = os.path.realpath(os.environ["AGENT_SCRATCH_TMP_DIR"])
+def inspect(path, *args, **kwargs):
+    global seen
+    info = original(path, *args, **kwargs)
+    if path in (root + "/foreign", root + "/mixed/file"):
+        attrs = {k: getattr(info, k) for k in dir(info) if k.startswith("st_")}
+        attrs["st_uid"] += 1
+        return types.SimpleNamespace(**attrs)
+    if path == root + "/race/file":
+        seen += 1
+        if seen == 2:
+            os.rename(root + "/race", root + "/../original")
+            os.rename(root + "/../new", root + "/race")
+    return info
+os.lstat = inspect
+PY
+  PYTHONPATH="$TEST_DIR" run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TEST_DIR/original/file" ]
+  [ -f "$TMPD/race/file" ]
+  [ -f "$TMPD/foreign/file" ]
+  [ -f "$TMPD/mixed/file" ]
+  [ ! -e "$TMPD/old" ]
+}

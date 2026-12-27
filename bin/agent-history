@@ -30,9 +30,11 @@ Exit status: 0 done; 1 a file failed or was refused (originals and existing
 files stay); 2 bad use, no index or weekly viewer or snapshot unavailable;
 3 zstd is missing.
 
-The weekly job runs agentbrew's `owner-time snapshot` itself when this week's
-snapshot is missing. It waits up to 10 minutes for a snapshot that is already
-running and never starts a second one. A failed snapshot moves nothing.
+The weekly job runs agentbrew's `owner-time snapshot --prompts` itself when
+this week's prompt copy is missing. It needs no Full Disk Access: it reads the
+chat transcripts, never the app usage data. The job waits up to 10 minutes for a
+snapshot that is already running and never starts a second one. A failed
+snapshot, or an owner-time without --prompts, moves nothing.
 
 Overrides (tests): CLAUDE_PROJECTS_DIR, AGENTSVIEW_DATA_DIR,
 AGENT_HISTORY_ARCHIVE_DIR, AGENT_HISTORY_PACK_BYTES, AGENT_HISTORY_ZSTD,
@@ -74,7 +76,7 @@ SNAPSHOT_SECONDS = 1800
 SNAPSHOT_WAIT_SECONDS = 600
 STATE = "~/.local/state/revamp"
 # owner-time's own lines can hold paths, so the log gets these words only.
-SNAPSHOT_REASONS = ("app usage database", "transcript files or folders", "chat folder is missing")
+SNAPSHOT_REASONS = ("transcript files or folders", "chat folder is missing")
 ZSTD = shutil.which(os.environ.get("AGENT_HISTORY_ZSTD") or "zstd")
 
 
@@ -158,8 +160,9 @@ def snapshot_ready():
         fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
         with proof_file(os.path.join(state, "owner-time-meta.json")) as source:
             meta = json.load(source)
-        # owner-time publishes both watermarks with the same run timestamp
-        # only after saving both sources. The weekly job starts a Sunday week.
+        # owner-time moves prompts_through only after it saved every prompt.
+        # Packing moves chat files only, so the app usage mark does not count.
+        # The weekly job starts a Sunday week.
         # Ignore the invoking shell's TZ. If launchd reaches Sunday before
         # the owner does, a snapshot from the previous week cannot qualify.
         with open("/etc/localtime", "rb") as source:
@@ -170,8 +173,7 @@ def snapshot_ready():
         day = max(datetime.datetime.fromtimestamp(now, tz).date() for tz in (owner, machine))
         sunday = day - datetime.timedelta(days=day.isoweekday() % 7)
         start = datetime.datetime.combine(sunday, datetime.time(), tzinfo=owner).timestamp()
-        through = meta["prompts_through"]
-        if through == meta["app_through"] and start <= through <= now:
+        if start <= meta["prompts_through"] <= now:
             lock.week_start = start
             return lock
     except (OSError, ValueError, KeyError, TypeError):
@@ -195,12 +197,12 @@ def owner_time():
 
 
 def make_snapshot():
-    """Run `owner-time snapshot`; return why it failed, or None."""
+    """Run `owner-time snapshot --prompts`; return why it failed, or None."""
     command = owner_time()
     if command is None:
         return "agentbrew owner-time not found"
     try:
-        result = subprocess.run([command, "snapshot"], stdin=subprocess.DEVNULL,
+        result = subprocess.run([command, "snapshot", "--prompts"], stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=SNAPSHOT_SECONDS, check=False)
     except subprocess.TimeoutExpired:
         return f"owner-time snapshot ran over {SNAPSHOT_SECONDS // 60} minutes"
@@ -208,6 +210,8 @@ def make_snapshot():
         return "owner-time snapshot could not start"
     if not result.returncode:
         return None
+    if result.returncode == 64:  # bad argument: an owner-time from before --prompts
+        return "owner-time does not know snapshot --prompts; update agentbrew"
     text = result.stderr.decode(errors="replace")
     named = ", ".join(reason for reason in SNAPSHOT_REASONS if reason in text)
     return f"owner-time snapshot exit {result.returncode}" + (f": {named}" if named else "")

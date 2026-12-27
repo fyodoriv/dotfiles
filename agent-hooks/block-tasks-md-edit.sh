@@ -55,43 +55,36 @@ done
 [ -n "$root" ] && [ "$dir" = "$root" ] || exit 0
 
 _hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=refuse.sh
+source "$_hook_dir/refuse.sh" || exit 2
 # shellcheck source=task-backend.sh
 source "$_hook_dir/task-backend.sh"
 
 rc=0
 backend="$(task_backend_declared "$root" 2>/dev/null)" || rc=$?
 if [ "$rc" -eq 3 ]; then
-  cat >&2 <<MSG
-BLOCKED: $root declares more than one task backend.
+  refuse "$root declares more than one task backend.
 One repo has one task source. Make Agentfile.yaml, .agents/tasks.config.yaml
-and .tasksmd.json agree (or keep only one), then retry.
-MSG
-  exit 2
+and .tasksmd.json agree (or keep only one), then retry."
 fi
 
 case "$backend" in
   github-issues)
-    repo="$(task_backend_repo "$root")"
+    repo="$(task_backend_repo "$root")" || repo=""
     repo_flag=""
     [ -n "$repo" ] && repo_flag=" --repo $repo"
-    cat >&2 <<MSG
-BLOCKED: $root keeps its tasks in GitHub issues, not TASKS.md.
+    refuse "$root keeps its tasks in GitHub issues, not TASKS.md.
 One repo has one task source. Do not create or edit TASKS.md here.
   List:  gh issue list$repo_flag --label tasks.md --state open
-  Add:   gh issue create$repo_flag --title "<title>" --label tasks.md --label priority/P2 \\
-           --body "<- **ID**: …, Hypothesis, Measurement, Success, Pivot, Anchor lines>"
+  Add:   gh issue create$repo_flag --title \"<title>\" --label tasks.md --label priority/P2 \\
+           --body \"<- **ID**: …, Hypothesis, Measurement, Success, Pivot, Anchor lines>\"
   Claim: gh issue edit <N>$repo_flag --add-assignee @me
-  Done:  put "Closes #<N>" in the PR body.
-MSG
-    exit 2
+  Done:  put \"Closes #<N>\" in the PR body."
     ;;
   jira)
-    cat >&2 <<MSG
-BLOCKED: $root keeps its tasks in Jira, not TASKS.md.
+    refuse "$root keeps its tasks in Jira, not TASKS.md.
 One repo has one task source. Do not create or edit TASKS.md here.
-Add or update the task in the Jira project the repo declares.
-MSG
-    exit 2
+Add or update the task in the Jira project the repo declares."
     ;;
 esac
 exit 0

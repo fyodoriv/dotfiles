@@ -22,6 +22,13 @@ case "$input" in
   *) exit 0 ;;
 esac
 
+case "${BASH_SOURCE[0]}" in
+  */*) _hook_dir="${BASH_SOURCE[0]%/*}" ;;
+  *) _hook_dir=. ;;
+esac
+# shellcheck source=refuse.sh
+source "$_hook_dir/refuse.sh" || exit 2
+
 _json_field() {
   printf '%s' "$input" | /usr/bin/plutil -extract "$1" raw -o - -- - 2>/dev/null || true
 }
@@ -35,13 +42,10 @@ case "$tool" in
   *) exit 0 ;;
 esac
 
-cat >&2 <<'MSG'
-BLOCKED: Kimi goal mode drops follow-ups in Orca chats.
+refuse "Kimi goal mode drops follow-ups in Orca chats.
 In Orca's ACP transport, goal-continuation turns cannot be cancelled or steered:
 kimi acp rejects session/prompt with turn.agent_busy and ignores session/cancel,
 so Orca retries forever while the agent never sees the user's messages.
 Do the work in normal turns instead so Orca can steer you. If the user wants an
-unattended autonomous goal, point them to a terminal `kimi` session or `kimi-goal`
-(OpenCode). To close an already-active goal, call UpdateGoal with complete/blocked.
-MSG
-exit 2
+unattended autonomous goal, point them to a terminal \`kimi\` session or \`kimi-goal\`
+(OpenCode). To close an already-active goal, call UpdateGoal with complete/blocked."

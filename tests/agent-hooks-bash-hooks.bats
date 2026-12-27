@@ -42,7 +42,7 @@ agentfile_hooks() {
 
 @test "the installer links bash-hooks.sh and every guard it runs" {
   local name
-  for name in bash-hooks.sh "${GUARDS[@]}" prepend-endpoint-path.sh bootstrap-endpoint-path.sh; do
+  for name in bash-hooks.sh "${GUARDS[@]}" refuse.sh prepend-endpoint-path.sh bootstrap-endpoint-path.sh; do
     grep -qE "^for hook in (.* )?$name( |;)" "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_agent-hooks.sh" \
       || { echo "not linked: $name"; return 1; }
   done
@@ -50,6 +50,55 @@ agentfile_hooks() {
     grep -qE "^_dotfiles_guards=\((.* )?$name( |\))" "$BATS_TEST_DIRNAME/../agent-hooks/bash-hooks.sh" \
       || { echo "not run: $name"; return 1; }
   done
+}
+
+@test "standalone guards refuse with closed stderr, a dead reader or no temporary directory" {
+  local copy="$BATS_TEST_TMPDIR/solo"
+  mkdir -p "$copy/.git" "$copy/bin"
+  cp -R agent-hooks lib "$copy/"
+  touch "$copy/bin/dotfiles-doctor"
+  printf 'task_backend: github-issues\n' > "$copy/Agentfile.yaml"
+  # Use the actual Git timer and refusal, pausing only the long-command child.
+  sed '/then guard_with_limit; fi/a\
+[ -z "${_guard_child-}" ] || sleep 8
+' agent-hooks/block-dangerous-git.sh > "$copy/agent-hooks/block-dangerous-git.sh"
+  env -u BASH_ENV -u ENV -u DOTFILES_ALLOW_LOCAL_TESTS -u DOTFILES_ALLOW_TASKS_MD_EDIT \
+    HEAVY_RUN_HOOK=on DOTFILES_GIT_GUARD_LIMIT=1 ORCA_STRUCTURED_SESSION=1 python3 - "$copy" <<'PY'
+import json, os, pathlib, subprocess, sys
+root = pathlib.Path(sys.argv[1])
+for name, tool, args, reason in (
+    ("block-guard-limits-edit", "Write", dict(file_path="guard-limits.env"), b"agents may not edit"),
+    ("block-tasks-md-edit", "Edit", dict(file_path="TASKS.md"), b"GitHub issues"),
+    ("kimi-orca-goal-guard", "CreateGoal", {}, b"Kimi goal mode"),
+    ("block-local-tests", "Bash", dict(command="bats tests/x.bats"), b"dotfiles tests"),
+    ("require-heavy-run", "Bash", dict(command="npm test"), b"Mac-wide lock"),
+    ("block-dangerous-git", "Bash", dict(command="git reset --hard"), b"not permitted"),
+    ("block-dangerous-git", "Bash", dict(command="git status -- " + "a"*4096), b"within 1 s"),
+    ("bash-hooks", "Bash", dict(command="echo x > guard-limits.env"), b"agents may not edit"),
+):
+    script = root / "agent-hooks" / (name + ".sh")
+    payload = json.dumps(dict(tool_name=tool, cwd=str(root), tool_input=args)).encode()
+    for mode in ("normal", "closed", "gone", "missing"):
+        env = os.environ.copy()
+        command = [str(script)]
+        err = subprocess.PIPE
+        if mode == "closed":
+            command = ["/bin/bash", "-c", 'exec "$1" 2>&-', "_", str(script)]
+        elif mode == "gone":
+            reader, err = os.pipe()
+            os.close(reader)
+        elif mode == "missing":
+            env.update(TMPDIR=str(root / "absent/tmp"), XDG_CACHE_HOME=str(root / "absent/cache"))
+        try:
+            result = subprocess.run(command, env=env, input=payload, stdout=subprocess.PIPE,
+                                    stderr=err, timeout=7)
+        finally:
+            if mode == "gone":
+                os.close(err)
+        assert result.returncode == 2 and not result.stdout, (name, mode, result)
+        if mode in ("normal", "missing"):
+            assert reason in result.stderr, (name, mode, result)
+PY
 }
 
 @test "bash-hooks.sh gives the standalone verdicts and the same PATH update" {
@@ -190,7 +239,7 @@ SH
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy"
   cp -R agent-hooks lib "$copy/"
-  sed 's|/usr/bin/perl|/missing/perl|g' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  sed 's|exec /usr/bin/perl|exec /missing/perl|' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
   printf 'echo unexpected\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
   run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
   [ "$status" -eq 2 ]
@@ -226,6 +275,144 @@ git reset --hard" "$PWD")"
   grep -q 'git reset --hard' "$BATS_TEST_TMPDIR/err"
 }
 
+@test "a completed worker does not wait for an inherited report descriptor" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  printf 'sleep 12 </dev/null >/dev/null 2>&1 &\nexit 0\n' > "$copy/agent-hooks/block-local-tests.sh"
+  env -u BASH_ENV -u ENV python3 - "$copy/agent-hooks/bash-hooks.sh" <<'PY'
+import subprocess, sys
+result = subprocess.run([sys.argv[1]], input=b'{"tool_input":{"command":"echo ok"}}',
+                        capture_output=True, timeout=4)
+assert result.returncode == 0 and result.stdout and not result.stderr, result
+PY
+}
+
+@test "the deadline covers stalled stdout, stalled stderr and a broken diagnostic pipe" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  printf 'echo update\n' > "$copy/agent-hooks/prepend-endpoint-path.sh"
+  env -u BASH_ENV -u ENV python3 - "$copy/agent-hooks/bash-hooks.sh" <<'PY'
+import os, pathlib, subprocess, sys
+reader, writer = os.pipe()
+try:
+    os.set_blocking(writer, False)
+    try:
+        while True:
+            os.write(writer, b"x" * 4096)
+    except BlockingIOError:
+        pass
+    os.set_blocking(writer, True)
+    result = subprocess.run([sys.argv[1]], input=b'{"tool_input":{"command":"echo ok"}}',
+                            stdout=writer, stderr=subprocess.PIPE, timeout=5)
+    assert result.returncode == 2 and b"BLOCKED" in result.stderr, result
+    # A failed supervisor must also refuse if the diagnostic cannot drain.
+    pathlib.Path(sys.argv[1]).with_name("prepend-endpoint-path.sh").write_text('kill -KILL "$$"\n')
+    for broken in (False, True):
+        if broken:
+            os.close(reader)
+            reader = None
+        result = subprocess.run([sys.argv[1]], input=b'{"tool_input":{"command":"echo ok"}}',
+                                stdout=subprocess.PIPE, stderr=writer, timeout=5)
+        assert result.returncode == 2 and not result.stdout, result
+finally:
+    if reader is not None:
+        os.close(reader)
+    os.close(writer)
+PY
+}
+
+@test "real forbidden writes and Git timeouts refuse even when stderr cannot drain" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  # Pause only the long Git child. The real timer and refusal run unchanged.
+  sed '/then guard_with_limit; fi/a\
+[ -z "${_guard_child-}" ] || sleep 12
+' agent-hooks/block-dangerous-git.sh > "$copy/agent-hooks/block-dangerous-git.sh"
+  # Resume the nonblocking reader after the guard exits, before the supervisor
+  # could report status 1 as an ordinary warning and publish the PATH update.
+  sed -e 's/_dotfiles_deadline=45$/_dotfiles_deadline=4/' -e '/^  _dotfiles_status=\$?$/a\
+  if [ "${_dotfiles_guards[$_dotfiles_i]}" = "$WATCH_GUARD" ]; then\
+    echo "$_dotfiles_status" > "$PROBE/result"\
+    while [ ! -e "$PROBE/resume" ]; do sleep 0.02; done\
+  fi
+' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  cat > "$copy/agent-hooks/prepend-endpoint-path.sh" <<'SH'
+/usr/bin/perl -e '
+  open my $lock, ">", "$ENV{PROBE}/lock" or die;
+  flock $lock, 2 or die;
+  syswrite $lock, "1";
+  sleep 12;
+' </dev/null >/dev/null 2>&1 &
+while [ ! -s "$PROBE/lock" ]; do sleep 0.02; done
+echo unexpected
+SH
+  env -u BASH_ENV -u ENV DOTFILES_GIT_GUARD_LIMIT=1 python3 - "$copy" <<'PY'
+import fcntl, json, os, pathlib, subprocess, sys, time
+root = pathlib.Path(sys.argv[1])
+for guard, command, reason in (
+    ("block-guard-limits-edit.sh", "echo x > guard-limits.env", b"agents may not edit"),
+    ("block-dangerous-git.sh", "git status -- " + "a"*4096, b"within 1 s"),
+):
+    for mode in ("drain", "closed", "stalled"):
+        probe = root / (guard + mode)
+        probe.mkdir()
+        reader, writer = os.pipe()
+        try:
+            os.set_blocking(writer, False)
+            try:
+                while True:
+                    os.write(writer, b"x" * 4096)
+            except BlockingIOError:
+                pass
+            if mode == "closed":
+                os.close(reader)
+                reader = None
+            os.set_blocking(writer, mode != "drain")
+            env = dict(os.environ, WATCH_GUARD=guard, PROBE=str(probe))
+            with subprocess.Popen([root / "agent-hooks/bash-hooks.sh"], env=env,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=writer) as hook:
+                hook.stdin.write(json.dumps(dict(tool_input=dict(command=command), cwd="/tmp")).encode())
+                hook.stdin.close()
+                until = time.monotonic() + 4
+                while not (probe / "result").exists():
+                    assert time.monotonic() < until, (guard, mode)
+                    time.sleep(.01)
+                if mode == "drain":
+                    os.set_blocking(reader, False)
+                    try:
+                        while os.read(reader, 65536):
+                            pass
+                    except BlockingIOError:
+                        pass
+                (probe / "resume").touch()
+                assert hook.wait(timeout=6) == 2, (guard, mode, hook.returncode)
+                assert hook.stdout.read() == b""
+                assert (probe / "result").read_text().strip() == "2"
+                if mode == "drain":
+                    assert reason in os.read(reader, 65536)
+            with (probe / "lock").open() as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            if reader is not None:
+                os.close(reader)
+            os.close(writer)
+PY
+}
+
+@test "a guard replacing the dispatcher EXIT trap cannot silently pass" {
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  printf 'trap : EXIT\nexit 0\n' > "$copy/agent-hooks/block-local-tests.sh"
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+}
+
 @test "a guard cannot outlive a killed dispatcher or its own deadline" {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy" "$TEST_DOTFILES/bin"
@@ -240,17 +427,38 @@ exec /usr/bin/perl -e '
   sleep 15;
 '
 SH
-  for mode in orphan supervisor deadline; do
+  cp "$copy/agent-hooks/block-local-tests.sh" "$copy/hold"
+  for mode in orphan supervisor backup deadline paused long-git gh; do
+    if [ "$mode" = gh ]; then
+      local tmo
+      tmo="$(command -v gtimeout || command -v timeout || true)"
+      [ -n "$tmo" ] || continue
+      { echo '#!/bin/bash'; cat "$copy/hold"; } > "$copy/gh-stub"
+      chmod +x "$copy/gh-stub"
+      export DOTFILES_GH="$copy/gh-stub" DOTFILES_TIMEOUT_BIN="$tmo"
+      awk '/^gh_with_timeout\(\) {/ { inside=1 } { print }
+           inside && /^}/ { print "gh_with_timeout pr list"; inside=0 }' \
+        agent-hooks/block-dangerous-git.sh > "$copy/agent-hooks/block-dangerous-git.sh"
+    fi
+    if [ "$mode" = long-git ]; then
+      # Pause inside the real long-command child after it starts its timer.
+      sed '/then guard_with_limit; fi/r '"$copy/agent-hooks/block-local-tests.sh" \
+        agent-hooks/block-dangerous-git.sh > "$copy/agent-hooks/block-dangerous-git.sh"
+      cp agent-hooks/block-local-tests.sh agent-hooks/bash-hooks.sh "$copy/agent-hooks/"
+    fi
     if [ "$mode" = deadline ]; then
       sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=2/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+    elif [ "$mode" = paused ]; then
+      sed 's/_dotfiles_deadline=45$/_dotfiles_deadline=4/' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
     fi
     env -u BASH_ENV -u ENV LOCK="$copy/$mode" python3 - "$copy/agent-hooks/bash-hooks.sh" "$mode" <<'PY'
-import fcntl, os, pathlib, subprocess, sys, time
+import fcntl, json, os, pathlib, subprocess, sys, time
 
 lock = pathlib.Path(os.environ["LOCK"])
 with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as hook:
     try:
-        hook.stdin.write(b'{"tool_input":{"command":"echo hello"},"cwd":"/tmp"}')
+        command = "echo " + ("a" * 4096 if sys.argv[2] == "long-git" else "hello")
+        hook.stdin.write(json.dumps(dict(tool_input=dict(command=command), cwd="/tmp")).encode())
         hook.stdin.close()
         until = time.monotonic() + 4
         while not lock.exists() or not lock.stat().st_size:
@@ -261,11 +469,24 @@ with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PI
             hook.stderr.close()
             hook.kill()
             hook.wait(timeout=2)
-        elif sys.argv[2] == "supervisor":
-            # The guard and supervisor share a private process group.
-            group = int(lock.read_text())
-            assert group > 1 and group != os.getpgrp()
-            os.kill(group, 9)
+        elif sys.argv[2] in ("supervisor", "long-git", "backup", "gh", "paused"):
+            processes = subprocess.check_output(["ps", "-axo", "pid=,ppid="], text=True)
+            supervisor, = [int(pid) for pid, parent in map(str.split, processes.splitlines())
+                           if int(parent) == hook.pid]
+            if sys.argv[2] == "paused":
+                import signal
+                os.kill(supervisor, signal.SIGSTOP)
+                try:
+                    time.sleep(4.2)
+                finally:
+                    os.kill(supervisor, signal.SIGCONT)
+                assert hook.wait(timeout=2) == 2
+            elif sys.argv[2] == "backup":
+                leader = int(lock.read_text())
+                assert (str(leader), str(supervisor)) in [tuple(line.split()) for line in processes.splitlines()]
+                os.kill(leader, 9)
+            else:
+                os.kill(supervisor, 9)
             hook.stdin = None
             out, err = hook.communicate(timeout=4)
             assert hook.returncode == 2 and not out and b"BLOCKED" in err

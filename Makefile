@@ -62,7 +62,14 @@ lint-key = $(shell shellcheck --version 2>/dev/null | sed -n 2p) rc=$(shell git 
 # and ShellCheck cannot parse templates, so plain shellcheck misses SC2337 there.
 PIPEFAIL_GREP_FILES = $(wildcard lib/*.sh) $(wildcard .chezmoiscripts/*.tmpl)
 pipefail-grep-key = $(lint-key) script=$(shell git hash-object scripts/lint-pipefail-grep.sh 2>/dev/null)
-lint: ## Check CI runners, mise preset ownership, and shellcheck changed scripts
+.PHONY: lint-guard-refusals
+lint-guard-refusals:
+	@awk '/^[[:space:]]*#/ || /source .*refuse\.sh/ { next } \
+	  /BLOCKED:|(^|[[:space:]])exit[[:space:]]+2[[:space:]]*$$/ { \
+	    print FILENAME ":" FNR ": use refuse from agent-hooks/refuse.sh"; bad=1 \
+	  } END { exit bad }' $(filter-out agent-hooks/refuse.sh,$(wildcard agent-hooks/*.sh))
+
+lint: lint-guard-refusals ## Check CI runners, mise preset ownership, and shellcheck changed scripts
 	@ruby scripts/lint-workflow-runners.rb
 	@bash scripts/lint-mise-preset.sh
 	@echo "═══ Shellcheck ═══"
@@ -70,7 +77,7 @@ lint: ## Check CI runners, mise preset ownership, and shellcheck changed scripts
 	@echo "═══ grep -q pipe tails in libs and templates (SC2337) ═══"
 	@$(FULLPOWER) ./bin/cached-run --per-file --jobs $(JOBS) --key "$(pipefail-grep-key)" bash scripts/lint-pipefail-grep.sh -- $(PIPEFAIL_GREP_FILES) && echo "✓ No grep -q pipe tails under pipefail in libs or templates" || exit 1
 
-lint-full: ## Shellcheck all scripts, no cache (slow)
+lint-full: lint-guard-refusals ## Shellcheck all scripts, no cache (slow)
 	@echo "═══ Shellcheck (full, no cache) ═══"
 	@$(FULLPOWER) shellcheck $(LINT_FLAGS) $(SCRIPTS) && echo "✓ All scripts pass shellcheck" || exit 1
 	@echo "═══ grep -q pipe tails in libs and templates (SC2337) ═══"

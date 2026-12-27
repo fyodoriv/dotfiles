@@ -1349,3 +1349,92 @@ SH
     fi
   done
 }
+
+@test "weekly timeout stops a stalled Git read and the next run takes the lock" {
+  make_worktree seed
+  git clone -q -b main "$TEST_DIR/remote.git" "$TMPD/clone"
+  age "$TMPD" 40
+  export REAL_GIT
+  REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/stub/git" <<'SH'
+#!/bin/bash
+case " $* " in
+  *" status "*)
+    exec python3 -c 'import fcntl, os, time
+f = open(os.path.expanduser("~/reading"), "w")
+fcntl.flock(f, fcntl.LOCK_EX)
+f.write("started")
+f.flush()
+time.sleep(15)' ;;
+esac
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$TEST_DIR/stub/git"
+  python3 - "$SCRIPT" "$BATS_TEST_DIRNAME/../lib/work-session-maintenance.py" <<'PY'
+import fcntl, pathlib, runpy, sys
+weekly = runpy.run_path(sys.argv[2])
+try:
+    weekly["command"]([sys.argv[1], "--weekly"], 3)
+except weekly["StepError"] as error:
+    assert str(error) == "time limit reached"
+else:
+    raise AssertionError("the weekly caller did not time out")
+with (pathlib.Path.home() / "reading").open() as probe:
+    assert probe.read() == "started"
+    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+PY
+  [ -d "$TMPD/clone/.git" ]
+  rm "$TEST_DIR/stub/git"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMPD/clone" ]
+}
+
+@test "stalled Ollama list and ps release the lock before a working model prune" {
+  mkdir -p "$HOME/apps/a/.agents" "$TEST_DIR/man/big"
+  echo "keep:1b" > "$HOME/apps/a/.agents/local-models"
+  touch "$TEST_DIR/man/big/1b" "$TEST_DIR/current"
+  age "$TEST_DIR/man" 40
+  cat > "$TEST_DIR/ollama" <<'SH'
+#!/bin/bash
+if [ "$1" = "${STALL:-}" ]; then
+  touch "$HOME/stalled-$1"
+  exec sleep 15
+fi
+case "$1" in
+  list) printf 'NAME ID SIZE MOD\nbig:1b a 1 GB x\n' ;;
+  ps) echo "NAME ID SIZE PROCESSOR UNTIL" ;;
+  rm) echo "$2" >> "$HOME/removed" ;;
+esac
+SH
+  chmod +x "$TEST_DIR/ollama"
+  export LOCAL_MODELS_ROOTS="$HOME/apps" LOCAL_MODELS_OLLAMA="$TEST_DIR/ollama"
+  export LOCAL_MODELS_MANIFESTS="$TEST_DIR/man" LOCAL_MODELS_CURRENT="$TEST_DIR/current"
+  export LOCAL_MODELS_OPENCODE="$TEST_DIR/none" LOCAL_MODELS_EXTRA="$TEST_DIR/none"
+  export LOCAL_MODELS_PRUNE_DAYS=14
+  for stalled in list ps; do
+    SECONDS=0
+    STALL="$stalled" AGENT_SCRATCH_TIMEOUT_SECONDS=3 run "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$SECONDS" -lt 9 ]
+    [ -f "$HOME/stalled-$stalled" ]
+    [[ "$output" == *"time limit reached"* ]]
+    [ ! -e "$HOME/removed" ]
+    run "$SCRIPT"
+    [ "$status" -eq 0 ]
+    grep -Fx big:1b "$HOME/removed"
+    rm "$HOME/removed"
+  done
+}
+
+@test "a command through a nested .noindex alias protects its enclosing temp folder" {
+  make_worktree seed
+  git clone -q -b main "$TEST_DIR/remote.git" "$TMPD/box.noindex/clone"
+  touch "$TMPD/other"
+  age "$TMPD" 40
+  stub_ps "echo node $TMPD/box/clone/tool"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -d "$TMPD/box.noindex/clone/.git" ]
+  [ ! -e "$TMPD/other" ]
+}

@@ -29,6 +29,8 @@ setup() {
   CTMP="$TEST_DIR/claude-tmp"
   mkdir -p "$CTMP"
   export AGENT_SCRATCH_REPO_ROOTS="$TEST_DIR/apps" AGENT_SCRATCH_CLAUDE_TMP_DIR="$CTMP"
+  stub_lsof 'echo n/nonexistent'
+  stub_ps 'echo idle'
 }
 
 @test "automatic scratch cleanup starts only below 150 decimal GB" {
@@ -518,6 +520,7 @@ stub_chezmoi() {
   make_repo_worktree "$TEST_DIR/apps/app/.claude/worktrees/seed"
   mkdir -p "$TEST_DIR/apps/app/bin" "$TEST_DIR/apps/app/lib"
   cp "$SCRIPT" "$TEST_DIR/apps/app/bin/"
+  cp "$BATS_TEST_DIRNAME/../lib/scratch-prune.py" "$TEST_DIR/apps/app/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/repo-worktrees.sh" "$TEST_DIR/apps/app/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/realtime-hold.sh" "$BATS_TEST_DIRNAME/../lib/dotfiles-source-dir.sh" "$TEST_DIR/apps/app/lib/"
   git -C "$TEST_DIR/apps/app" add bin lib
@@ -990,4 +993,120 @@ make_old_worktrees_with_clone() {
   [ "$status" -eq 0 ]
   [ -f "$wt/.venv/src/foo/g" ]
   [ ! -e "$plain" ]
+}
+
+@test "bulk dry run matches the old scan and starts at most 50 processes per thousand entries" {
+  [ "$OSTYPE" = linux-gnu ] || skip "Linux strace"
+  # Freeze the two functions from 79db76a9 for a small reference sample.
+  cat > "$TEST_DIR/reference" <<'SH'
+source "$1"
+_settings
+DRY_RUN=true
+_read_active_paths
+_tmp_scan() {
+  # Marker paths end in /.git, distinct from the two numeric stat fields.
+  find "$1" \( ! -name .git -o -print \) \
+    \( -type f -o -type l \) -exec stat -f '%m %b' {} + 2>/dev/null \
+    | awk -v cut="$2" '/\/\.git$/ { prefix = "git:"; next }
+        { n++; if ($1 > cut) r = 1; b += $2 }
+        END { if (r) print "recent"; else if (n == 0) print "empty"; else print prefix int(b / 2) }'
+}
+
+prune_old_tmp() {
+  local entry scan cutoff
+  [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ] || return 0
+  cutoff=$(($(date +%s) - TMP_IDLE_DAYS * 86400))
+  for entry in "$TMP_DIR"/* "$TMP_DIR"/.[!.]*; do
+    [ -e "$entry" ] && [ ! -L "$entry" ] || continue
+    [ -f "$entry" ] || [ -d "$entry" ] || continue
+    case "${entry##*/}" in
+      com.* | .com.* | TemporaryItems) continue ;;
+    esac
+    scan="$(_tmp_scan "$entry" "$cutoff")" || continue
+    # "empty": a folder with no files may be a tool's fresh work area.
+    case "$scan" in
+      recent | empty | "") continue ;;
+      git:*)
+        _scratch_safe_to_remove "$entry" "$TMP_IDLE_DAYS" || continue
+        scan="${scan#git:}"
+        ;;
+    esac
+    _remove "old temp entry" "$entry" "$scan"
+  done
+}
+
+prune_old_tmp
+SH
+  stub_lsof 'cat "$HOME/open"'
+  python3 - "$SCRIPT" "$TEST_DIR" <<'PY'
+import os, pathlib, re, subprocess, sys
+script, base = sys.argv[1], pathlib.Path(sys.argv[2])
+root = base / "T"
+def populate(start, stop):
+    with (base / "home/open").open("a") as opened:
+        for i in range(start, stop):
+            for name in ("old", "recent", "held", "com.app", ".com.app", "dir"):
+                path = root / f"{name}-{i}"
+                if name in ("dir", "held"):
+                    path.mkdir()
+                    path /= "nested"
+                path.touch()
+                if name == "held":
+                    print("n" + str(path.resolve()), file=opened)
+                if name != "recent":
+                    os.utime(path, (1, 1))
+            (root / f"empty-{i}").mkdir()
+            (root / f"link-{i}").symlink_to(root / f"old-{i}")
+
+def measure(args):
+    log = base / "forks"
+    text = subprocess.check_output(["strace", "-f", "-qq", "-e", "trace=clone,clone3,fork,vfork",
+                                    "-o", str(log), *args], text=True, timeout=100)
+    count = len(re.findall(r"= [1-9]\d*\s*$", log.read_text(), re.M))
+    names = re.findall(r"old temp entry: .*/([^/]+) \(", text)
+    return sorted(names), count
+
+populate(0, 1)
+sample, before = measure(["/bin/bash", str(base / "reference"), script])
+assert sample == ["dir-0", "old-0"] and before > 8 * 0.05, (sample, before)
+populate(1, 5000)
+names, after = measure([script, "--dry-run"])
+assert names == sorted(name[:-1] + str(i) for i in range(5000) for name in sample)
+print(f"reference {before} starts for 8 entries, grouped {after} for 40000", file=sys.stderr)
+assert 0 < after <= 2000, after
+PY
+}
+
+@test "a refresh keeps newly open entries and fails closed on an incomplete list" {
+  touch "$TMPD/held" "$TMPD/other"
+  age "$TMPD" 5
+  stub_lsof 'if [ -e "$HOME/seen" ]; then
+    echo "n$AGENT_SCRATCH_TMP_DIR/held"
+    exit "${REFRESH_STATUS:-0}"
+  fi
+  touch "$HOME/seen"
+  echo n/nonexistent'
+  REFRESH_STATUS=1 run "$SCRIPT"
+  [ -f "$TMPD/other" ]
+  rm -f "$HOME/seen"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/held" ]
+  [ ! -e "$TMPD/other" ]
+}
+
+@test "one lock covers dry runs and scheduled jobs and a timeout leaves work for next time" {
+  touch "$TMPD/old"
+  age "$TMPD" 5
+  stub_lsof 'touch "$HOME/started"; sleep 30'
+  AGENT_SCRATCH_TIMEOUT_SECONDS=3 "$SCRIPT" --dry-run > "$TEST_DIR/log" &
+  local job=$!
+  for _ in {1..50}; do [ ! -f "$HOME/started" ] || break; sleep 0.04; done
+  run "$SCRIPT" --weekly
+  [[ "$output" == *"already running"* ]]
+  wait "$job"
+  grep -F '1 temp entries left' "$TEST_DIR/log"
+  stub_lsof 'echo n/nonexistent'
+  run "$SCRIPT" --dry-run
+  [[ "$output" == *"would remove old temp entry"* ]]
 }

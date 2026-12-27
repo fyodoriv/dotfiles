@@ -1032,8 +1032,10 @@ less, and runs over 5 minutes used 78% of the run time.
 
 - A command is short when its last passed run in the same project took
   `heavy_run_short_seconds` or less (default 60). A new command keeps arrival order.
-- A short run goes ahead of longer waiting runs. It never passes an exclusive
-  run, or a run that already waited 5 times the limit (300 seconds by default).
+- Short runs go first, from shortest to longest. Ties keep arrival order.
+  Duration sorting stops at an exclusive ticket or a ticket that has waited
+  5 times the limit (300 seconds by default). The scheduler can still skip
+  an aged ticket when its project or browser has reached its cap.
 - Only the order changes. Slots, the project cap, the load cap and the memory
   checks stay the same.
 - Only a run that exits 0 counts. A failed or killed run changes nothing.
@@ -1044,10 +1046,13 @@ less, and runs over 5 minutes used 78% of the run time.
   file, `heavy-run` makes a new key and starts an empty history.
 - `0` turns it off.
 
-A run that waited adds its reasons to the wait log, in seconds:
+Each start records a best estimate of the run kind. Recognized tools and
+tasks map to `build`, `lint` or `tests`. Exclusive runs and `hyperfine` count
+as `timing`. Other commands count as `unknown`. The kind field contains no
+command, arguments or project name. Wait reasons use seconds.
 
 ```text
-2026-12-24T17:02:16 waited=95 pid=77480 slot=1 why=load:88,ramp:5
+2026-12-24T17:02:16 waited=95 pid=77480 slot=1 kind=lint why=load:88,ramp:5
 ```
 
 The reasons are `load`, `slots`, `ramp`, `memory`, `free-memory`, `disk`,

@@ -407,6 +407,49 @@ short_and_long_order() {
   [ "$(short_and_long_order)" = "short long " ]
 }
 
+# Use actual command keys but deterministic durations. No timing sleeps.
+queue_short_commands() {
+  local log="$BATS_TEST_TMPDIR/order" history="$HEAVY_RUN_DIR/durations.tsv" label
+  export HEAVY_RUN_SHORT_SECONDS=60
+  for label in slower first second; do
+    "$SCRIPT" sh -c "echo $label >>'$log'"
+  done
+  awk 'BEGIN {FS=OFS="\t"} {$2 = NR == 1 ? 45 : 3; print}' "$history" > "$history.new"
+  mv "$history.new" "$history"
+  : > "$log"
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" sh -c "echo unknown >>'$log'" &
+  wait_queued 1
+  "$SCRIPT" sh -c "echo slower >>'$log'" &
+  wait_queued 2
+  if [ "$1" = aged ]; then
+    # Age only the second ticket. Aging the first would mask overtaking.
+    perl -e '
+      my @tickets = sort grep { m{/\d+-[1-9]\d*$} } @ARGV;
+      die unless @tickets == 2;
+      my $then = time() - 301;
+      utime $then, $then, $tickets[1] or die;
+    ' "$HEAVY_RUN_DIR"/queue/*-*
+  fi
+  "$SCRIPT" sh -c "echo first >>'$log'" &
+  wait_queued 3
+  "$SCRIPT" sh -c "echo second >>'$log'" &
+  wait_queued 4
+  release_fifo_holder
+  wait
+}
+
+@test "heavy-run: the shortest known runs start first with stable ties" {
+  queue_short_commands fresh
+  [ "$(cat "$BATS_TEST_TMPDIR/order")" = $'first\nsecond\nslower\nunknown' ]
+}
+
+@test "heavy-run: duration sorting stops at a short ticket waiting five minutes" {
+  queue_short_commands aged
+  [ "$(cat "$BATS_TEST_TMPDIR/order")" = $'unknown\nslower\nfirst\nsecond' ]
+}
+
 @test "heavy-run: a run behind a later short run names it as its blocker" {
   # No command substitution: it would lose status_lines.
   short_and_long_order >"$BATS_TEST_TMPDIR/out"
@@ -628,6 +671,22 @@ short_and_long_order() {
   run cat "$HEAVY_RUN_DIR/waits.log"
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[0]}" =~ waited=[0-9]+ ]]
+}
+
+@test "heavy-run: wait kinds never disclose a program, argument or project" {
+  export HEAVY_RUN_PROJECT=fixture-project
+  local log="$HEAVY_RUN_DIR/waits.log" tool
+  for tool in cargo make npm fixture-tool; do
+    printf '#!/bin/bash\nexit 0\n' > "$BATS_TEST_TMPDIR/$tool"
+    chmod +x "$BATS_TEST_TMPDIR/$tool"
+  done
+  "$SCRIPT" "$BATS_TEST_TMPDIR/cargo" build fixture-argument
+  "$SCRIPT" "$BATS_TEST_TMPDIR/make" lint fixture-argument
+  "$SCRIPT" "$BATS_TEST_TMPDIR/npm" run test fixture-argument
+  "$SCRIPT" --exclusive "$BATS_TEST_TMPDIR/fixture-tool" fixture-argument
+  "$SCRIPT" "$BATS_TEST_TMPDIR/fixture-tool" fixture-argument
+  [ "$(sed -n 's/.* kind=\([a-z]*\).*/\1/p' "$log")" = $'build\nlint\ntests\ntiming\nunknown' ]
+  ! grep -Eq 'cargo|make|npm|fixture-|/' "$log"
 }
 
 @test "heavy-run: HEAVY_RUN_WAIT_LOG moves the wait log" {

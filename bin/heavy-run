@@ -16,9 +16,9 @@
 # reaches every waiter within about a second, and no waiter decides alone.
 #
 # Short runs first: a run whose command last passed in this project within
-# HEAVY_RUN_SHORT_SECONDS goes ahead of longer waiting runs. It never passes an
-# exclusive run, or a run that already waited 5 times that long. No extra run
-# starts: only the order changes. An older waiter in the queue turns it off.
+# HEAVY_RUN_SHORT_SECONDS goes shortest first, with ties in arrival order.
+# It never passes an exclusive run or a run that waited 5 times that long.
+# Only the order changes. An older waiter in the queue turns it off.
 #
 # Rules, in order: a real-time app limits runs to its slot allowance; an exclusive run (active
 # or next) holds the rest; a project at its cap lets later projects go first;
@@ -747,17 +747,44 @@ exec perl -e "$common_code"'
     my $limit = short_limit();
     return @tickets if !$limit || grep { $_->{kind} ne "v2" } @tickets;
     my $known = durations();
-    my ($barrier, @order) = (0);
+    my $now = time;
+    my (@order, @short, @other);
+    my $flush = sub {
+      # Stable sort keeps equal durations in arrival order.
+      push @order, (sort { $known->{$a->{key}} <=> $known->{$b->{key}} } @short), @other;
+      @short = ();
+      @other = ();
+    };
     for my $t (@tickets) {
       my $secs = $known->{$t->{key}};
-      if (defined $secs && $secs <= $limit && !$t->{exclusive}) {
-        splice(@order, $barrier++, 0, $t);
-        next;
+      if ($t->{exclusive} || $now - $t->{since} >= 5 * $limit) {
+        $flush->();
+        push @order, $t;
+      } elsif (defined $secs && $secs <= $limit) {
+        push @short, $t;
+      } else {
+        push @other, $t;
       }
-      push @order, $t;
-      $barrier = @order if $t->{exclusive} || time - $t->{since} >= 5 * $limit;
     }
+    $flush->();
     return @order;
+  }
+
+  # Only fixed labels reach the log, even for an unfamiliar task.
+  sub run_kind {
+    my ($prog, $task, $script) = @_;
+    $prog =~ s{.*/}{}s;
+    return "timing" if $exclusive || $prog eq "hyperfine";
+    return "tests" if $prog =~ /^(bats|pytest|vitest|jest)$/;
+    return "lint" if $prog =~ /^(shellcheck|eslint|ruff|shfmt)$/;
+    return "build" if $prog =~ /^(ninja|tsc)$/;
+    return "unknown" unless $prog =~ /^(cargo|make|npm|pnpm|yarn|bun|go)$/;
+    $task = $script if ($task // "") eq "run";
+    $task //= "";
+    return "tests" if $task =~ /^(tests?|e2e|nextest)(:|$)/;
+    return "lint" if $task =~ /^(lint|clippy|fmt|format)(:|$)/;
+    return "build" if $task =~ /^(build|compile)(:|$)/;
+    return "unknown";
   }
 
   # --- Why a run waited, for the wait log.
@@ -1377,7 +1404,7 @@ exec perl -e "$common_code"'
   if (open(my $wl, ">>", $waitlog)) {
     my $waited = time - $t0;
     my $why = join(",", map { $waited_on{$_} >= 0.5 ? sprintf("%s:%.0f", $_, $waited_on{$_}) : () } sort keys %waited_on);
-    printf $wl "%s waited=%d pid=%d slot=%s%s\n", stamp(), $waited, $$, $slot, $why ne "" ? " why=$why" : "";
+    printf $wl "%s waited=%d pid=%d slot=%s kind=%s%s\n", stamp(), $waited, $$, $slot, run_kind(@cmd), $why ne "" ? " why=$why" : "";
     close $wl;
   }
   # Block signals across fork so none can kill the parent before it forwards.

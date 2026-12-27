@@ -619,7 +619,8 @@ _assert_private_refusal() {
   printf 'data\0zz-fixture-private\n' > "$REPO/fixture.bin"
   _commit "test: add binary fixture"
   git init --quiet --bare --initial-branch=main "$dest"
-  git -C "$REPO" push --quiet "$dest" HEAD:refs/heads/main
+  # Only a second branch holds the file; the default branch does not.
+  git -C "$REPO" push --quiet "$dest" HEAD~1:refs/heads/main HEAD:refs/heads/side
 
   _push_fixture "$dest"
   _assert_private_refusal

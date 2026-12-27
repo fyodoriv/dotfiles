@@ -1273,3 +1273,79 @@ PY
   local trash=("$TMPD"/.agent-scratch-trash-*)
   grep -Fx replacement "${trash[0]}/entry"
 }
+
+@test "a late worker inherits only the unused time despite a process-local clock origin" {
+  # Run just the supervisor and a delayed budget probe. Simulate the old
+  # Mac interpreter starting its monotonic counter at worker startup.
+  export PRUNE_LIB="$BATS_TEST_DIRNAME/../lib/scratch-prune.py"
+  cat > "$TEST_DIR/delayed" <<'SH'
+agent_scratch_prune_main() {
+  sleep 1
+  python3 - <<'PY'
+import os, runpy, time
+worker = runpy.run_path(os.environ["PRUNE_LIB"])
+time.monotonic = lambda: 0.0
+left = worker["remaining"]()
+assert 0 < left < 9.5, left
+print("shared deadline")
+PY
+}
+SH
+  AGENT_SCRATCH_TIMEOUT_SECONDS=10 run python3 "$PRUNE_LIB" run "$TEST_DIR/delayed"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"shared deadline"* ]]
+}
+
+@test "a hung checkout status releases the lock and a second run can prune" {
+  make_worktree seed
+  git clone -q -b main "$TEST_DIR/remote.git" "$TMPD/clone"
+  age "$TMPD" 40
+  export REAL_GIT
+  REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/stub/git" <<'SH'
+#!/bin/bash
+case " $* " in
+  *" status "*)
+    touch "$HOME/check-started"
+    sleep 12
+    touch "$HOME/check-finished"
+    exit 1 ;;
+esac
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$TEST_DIR/stub/git"
+  SECONDS=0
+  AGENT_SCRATCH_TIMEOUT_SECONDS=3 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$SECONDS" -lt 9 ]
+  [[ "$output" == *"time limit reached"* ]]
+  [ -f "$HOME/check-started" ]
+  [ ! -e "$HOME/check-finished" ]
+  [ -d "$TMPD/clone/.git" ]
+  rm "$TEST_DIR/stub/git"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMPD/clone" ]
+}
+
+@test "a valid path plus an unresolved lsof cwd keeps the batch at startup and refresh" {
+  touch "$TMPD/old"
+  age "$TMPD" 5
+  stub_lsof 'echo n/nonexistent
+  if [ -f "$HOME/seen" ] || [ "$WHEN" = start ]; then
+    printf "fcwd\\nn(readlink: Permission denied)\\n"
+  fi
+  touch "$HOME/seen"
+  exit 0'
+  for when in start refresh; do
+    rm -f "$HOME/seen"
+    WHEN="$when" run "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ -f "$TMPD/old" ]
+    if [ "$when" = start ]; then
+      [[ "$output" == *"active working directories could not be checked"* ]]
+    else
+      [[ "$output" == *"open paths unknown"* ]]
+    fi
+  done
+}

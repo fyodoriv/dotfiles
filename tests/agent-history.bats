@@ -332,6 +332,25 @@ PY
   grep -qx 'private words of alpha' "$PROJECT"/.agent-history-stage-*/alpha.jsonl
 }
 
+@test "a handle opened during staged readback prevents removal" {
+  _session alpha
+  _index alpha
+  _apply_patched <<'PY'
+read = module.read_exactly
+held = set()
+def hold_after_read(stream, size):
+    result = read(stream, size)
+    if isinstance(stream.name, str) and stream.name.endswith(".jsonl"):
+        info = os.fstat(stream.fileno())
+        held.add((info.st_dev, info.st_ino))
+    return result
+module.read_exactly = hold_after_read
+module.open_files = lambda: held.copy()
+PY
+  [ "$status" -eq 1 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+}
+
 @test "a session that changes after its pack is in place stays" {
   _session alpha
   _index alpha
@@ -498,10 +517,11 @@ PY
   [ "$status" -eq 9 ]
   printf 'reopened\n' > "$PROJECT/alpha.jsonl"
   run "$SCRIPT" --apply
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"staged conflicts: 1"* ]]
   [[ "$output" != *alpha* && "$output" != *secret-project* ]]
   grep -qx reopened "$PROJECT/alpha.jsonl"
-  grep -qx 'private words of alpha' "$PROJECT"/.agent-history-stage-*/alpha.jsonl
+  grep -qx 'private words of alpha' "$PROJECT"/.agent-history-conflict-*/alpha.jsonl
   grep -qx 'private words of beta' "$PROJECT/beta.jsonl"
 }
 
@@ -834,6 +854,38 @@ assert ready() is None
 PY
 }
 
+@test "Tokyo retries on Monday after Toronto Sunday and skips the next nightly snapshot" {
+  _weekly_fixture
+  AGENT_HISTORY_OWNER_TZ=America/Toronto python3 - "$SCRIPT" "$PACKS" <<'PY'
+import datetime, json, os, pathlib, runpy, sys, time
+from zoneinfo import ZoneInfo
+ready = runpy.run_path(sys.argv[1])["snapshot_ready"]
+class Tokyo(ZoneInfo):
+    @classmethod
+    def from_file(cls, stream):
+        return ZoneInfo("Asia/Tokyo")
+ready.__globals__["ZoneInfo"] = Tokyo
+def at(day, hour, minute, zone):
+    return datetime.datetime(2026, 12, day, hour, minute, tzinfo=ZoneInfo(zone)).timestamp()
+def daily(day, snapshot_day):
+    time.time = lambda: at(day, 4, 30, "Asia/Tokyo")
+    stamp = at(snapshot_day, 0, 5, "America/Toronto")
+    meta = pathlib.Path(os.environ["STATE"]) / "owner-time-meta.json"
+    meta.write_text(json.dumps(dict(prompts_through=stamp, app_through=stamp)))
+    return ready()
+assert daily(27, 26) is None
+archive = pathlib.Path(sys.argv[2])
+archive.mkdir()
+with daily(28, 27) as proof:
+    marker = archive / ".last-weekly-success"
+    marker.touch()
+    os.utime(marker, (time.time(), time.time()))
+    assert ready.__globals__["packed_this_week"](archive, proof.week_start)
+with daily(29, 28) as proof:
+    assert ready.__globals__["packed_this_week"](archive, proof.week_start)
+PY
+}
+
 @test "weekly job defers without snapshot metadata or the real lock" {
   _weekly_fixture
   mv "$STATE/owner-time.lock" "$STATE/other"
@@ -868,6 +920,46 @@ PY
   [ -f "$PROJECT/alpha.jsonl" ]
 }
 
+_recover_twice() {
+  _weekly_fixture
+  local stage="$PROJECT/.agent-history-stage-test"
+  mkdir -m 700 "$stage"
+  printf 'reopened\n' > "$PROJECT/live.jsonl"
+  if [ "$1" = link ]; then
+    ln "$PROJECT/live.jsonl" "$stage/live.jsonl"
+  else
+    printf 'previous\n' > "$stage/live.jsonl"
+  fi
+  _weekly_run
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$PROJECT/alpha.jsonl" ]
+  [ ! -e "$stage" ]
+  if [ "$1" = link ]; then
+    [[ "$output" != *conflicts* ]]
+    [ "$(find "$PROJECT/live.jsonl" -links 1 | wc -l)" -eq 1 ]
+  else
+    [[ "$output" == *"staged conflicts: 1"* ]]
+  fi
+  touch -t 202001010000 "$PACKS/.last-weekly-success"
+  _session alpha
+  _weekly_run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *conflicts* ]]
+  [ "$(_count .zst)" = 2 ]
+  grep -qx reopened "$PROJECT/live.jsonl"
+  if [ "$1" != link ]; then
+    grep -qx previous "$PROJECT"/.agent-history-conflict-*/live.jsonl
+  fi
+}
+
+@test "a reopened chat leaves both copies and permits two weekly packs" {
+  _recover_twice conflict
+}
+
+@test "two names after interrupted restoration permit two weekly packs" {
+  _recover_twice link
+}
+
 @test "weekly job packs once and a second pass creates no new pack" {
   _weekly_fixture
   _weekly_run
@@ -875,8 +967,10 @@ PY
   [ ! -e "$PROJECT/alpha.jsonl" ]
   [ "$(_count .zst)" = 1 ]
   [ -f "$PACKS/.last-weekly-success" ]
+  _session alpha
   _weekly_run
   [ "$status" -eq 0 ]
+  [ -f "$PROJECT/alpha.jsonl" ]
   [ "$(_count .zst)" = 1 ]
   [[ "$output" == *"moved: 0"* ]]
 }

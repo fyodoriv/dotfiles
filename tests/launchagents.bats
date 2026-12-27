@@ -469,7 +469,7 @@ PY
 import plistlib, sys
 with open(sys.argv[1], "rb") as source:
     job = plistlib.load(source)
-assert job["StartCalendarInterval"] == {"Weekday": 0, "Hour": 4, "Minute": 30}
+assert job["StartCalendarInterval"] == {"Hour": 4, "Minute": 30}
 assert not job.get("RunAtLoad") and "StartInterval" not in job
 assert job["Nice"] == 15 and job["LowPriorityIO"] and job["ProcessType"] == "Background"
 args = job["ProgramArguments"]

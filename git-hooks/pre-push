@@ -396,6 +396,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     # Another machine may have published this tip without scanning it.
     scan_whole_tree=1
     range_args=("$local_sha")
+    ask_destination
   fi
 
   # 1. Content scan: files changed in the pushed range, read AT THE PUSHED
@@ -418,6 +419,19 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     if [ "$scan_whole_tree" -eq 1 ] || [ "${#changed[@]}" -gt 0 ]; then
       git -C "$CURRENT_REPO" ls-tree -r -z --full-tree "$local_sha" > "$marker_dir/tree" 2>/dev/null || private_scan_error
       read -r -a public <<< "$trusted_tips"
+      # A file that the destination's default branch holds unchanged is public
+      # there, so this push does not add it (#1614). Only the default branch
+      # counts: another branch can be the unscanned tip itself. A default
+      # branch that is unknown here leaves every file to the scan.
+      unset published
+      declare -A published=()
+      if [ "$scan_whole_tree" -eq 1 ] && [ -n "$remote_tip" ]; then
+        git -C "$CURRENT_REPO" ls-tree -r -z --full-tree "$remote_tip" > "$marker_dir/published" 2>/dev/null ||
+          private_scan_error
+        while IFS= read -r -d '' entry; do
+          published[$entry]=1
+        done < "$marker_dir/published"
+      fi
       files=()
       ids=()
       unset wanted
@@ -428,6 +442,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         f="${entry#*$'\t'}"
         [[ "$meta" == *" blob "* ]] || continue
         [ "$scan_whole_tree" -eq 1 ] || [ -n "${changed[$f]:-}" ] || continue
+        [ -z "${published[$entry]:-}" ] || continue
         sha="${meta##* }"
         files+=("$f")
         ids+=("$sha")

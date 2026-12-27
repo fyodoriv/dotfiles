@@ -116,8 +116,12 @@ short version every contributor needs:
    gives no evidence of a previous scan. A public mirror has to advertise
    its own heads. When the commit list is empty, the hook still checks the
    entire pushed tree for private references and the reachable author and
-   committer emails. This covers both new tags and existing branches that
-   advance directly to an advertised merge. The per-commit history, marker
+   committer emails. It skips a file only when the destination's default
+   branch holds it unchanged at the same path, so a second branch name for a
+   public commit is not refused for old pictures (#1614). Another branch does
+   not count, and a default branch that this clone lacks leaves the whole tree
+   scanned. This covers both new tags and existing branches that advance
+   directly to an advertised merge. The per-commit history, marker
    and secret scans have no commits to check in this case.
    If the remote tip is missing from this clone, the hook uses the same
    checks as for a new branch. If Git cannot list commits, roots, changed paths

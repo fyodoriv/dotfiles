@@ -68,18 +68,6 @@ stage_apply_install() {
   bash -n "$TEST_DIR/install"
 }
 
-stage_local_llm() {
-  chezmoi execute-template < "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_install_local_llm.sh.tmpl" |
-    awk '
-      /^_LL_SENTINEL=/ { variables = 1 }
-      /^_resolve_uv_python\(\)/ { resolver = 1 }
-      /^_pipx_package_present\(\)/ { exit }
-      !variables || resolver { print }
-      END { print "_resolve_uv_python" }
-    ' > "$TEST_DIR/local-llm"
-  bash -n "$TEST_DIR/local-llm"
-}
-
 @test "uv policy preserves the default scheduled update" {
   set_policy false
   render_topgrade
@@ -114,23 +102,6 @@ stage_local_llm() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"automatic Python downloads are disabled"* ]]
   [ ! -s "$UV_POLICY_CALLS" ]
-}
-
-@test "uv policy keeps the local-LLM installer on an existing interpreter only" {
-  set_policy true
-  stage_local_llm
-  run /bin/bash "$TEST_DIR/local-llm"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"automatic Python downloads are disabled"* ]]
-  [ "$(cat "$UV_POLICY_CALLS")" = 'python find 3.13|never' ]
-
-  export UV_POLICY_PYTHON="$TEST_DIR/python3.13"
-  cp /bin/echo "$UV_POLICY_PYTHON"
-  : > "$UV_POLICY_CALLS"
-  run /bin/bash "$TEST_DIR/local-llm"
-  [ "$status" -eq 0 ]
-  [ "$output" = "$UV_POLICY_PYTHON" ]
-  [ "$(cat "$UV_POLICY_CALLS")" = 'python find 3.13|never' ]
 }
 
 @test "uv policy constrains the apply-time tool installer" {
@@ -204,26 +175,6 @@ SH
   run bash "$TEST_DIR/doctor" "$block"
   [ "$status" -eq 0 ]
   [ "$output" = 'fail security.uv_python_downloads_never' ]
-}
-
-@test "uv policy stops the full local-LLM installer before dependent work without Python" {
-  set_policy true
-  local script="$TEST_DIR/local-llm-full" name
-  for name in pipx hf huggingface-cli; do
-    printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$TEST_DIR/downstream-calls" > "$TEST_DIR/bin/$name"
-    chmod +x "$TEST_DIR/bin/$name"
-  done
-  export LOCAL_LLM_SENTINEL="$TEST_DIR/model-sentinel" HF_HOME="$TEST_DIR/model-cache"
-  export LOCAL_LLM_MODEL_REPO="fixture/model"
-  touch "$LOCAL_LLM_SENTINEL"
-  chezmoi execute-template < "$BATS_TEST_DIRNAME/../.chezmoiscripts/run_after_install_local_llm.sh.tmpl" > "$script"
-  run bash "$script"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"automatic Python downloads are disabled"* ]]
-  if [ -s "$TEST_DIR/downstream-calls" ]; then
-    echo "Expected no pipx or model command without an installed interpreter."
-    return 1
-  fi
 }
 
 @test "uv policy leaves Poetry in place even if the project has an interpreter" {

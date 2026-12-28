@@ -83,8 +83,7 @@ STUB
     found+="$(bad_mktemp_calls "$file" | sed "s|^|$file:|")"$'\n'
   done < <(grep -rlI mktemp agent-hooks bin lib modules scripts git-hooks \
     .chezmoiscripts private_dot_agent-browser launchagents home ./*.sh)
-  # The one exception is help text that a Python program prints.
-  found="$(printf '%s' "$found" | grep -v '^lib/local-ai-agent\.py:.*Use `HOME=' | sed '/^$/d')"
+  found="$(printf '%s' "$found" | sed '/^$/d')"
 
   echo "$found"
   [ -z "$found" ]

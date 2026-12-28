@@ -11,7 +11,7 @@ Each agent keeps its own default model. Do not infer a cross-agent model change 
 | **Claude Code** | XHigh | `claude-opus-5-6` + `effortLevel: "xhigh"` (per-machine override below) | `~/.claude/settings.json` | **dotfiles** (`.chezmoiscripts/run_after_claude-settings-model.sh` + `modules/claude/doctor.sh` → `claude.model_default`; `Agentfile.yaml` `defaultModel`/`defaultEffort` for agentbrew model sync) |
 | **Codex** | _carve-out_ | n/a — Codex is OpenAI-first (default `o3` / `gpt-5.X`); Anthropic isn't a first-class provider in `~/.codex/config.toml` | `~/.codex/config.toml` `model = "..."` (TOML top-level) | **operator** (carve-out — Codex defaults to OpenAI models; routing Codex through an Anthropic provider is out of scope for the tier-1 default) |
 | **Gemini CLI** | _carve-out_ | n/a — Gemini CLI uses Gemini-family models only, not Anthropic | `~/.gemini/settings.json` | **operator** (carve-out — different model family entirely; "Opus 5.6 XHigh" doesn't translate) |
-| **OpenCode** (CLI + Desktop) | per run | ordinary local default is `ollama/qwen3:32b`; goal runs pick `kimi-code-plan-global/k3.1-pro-highspeed` with `-m` or the Desktop model picker | `~/.config/opencode/opencode.json` | **agentbrew** owns the file; dotfiles never writes it. `bin/kimi-goal` passes the model per run |
+| **OpenCode** (CLI + Desktop) | per run | ordinary local default is `ollama/qwen3:32b`; goal runs pick `kimi-code-plan-global/k3.1-pro-highspeed` with `-m` or the Desktop model picker | `~/.config/opencode/opencode.json` | **agentbrew** owns the file; dotfiles never writes it. Goal runs pass the model per run |
 
 If `~/.claude/settings.json` is a symlink, the model pin and MCP grant sync
 update its target and leave the link in place. Both preserve the existing
@@ -82,8 +82,6 @@ The four guard limits `AGENT_GUARD_AGENT_MAX` (default 10), `AGENT_GUARD_AGENT_T
 
 ## Kimi Code plan in OpenCode
 
-`kimi-goal` starts OpenCode in the requested directory and reports a failed OpenCode invocation to its caller.
-
 OpenCode Desktop (cask `opencode-desktop`) and the `opencode` CLI run Kimi through the built-in `kimi-code-plan-global` provider (endpoint `https://api.kimi.ai/coding/v1`, billed to the Kimi Code membership). The desktop cask is opt-in: run `dotfiles config set opencode_desktop true` and then `dotfiles apply`. A failed optional cask install does not stop apply. agentbrew syncs the same rules, skills, commands, and MCP servers (memory included) to OpenCode as to Claude Code.
 
 Use `oc` to open OpenCode. Version 2 uses its own authenticated shared
@@ -102,9 +100,9 @@ its existing configuration and reports the failure.
 
 1. Buy the Kimi Code plan and create a key in the Kimi Code Console. A platform API key bills per token instead.
 2. Store the key: `opencode auth login` (pick Kimi Code Plan). For headless or LaunchAgent runs, also save it to the Keychain: `security add-generic-password -a "$USER" -s kimi-code-api-key -w`.
-3. Check: `kimi-goal --check` (doctor line `local-ai.kimi_key`).
+3. Check: `opencode auth list` shows the Kimi Code Plan.
 4. GUI: open OpenCode Desktop and pick `Kimi Code Plan / k3.1-pro-highspeed` for goal work. The ordinary model default stays local.
-5. Headless goal: `kimi-goal --dir ~/apps/tooling/agentbrew --rounds 5 --auto "<goal>"`. Preview with `--dry-run`. `--auto` approves tool permissions that are not denied, so use it only for unattended runs in a worktree. `KIMI_GOAL_MODEL` overrides the highspeed default when you need a different model.
+5. Headless run: `opencode run -m kimi-code-plan-global/k3.1-pro-highspeed --dir <path> "<goal>"`.
 6. Remaining subscription quota: run `kimi-usage`, or type `/kimi-usage` in an agent. It reads `https://api.kimi.com/coding/v1/usages` with the same environment or Keychain credential and prints only quota fields. Weekly limits appear first when the plan reports them; reported 5-hour and monthly windows are also shown. If no weekly limit is reported, it says so instead of inventing a weekly total. For worker dispatch, `/kimi-usage` pairs each reported percentage with its reset time. Wait for all windows below 10% to reset before assigning a new task.
 
    If Kimi omits the used count, the tool subtracts the remaining units from the 5-hour limit. If the limit is missing, it prints `no 5-hour limit reported`.
@@ -115,4 +113,4 @@ Gaps against Claude Code: Claude Code hooks (agentbrew PreToolUse gates) do not 
 
 ## Kimi Code in Orca
 
-Orca runs Kimi chats over ACP (`kimi acp`). Do not start Kimi's native goal mode (`CreateGoal`, or "Set the goal: …" / `/goal` prompts that trigger it) inside an Orca chat: goal-continuation turns cannot be cancelled or steered over ACP (`turn.agent_busy`), and Orca silently retries them forever instead of delivering follow-ups. `agent-hooks/kimi-orca-goal-guard.sh` blocks `CreateGoal` and `UpdateGoal` (`active`) only when `ORCA_STRUCTURED_SESSION=1` or `ORCA_AGENT_SESSION_ID` is set, so Orca chats stay steerable. Run unattended goals in a terminal `kimi` session or through `kimi-goal` (OpenCode). See [agent-hooks.md](agent-hooks.md#kimi-orca-goal-guard-dotfiles-hook).
+Orca runs Kimi chats over ACP (`kimi acp`). Do not start Kimi's native goal mode (`CreateGoal`, or "Set the goal: …" / `/goal` prompts that trigger it) inside an Orca chat: goal-continuation turns cannot be cancelled or steered over ACP (`turn.agent_busy`), and Orca silently retries them forever instead of delivering follow-ups. `agent-hooks/kimi-orca-goal-guard.sh` blocks `CreateGoal` and `UpdateGoal` (`active`) only when `ORCA_STRUCTURED_SESSION=1` or `ORCA_AGENT_SESSION_ID` is set, so Orca chats stay steerable. Run unattended goals in a terminal `kimi` session. See [agent-hooks.md](agent-hooks.md#kimi-orca-goal-guard-dotfiles-hook).

@@ -145,9 +145,9 @@ cfg_hash() { shasum -a 256 "$CFG" | awk '{ print $1 }'; }
 }
 
 @test "config set normalizes yes and writes whole numbers as numbers" {
-  cfg set obsidian yes
+  cfg set home_theater yes
   [ "$status" -eq 0 ]
-  [ "$(yq '.data.obsidian' "$CFG")" = "true" ]
+  [ "$(yq '.data.home_theater' "$CFG")" = "true" ]
   cfg set morning_hour 07
   [ "$status" -eq 0 ]
   [ "$(yq '.data.morning_hour' "$CFG")" = "7" ]

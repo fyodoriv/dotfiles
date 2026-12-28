@@ -6,7 +6,7 @@
 # turn.agent_busy. Orca then retries session/prompt forever while every user
 # follow-up is dropped. Block starting or resuming a goal in Orca so Kimi
 # works in normal turns that Orca can steer. Completing or blocking an active
-# goal stays allowed. Outside Orca (terminal Kimi, kimi-goal/OpenCode), goal
+# goal stays allowed. Outside Orca (terminal Kimi, OpenCode), goal
 # mode is untouched.
 
 set -euo pipefail
@@ -47,5 +47,5 @@ In Orca's ACP transport, goal-continuation turns cannot be cancelled or steered:
 kimi acp rejects session/prompt with turn.agent_busy and ignores session/cancel,
 so Orca retries forever while the agent never sees the user's messages.
 Do the work in normal turns instead so Orca can steer you. If the user wants an
-unattended autonomous goal, point them to a terminal \`kimi\` session or \`kimi-goal\`
-(OpenCode). To close an already-active goal, call UpdateGoal with complete/blocked."
+unattended autonomous goal, point them to a terminal \`kimi\` session.
+To close an already-active goal, call UpdateGoal with complete/blocked."

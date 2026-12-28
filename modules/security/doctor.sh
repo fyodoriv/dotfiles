@@ -353,16 +353,6 @@ check "security.network_watchdog_no_curl" "Recurring network watchdog uses signe
   "" \
   "network-watchdog uses curl — upgrade dotfiles, then run chezmoi apply"
 
-check "security.local_ai_warmup_no_curl" "Manual local-AI probe uses publisher-signed clients, not unsigned curl" \
-  "! grep -vE '^[[:space:]]*#' '$DOTFILES_DIR/bin/local-ai-warmup' | grep -qE '(^|[[:space:]])curl([[:space:]]|$)'" \
-  "" \
-  "local-ai-warmup uses curl — upgrade dotfiles"
-
-check "security.local_ai_no_model_spawn" "Manual local-AI health check never spawns blocked model publishers" \
-  "! grep -vE '^[[:space:]]*#' '$DOTFILES_DIR/bin/local-ai-warmup' | grep -qE 'api/generate|chat/completions|ollama (run|serve)|lms (load|server start)'" \
-  "" \
-  "local-ai-warmup can start a model — upgrade dotfiles"
-
 check "security.ollama_no_duplicate_supervisor" "Dotfiles does not install an Ollama supervisor or warmup" \
   "[ ! -e '$DOTFILES_DIR/launchagents/com.dotfiles.ollama.plist.tmpl' ] && [ ! -e '$DOTFILES_DIR/launchagents/com.dotfiles.local-ai-warmup.plist.tmpl' ]" \
   "" \
@@ -588,7 +578,7 @@ if [ -L "$DOTFILES_DIR/bin/python3" ] && command -v codesign >/dev/null 2>&1; th
 fi
 
 check "security.recurring_automation_no_publisher_na_python" "Recurring apply and doctor avoid unsigned Python execution" \
-  "grep -q 'AGENTBREW_MCPM_BIN=/nonexistent/' '$DOTFILES_DIR/.chezmoiscripts/run_after_agentbrew-sync.sh' && grep -q 'endpoint-policy safe mode' '$DOTFILES_DIR/.chezmoiscripts/run_after_install_local_llm.sh.tmpl' && grep -q 'DOTFILES_ALLOW_PUBLISHER_NA_PYTHON' '$DOTFILES_DIR/.chezmoiscripts/run_after_uv-tools.sh' && grep -q 'local-llm' '$DOTFILES_DIR/bin/dotfiles-doctor' && grep -q 'DOTFILES_ALLOW_PUBLISHER_NA_PYTHON' '$DOTFILES_DIR/bin/dotfiles-doctor'" \
+  "grep -q 'AGENTBREW_MCPM_BIN=/nonexistent/' '$DOTFILES_DIR/.chezmoiscripts/run_after_agentbrew-sync.sh' && grep -q 'DOTFILES_ALLOW_PUBLISHER_NA_PYTHON' '$DOTFILES_DIR/.chezmoiscripts/run_after_uv-tools.sh' && grep -q 'DOTFILES_ALLOW_PUBLISHER_NA_PYTHON' '$DOTFILES_DIR/bin/dotfiles-doctor'" \
   "" \
   "Recurring jobs can run unsigned Python — upgrade dotfiles"
 

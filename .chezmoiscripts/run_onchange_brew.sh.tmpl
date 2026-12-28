@@ -17,10 +17,6 @@ DEFERRED_CASKS="$(mktemp "${TMPDIR:-/tmp}/brewfile-deferred.XXXXXX")"
 cat > "$RENDERED" << 'BREWFILE_EOF'
 {{ if eq .profile "full" -}}
 {{ include "Brewfile.full" }}
-{{ if dig "obsidian" false . -}}
-# ── Full: Notes & Knowledge (opt-in: obsidian: true, #236) ───────
-cask "obsidian"
-{{ end -}}
 
 {{ if dig "home_theater" false . -}}
 # ── Full: Home theater (opt-in: home_theater: true; docs/home-theater.md) ──
@@ -106,9 +102,7 @@ fi
 # silently succeeds at brew level but fails at import time. Detect at
 # runtime so x86 Mac + Linux operators skip cleanly.
 #
-# pipx-managed installs (aider-chat, huggingface_hub[cli]) and the
-# ~30 GB model-weights download live in run_after_install_local_llm.sh
-# so they only fire on opt-in (sentinel file). brew install for mlx-lm
+# brew install for mlx-lm
 # is idempotent — running on every brew bundle is safe.
 if [[ "$(uname -m)" = "arm64" && "$(sysctl -n sysctl.proc_translated 2>/dev/null)" != "1" ]]; then
   if ! brew list mlx-lm &>/dev/null 2>&1; then

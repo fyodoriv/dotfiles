@@ -5,8 +5,8 @@
 # tests/user-stories.bats fails when a story's Tests line names a test that
 # does not exist here.
 #
-# US01 lives in dotfiles-install-e2e.bats. US07 and US09 use unit bats
-# (accepted push back: their commands need GitHub or a local model).
+# US01 lives in dotfiles-install-e2e.bats. US07 uses unit bats
+# (accepted push back: its commands need GitHub).
 #
 # Run: make e2e
 

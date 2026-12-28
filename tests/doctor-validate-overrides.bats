@@ -131,6 +131,35 @@ MODEOF
   [ ! -e "$TEST_HOME/discovery-probe-ran" ]
 }
 
+# An upgrade must not turn an override saved for a removed check into an error (#956).
+RETIRED_IDS="local-ai.kimi_key local-llm.aider local-llm.arch.arm64_native local-llm.bootstrap.sentinel local-llm.huggingface_cli local-llm.mlx_lm local-llm.model.weights_cached local-llm.pipx local-llm.server.reachable obsidian.daily_folder obsidian.templates_folder obsidian.vault_exists obsidian.vim_mode security.local_ai_no_model_spawn security.local_ai_warmup_no_curl tool.obsidian"
+
+@test "upgrade: saved overrides for removed checks stay valid and the file stays as it is" {
+  printf '# mine\n\nfake.alpha\n' > "$TEST_DIR/saved"
+  printf '%s\n' $RETIRED_IDS >> "$TEST_DIR/saved"
+  cp "$TEST_DIR/saved" "$TEST_DIR/before"
+  ln -s "$TEST_DIR/saved" "$TEST_DOTFILES/.overrides"
+  run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --validate-overrides
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"All overrides are valid (17 override(s)"* ]]
+  [ -L "$TEST_DOTFILES/.overrides" ]
+  cmp "$TEST_DIR/before" "$TEST_DIR/saved"
+}
+
+@test "upgrade: an unknown ID next to a retired one is still reported" {
+  printf 'local-llm.huggingface_cli\nlocal-llm.typo\n' > "$TEST_DOTFILES/.overrides"
+  run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --validate-overrides
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"- local-llm.typo"* ]]
+  [[ "$output" != *"- local-llm.huggingface_cli"* ]]
+}
+
+@test "upgrade: --skip still accepts the ID of a removed check" {
+  run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --skip local-llm.huggingface_cli
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Added override: local-llm.huggingface_cli"* ]]
+}
+
 @test "--validate-overrides passes with empty overrides file" {
   touch "$TEST_DOTFILES/.overrides"
   run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --validate-overrides

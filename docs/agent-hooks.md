@@ -832,8 +832,7 @@ dropped until the goal ends.
 
 - In Orca, the hook exits 2 on `CreateGoal` and on `UpdateGoal` with
   `status: "active"`, telling the model to work in normal turns (which Orca
-  can steer) or to point the user to terminal `kimi` / `kimi-goal`
-  (OpenCode) for unattended goals.
+  can steer) or to point the user to terminal `kimi` for unattended goals.
 - `UpdateGoal` with `complete` or `blocked` stays allowed so an active goal
   can still be closed.
 - Outside Orca (terminal `kimi`, `kimi -p`, OpenCode), the hook exits 0

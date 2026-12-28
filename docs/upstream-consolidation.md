@@ -409,6 +409,12 @@ The scope cut removes 6,602 lines in 30 files:
 These are cuts of features, not swaps to an upstream. Each one needs your
 yes.
 
+The owner decided on 2026-12-28
+([#956](https://github.com/fyodoriv/dotfiles/issues/956)). Removed: the local
+AI agent and loop, the pipx and aider module, the Obsidian module, and
+`kimi-goal`. Kept: `slack-draft`, the local model manager, `kimi-usage`, the
+Kimi goal guard, home theater, the native status guard, and telemetry.
+
 ## What would change the recommendation
 
 1. **The Nix pilot passes on the managed company Mac.** If the installer and

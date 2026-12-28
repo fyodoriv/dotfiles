@@ -42,7 +42,7 @@ To change a setting the user asks for, run `dotfiles config` (every setting, its
 
 To stop unattended uv Python downloads, run `dotfiles config set uv_python_downloads_never true`. Follow the apply step above, then verify with `dotfiles doctor --module security`.
 
-To stop new shells from starting MLX, run `dotfiles config set shell_mlx_autostart false` and follow the apply step above. To check the installed launcher and package, run `dotfiles doctor --module local-llm`.
+To stop new shells from starting MLX, run `dotfiles config set shell_mlx_autostart false` and follow the apply step above.
 
 To stop a local Podman VM after an idle window, list machine names with `podman machine list`. Set the chosen name with `dotfiles config set podman_idle_machine <name>` and the window with `dotfiles config set podman_idle_minutes <minutes>`. An empty name disables the job. Follow the apply step above.
 

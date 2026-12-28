@@ -120,22 +120,28 @@ jobs:
       - name: Plant a render failure in the disposable checkout
         if: inputs.upstream == 'broken'
         run: echo '{{ invalidUpstreamFunction }}' >> dot_config/topgrade.toml.tmpl
-      - name: Check the shadow preset, render, scratch apply and headless upgrade
+      - name: Preview the mise preset
+        id: shadow
+        env:
+          # Tap resolution otherwise shares the runner's anonymous API quota.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$HOME/.config"
+          ln -s "$PWD/mise" "$HOME/.config/mise"
+          bin/dotfiles-mise plan
+      - name: Render, apply in a clean home and check headless upgrades
         id: checks
         shell: bash
         env:
           DOTFILES_INSTALL_PROFILE: full
         run: |
-          mkdir -p "$HOME/.config"
-          ln -s "$PWD/mise" "$HOME/.config/mise"
-          bin/dotfiles-mise plan
           chezmoi init --source "$PWD" --no-tty --promptDefaults
           chezmoi apply --dry-run --no-tty
           bats --filter 'chezmoi apply succeeds on clean HOME' tests/chezmoi.bats
           bats tests/topgrade-config.bats
       - name: Print the failure report
         id: report
-        if: failure() && steps.checks.outcome == 'failure'
+        if: failure() && (steps.shadow.outcome == 'failure' || steps.checks.outcome == 'failure')
         run: |
           {
             echo 'The weekly upstream compatibility check failed.'

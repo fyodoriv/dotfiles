@@ -576,6 +576,8 @@ SH
     abort unless probe.fetch("timeout-minutes") + reporter.fetch("timeout-minutes") < 10
     abort unless probe.fetch("if").include?("53 9 * * 0")
     abort unless probe.fetch("permissions") == {"contents" => "read"}
+    authenticated = probe.fetch("steps").select { |step| step.dig("env", "GITHUB_TOKEN") }
+    abort unless authenticated.map { |step| step["id"] } == ["shadow"]
     setup = probe.fetch("steps").map { |step| step["run"] }.compact.join("\n")
     %w[HOME CFFIXED_USER_HOME].each do |key|
       abort unless setup.include?(%Q{echo "#{key}=$scratch" >> "$GITHUB_ENV"})

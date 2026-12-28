@@ -1067,7 +1067,9 @@ exec perl -e "$common_code"'
       if (defined $id) { $s{proj}{$id}++; }
       elsif (%f) { $s{invalid_project} = 1; }
       else { $s{unowned}{$k} = 1; }
-      push @{$s{runs}}, { id => "s$k", start => $f{start} // 9e9, key => $f{key},
+      # blank: the lock is held and the owner file is not there yet, or emptied
+      # already. The run is starting or ending; its end is not "unknown".
+      push @{$s{runs}}, { id => "s$k", start => $f{start} // 9e9, key => $f{key}, blank => !%f,
         mark => "$slotdir/s$k.paused", nopause => ($f{nopause} // 0),
         paused => $f{paused}, paused_since => $f{paused_since} };
     }
@@ -1360,10 +1362,15 @@ exec perl -e "$common_code"'
     for my $t (@tickets) {
       my $g = $t->{grant};
       if ($g =~ /^s(\d+)$/ && $s->{used}{$1}) {
+        my $g_slot = $1;
         # The lock counts the slot. Until the owner appears, the grant
         # still counts its project against the cap.
         $s->{proj}{$t->{project_id}}++ if $s->{unowned}{$1} && defined $t->{project_id};
         $s->{browser}++ if $s->{unowned}{$1} && $t->{browser};
+        # Until then the grant record also says what starts there.
+        for my $r (grep { $_->{blank} && $_->{id} eq "s$g_slot" } @{$s->{runs}}) {
+          @$r{qw(key start blank)} = ($t->{key}, Time::HiRes::time(), 0);
+        }
         next;
       }
       took($s, $t, $g) if $g ne "";
@@ -1407,7 +1414,10 @@ exec perl -e "$common_code"'
           my $now = Time::HiRes::time();
           my @left = map { time_left($_, $known, $now) } @{$s->{runs}};
           my $remaining = $t->{wait_started} + ($t->{wait_limit} // 900) - monotonic();
-          if (grep { !defined } @left) {
+          if (grep { $_->{blank} } @{$s->{runs}}) {
+            # Hold for this moment: the next pass knows the run, or it is gone.
+            $arg .= " (a run is starting or ending)";
+          } elsif (grep { !defined } @left) {
             # The end is unknown. Hold only for the last part of the wait, so
             # the queue stands still at most that long, once per waiter.
             if ($remaining <= 120) { $arg .= " (last 120s of its wait)"; }

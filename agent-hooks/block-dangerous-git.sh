@@ -441,7 +441,9 @@ git_words_delete_branch() {
     if [ "$a" -eq 1 ] || [ "$b" -eq 1 ]; then
       case "$word" in
         -C|--git-dir|--work-tree|--namespace) [ "$a" -eq 0 ] || nc=1; [ "$b" -eq 0 ] || nd=1 ;;
-        -c|--config-env) nd=1 ;;
+        -c) nd=1 ;;
+        --config-env) nd=1; _alias_candidate=1 ;;
+        --config-env=*) nb=1; _alias_candidate=1 ;;
         --git-dir=*|--work-tree=*|--namespace=*|--no-pager|-p|--paginate)
           [ "$a" -eq 0 ] || na=1; [ "$b" -eq 0 ] || nb=1 ;;
         -*) nb=1 ;;
@@ -455,10 +457,19 @@ git_words_delete_branch() {
       case "$word" in
         update-ref) uref=1 ;;
         push) push=1 ;;
+        # Reuse this pass to flag possible aliases. A shell separator can
+        # still be attached to a builtin in the unquoted word list.
+        status|diff|log|show|rev-parse|ls-files|fetch|add|switch|grep|tag|remote|branch) ;;
+        *) case "${word%%[;&|)]*}" in
+             status|diff|log|show) ;;
+             *) _alias_candidate=1 ;;
+           esac ;;
       esac
       if is_branch_word "$word"; then br=1; elif [ "$unk" -eq 1 ]; then other=1; fi
     fi
-    if is_git_word "${word##*/}"; then na=1; fi
+    if is_git_word "${word##*/}"; then na=1
+    else case "$word" in *[\(\;\&\|]git) _alias_candidate=1 ;; esac
+    fi
     a=$na b=$nb c=$nc d=$nd
   done
   return 1
@@ -1656,21 +1667,24 @@ check_git_commands() {
 }
 
 # A cheap text test first: most commands name none of these git subcommands.
+_alias_candidate=0 _checked_git=0
 case "$command" in
   *[gG][iI][tT]*)
     case "$command" in
       *reset*|*clean*|*checkout*|*restore*|*stash*|*push*|*pull*|*merge*|*commit*|*worktree*|*branch*'$'*|*update-ref*'$'*)
-        check_git_commands ;;
-      *git*[gG][iI][tT][[:space:]]*) check_git_commands ;;
-      'git status'|'git status '*|'git diff'|'git diff '*|'git log'|'git log '*|'git show'|'git show '*) ;;
-      *[gG][iI][tT][[:space:]]*) check_git_commands ;;
+        check_git_commands; _checked_git=1 ;;
     esac ;;
 esac
 
 # Checked last so a merged-branch delete never masks another blocked command.
 # The subcommand is parsed, so "git -C <dir> branch", "-d -f", "--delete --force",
 # "-fd", and a flag after the branch name are checked like the plain form.
-if looks_like_branch_delete; then
+_branch_hit=0
+if looks_like_branch_delete; then _branch_hit=1; fi
+if [ "$_checked_git" = 0 ] && { [ "$_alias_candidate" = 1 ] || [ "$_branch_hit" = 1 ]; }; then
+  check_git_commands
+fi
+if [ "$_branch_hit" = 1 ]; then
   # Keep every segment, including the Python body, in the branch detector.
   _segments=""
   find_boundary_parser || true

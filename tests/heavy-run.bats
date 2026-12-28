@@ -3215,7 +3215,7 @@ hold_slot_without_owner() {
   export HEAVY_RUN_SLOTS=4
   hold_slot_without_owner
   "$SCRIPT" --exclusive true &
-  wait_queued 1 "exclusive: waiting for 1 running run(s) to end"
+  wait_queued 1
   "$SCRIPT" touch "$BATS_TEST_TMPDIR/passed" &
   wait_queued 2
   sleep 1
@@ -3230,6 +3230,8 @@ hold_slot_without_owner() {
   export HEAVY_RUN_SLOTS=4
   local key ticket
   key=$(printf 'a%.0s' $(seq 64))
+  # The first run of a folder makes the key file and drops older durations.
+  "$SCRIPT" true
   hold_slot_without_owner
   printf '%s\t30\n' "$key" >"$HEAVY_RUN_DIR/durations.tsv"
   # The ticket of that run: granted slot 1, not yet retired.

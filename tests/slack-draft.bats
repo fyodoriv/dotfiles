@@ -431,6 +431,28 @@ STUB
   [[ "$output" == *"30-second limit"* ]]
 }
 
+@test "captured read needs explicit consent before accessing private drafts" {
+  drafts '[{"id":"a","channel":"C1","body":"fixture-only-text"}]'
+  run "$SCRIPT" read T1 C1
+  [[ "$output" != *fixture-only-text* ]]
+  [ "$status" -eq 4 ]
+  [[ "$output" == *--show-text* ]]
+  [ ! -s "$CALLS" ]
+  run "$SCRIPT" read T1 C1 --show-text
+  [ "$status" -eq 0 ]
+  jq -e '. == [{"id":"a","text":"fixture-only-text"}]' <<< "$output"
+}
+
+@test "captured clear omits draft text before and after confirmation" {
+  drafts '[{"id":"a","channel":"C1","body":"fixture-only-text"}]'
+  run "$SCRIPT" clear T1 C1 < /dev/null
+  [ "$status" -eq 4 ]
+  [[ "$output" != *fixture-only-text* ]]
+  run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" != *fixture-only-text* && "$output" == *"verified 0"* ]]
+}
+
 @test "read opens Drafts and keeps all mention types, whitespace and exact thread IDs" {
   echo C2 > "$PAGE_STATE"
   drafts '[

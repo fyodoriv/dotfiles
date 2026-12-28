@@ -733,7 +733,7 @@ make_tool_repo() {
 
 @test "a real install with a clean doctor fills the README one-command row at the next proof run" {
   export DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$TEST_DIR/stats.jsonl"
-  stub doctor 'echo "{\\"task\\":\\"doctor\\",\\"timestamp\\":\\"2026-01-02T00:00:00Z\\",\\"fail\\":0}" >> "$DOTFILES_STATS_FILE"'
+  stub doctor 'echo "{\"task\":\"doctor\",\"timestamp\":\"2026-01-02T00:00:00Z\",\"fail\":0}" >> "$DOTFILES_STATS_FILE"'
   run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run bash "$REPO/scripts/proof.sh" --collect "$TEST_DIR/metrics.json"

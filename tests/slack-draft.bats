@@ -497,3 +497,33 @@ STUB
   ! grep -Ei 'send|submit|KeyboardEvent|dispatchEvent|\.press\(|\.keyDown\(' "$SCRIPT"
   ! grep -E '"\$AGENT_TAB" (key|press|click|type) ' "$SCRIPT"
 }
+
+@test "clear distinguishes an empty list from a loading view" {
+  FAKE_LOADING=1 run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *Check* ]]
+  run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"verified 0"* ]]
+}
+
+@test "clear refuses a Send button in the confirmation slot" {
+  drafts '[{"id":"a","channel":"C1","body":"old"}]'
+  export DECOY_HIT="$TEST_DIR/sent"
+  FAKE_CONFIRM=1 FAKE_CONFIRM_VARIANT=send run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 1 ]
+  [ ! -e "$DECOY_HIT" ]
+  jq -e '.[0].id == "a"' "$DRAFTS_JSON"
+}
+
+@test "clear stops on partial lists and changed draft content" {
+  drafts '[{"id":"a","channel":"C1","body":"old","size":"2"}]'
+  run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 1 ]
+  [ ! -e "$DELCOUNT" ]
+  drafts '[{"id":"a","channel":"C1","body":"old"}]'
+  INJECT=replace run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *changed* ]]
+  jq -e '.[0].body == "hello NEW unseen"' "$DRAFTS_JSON"
+}

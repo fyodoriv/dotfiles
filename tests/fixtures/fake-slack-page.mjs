@@ -34,6 +34,7 @@ const el = (text, onClick) => ({ innerText: text, click: onClick || (() => {}) }
 // Deletes by POSITION in the list at query time, like a virtualized list: a
 // script that reuses a stale row removes the wrong draft.
 const rowEl = (r, i) => ({
+  getAttribute: name => name === "aria-setsize" ? r.size : null,
   dataset: { draftId: r.id, channelId: r.channel, threadTs: r.thread },
   innerText: `To: ${r.to}\n${r.body}`,
   querySelector(sel) {
@@ -53,7 +54,13 @@ const rowEl = (r, i) => ({
           };
           openDialog = {
             innerText: "Delete draft?",
-            querySelector: () => process.env.FAKE_CONFIRM_VARIANT === "button" ? null : el("Delete", confirm),
+            querySelector: () => {
+              if (process.env.FAKE_CONFIRM_VARIANT === "button") return null;
+              if (process.env.FAKE_CONFIRM_VARIANT === "send") {
+                return el("Send", () => fs.writeFileSync(process.env.DECOY_HIT, "1"));
+              }
+              return el("Delete", confirm);
+            },
             querySelectorAll: () => [el("Cancel"), el("Delete", confirm)],
           };
           return;
@@ -87,6 +94,7 @@ const document = {
     return pageState() === "drafts" ? load().map(rowEl) : [];
   },
   querySelector(sel) {
+    if (sel.includes("drafts_empty_state")) return !load().length && !process.env.FAKE_LOADING ? el("") : null;
     if (sel.includes("drafts_page")) return pageState() === "drafts" && !process.env.FAKE_DRAFTS_NEVER_READY ? el("") : null;
     const state = () => fs.existsSync(process.env.INPUT_STATE || "") && fs.readFileSync(process.env.INPUT_STATE, "utf8").trim() === "1";
     if (sel.includes("thread")) {

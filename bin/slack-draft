@@ -8,7 +8,9 @@
 #
 # Usage:
 #   slack-draft open --owner <id> [--lease <s>]       # prints the tab id
-#   slack-draft attach --owner <id> <tab> <file>
+#   slack-draft attach --owner <id> <tab> <file> [--channel <id> [--thread <thread_ts>]]
+#   slack-draft read   --owner <id> <tab> [--channel] <channel> [thread_ts]
+#   slack-draft clear  --owner <id> <tab> [--channel] <channel> [thread_ts] [--yes]
 #   slack-draft count  --owner <id> <tab> <text> --to <name>
 #   slack-draft delete --owner <id> <tab> <text> --to <name> [--all] [--yes]
 #
@@ -25,8 +27,9 @@
 # still there, the delete dialog is still open, or agent-tab failed), it says
 # "unknown" and exits 1.
 #
-# attach uses the file input of the main composer (not a thread pane) and
-# clicks the attach button first if needed.
+# read prints a JSON array of {id,text}. clear confirms the same rows,
+# deletes them and verifies the destination again. No timestamp means
+# top-level drafts only. attach defaults to the main composer.
 #
 # Env: SLACK_DRAFT_URL (workspace URL for `open`; no default, never stored in
 #      the repo), AGENT_TAB_OWNER (default --owner), SLACK_DRAFT_AGENT_TAB
@@ -44,8 +47,7 @@ AGENT_TAB="${SLACK_DRAFT_AGENT_TAB:-$HERE/agent-tab}"
 # Slack web markup the page scripts rely on. Slack changes it; fix it here.
 # Unverified against a live workspace: check by hand in a throwaway one.
 SEL_MAIN='.p-workspace__primary_view_contents'            # main pane, not a thread pane
-SEL_FILE_INPUT="$SEL_MAIN input[type=file]"
-SEL_ATTACH_BTN="$SEL_MAIN [data-qa=\"shortcuts_attach_button\"], $SEL_MAIN [data-qa=\"composer_attach_button\"]"
+SEL_THREAD='[data-qa="thread_view"]'
 SEL_DRAFT_ROW='[data-qa="drafts_list_item"], [data-qa="draft-item"]'
 SEL_DRAFT_TO='[data-qa="drafts_list_item_to"], [data-qa="draft-item-to"]'        # recipient field
 SEL_DRAFT_BODY='[data-qa="drafts_list_item_body"], [data-qa="draft-item-body"]'  # draft text
@@ -63,10 +65,16 @@ die() { echo "slack-draft: $1" >&2; exit "${2:-1}"; }
 blank() { [[ -z "${1//[[:space:]]/}" ]]; }
 
 parse() {
-  OWNER="${AGENT_TAB_OWNER:-}" TO="" ALL="" YES="" LEASE="" POS=()
+  OWNER="${AGENT_TAB_OWNER:-}" TO="" ALL="" YES="" LEASE="" POS=() CHANNEL="" THREAD=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --owner) OWNER="${2:-}"; shift 2 || shift ;;
+      --channel)
+        [ -z "$CHANNEL" ] && [ -n "${2:-}" ] || die "pass one --channel <id>" 2
+        CHANNEL="$2"; shift 2 ;;
+      --thread)
+        [ -z "$THREAD" ] && [ -n "${2:-}" ] || die "pass one --thread <thread_ts>" 2
+        THREAD="$2"; shift 2 ;;
       --to) TO="${2:-}"; shift 2 || shift ;;
       --lease) LEASE="${2:-}"; shift 2 || shift ;;
       --all) ALL=1; shift ;;
@@ -77,6 +85,15 @@ parse() {
     esac
   done
   [ -n "$OWNER" ] || die "needs --owner or AGENT_TAB_OWNER" 2
+  case "$COMMAND" in
+    read|clear|attach) ;;
+    *) [ -z "$CHANNEL$THREAD" ] || die "use --channel or --thread with read, clear or attach" 2 ;;
+  esac
+}
+
+validate_place() {
+  [[ "$CHANNEL" =~ ^[CDG][A-Z0-9]+$ ]] || die "use a channel or DM ID with --channel" 2
+  [[ -z "$THREAD" || "$THREAD" =~ ^[0-9]+\.[0-9]{6}$ ]] || die "use a thread timestamp such as 123.000001" 2
 }
 
 tab_eval() { "$AGENT_TAB" eval --owner "$OWNER" "$1" "$2"; }
@@ -113,20 +130,25 @@ tab_eval_until() {
 }
 
 drafts_failure() {
-  [ "$1" -ne 3 ] || die "the tab is busy or its lease expired" 3
-  die "Slack Drafts did not become ready within the 30-second limit"
+  [ "$1" -ne 3 ] || die "the tab is busy or its lease expired. Open a new owned tab" 3
+  die "Slack Drafts did not become ready within the 30-second limit. Check the tab and retry"
+}
+
+navigate() {
+  local tab="$1" deadline="$2" target remaining
+  target="$(tab_eval_until "$deadline" "$tab" '(() => {
+    const u = new URL(location.href), team = u.pathname.match(/^\/client\/(T[A-Z0-9]+)(?:\/|$)/);
+    return u.origin === "https://app.slack.com" && team ? u.origin + "/client/" + team[1] : "";
+  })()')" || drafts_failure "$?"
+  [ -n "$target" ] || die "open a Slack workspace in the owned tab first"
+  remaining=$((deadline - $(date +%s)))
+  [ "$remaining" -gt 0 ] || drafts_failure 124
+  tab_call_with_timeout "$remaining" "$AGENT_TAB" nav --owner "$OWNER" "$tab" "$target/$3" >/dev/null || drafts_failure "$?"
 }
 
 ensure_drafts() {
-  local tab="$1" deadline="$2" target remaining ready rc probe_deadline
-  target="$(tab_eval_until "$deadline" "$tab" '(() => {
-    const u = new URL(location.href), team = u.pathname.match(/^\/client\/(T[A-Z0-9]+)(?:\/|$)/);
-    return u.hostname === "app.slack.com" && team ? u.origin + "/client/" + team[1] + "/drafts" : "";
-  })()')" || drafts_failure "$?"
-  [ -n "$target" ] || die "the owned tab is not a Slack workspace page"
-  remaining=$((deadline - $(date +%s)))
-  [ "$remaining" -gt 0 ] || drafts_failure 124
-  tab_call_with_timeout "$remaining" "$AGENT_TAB" nav --owner "$OWNER" "$tab" "$target" >/dev/null || drafts_failure "$?"
+  local tab="$1" deadline="$2" remaining ready rc probe_deadline
+  navigate "$tab" "$deadline" drafts
   probe_deadline="$deadline"
   remaining=$((deadline - $(date +%s)))
   # A stalled first read must leave time for another read and the count.
@@ -157,17 +179,70 @@ page_prelude() {
      const txt = (e) => (e ? e.innerText : \"\");
      const rows = () => [...document.querySelectorAll(\($row | @json))].map((el) => ({
        el, rawTo: txt(el.querySelector(\($to | @json))).trim(), rawBody: txt(el.querySelector(\($body | @json))).trim() }));
-     const hits = () => rows().filter((r) => NAME && TEXT && norm(r.rawTo) === NAME && norm(r.rawBody).includes(TEXT));
+     const byText = () => rows().filter((r) => NAME && TEXT && norm(r.rawTo) === NAME && norm(r.rawBody).includes(TEXT));
      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
      const DEL = \($del | @json), OK = \($ok | @json), DLG = \($dlg | @json);
      const dialogs = () => [...document.querySelectorAll(DLG)];
      const isDelete = (d) => /\\bdelete\\s+(?:this\\s+)?draft\\b/i.test(txt(d));"'
+  if [ -z "$CHANNEL" ]; then
+    echo 'const hits = byText;'
+    return
+  fi
+  jq -rn --arg channel "$CHANNEL" --arg thread "$THREAD" --arg body "$SEL_DRAFT_BODY" --arg view "$SEL_DRAFT_VIEW" '
+    "const channel = \($channel|@json), thread = \($thread|@json), body = \($body|@json), view = \($view|@json);"'
+  cat <<'JS'
+const plain = node => {
+  if (node.nodeType === 3) return node.textContent;
+  if (node.tagName === "BR") return "\n";
+  const data = node.dataset || {};
+  if (data.userId) return "<@" + data.userId + ">";
+  if (data.usergroupId || data.userGroupId) return "<!subteam^" + (data.usergroupId || data.userGroupId) + ">";
+  if (data.channelId) return "<#" + data.channelId + ">";
+  if (data.broadcast) return "<!" + data.broadcast + ">";
+  if (!node.childNodes?.length) return node.innerText || node.textContent || "";
+  return Array.from(node.childNodes, (child, i) =>
+    (i && /^(P|DIV|LI)$/.test(child.tagName) ? "\n" : "") + plain(child)).join("");
+};
+const hits = () => {
+  const list = document.querySelector(view);
+  const all = rows();
+  const incomplete = size => size === "-1" || Number(size) > all.length;
+  if (!list || list.getAttribute?.("aria-busy") === "true" ||
+      (!all.length && !document.querySelector('[data-qa="drafts_empty_state"], [data-qa="drafts_list_empty"]')) ||
+      incomplete(list.getAttribute?.("aria-rowcount")) ||
+      all.some(r => incomplete(r.el.getAttribute?.("aria-setsize"))))
+    throw Error("Incomplete Drafts view");
+  const result = [];
+  const seen = new Set();
+  for (const {el} of all) {
+    const {channelId, threadTs, draftId} = el.dataset;
+    if (!channelId) throw Error("Missing draft destination");
+    if (channelId !== channel || (threadTs || "") !== thread) continue;
+    const content = el.querySelector(body);
+    if (!draftId || seen.has(draftId) || !content) throw Error("Incomplete draft");
+    seen.add(draftId);
+    result.push({el, id: draftId, text: plain(content)});
+  }
+  return result;
+};
+JS
+}
+
+place_rows() {
+  local result
+  result="$(tab_eval_until "$2" "$1" "(() => {
+$(page_prelude "" "")
+return JSON.stringify(hits().map(({id,text}) => ({id,text})));
+})()")" || return 1
+  jq -ce 'select(type == "array")' <<< "$result"
 }
 
 # Prints a JSON array of {to, body} (full, exact field text) for the matches.
 matches() {
-  tab_eval_until "$3" "$1" "$(page_prelude "$TO" "$2")
-(() => JSON.stringify(hits().map((r) => ({ to: r.rawTo, body: r.rawBody }))))()"
+  tab_eval_until "$3" "$1" "(() => {
+$(page_prelude "$TO" "$2")
+return JSON.stringify(hits().map((r) => ({ to: r.rawTo, body: r.rawBody })));
+})()"
 }
 
 cmd_open() {
@@ -178,26 +253,43 @@ cmd_open() {
   "$AGENT_TAB" "${args[@]}" "$SLACK_DRAFT_URL"
 }
 
-# Makes sure the main composer has a file input. If it does not yet, click the
+# Make sure the selected composer has a file input. If needed, click the
 # attach button (this opens Slack's menu; no menu item is clicked, so no file
 # dialog opens and focus stays where it is).
 cmd_attach() {
   parse "$@"
   [ "${#POS[@]}" -eq 2 ] || die "attach needs a tab and a file" 2
   [ -f "${POS[1]}" ] || die "file not found: ${POS[1]}" 2
-  local found
-  found="$(tab_eval "${POS[0]}" "$(jq -rn --arg i "$SEL_FILE_INPUT" --arg b "$SEL_ATTACH_BTN" '
+  local found pane="$SEL_MAIN" route="" input button deadline
+  if [ -n "$CHANNEL$THREAD" ]; then
+    validate_place
+    route="$CHANNEL"
+    if [ -n "$THREAD" ]; then
+      route+="/thread/$CHANNEL-$THREAD"
+      pane="${SEL_THREAD}[data-thread-ts=\"$THREAD\"]"
+    fi
+    deadline="$(command_deadline)"
+    navigate "${POS[0]}" "$deadline" "$route"
+  fi
+  input="$pane input[type=file]"
+  button="$pane [data-qa=\"shortcuts_attach_button\"], $pane [data-qa=\"composer_attach_button\"]"
+  found="$(tab_eval "${POS[0]}" "$(jq -rn --arg i "$input" --arg b "$button" --arg route "$route" '
     "(async () => {
+       const route = \($route | @json);
+       const here = () => !route || location.pathname.endsWith(\"/\" + route);
+       for (let t = 0; t < 30 && (!here() || !document.querySelector(\($i | @json)) && !document.querySelector(\($b | @json))); t++)
+         await new Promise((r) => setTimeout(r, 100));
+       if (!here()) return 0;
        const q = () => document.querySelector(\($i | @json));
        if (!q()) {
          const b = document.querySelector(\($b | @json));
-         if (b) b.click();
+         if (b && !b.innerText.trim()) b.click();
          for (let t = 0; t < 20 && !q(); t++) await new Promise((r) => setTimeout(r, 100));
        }
-       return q() ? 1 : 0;
-     })()"')")"
-  [ "$found" = 1 ] || die "no file input in the main composer; open a channel or DM first"
-  "$AGENT_TAB" upload --owner "$OWNER" --selector "$SEL_FILE_INPUT" "${POS[0]}" "${POS[1]}"
+       return here() && q() ? 1 : 0;
+     })()"')")" || die "Check the owned tab and reopen the composer"
+  [ "$found" = 1 ] || die "no file input. Check the channel and thread, then reopen the composer"
+  "$AGENT_TAB" upload --owner "$OWNER" --selector "$input" "${POS[0]}" "${POS[1]}"
   echo "slack-draft: attached $(basename "${POS[1]}")"
 }
 
@@ -221,12 +313,13 @@ show_rows() { jq -r --argjson w "${2:-1000}" '.[:$w][] | "  - to \(.to): \(.body
 # clicks nothing and says "changed". It answers the delete dialog only, waits
 # for the row to go, and says "removed" or "unknown".
 delete_one() {
-  tab_eval_until "$4" "$1" "$(page_prelude "$TO" "$2")
-(async () => {
+  tab_eval_until "$4" "$1" "(async () => {
+$(page_prelude "$TO" "$2")
   const until = $4 * 1000;
   if (Date.now() >= until) return JSON.stringify({ status: \"unknown\" });
   const conf = $3;
-  const eq = (c, r) => c.to === r.rawTo && c.body === r.rawBody;
+  const eq = (c, r) => c.id !== undefined ? c.id === r.id && c.text === r.text :
+    c.to === r.rawTo && c.body === r.rawBody;
   const h = hits(), left = conf.slice();
   let same = h.length === conf.length;
   for (const r of h) {
@@ -239,7 +332,7 @@ delete_one() {
   const before = count();
   const target = h.find((r) => eq(conf[0], r));
   const b = target.el.querySelector(DEL);
-  if (!b) return JSON.stringify({ status: \"unknown\" });
+  if (!b || (txt(b).trim() && !/^delete( draft)?$/i.test(txt(b).trim()))) return JSON.stringify({ status: \"unknown\" });
   // Only a delete dialog that was not open before this click is ours.
   const pre = new Set(dialogs());
   const fresh = () => dialogs().find((d) => !pre.has(d) && isDelete(d));
@@ -249,7 +342,7 @@ delete_one() {
     await sleep(100);
     const d = fresh();
     const ok = d && (d.querySelector(OK) || [...(d.querySelectorAll?.('button') || [])].find((b) => /^\s*delete(?:\s+draft)?\s*$/i.test(txt(b))));
-    if (ok && !ok.disabled && Date.now() < until) ok.click();
+    if (ok && /^(delete( draft)?|confirm)$/i.test(txt(ok).trim()) && !ok.disabled && Date.now() < until) ok.click();
     gone = count() < before && !fresh();
   }
   if (gone) {
@@ -260,12 +353,44 @@ delete_one() {
 })()"
 }
 
+cmd_place() {
+  parse "$@"
+  local tab="${POS[0]:-}" index=1 deadline rem
+  if [ -z "$CHANNEL" ]; then
+    CHANNEL="${POS[1]:-}"
+    index=2
+  fi
+  if [ "${#POS[@]}" -gt "$index" ] && [ -z "$THREAD" ]; then
+    THREAD="${POS[index]}"
+    [ -n "$THREAD" ] || die "omit the thread timestamp for main drafts" 2
+    index=$((index + 1))
+  fi
+  [ -n "$tab" ] && [ "${#POS[@]}" -eq "$index" ] && [ -z "$TO$ALL$LEASE" ] ||
+    die "use $COMMAND <tab> <channel> [thread_ts]" 2
+  validate_place
+  deadline="$(command_deadline)"
+  ensure_drafts "$tab" "$deadline"
+  rem="$(place_rows "$tab" "$deadline")" || die "Check the Drafts view and retry when all rows are loaded"
+  if [ "$COMMAND" = read ]; then
+    printf '%s\n' "$rem"
+    return
+  fi
+  if [ "$rem" != '[]' ]; then
+    echo "slack-draft: drafts to clear in $CHANNEL${THREAD:+ thread $THREAD}:"
+    printf '%s\n' "$rem"
+    remove_rows "$tab" "" "$rem" "$CHANNEL${THREAD:+ thread $THREAD}"
+  fi
+  rem="$(place_rows "$tab" "$deadline")" || die "Check Drafts. Could not verify removal"
+  [ "$rem" = '[]' ] || die "Check Drafts. Drafts remain at this destination"
+  echo "slack-draft: verified 0 drafts remaining"
+}
+
 cmd_delete() {
   parse "$@"
   [ "${#POS[@]}" -eq 2 ] && [ -n "$TO" ] || die "delete needs a tab, a text, and --to <name>" 2
   blank "$TO" && die "--to must not be blank" 2
   blank "${POS[1]}" && die "the text must not be blank: it would match every draft" 2
-  local tab="${POS[0]}" found n want answer rem res st deleted=0 deadline
+  local tab="${POS[0]}" found n want rem deadline
   deadline="$(command_deadline)"
   ensure_drafts "$tab" "$deadline"
   found="$(matches "$tab" "${POS[1]}" "$deadline")" || drafts_failure "$?"
@@ -279,14 +404,20 @@ cmd_delete() {
   rem="$(jq -c --argjson w "$want" '.[:$w]' <<< "$found")"
   echo "slack-draft: $want draft(s) to delete:"
   show_rows "$rem"
+  remove_rows "$tab" "${POS[1]}" "$rem" "$TO"
+}
+
+remove_rows() {
+  local tab="$1" text="$2" rem="$3" destination="$4" answer res st deleted=0
+  # The caller owns the deadline so verification shares the same budget.
   if [ -z "$YES" ]; then
-    [ -t 0 ] || die "delete changes data; pass --yes to confirm" 4
-    read -r -p "slack-draft: delete $want draft(s) to $TO? [y/N] " answer
+    [ -t 0 ] || die "$COMMAND changes data; pass --yes to confirm" 4
+    read -r -p "slack-draft: delete these drafts to $destination? [y/N] " answer
     case "$answer" in y|Y|yes) ;; *) die "not confirmed" 4 ;; esac
     deadline="$(command_deadline)"
   fi
   while [ "$(jq 'length' <<< "$rem")" -gt 0 ]; do
-    res="$(delete_one "$tab" "${POS[1]}" "$rem" "$deadline")" ||
+    res="$(delete_one "$tab" "$text" "$rem" "$deadline")" ||
       die "unknown: $deleted confirmed deleted, then agent-tab failed. Check the tab"
     st="$(jq -r '.status' <<< "$res")"
     case "$st" in
@@ -295,10 +426,12 @@ cmd_delete() {
       *) die "unknown whether the draft was deleted (the list may be virtualized); $deleted confirmed deleted. Check the tab" ;;
     esac
   done
-  echo "slack-draft: deleted $deleted draft(s) to $TO"
+  echo "slack-draft: deleted $deleted draft(s) to $destination"
 }
 
-case "${1:-}" in
+COMMAND="${1:-}"
+case "$COMMAND" in
+  read|clear) shift; cmd_place "$@" ;;
   open) shift; cmd_open "$@" ;;
   attach) shift; cmd_attach "$@" ;;
   count) shift; cmd_count "$@" ;;

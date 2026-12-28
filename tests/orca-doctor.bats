@@ -15,6 +15,8 @@ setup() {
   printf '%s\n' '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.4.287</string></dict></plist>' > "$DOTFILES_ORCA_APP/Contents/Info.plist"
   printf '#!/bin/sh\ntouch "$HOME/executed"\n' > "$HOME/bin/orca"
   chmod +x "$HOME/bin/orca"
+  ln -s "$(command -v jq)" "$HOME/bin/jq"
+  ln -s "$(command -v python3)" "$HOME/bin/python3"
   export PATH="$HOME/bin:/usr/bin:/bin"
   printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"~/.orca/agent-hooks/status.sh"},{"type":"command","command":"other"}]}]}}' > "$HOME/.claude/settings.json"
   cp "$HOME/.claude/settings.json" "$HOME/.codex/hooks.json"
@@ -57,6 +59,12 @@ repair() {
   repair version "Reinstall"
 }
 
+@test "Orca explains missing metadata when Python cannot start" {
+  ln -sf /usr/bin/false "$HOME/bin/python3"
+  doctor
+  jq -e '[.[] | select(.status == "skip" and (.message | contains("Python")))] | length == 3' <<< "$output"
+}
+
 @test "Orca explains how to restore the CLI on PATH" {
   rm "$HOME/bin/orca"
   repair cli "PATH"
@@ -74,10 +82,15 @@ repair() {
   repair hooks "Orca"
 }
 
+@test "Orca flags absent Claude hooks even with healthy Codex hooks" {
+  printf '{}\n' > "$HOME/.claude/settings.json"
+  repair hooks "Orca"
+}
+
 @test "Orca warns about a readable runtime file without changing it" {
   chmod 644 "$runtime"
   repair runtime "chmod 600"
-  [ "$(LC_ALL=C ls -ld "$runtime" | cut -c1-10)" = "-rw-r--r--" ]
+  python3 -c 'import os, sys, stat; assert stat.S_IMODE(os.stat(sys.argv[1]).st_mode) == 0o644' "$runtime"
 }
 
 @test "Orca gives a reason when there is no live runtime file" {
@@ -90,4 +103,31 @@ repair() {
 @test "Orca detects a worktree without trust even when the root is trusted" {
   printf '[projects."%s"]\ntrust_level = "trusted"\n' "$HOME/orca/workspaces" > "$HOME/.codex/config.toml"
   repair trust "Codex"
+}
+
+@test "Orca respects checkout trust and an explicit worktree refusal" {
+  printf 'gitdir: %s/.git/worktrees/topic\n' "$HOME/example" > "$workspace/.git"
+  printf '[projects."%s"]\ntrust_level = "trusted"\n' "$HOME/example" > "$HOME/.codex/config.toml"
+  doctor
+  jq -e 'any(.[]; .id == "orca.trust" and .status == "pass")' <<< "$output"
+  printf '[projects."%s"]\ntrust_level = "untrusted"\n' "$workspace" >> "$HOME/.codex/config.toml"
+  repair trust "Codex"
+}
+
+@test "Orca module finishes in under one second without doctor startup" {
+  export DOTFILES_DIR="$repo"
+  python3 - <<'PY'
+import subprocess
+import time
+
+start = time.monotonic()
+subprocess.run(["bash", "-c", '''
+  LIST_MODE=false
+  check_advisory() { eval "$3" >/dev/null || exit 1; }
+  check_not_checked() { exit 1; }
+  source "$DOTFILES_DIR/modules/orca/doctor.sh"
+'''], check=True)
+elapsed = time.monotonic() - start
+assert elapsed < 1, elapsed
+PY
 }

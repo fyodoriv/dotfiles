@@ -681,6 +681,23 @@ enabled or the user already has a Codex link. Use
 `dotfiles-install-codex --upgrade` to update. Never link the terminal CLI to
 ChatGPT.app's bundled CLI. Install the GUI with `brew install --cask chatgpt`.
 
+### orca (conditional)
+
+Run `dotfiles doctor --module orca`. The module stays silent without
+`/Applications/Orca.app`. Set `DOTFILES_ORCA_APP` for a different location.
+All five checks give advice only, even with `--fix`.
+
+| ID | What it checks |
+|----|----------------|
+| `orca.version` | Reports the bundle version from Info.plist without launching the app. |
+| `orca.cli` | Looks for an executable `orca` on PATH. |
+| `orca.hooks` | Runs [orca-hook-check](agent-hooks.md#orca-hooks-in-the-shared-hook-files) with `--no-probe`. Both Claude and Codex need Orca hooks, one per registered event. |
+| `orca.runtime` | Checks for a regular file with mode 600 using metadata alone. If the runtime file is absent, start Orca and retry. |
+| `orca.trust` | Reads the system Codex config with Python 3.11 or later. Each workspace needs its own trust entry or a trusted main checkout. An explicit refusal takes precedence. With no workspaces, doctor checks the root. |
+
+Doctor respects `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
+`DOTFILES_ORCA_WORKSPACES_DIR`. Review projects before granting trust.
+
 ### claude — full-only · `ai-tools`
 
 Doctor skips this module when `use_ai_tools` is `false`, `claude` is absent

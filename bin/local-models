@@ -211,6 +211,12 @@ _same_version_size() {
   [[ "${1%:*}" == "${2%:*}" && "${1##*:}" =~ $size && "${2##*:}" =~ $size ]]
 }
 
+# Only a known age strictly below the deadline earns a waiting period.
+_within_cleanup_window() {
+  local age="$1" days="$2"
+  [ -n "$age" ] && [ -n "$days" ] && [ "$age" -lt "$days" ]
+}
+
 _stale_refs() {
   local refs="$1" models="$2" tag path current bad=0
   while IFS=$'\t' read -r tag path; do
@@ -228,12 +234,12 @@ _stale_refs() {
 }
 
 _family_errors() {
-  local installed="$1" models="$2" reserved="$3" installed_tags tag family count current found bad=0
-  # Collapse reserved sizes only for the family audit. The inventory and
+  local installed="$1" models="$2" allowed="$3" installed_tags tag family count current found bad=0
+  # Collapse reserved and waiting sizes only for the family audit. The inventory and
   # missing-model check still use the exact installed tags.
   installed_tags="$(while IFS=$'\t' read -r tag _; do
     [ -n "$tag" ] || continue
-    if grep -Fxq -- "$tag" <<<"$reserved"; then
+    if grep -Fxq -- "$tag" <<<"$allowed"; then
       current="$(_current_for "$(_family "$tag")" "$models")"
       if _same_version_size "$tag" "${current:-$tag}"; then
         tag="${current:-${tag%:*}}"
@@ -309,6 +315,7 @@ _size_gb() { # "9.3 GB" / "522 MB" -> GB with one decimal, as tenths
 
 cmd_status() {
   local refs reserved installed models tag size source age unres=0 missing=0 bad=0
+  local days current installed_tags waiting="" note
   refs="$(_audit_reservations "${1:-}" status)" || { echo "local-models: could not read all model reservations." >&2; return 1; }
   reserved="$(cut -f1 <<<"$refs" | sort -u)"
   models="$(_current_models)" || return 1
@@ -317,6 +324,8 @@ cmd_status() {
     [ -n "$reserved" ] && { echo "Reserved:"; printf '  %s\n' $reserved; }
     return 1
   fi
+  installed_tags="$(cut -f1 <<<"$installed")"
+  days="$(_configured_days)"
   printf '%-22s %-9s %s\n' MODEL SIZE STATUS
   while IFS=$'\t' read -r tag size; do
     [ -n "$tag" ] || continue
@@ -324,14 +333,21 @@ cmd_status() {
       printf '%-22s %-9s reserved\n' "$tag" "$size"
     else
       age="$(_age_days "$tag")"
+      current="$(_current_for "$(_family "$tag")" "$models")"
+      note=""
+      if [ "$tag" != "$current" ] && _same_version_size "$tag" "$current" &&
+        _within_cleanup_window "$age" "$days" && grep -Fxq -- "$current" <<<"$installed_tags"; then
+        waiting+="$tag"$'\n'
+        note=" - eligible for cleanup after $days days"
+      fi
       if [ -n "$age" ]; then age="$age days old"; else age="age unknown"; fi
-      printf '%-22s %-9s NOT reserved (%s)\n' "$tag" "$size" "$age"
+      printf '%-22s %-9s NOT reserved (%s)%s\n' "$tag" "$size" "$age" "$note"
       unres=$((unres + $(_size_gb "$size")))
     fi
   done <<<"$installed"
   while IFS= read -r tag; do
     [ -n "$tag" ] || continue
-    grep -qxF "$tag" < <(cut -f1 <<<"$installed") && continue
+    grep -qxF "$tag" <<<"$installed_tags" && continue
     source="$(awk -F'\t' -v t="$tag" '
       $1 == t && (source == "" || length($2) < length(source)) { source = $2 }
       END { print source }
@@ -340,7 +356,7 @@ cmd_status() {
     missing=$((missing + 1))
   done <<<"$reserved"
   printf 'unreserved: %d.%d GB, missing: %d\n' $((unres / 10)) $((unres % 10)) "$missing"
-  _family_errors "$installed" "$models" "$reserved" || bad=1
+  _family_errors "$installed" "$models" "$waiting$reserved" || bad=1
   _stale_refs "$refs" "$models" || bad=1
   return "$bad"
 }
@@ -425,9 +441,9 @@ _verify_replacements() {
   return 0
 }
 
-# Scheduled cleanup retires unreserved old family members (bypassing age, once
-# the installed current model answers a test prompt) and removes other
-# unreserved models after --min-age-days. A family's current model is never
+# Scheduled cleanup retires older versions after a successful replacement
+# prompt. Extra sizes wait for the age threshold before that prompt.
+# Other unreserved models use age alone. A family's current model is never
 # pruned, and a failed replacement prompt only blocks that family's old models.
 cmd_prune() {
   local yes=false min_age="" files refs reserved installed installed_tags models
@@ -473,7 +489,7 @@ cmd_prune() {
     min_age="$(_configured_days)"
     # The setting's 0 turns age cleanup off. An explicit 0 means any age.
     if [ "$min_age" -eq 0 ]; then
-      echo "local-models: local_models_prune_days is 0; keeping models outside managed families (pass --min-age-days to remove them)."
+      echo "local-models: local_models_prune_days is 0; keeping extra sizes and models outside managed families (pass --min-age-days to remove them)."
       min_age=""
     fi
   fi
@@ -486,6 +502,15 @@ cmd_prune() {
       if ! grep -Fxq -- "$current" <<<"$installed_tags"; then
         printf 'kept old model: %s (current %s is not installed; run ollama pull %s)\n' "$tag" "$current" "$current"
         continue
+      fi
+      if _same_version_size "$tag" "$current"; then
+        [ -n "$min_age" ] || continue
+        age="$(_age_days "$tag")"
+        if [ -z "$age" ]; then
+          printf 'kept model of unknown age: %s\n' "$tag"
+          continue
+        fi
+        _within_cleanup_window "$age" "$min_age" && continue
       fi
       old_candidates+="$tag"$'\t'"$size"$'\told\t'"$current"$'\n'
       continue

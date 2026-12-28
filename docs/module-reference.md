@@ -554,7 +554,7 @@ The macOS doctor checks `macos.dock_auto_swoosh` on every profile to keep backgr
 | DS_Store | `no_ds_store_network`, `no_ds_store_usb` | 2 | No .DS_Store on external volumes |
 | Screenshots | `screenshot_type`, `screenshot_shadow` | 2 | PNG format, no shadow |
 | Input | `mouse_speed`, `trackpad_speed`, `tap_to_click`, `three_finger_drag` | 4 | Speed settings, tap-to-click |
-| System | `app_nap`, `crash_reporter`, `save_to_disk`, `expand_save`, `no_quarantine`, `password_after_sleep`, `password_after_sleep_delay`, `screensaver_idle_time`, `pmset_display_sleep_15`, `pmset_battery_sleep_15`, `pmset_battery_disk_sleep_15`, `tiling_edge` | 12 | App Nap off, save to disk, 15-minute idle lock, Gatekeeper quarantine off. The three `pmset_*` checks say "not checked" on a Mac without a battery |
+| System | `app_nap`, `crash_reporter`, `save_to_disk`, `expand_save`, `no_quarantine`, `password_after_sleep`, `password_after_sleep_delay`, `screensaver_idle_time`, `pmset_display_sleep_15`, `pmset_battery_sleep_15`, `pmset_battery_disk_sleep_15`, `tiling_edge` | 12 | App Nap off, save to disk, 15-minute idle lock, Gatekeeper quarantine off. On a Mac without a battery, the two `pmset_battery_*` checks say "not checked" and display sleep is checked on AC power only |
 | Dock folders | `dock_applications`, `dock_downloads` | 2 | Applications grid + Downloads stack (requires dockutil; full profile only) |
 | Dock reset | `dock_no_static_only` | 1 | Dock not in static-only mode |
 

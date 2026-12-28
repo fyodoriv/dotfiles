@@ -589,14 +589,20 @@ SH
   [ "$status" -eq 0 ]
   jq -e '.[] | select(.id == "managed.npmrc" and .status == "pass")' <<< "$output" >/dev/null
 
-  printf '//registry.example.com/:_authToken=synthetic-marker==\ncolor = synthetic-marker\n' >> "$target"
+  printf '//registry.example.com/:_authToken=${NPM_FIXTURE}\ncolor = synthetic-marker==\n' >> "$target"
   run "${doctor[@]}" --json
   [ "$status" -eq 0 ]
-  [[ "$output" != *synthetic-marker* ]]
+  [[ "$output" != *synthetic-marker* && "$output" != *NPM_FIXTURE* && "$output" != *registry.example.com* ]]
   jq -e '.[] | select(.id == "managed.npmrc" and .status == "warn"
     and (.message | contains("_authToken") and contains("color")) and (.fix // "") == "")' <<< "$output" >/dev/null
   run "${doctor[@]}"
-  [[ "$output" == *"_authToken"* && "$output" != *synthetic-marker* && "$output" != *"chezmoi apply"* ]]
+  [[ "$output" == *"_authToken"* && "$output" != *synthetic-marker* && "$output" != *NPM_FIXTURE* && "$output" != *"chezmoi apply"* ]]
+
+  printf 'save-exact=synthetic-marker\n' >> "$target"
+  run "${doctor[@]}" --json
+  [ "$status" -eq 1 ]
+  [[ "$output" != *synthetic-marker* && "$output" != *NPM_FIXTURE* ]]
+  jq -e '.[] | select(.id == "managed.npmrc" and .status == "fail")' <<< "$output" >/dev/null
 
   sh "$modifier" </dev/null | sed '/^save-exact=/d' > "$target"
   printf 'color=synthetic-marker\n' >> "$target"

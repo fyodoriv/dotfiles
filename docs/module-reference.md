@@ -266,7 +266,7 @@ to verify `PATH`, `NODE_OPTIONS`, the open-file limit or `HOMEBREW_NO_AUTO_UPDAT
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `managed.editorconfig` | `.editorconfig` managed by chezmoi | `chezmoi apply` |
-| `managed.npmrc` | `.npmrc` managed by chezmoi | `chezmoi apply` |
+| `managed.npmrc` | Missing or changed required settings fail. Extra local settings warn by key only. | Review required settings manually. Doctor leaves the file untouched even with `--fix`. |
 
 ### tools
 

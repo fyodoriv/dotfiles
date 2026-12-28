@@ -229,12 +229,12 @@ SH
 }
 
 @test "heavy-run: --status names the holder, then free" {
-  "$SCRIPT" sleep 1 &
+  start_holder
   wait_held
   run "$SCRIPT" --status
   [ "${lines[0]}" = "busy: 1/1 slots" ]
-  [[ "${lines[1]}" == "slot 1: "*"cmd=sleep 1"* ]]
-  wait
+  [[ "${lines[1]}" == "slot 1: "*"cmd=perl -e "* ]]
+  release_all
   run "$SCRIPT" --status
   [ "$output" = "free: 0/1 slots busy" ]
 }

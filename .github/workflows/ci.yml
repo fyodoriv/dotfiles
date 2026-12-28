@@ -84,6 +84,32 @@ jobs:
           bash .github/scripts/linux-test-tools.sh
       - name: Configure chezmoi
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
+      - name: Check the final stats writer at teardown
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          proof=$(mktemp -d)
+          mkdir "$proof/tests"
+          cp -R bin lib config "$proof/"
+          cp tests/test_helper.bash "$proof/tests/"
+          # Slow only the second asynchronous command write in this isolated copy.
+          sed '/^      log_command /i\      if [ -s "$DOTFILES_COMMANDS_FILE" ]; then sleep 0.5; fi' bin/dotfiles > "$proof/bin/dotfiles"
+          # Snapshot before cleanup. Drain the writer even if the snapshot fails.
+          awk '
+            /^teardown\(\) {/ {
+              print
+              print "  local observed=$(wc -l < \"$DOTFILES_COMMANDS_FILE\")"
+              print "  wait_for_command_lines 2"
+              next
+            }
+            { print }
+            /^  rm -rf "\$TEST_DIR"$/ {
+              print "  echo \"timing records at teardown=$observed after drain=2\""
+              print "  [ \"$observed\" -eq 2 ]"
+            }
+          ' tests/telemetry.bats > "$proof/tests/telemetry.bats"
+          filter='^a normal command on a terminal asks once'
+          ./bin/heavy-run bats --filter "$filter" "$proof/tests/telemetry.bats"
       - name: Check that production code does not throttle processes
         if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         run: ./bin/heavy-run bats tests/no-process-throttling.bats

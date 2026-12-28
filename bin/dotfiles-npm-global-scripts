@@ -11,7 +11,7 @@
 #   1. reinstalls it with `npm install -g --allow-scripts=<pkg>` when outdated
 #      or when `<bin> --version` fails;
 #   2. checks `<bin> --version` again and exits 1 with a clear message if it
-#      still fails.
+#      still fails. A failed install also exits 1.
 # Packages that are not installed are skipped.
 #
 # Usage: dotfiles-npm-global-scripts [--dry-run]
@@ -57,7 +57,12 @@ while IFS=$'\t' read -r pkg bin; do
     echo "Dry running: npm ${cmd[*]}"
     continue
   fi
-  "$NPM" "${cmd[@]}" || echo "✗ npm install failed for $pkg" >&2
+  # A failed install can leave the old version working: that is no update.
+  if ! "$NPM" "${cmd[@]}"; then
+    echo "✗ npm install failed for $pkg" >&2
+    fail=1
+    continue
+  fi
   if _works "$bin"; then
     echo "✓ $pkg updated; $bin runs"
   else

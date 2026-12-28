@@ -35,7 +35,8 @@ short version every contributor needs:
 
    Pre-commit checks Git’s effective author and committer, including overrides,
    and the staged `.mailmap`. Public pushes also check earlier mappings in the
-   pushed history. Git hooks hide paths containing `@` in diagnostics. The
+   pushed history. This email check reads added lines directly without
+   starting the picture reader. Git hooks hide paths containing `@` in diagnostics. The
    GitHub write guard recognizes quoted local parts in public request text.
 
 2. **The pre-commit hook (`git-hooks/pre-commit`) runs the first check** on
@@ -71,9 +72,9 @@ short version every contributor needs:
    A file that cannot be read blocks the push.
 
    For a file with either UTF-16 byte order mark, the private-reference
-   scan checks both raw bytes and decoded text. If the bytes are invalid
-   UTF-16, the hook discards the partial decoding and scans the original
-   bytes. A stray NUL does not hide a log entry.
+   scan checks both raw bytes and decoded text. The decoder replaces
+   malformed characters so a broken final byte cannot hide earlier text.
+   A stray NUL does not hide a log entry.
 
    For PNG, JPEG, WebP and GIF files up to 20 MB, the hook checks the
    signature and walks the container to its end. It skips framed image data

@@ -33,26 +33,18 @@ def classify(stream, size, oid, tip=False):
     head = read(stream, min(size, 12))
     remaining = size - len(head)
     if head.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        decoder = codecs.getincrementaldecoder("utf-16")()
+        decoder = codecs.getincrementaldecoder("utf-16")(errors="replace")
         with saved(oid).open("wb") as dest:
             chunk = head
             while True:
                 if tip:
                     output.write(chunk)
-                if decoder is not None:
-                    try:
-                        dest.write(decoder.decode(chunk, final=not remaining).encode())
-                    except UnicodeDecodeError:
-                        # An arbitrary binary can start with a BOM. Finish
-                        # consuming the object and keep the original bytes.
-                        decoder = None
+                dest.write(decoder.decode(chunk, final=not remaining).encode())
                 if not remaining:
                     break
                 chunk = read(stream, min(remaining, 65536))
                 remaining -= len(chunk)
-        if decoder is None:
-            saved(oid).unlink()
-        elif tip:
+        if tip:
             output.write(b"\n")
     elif size <= LIMIT and head.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")):
         data = head + read(stream, remaining)

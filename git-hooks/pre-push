@@ -304,12 +304,16 @@ picture_stream() {
 
 # The lines that a diff on stdin adds, with their "+". Some awk versions cut a
 # line at a NUL byte, so NUL passes through awk as another byte.
-added_lines() {
-  picture_stream | LC_ALL=C tr '\000' '\001' |
+plain_added_lines() {
+  LC_ALL=C tr '\000' '\001' |
     LC_ALL=C awk '/^diff --git( |$)/ { hunk = 0 }
          /^@@( |$)/ { hunk = 1; next }
          hunk && /^\+/ { print }' |
     LC_ALL=C tr '\001' '\000'
+}
+
+added_lines() {
+  picture_stream | plain_added_lines
 }
 
 # The added lines of a diff on stdin, without "+", for the paths that the
@@ -682,7 +686,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   if [ "$is_private_repo" -eq 0 ] && [ -n "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" ]; then
     git -C "$CURRENT_REPO" log --full-history -m --root --format= -p --text \
       --no-renames --no-ext-diff --no-textconv --no-color "${range_args[@]}" -- .mailmap \
-      2>/dev/null | added_lines > "$marker_dir/mailmap" || private_scan_error
+      2>/dev/null | plain_added_lines > "$marker_dir/mailmap" || private_scan_error
     if ! oss_readiness_mailmap_is_safe < "$marker_dir/mailmap"; then
       printf 'Push blocked: check private email addresses in .mailmap history.\n' >&2
       scan_failed=1

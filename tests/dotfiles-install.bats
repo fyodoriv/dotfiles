@@ -32,7 +32,12 @@ case "$1" in
     prefs="${DOTFILES_MACOS_PREFERENCES:-}"
     [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
     mkdir -p "$HOME/.config/chezmoi"; printf "new-config\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
-  managed) case "$*" in *dirs*) printf ".agent-browser\n" ;; *) printf ".zshrc\n.gitconfig\n.agent-browser/config.json\n" ;; esac ;;
+  managed)
+    case "$*" in
+      *dirs*) printf ".agent-browser\n"; [ -z "${FRESH_TARGETS:-}" ] || echo .config/ghostty ;;
+      *) printf ".zshrc\n.gitconfig\n.agent-browser/config.json\n"
+         [ -z "${FRESH_TARGETS:-}" ] || printf ".vimrc\n.config/ghostty/config\n" ;;
+    esac ;;
   apply)
     if [ -n "${CONFIG_HELPER:-}" ]; then
       for tool in vim tmux ideavim ghostty; do
@@ -328,8 +333,8 @@ install_configs() {
   export CONFIG_HELPER="$REPO/lib/vim-config.sh" XDG_CONFIG_HOME="$HOME/.config"
   configs=(.vimrc .tmux.conf .ideavimrc .config/ghostty/config)
   local rel
-  mkdir -p "$HOME/.config/ghostty"
   if [ "$1" = own ]; then
+    mkdir -p "$HOME/.config/ghostty"
     for rel in "${configs[@]}"; do
       case "$rel" in
         .vimrc|.ideavimrc) printf '" personal %s\n\n' "$rel" ;;
@@ -381,6 +386,21 @@ install_configs() {
   for rel in "${configs[@]}"; do
     [ ! -e "$HOME/$rel" ] && [ ! -L "$HOME/$rel" ] || return 1
   done
+}
+
+@test "restore protects edits under newly managed paths and ignores older backups (#1502)" {
+  export FRESH_TARGETS=1
+  echo older > "$HOME/.tmux.conf.before-dotfiles"
+  install_configs empty
+  rm "$HOME/.vimrc"
+  echo newer > "$HOME/.vimrc"
+  echo newer > "$HOME/.config/ghostty/config"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.vimrc")" = newer ]
+  [ "$(cat "$HOME/.config/ghostty/config")" = newer ]
+  [ "$(cat "$HOME/.tmux.conf.before-dotfiles")" = older ]
+  [ ! -e "$HOME/.tmux.conf" ] && [ ! -L "$HOME/.tmux.conf" ]
 }
 
 @test "manual restore removes added keys from populated and empty domains (#1125)" {

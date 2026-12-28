@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: vim-config.sh decide|prepare auto|dotfiles|mine [vim|tmux|ideavim|ghostty]
+# Usage: vim-config.sh decide|prepare auto|dotfiles|mine [tool] or restore backup-name|- tool
 # Keep the original entry point and state names for existing vim installs.
 set -uo pipefail
 
@@ -142,24 +142,47 @@ suggest() {
   return 0
 }
 
+# Record only paths this install takes over. A later restore must not pick
+# a backup from a different install or change tools skipped by this profile.
+record_install() {
+  [ -n "${DOTFILES_INSTALL_CONFIG_LOG:-}" ] || return 0
+  printf '%s %s %s\n' "$tool" "${path#"$HOME"/}" "${1##*/}" >> "$DOTFILES_INSTALL_CONFIG_LOG"
+}
+
+restore_config() {
+  local back=""
+  case "$1" in
+    "") back="$(last_saved)" ;;
+    -) ;; # No file before this install.
+    */*) return 2 ;;
+    "${saved##*/}"|"${saved##*/}"-*)
+      back="${path%/*}/$1"
+      exists "$back" || return 0 ;;
+    *) return 2 ;;
+  esac
+  if is_link || [ "$copy" != none ]; then rm -f "$path" || return 1; fi
+  [ -n "$back" ] || return 0
+  if exists "$path"; then
+    echo "  ! $tool: kept ~${path#"$HOME"} and ~${back#"$HOME"}"
+    return 0
+  fi
+  # In mine mode, restoring only comments could mask settings elsewhere.
+  if [ -z "$1" ] && ! has_settings "$back" && [ -n "$(own_config)" ]; then return 0; fi
+  mv -n "$back" "$path" || return 1
+  if exists "$back"; then return 1; fi
+  echo "✓ $tool: your own ~${path#"$HOME"} is back"
+}
+
 prepare() {
-  local back to
+  local to
+  if [ "$1" = mine ]; then restore_config ""; return $?; fi
   if [ "$(wanted "$1")" = keep ]; then
     if is_link || [ "$copy" != none ]; then rm -f "$path" || return 1; fi
-    if [ "$1" != mine ]; then
-      suggest
-      return 0
-    fi
-    back="$(last_saved)"
-    # Restoring only comments could mask settings in another file.
-    if [ -n "$back" ] && ! exists "$path"; then
-      if ! has_settings "$back" && [ -n "$(own_config)" ]; then return 0; fi
-      mv -n "$back" "$path" || return 1
-      echo "✓ $tool: your own ~${path#"$HOME"} is back"
-    fi
+    suggest
     return 0
   fi
   if is_link || [ "$copy" != none ] || ! exists "$path"; then
+    if ! exists "$path"; then record_install - || return 1; fi
     install_config
     return $?
   fi
@@ -167,7 +190,7 @@ prepare() {
   to="$saved"
   if [ -n "$(last_saved)" ]; then to="$saved-$(date +%Y%m%d%H%M%S)"; fi
   if [ -d "$path" ] && [ ! -L "$path" ]; then return 1; fi
-  if exists "$to" || ! mv -n "$path" "$to" || exists "$path"; then
+  if exists "$to" || ! record_install "$to" || ! mv -n "$path" "$to" || exists "$path"; then
     echo "✗ $tool: could not save your config" >&2
     return 1
   fi
@@ -179,5 +202,6 @@ prepare() {
 case "${1:-}" in
   decide) decide "${2:-auto}" ;;
   prepare) prepare "${2:-auto}" ;;
+  restore) restore_config "$2" ;;
   *) head -2 "$0" | tail -1 >&2; exit 2 ;;
 esac

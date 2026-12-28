@@ -573,6 +573,38 @@ SH
   unset HEAVY_RUN_HELD MANAGED_COMPARE_FAILURE MANAGED_COMPARE_WARNING MANAGED_SKIP_STOCK_DOCTOR
 }
 
+@test "npmrc check names a bare flag and a quoted key (#1670)" {
+  setup_managed_comparison_doctor
+  local target="$TEST_HOME/.npmrc" modifier="$TEST_DOTFILES/modify_private_dot_npmrc"
+  mkdir -p "$TEST_DOTFILES/modules/editor"
+  grep '^check_managed "managed.npmrc"' "$BATS_TEST_DIRNAME/../modules/editor/doctor.sh" \
+    > "$TEST_DOTFILES/modules/editor/doctor.sh"
+  cp "$BATS_TEST_DIRNAME/../modify_private_dot_npmrc" "$modifier"
+  export DOTFILES_NPM_ALLOW_SCRIPTS_DATA="$TEST_DIR/packages.json"
+  printf '{"package":"example"}\n' > "$DOTFILES_NPM_ALLOW_SCRIPTS_DATA"
+  sh "$modifier" </dev/null > "$target"
+  chmod 600 "$target"
+  local -a doctor=(/bin/bash "$MANAGED_DOCTOR" --module editor --json)
+
+  printf '%s\n' 'foreground-scripts ; a note' '"color"=synthetic-marker' "'progress'" \
+    'Synthetic_Marker_Line' >> "$target"
+  run "${doctor[@]}"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *synthetic-marker* && "$output" != *Synthetic_Marker* ]]
+  jq -e '.[] | select(.id == "managed.npmrc" and .status == "warn"
+    and (.message | contains("foreground-scripts") and contains("color")
+      and contains("progress") and contains("(other)")))' <<< "$output" >/dev/null
+
+  # A quoted or bare form of a required key still overrides it.
+  local line
+  for line in '"save-exact"=false' 'save-exact'; do
+    sh "$modifier" </dev/null > "$target"
+    printf '%s\n' "$line" >> "$target"
+    run "${doctor[@]}"
+    [ "$status" -eq 1 ] || { echo "not a failure: $line"; return 1; }
+  done
+}
+
 @test "npmrc warns only by local key and never applies over local settings" {
   setup_managed_comparison_doctor
   local target="$TEST_HOME/.npmrc" modifier="$TEST_DOTFILES/modify_private_dot_npmrc"

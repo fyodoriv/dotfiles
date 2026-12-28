@@ -467,3 +467,23 @@ CASES
     [[ "$output" != *'Run this exact command instead'* ]] || { echo "suggested: $output"; return 1; }
   done
 }
+
+@test "the command reader gives the same answer with and without earlier text (#1670)" {
+  source ./agent-hooks/test-command.sh
+  local mode c alone before='echo e-5; '
+  for mode in queue local; do
+    for c in 'bash -c "echo hi"' 'sh -c "echo \$HOME"' 'eval "echo hi"' 'npx -c "echo hi"'; do
+      alone="$(printf '%s\n' "$c" | _strip_text "$mode" 2>&1)"
+      run _strip_text "$mode" <<<"$before$c"
+      [ "$output" = "$before$alone" ] || { echo "$mode: $c: $output"; return 1; }
+    done
+  done
+}
+
+@test "commands with escaped text stay refused (#1670)" {
+  for c in 'bash -c "echo \$HOME; make e2e"' 'sh -c "echo \$(make e2e)"' 'bash -c "echo \$(date); npm test"' \
+           'eval "echo \$x; make e2e"' 'npx -c "echo \$x; make e2e"' 'echo a-z; bash -c "make e2e"'; do
+    run_hook "$c"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c ($output)"; return 1; }
+  done
+}

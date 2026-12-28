@@ -296,5 +296,5 @@ STUB
   run bash "$RELOAD_CMD"
   [ "$status" -eq 0 ]
   [ -e "$HOME/loaded" ]
-  [ "$(paste -sd, "$HOME/calls")" = bootout,print,print,bootstrap,bootstrap ]
+  [ "$(paste -sd, "$HOME/calls")" = print-disabled,bootout,print,print,bootstrap,bootstrap ]
 }

@@ -508,10 +508,14 @@ prune_local_models() {
   [ "$days" -gt 0 ] 2>/dev/null || return 0
   lm="$(dirname "${BASH_SOURCE[0]}")/local-models"
   [ -x "$lm" ] || lm="$(command -v local-models 2>/dev/null)" || return 0
+  # End model cleanup before the pass is stopped, so it can say what is left.
+  local left=$(( ${SCRATCH_LIMIT:-1200} - SECONDS ))
+  [ "$left" -gt 0 ] || left=0
+  left=$(( left - left / 10 ))
   if $DRY_RUN; then
-    "$lm" prune --min-age-days "$days"
+    LOCAL_MODELS_PRUNE_SECONDS="$left" "$lm" prune --min-age-days "$days"
   else
-    "$lm" prune --yes --min-age-days "$days"
+    LOCAL_MODELS_PRUNE_SECONDS="$left" "$lm" prune --yes --min-age-days "$days"
   fi || {
     echo "agent-scratch-prune: model cleanup failed, stopping this run" >&2
     return 1

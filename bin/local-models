@@ -24,7 +24,10 @@
 #                                  models (only when something reserves one)
 #   local-models prune [--yes] [--min-age-days N]
 #                                  remove unreserved old family members and
-#                                  aged unreserved models outside them
+#                                  aged unreserved models outside them. N is
+#                                  the configured local_models_prune_days
+#                                  (14 when unset; 0 keeps them all). A model
+#                                  of unknown age is kept.
 #   local-models migrate [--yes]   verify replacements and retire old family tags
 #                                  (both cleanup commands default to a dry run)
 #
@@ -39,6 +42,8 @@
 #   LOCAL_MODELS_OPENCODE    default ~/.config/opencode/opencode.json
 #   LOCAL_MODELS_EXTRA       default ~/.config/dotfiles/local-models.reserved
 #   LOCAL_MODELS_CURRENT     override the declared family list (fixtures)
+#   LOCAL_MODELS_PRUNE_DAYS  days for a prune without --min-age-days
+#   LOCAL_MODELS_PRUNE_SECONDS  time limit for one prune; unset means none
 
 set -euo pipefail
 
@@ -55,7 +60,8 @@ _settings() {
 _norm() {
   local t
   t="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
-  t="${t#registry.ollama.ai/library/}"
+  t="${t#registry.ollama.ai/}"
+  t="${t#library/}"
   case "$t" in *:*) printf '%s\n' "$t" ;; *) printf '%s:latest\n' "$t" ;; esac
 }
 
@@ -250,13 +256,28 @@ _installed() {
     done
 }
 
-# Days since the model was downloaded (manifest mtime). Unknown means 0.
+# Days since the model was downloaded (manifest mtime). Prints nothing when
+# the age is unknown. GNU stat goes first: its -f prints file system facts.
 _age_days() {
-  local name="${1%%:*}" tag="${1#*:}" f m
+  local name="${1%%:*}" tag="${1#*:}" f m now
   f="$MANIFESTS/$name/$tag"
-  [ -f "$f" ] || { echo 0; return; }
-  m="$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f" 2>/dev/null || date +%s)"
-  echo $(( ($(date +%s) - m) / 86400 ))
+  [ -f "$f" ] || return 0
+  m="$(stat -c %Y "$f" 2>/dev/null)" || m="$(stat -f %m "$f" 2>/dev/null)" || return 0
+  case "$m" in ''|*[!0-9]*) return 0 ;; esac
+  now="$(date +%s)"
+  [ "$m" -le "$now" ] || return 0
+  echo $(( (now - m) / 86400 ))
+}
+
+# Days for a prune without --min-age-days: the environment, then the chezmoi
+# setting, then 14.
+_configured_days() {
+  local days="${LOCAL_MODELS_PRUNE_DAYS:-}"
+  if [ -z "$days" ]; then
+    days="$(chezmoi execute-template '{{ dig "local_models_prune_days" 14 . }}' 2>/dev/null)" || days=14
+  fi
+  case "$days" in ''|*[!0-9]*) days=14 ;; esac
+  printf '%s\n' "$days"
 }
 
 _size_gb() { # "9.3 GB" / "522 MB" -> GB with one decimal, as tenths
@@ -266,7 +287,7 @@ _size_gb() { # "9.3 GB" / "522 MB" -> GB with one decimal, as tenths
 }
 
 cmd_status() {
-  local refs reserved installed models tag size source unres=0 missing=0 bad=0
+  local refs reserved installed models tag size source age unres=0 missing=0 bad=0
   refs="$(_audit_reservations "${1:-}" status)" || { echo "local-models: could not read all model reservations." >&2; return 1; }
   reserved="$(cut -f1 <<<"$refs" | sort -u)"
   models="$(_current_models)" || return 1
@@ -281,7 +302,9 @@ cmd_status() {
     if grep -qxF "$tag" <<<"$reserved"; then
       printf '%-22s %-9s reserved\n' "$tag" "$size"
     else
-      printf '%-22s %-9s NOT reserved (%s days old)\n' "$tag" "$size" "$(_age_days "$tag")"
+      age="$(_age_days "$tag")"
+      if [ -n "$age" ]; then age="$age days old"; else age="age unknown"; fi
+      printf '%-22s %-9s NOT reserved (%s)\n' "$tag" "$size" "$age"
       unres=$((unres + $(_size_gb "$size")))
     fi
   done <<<"$installed"
@@ -357,12 +380,13 @@ _loaded() {
   return 0
 }
 
-# One test prompt with a 120 s cap; succeeds only on an OK reply.
+# One test prompt with a cap of "$2" seconds (default 120); succeeds only on
+# an OK reply. Returns 142 when the cap ends the prompt.
 _prompt_ok() {
-  local current="$1" reply
-  reply="$(perl -e '$SIG{ALRM} = "DEFAULT"; alarm 120; exec @ARGV' \
-    "$OLLAMA" run "$current" 'Reply with only OK.' </dev/null 2>/dev/null)" &&
-    grep -Eiq '^ *OK[.!]? *$' <<<"$reply"
+  local current="$1" cap="${2:-120}" reply
+  reply="$(perl -e '$SIG{ALRM} = "DEFAULT"; alarm shift; exec @ARGV' "$cap" \
+    "$OLLAMA" run "$current" 'Reply with only OK.' </dev/null 2>/dev/null)" || return $?
+  grep -Eiq '^ *OK[.!]? *$' <<<"$reply"
 }
 
 # Pull missing replacements, then require each to answer OK before migration.
@@ -384,7 +408,7 @@ _verify_replacements() {
 # unreserved models after --min-age-days. A family's current model is never
 # pruned, and a failed replacement prompt only blocks that family's old models.
 cmd_prune() {
-  local yes=false min_age=0 files refs reserved installed installed_tags models
+  local yes=false min_age="" files refs reserved installed installed_tags models
   local remove=("$OLLAMA" rm)
   # Keep listing, prompts and loaded-model checks under the read deadline.
   if [ -n "${SCRATCH_CONTROL:-}" ]; then
@@ -394,11 +418,17 @@ cmd_prune() {
   fi
   local loaded initially_loaded tag size age current kind detail n_old=0 n_aged=0 failed=0
   local aged_candidates="" old_candidates="" checked="" verified=""
+  local budget="${LOCAL_MODELS_PRUNE_SECONDS:-}" start=$SECONDS cap status total=0 looked=0
+  local usage="usage: local-models prune [--yes] [--min-age-days N]  (N: whole days, 0 or more)"
+  case "$budget" in *[!0-9]*) budget="" ;; esac
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) yes=true ;;
-      --min-age-days) min_age="${2:?--min-age-days needs a number}"; shift ;;
-      *) echo "unknown option: $1" >&2; return 2 ;;
+      --min-age-days)
+        case "${2:-}" in ''|*[!0-9]*) echo "$usage" >&2; return 2 ;; esac
+        min_age="$2"
+        shift ;;
+      *) echo "unknown option: $1" >&2; echo "$usage" >&2; return 2 ;;
     esac
     shift
   done
@@ -417,6 +447,14 @@ cmd_prune() {
     return 0
   fi
   installed_tags="$(cut -f1 <<<"$installed")"
+  if [ -z "$min_age" ]; then
+    min_age="$(_configured_days)"
+    # The setting's 0 turns age cleanup off. An explicit 0 means any age.
+    if [ "$min_age" -eq 0 ]; then
+      echo "local-models: local_models_prune_days is 0; keeping models outside managed families (pass --min-age-days to remove them)."
+      min_age=""
+    fi
+  fi
   while IFS=$'\t' read -r tag size; do
     [ -n "$tag" ] || continue
     grep -qxF "$tag" <<<"$reserved" && continue
@@ -430,7 +468,12 @@ cmd_prune() {
       old_candidates+="$tag"$'\t'"$size"$'\told\t'"$current"$'\n'
       continue
     fi
+    [ -n "$min_age" ] || continue
     age="$(_age_days "$tag")"
+    if [ -z "$age" ]; then
+      printf 'kept model of unknown age: %s\n' "$tag"
+      continue
+    fi
     [ "$age" -ge "$min_age" ] || continue
     aged_candidates+="$tag"$'\t'"$size"$'\taged\t'"$age"$'\n'
   done <<<"$installed"
@@ -439,9 +482,12 @@ cmd_prune() {
     return 0
   fi
   initially_loaded="$(_loaded)" || return 1
+  total="$(grep -c . <<<"$aged_candidates$old_candidates")"
   # Remove aged models before any prompt can hold up cleanup.
   while IFS=$'\t' read -r tag size kind detail; do
     [ -n "$tag" ] || continue
+    [ -z "$budget" ] || [ $((SECONDS - start)) -lt "$budget" ] || break
+    looked=$((looked + 1))
     if grep -Fxq -- "$tag" <<<"$initially_loaded"; then
       printf 'kept loaded model: %s\n' "$tag"
       continue
@@ -450,7 +496,19 @@ cmd_prune() {
       if [ "$kind" = old ]; then
         if ! grep -Fxq -- "$detail" <<<"$checked"; then
           checked+="$detail"$'\n'
-          if _prompt_ok "$detail"; then
+          cap=120
+          if [ -n "$budget" ] && [ $((budget - SECONDS + start)) -lt "$cap" ]; then
+            cap=$((budget - SECONDS + start))
+          fi
+          # alarm 0 would turn the cap off.
+          [ "$cap" -ge 1 ] || cap=1
+          status=0
+          _prompt_ok "$detail" "$cap" || status=$?
+          if [ "$status" -eq 142 ] && [ "$cap" -lt 120 ]; then
+            looked=$((looked - 1))
+            break
+          fi
+          if [ "$status" -eq 0 ]; then
             verified+="$detail"$'\n'
           else
             echo "local-models: test prompt failed for $detail; keeping its old family models." >&2
@@ -484,6 +542,9 @@ cmd_prune() {
     if [ "$kind" = old ]; then n_old=$((n_old + 1)); else n_aged=$((n_aged + 1)); fi
   done <<<"$aged_candidates$old_candidates"
   echo "local-models: $n_old old family model(s), $n_aged aged model(s)$($yes || echo ' (dry run; add --yes)')"
+  if [ "$looked" -lt "$total" ]; then
+    echo "local-models: time limit reached; $((total - looked)) model(s) not looked at; the next run starts again from the full list"
+  fi
   return "$failed"
 }
 

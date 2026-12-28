@@ -110,7 +110,7 @@ sync_repo() {
             if [[ -z "$branch" ]]; then
                 log "FAIL pull   $dir: no branch checked out. Run: git -C $dir switch <branch>"
             else
-                log "FAIL pull   $dir ($branch): diverged or no matching remote branch. Run: git -C $dir status"
+                log "FAIL pull   $dir ($branch): cannot fast-forward from origin/$branch. Run: git -C $dir status"
             fi
             return 1
         fi

@@ -62,8 +62,32 @@ NETWORK_PLIST="$BATS_TEST_DIRNAME/../launchagents/com.dotfiles.network-resilienc
   ! grep -vE '^[[:space:]]*#' "$WATCHDOG" | grep -qE '(^|[[:space:]])curl([[:space:]]|$)'
 }
 
-@test "network-watchdog requires 2 of 3 endpoints for success" {
-  grep -q 'ok_count -ge 2' "$WATCHDOG"
+# Run the real check_connectivity with a stubbed probe: only github answers.
+_connectivity() {
+  bash -c '
+    set -euo pipefail
+    log() { echo "$1"; }; ok() { echo "$1"; }; warn() { echo "$1"; }
+    probe_target() { [ "$1" = https://github.com ]; }
+    eval "$(sed -n "/^check_connectivity() {/,/^}/p" "$1")"
+    shift; TARGETS=("$@"); check_connectivity
+  ' _ "$WATCHDOG" "$@"
+}
+
+@test "one answering endpoint of two is a working network (#1699)" {
+  run _connectivity https://github.com https://1.1.1.1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1/2 endpoints"* ]]
+}
+
+@test "a single configured endpoint that answers is a working network (#1699)" {
+  run _connectivity https://github.com
+  [ "$status" -eq 0 ]
+}
+
+@test "no answering endpoint is a network issue" {
+  run _connectivity https://1.1.1.1 https://example.com
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"0/2 endpoints"* ]]
 }
 
 @test "network-watchdog treats the VPN process check as non-fatal" {

@@ -1203,7 +1203,7 @@ jobs by name, then exits with status 1.
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
 | `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. Sync checks the remote default branch before auto-committing and repairs a stale or missing `origin/HEAD`. Offline, it keeps the recorded value and commits nothing. On any other branch, or when the default branch stays unknown, sync fetches and reports only. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |
-| `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh agentbrew when automatic sync is enabled. A failed fetch exits 1. The sync log at `~/.local/share/tooling-sync/sync.log` has a 1,000-line cap. |
+| `com.dotfiles.tooling-sync` | `tooling-sync` | Every hour | Refresh agentbrew when automatic sync is enabled. A failed fetch, or a checkout that cannot fast-forward, exits 1. The sync log at `~/.local/share/tooling-sync/sync.log` has a 1,000-line cap. |
 | `com.dotfiles.morning` | `morning` | Daily at 8:30 AM when opted in | Fast-forward repos, check health, and show a system summary. The LaunchAgent drift check verifies its startup tools before repair. |
 | `com.dotfiles.telemetry` | `dotfiles-telemetry daily` | Every 15 minutes, and at load | Send the anonymous performance numbers at most once a day (a failed try is repeated after 10 minutes, then an hour, then 6 hours; an HTTP 4xx waits for the next day). Installed only while your telemetry answer is yes (or an org policy manages consent): `dotfiles telemetry on` loads it, `off` removes it ([telemetry](#telemetry)) |
 | `com.dotfiles.agent-history` | `agent-history` | Daily at 04:30 local, once per week | Pack closed, indexed chats after this week's owner-time copy of the prompts, which the job makes with agentbrew when it is missing. It needs no Full Disk Access: it reads chat transcripts, not app usage. It waits for a running one and never starts a second. Low priority. Counts, sizes and fixed skip reasons in `logs/agent-history.log`. |
@@ -1683,7 +1683,7 @@ If another command holds the lock, `dotfiles upgrade` and `dotfiles doctor` exit
 Wait for the lock owner to finish, then retry. The upgrade logs the skip so
 `dotfiles-lock-checked --log` ignores earlier Summary sections.
 
-The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
+The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`. After every real run, a failed one too, it signs the bottles and the uv Pythons and links the jq shim; the exit status stays the upgrade’s.
 Topgrade updates pnpm globals only when a global manifest exists. Run `dotfiles apply` after pulling to replace the old helper path in the [managed config](dot_config/topgrade.toml.tmpl).
 If Topgrade or a plugin update fails, the stats log records `"ok":false` and the last successful upgrade date stays unchanged. Dry runs update neither record.
 
@@ -1719,8 +1719,8 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 
 | `dotfiles-git-maintenance` | Register primary checkouts in `~/apps` and `~/apps/tooling` for `git maintenance` and start Git's own scheduler (`org.git-scm.git.*`). `--check` verifies registration and that the loaded scheduler matches its plist. | On `dotfiles apply` and via `git.maintenance_scheduler` doctor fix |
-| `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Manual or daily at 8:30 AM when opted in |
-| `network-watchdog` | Verify and restore connectivity with signed native TCP probes; `--check-only` is a fast silent 0/1 check | Once per wake (from `~/.wakeup`) or on demand |
+| `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU; a macOS update check with no answer reads "not checked" | Manual or daily at 8:30 AM when opted in |
+| `network-watchdog` | Verify and restore connectivity with signed native TCP probes; `--check-only` is a fast silent 0/1 check. One answering endpoint counts as connected | Once per wake (from `~/.wakeup`) or on demand |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |
 | `dotfiles-quit-relay` | Run a LaunchAgent Chrome so a restart, shut down, or log out can quit it: a small accessory app (`lib/quit-watcher.swift`) gets the quit request that Chrome ignores, and the relay sends Chrome SIGTERM (issue #298). It also runs `agent-tab-window` for a `--silent-launch` Chrome, and `agent-browser-1password` for a Chrome with a profile folder and a CDP port | Inside the agent Chrome LaunchAgent |
 | `agent-browser-chrome-quiet` | Start the agent Chrome without reopening old windows: empty `<profile>/Default/Sessions`, then run Chrome in its place (core option `chrome.quiet_launch`, #913) | Inside the agent Chrome LaunchAgent, when the option is on |
@@ -1733,7 +1733,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `dotfiles-background-parity` | Print a machine-independent snapshot of the background setup (each LaunchAgent with its state, plist hash and launcher name, retired and unexpected jobs, power settings). `--compare FILE` lists each difference from another Mac's snapshot with its one fix command and marks setting-driven differences "intended"; `--stale` lists installed jobs older than their template. Read-only (`dotfiles background-parity`, [#1424](https://github.com/fyodoriv/dotfiles/issues/1424)) | On a second Mac, after `dotfiles apply` and `agentbrew sync` |
 | `dotfiles-post-refresh <applied-agentbrew-checkout>` | Check the applied AgentBrew version, sync, shared memory, and stale LaunchAgents. Repair memory only after a failed check. Confidence repair requires a successful dry run and verified backup. Exit 1 on a failed check and list any project-memory sync advisory for the owner. | From the applied dotfiles checkout after a tooling refresh |
 | `dotfiles-agentfile-resync` | Rewrite `~/.config/agentbrew/Agentfile.yaml` from the merge apply writes, then the apply-time sync script in the background (the fix of `agentbrew.global_agentfile_in_sync` and `agentbrew.claude_model_in_sync`) | `dotfiles doctor --fix --module agentbrew` |
-| `dotfiles-load-sampler` | Keep a 7-day load history on disk; `--report [hours]` shows peaks, top processes under overload, and gaps | Every 30 seconds |
+| `dotfiles-load-sampler` | Keep at least 7 days of load history on disk (cut when 10% over); `--report [hours]` shows peaks, top processes under overload, and gaps | Every 30 seconds |
 
 **Git workflow**
 

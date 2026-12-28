@@ -265,6 +265,42 @@ create_test_repo() {
   [[ "$output" == *"up to date"* ]] || [[ "$output" == *"update"* ]]
 }
 
+@test "morning does not say macOS is up to date when the update check fails (#1699)" {
+  printf '#!/bin/bash\necho "Can not connect to the update server" >&2\nexit 1\n' > "$STUB_DIR/softwareupdate"
+
+  run bash "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"macOS: not checked (no answer)"* ]]
+  [[ "$output" != *"macOS: up to date"* ]]
+}
+
+@test "morning does not say macOS is up to date when the update check does not finish (#1699)" {
+  # fd 3 is closed so the leftover process cannot keep bats waiting.
+  printf '#!/bin/bash\nexec sleep 15 3>&-\n' > "$STUB_DIR/softwareupdate"
+
+  run bash "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"macOS: not checked (no answer)"* ]]
+  [[ "$output" != *"macOS: up to date"* ]]
+}
+
+@test "morning names a pending macOS update (#1699)" {
+  printf '#!/bin/bash\necho "* Label: Example Update 1.0"\n' > "$STUB_DIR/softwareupdate"
+
+  run bash "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 macOS update(s) available"* ]]
+}
+
+@test "morning gives no update count from a check that failed (#1699)" {
+  printf '#!/bin/bash\necho "* Label: Example Update 1.0"\nexit 1\n' > "$STUB_DIR/softwareupdate"
+
+  run bash "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"macOS: not checked (no answer)"* ]]
+  [[ "$output" != *"update(s) available"* ]]
+}
+
 @test "morning shows today's notes when file exists" {
   mkdir -p "$HOME/.notes"
   echo "Remember to review PRs" > "$HOME/.notes/$(date +%Y-%m-%d).md"

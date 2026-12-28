@@ -1,7 +1,7 @@
 #!/bin/bash
 # Keep an on-disk history of system load, so a freeze leaves evidence.
 # A forced power-off drops the unified log buffer; this file survives it.
-# The LaunchAgent appends one row every 30 seconds and keeps about 7 days.
+# The LaunchAgent appends one row every 30 seconds and keeps at least 7 days.
 # Row: epoch, time, load1, load5, load15, cpus, free memory %, swap MB used,
 # process count, top 3 processes by CPU (name:cpu, a space in a name as "_"), CPU busy %,
 # and who owns each top process (pid/ppid/parent name/executable with an optional
@@ -138,14 +138,25 @@ for f in "$heavy_dir/owner" "$heavy_dir"/slots/*.owner; do
   if kill -0 "$holder" 2>/dev/null; then holders=$((holders + 1)); fi
 done
 
-printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-  "$(date +%s)" "$(date '+%Y-%m-%dT%H:%M:%S')" "$load1" "$load5" "$load15" \
-  "$cpus" "$mem_free" "${swap_used:-0}" "$procs" "$top" "$cpu_busy" "$owners" "$holders" >> "$SAMPLES"
+# Append and trim under one kernel lock, so a copy that runs at the same time
+# cannot add a row that the trim then drops. The kernel frees it on any exit.
+(
+  locked=1
+  perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 10; open(my $f, ">&=", 9) or exit 1; flock($f, LOCK_EX) or exit 1' || locked=0
 
-rows="$(wc -l < "$SAMPLES" | tr -d ' ')"
-if [ "$rows" -gt "$MAX_ROWS" ]; then
-  tmp="$(mktemp "$SAMPLES.XXXXXX")"
-  trap 'rm -f "$tmp"' EXIT
-  tail -n "$MAX_ROWS" "$SAMPLES" > "$tmp"
-  mv "$tmp" "$SAMPLES"
-fi
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$(date +%s)" "$(date '+%Y-%m-%dT%H:%M:%S')" "$load1" "$load5" "$load15" \
+    "$cpus" "$mem_free" "${swap_used:-0}" "$procs" "$top" "$cpu_busy" "$owners" "$holders" >> "$SAMPLES"
+
+  # Without the lock, leave the trim to a later run.
+  [ "$locked" = 1 ] || exit 0
+  # A trim copies the whole file, so wait until it is 10% over the limit: one
+  # copy in about 2,000 runs instead of one in every run.
+  rows="$(wc -l < "$SAMPLES" | tr -d ' ')"
+  if [ "$rows" -gt "$((MAX_ROWS + MAX_ROWS / 10))" ]; then
+    tmp="$(mktemp "$SAMPLES.XXXXXX")"
+    trap 'rm -f "$tmp"' EXIT
+    tail -n "$MAX_ROWS" "$SAMPLES" > "$tmp"
+    mv "$tmp" "$SAMPLES"
+  fi
+) 9>> "$SAMPLES.lock"

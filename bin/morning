@@ -38,7 +38,7 @@ _timeout() {
 SWUPDATE_TMP=$(mktemp "${TMPDIR:-/tmp}/morning-swupdate.XXXXXX") || { echo "Error: mktemp failed" >&2; exit 1; }
 trap 'rm -f "$SWUPDATE_TMP"' EXIT
 if command -v softwareupdate &>/dev/null; then
-  { _timeout 30 softwareupdate -l > "$SWUPDATE_TMP" 2>&1 || true; } &
+  { _timeout 30 softwareupdate -l > "$SWUPDATE_TMP" 2>&1; } &
   SWUPDATE_PID=$!
 else
   SWUPDATE_PID=""
@@ -108,16 +108,22 @@ if [ -n "${SWUPDATE_PID:-}" ]; then
     sleep 1
   done
   kill -0 "$SWUPDATE_PID" 2>/dev/null && kill "$SWUPDATE_PID" 2>/dev/null
-  wait "$SWUPDATE_PID" 2>/dev/null || true
+  swupdate_status=0
+  wait "$SWUPDATE_PID" 2>/dev/null || swupdate_status=$?
 
   # grep -c exits 1 on 0 matches; || true prevents "0\n0" from || echo
   updates=$(grep -c '^\*' "$SWUPDATE_TMP" 2>/dev/null) || true
   updates="${updates:-0}"
+  # A failed check can leave a partial list, so it gives no count.
+  [ "$swupdate_status" -eq 0 ] || updates=0
   if [ "$updates" -gt 0 ]; then
     echo -e "  ${YELLOW}⚠ $updates macOS update(s) available. Run: softwareupdate -ia${NC}"
     grep '^\*' "$SWUPDATE_TMP" | sed 's/^\* /    /' | head -5
-  else
+  elif [ "$swupdate_status" -eq 0 ] && grep -q 'No new software available' "$SWUPDATE_TMP"; then
     echo -e "  ${GREEN}✓${NC} macOS: up to date"
+  else
+    # Offline, blocked or too slow: no answer is not "up to date".
+    echo -e "  ${YELLOW}⚠${NC} macOS: not checked (no answer). Run: softwareupdate -l"
   fi
   rm -f "$SWUPDATE_TMP"
 fi

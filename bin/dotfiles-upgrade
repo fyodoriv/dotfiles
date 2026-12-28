@@ -248,7 +248,9 @@ fi
 # ── Re-sign bottles after brew upgrade (belt-and-suspenders) ─────────
 # topgrade [post_commands] also runs dotfiles-adhoc-sign-bottles; this covers
 # the case where post_commands fail silently or topgrade.toml path is stale.
-if ! $DRY_RUN && [ "$rc" -eq 0 ]; then
+# A failed upgrade can still have replaced bottles, Pythons or jq, so these
+# run after every real run. They do not change rc.
+if ! $DRY_RUN; then
   export DOTFILES_ADHOC_SIGN_QUIET=1
   if [ -x "$DOTFILES_DIR/bin/dotfiles-adhoc-sign-bottles" ]; then
     "$DOTFILES_DIR/bin/dotfiles-adhoc-sign-bottles" 2>&1 | tee -a "$UPGRADE_LOG" || true

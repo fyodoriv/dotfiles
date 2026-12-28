@@ -106,7 +106,13 @@ sync_repo() {
             # Tell the agent that the tooling moved (#301).
             [ "$before" = "$after" ] || updates_landed_record tooling-sync "$(basename "$dir"): $before..$after"
         else
-            log "INFO pull   $dir: already up to date or local branch ahead (ok)"
+            # Up to date and ahead both merge with status 0, so this is a real failure.
+            if [[ -z "$branch" ]]; then
+                log "FAIL pull   $dir: no branch checked out. Run: git -C $dir switch <branch>"
+            else
+                log "FAIL pull   $dir ($branch): cannot fast-forward from origin/$branch. Run: git -C $dir status"
+            fi
+            return 1
         fi
     else
         log "SKIP pull   $dir: dirty working tree, skipping merge"

@@ -422,16 +422,44 @@ yes.
 4. **Fleet remediation is Premium only.** The free tier gives policies and
    webhooks, not fix scripts. The company layer then keeps the fix map too.
 
+## Upgrade script inventory
+
+The five files in [#953](https://github.com/fyodoriv/dotfiles/issues/953)
+totalled 389 lines before this change and 365 after it. The Topgrade template
+grew by 9 lines, so the net reduction is 15 lines. The retirement map above
+and `retire_map.py` measure the earlier research snapshot.
+
+| File | Lines before → after | Caller | Replacement or reason to keep | Bats coverage in `tests/` |
+|---|---:|---|---|---|
+| `bin/dotfiles-pnpm-global-update` | 24 → 0 | Topgrade commands | The custom command checks the global manifest before updating. The built-in step can fail on an empty install. | `pnpm-global-update.bats` |
+| `bin/dotfiles-mas-upgrade` | 98 → 98 | Topgrade commands | The bulk App Store step loses per-app exclusions, including plugin IDs, and cannot skip just the apps that need sudo. | `mas-xcode-upgrade.bats`, `plugin-extensions.bats` |
+| `bin/dotfiles-npm-global-scripts` | 69 → 69 | Topgrade commands | Topgrade updates npm globals. A current but broken CLI still needs a version probe, an allowed reinstall and a second probe. | `npm-global-allow-scripts.bats` |
+| `bin/dotfiles-node-upgrade` | 160 → 160 | `dotfiles upgrade --node` and the agentbrew doctor repair hint | A mise version pin cannot move the fnm default, CLI links, LaunchAgent plists and GUI PATH together or enforce publisher safe mode. | `dotfiles-node-upgrade.bats` |
+| `lib/node-pin.sh` | 38 → 38 | Node switch and agentbrew doctor | Selecting Node in mise does not detect a stale plist or local Node link. | `dotfiles-node-upgrade.bats`, `module-agentbrew.bats` |
+
+The existing schedule and runtime stay in place. The weekly plist calls
+`launchagents/bin/dotfiles-upgrade` (2 lines) to exec the same
+`bin/dotfiles-upgrade` (362 lines) used by `dotfiles upgrade` and
+`dotfiles update`. It wraps Topgrade with locking, signed plugin updates
+and success tracking. It calls `lib/topgrade-watchdog.py` (161 lines) to
+stop a silent child and continue the run. See `tests/dotfiles-upgrade.bats`
+and `tests/dotfiles-upgrade-plugins.bats`.
+
+Git removes the old pnpm script on pull. Chezmoi ignores the source
+`bin` directory. It replaces the old command in the managed Topgrade file
+on apply. There is no separate pnpm job or installed copy to delete.
+Keep fnm and direnv unchanged. No second Node manager or shell hook is needed.
+
 ## Rollout and rollback
 
 Move one row at a time. The old path stays authoritative until the new one
 passes its gate. Each step is one PR.
 
-1. **Topgrade steps and mise** (lowest risk). Switch the App Store, npm,
-   pnpm, and Node jobs to topgrade steps and `mise.toml`. Gate: a
-   `topgrade --dry-run` lists every step the old scripts ran, and `node -v`
-   matches the old pin. Rollback: revert the PR. The old scripts are still in
-   history.
+1. **Topgrade steps and mise** ([#953](#upgrade-script-inventory)). Topgrade
+   now owns the guarded pnpm command. Keep the other scripts until the
+   replacements pass their behavior tests. After pulling, run `dotfiles apply`
+   and check `topgrade --dry-run` and the existing `node -v` pin. To roll
+   back, revert the change and apply again.
 2. **Finicky for work URLs.** Install Finicky, generate `finicky.js` from the
    current routing settings, and keep the old router for one week. Gate: 20
    work URLs open in the work profile. Rollback: switch the default browser

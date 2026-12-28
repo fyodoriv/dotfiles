@@ -2,19 +2,23 @@
 # Exercise the command that Topgrade reads after a managed config refresh.
 TOPGRADE_CFG="$BATS_TEST_DIRNAME/../dot_config/topgrade.toml.tmpl"
 
+pnpm_step() {
+  python3 -c '
+import sys, tomllib
+with open(sys.argv[1], "rb") as config:
+    data = tomllib.load(config)
+assert "pnpm" in data["misc"]["disable"]
+print(data["commands"]["pnpm globals (skips when none)"])
+' "$1"
+}
+
 setup() {
   FIXTURE="$(mktemp -d)"
   export HOME="$FIXTURE" XDG_CONFIG_HOME="$FIXTURE/.config"
   mkdir -p "$XDG_CONFIG_HOME" "$FIXTURE/stub" "$FIXTURE/global/5/node_modules"
   config="$XDG_CONFIG_HOME/topgrade.toml"
   chezmoi execute-template --source "$(cd "$BATS_TEST_DIRNAME/.." && pwd)" < "$TOPGRADE_CFG" > "$config"
-  step="$(python3 -c '
-import sys, tomllib
-with open(sys.argv[1], "rb") as config:
-    data = tomllib.load(config)
-assert "pnpm" in data["misc"]["disable"]
-print(data["commands"]["pnpm globals (skips when none)"])
-' "$config")"
+  step="$(pnpm_step "$config")"
   export PNPM_LOG="$FIXTURE/pnpm.log"
   : > "$PNPM_LOG"
   export STUB_ROOT="$FIXTURE/global/5/node_modules"
@@ -73,6 +77,22 @@ teardown() {
 @test "the rendered step works without the retired source helper" {
   [[ "$step" != *dotfiles-pnpm-global-update* ]]
   [ ! -e "$BATS_TEST_DIRNAME/../bin/dotfiles-pnpm-global-update" ]
+  # Model two revisions of the managed file in a disposable source and home.
+  local src="$FIXTURE/source" dest="$FIXTURE/destination"
+  mkdir -p "$src/dot_config" "$dest"
+  local template="$src/dot_config/topgrade.toml.tmpl" installed="$dest/.config/topgrade.toml"
+  local -a refresh=(chezmoi apply --source "$src" --destination "$dest" --no-tty --exclude=scripts)
+  printf '%s\n' '[commands]' '"pnpm globals (skips when none)" = "{{ .chezmoi.sourceDir }}/bin/dotfiles-pnpm-global-update"' > "$template"
+  "${refresh[@]}"
+  grep -Fq 'dotfiles-pnpm-global-update' "$installed"
+  cp "$TOPGRADE_CFG" "$template"
+  "${refresh[@]}"
+  if grep -Fq 'dotfiles-pnpm-global-update' "$installed"; then
+    return 1
+  fi
+  grep -Fq 'dotfiles-mas-upgrade' "$installed"
+  grep -Fq 'dotfiles-npm-global-scripts' "$installed"
+  step="$(pnpm_step "$installed")"
   mv "$DOTFILES_PNPM_BIN" "$FIXTURE/stub/pnpm"
   unset DOTFILES_PNPM_BIN
   export PATH="$FIXTURE/stub:$PATH"

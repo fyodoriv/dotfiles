@@ -42,7 +42,9 @@ if [ -f "$HOME/fail" ]; then
   echo private-fixture-output >&2
   exit 1
 fi
+echo "${AGENT_SCRATCH_TIMEOUT_SECONDS:-unset}" > "$HOME/scratch-limit"
 echo 'removed unreserved model: fixture:7b (4.2 GB)'
+echo 'local-models: time limit reached; 3 model(s) not looked at; the next run starts again from the full list'
 echo 'agent-scratch-prune: freed 2.0 GiB in 1 item(s)'
 SH
   cat > "$FIXTURE/bin/dotfiles-doctor" <<'SH'
@@ -87,6 +89,9 @@ wait_for_receipt() {
   jq -e '.next_eligible - .attempted == 604800 and .successful >= .attempted' "$RECEIPT"
   grep -F 'Git skipped: no registered repositories.' "$REPORT"
   grep -F 'removed unreserved model: fixture:7b (4.2 GB)' "$REPORT"
+  grep -F '3 model(s) not looked at; the next run starts again' "$REPORT"
+  # The cleanup stops itself before the weekly caller would kill it.
+  [ "$(cat "$HOME/scratch-limit")" = 840 ]
   grep -F '2 project stores have unsynced changes' "$REPORT"
 }
 

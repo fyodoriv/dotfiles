@@ -1672,6 +1672,15 @@ PY
   grep -Fx big:1b "$HOME/removed"
 }
 
+@test "a stalled test prompt ends before the pass limit and counts the models left" {
+  setup_model_prune
+  echo 'big big:2b' > "$LOCAL_MODELS_CURRENT"
+  INTERRUPT=prompt STALL=run AGENT_SCRATCH_TIMEOUT_SECONDS=10 run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"time limit reached; 1 model(s) not looked at"* ]]
+  [ ! -e "$HOME/removed" ]
+}
+
 @test "a command through a nested .noindex alias protects its enclosing temp folder" {
   make_worktree seed
   git clone -q -b main "$TEST_DIR/remote.git" "$TMPD/box.noindex/clone"

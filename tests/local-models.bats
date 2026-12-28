@@ -16,6 +16,7 @@ setup() {
   export LOCAL_MODELS_OPENCODE="$TEST_DIR/opencode.json"
   export LOCAL_MODELS_EXTRA="$TEST_DIR/extra"
   export LOCAL_MODELS_CURRENT="$TEST_DIR/current"
+  unset LOCAL_MODELS_PRUNE_DAYS LOCAL_MODELS_PRUNE_SECONDS
   touch "$LOCAL_MODELS_CURRENT"
   export FAKE_STATE="$TEST_DIR/installed"
   export FAKE_LOG="$TEST_DIR/ollama.log"
@@ -67,7 +68,7 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
 
 @test "prune keeps reserved models and removes unreserved ones" {
   reserve app1 "Qwen3:14B  # judge model"
-  run "$SCRIPT" prune --yes
+  run "$SCRIPT" prune --yes --min-age-days 0
   [ "$status" -eq 0 ]
   grep -qx "rm qwen3.6:27b" "$FAKE_LOG"
   grep -qx "rm llama3.2:3b" "$FAKE_LOG"
@@ -652,4 +653,79 @@ family_fixture() {
   run "$SCRIPT" current qwen
   [ "$status" -eq 0 ]
   [ "$output" = "qwen3:32b" ]
+}
+
+@test "prune rejects a missing, non-numeric or negative --min-age-days with a usage line" {
+  reserve app1 qwen3:14b
+  local value
+  for value in abc -1 1.5 ""; do
+    run "$SCRIPT" prune --yes --min-age-days "$value"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"usage: local-models prune [--yes] [--min-age-days N]"* ]]
+  done
+  run "$SCRIPT" prune --yes --min-age-days
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"usage: local-models prune"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "a reservation with library/ protects the same model" {
+  reserve app1 library/qwen3:14b Library/llama3.2:3b registry.ollama.ai/library/qwen3.6:27b
+  run "$SCRIPT" prune --yes --min-age-days 0
+  [ "$status" -eq 0 ]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "a bare prune uses the configured days, 14 when nothing sets them" {
+  reserve app1 qwen3:14b
+  run "$SCRIPT" prune --yes
+  [ "$status" -eq 0 ]
+  [ "$(cat "$FAKE_LOG")" = "rm qwen3.6:27b" ]
+
+  rm "$FAKE_LOG"
+  printf '#!/bin/bash\necho 2\n' > "$TEST_DIR/chezmoi"
+  chmod +x "$TEST_DIR/chezmoi"
+  PATH="$TEST_DIR:$PATH" run "$SCRIPT" prune --yes
+  grep -qx "rm llama3.2:3b" "$FAKE_LOG"
+
+  rm "$FAKE_LOG"
+  LOCAL_MODELS_PRUNE_DAYS=50 run "$SCRIPT" prune --yes
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "a bare prune keeps models outside managed families when the configured days are 0" {
+  reserve app1 qwen3:14b
+  LOCAL_MODELS_PRUNE_DAYS=0 run "$SCRIPT" prune --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"local_models_prune_days is 0"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "a model of unknown age is kept, even with --min-age-days 0" {
+  reserve app1 qwen3:14b
+  rm -rf "$LOCAL_MODELS_MANIFESTS"
+  run "$SCRIPT" prune --yes --min-age-days 0
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kept model of unknown age: qwen3.6:27b"* ]]
+  [ ! -f "$FAKE_LOG" ]
+  run "$SCRIPT" status
+  [[ "$output" == *"NOT reserved (age unknown)"* ]]
+}
+
+@test "prune at its time limit counts the models it did not look at" {
+  family_fixture
+  LOCAL_MODELS_PRUNE_SECONDS=0 run "$SCRIPT" prune --yes --min-age-days 14
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"time limit reached; 2 model(s) not looked at; the next run starts again from the full list"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "a test prompt cut off by the time limit is not reported as a failed model" {
+  family_fixture
+  touch "$FAKE_STATE.prompt-times-out"
+  LOCAL_MODELS_PRUNE_SECONDS=60 run "$SCRIPT" prune --yes --min-age-days 14
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"test prompt failed"* ]]
+  [[ "$output" == *"time limit reached; 1 model(s) not looked at"* ]]
+  [ "$(cat "$FAKE_LOG")" = "run qwen3:32b" ]
 }

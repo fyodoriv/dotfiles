@@ -140,6 +140,27 @@ prune_old_dirs() {
   return 0
 }
 
+# Gradle reads a dependency cache for months without touching its top folder,
+# so look at the newest time inside. A folder that cannot be read stays.
+clean_gradle_caches() {
+  local days=30 entry recent old=()
+  for entry in "$HOME/.gradle/caches"/*; do
+    [ -d "$entry" ] && [ ! -L "$entry" ] || continue
+    recent="$(find "$entry" -mtime "-$days" -print -quit 2>/dev/null)" || continue
+    [ -n "$recent" ] || old+=("$entry")
+  done
+  [ "${#old[@]}" -gt 0 ] || return 0
+  if $DRY_RUN; then
+    echo -e "${YELLOW}[dry-run]${NC} Would clean ${#old[@]} Gradle cache(s) idle ${days}d: ${old[*]##*/}"
+    return 0
+  fi
+  for entry in "${old[@]}"; do
+    if is_safe_path "$entry"; then rm -rf "$entry" 2>/dev/null || true; fi
+  done
+  echo -e "${GREEN}✓${NC} Cleaned ${#old[@]} Gradle cache(s) idle ${days}d"
+  cleaned_count=$((${cleaned_count:-0} + 1))
+}
+
 # Caches the package managers can download again. $1: the `uv cache` command.
 clean_package_caches() {
   # A tool that is not installed is left out, not reported as skipped.
@@ -212,9 +233,7 @@ cleanup_main() {
 
   # Gradle caches (old daemons + build cache)
   clean "Gradle daemon logs" "$HOME/.gradle/daemon"
-  if [ -d "$HOME/.gradle/caches" ]; then
-    clean "Gradle caches (>30d)" "" "fd -t d -d 1 --changed-before 30d . $HOME/.gradle/caches --exec rm -rf {} 2>/dev/null"
-  fi
+  clean_gradle_caches
 
   # Node compile cache: one folder per Node version and arch; old versions
   # (2.8 GB for a Rosetta-era x64 Node on the owner's Mac) are never read.

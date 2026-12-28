@@ -360,3 +360,20 @@ _stub_package_managers() {
   [ "$status" -eq 0 ]
   grep -Fx "cache clean --force" "$TEST_DIR/npm.log"
 }
+
+@test "a Gradle cache with a file used this month stays, an idle one goes" {
+  _load_is_safe_path
+  local caches="$HOME/.gradle/caches"
+  mkdir -p "$caches/modules-2/files/deep" "$caches/8.1/scripts"
+  touch "$caches/modules-2/files/deep/dep.jar" "$caches/8.1/scripts/old.bin"
+  find "$caches" -exec touch -t 202001010000 {} +
+  # Only a file deep inside is new: the top folder keeps its old time.
+  touch "$caches/modules-2/files/deep/dep.jar"
+  DRY_RUN=false
+
+  run clean_gradle_caches
+
+  [ "$status" -eq 0 ]
+  [ -f "$caches/modules-2/files/deep/dep.jar" ]
+  [ ! -e "$caches/8.1" ]
+}

@@ -61,8 +61,11 @@ Show the person, in your own short words:
   power settings, login items, or App Nap changes in apps outside the saved
   domains (Slack, Outlook, Ghostty, and WebStorm),
 - that a critical error restores the backup by itself and removes the files
-  and folders the install created, but Homebrew packages stay installed, and
-  caches and tools the install scripts made stay too (restore lists them),
+  the install created, then each new folder that is empty. A folder that holds
+  other files stays, so keys and settings made after the install are safe. A
+  folder the install made that is now a link stays too, with everything behind
+  it.
+  Homebrew packages, caches and tools stay too (restore lists new paths),
 - how to undo later: `bash <DIR>/bin/dotfiles-install restore` (it asks first; an agent passes `--yes` after the user says yes); to undo only the macOS defaults, `restore --group macos-defaults`.
 
 If a prerequisite is missing, help install it first. Homebrew and the Xcode

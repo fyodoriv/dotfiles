@@ -311,6 +311,19 @@ oss_readiness_allow_regex() {
     } END { if (out != "") print out }'
 }
 
+# Extract candidates from public text, including quoted local parts.
+# Only oss_readiness_email_is_safe decides whether an address is private.
+OSS_READINESS_EMAIL_RE='([A-Za-z0-9._%+-]+|"([^"\\]|\\.)*")@[A-Za-z0-9.-]+[.][A-Za-z]+'
+
+oss_readiness_mailmap_is_safe() {
+  local emails
+  emails="$(LC_ALL=C grep -aoE "$OSS_READINESS_EMAIL_RE")" || {
+    [ "$?" -eq 1 ] && return 0
+    return 2
+  }
+  oss_readiness_email_is_safe "$emails"
+}
+
 # Return 1 for a private email and 2 if the matcher failed.
 oss_readiness_email_is_safe() {
   local email="$1"
@@ -398,6 +411,7 @@ _oss_readiness_secret_match() {
 # matching text. Returns 0 for a hit, 1 for a clean scan, or 2 on error.
 _oss_readiness_secret_hit() {
   local content="$1" label="$2" pattern
+  [[ "$label" != *@* ]] || label='[path omitted]'
   # A name with control characters is printed quoted, never raw.
   [[ "$label" != *[[:cntrl:]]* ]] || printf -v label '%q' "$label"
   _oss_readiness_secret_match "$content" \

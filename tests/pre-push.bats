@@ -1614,3 +1614,21 @@ _secret_token() { printf 'github_pat_%s' "$(printf 'A%.0s' $(seq 1 82))"; }
   [ "$status" -eq 1 ]
   [[ "$output" == *"cfg.txt: matches"* ]]
 }
+
+@test "pre-push checks earlier mailmap versions only for public destinations" {
+  local repo="$TEST_DIR/repo"
+  _make_repo "$repo" safe@private.example
+  printf "%s\n" "$INTERNAL_ONLY_ENV" "OSS_READINESS_PRIVATE_EMAIL_PATTERN='^hidden@private[.]example$'" > "$PRIVATE_ENV_FILE"
+  echo 'Fixture <hidden@private.example> <safe@private.example>' > "$repo/.mailmap"
+  git -C "$repo" add -- .mailmap
+  git -C "$repo" commit --quiet -m "test: add mapping"
+  git -C "$repo" rm --quiet .mailmap
+  git -C "$repo" commit --quiet -m "test: remove mapping"
+  run _run_pre_push "$repo" origin https://github.com/fyodoriv/dotfiles.git
+  [ "$status" -eq 1 ]
+  [[ "$output" == *mailmap* && "$output" != *hidden@private.example* ]]
+  export DOTFILES_PRIVATE_PUSH_ALLOWLIST="$TEST_DIR/private-list"
+  echo github.com/octo/tool > "$DOTFILES_PRIVATE_PUSH_ALLOWLIST"
+  run _run_pre_push "$repo" origin https://github.com/octo/tool.git
+  [ "$status" -eq 0 ]
+}

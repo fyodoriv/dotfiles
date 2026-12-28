@@ -33,6 +33,11 @@ short version every contributor needs:
    their diagnostics. Pre-push names the affected commits and tags. To fix
    a tagger match, delete the tag and create it again with a public identity.
 
+   Pre-commit checks Git’s effective author and committer, including overrides,
+   and the staged `.mailmap`. Public pushes also check earlier mappings in the
+   pushed history. Git hooks hide paths containing `@` in diagnostics. The
+   GitHub write guard recognizes quoted local parts in public request text.
+
 2. **The pre-commit hook (`git-hooks/pre-commit`) runs the first check** on
    staged files. It blocks hardcoded secret
    patterns (read from the staged copy, in every file except listed fixtures;

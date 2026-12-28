@@ -1719,7 +1719,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 
 | `dotfiles-git-maintenance` | Register primary checkouts in `~/apps` and `~/apps/tooling` for `git maintenance` and start Git's own scheduler (`org.git-scm.git.*`). `--check` verifies registration and that the loaded scheduler matches its plist. | On `dotfiles apply` and via `git.maintenance_scheduler` doctor fix |
-| `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU | Manual or daily at 8:30 AM when opted in |
+| `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU; a macOS update check with no answer reads "not checked" | Manual or daily at 8:30 AM when opted in |
 | `network-watchdog` | Verify and restore connectivity with signed native TCP probes; `--check-only` is a fast silent 0/1 check | Once per wake (from `~/.wakeup`) or on demand |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |
 | `dotfiles-quit-relay` | Run a LaunchAgent Chrome so a restart, shut down, or log out can quit it: a small accessory app (`lib/quit-watcher.swift`) gets the quit request that Chrome ignores, and the relay sends Chrome SIGTERM (issue #298). It also runs `agent-tab-window` for a `--silent-launch` Chrome, and `agent-browser-1password` for a Chrome with a profile folder and a CDP port | Inside the agent Chrome LaunchAgent |

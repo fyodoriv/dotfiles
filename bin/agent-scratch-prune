@@ -49,7 +49,8 @@
 # or hold a file open in, and the command lines of running programs, and
 # skips what they name. With no list it deletes no scratch. The command
 # lines can hold secrets: they are compared in memory and never printed.
-# The lists are read again just before each removal.
+# The lists are read again just before each removal; the temp-folder pass
+# (step 5) reads them once per batch.
 #
 # Never touched: dirty or unpushed work, locked worktrees, the applied
 # checkout (`chezmoi source-path`) and the checkout this script runs from,
@@ -136,7 +137,7 @@ _under_root() {
 
 # $4: the folder that no program may use; it holds PATH (default PATH).
 _remove() {
-  local label="$1" path="$2" kb="${3:-}" owner="${4:-$2}"
+  local label="$1" path="$2" kb="${3:-}" owner="${4:-$2}" identity="${5:-}"
   [ -L "$path" ] && return 0
   _active_path "$owner" && return 0
   if ! _under_root "$path"; then
@@ -148,6 +149,10 @@ _remove() {
     echo "[dry-run] would remove $label: $path ($((kb / 1024)) MiB)"
   else
     _unused_now "$owner" || return 0
+    if [ -n "$identity" ] && ! _tmp_unchanged "$path" "$identity" "$owner"; then
+      echo "kept (changed since the scan): $path"
+      return 0
+    fi
     if ! scratch_mutate rm -rf "$path" 2>/dev/null; then
       echo "agent-scratch-prune: could not remove $label" >&2
       cleanup_failed=1
@@ -241,8 +246,20 @@ _tmp_recent() {
   [ -n "$matches" ]
 }
 
+# Device and inode: GNU stat first, then the BSD form.
+_identity() {
+  stat -c '%d:%i' "$1" 2>/dev/null || stat -f '%d:%i' "$1" 2>/dev/null
+}
+
+# Still the folder the scan saw (PATH IDENTITY OWNER), and still idle.
+_tmp_unchanged() {
+  [ ! -L "$1" ] && [ -d "$1" ] && [ "$(_identity "$1")" = "$2" ] || return 1
+  _tmp_recent "$1" /nonexistent-skip && return 1
+  [ "$3" = "$1" ] || ! _tmp_recent "$3" "$1"
+}
+
 prune_tmp_node_modules() {
-  local root dir owner
+  local root dir owner identity
   # /tmp is a link on macOS, and find does not follow it.
   root="$(cd "${CLEANUP_TMP_DIR:-/tmp}" 2>/dev/null && pwd -P)" || return 0
   if ! _read_active_paths; then
@@ -252,8 +269,10 @@ prune_tmp_node_modules() {
   _settings
   _find_protected_checkouts
   build_checkout="$root" # lets _under_root accept this root
-  while IFS= read -r dir; do
-    [ -n "$dir" ] && [ -d "$dir" ] || continue
+  # NUL ends each name: a line end in a name must not select another folder.
+  while IFS= read -r -d '' dir; do
+    [ -d "$dir" ] || continue
+    identity="$(_identity "$dir")" || continue
     _tmp_recent "$dir" /nonexistent-skip && continue
     owner="${dir%/*}"
     # For /tmp/node_modules the folder around it is all of /tmp.
@@ -263,9 +282,9 @@ prune_tmp_node_modules() {
       _tmp_recent "$owner" "$dir" && continue
     fi
     _scratch_safe_to_remove "$dir" "$TMP_IDLE_DAYS" || continue
-    _remove "node_modules in temp" "$dir" "" "$owner"
+    _remove "node_modules in temp" "$dir" "" "$owner" "$identity"
   done < <(find "$root" -mindepth 1 -maxdepth 3 \( -name .git -prune \) \
-    -o \( -type d -name node_modules -user "$(id -u)" -print -prune \) 2>/dev/null)
+    -o \( -type d -name node_modules -user "$(id -u)" -print0 -prune \) 2>/dev/null)
 }
 
 # 2. Agent worktrees ───────────────────────────────────────────────────────

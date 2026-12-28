@@ -1771,3 +1771,43 @@ PY
   [ "$status" -eq 0 ]
   [ -d "$CLEANUP_TMP_DIR/app/node_modules/x" ]
 }
+
+@test "a line end in a /tmp name never selects another folder" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local odd="$CLEANUP_TMP_DIR/"$'proj\nz'
+  mkdir -p "$CLEANUP_TMP_DIR/proj" "$odd/node_modules/x"
+  echo data > "$CLEANUP_TMP_DIR/proj/data"
+  age "$CLEANUP_TMP_DIR" 10
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ -f "$CLEANUP_TMP_DIR/proj/data" ]
+  [ ! -e "$odd/node_modules" ]
+}
+
+# The second read of the open paths comes just before the removal. $1 runs then.
+change_before_removal() {
+  stub_lsof "if [ -e \"\$HOME/seen\" ]; then $1; else touch \"\$HOME/seen\"; fi
+  echo n/nonexistent"
+}
+
+@test "keeps a /tmp folder that was replaced after the scan" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local nm="$CLEANUP_TMP_DIR/app/node_modules"
+  mkdir -p "$nm/x"
+  age "$CLEANUP_TMP_DIR" 10
+  change_before_removal "[ -e '$TEST_DIR/aside' ] || { mv '$nm' '$TEST_DIR/aside'; mkdir -p '$nm/new'; touch -t 202001010000 '$nm/new' '$nm'; }"
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ -d "$nm/new" ]
+}
+
+@test "keeps a /tmp folder that was written to after the scan" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local nm="$CLEANUP_TMP_DIR/app/node_modules"
+  mkdir -p "$nm/x"
+  age "$CLEANUP_TMP_DIR" 10
+  change_before_removal "echo new > '$nm/x/late.js'"
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ -f "$nm/x/late.js" ]
+}

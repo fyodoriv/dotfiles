@@ -955,7 +955,8 @@ stays_queued() {
   [ "$status" -eq 0 ]
   sleep 1.5  # the scheduler keeps a pressure reading for 1 s
   : >"$BATS_TEST_TMPDIR/pressure"
-  run timeout 14 "$SCRIPT" true
+  # Not `true` again: a command with a short history may start under "warn".
+  run timeout 14 "$SCRIPT" echo third
   [ "$status" -eq 124 ]
   [ "$(grep -c '^stop ' "$BATS_TEST_TMPDIR/ollama.log")" -eq 1 ]
   release_all

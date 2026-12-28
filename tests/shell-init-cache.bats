@@ -162,6 +162,49 @@ link_of() { sed -n 's/^FNM_MULTISHELL_PATH=//p'; }
   [ "$(brew_calls)" -eq 0 ]
 }
 
+# Exercise the interactive block without loading unrelated prompt plugins.
+interactive_fnm() {
+  sed -n '/^# ── fnm:/,/^# ── PATH /p' "$REPO_ROOT/home/zshrc" >"$T/zshrc"
+  cp "$CACHE_LIB" "$T/shell-init-cache.zsh"
+  env -i HOME="$H" PATH="$T/bin:/usr/bin:/bin" "$@" /bin/zsh -dfic '
+    [[ -z $WITH_ENV ]] || source "$1"
+    source "$2"
+    print -r -- "$FNM_MULTISHELL_PATH"
+  ' zsh "$ZSHENV" "$T/zshrc"
+}
+
+@test "interactive fnm: ignore the old shared link and reuse only the script" {
+  mkdir -p "$H/.cache/zsh"
+  echo 'export FNM_MULTISHELL_PATH=shared' >"$H/.cache/zsh/fnm.zsh"
+  local one two
+  one="$(interactive_fnm)"
+  two="$(interactive_fnm)"
+  [ "$one" != "$two" ]
+  [ "$(readlink "$one")" = "$T/fnm/aliases/default" ]
+  [ "$(readlink "$two")" = "$T/fnm/aliases/default" ]
+  [ "$(fnm_calls)" -eq 1 ]
+  grep -q -- '--use-on-cd --corepack-enabled --version-file-strategy=recursive --shell zsh' "$CALLS"
+
+  echo '# upgraded' >>"$T/bin/fnm"
+  interactive_fnm >/dev/null
+  [ "$(fnm_calls)" -eq 2 ]
+  rm "$T/bin/fnm"
+  [ -z "$(interactive_fnm PATH=/usr/bin:/bin)" ]
+}
+
+@test "interactive fnm: nested zshenv and zshrc keep separate warm entries" {
+  local parent child sibling
+  parent="$(interactive_fnm)"
+  local inherited=(WITH_ENV=1 FNM_DIR="$T/fnm" FNM_ARCH=arm64 FNM_MULTISHELL_PATH="$parent" FAKE_CPU=arm64)
+  child="$(interactive_fnm "${inherited[@]}")"
+  : >"$CALLS"
+  sibling="$(interactive_fnm "${inherited[@]}")"
+  [ "$parent" != "$child" ]
+  [ "$child" != "$sibling" ]
+  [ -L "$parent" ] && [ -L "$child" ] && [ -L "$sibling" ]
+  [ "$(fnm_calls)" -eq 0 ]
+}
+
 @test "fnm: saved output gives the same exports and one link per shell" {
   local direct first second
   direct="$(env -i HOME="$H" PATH="$T/bin:/usr/bin:/bin" /bin/zsh -dfc \

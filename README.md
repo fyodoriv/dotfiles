@@ -1733,7 +1733,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `dotfiles-background-parity` | Print a machine-independent snapshot of the background setup (each LaunchAgent with its state, plist hash and launcher name, retired and unexpected jobs, power settings). `--compare FILE` lists each difference from another Mac's snapshot with its one fix command and marks setting-driven differences "intended"; `--stale` lists installed jobs older than their template. Read-only (`dotfiles background-parity`, [#1424](https://github.com/fyodoriv/dotfiles/issues/1424)) | On a second Mac, after `dotfiles apply` and `agentbrew sync` |
 | `dotfiles-post-refresh <applied-agentbrew-checkout>` | Check the applied AgentBrew version, sync, shared memory, and stale LaunchAgents. Repair memory only after a failed check. Confidence repair requires a successful dry run and verified backup. Exit 1 on a failed check and list any project-memory sync advisory for the owner. | From the applied dotfiles checkout after a tooling refresh |
 | `dotfiles-agentfile-resync` | Rewrite `~/.config/agentbrew/Agentfile.yaml` from the merge apply writes, then the apply-time sync script in the background (the fix of `agentbrew.global_agentfile_in_sync` and `agentbrew.claude_model_in_sync`) | `dotfiles doctor --fix --module agentbrew` |
-| `dotfiles-load-sampler` | Keep a 7-day load history on disk; `--report [hours]` shows peaks, top processes under overload, and gaps | Every 30 seconds |
+| `dotfiles-load-sampler` | Keep at least 7 days of load history on disk (cut when 10% over); `--report [hours]` shows peaks, top processes under overload, and gaps | Every 30 seconds |
 
 **Git workflow**
 

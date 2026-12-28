@@ -11,6 +11,7 @@ setup() {
   support="$HOME/Library/Application Support/orca"
   runtime="$support/orca-runtime.json"
   workspace="$HOME/orca/workspaces/example/topic"
+  mkdir -p "$workspace/.git"
   mkdir -p "$DOTFILES_ORCA_APP/Contents" "$HOME/bin" "$support" "$workspace" "$HOME/.claude" "$HOME/.codex"
   printf '%s\n' '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.4.287</string></dict></plist>' > "$DOTFILES_ORCA_APP/Contents/Info.plist"
   printf '#!/bin/sh\ntouch "$HOME/executed"\n' > "$HOME/bin/orca"
@@ -103,9 +104,31 @@ repair() {
 @test "Orca detects a worktree without trust even when the root is trusted" {
   printf '[projects."%s"]\ntrust_level = "trusted"\n' "$HOME/orca/workspaces" > "$HOME/.codex/config.toml"
   repair trust "Codex"
+  jq -e 'any(.[]; .id == "orca.trust" and (.message | contains("1 workspace lacks"))) ' <<< "$output"
+}
+
+@test "Orca ignores leftover folders alongside trusted checkouts" {
+  mkdir -p "$HOME/orca/workspaces/example/leftover"
+  doctor
+  jq -e 'any(.[]; .id == "orca.trust" and .status == "pass")' <<< "$output"
+}
+
+@test "Orca counts only untrusted checkouts without disclosing their paths" {
+  mkdir -p "$HOME/orca/workspaces/example/leftover" "$HOME/orca/workspaces/example/private-one/.git"
+  mkdir -p "$HOME/orca/workspaces/example/private-two/.git"
+  repair trust "Codex"
+  jq -e 'any(.[]; .id == "orca.trust" and (.message | contains("2 workspaces lack"))
+    and ((.message + .fix) | test("private-|/") | not))' <<< "$output"
+}
+
+@test "Orca skips trust when only leftover folders remain" {
+  rmdir "$workspace/.git"
+  doctor
+  jq -e 'any(.[]; .id == "orca.trust" and .status == "skip" and (.message | contains("no checkouts")))' <<< "$output"
 }
 
 @test "Orca respects checkout trust and an explicit worktree refusal" {
+  rmdir "$workspace/.git"
   printf 'gitdir: %s/.git/worktrees/topic\n' "$HOME/example" > "$workspace/.git"
   printf '[projects."%s"]\ntrust_level = "trusted"\n' "$HOME/example" > "$HOME/.codex/config.toml"
   doctor

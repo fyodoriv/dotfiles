@@ -16,8 +16,7 @@ _orca_doctor() {
   local version="" runtime="" trust="" metadata
   if ! $LIST_MODE; then
     [ -d "$app" ] || return 0
-    # Parse plist and TOML in one process. Only a version and fixed status
-    # words cross back to the shell. Config errors can contain private text.
+    # Return only version, status and counts. Config errors can contain private text.
     metadata="$(python3 -I - "$app" "${CODEX_HOME:-$HOME/.codex}" \
       "${DOTFILES_ORCA_WORKSPACES_DIR:-$HOME/orca/workspaces}" 2>/dev/null <<'PY'
 import plistlib
@@ -64,11 +63,17 @@ def trusted(path, projects):
 trust = "unknown"
 try:
     import tomllib
-    with (codex / "config.toml").open("rb") as stream:
-        projects = tomllib.load(stream).get("projects", {})
-    workspaces = [p for p in root.glob("*/*") if p.is_dir()]
-    if all(trusted(p, projects) for p in workspaces or [root]):
-        trust = "ok"
+    workspaces = [p for p in root.glob("*/*")
+                  if (p / ".git").is_file() or (p / ".git").is_dir()]
+    if not workspaces:
+        trust = "empty"
+    else:
+        try:
+            with (codex / "config.toml").open("rb") as stream:
+                projects = tomllib.load(stream).get("projects", {})
+        except FileNotFoundError:
+            projects = {}
+        trust = sum(not trusted(p, projects) for p in workspaces)
 except (ImportError, OSError, ValueError, AttributeError, RuntimeError):
     pass
 print(version, runtime, trust)
@@ -96,11 +101,19 @@ PY
     check_advisory "orca.runtime" "Orca runtime file has mode 600" '[ "$runtime" = ok ]' \
       'Verify the file is not a symlink, then run chmod 600 "$HOME/Library/Application Support/orca/orca-runtime.json".'
   fi
-  if ! $LIST_MODE && [ -z "$trust" ]; then
-    check_not_checked "orca.trust" "Codex trust not checked (Python 3 could not read metadata)"
-  else
-    check_advisory "orca.trust" "Codex trusts the Orca workspaces" '[ "$trust" = ok ]' \
-      "Review each workspace in Codex and approve only projects you trust. Check config.toml with Python 3.11 or later."
-  fi
+  local desc="Codex trusts the Orca workspaces"
+  case "$trust" in
+    empty) check_not_checked "orca.trust" "Codex trust not checked (no checkouts in Orca workspaces)"; return ;;
+    unknown) check_not_checked "orca.trust" "Codex trust not checked (check config.toml and Python 3.11 or later)"; return ;;
+    "") if ! $LIST_MODE; then
+          check_not_checked "orca.trust" "Codex trust not checked (Python 3 could not read metadata)"
+          return
+        fi ;;
+    0) ;;
+    1) desc="1 workspace lacks Codex trust" ;;
+    *) desc="$trust workspaces lack Codex trust" ;;
+  esac
+  check_advisory "orca.trust" "$desc" '[ "$trust" = 0 ]' \
+    "Open the workspace in Codex and approve its trust prompt only if you trust the checkout."
 }
 _orca_doctor

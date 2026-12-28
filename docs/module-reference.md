@@ -693,7 +693,7 @@ All five checks give advice only, even with `--fix`.
 | `orca.cli` | Looks for an executable `orca` on PATH. |
 | `orca.hooks` | Runs [orca-hook-check](agent-hooks.md#orca-hooks-in-the-shared-hook-files) with `--no-probe`. Both Claude and Codex need Orca hooks, one per registered event. |
 | `orca.runtime` | Checks for a regular file with mode 600 using metadata alone. If the runtime file is absent, start Orca and retry. |
-| `orca.trust` | Reads the system Codex config with Python 3.11 or later. Each workspace needs its own trust entry or a trusted main checkout. An explicit refusal takes precedence. With no workspaces, doctor checks the root. |
+| `orca.trust` | Counts checkouts that lack Codex trust without printing paths. Doctor ignores folders without a `.git` file or directory and skips this check if none remain. A trusted main checkout covers linked worktrees unless a worktree explicitly refuses trust. Requires Python 3.11 or later. |
 
 Doctor respects `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
 `DOTFILES_ORCA_WORKSPACES_DIR`. Review projects before granting trust.

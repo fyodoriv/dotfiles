@@ -121,6 +121,10 @@ Python. Verify its dependencies before retiring the old environment.
 
 Runs as `dotfiles audit`. Uses direct pass/fail/warn calls (no `check()` wrapper).
 
+The security module follows symbolic links when it checks permissions on
+the SSH directory, config, detected private keys and sensitive files.
+It compares the target's mode with the rules below.
+
 | What it checks | Result |
 |---------------|--------|
 | `~/.ssh/` directory permissions = 700 | Fail if wrong |

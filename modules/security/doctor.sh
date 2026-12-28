@@ -39,7 +39,7 @@ fi
 
 if [ -d "$HOME/.ssh" ]; then
   check "security.ssh_dir_perms" ".ssh directory permissions" \
-    "[ \"\$(stat -f '%Lp' \"\$HOME/.ssh\" 2>/dev/null || stat -c '%a' \"\$HOME/.ssh\" 2>/dev/null)\" = '700' ]" \
+    '[ "$(stat -L -c %a "$HOME/.ssh" 2>/dev/null || stat -L -f %Lp "$HOME/.ssh")" = 700 ]' \
     "chmod 700 \"\$HOME/.ssh\""
 
   # Private key permissions (should be 600)
@@ -52,7 +52,7 @@ if [ -d "$HOME/.ssh" ]; then
       if head -1 "$key_file" 2>/dev/null | grep -q "BEGIN"; then
         key_name="$(basename "$key_file")"
         check "security.ssh_key.$key_name" "$key_name permissions" \
-          "[ \"\$(stat -f '%Lp' '$key_file' 2>/dev/null)\" = '600' ]" \
+          '[ "$(stat -L -c %a "$key_file" 2>/dev/null || stat -L -f %Lp "$key_file")" = 600 ]' \
           "chmod 600 '$key_file'"
       fi
     done < <(fd -t f -d 1 . "$HOME/.ssh" 2>/dev/null)
@@ -65,7 +65,7 @@ if [ -d "$HOME/.ssh" ]; then
   # SSH config permissions
   if [ -f "$HOME/.ssh/config" ]; then
     check_advisory "security.ssh_config_perms" ".ssh/config permissions" \
-      "perms=\$(stat -f '%Lp' \"\$HOME/.ssh/config\" 2>/dev/null); [ \"\$perms\" = '644' ] || [ \"\$perms\" = '600' ]" \
+      'perms=$(stat -L -c %a "$HOME/.ssh/config" 2>/dev/null || stat -L -f %Lp "$HOME/.ssh/config"); [ "$perms" = 644 ] || [ "$perms" = 600 ]' \
       "chmod 600 ~/.ssh/config"
   fi
 
@@ -144,7 +144,7 @@ for sf in "${sensitive_files[@]}"; do
     sf_chmod="600"
     [ -d "$sf" ] && sf_chmod="700"
     check_advisory "security.sensitive_perms.$sf_name" "$sf_name not world-readable" \
-      "perms=\$(stat -f '%Lp' '$sf' 2>/dev/null || stat -c '%a' '$sf' 2>/dev/null); [ \"\${perms: -1}\" = '0' ]" \
+      'perms=$(stat -L -c %a "$sf" 2>/dev/null || stat -L -f %Lp "$sf"); [ "${perms: -1}" = 0 ]' \
       "chmod $sf_chmod $sf_display"
   fi
 done

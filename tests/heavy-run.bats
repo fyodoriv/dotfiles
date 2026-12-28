@@ -3293,8 +3293,10 @@ short_known_runs() {
   "$SCRIPT" --exclusive touch "$t/excl" &
   wait_queued 2
   "$SCRIPT" "$t/short_a" &
-  wait_queued 3 "behind queue 2"
+  wait_queued 3 "behind queue 1"
   sleep 1
+  # Both the exclusive waiter and the short run wait behind the first.
+  [ "$("$SCRIPT" --status | grep -c "behind queue 1")" -eq 2 ]
   [ ! -e "$t/a" ]
   rm "$t/pressure" "$t/hold"
   appears "$t/a"

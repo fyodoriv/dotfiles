@@ -497,9 +497,11 @@ PY
   python3 "$BATS_TEST_TMPDIR/fake_board.py" "$BIN" "$BATS_TEST_TMPDIR"
 }
 
-@test "the Mac page is not a Background job" {
-  run grep -A1 '<key>ProcessType</key>' "$REPO_ROOT/launchagents/com.dotfiles.mac-dashboard.plist.tmpl"
-  [[ "$output" == *"<string>Standard</string>"* ]]
+@test "both interactive Mac pages use Standard scheduling" {
+  for viewer in mac-dashboard agent-board-web; do
+    run grep -A1 '<key>ProcessType</key>' "$REPO_ROOT/launchagents/com.dotfiles.$viewer.plist.tmpl"
+    [[ "$output" == *"<string>Standard</string>"* ]]
+  done
 }
 
 @test "session counts read a committed snapshot during a sync without exposing text" {

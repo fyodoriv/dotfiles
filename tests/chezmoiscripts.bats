@@ -1731,6 +1731,7 @@ _render_aws_gcloud_template() {
   self_reload_should_defer() { return 1; }
   launchctl() {
     if [ "$1" = print ]; then
+      [ -e "$agents/com.dotfiles.morning.plist" ] && echo poll >> "$TEST_DIR/polls"
       polls=$((polls + 1))
       [ "$polls" -le 2 ]
     fi
@@ -1739,6 +1740,7 @@ _render_aws_gcloud_template() {
 
   run remove_skipped_agent morning com.dotfiles.morning.plist
   [ "$status" -eq 0 ]
+  [ "$(wc -l < "$TEST_DIR/polls")" -eq 3 ]
   [ ! -e "$agents/com.dotfiles.morning.plist" ]
 }
 

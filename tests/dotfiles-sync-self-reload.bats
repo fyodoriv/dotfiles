@@ -295,12 +295,14 @@ esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
 
-  run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
+  BOOTOUT_MODE=race run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
   [ "$status" -eq 0 ]
   run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
   [ "$status" -eq 0 ]
   [ "$(count_log '^bootout')" -eq 1 ]
-  [ "$(count_log '^bootstrap')" -eq 1 ]
+  [ "$(count_log '^bootstrap')" -eq 2 ]
+  [ ! -e "$TEST_DIR/unloading" ]
+  [ -e "$TEST_DIR/job-loaded" ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
 }
 
@@ -422,7 +424,12 @@ STUB
 echo "\$*" >> "$TEST_DIR/launchctl.log"
 label="\${2##*/}"
 case "\$1" in
-  print) [ ! -f "$TEST_DIR/\$label.stopped" ] ;;
+  print)
+    if [ -e "$TEST_DIR/\$label.stopped" ]; then
+      [ ! -e "$TEST_DIR/\$label.poll" ] || exit 113
+      [ -e "$HOME/Library/LaunchAgents/\$label.plist" ] && touch "$TEST_DIR/\$label.poll"
+    fi
+    ;;
   bootout) touch "$TEST_DIR/\$label.stopped" ;;
 esac
 STUB
@@ -432,6 +439,7 @@ STUB
   [ "$(count_log '^bootout')" -eq 2 ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/dev.mise.dotfiles-sync" ]
+  [ -e "$TEST_DIR/dev.mise.dotfiles-sync.poll" ]
   [ ! -e "$HOME/Library/LaunchAgents/dev.mise.dotfiles-sync.plist" ]
   [ -f "$HOME"/.local/share/dotfiles/retired-launchagents/dev.mise.dotfiles-sync.*/dev.mise.dotfiles-sync.plist ]
 }

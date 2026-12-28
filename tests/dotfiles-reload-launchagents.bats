@@ -13,6 +13,7 @@ setup() {
   cat > "$STUB_DIR/launchctl" << STUB
 #!/bin/bash
 echo "launchctl \$*" >> "$TEST_DIR/launchctl.log"
+[ "\$1" != print ] || exit 113
 exit 0
 STUB
   chmod +x "$STUB_DIR/launchctl"
@@ -143,6 +144,7 @@ STUB
   cat > "$STUB_DIR/launchctl" << STUB
 #!/bin/bash
 echo "launchctl \$*" >> "$TEST_DIR/launchctl.log"
+[ "\$1" != print ] || exit 113
 if [[ "\$1" == bootstrap* ]] && [[ "\$3" == *agent-browser-chrome.plist ]]; then
   if ! grep -q 'agent-browser-chrome-retry' "$TEST_DIR/launchctl.log" 2>/dev/null; then
     echo "agent-browser-chrome-retry" >> "$TEST_DIR/launchctl.log"
@@ -220,6 +222,8 @@ _running_chrome() {
   cat > "$STUB_DIR/launchctl" << STUB
 #!/bin/bash
 echo "launchctl \$*" >> "$TEST_DIR/launchctl.log"
+if [ "\$1" = bootout ]; then touch "$TEST_DIR/\${2##*/}.off"; fi
+if [ "\$1" = print ] && [ -e "$TEST_DIR/\${2##*/}.off" ]; then exit 113; fi
 if [ "\$1" = print ] && [ "\${2##*/}" = com.dotfiles.agent-browser-chrome ]; then
   printf 'x = {\n\tstate = running\n\targuments = {\n\t\t/x/chrome\n\t\t--remote-debugging-port=$loaded_port\n\t}\n\tenvironment = {\n\t\tLANG => C.UTF-8\n\t\tXPC_SERVICE_NAME => x\n\t}\n}\n'
 fi
@@ -284,4 +288,13 @@ STUB
   [ "$status" -eq 0 ]
   [[ "$output" == *"report-only outside the applied checkout"* ]]
   [ ! -e "$TEST_DIR/launchctl.log" ]
+}
+
+@test "explicit reload waits for a slow unload and retries error 5" {
+  : > "$HOME/Library/LaunchAgents/com.dotfiles.gui-path.plist"
+  cat "$BATS_TEST_DIRNAME/fixtures/slow-launchctl.sh" > "$STUB_DIR/launchctl"
+  run bash "$RELOAD_CMD"
+  [ "$status" -eq 0 ]
+  [ -e "$HOME/loaded" ]
+  [ "$(paste -sd, "$HOME/calls")" = bootout,print,print,bootstrap,bootstrap ]
 }

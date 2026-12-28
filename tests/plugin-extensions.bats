@@ -16,7 +16,7 @@ setup() {
   mkdir -p "$HOME" "$TEST_DIR/stub"
   printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/stub/chezmoi"
   printf '#!/bin/sh\necho "brew $*" >> "%s"\n[ -z "${BREW_FAIL:-}" ]\n' "$MARKER" > "$TEST_DIR/stub/brew"
-  printf '#!/bin/sh\necho "launchctl $*" >> "%s"\n' "$MARKER" > "$TEST_DIR/stub/launchctl"
+  printf '#!/bin/sh\necho "launchctl $*" >> "%s"\n[ "$1" != print ]\n' "$MARKER" > "$TEST_DIR/stub/launchctl"
   export DOTFILES_LAUNCHAGENTS_DIR="$TEST_DIR/LaunchAgents" XDG_STATE_HOME="$HOME/.local/state"
   chmod +x "$TEST_DIR/stub/"*
   export PATH="$TEST_DIR/stub:$PATH"
@@ -106,6 +106,20 @@ PLIST
   grep -q "dotfiles-acme/bin/run" "$dest"
   ! grep -q '@HOME@\|@PLUGIN_DIR@' "$dest"
   grep -q "launchctl bootstrap gui/" "$MARKER"
+}
+
+@test "6b: a changed plugin waits before replacing the plist and retries error 5" {
+  mkdir -p "$PLUGIN/launchagents" "$DOTFILES_LAUNCHAGENTS_DIR"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  export OLD_PLIST="$DOTFILES_LAUNCHAGENTS_DIR/com.acme.sync.plist"
+  echo old > "$OLD_PLIST"
+  cat "$BATS_TEST_DIRNAME/fixtures/slow-launchctl.sh" > "$TEST_DIR/stub/launchctl"
+  run ext plugin_launchagents_pass
+  [ "$status" -eq 0 ]
+  [ -e "$HOME/loaded" ]
+  [ ! -e "$HOME/early-replacement" ]
+  [ "$(paste -sd, "$HOME/calls")" = bootout,print,print,bootstrap,bootstrap ]
 }
 
 @test "6b: an undeclared Label is refused and not installed" {

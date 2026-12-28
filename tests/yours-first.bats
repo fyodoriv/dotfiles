@@ -16,7 +16,12 @@ exercise() {
   echo 'personal setting' > "$file"
   [ "$(config decide auto)" = keep ]
   [ "$(config decide dotfiles)" = keep ]
-  config prepare auto
+  run config prepare auto
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"${tool}_config dotfiles"* ]]
+  run config prepare auto
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
   [ "$(cat "$file")" = 'personal setting' ]
   config prepare dotfiles
   cmp "$file" "$source_file"
@@ -24,11 +29,13 @@ exercise() {
   config prepare mine
   [ "$(cat "$file")" = 'personal setting' ]
 
+  echo '# unreadable' > "$file"
   chmod 000 "$file"
   config prepare auto
   [ ! -L "$file" ]
   chmod 600 "$file"
-  [ "$(cat "$file")" = 'personal setting' ]
+  [ "$(cat "$file")" = '# unreadable' ]
+  echo 'personal setting' > "$file"
   mv "$file" "$HOME/other"
   ln -s "$HOME/other" "$file"
   config prepare auto
@@ -86,7 +93,10 @@ exercise() {
   file="$HOME/.config/ghostty/config"
   git -C "$root" show 53630a18:dot_config/ghostty/config > "$file"
   cp "$file" "$HOME/previous"
+  echo 'personal' > "$file.before-dotfiles"
   config prepare auto
   cmp "$file" "$root/dot_config/ghostty/config"
-  cmp "$file.before-dotfiles" "$HOME/previous"
+  cmp "$file".dotfiles.* "$HOME/previous"
+  config prepare mine
+  [ "$(cat "$file")" = personal ]
 }

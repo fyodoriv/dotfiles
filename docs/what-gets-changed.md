@@ -70,17 +70,26 @@ Chezmoi renders [the Git template](../dot_gitconfig.tmpl) as `~/.gitconfig`. It 
 Some tools are personal, so your own settings win. dotfiles sets these up only
 on factory settings: no config, or a config with only comments.
 
-| Tool | Setting | Your changes on top |
+| Tool | Setting | Config |
 |---|---|---|
-| vim | `vim_config` | `~/.vimrc.local` (type `:Settings` in vim) |
+| vim | `vim_config` | `~/.vimrc` with local changes in `~/.vimrc.local` (type `:Settings` in vim) |
+| tmux (full) | `tmux_config` | `~/.tmux.conf` |
+| IdeaVim (full) | `ideavim_config` | `~/.ideavimrc` |
+| Ghostty (full) | `ghostty_config` | `~/.config/ghostty/config` |
 
 - `auto` (default): your own config stays. Apply tells you once that there is
   another one to try.
-- `dotfiles`: use the dotfiles config. Your `~/.vimrc` is saved as
-  `~/.vimrc.before-dotfiles`; a second save adds the date.
+- `dotfiles`: save your file or link beside the original with the suffix
+  `.before-dotfiles`, then use the dotfiles config. Later saves add a date.
 - `mine`: dotfiles stays out, and the file saved last comes back.
 
-Change it with `dotfiles config set vim_config dotfiles`, then `dotfiles apply`.
+For example, run `dotfiles config set tmux_config dotfiles`, then `dotfiles apply`.
+To switch back, set `tmux_config` to `mine` and apply again.
+
+Auto keeps unreadable files and links to other locations. It leaves current
+dotfiles links and the current Ghostty copy in place. When an exact shipped
+Ghostty copy changes, the old copy stays beside it as `config.dotfiles.*`.
+This keeps your personal backup available for `mine`.
 
 ### First install on a Mac you already use
 
@@ -510,7 +519,7 @@ Standalone runs without that variable keep their existing search paths.
 | `run_onchange_macos.sh.tmpl` | When defaults or `macos_preferences` change | Apply macOS `defaults write` settings (skipped while `macos_preferences` is off) |
 | `run_after_macos-upgrade.sh.tmpl` | Every apply with preferences enabled | Check for a major upgrade and restore the selected tiers once |
 | `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load enabled LaunchAgents and remove retired ones. |
-| `run_before_30-vim-config.sh.tmpl` | Every apply | Save or bring back your own `~/.vimrc`, by the `vim_config` setting |
+| `run_before_30-vim-config.sh.tmpl` | Every apply | Save or restore [Yours first](#yours-first) settings for vim and, on full, tmux, IdeaVim and Ghostty |
 | `run_after_vim-plugins.sh` | Every apply where `~/.vimrc` is the dotfiles one | Install six vim plugins, each at a pinned commit (non-fatal) |
 | `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship init scripts to `~/.cache/zsh/` |
 | `run_after_endpoint-security.sh` | Every apply where `endpoint_hardening` is true (default: `owner_machine`) or `DOTFILES_MANAGED_ENDPOINT=1` | Re-sign Homebrew bottles, uv pythons, and dotfiles endpoint shims (managed-endpoint drift) |

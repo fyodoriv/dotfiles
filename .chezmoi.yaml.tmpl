@@ -303,6 +303,9 @@ data:
 {{- end }}
   obsidian: {{ $obsidian }}
   vim_config: {{ dig "vim_config" "auto" . | quote }}
+  tmux_config: {{ dig "tmux_config" "auto" . | quote }}
+  ideavim_config: {{ dig "ideavim_config" "auto" . | quote }}
+  ghostty_config: {{ dig "ghostty_config" "auto" . | quote }}
   home_theater: {{ $homeTheater }}
   samsung_tv_host: {{ $samsungTvHost | quote }}
 {{- if hasKey . "ac_sleep_minutes" }}

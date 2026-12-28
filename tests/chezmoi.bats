@@ -78,6 +78,28 @@ chezmoi_verify() {
     2>/dev/null
 }
 
+@test "full profile excludes personal targets even when scripts are skipped" {
+  local target managed
+  local targets=(.vimrc .tmux.conf .ideavimrc .config/ghostty/config)
+  mkdir -p "$TEST_HOME/.config/ghostty"
+  for target in "${targets[@]}"; do
+    echo personal > "$TEST_HOME/$target"
+  done
+  managed="$(HOME="$TEST_HOME" chezmoi managed --source "$REAL_DOTFILES" --include files,symlinks)"
+  for target in "${targets[@]}"; do
+    ! grep -Fxq "$target" <<< "$managed" || return 1
+  done
+  HOME="$TEST_HOME" chezmoi execute-template --source "$REAL_DOTFILES" \
+    < "$REAL_DOTFILES/.chezmoiscripts/run_before_30-vim-config.sh.tmpl" > "$TEST_DIR/prepare"
+  HOME="$TEST_HOME" XDG_STATE_HOME="$TEST_HOME/state" CHEZMOI_SOURCE_DIR="$REAL_DOTFILES" bash "$TEST_DIR/prepare"
+  for target in "${targets[@]}"; do
+    [ "$(cat "$TEST_HOME/$target")" = personal ]
+  done
+  for target in vim tmux ideavim ghostty; do
+    [ -f "$TEST_HOME/state/dotfiles/$target-suggested" ]
+  done
+}
+
 @test "chezmoi apply succeeds on clean HOME" {
   run chezmoi_apply
   [ "$status" -eq 0 ]

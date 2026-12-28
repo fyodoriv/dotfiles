@@ -21,11 +21,14 @@
 # An older waiter in the queue turns off sorting and backfilling.
 #
 # Rules, in order: a real-time app limits runs to its slot allowance. An exclusive run
-# holds the rest once active. For its first 600s in line, runs may start
-# if they fit before both the last expected release and the 600s deadline.
+# holds the rest once active. While it waits, it holds the queue only when the
+# running runs end within 60s. Before that, a run may start if it ends first.
+# A run that ends after the exclusive deadline holds nobody. A running run with no
+# known end holds the queue only in the last 120s of the exclusive wait.
 # A capped project yields;
 # then a free slot, and, while other runs are going, the ramp
-# (HEAVY_RUN_RAMP seconds since the last start), the 1-minute load (only
+# (HEAVY_RUN_RAMP seconds since the last start; none after a run that ended or
+# takes 10s or less), the 1-minute load (only
 # while HEAVY_RUN_LOAD_FLOOR runs or more go), memory pressure, and free memory
 # (HEAVY_RUN_MIN_FREE_PCT). The first run always starts,
 # unless free disk is below HEAVY_RUN_MIN_FREE_DISK_GB: that floor holds every run
@@ -49,7 +52,10 @@
 # Pausing is central too: while a real-time app runs, the scheduler marks runs
 # beyond the oldest HEAVY_RUN_REALTIME_SLOTS paused ($dir/slots/s<n>.paused).
 # The default is 0. Under memory pressure (memory guard on), it also marks
-# every memory-guarded run but the oldest. Each run stops (SIGSTOP) its own process
+# every memory-guarded run but one: under "warn" the run with the least known
+# time left, else the oldest. That one is picked among the runs the real-time
+# rule lets go on. So with active runs, no exclusive run in the slot and a
+# real-time allowance of 1 or more, at least one run is never paused. Each run stops (SIGSTOP) its own process
 # tree while its mark exists and goes on (SIGCONT) when it is gone.
 #
 # Older heavy-run waiters (tickets without "kind=v2") keep their place: every
@@ -78,7 +84,8 @@
 # the queue folder is unusable, heavy-run warns once and decides for itself.
 # Each run appends "waited=<seconds>" to the wait log (skipped if its folder
 # cannot be made). A run that waited adds why=<reason>:<seconds>,... (load,
-# slots, memory, exclusive and so on). Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
+# slots, memory, exclusive and so on). A run that was paused adds
+# "paused=<seconds>" when it ends. Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
 # holds the queue until it resumes; a scheduler keeps its code until it exits.
 #
 # A perl parent and its watcher hold the flocks (closed on exec, so the command
@@ -140,8 +147,8 @@
 #                       run starts, the first one too; 0 = off (setting
 #                       heavy_run_min_free_disk_gb; default 15, or 0 when CI=true)
 #   HEAVY_RUN_DISK_PROBE  a command that prints the free disk in GB; replaces df (tests)
-#   HEAVY_RUN_MEMORY_GUARD  1 = under memory pressure stop every run but the
-#                       oldest until it clears; 0 = off (setting heavy_run_memory_guard)
+#   HEAVY_RUN_MEMORY_GUARD  1 = under memory pressure stop every run but one
+#                       until it clears; 0 = off (setting heavy_run_memory_guard)
 #   HEAVY_RUN_FREE_MODEL  1 = while memory pressure holds a run, unload idle models
 #                       of a local Ollama server; 0 = off (setting
 #                       heavy_run_free_model; default 1)
@@ -176,6 +183,7 @@ export HEAVY_RUN_PAUSE_APPS="${HEAVY_RUN_PAUSE_APPS-GeForceNOW}"
 usage() {
   echo "Usage: heavy-run [--exclusive] [--no-pause] [--browser] <command...> | heavy-run status (or --status)"
   echo "Flags can appear in any order before the command. Repeating a flag has no effect."
+  echo "While a running command has no known end, a waiting --exclusive run holds the queue only in the last 120s of its wait."
 }
 
 # Settings: env first, then the chezmoi data, then the default. A trailing
@@ -436,7 +444,10 @@ case "${1:-}" in
       # CPU cores that a set of process trees uses now, from one ps call.
       sub tree_cpu {
         my %kids; my %cpu;
-        for (split /\n/, cmd_out("ps -A -o pid= -o ppid= -o pcpu=")) {
+        my $ps = cmd_out("ps -A -o pid= -o ppid= -o pcpu=");
+        # A sandbox can forbid ps. No answer is not the same as no load.
+        return undef unless $ps =~ /\d/;
+        for (split /\n/, $ps) {
           next unless /^\s*(\d+)\s+(\d+)\s+([\d.]+)/;
           push @{$kids{$2}}, $1; $cpu{$1} = $3;
         }
@@ -514,9 +525,12 @@ case "${1:-}" in
         } else { $capped = 0; }
         # How much of the load comes from heavy-run runs: when it is small, waiting
         # does not lower the load, and the floor keeps the queue moving.
-        printf "load from heavy-run runs: about %.1f cores (%d running; the cap holds runs from %d running)\n",
-          tree_cpu(@pids), scalar @busy, $loadfloor > 1 ? $loadfloor : 1
-          if $capped && @busy;
+        if ($capped && @busy) {
+          my $cpu = tree_cpu(@pids);
+          printf "load from heavy-run runs: %s%d running; the cap holds runs from %d running)\n",
+            defined $cpu ? sprintf("about %.1f cores (", $cpu) : "unknown (ps is not allowed here; ",
+            scalar @busy, $loadfloor > 1 ? $loadfloor : 1;
+        }
       }' "$dir" "$lock" "$owner" "$queue" "$slots_set" "$maxload" "$loadfloor"
     ;;
 esac
@@ -988,7 +1002,8 @@ exec perl -e "$common_code"'
       elsif (%f) { $s{invalid_project} = 1; }
       else { $s{unowned}{$k} = 1; }
       push @{$s{runs}}, { id => "s$k", start => $f{start} // 9e9, key => $f{key},
-        mark => "$slotdir/s$k.paused", nopause => ($f{nopause} // 0) };
+        mark => "$slotdir/s$k.paused", nopause => ($f{nopause} // 0),
+        paused => $f{paused}, paused_since => $f{paused_since} };
     }
     for my $k (slot_files($slotdir)) {
       next unless held("$slotdir/$k");
@@ -1005,18 +1020,26 @@ exec perl -e "$common_code"'
     return \%s;
   }
 
-  # Only a running command with a known start and duration can open a gap.
-  # A pending grant reserves capacity but cannot extend the estimate.
-  sub last_finish {
-    my ($s, $known) = @_;
-    my $end = 0;
-    for my $run (@{$s->{runs}}) {
-      next unless defined $run->{key} && $run->{start} <= Time::HiRes::time();
-      my $secs = $known->{$run->{key}} // next;
-      my $finish = $run->{start} + $secs;
-      $end = $finish if $finish > $end;
-    }
-    return $end;
+  # Seconds a run still needs: its last passed time less its time so far.
+  # undef: no history, no start yet, or over that time by 60s or more.
+  sub time_left {
+    my ($run, $known, $now) = @_;
+    my $secs = defined $run->{key} ? $known->{$run->{key}} : undef;
+    return undef unless defined $secs && $run->{start} <= $now;
+    my $paused = ($run->{paused} // 0) + ($run->{paused_since} ? $now - $run->{paused_since} : 0);
+    my $left = $secs - ($now - $run->{start} - $paused);
+    return $left <= -60 ? undef : $left > 0 ? $left : 0;
+  }
+
+  # The ramp lets a new run show its load first. A run that ended, or one known
+  # to take 10s or less, shows none. An older heavy-run leaves the file empty.
+  sub ramp_needed {
+    my ($s) = @_;
+    my ($slot, $k) = split / /, read1($last_start);
+    return 1 unless defined $slot && $slot =~ /^s(\d+)$/;
+    return 0 unless $s->{used}{$1};
+    my $secs = defined $k ? durations()->{$k} : undef;
+    return !(defined $secs && $secs <= 10);
   }
 
   # Grant a slot, wait (hold the queue), skip (let later tickets go first),
@@ -1057,7 +1080,7 @@ exec perl -e "$common_code"'
     if ($s->{busy} > 0) {
       my $m = (stat $last_start)[9];
       my $age = defined $m ? time - $m : 1e9;
-      return ("wait", sprintf("ramp: last run started %ds ago, next after %ds", $age, $ramp)) if $age < $ramp;
+      return ("wait", sprintf("ramp: last run started %ds ago, next after %ds", $age, $ramp)) if $age < $ramp && ramp_needed($s);
       ($maxload) = auto_cap($dir) if $maxload eq "auto";
       # The load floor: on 2026-12-14 about 22 agent sessions held the load at
       # 45-62 (cap 40) for 30+ min with 1 run going, and no queued run started.
@@ -1145,7 +1168,7 @@ exec perl -e "$common_code"'
       $invalid_ticket_project = 1 unless defined $id;
       push @tickets, { name => $t, kind => $kind, project => $f{project}, project_id => $id,
         key => $f{key} // "", since => (stat $xf)[9],
-        wait_started => $f{wait_started},
+        wait_started => $f{wait_started}, wait_limit => $f{wait_limit},
         browser => $kind eq "v2" && ($f{browser} // 0) eq "1" ? 1 : 0,
         grant => read1("$queue/$t.grant"),
         exclusive => $kind eq "v2" ? ($f{exclusive} // 0) : ($f{line} =~ /\[exclusive\]$/ ? 1 : 0) };
@@ -1174,7 +1197,7 @@ exec perl -e "$common_code"'
       took($s, $t, $g) if $g ne "";
     }
     my ($blocked, %why) = (0);
-    my ($known, $finish, $cutoff);
+    my ($known, $finish);
     for my $t (short_first(@tickets)) {
       next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
@@ -1183,15 +1206,14 @@ exec perl -e "$common_code"'
       my ($what, $arg) = decide($s, $t, \@set);
       # Check the time after load and memory probes, which can block.
       if (defined $finish) {
-        my $remaining = $cutoff - monotonic();
-        if ($t->{exclusive} || $remaining <= 0) {
+        if ($t->{exclusive}) {
           $blocked = 1;
           $why{$t->{name}} = "behind";
           next;
         }
         my $secs = $known->{$t->{key}};
         # A holder can finish early. Never use its estimate to extend the window.
-        if (!defined $secs || $secs >= $remaining || Time::HiRes::time() + $secs >= $finish) {
+        if (!defined $secs || Time::HiRes::time() + $secs >= $finish) {
           $why{$t->{name}} = defined $secs ? "exclusive: ${secs}s does not fit" : "exclusive: no duration history";
           next;
         }
@@ -1202,16 +1224,27 @@ exec perl -e "$common_code"'
           $arg .= " (older waiter in queue)";
         } elsif (!defined $t->{wait_started}) {
           $arg .= " (older exclusive ticket)";
-        } elsif (monotonic() >= $t->{wait_started} + 600) {
-          $arg = "exclusive: admission closed after 600s";
         } elsif (!short_limit()) {
           $arg .= " (duration ordering disabled)";
-        } else {
-          $cutoff = $t->{wait_started} + 600;
+        } elsif (@{$s->{runs}}) {
+          # Hold the queue only just before the exclusive run can start. A run
+          # with no known end holds nothing: nobody can say when that is.
           $known = durations();
-          $finish = last_finish($s, $known);
-          if ($finish > Time::HiRes::time()) { $what = "skip"; }
-          else { $arg .= " (no usable holder history)"; }
+          my $now = Time::HiRes::time();
+          my @left = map { time_left($_, $known, $now) } @{$s->{runs}};
+          my $remaining = $t->{wait_started} + ($t->{wait_limit} // 900) - monotonic();
+          if (grep { !defined } @left) {
+            # The end is unknown. Hold only for the last part of the wait, so
+            # the queue stands still at most that long, once per waiter.
+            if ($remaining <= 120) { $arg .= " (last 120s of its wait)"; }
+            else { $what = "skip"; }
+          } else {
+            my ($left) = sort { $b <=> $a } @left;
+            # Past the exclusive deadline, the wait cannot help: hold nothing.
+            if ($left > $remaining) { $what = "skip"; }
+            elsif ($left <= 60) { $arg .= " (ends soon)"; }
+            else { $what = "skip"; $finish = $now + $left; }
+          }
         }
       }
       if ($what eq "grant" && $t->{kind} eq "old") {
@@ -1222,7 +1255,7 @@ exec perl -e "$common_code"'
       if ($what eq "grant") {
         if (put("$queue/$t->{name}.grant", "$arg\n", "$queue/$t->{name}")) {
           took($s, $t, $arg);
-          if (open(my $ls, ">", $last_start)) { close $ls; }
+          if (open(my $ls, ">", $last_start)) { print $ls "$arg $t->{key}\n"; close $ls; }
         }
         next;
       }
@@ -1246,9 +1279,18 @@ exec perl -e "$common_code"'
       $pause{$_->{mark}} = $rt_reason for grep { $_->{mark} } @oldest[$rt_limit .. $#oldest];
     }
     if ($guard && ($rt_reason eq "" || $rt_limit)) {
-      my @mem = sort { $a->{start} <=> $b->{start} || $a->{id} cmp $b->{id} } grep { !$_->{excl} && !$_->{nopause} } @runs;
+      my @mem = sort { $a->{start} <=> $b->{start} || $a->{id} cmp $b->{id} } grep { !$_->{excl} && !$_->{nopause} && !($_->{mark} && $pause{$_->{mark}}) } @runs;
       if (@mem > 1 && (my $pr = memo("pressure", \&pressure)) ne "") {
-        $pause{$_->{mark}} //= "$pr (older runs go first)" for grep { $_->{mark} } @mem[1 .. $#mem];
+        # Under warn the run that ends first goes on, so a long old run does not
+        # stall the rest. No history counts as longest; ties go to the oldest.
+        # A run with no mark cannot stop, so it stays the one that goes on.
+        if ($pr eq "memory pressure warn") {
+          my ($known, $now) = (durations(), Time::HiRes::time());
+          my %left = map { $_->{id} => $_->{mark} ? time_left($_, $known, $now) // 9e9 : -1 } @mem;
+          @mem = sort { $left{$a->{id}} <=> $left{$b->{id}} } @mem;
+        }
+        my $rule = $pr eq "memory pressure warn" ? "the run with the least time left goes first" : "older runs go first";
+        $pause{$_->{mark}} //= "$pr ($rule)" for grep { $_->{mark} } @mem[1 .. $#mem];
       }
     }
     for my $m (keys %pause) {
@@ -1260,7 +1302,7 @@ exec perl -e "$common_code"'
     if (opendir(my $sd, $slotdir)) { push @marks, map { "$slotdir/$_" } grep { /^s\d+\.paused$/ } readdir $sd; }
     for my $m (@marks) { next if $pause{$m}; unlink $m if -e $m; }
 
-    my ($held) = map { /^(memory pressure[^(]*?)(?: \(older runs go first\))?\z/ ? $1 : () } values %why, values %pause;
+    my ($held) = map { /^(memory pressure[^(]*?)(?: \([^)]*first\))?\z/ ? $1 : () } values %why, values %pause;
     free_models($held) if defined $held;
   }
 
@@ -1284,8 +1326,8 @@ exec perl -e "$common_code"'
 
   # Log the end of each run to $dir/runs.tsv, then tune the auto cap from it.
   sub outcome {
-    my ($code, $secs, $load0, $peak, $busy0, $by_watchdog) = @_;
-    record_duration($secs) if $code == 0;
+    my ($code, $secs, $load0, $peak, $busy0, $by_watchdog, $ran) = @_;
+    record_duration($ran) if $code == 0;
     (my $pn = $proj) =~ s{.*/}{};
     my $ml = setting("HEAVY_RUN_MAX_LOAD", "heavy_run_max_load", 0, sub { $_[0] eq "auto" || $is_num->($_[0]) });
     my ($cap) = $ml eq "auto" ? auto_cap($dir) : ($ml);
@@ -1363,7 +1405,7 @@ exec perl -e "$common_code"'
     flock($tfh, LOCK_EX) or die "cannot lock $tmp: $!\n";
     # Lines 2 and 3 keep the layout older heavy-run code reads.
     print $tfh "$info\nwait=\nproject=$proj\nkind=v2\nexclusive=$exclusive\nbrowser=$browser_run\nreader=project-id-v1\nkey=$key\n";
-    print $tfh "wait_started=$wait_started\n" if $exclusive;
+    print $tfh "wait_started=$wait_started\nwait_limit=$exclusive_wait\n" if $exclusive;
     $tfh->flush;
     $name = sprintf("%010d-%d", $n, $$);
     rename($tmp, "$queue/$name") or do { unlink $tmp; die "cannot rename $tmp: $!\n" };
@@ -1442,7 +1484,7 @@ exec perl -e "$common_code"'
   }
   # Both paths leave the loop with a lock. The wait deadline no longer applies.
   for my $sig (@handled) { $SIG{$sig} = "DEFAULT"; }
-  if (open(my $ls, ">", $last_start)) { close $ls; }
+  if (open(my $ls, ">", $last_start)) { print $ls $slot eq "exclusive" ? $slot : "s$slot", " $key\n"; close $ls; }
   $nopause_run = 1 if $exclusive && $slot ne "exclusive";
   my $slotfile = $slot eq "exclusive" ? $lock : "$slotdir/s$slot";
   my $ownerfile = $slot eq "exclusive" ? $owner : "$slotdir/s$slot.owner";
@@ -1507,14 +1549,28 @@ exec perl -e "$common_code"'
   close $go;
   my ($load0, $peak, $peak_at, $busy0) = (load1(), 0, 0, snapshot()->{busy});
   $peak = $load0;
-  my $stopped = 0;
+  my ($stopped, $stopped_at, $stopped_for) = (0, 0, 0);
+  my $stop_why = "";
+  # The pause lines of the owner file: each later rewrite keeps them.
+  my $pauses = "";
+  # Every STOP and CONT goes through here, so the stopped time adds up.
+  my $set_stopped = sub {
+    my ($on) = @_;
+    return if $on == $stopped;
+    if ($on) { $stopped_at = monotonic(); } else { $stopped_for += monotonic() - $stopped_at; }
+    $stopped = $on;
+    $pauses = sprintf("paused=%d\n", $stopped_for)
+      . ($on ? sprintf("paused_since=%.3f\n", Time::HiRes::time()) : "");
+    # A run the watchdog stops keeps its "stopped=" line.
+    put($ownerfile, $record . $pauses) if $stop_why eq "";
+  };
   for my $sig (@handled) {
     $SIG{$sig} = sub {
       kill $sig, $pid;
       return unless $stopped;
       kill "CONT", tree($pid);
       # If the command catches the signal, the loop must enforce the pause again.
-      $stopped = 0;
+      $set_stopped->(0);
     };
   }
   POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), $set_sig);
@@ -1547,7 +1603,7 @@ exec perl -e "$common_code"'
   my $clock = sub { return Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) };
   my ($last_loop, $ran, $used, $idle_from, $used_from, $looked, $reported, %cpu_seen) = ($clock->(), 0, 0);
   $idle_from = $used_from = $looked = $last_loop;
-  my ($stop_why, $kill_at, $scanned, %victims) = ("", 0, 0);
+  my ($kill_at, $scanned, %victims) = (0, 0);
   # "[dd-]hh:mm:ss" (Linux) or "m:ss.cc" (macOS).
   sub cpu_seconds {
     my ($t) = @_;
@@ -1575,7 +1631,7 @@ exec perl -e "$common_code"'
     my ($now) = @_;
     $used = 0;
     $idle_from = $used_from = $now;
-    put($ownerfile, $record) if $reported;
+    put($ownerfile, $record . $pauses) if $reported;
     $reported = 0;
   };
   my $stop_run = sub {
@@ -1583,7 +1639,7 @@ exec perl -e "$common_code"'
     $stop_why = $why;
     %victims = map { $_ => 1 } tree($pid);
     print STDERR "heavy-run: stopping the run: $why\n";
-    put($ownerfile, $record . "stopped=$why\n");
+    put($ownerfile, $record . $pauses . "stopped=$why\n");
     if (open(my $wl, ">>", $waitlog)) { print $wl stamp(), " stopped pid=$pid slot=$slot reason=$why\n"; close $wl; }
     kill "TERM", keys %victims;
     kill "CONT", keys %victims;
@@ -1632,7 +1688,7 @@ exec perl -e "$common_code"'
     $used = 0;
     $used_from = $now;
     my $secs = int($now - $idle_from);
-    put($ownerfile, $record . "idle_since=" . (time - $secs) . "\n");
+    put($ownerfile, $record . $pauses . "idle_since=" . (time - $secs) . "\n");
     (my $pn = $proj) =~ s{.*/}{};
     # Only the program name: arguments can hold private text.
     (my $cn = $cmd[0]) =~ s{.*/}{}s;
@@ -1649,8 +1705,8 @@ exec perl -e "$common_code"'
     $watchdog->();
     if (time - $peak_at >= 5) { $peak_at = time; my $l = load1(); $peak = $l if $l > $peak; }
     my $why = $ticket && $stop_why eq "" ? read1($mark) : "";
-    if ($why ne "" && !$stopped) { kill "STOP", tree($pid); $stopped = 1; print STDERR "heavy-run: paused: $why\n"; }
-    elsif ($why eq "" && $stopped) { kill "CONT", tree($pid); $stopped = 0; print STDERR "heavy-run: resumed\n"; }
+    if ($why ne "" && !$stopped) { kill "STOP", tree($pid); $set_stopped->(1); print STDERR "heavy-run: paused: $why\n"; }
+    elsif ($why eq "" && $stopped) { kill "CONT", tree($pid); $set_stopped->(0); print STDERR "heavy-run: resumed\n"; }
     select(undef, undef, undef, 0.2);
   }
   my $st = $?;
@@ -1670,7 +1726,16 @@ exec perl -e "$common_code"'
     : POSIX::WIFSIGNALED($st) ? 128 + POSIX::WTERMSIG($st) : POSIX::WEXITSTATUS($st);
   truncate($ownerfile, 0);
   unlink $mark;
-  outcome($code, time - $t_run, $load0, $peak, $busy0, $stop_why ne "");
+  # The history keeps the run time: without stopped time and sleep.
+  my $gap = $clock->() - $last_loop;
+  $ran += $gap unless $stopped || $gap > 30;
+  # waited= ends at the start of the run; this line adds what came after.
+  $set_stopped->(0);
+  if ($stopped_for >= 1 && open(my $wl, ">>", $waitlog)) {
+    printf $wl "%s paused=%d pid=%d slot=%s\n", stamp(), $stopped_for, $$, $slot;
+    close $wl;
+  }
+  outcome($code, time - $t_run, $load0, $peak, $busy0, $stop_why ne "", int($ran + 0.5));
   ungate() if $ticket;
   exit($code);
 ' "$lock" "$owner" "$level" "$queue" "$dir/seq" "$waitlog" "$priority_code" "$dir" "$exclusive" "$command_umask" "$@"

@@ -962,8 +962,18 @@ writes no temporary file (#921).
 (2026-11-01): suites pass the memory check at start, then grow together. A frozen Mac shows
 `force_off` in `/Library/Logs/DiagnosticReports/ResetCounter-*`. With more slots, two limits
 apply. One project (a repo and its worktrees) holds at most `heavy_run_project_slots` (3).
-The memory guard stops every run but the oldest while memory pressure is high, so the
-oldest finishes and frees memory; the rest go on when pressure clears.
+While memory pressure is high, the memory guard lets one run go on and stops the rest.
+The rest go on when pressure clears.
+
+- Under `warn`, the run with the least known time left goes on. A run without
+  history counts as the longest. Ties go to the oldest.
+- Under `critical` (or a custom probe), the oldest run goes on.
+- The run that goes on is picked among the runs the real-time rule lets go on.
+  So with active runs, no exclusive run in the slot and a real-time allowance of
+  1 or more, at least one run is never paused. With an allowance of 0 (the
+  default), a real-time app stops them all.
+- A paused run names the rule: `(the run with the least time left goes first)`
+  under `warn`, else `(older runs go first)`.
 
 ### Browser runs (`heavy-run --browser`)
 
@@ -1090,6 +1100,7 @@ memory pressure, free memory, and free disk checks still apply.
   `load from heavy-run runs: about <n> cores (<k> running; the cap holds runs from <floor> running)`.
   `<n>` is the CPU use of the running process trees. When it is much smaller
   than the load, waiting will not lower the load.
+  Where `ps` is not allowed (some sandboxes), the line says `unknown`.
 
 ### Short runs first and wait reasons
 
@@ -1103,21 +1114,26 @@ less, and runs over 5 minutes used 78% of the run time.
   Duration sorting stops at an exclusive ticket or a ticket that has waited
   5 times the limit (300 seconds by default). The scheduler can still skip
   an aged ticket when its project or browser has reached its cap.
-- While an exclusive ticket waits for running commands, the scheduler adds
-  each running command’s last successful duration to its start time. The
-  later command must finish strictly before both the latest known finish
-  and the end of the exclusive command’s first 600 seconds of waiting.
-  For example, a 1,800-second command stays queued even if a running
-  command usually takes 3,600 seconds. The running command may end early.
-  A command without history cannot pass or extend the deadline.
-- The 600-second limit uses a monotonic clock, so setting the system clock
-  back cannot extend it. An active exclusive command always runs alone.
-  Estimates can be wrong, so a command that overruns can delay the start.
-  The exclusive wait timeout still applies.
-- `heavy-run --status` shows when a duration is missing, an older waiter
-  disables backfilling, a command does not fit or the 600-second window
-  has closed. Slot, project, browser,
-  ramp, load and memory checks still apply.
+- While an exclusive ticket waits for running commands, the scheduler takes
+  each running command’s last passed time, less the time it has run. Paused
+  time does not count as run time.
+  - An end after the exclusive deadline (`heavy_run_exclusive_wait_seconds`):
+    the exclusive command holds nobody.
+  - 60 seconds or less left: the queue holds, so the exclusive command starts.
+  - More time left: a queued command starts if it ends before the running ones.
+  - No known end: the queue holds only in the last 120 seconds of the exclusive
+    wait. A command has no known end without history, or when it runs 60
+    seconds or more over its history.
+- So new commands can pass an exclusive command until those last 120 seconds.
+  Each exclusive command gets that hold once. With a wait limit of 120 seconds
+  or less, the hold covers its whole wait.
+- An active exclusive command always runs alone.
+- `heavy-run --status` shows when a duration is missing, a command does not
+  fit, an older waiter disables backfilling, the start is near (`ends soon`) or the
+  last part of the wait began (`last 120s of its wait`).
+  Slot, project, browser, ramp, load and memory checks still apply.
+- The ramp has no pause when the last started command has ended, or when its
+  history says 10 seconds or less.
 - Only a run that exits 0 counts. A failed or killed run changes nothing.
 - While an older `heavy-run` waits in the queue, the arrival order applies.
 - `heavy-run` keeps the seconds of each command in
@@ -1138,7 +1154,26 @@ command, arguments or project name. Wait reasons use seconds.
 
 The reasons are `load`, `slots`, `ramp`, `memory`, `free-memory`, `disk`,
 `project-cap`, `browser`, `exclusive`, `realtime` and `other`. A run behind
-another run counts the reason that holds that run. To sum them per day:
+another run counts the reason that holds that run.
+
+`waited=` ends when the run starts. A run that was paused later adds a second
+line when it ends, with the seconds it stood stopped:
+
+```text
+2026-12-24T17:20:41 paused=522 pid=77480 slot=1
+```
+
+The queue goal is that 95 of 100 runs wait 300 seconds or less. To read it,
+add both numbers of each run (`waited=` alone is the older reading):
+
+```bash
+awk '$2 ~ /^waited=/ { split($2, w, "="); split($3, p, "="); t[NR] = w[2]; open[p[2]] = NR }
+  $2 ~ /^paused=/ { split($2, w, "="); split($3, p, "="); if (p[2] in open) t[open[p[2]]] += w[2] }
+  END { for (i in t) print t[i] }' ~/.local/state/dotfiles/heavy-run-waits.log |
+  sort -n | awk '{ a[NR] = $1 } END { if (NR) print a[int((NR * 95 + 99) / 100)] }'
+```
+
+To sum the wait reasons per day:
 
 ```bash
 awk '/ why=/ { split($NF, f, /[=,]/); day = substr($1, 1, 10)

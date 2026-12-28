@@ -1128,14 +1128,54 @@ queue_short_batch() {
   for i in $(seq 15); do "$SCRIPT" sh -c 'echo short >> "$EVENTS"' & done
 }
 
-@test "heavy-run: a 3600s estimate cannot admit an 1800s run before an early finish" {
+@test "heavy-run: a holder that ends after the exclusive deadline holds nobody" {
   queue_exclusive_gap 60 3600 1800
-  wait_queued 2 "exclusive: 1800s does not fit"
+  long_ran() { [ "$output" = long ]; }
+  ask_until long_ran cat "$EVENTS"
   advance 4
   release_fifo_holder
   wait
-  [ "$(cat "$EVENTS")" = $'exclusive\nlong' ]
+  [ "$(cat "$EVENTS")" = $'long\nexclusive' ]
   grep -q ' waited=4 .* slot=exclusive ' "$HEAVY_RUN_DIR/waits.log"
+}
+
+@test "heavy-run: exclusive: a holder that ends within 60s but after the deadline holds nobody" {
+  export HEAVY_RUN_EXCLUSIVE_WAIT=30
+  queue_exclusive_gap 60 50 3
+  long_ran() { [ "$output" = long ]; }
+  ask_until long_ran cat "$EVENTS"
+  release_fifo_holder
+  wait
+}
+
+# The holder is far over its history, so it has no known end. New runs keep
+# arriving: they pass until the last 120s of the wait, and again after it.
+@test "heavy-run: exclusive: an unknown end holds the queue only in the last 120s" {
+  queue_exclusive_gap 60 10 3
+  local t n=1
+  seen() { [ "${#lines[@]}" -eq "$n" ]; }
+  for t in 100 300 500 700; do
+    advance "$t"
+    n=$((n + 1))
+    "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
+    ask_until seen cat "$EVENTS"
+  done
+  advance 790
+  "$SCRIPT" sh -c 'echo late >> "$EVENTS"' &
+  wait_queued 2 "behind queue 1"
+  "$SCRIPT" --status | grep -Fq "(last 120s of its wait)"
+  advance 850
+  "$SCRIPT" sh -c 'echo late >> "$EVENTS"' &
+  wait_queued 3
+  ! grep -q late "$EVENTS"
+  advance 900
+  two_late() { [ "$(grep -c '^late$' "$EVENTS")" -eq 2 ]; }
+  ask_until two_late cat "$EVENTS"
+  release_fifo_holder
+  wait
+  ! grep -q exclusive "$EVENTS"
+  run "$SCRIPT" --help
+  [[ "$output" == *"last 120s"* ]]
 }
 
 @test "heavy-run: strict arrival order costs 700s per short command" {
@@ -1151,7 +1191,7 @@ queue_short_batch() {
   [ "$(grep -c ' waited=700 ' "$HEAVY_RUN_DIR/waits.log")" -eq 18 ]
 }
 
-@test "heavy-run: 15 short runs fit before an exclusive start and admission closes at 600s" {
+@test "heavy-run: short runs pass an exclusive waiter until 60s before its start" {
   queue_exclusive_gap 60
   queue_short_batch
   all_short() { [ "${#lines[@]}" -eq 15 ] && [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]; }
@@ -1159,14 +1199,20 @@ queue_short_batch() {
   wait_queued 3 "exclusive: no duration history"
   grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)"
   [ "$(grep -c ' waited=0 ' "$HEAVY_RUN_DIR/waits.log")" -eq 16 ]
-  advance 599
-  advance 600 400
+  # Past the old 600s window: the holder ends in 100s, so a short run passes.
+  advance 600
   "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
-  wait_queued 4 "exclusive: admission closed after 600s"
+  sixteen() { [ "$(grep -c '^short$' "$EVENTS")" -eq 16 ]; }
+  ask_until sixteen cat "$EVENTS"
+  advance 650
+  wait_queued 3 "exclusive: waiting for 1 running run(s) to end (ends soon)"
+  "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
+  wait_queued 4 "behind queue 1"
+  [ "$(grep -c '^short$' "$EVENTS")" -eq 16 ]
   advance 700
   release_fifo_holder
   wait
-  [ "$(sed -n '16p' "$EVENTS")" = exclusive ]
+  [ "$(sed -n '17p' "$EVENTS")" = exclusive ]
   grep -q ' waited=700 .* slot=exclusive ' "$HEAVY_RUN_DIR/waits.log"
 }
 
@@ -1184,14 +1230,19 @@ queue_short_batch() {
 @test "heavy-run: slots: --exclusive waits for running runs, then blocks later runs" {
   export HEAVY_RUN_SLOTS=4
   log="$BATS_TEST_TMPDIR/order"
+  # A holder with a known, short time: the queue is held for it.
+  : > "$BATS_TEST_TMPDIR/release"
+  start_holder
+  wait "$!"
+  rm "$RELEASE_ALL"
   start_holder
   wait_held 1
   "$SCRIPT" --exclusive sh -c "echo excl-start >>'$log'; sleep 1; echo excl-end >>'$log'" &
-  wait_queued 1 "exclusive: waiting for 1 running run(s) to end (no usable holder history)"
+  wait_queued 1 "exclusive: waiting for 1 running run(s) to end (ends soon)"
   "$SCRIPT" sh -c "echo after >>'$log'" &
   wait_queued 2
   run "$SCRIPT" --status
-  [[ "${lines[2]}" == "queue 1: "*"[exclusive] (waiting: exclusive: waiting for 1 running run(s) to end (no usable holder history))" ]]
+  [[ "${lines[2]}" == "queue 1: "*"[exclusive] (waiting: exclusive: waiting for 1 running run(s) to end (ends soon))" ]]
   [[ "${lines[3]}" == "queue 2: "*"(waiting: behind queue 1)" ]]
   [ ! -e "$log" ]
   : > "$RELEASE_ALL"
@@ -2081,7 +2132,7 @@ assert_adopts_concurrent_queue_directory() {
   rm "$BATS_TEST_TMPDIR/pressure"
   wait "$new_pid"
   [ "$(wc -l < "$new")" -eq 12 ]
-  grep -q "heavy-run: paused: memory pressure warn (older runs go first)" "$BATS_TEST_TMPDIR/err"
+  grep -q "heavy-run: paused: memory pressure warn (the run with the least time left goes first)" "$BATS_TEST_TMPDIR/err"
   grep -q "heavy-run: resumed" "$BATS_TEST_TMPDIR/err"
   wait
 }
@@ -2691,4 +2742,212 @@ auto_env() {
   [[ "$output" == *'HEAVY_RUN_IDLE_SECONDS value "off" is not valid, using 600'* ]]
   [[ "$output" == *'HEAVY_RUN_MAX_SECONDS value "1h" is not valid, using 0'* ]]
   [[ "$output" == *ran* ]]
+}
+
+@test "heavy-run: exclusive: a run with no known end does not hold the queue" {
+  export HEAVY_RUN_SLOTS=4
+  start_holder
+  wait_held 1
+  "$SCRIPT" --exclusive true &
+  wait_queued 1
+  run timeout 15 "$SCRIPT" echo passed
+  release_all
+  [ "$status" -eq 0 ]
+  [ "$output" = passed ]
+}
+
+# State as the older version writes it: no paused fields in the owner file, an
+# empty last-start and an exclusive ticket without its wait limit.
+@test "heavy-run: old and new at once: state files of the older version are read" {
+  export HEAVY_RUN_SLOTS=3 HEAVY_RUN_RAMP=1
+  mkdir -p "$HEAVY_RUN_DIR/slots" "$HEAVY_RUN_DIR/queue"
+  : > "$HEAVY_RUN_DIR/last-start"
+  perl -MFcntl=:flock -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e '
+    $SIG{ALRM} = "DEFAULT"; alarm 30;
+    my ($d, $ready) = @ARGV;
+    open(my $l, ">>", "$d/lock") or die; flock($l, LOCK_SH) or die;
+    open(my $s, ">>", "$d/slots/s1") or die; flock($s, LOCK_EX) or die;
+    open(my $o, ">", "$d/slots/s1.owner") or die;
+    printf $o "12:00:00 pid=%d cwd=/x cmd=old\nproject=fixture\nstart=%.3f\nreader=project-id-v1\nnopause=0\nbrowser=0\n", $$, time;
+    close $o;
+    open(my $t, ">", "$d/queue/0000000001-$$") or die; flock($t, LOCK_EX) or die;
+    select((select($t), $| = 1)[0]);
+    printf $t "pid=%d cwd=/x cmd=old [exclusive]\nwait=\nproject=fixture\nkind=v2\nexclusive=1\nbrowser=0\nwait_started=%f\n", $$, clock_gettime(CLOCK_MONOTONIC);
+    open(my $r, ">", $ready) or die; close $r;
+    sleep 30;
+  ' "$HEAVY_RUN_DIR" "$BATS_TEST_TMPDIR/old-ready" &
+  local old=$! i
+  for i in $(seq 50); do [ -e "$BATS_TEST_TMPDIR/old-ready" ] && break; sleep 0.1; done
+  run --separate-stderr timeout 15 "$SCRIPT" echo ran
+  local ran_status=$status ran_out=$output ran_err=$stderr
+  run --separate-stderr "$SCRIPT" --status
+  kill "$old"
+  wait "$old" || true
+  [ "$ran_status" -eq 0 ]
+  [ "$ran_out" = ran ]
+  [ -z "$ran_err" ]
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+}
+
+@test "heavy-run: ramp: no pause after a run that already ended" {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_RAMP=30
+  start_holder
+  wait_held 1
+  touch -t 200001010000 "$HEAVY_RUN_DIR/last-start"
+  "$SCRIPT" true
+  run timeout 10 "$SCRIPT" echo next
+  release_all
+  [ "$status" -eq 0 ]
+  [ "$output" = next ]
+}
+
+@test "heavy-run: ramp: no pause after a run that is known to be short" {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_RAMP=30
+  local quick="until [ -e '$BATS_TEST_TMPDIR/release' ]; do sleep 0.05; done"
+  : > "$BATS_TEST_TMPDIR/release"
+  "$SCRIPT" sh -c "$quick"
+  rm "$BATS_TEST_TMPDIR/release"
+  start_holder
+  wait_held 1
+  touch -t 200001010000 "$HEAVY_RUN_DIR/last-start"
+  "$SCRIPT" sh -c "$quick" &
+  wait_held 2
+  run timeout 10 "$SCRIPT" echo next
+  release_all
+  [ "$status" -eq 0 ]
+  [ "$output" = next ]
+}
+
+# Two runs with a known time: the older has 500s, the newer 100s. Sets the
+# environment to the pressure text $1 and leaves both going, without pressure.
+two_known_runs() {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_PROBE="test -e '$BATS_TEST_TMPDIR/pressure' && echo $1"
+  local history="$HEAVY_RUN_DIR/durations.tsv" name i
+  local release="$BATS_TEST_TMPDIR/release"
+  FIFO_RELEASE="$release"
+  : > "$release"
+  for name in older newer; do
+    "$SCRIPT" sh -c "while [ ! -e '$release' ]; do echo . >> '$BATS_TEST_TMPDIR/$name'; sleep 0.25; done"
+  done
+  awk 'BEGIN {FS=OFS="\t"} {$2 = NR == 1 ? 500 : 100; print}' "$history" > "$history.new"
+  mv "$history.new" "$history"
+  rm "$release"
+  for name in older newer; do
+    "$SCRIPT" sh -c "while [ ! -e '$release' ]; do echo . >> '$BATS_TEST_TMPDIR/$name'; sleep 0.25; done" &
+    for i in $(seq 50); do [ -s "$BATS_TEST_TMPDIR/$name" ] && break; sleep 0.1; done
+  done
+}
+
+# Sets older_grew and newer_grew (lines written in one second under pressure).
+grown_under_pressure() {
+  : > "$BATS_TEST_TMPDIR/pressure"
+  sleep 2.5
+  local o n
+  o=$(wc -l < "$BATS_TEST_TMPDIR/older") n=$(wc -l < "$BATS_TEST_TMPDIR/newer")
+  sleep 1
+  older_grew=$(($(wc -l < "$BATS_TEST_TMPDIR/older") - o))
+  newer_grew=$(($(wc -l < "$BATS_TEST_TMPDIR/newer") - n))
+  rm "$BATS_TEST_TMPDIR/pressure"
+  release_fifo_holder
+  wait
+}
+
+@test "heavy-run: memory guard: under warn the run with the least time left goes on" {
+  two_known_runs "memory pressure warn"
+  grown_under_pressure
+  [ "$newer_grew" -gt 0 ]
+  [ "$older_grew" -eq 0 ]
+}
+
+@test "heavy-run: memory guard: under critical only the oldest run goes on" {
+  two_known_runs "memory pressure critical"
+  grown_under_pressure
+  [ "$older_grew" -gt 0 ]
+  [ "$newer_grew" -eq 0 ]
+}
+
+# The real-time rule keeps the oldest run; the newer one has less time left.
+# Both holds at once must leave one run going.
+both_holds() {
+  rt_probe_setup
+  export HEAVY_RUN_REALTIME_SLOTS=1
+  rt_probe_mode clear
+  two_known_runs "$1"
+  rt_probe_mode present
+  grown_under_pressure
+  [ "$older_grew" -gt 0 ]
+  [ "$newer_grew" -eq 0 ]
+}
+
+@test "heavy-run: memory guard: with one real-time slot under warn one run goes on" {
+  both_holds "memory pressure warn"
+}
+
+@test "heavy-run: memory guard: with one real-time slot under critical one run goes on" {
+  both_holds "memory pressure critical"
+}
+
+# A stop by the watchdog rewrites the owner file: the pause total must stay.
+@test "heavy-run: a run the watchdog stops keeps its pause total" {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_PROBE="test -e '$BATS_TEST_TMPDIR/pressure' && echo memory pressure warn"
+  start_holder
+  wait_held 1
+  local out="$BATS_TEST_TMPDIR/new" i owner="$HEAVY_RUN_DIR/slots/s2.owner"
+  HEAVY_RUN_MAX_SECONDS=4 "$SCRIPT" sh -c "trap '' TERM; while :; do echo . >> '$out'; sleep 0.25; done" 2>/dev/null &
+  local new_pid=$!
+  for i in $(seq 50); do [ -s "$out" ] && break; sleep 0.1; done
+  : > "$BATS_TEST_TMPDIR/pressure"
+  sleep 3
+  rm "$BATS_TEST_TMPDIR/pressure"
+  for i in $(seq 100); do grep -q '^stopped=' "$owner" 2>/dev/null && break; sleep 0.1; done
+  grep -q '^stopped=' "$owner"
+  grep -q '^paused=[1-9]' "$owner"
+  wait "$new_pid" || true
+  release_all
+}
+
+# One run that works about 2s and stands stopped for about 5s.
+paused_run() {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_PROBE="test -e '$BATS_TEST_TMPDIR/pressure' && echo memory pressure warn"
+  start_holder
+  wait_held 1
+  local out="$BATS_TEST_TMPDIR/new" i
+  "$SCRIPT" sh -c "for i in \$(seq 8); do echo \$i >> '$out'; sleep 0.25; done" &
+  local new_pid=$!
+  for i in $(seq 50); do [ -s "$out" ] && break; sleep 0.1; done
+  : >"$BATS_TEST_TMPDIR/pressure"
+  sleep 5
+  rm "$BATS_TEST_TMPDIR/pressure"
+  wait "$new_pid"
+}
+
+@test "heavy-run: a stopped run keeps its short time in the history" {
+  paused_run
+  local secs
+  secs=$(tail -n 1 "$HEAVY_RUN_DIR/durations.tsv" | cut -f 2)
+  release_all
+  echo "recorded ${secs}s"
+  [ "$secs" -le 4 ]
+}
+
+@test "heavy-run: the wait log says how long a run stood stopped" {
+  paused_run
+  release_all
+  cat "$HEAVY_RUN_DIR/waits.log"
+  grep -Eq ' paused=([2-9]|1[0-9]) pid=[0-9]+ slot=2$' "$HEAVY_RUN_DIR/waits.log"
+}
+
+@test "heavy-run: --status says the load from runs is unknown when ps is not allowed" {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MAX_LOAD=40 HEAVY_RUN_LOAD_PROBE="echo 62"
+  local bin="$BATS_TEST_TMPDIR/noperm"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\necho "ps: operation not permitted" >&2\nexit 1\n' > "$bin/ps"
+  chmod +x "$bin/ps"
+  start_holder
+  wait_held 1
+  PATH="$bin:$PATH" run "$SCRIPT" --status
+  release_all
+  [[ "$output" == *"load from heavy-run runs: unknown (ps is not allowed here; 1 running; "* ]]
+  [[ "$output" != *"about 0.0 cores"* ]]
 }

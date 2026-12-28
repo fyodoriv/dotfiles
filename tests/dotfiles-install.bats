@@ -92,6 +92,14 @@ case "$1" in
 esac'
   for tool in launchctl brew killall xcode-select; do stub "$tool" "echo \"$tool \$*\" >> \"\$LOG\""; done
   stub zsh 'exit 0'
+  # Real installs never start twice in one second, and the install refuses to
+  # share a backup folder. So each backup stamp here waits for a new second.
+  stub date 'if [ "$*" = "+%Y%m%d-%H%M%S" ]; then
+  last="${0%/*}/last-stamp"; now="$(/bin/date "$@")"
+  while [ "$now" = "$(cat "$last" 2>/dev/null)" ]; do sleep 0.1; now="$(/bin/date "$@")"; done
+  echo "$now" | tee "$last"; exit 0
+fi
+exec /bin/date "$@"'
   stub doctor 'echo "doctor $*" >> "$LOG"'
   # Homebrew jq lives under the brew prefix; the endpoint scripts need it.
   mkdir -p "$TEST_DIR/brew/bin"; printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/brew/bin/jq"; chmod +x "$TEST_DIR/brew/bin/jq"

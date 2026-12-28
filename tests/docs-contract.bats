@@ -110,3 +110,12 @@ AGENT_GUIDE_MAX_BYTES=10000
     CONTRIBUTING.md docs/faq.md docs/security-model.md docs/user-stories/ docs/forking-guide.md
   [ "$status" -eq 1 ] || { echo "$output"; return 1; }
 }
+
+@test "Orca setup is discoverable from the docs map and worktree rules" {
+  local guide="$DOTFILES_DIR/docs/orca.md"
+  grep -Fq '(orca.md)' "$DOTFILES_DIR/docs/README.md"
+  grep -Fq '(docs/orca.md)' "$DOTFILES_DIR/AGENTS.md"
+  grep -Fq 'orca skills install' "$guide"
+  grep -Fq 'dotfiles doctor --module orca' "$guide"
+  grep -Fq '(module-reference.md#orca-conditional)' "$guide"
+}

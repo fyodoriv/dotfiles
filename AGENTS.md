@@ -100,7 +100,7 @@ Claude Code runs `claude-opus-5-6` at `xhigh`, pinned by dotfiles and agentbrew;
 - Migration inventory CI refreshes the ledger blob pins itself. Do not commit a refresh in your PR; re-review a hand-pinned program only when you change it. See [CI](docs/ci-setup.md).
 - Root helpers need .chezmoiignore entries.
 - [Declared skills](docs/user-stories/README.md#agent-workflow-acceptance).
-- **Worktrees**: `~/apps/tooling/wt/` or Orca's `~/orca/workspaces/`; never edit the live checkout: `dotfiles-sync` commits it.
+- Use `~/apps/tooling/wt/` or [Orca worktrees](docs/orca.md) (socket may fail). Never edit the auto-committed live checkout.
 - **Global hooks**: Agents must keep the configured `core.hooksPath` on commit and push. Test hook changes in CI. [Rule 9](docs/agent-hooks.md).
 - **Local tests**: `block-local-tests.sh` enforces hosted testing. Only a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1`. Prove bugs with a red CI run.
 - **npm in the sandbox** prints `failed to copy trust settings`: harmless; use `env -u NODE_USE_SYSTEM_CA`.

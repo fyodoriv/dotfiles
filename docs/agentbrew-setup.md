@@ -78,38 +78,19 @@ never reads the Agentfile.
 
 ## Use the terminal Codex setup in Orca
 
-In Orca 1.4.221 or later, select **System default** for Codex in the account
-switcher. This uses the same `~/.codex` home as terminal Codex, including the
-MCP servers, skills, and model settings. Restart any Codex terminal pane that
-started with a different account. Check that Orca's launch options do not
-override the model or reasoning effort if you want them to come from Codex config.
-[Orca's Codex guide](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/agents/codex.mdx#system-default-vs-extra-accounts)
-describes the account options and their homes.
+In Orca 1.4.221 or later, choose **System default** for Codex. If
+`orca account select --help` lists Codex, you can also run
+`orca account select --agent codex --account system`. Restart existing panes.
+This account shares terminal Codex settings. Leave Orca's legacy runtime
+home alone. Check launch overrides if the model or reasoning effort differs.
 
-If `orca account select --help` lists `codex` among its agents, you can also
-run `orca account select --agent codex --account system`.
+For repositories that must stay untrusted, set **Agent Folder Trust** to
+**Let agents ask** before launching Codex. Otherwise Orca can override a
+trust refusal. Trusting the workspace root alone does not cover each checkout.
+Compare `/mcp`, `/skills` and `/status` in both terminals in the same worktree.
 
-Codex checks the trust of each worktree when loading its local settings.
-Orca can set that trust when it launches Codex. For repos that should stay
-untrusted, set **Agent Folder Trust** to **Let agents ask** in the repository
-settings before launching Codex. Otherwise Orca can replace an explicit
-untrusted entry. If Codex prompts, confirm the worktree only if you trust
-its contents.
-
-To trust a session opened directly in `~/orca/workspaces`, use its absolute
-path in `~/.codex/config.toml`. This entry applies to the root directory.
-Each worktree needs trust through its own path or its main Git checkout.
-
-```toml
-[projects."/Users/example/orca/workspaces"]
-trust_level = "trusted"
-```
-
-Use your own home path in the entry. Open the same worktree in a fresh Orca
-Codex pane and in terminal Codex. Compare `/mcp`, `/skills`, and `/status`
-to check the MCP servers, skills, and model. The legacy
-`codex-runtime-home/home/config.toml` under Orca's app data belongs to
-Orca. System default sessions read `~/.codex/config.toml`.
+See [Orca setup](orca.md) and
+[Orca's Codex account guide](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/agents/codex.mdx#system-default-vs-extra-accounts).
 
 ## Add an MCP server on one Mac
 

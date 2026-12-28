@@ -88,6 +88,7 @@ acquire_lock() {
     scope_record=$'group\n'
   fi
   lock_parent=$(dirname "$DOTFILES_LOCK")
+  local no_file=0
 
   while true; do
     # Write the PID to a private temp file, then hard-link it into place.
@@ -124,7 +125,10 @@ acquire_lock() {
     rm -f "$tmp_lock"
 
     if [ ! -e "$DOTFILES_LOCK" ]; then
-      if [ -d "$lock_parent" ]; then
+      # A few tries cover a lock freed just now. A folder that cannot be
+      # written never gets a lock file.
+      no_file=$((no_file + 1))
+      if [ -d "$lock_parent" ] && [ "$no_file" -lt 5 ]; then
         continue
       fi
       warn "[lock] Cannot create lock at $DOTFILES_LOCK — fix: mkdir -p \"$lock_parent\" and check it is writable"
@@ -222,7 +226,11 @@ wait_for_lock() {
   while ! acquire_lock "$caller" "$scope"; do
     # No lock file after a failed try means it cannot be made (no folder,
     # no write access, a folder in its place); acquire_lock said why.
-    [ -f "$DOTFILES_LOCK" ] || return 1
+    if [ ! -f "$DOTFILES_LOCK" ]; then
+      # The holder may have let go since that try. Quiet: it said why already.
+      acquire_lock "$caller" "$scope" >/dev/null 2>&1 && break
+      [ -f "$DOTFILES_LOCK" ] || return 1
+    fi
     lock_pid=$(head -1 "$DOTFILES_LOCK" 2>/dev/null || echo "?")
     lock_caller=$(sed -n '2p' "$DOTFILES_LOCK" 2>/dev/null || echo "unknown")
     if [ "$waited" -ge "$max_wait" ]; then

@@ -65,7 +65,8 @@ def defaults(key, operation, *args):
     if result.returncode:
         if operation in ("read", "delete") and "does not exist" in result.stderr:
             return None
-        raise ValueError(f"cannot {operation} {domain} {name}")
+        reason = " ".join(result.stderr.split())
+        raise ValueError(f"cannot {operation} {domain} {name}" + (f" ({reason})" if reason else ""))
     return result.stdout.removesuffix("\n")
 
 

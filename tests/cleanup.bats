@@ -360,3 +360,83 @@ _stub_package_managers() {
   [ "$status" -eq 0 ]
   grep -Fx "cache clean --force" "$TEST_DIR/npm.log"
 }
+
+@test "a Gradle cache with a file used this month stays, an idle one goes" {
+  _load_is_safe_path
+  local caches="$HOME/.gradle/caches"
+  mkdir -p "$caches/modules-2/files/deep" "$caches/8.1/scripts"
+  touch "$caches/modules-2/files/deep/dep.jar" "$caches/8.1/scripts/old.bin"
+  find "$caches" -exec touch -t 202001010000 {} +
+  # Only a file deep inside is new: the top folder keeps its old time.
+  touch "$caches/modules-2/files/deep/dep.jar"
+  DRY_RUN=false
+  _stub_process_list 'echo idle'
+
+  run clean_gradle_caches
+
+  [ "$status" -eq 0 ]
+  [ -f "$caches/modules-2/files/deep/dep.jar" ]
+  [ ! -e "$caches/8.1" ]
+}
+
+_stub_process_list() {
+  mkdir -p "$TEST_DIR/stub"
+  printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/ps"
+  chmod +x "$TEST_DIR/stub/ps"
+  export PATH="$TEST_DIR/stub:$PATH"
+}
+
+_idle_gradle_caches() {
+  _load_is_safe_path
+  caches="$HOME/.gradle/caches"
+  local name
+  for name in "$@"; do
+    mkdir -p "$caches/$name"
+    touch "$caches/$name/old.jar"
+  done
+  find "$caches" -exec touch -t 202001010000 {} +
+  DRY_RUN=false
+}
+
+@test "Gradle caches stay while a Gradle daemon or build runs" {
+  _idle_gradle_caches 8.1
+  local command
+  for command in 'java -cp x.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.1' \
+    'java -Dorg.gradle.appname=gradlew -classpath w.jar org.gradle.wrapper.GradleWrapperMain build'; do
+    _stub_process_list "echo '$command'"
+    run clean_gradle_caches
+    [ "$status" -eq 0 ]
+    [ -f "$caches/8.1/old.jar" ]
+  done
+}
+
+@test "Gradle caches stay when the process check fails" {
+  _idle_gradle_caches 8.1
+  _stub_process_list 'exit 1'
+  run clean_gradle_caches
+  [ "$status" -eq 0 ]
+  [ -f "$caches/8.1/old.jar" ]
+}
+
+@test "the Gradle cache count holds only folders that are gone" {
+  _idle_gradle_caches 8.1 8.2
+  _stub_process_list 'echo idle'
+  rm() { case "$*" in *caches/8.1) return 1 ;; *) command rm "$@" ;; esac; }
+  run clean_gradle_caches
+  unset -f rm
+  [ "$status" -eq 0 ]
+  [ -d "$caches/8.1" ]
+  [ ! -e "$caches/8.2" ]
+  [[ "$output" == *"Cleaned 1 Gradle cache"* ]]
+}
+
+# A full disk can fail a here-string. The check must not need one.
+@test "the Gradle build check does not depend on grep" {
+  _idle_gradle_caches 8.1
+  _stub_process_list "echo 'java org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.1'"
+  grep() { return 2; }
+  run clean_gradle_caches
+  unset -f grep
+  [ "$status" -eq 0 ]
+  [ -f "$caches/8.1/old.jar" ]
+}

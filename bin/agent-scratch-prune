@@ -21,7 +21,8 @@
 #      Steps 3 and 4 keep the whole entry if any nested checkout is unsafe.
 #   4. Old temp entries: files and folders in the macOS per-user temp folder
 #      (getconf DARWIN_USER_TEMP_DIR, where agent mktemp runs land) with no
-#      change for TMP_IDLE_DAYS (default 3, the age macOS itself uses).
+#      change for TMP_IDLE_DAYS (default 3, the age macOS itself uses). The
+#      change time counts too: an unpacked or moved folder keeps old content.
 #      App entries (com.*, .com.*, TemporaryItems) and sockets are skipped. Agents
 #      left 37 GB there in one week on the owner's Mac.
 #   2b. Repo worktrees: every worktree that a git repo directly under
@@ -48,6 +49,8 @@
 # or hold a file open in, and the command lines of running programs, and
 # skips what they name. With no list it deletes no scratch. The command
 # lines can hold secrets: they are compared in memory and never printed.
+# The lists are read again just before each removal; the temp-folder pass
+# (step 4) reads them once per batch.
 #
 # Never touched: dirty or unpushed work, locked worktrees, the applied
 # checkout (`chezmoi source-path`) and the checkout this script runs from,
@@ -58,7 +61,12 @@
 # The weekly work-session pass also prunes scratch. Model and fnm checks run
 # independently of free space in both modes.
 #
+# --tmp-node-modules removes only node_modules folders in /tmp (bin/cleanup
+# calls it): your own, at most 3 levels down, idle TMP_IDLE_DAYS with their
+# project, and used by no program.
+#
 # Usage: agent-scratch-prune [--dry-run|--weekly|--low-space]
+#        agent-scratch-prune --tmp-node-modules [--dry-run]
 #
 # Overrides (tests and one-off runs):
 #   AGENT_SCRATCH_STATE_DIR            default ~/.local/state
@@ -68,10 +76,12 @@
 #   AGENT_SCRATCH_DIR_IDLE_DAYS        default 30
 #   AGENT_SCRATCH_TMP_DIR              default: getconf DARWIN_USER_TEMP_DIR
 #   AGENT_SCRATCH_TMP_IDLE_DAYS        default 3
+#   AGENT_SCRATCH_CTIME_IDLE_DAYS      change time, default as TMP_IDLE_DAYS
 #   AGENT_SCRATCH_TIMEOUT_SECONDS      whole job, default 1200
 #   AGENT_SCRATCH_REPO_ROOTS           space-separated, default ~/apps ~/apps/tooling
 #   AGENT_SCRATCH_CLAUDE_TMP_DIR       default /private/tmp/claude-<uid>
 #   AGENT_SCRATCH_CLEANUP              default the cleanup script beside this one
+#   CLEANUP_TMP_DIR                    default /tmp (--tmp-node-modules)
 
 set -euo pipefail
 
@@ -91,6 +101,7 @@ _settings() {
   TMP_DIR="${AGENT_SCRATCH_TMP_DIR:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)}"
   TMP_DIR="${TMP_DIR%/}"
   TMP_IDLE_DAYS="${AGENT_SCRATCH_TMP_IDLE_DAYS:-3}"
+  CTIME_IDLE_DAYS="${AGENT_SCRATCH_CTIME_IDLE_DAYS:-$TMP_IDLE_DAYS}"
   REPO_ROOTS="${AGENT_SCRATCH_REPO_ROOTS-$HOME/apps $HOME/apps/tooling}"
   CLAUDE_TMP_DIR="${AGENT_SCRATCH_CLAUDE_TMP_DIR-/private/tmp/claude-$(id -u)}"
   CLAUDE_TMP_DIR="${CLAUDE_TMP_DIR%/}"
@@ -124,10 +135,11 @@ _under_root() {
   return 1
 }
 
+# $4: the folder that no program may use; it holds PATH (default PATH).
 _remove() {
-  local label="$1" path="$2" kb="${3:-}"
+  local label="$1" path="$2" kb="${3:-}" owner="${4:-$2}" identity="${5:-}"
   [ -L "$path" ] && return 0
-  _active_path "$path" && return 0
+  _active_path "$owner" && return 0
   if ! _under_root "$path"; then
     echo "refused (outside agent scratch roots): $path" >&2
     return 0
@@ -136,6 +148,11 @@ _remove() {
   if $DRY_RUN; then
     echo "[dry-run] would remove $label: $path ($((kb / 1024)) MiB)"
   else
+    _unused_now "$owner" || return 0
+    if [ -n "$identity" ] && ! _tmp_unchanged "$path" "$identity" "$owner"; then
+      echo "kept (changed since the scan): $path"
+      return 0
+    fi
     if ! scratch_mutate rm -rf "$path" 2>/dev/null; then
       echo "agent-scratch-prune: could not remove $label" >&2
       cleanup_failed=1
@@ -162,6 +179,18 @@ _active_path() {
   # awk, not a shell loop: the list holds thousands of open files.
   P="$physical" awk '$0 == ENVIRON["P"] || index($0, ENVIRON["P"] "/") == 1 {f = 1; exit} END {exit !f}' \
     <<< "$active_dirs"
+}
+
+# A session can enter a folder while a long run goes on, so read the lists
+# again just before a removal. With no fresh list the folder stays.
+_unused_now() {
+  local dirs="$active_dirs" procs="$process_list"
+  if ! _read_active_paths < /dev/null; then
+    active_dirs="$dirs" process_list="$procs"
+    echo "kept (folders in use could not be read again): $1"
+    return 1
+  fi
+  ! _active_path "$1"
 }
 
 _disk_needs_pruning() {
@@ -201,8 +230,61 @@ prune_build_output() {
     _recent "$project" "$BUILD_IDLE_DAYS" "$dir" && continue
     # A clone inside (pip install -e puts one in .venv/src) may hold work.
     _scratch_safe_to_remove "$dir" "$BUILD_IDLE_DAYS" || continue
-    _remove "build output" "$dir"
+    _remove "build output" "$dir" "" "$project"
   done < <(_build_dirs "$root" | sort -u)
+}
+
+# node_modules in /tmp ────────────────────────────────────────────────────
+# True when anything under $1 (not in .git or $2) changed in TMP_IDLE_DAYS. npm
+# keeps old content times, so the change time counts too. A find error counts.
+_tmp_recent() {
+  local matches changed=()
+  # 0 turns the change time off: find versions disagree on what -0 means.
+  [ "$CTIME_IDLE_DAYS" -eq 0 ] || changed=(-o -ctime "-$CTIME_IDLE_DAYS")
+  matches="$(find "$1" \( -path "$2" -o -name .git \) -prune \
+    -o \( \( ! -type d -mtime "-$TMP_IDLE_DAYS" \) ${changed[@]+"${changed[@]}"} \) -print -quit 2>/dev/null)" || return 0
+  [ -n "$matches" ]
+}
+
+# Device and inode: GNU stat first, then the BSD form.
+_identity() {
+  stat -c '%d:%i' "$1" 2>/dev/null || stat -f '%d:%i' "$1" 2>/dev/null
+}
+
+# Still the folder the scan saw (PATH IDENTITY OWNER), and still idle.
+_tmp_unchanged() {
+  [ ! -L "$1" ] && [ -d "$1" ] && [ "$(_identity "$1")" = "$2" ] || return 1
+  _tmp_recent "$1" /nonexistent-skip && return 1
+  [ "$3" = "$1" ] || ! _tmp_recent "$3" "$1"
+}
+
+prune_tmp_node_modules() {
+  local root dir owner identity
+  # /tmp is a link on macOS, and find does not follow it.
+  root="$(cd "${CLEANUP_TMP_DIR:-/tmp}" 2>/dev/null && pwd -P)" || return 0
+  if ! _read_active_paths; then
+    echo "agent-scratch-prune: scratch skipped (active working directories could not be checked)"
+    return 0
+  fi
+  _settings
+  _find_protected_checkouts
+  build_checkout="$root" # lets _under_root accept this root
+  # NUL ends each name: a line end in a name must not select another folder.
+  while IFS= read -r -d '' dir; do
+    [ -d "$dir" ] || continue
+    identity="$(_identity "$dir")" || continue
+    _tmp_recent "$dir" /nonexistent-skip && continue
+    owner="${dir%/*}"
+    # For /tmp/node_modules the folder around it is all of /tmp.
+    if [ "$owner" = "$root" ]; then
+      owner="$dir"
+    else
+      _tmp_recent "$owner" "$dir" && continue
+    fi
+    _scratch_safe_to_remove "$dir" "$TMP_IDLE_DAYS" || continue
+    _remove "node_modules in temp" "$dir" "" "$owner" "$identity"
+  done < <(find "$root" -mindepth 1 -maxdepth 3 \( -name .git -prune \) \
+    -o \( -type d -name node_modules -user "$(id -u)" -print0 -prune \) 2>/dev/null)
 }
 
 # 2. Agent worktrees ───────────────────────────────────────────────────────
@@ -293,11 +375,12 @@ prune_worktrees() {
       if $DRY_RUN; then
         echo "[dry-run] would remove clean, pushed worktree: $checkout ($((kb / 1024)) MiB)"
       else
+        _unused_now "$checkout" || continue
         scratch_mutate git -C "$checkout" worktree remove "$checkout" 2>/dev/null || {
           echo "kept (git worktree remove refused): $checkout" >&2
           continue
         }
-        if [ "$entry" != "$checkout" ] && [ -d "$entry" ] && [ -z "$(find "$entry" -type f -print -quit 2>/dev/null)" ]; then
+        if [ "$entry" != "$checkout" ] && [ -d "$entry" ] && ! _active_path "$entry" && [ -z "$(find "$entry" -type f -print -quit 2>/dev/null)" ]; then
           scratch_mutate rm -rf "$entry"
         fi
         echo "removed clean, pushed worktree: $checkout ($((kb / 1024)) MiB)"
@@ -330,6 +413,7 @@ prune_repo_worktrees() {
         if $DRY_RUN; then
           echo "[dry-run] would remove clean, pushed repo worktree: $checkout ($((kb / 1024)) MiB)"
         else
+          _unused_now "$checkout" || continue
           scratch_mutate git -C "$repo" worktree remove "$checkout" 2>/dev/null || {
             echo "kept (git worktree remove refused): $checkout" >&2
             continue
@@ -400,7 +484,7 @@ prune_worktree_build_output() {
           _recent "$dir" "$BUILD_IDLE_DAYS" && continue
           # A clone inside (pip install -e puts one in .venv/src) may hold work.
           _scratch_safe_to_remove "$dir" "$BUILD_IDLE_DAYS" || continue
-          _remove "worktree build output" "$dir"
+          _remove "worktree build output" "$dir" "" "${dir%/*}"
         done <<< "$dirs"
         build_checkout=""
       done < <(agent_repo_worktrees "$repo" /dev/null/no-orca-root)
@@ -523,7 +607,7 @@ prune_local_models() {
 }
 
 agent_scratch_prune_main() {
-  local scan_scratch=true low_space=false rt_app cleanup_failed=0 skip_reason=""
+  local scan_scratch=true low_space=false rt_app cleanup_failed=0 skip_reason="" tmp_modules=false
   local scratch_bin
   scratch_bin="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
   # shellcheck source=../lib/scratch-mutate.sh
@@ -535,6 +619,10 @@ agent_scratch_prune_main() {
       ;;
     --dry-run) DRY_RUN=true ;;
     --weekly) : ;;
+    --tmp-node-modules)
+      tmp_modules=true
+      [ "${2:-}" != --dry-run ] || DRY_RUN=true
+      ;;
     --low-space)
       low_space=true
       if _disk_needs_pruning; then
@@ -557,6 +645,10 @@ agent_scratch_prune_main() {
   if rt_app="$(realtime_app_running)"; then
     echo "agent-scratch-prune: skipped: $rt_app is running (a real-time app)"
     return 0
+  fi
+  if $tmp_modules; then
+    prune_tmp_node_modules
+    return "$cleanup_failed"
   fi
   # Link counts matter even with ample free space. Keep environments in memory.
   python3 "$scratch_bin/../lib/scratch-prune.py" fnm "$DRY_RUN" || {

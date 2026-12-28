@@ -471,6 +471,25 @@ The count left includes protected entries. On timeout, the next deleting
 run starts at the saved batch offset and wraps around. The lock file stores
 only this number. A dry run leaves the offset unchanged.
 
+A folder in use stays:
+
+- Worktrees, build output, scratch folders and `/tmp` folders: the lists of
+  open paths and running commands are read again just before each removal.
+  If that read fails, the folder stays.
+- Temp-folder entries: the lists are read once before each batch is removed,
+  not before each entry.
+- Build output stays while a program works in its project folder.
+- A temp-folder entry needs 3 idle days by content time and by change
+  time. A folder unpacked or moved in today therefore stays.
+  `AGENT_SCRATCH_CTIME_IDLE_DAYS` changes the change-time limit; `0` turns
+  it off.
+- `cleanup` removes a `node_modules` folder in `/tmp` only through
+  `agent-scratch-prune --tmp-node-modules`, with the same checks. Just before
+  the removal it must still be the same folder (device and inode) and idle.
+- `cleanup` removes a folder in `~/.gradle/caches` only when nothing inside
+  it changed for 30 days. It keeps every cache while a Gradle daemon or build
+  runs, or when the process check fails.
+
 ## 6. Other Home Directory Files
 
 Deployed directly to `~/` via chezmoi:

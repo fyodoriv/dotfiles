@@ -140,6 +140,49 @@ prune_old_dirs() {
   return 0
 }
 
+# Gradle reads a dependency cache for months without touching its top folder,
+# so look at the newest time inside. A folder that cannot be read stays.
+# A running build can hold an old file open, so no cache goes while one runs.
+# A failed or empty process list counts as running.
+_gradle_running() {
+  local procs
+  procs="$(ps -axww -o command= 2>/dev/null)" || return 0
+  [ -n "$procs" ] || return 0
+  # A shell match only: a here-string can fail on a full disk.
+  case "$procs" in
+    *GradleDaemon* | *GradleWrapperMain* | *GradleWorkerMain* | *GradleMain* | \
+      *'Gradle Worker Daemon'* | *gradle-daemon-main* | *gradle-wrapper.jar* | \
+      *org.gradle.appname=*) return 0 ;;
+  esac
+  return 1
+}
+clean_gradle_caches() {
+  local days=30 entry recent old=()
+  for entry in "$HOME/.gradle/caches"/*; do
+    [ -d "$entry" ] && [ ! -L "$entry" ] || continue
+    recent="$(find "$entry" -mtime "-$days" -print -quit 2>/dev/null)" || continue
+    [ -n "$recent" ] || old+=("$entry")
+  done
+  [ "${#old[@]}" -gt 0 ] || return 0
+  if _gradle_running; then
+    echo "Kept Gradle caches: a Gradle build or daemon runs, or the process check failed"
+    return 0
+  fi
+  if $DRY_RUN; then
+    echo -e "${YELLOW}[dry-run]${NC} Would clean ${#old[@]} Gradle cache(s) idle ${days}d: ${old[*]##*/}"
+    return 0
+  fi
+  local gone=0
+  for entry in "${old[@]}"; do
+    is_safe_path "$entry" || continue
+    rm -rf "$entry" 2>/dev/null || true
+    [ -e "$entry" ] || gone=$((gone + 1))
+  done
+  [ "$gone" -gt 0 ] || return 0
+  echo -e "${GREEN}✓${NC} Cleaned $gone Gradle cache(s) idle ${days}d"
+  cleaned_count=$((${cleaned_count:-0} + 1))
+}
+
 # Caches the package managers can download again. $1: the `uv cache` command.
 clean_package_caches() {
   # A tool that is not installed is left out, not reported as skipped.
@@ -212,9 +255,7 @@ cleanup_main() {
 
   # Gradle caches (old daemons + build cache)
   clean "Gradle daemon logs" "$HOME/.gradle/daemon"
-  if [ -d "$HOME/.gradle/caches" ]; then
-    clean "Gradle caches (>30d)" "" "fd -t d -d 1 --changed-before 30d . $HOME/.gradle/caches --exec rm -rf {} 2>/dev/null"
-  fi
+  clean_gradle_caches
 
   # Node compile cache: one folder per Node version and arch; old versions
   # (2.8 GB for a Rosetta-era x64 Node on the owner's Mac) are never read.
@@ -238,8 +279,11 @@ cleanup_main() {
     [ -d "$dir" ] && clean "$(basename "$dir") cache" "$dir/tmp"
   done
 
-  # Node modules in temp/test projects
-  clean "node_modules in /tmp" "" "fd -t d -d 3 '^node_modules$' /tmp --exec rm -rf {} 2>/dev/null"
+  # Node modules in temp/test projects, with the age and in-use checks of the
+  # scratch pruner.
+  local prune=("$(dirname "${BASH_SOURCE[0]}")/agent-scratch-prune" --tmp-node-modules)
+  if $DRY_RUN; then prune+=(--dry-run); fi
+  "${prune[@]}" || warn "Skipped node_modules in /tmp: the check failed"
 
   # Docker dangling images/containers (if Docker is running)
   if docker info &>/dev/null 2>&1; then

@@ -32,6 +32,8 @@ setup() {
   export AGENT_SCRATCH_REPO_ROOTS="$TEST_DIR/apps" AGENT_SCRATCH_CLAUDE_TMP_DIR="$CTMP"
   stub_lsof 'echo n/nonexistent'
   stub_ps 'echo idle'
+  # A fixture can set an old content time, but never an old change time.
+  export AGENT_SCRATCH_CTIME_IDLE_DAYS=0
 }
 
 @test "automatic scratch cleanup starts only below 150 decimal GB" {
@@ -1691,4 +1693,121 @@ PY
   [ "$status" -eq 0 ]
   [ -d "$TMPD/box.noindex/clone/.git" ]
   [ ! -e "$TMPD/other" ]
+}
+
+@test "keeps build output while a program works in its project" {
+  local used="$STATE/run.Ab3xYz/used" other="$STATE/run.Ab3xYz/other"
+  mkdir -p "$used/node_modules/x" "$other/node_modules/x"
+  age "$STATE/run.Ab3xYz" 3
+  stub_lsof "echo n$(cd "$used" && pwd -P)"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -d "$used/node_modules/x" ]
+  [ ! -e "$other/node_modules" ]
+}
+
+@test "keeps what a session entered after the run started" {
+  local scratch="$STATE/run.Ab3xYz" wt="$TEST_DIR/apps/app/.claude/worktrees/late"
+  make_worktree late
+  make_repo_worktree "$wt"
+  mkdir -p "$scratch" "$STATE/free.Ab3xYz"
+  touch "$scratch/f" "$STATE/free.Ab3xYz/f"
+  age "$STATE" 40
+  age "$WT_ROOT" 10
+  age "$TEST_DIR/main" 10
+  age "$TEST_DIR/apps/app" 10
+  # Free at the first read; in use at every later one.
+  stub_lsof "if [ -e \"\$HOME/seen\" ]; then
+    printf 'n%s\\n' '$(cd "$scratch" && pwd -P)' '$(cd "$wt" && pwd -P)' '$(cd "$WT_ROOT/late/repo" && pwd -P)'
+  else
+    touch \"\$HOME/seen\"
+    echo n/nonexistent
+  fi"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$scratch/f" ]
+  [ -f "$wt/f" ]
+  [ -f "$WT_ROOT/late/repo/f" ]
+  [ ! -e "$STATE/free.Ab3xYz" ]
+}
+
+@test "keeps a temp folder that was unpacked or moved in today" {
+  unset AGENT_SCRATCH_CTIME_IDLE_DAYS
+  mkdir -p "$TMPD/unpacked"
+  echo x > "$TMPD/unpacked/f"
+  echo x > "$TMPD/moved.txt"
+  age "$TMPD" 10
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/unpacked/f" ]
+  [ -f "$TMPD/moved.txt" ]
+}
+
+@test "cleanup removes /tmp node_modules only when idle and unused" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local idle="$CLEANUP_TMP_DIR/idle" fresh="$CLEANUP_TMP_DIR/fresh" used="$CLEANUP_TMP_DIR/used"
+  mkdir -p "$idle/node_modules/x" "$fresh/node_modules/x" "$used/node_modules/x" "$TEST_DIR/stub"
+  age "$CLEANUP_TMP_DIR" 10
+  echo new > "$fresh/node_modules/x/a.js"
+  stub_lsof "echo n$(cd "$used" && pwd -P)"
+  local tool
+  for tool in brew npm pnpm yarn uv docker fd; do
+    printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/stub/$tool"
+  done
+  chmod +x "$TEST_DIR/stub/"*
+  run "$BATS_TEST_DIRNAME/../bin/cleanup"
+  [ "$status" -eq 0 ]
+  [ ! -e "$idle/node_modules" ]
+  [ -d "$fresh/node_modules/x" ]
+  [ -d "$used/node_modules/x" ]
+}
+
+@test "/tmp node_modules unpacked today stay" {
+  unset AGENT_SCRATCH_CTIME_IDLE_DAYS
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  mkdir -p "$CLEANUP_TMP_DIR/app/node_modules/x"
+  age "$CLEANUP_TMP_DIR" 10
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ -d "$CLEANUP_TMP_DIR/app/node_modules/x" ]
+}
+
+@test "a line end in a /tmp name never selects another folder" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local odd="$CLEANUP_TMP_DIR/"$'proj\nz'
+  mkdir -p "$CLEANUP_TMP_DIR/proj" "$odd/node_modules/x"
+  echo data > "$CLEANUP_TMP_DIR/proj/data"
+  age "$CLEANUP_TMP_DIR" 10
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ -f "$CLEANUP_TMP_DIR/proj/data" ]
+  [ ! -e "$odd/node_modules" ]
+}
+
+# The second read of the open paths comes just before the removal. $1 runs then.
+change_before_removal() {
+  stub_lsof "if [ -e \"\$HOME/seen\" ]; then $1; else touch \"\$HOME/seen\"; fi
+  echo n/nonexistent"
+}
+
+@test "keeps a /tmp folder that was replaced after the scan" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local nm="$CLEANUP_TMP_DIR/app/node_modules"
+  mkdir -p "$nm/x"
+  age "$CLEANUP_TMP_DIR" 10
+  change_before_removal "[ -e '$TEST_DIR/aside' ] || { mv '$nm' '$TEST_DIR/aside'; mkdir -p '$nm/new'; touch -t 202001010000 '$nm/new' '$nm'; }"
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ -d "$nm/new" ]
+}
+
+@test "keeps a /tmp folder that was written to after the scan" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local nm="$CLEANUP_TMP_DIR/app/node_modules"
+  mkdir -p "$nm/x"
+  age "$CLEANUP_TMP_DIR" 10
+  change_before_removal "echo new > '$nm/x/late.js'"
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ -f "$nm/x/late.js" ]
 }

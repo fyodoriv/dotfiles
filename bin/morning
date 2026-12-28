@@ -114,6 +114,8 @@ if [ -n "${SWUPDATE_PID:-}" ]; then
   # grep -c exits 1 on 0 matches; || true prevents "0\n0" from || echo
   updates=$(grep -c '^\*' "$SWUPDATE_TMP" 2>/dev/null) || true
   updates="${updates:-0}"
+  # A failed check can leave a partial list, so it gives no count.
+  [ "$swupdate_status" -eq 0 ] || updates=0
   if [ "$updates" -gt 0 ]; then
     echo -e "  ${YELLOW}⚠ $updates macOS update(s) available. Run: softwareupdate -ia${NC}"
     grep '^\*' "$SWUPDATE_TMP" | sed 's/^\* /    /' | head -5

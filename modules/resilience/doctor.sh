@@ -228,6 +228,7 @@ _amphetamine_managed_session_policy() {
 _amphetamine_apply_managed_session_policy() {
   # The cached read is stale after a write: make the re-check read again.
   _AMPHETAMINE_PREFS_READ=0
+  "${DOTFILES_DIR:?}/bin/dotfiles-amphetamine-sync" save-once &&
   defaults write com.if.Amphetamine 'Start Session At Launch' -bool false &&
     defaults write com.if.Amphetamine 'Start Session On Wake' -bool false &&
     defaults write com.if.Amphetamine 'Restart DD Session on AC Reconnect' -bool false &&
@@ -238,19 +239,23 @@ _amphetamine_apply_managed_session_policy() {
 }
 # dotfiles-doctor runs each fix in a new process (bash -c).
 export -f _amphetamine_apply_managed_session_policy
+export DOTFILES_DIR
 
 _AMPHETAMINE_PREFS=""
 _amphetamine_read_rc=0
-if [ -d "${AMPHETAMINE_APP_PATH:-/Applications/Amphetamine.app}" ]; then
+if [ "${KEEP_AWAKE_TOOLS:-true}" = true ] \
+    && [ -d "${AMPHETAMINE_APP_PATH:-/Applications/Amphetamine.app}" ]; then
   _AMPHETAMINE_PREFS="$(_amphetamine_read_prefs_domain)" || _amphetamine_read_rc=$?
   _AMPHETAMINE_PREFS_READ=1
 fi
-if [ "$_amphetamine_read_rc" -eq 124 ]; then
+if [ "${KEEP_AWAKE_TOOLS:-true}" != true ]; then
+  : # Your Amphetamine preferences are yours: no check, no repair.
+elif [ "$_amphetamine_read_rc" -eq 124 ]; then
   audit_warn "cannot read Amphetamine prefs (privacy prompt?): skipped resilience.amphetamine_managed_session_policy"
 elif [ "$_amphetamine_read_rc" -eq 125 ]; then
   audit_warn "cannot create a temporary file: skipped resilience.amphetamine_managed_session_policy"
 else
-  check "resilience.amphetamine_managed_session_policy" "Amphetamine has no generic trigger or automatic session" \
+  check "resilience.amphetamine_managed_session_policy" "Amphetamine has no generic trigger or automatic session (a repair first saves yours in ${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/backups/amphetamine-prefs.before-dotfiles.plist)" \
     "_amphetamine_managed_session_policy" \
     "_amphetamine_apply_managed_session_policy"
 fi
@@ -275,13 +280,16 @@ check "resilience.amphetamine_sync_tool" "dotfiles-amphetamine-sync executable" 
 # blocks the app container or the read timed out, which a background run often
 # hits. That is "not checked", never drift (#1459).
 _amphetamine_sync_rc=0
-if [ "${LIST_MODE:-false}" != true ] && ! is_overridden "resilience.amphetamine_sync_in_sync" \
+if [ "${KEEP_AWAKE_TOOLS:-true}" = true ] \
+    && [ "${LIST_MODE:-false}" != true ] && ! is_overridden "resilience.amphetamine_sync_in_sync" \
     && [ -d "${AMPHETAMINE_APP_PATH:-/Applications/Amphetamine.app}" ] \
     && [ -s "$DOTFILES_DIR/data/amphetamine-prefs.json" ] \
     && [ "$(jq 'keys | length' "$DOTFILES_DIR/data/amphetamine-prefs.json")" != 0 ]; then
   "$DOTFILES_DIR/bin/dotfiles-amphetamine-sync" diff >/dev/null 2>&1 || _amphetamine_sync_rc=$?
 fi
-if [ "$_amphetamine_sync_rc" -eq 3 ]; then
+if [ "${KEEP_AWAKE_TOOLS:-true}" != true ]; then
+  :
+elif [ "$_amphetamine_sync_rc" -eq 3 ]; then
   check_not_checked "resilience.amphetamine_sync_in_sync" "Amphetamine preferences not checked: macOS blocks the app container, or the read timed out"
 else
 check "resilience.amphetamine_sync_in_sync" "Amphetamine preferences match dotfiles/data/amphetamine-prefs.json" \

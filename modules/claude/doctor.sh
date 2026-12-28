@@ -14,9 +14,21 @@ fi
 # starts Claude Code with bypassPermissions by default. For Remote Control
 # it puts that flag after the verb, which `claude rc` requires.
 # Lives in ~/bin/ (not ~/.local/bin/) so claude update cannot overwrite it.
+# A script that dotfiles did not write gets a command for the person, not an
+# auto-repair. A link that ends at the CLI holds nothing of theirs.
+_claude_wrapper_script="$DOTFILES_DIR/.chezmoiscripts/run_after_claude-wrapper.sh"
+_claude_wrapper_fix="bash '$_claude_wrapper_script'"
+_claude_wrapper_help=""
+if { [ -e "$HOME/bin/claude" ] || [ -L "$HOME/bin/claude" ]; } && [ ! -d "$HOME/bin/claude" ] \
+    && ! { [ -L "$HOME/bin/claude" ] && [ "$HOME/bin/claude" -ef "$HOME/.local/bin/claude" ]; } \
+    && { [ -L "$HOME/bin/claude" ] || ! grep -q 'Managed by dotfiles' "$HOME/bin/claude"; }; then
+  _claude_wrapper_help="You: ~/bin/claude is your own script, so dotfiles keeps it. To replace it (a copy is kept next to it), run: $_claude_wrapper_fix --replace"
+  _claude_wrapper_fix=""
+fi
 check "claude.model_wrapper" "\$HOME/bin/claude strips ANTHROPIC_MODEL and defaults permission mode" \
   "[ -f \"\$HOME/bin/claude\" ] && grep -q 'unset ANTHROPIC_MODEL' \"\$HOME/bin/claude\" && grep -q 'default-permission-mode-bypass' \"\$HOME/bin/claude\" && grep -q 'remote-control-default-mode' \"\$HOME/bin/claude\"" \
-  "bash '$DOTFILES_DIR/.chezmoiscripts/run_after_claude-wrapper.sh'"
+  "$_claude_wrapper_fix" "$_claude_wrapper_help"
+unset _claude_wrapper_script _claude_wrapper_fix _claude_wrapper_help
 
 # Apply initializes missing or empty files. Never auto-repair invalid user data.
 _claude_settings_json_ok() {

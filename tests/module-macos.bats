@@ -297,9 +297,21 @@ teardown() {
   pmset() { printf 'AC Power:\n displaysleep 10\n sleep 1\n disksleep 10\n'; }
   source "$BATS_TEST_DIRNAME/../modules/macos/doctor.sh"
   local id
-  for id in pmset_display_sleep_15 pmset_battery_sleep_15 pmset_battery_disk_sleep_15; do
+  for id in pmset_battery_sleep_15 pmset_battery_disk_sleep_15; do
     grep -q "^macos.$id|.*no battery" "$TEST_DIR/not_checked.log" || { echo "not reported: $id"; return 1; }
     ! grep -Fxq "macos.$id" "$CHECK_LOG" || { echo "still checked: $id"; return 1; }
   done
   grep -Fxq "macos.pmset_ac_sleep_1" "$CHECK_LOG"
+}
+
+@test "macos: a Mac without a battery still checks display sleep on AC power (#1681)" {
+  fail() { echo "$1" >> "$TEST_DIR/failed.log"; }
+  pmset() { printf 'AC Power:\n displaysleep 10\n sleep 1\n disksleep 10\n'; }
+  source "$BATS_TEST_DIRNAME/../modules/macos/doctor.sh"
+  grep -q '^Display sleep' "$TEST_DIR/failed.log"
+
+  rm "$TEST_DIR/failed.log"
+  pmset() { printf 'AC Power:\n displaysleep 15\n sleep 1\n disksleep 10\n'; }
+  source "$BATS_TEST_DIRNAME/../modules/macos/doctor.sh"
+  ! grep -q '^Display sleep' "$TEST_DIR/failed.log" 2>/dev/null
 }

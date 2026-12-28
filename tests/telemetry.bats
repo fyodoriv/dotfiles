@@ -1895,3 +1895,79 @@ over_limit_log() {
   [ "$(wc -l <"$DOTFILES_COMMANDS_FILE" | tr -d ' ')" -eq 10000 ]
   [[ "$(tail -n 1 "$DOTFILES_COMMANDS_FILE")" == *'"command":"doctor"'* ]]
 }
+
+# ── An answer that was not saved (#1682) ─────────────────────────
+
+# A mv that cannot replace the state file, as on a full disk.
+state_mv_fails() {
+  mkdir -p "$TEST_DIR/mvfail"
+  printf '%s\n' '#!/bin/bash' 'case "${*: -1}" in */telemetry.json) exit 1 ;; esac' \
+    'exec /bin/mv "$@"' >"$TEST_DIR/mvfail/mv"
+  chmod +x "$TEST_DIR/mvfail/mv"
+}
+
+@test "an off that is not saved says so, names the file, and nothing is sent after it" {
+  say_yes
+  state_mv_fails
+  PATH="$TEST_DIR/mvfail:$PATH" run bash "$TEL" off
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not save your answer"*"telemetry.json"* ]]
+  [[ "$output" != *"turned off"* ]]
+  [ "$(consent)" = "yes" ]
+  run bash "$TEL" daily
+  run bash "$TEL" send
+  [[ "$output" == *"last \"off\" could not be saved"* ]]
+  [ "$(requests)" -eq 0 ]
+  # A saved answer ends the block.
+  run bash "$TEL" on
+  [ "$status" -eq 0 ]
+  run bash "$TEL" status
+  [[ "$output" != *"could not be saved"* ]]
+}
+
+@test "an off in a state folder with no write permission blocks later sends" {
+  [ "$(id -u)" -ne 0 ] || skip "root can write anywhere"
+  export DOTFILES_TELEMETRY_STATE="$TEST_DIR/locked/telemetry.json"
+  mkdir -p "$TEST_DIR/locked"
+  say_yes
+  chmod 500 "$TEST_DIR/locked"
+  run bash "$TEL" off
+  chmod 700 "$TEST_DIR/locked"
+  [ "$status" -eq 1 ]
+  run bash "$TEL" send
+  [ "$(requests)" -eq 0 ]
+}
+
+@test "an on that is not saved says so and exits non-zero" {
+  run bash "$TEL" off
+  state_mv_fails
+  PATH="$TEST_DIR/mvfail:$PATH" run bash "$TEL" on
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not save your answer"*"telemetry.json"* ]]
+  [[ "$output" != *"turned on"* ]]
+  [ "$(consent)" = "no" ]
+}
+
+@test "a new on never sends the events of the blocked time" {
+  say_yes
+  state_mv_fails
+  PATH="$TEST_DIR/mvfail:$PATH" run bash "$TEL" off
+  [ "$status" -eq 1 ]
+  printf '{"task":"sync","timestamp":"%s","seconds_saved":3,"units":1}\n' "$NOW" >>"$DOTFILES_STATS_FILE"
+  run bash "$TEL" on
+  [ "$status" -eq 0 ]
+  run bash "$TEL" send
+  [ "$status" -eq 0 ]
+  [ "$(requests)" -eq 0 ]
+}
+
+@test "an on that cannot remove an off marker says sending is still blocked" {
+  # rm -f cannot remove a folder.
+  mkdir -p "${DOTFILES_TELEMETRY_STATE%.json}.off"
+  run bash "$TEL" on
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"still blocked"*"telemetry.off"* ]]
+  [[ "$output" != *"turned on"* ]]
+  run bash "$TEL" send
+  [ "$(requests)" -eq 0 ]
+}

@@ -9,6 +9,8 @@
 # The wrapper defensively strips leaked ANTHROPIC_MODEL values so Claude Code
 # uses its own configured model selection.
 # Runs after every chezmoi apply. Idempotent.
+# A ~/bin/claude that dotfiles did not write is kept. --replace replaces it
+# and keeps a copy next to it.
 set -euo pipefail
 
 WRAPPER="$HOME/bin/claude"
@@ -39,9 +41,24 @@ if [[ ! -L "$WRAPPER" && "$cli" -ef "$WRAPPER" ]]; then
   exit 1
 fi
 
+# A file that dotfiles did not write belongs to the person. A link that ends
+# at the CLI holds nothing of theirs.
+_src="${CHEZMOI_SOURCE_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+_keep_copy=false
+if { [ -e "$WRAPPER" ] || [ -L "$WRAPPER" ]; } && [ ! -d "$WRAPPER" ] \
+  && ! { [ -L "$WRAPPER" ] && [ "$WRAPPER" -ef "$REAL_CLAUDE" ]; } \
+  && { [ -L "$WRAPPER" ] || ! grep -q 'Managed by dotfiles' "$WRAPPER"; }; then
+  if [ "${1:-}" != --replace ]; then
+    echo "○ kept your own ~/bin/claude (dotfiles did not write it)."
+    echo "  To replace it (a copy is kept), run: bash '$_src/.chezmoiscripts/run_after_claude-wrapper.sh' --replace"
+    exit 0
+  fi
+  _keep_copy=true
+fi
+
 # claude_permissions: keep → the wrapper adds no --permission-mode.
 # chezmoi runs scripts from a temp copy, so find the pin script in the source dir.
-_pin_script="${CHEZMOI_SOURCE_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/.chezmoiscripts/run_after_claude-settings-model.sh"
+_pin_script="$_src/.chezmoiscripts/run_after_claude-settings-model.sh"
 PERMISSIONS_MODE="$(bash "$_pin_script" --print-permissions 2>/dev/null || true)"
 [ "$PERMISSIONS_MODE" = "keep" ] || PERMISSIONS_MODE="manage"
 
@@ -134,6 +151,16 @@ chmod 755 "$tmp"
 if [ -d "$WRAPPER" ]; then
   echo "refusing to install Claude wrapper: ~/bin/claude is a directory" >&2
   exit 1
+fi
+if "$_keep_copy"; then
+  saved="$WRAPPER.before-dotfiles"
+  n=0
+  while [ -e "$saved" ] || [ -L "$saved" ]; do
+    n=$((n + 1))
+    saved="$WRAPPER.before-dotfiles.$n"
+  done
+  cp -pP "$WRAPPER" "$saved"
+  echo "✓ your ~/bin/claude is saved as ~${saved#"$HOME"}"
 fi
 mv -f "$tmp" "$WRAPPER"
 echo "✓ Claude wrapper installed at ~/bin/claude (strips ANTHROPIC_MODEL)"

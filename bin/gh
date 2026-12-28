@@ -243,6 +243,7 @@ _gh_wrapper_is_agent_context() {
 self_dir=""
 strip_loaded=false
 _ghpl_defer_agent_pr_body=0
+_ghpl_query_text="" # a GraphQL mutation's query field, set by the leak guard
 
 typed=("$@")
 _gh_command_first "$@"
@@ -852,9 +853,14 @@ _filter_api_file_field() {
   local graphql_text='(add|create|update)[A-Za-z]*(Comment|Issue|PullRequest|Review)'
   _api_field="$1"
   endpoint="${endpoint%%\?*}"
+  # A repository may be named "issues" or "pulls": match what follows its name.
+  case "/${endpoint#/}" in
+    */repos/*/*/*) endpoint="${endpoint#*repos/*/*/}" ;;
+    */repos/*) return 0 ;;
+  esac
   case "/${endpoint#/}" in
     */issues|*/issues/*|*/pulls|*/pulls/*|*/comments|*/comments/*) ;;
-    /graphql) [[ "${argv[*]}" =~ $graphql_text ]] || return 0 ;;
+    /graphql) [[ "${argv[*]} $_ghpl_query_text" =~ $graphql_text ]] || return 0 ;;
     *) return 0 ;;
   esac
   [ "$path" = - ] || [ -f "$path" ] || return 0

@@ -1947,3 +1947,27 @@ state_mv_fails() {
   [[ "$output" != *"turned on"* ]]
   [ "$(consent)" = "no" ]
 }
+
+@test "a new on never sends the events of the blocked time" {
+  say_yes
+  state_mv_fails
+  PATH="$TEST_DIR/mvfail:$PATH" run bash "$TEL" off
+  [ "$status" -eq 1 ]
+  printf '{"task":"sync","timestamp":"%s","seconds_saved":3,"units":1}\n' "$NOW" >>"$DOTFILES_STATS_FILE"
+  run bash "$TEL" on
+  [ "$status" -eq 0 ]
+  run bash "$TEL" send
+  [ "$status" -eq 0 ]
+  [ "$(requests)" -eq 0 ]
+}
+
+@test "an on that cannot remove an off marker says sending is still blocked" {
+  # rm -f cannot remove a folder.
+  mkdir -p "${DOTFILES_TELEMETRY_STATE%.json}.off"
+  run bash "$TEL" on
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"still blocked"*"telemetry.off"* ]]
+  [[ "$output" != *"turned on"* ]]
+  run bash "$TEL" send
+  [ "$(requests)" -eq 0 ]
+}

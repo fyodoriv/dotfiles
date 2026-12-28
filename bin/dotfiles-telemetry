@@ -1564,9 +1564,10 @@ cmd_daily() {
 # only later events: both cursors move to the end of the logs, so nothing
 # recorded before the yes is ever sent. Then the LaunchAgent is made to match
 # the answer. Returns 1 when the answer could not be saved; an unsaved "no"
-# leaves the off marker, so nothing is sent after it.
+# leaves the off marker, so nothing is sent after it. Also 1 when a yes cannot
+# remove a marker.
 record_consent() {
-  local saved=1
+  local saved=1 blocked=0 marker
   if is_root; then root_note; return 1; fi
   for _ in 1 2 3; do
     state_lock || break
@@ -1575,7 +1576,8 @@ record_consent() {
       state_unlock
       break
     fi
-    if [ "$1" = "yes" ] && [ "$S_CONSENT" != "yes" ]; then
+    # An off that was not saved makes this yes a new one.
+    if [ "$1" = "yes" ] && { [ "$S_CONSENT" != "yes" ] || off_unsaved; }; then
       S_SENT="$(line_count "$STATS")" S_SENT_COMMANDS="$(line_count "$COMMANDS")"
     fi
     S_CONSENT="$1" S_CONSENT_AT="$(today)" S_CONSENT_TIME="$(date -u +%FT%TZ)"
@@ -1603,7 +1605,15 @@ record_consent() {
     agent_sync
     return 1
   fi
+  if [ "$1" = "yes" ]; then
+    for marker in "${OFF_MARKERS[@]}"; do
+      [ -e "$marker" ] || continue
+      echo "telemetry: your answer was saved, but sending is still blocked: $(show_home "$marker") could not be removed. Remove it, then run: dotfiles telemetry on" >&2
+      blocked=1
+    done
+  fi
   agent_sync
+  return "$blocked"
 }
 
 # agent_wanted prints yes or no: should the LaunchAgent exist? Yes when the

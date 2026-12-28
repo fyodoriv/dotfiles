@@ -374,3 +374,161 @@ EOF
   run grep -cE ' show --root|rev-list --parents -n 1|cat-file commit ' "$TEST_DIR/git-calls"
   [ "$output" = 0 ]
 }
+
+_picture() {
+  python3 - "$REPO/image" "$1" <<'PY'
+import struct, sys, zlib
+
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+marker = b"zz-fixture-private"
+mode = sys.argv[2]
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(marker), 1, 8, 0, 0, 0, 0))
+if mode == "text":
+    png += chunk(b"tEXt", b"Title\0" + marker)
+if mode == "compressed":
+    png += chunk(b"zTXt", b"Title\0\0" + zlib.compress(marker))
+pixels = marker if mode in ("pixels", "broken") else bytes(len(marker))
+png += chunk(b"IDAT", zlib.compress(b"\0" + pixels, 0))
+if mode != "broken":
+    png += chunk(b"IEND", b"")
+open(sys.argv[1], "wb").write(png)
+PY
+  _commit "test: picture"
+}
+
+@test "picture pixels do not stop a push" {
+  _picture pixels
+  _same_as_slow 0
+}
+
+@test "picture text stops a push and identifies the picture" {
+  _picture text
+  _hook "$REPO_ROOT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *picture*image* ]]
+}
+
+@test "compressed picture text stops a push even after removal" {
+  _picture compressed
+  git -C "$REPO" rm -q image
+  _commit "test: remove"
+  _hook "$REPO_ROOT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *picture* ]]
+}
+
+@test "a truncated picture still gets a full scan" {
+  _picture broken
+  _same_as_slow 1
+}
+
+@test "one NUL in a log does not hide text even under a picture suffix" {
+  printf 'log\0zz-fixture-private' > "$REPO/log.png"
+  _commit "test: binary log"
+  _same_as_slow 1
+}
+
+@test "UTF-16 with either BOM is checked at the tip and after deletion" {
+  for endian in LE BE; do
+    printf '\357\273\277zz-fixture-private' | iconv -f UTF-8 -t "UTF-16$endian" > "$REPO/log"
+    _commit "test: encoded log"
+    _same_as_slow 1
+    git -C "$REPO" rm -q log
+    _commit "test: remove"
+    _same_as_slow 1
+    BASE="$(git -C "$REPO" rev-parse HEAD)"
+  done
+}
+
+@test "picture path is checked without printing the match" {
+  _picture pixels
+  git -C "$REPO" mv image zz-fixture-private.png
+  _commit "test: rename"
+  _hook "$REPO_ROOT"
+  [ "$status" -eq 1 ]
+  [[ "$output" != *zz-fixture-private* ]]
+}
+
+@test "missing picture interpreter keeps full pixel scan" {
+  _picture pixels
+  printf '#!/bin/sh\nexit 127\n' > "$TEST_DIR/bin/python3"
+  chmod +x "$TEST_DIR/bin/python3"
+  PATH="$TEST_DIR/bin:$PATH" _hook "$REPO_ROOT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *private-reference* ]]
+}
+
+@test "time a push of twenty synthetic screenshots" {
+  python3 - "$REPO" <<'PY'
+import random, struct, sys, zlib
+from pathlib import Path
+
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+rng = random.Random(1599)
+for i in range(20):
+    rows = [b"\0" + (rng.randbytes(3840) if y % 6 == 0 else bytes(3840)) for y in range(720)]
+    header = struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
+    Path(sys.argv[1], f"{i}.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b""))
+PY
+  _commit "test: screenshots"
+  start="$(python3 -c 'import time; print(time.monotonic_ns())')"
+  GIT_CONFIG_VALUE_0="$REPO_ROOT/git-hooks" git -C "$REPO" push --quiet "$TEST_DIR/dest.git" main
+  echo "# twenty screenshots $(( ($(python3 -c 'import time; print(time.monotonic_ns())') - start) / 1000000 )) ms" >&3
+}
+
+@test "all picture containers preserve metadata, unknown blocks and trailing bytes" {
+  python3 - "$REPO_ROOT/lib" <<'PY'
+import struct, sys, zlib
+sys.path.insert(0, sys.argv[1])
+from picture_scan import metadata
+
+word = b"zz-fixture-private"
+def le(n):
+    return struct.pack("<I", n)
+def be(n):
+    return struct.pack(">I", n)
+def chunk(tag, data):
+    return be(len(data)) + tag + data + be(zlib.crc32(tag + data))
+def png(extra):
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", be(len(word))+be(1)+bytes([8,0,0,0,0]))
+            + extra + chunk(b"IDAT", zlib.compress(b"\0"+word, 0)) + chunk(b"IEND", b""))
+def jpeg(extra):
+    return (b"\xff\xd8" + extra + b"\xff\xc0\0\x0b\x08\0\1\0\1\1\1\x11\0"
+            + b"\xff\xda\0\x08\1\1\0\0\x3f\0" + word + b"\xff\xd9")
+def gif(extra):
+    return (b"GIF89a" + b"\1\0"*2 + bytes(3) + extra + b"," + bytes(4)
+            + b"\1\0"*2 + b"\0\2" + bytes([len(word)]) + word + b"\0;")
+def webp(extra):
+    frame = b"/" + bytes(4) + word
+    body = b"WEBPVP8L" + le(len(frame)) + frame + b"\0" + extra
+    return b"RIFF" + le(len(body)) + body
+
+for make in (png, jpeg, gif, webp):
+    clean = make(b"")
+    assert word not in metadata(clean), make
+    assert word in metadata(clean + word)
+    assert word in (metadata(clean[:-1]) or clean[:-1])
+    assert word in (metadata(clean + bytes(21 << 20)) or clean)
+for tag in (b"eXIf", b"tEXt", b"raNd"):
+    assert word in metadata(png(chunk(tag, b"Title\0"+word)))
+for tag in (b"EXIF", b"XMP ", b"TEST"):
+    assert word in metadata(webp(tag + le(len(word)) + word))
+for tag in [*range(224,240), 254, 242]:
+    assert word in metadata(jpeg(bytes([255,tag,0,len(word)+2])+word))
+for ext in (b"!\xfe", b"!\xff\x0b"+bytes(11), b"!\xf0"):
+    assert word in metadata(gif(ext + bytes([len(word)]) + word + b"\0"))
+for flag in (0,1):
+    payload = bytes([flag,0])+b"en\0\0"+(zlib.compress(word) if flag else word)
+    assert word in metadata(png(chunk(b"iTXt", b"Title\0"+payload)))
+split = chunk(b"tEXt", b"A\0"+word[:5])+chunk(b"tEXt", b"B\0"+word[5:])
+assert word not in metadata(png(split))
+hidden = chunk(b"zTXt", b"Title\0\0"+zlib.compress(b"hidden-text"))
+assert b"hidden-text" in metadata(png(hidden)[:-1])
+assert word in metadata(png(chunk(b"PLTE", word)))
+PY
+}

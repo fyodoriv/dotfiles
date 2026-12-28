@@ -901,16 +901,52 @@ stub_ps() {
   done
 }
 
-@test "fnm streams 50000 links with one PID snapshot in under 60 seconds" {
-  python3 - "$STATE/fnm_multishells" <<'PY'
+@test "fnm never follows a linked root or prunes an unrelated parent" {
+  mkdir "$HOME/other"
+  ln -s "$HOME/other" "$STATE/fnm_multishells"
+  export FNM_MULTISHELL_PATH="$HOME/other/42_1000"
+  ln -s missing "$HOME/other/71_1000"
+  touch -h -t 202001010000 "$HOME/other/71_1000"
+  stub_ps 'echo 42'
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/other/71_1000" ]
+}
+
+make_fnm_links() {
+  python3 - "$STATE/fnm_multishells" "$1" <<'PY'
 import os, sys
 os.mkdir(sys.argv[1])
 os.chdir(sys.argv[1])
-for i in range(50000):
+for i in range(int(sys.argv[2])):
     name = f"71_{1000000000000 + i}"
     os.symlink("missing", name)
     os.utime(name, (1, 1), follow_symlinks=False)
 PY
+}
+
+@test "fnm resumes after the caller stops between batches" {
+  make_fnm_links 10000
+  stub_ps 'echo 42'
+  python3 - "$SCRIPT" "$STATE/fnm_multishells" <<'PY'
+import os, subprocess, sys, time
+with subprocess.Popen([sys.argv[1], "--weekly"]) as job:
+    deadline = time.monotonic() + 15
+    try:
+        while len(os.listdir(sys.argv[2])) == 10000 and time.monotonic() < deadline:
+            time.sleep(0.01)
+    finally:
+        job.terminate()
+        job.wait(timeout=10)
+assert 0 < len(os.listdir(sys.argv[2])) < 10000
+PY
+  run "$SCRIPT" --weekly
+  [ "$status" -eq 0 ]
+  rmdir "$STATE/fnm_multishells"
+}
+
+@test "fnm streams 50000 links with one PID snapshot in under 60 seconds" {
+  make_fnm_links 50000
   stub_ps 'case "$*" in *pid=*) echo 42 >> "$HOME/calls"; echo 42 ;; *) echo idle ;; esac'
   local start=$SECONDS
   run "$SCRIPT" --weekly

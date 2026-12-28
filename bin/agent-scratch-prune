@@ -41,19 +41,20 @@
 #      lists in .agents/local-models, LOCAL_MODELS_PRUNE_DAYS after download
 #      (setting local_models_prune_days, 14 in the LaunchAgent). Off when 0
 #      or unset, and in --dry-run it only reports.
+#   7. fnm shell links older than 24 hours whose PID is absent from ps.
 #
-# Every run that can delete first lists the folders that processes work in
+# Before deleting scratch, list the folders that processes work in
 # or hold a file open in, and the command lines of running programs, and
 # skips what they name. With no list it deletes no scratch. The command
 # lines can hold secrets: they are compared in memory and never printed.
 #
 # Never touched: dirty or unpushed work, locked worktrees, the applied
 # checkout (`chezmoi source-path`) and the checkout this script runs from,
-# anything changed recently, symlinks, and any path outside the roots below.
+# anything changed recently, symlinks except step 7, and paths outside the roots.
 #
 # The disk guard runs every 6 hours from com.dotfiles.agent-scratch-prune and
 # cleans below 150 GB free.
-# The weekly work-session pass also prunes scratch. The model age rule runs
+# The weekly work-session pass also prunes scratch. Model and fnm checks run
 # independently of free space in both modes.
 #
 # Usage: agent-scratch-prune [--dry-run|--weekly|--low-space]
@@ -175,9 +176,9 @@ _disk_needs_pruning() {
 _build_dirs() {
   local root="$1"
   # node_modules and .venv: stop descending at the first match.
-  find "$root" -mindepth 1 -maxdepth 8 -type d \( -name .git -prune -o \( -name node_modules -o -name .venv \) -print -prune \) 2>/dev/null
+  find "$root" -mindepth 1 -maxdepth 8 -type d \( \( -name .git -o -name fnm_multishells \) -prune -o \( -name node_modules -o -name .venv \) -print -prune \) 2>/dev/null
   # Cargo marks every target dir (also renamed ones) with CACHEDIR.TAG.
-  find "$root" -mindepth 2 -maxdepth 8 \( -name .git -o -name node_modules -o -name .venv \) -prune \
+  find "$root" -mindepth 1 -maxdepth 8 \( -name .git -o -name fnm_multishells -o -name node_modules -o -name .venv \) -prune \
     -o -type f -name CACHEDIR.TAG -print 2>/dev/null | sed 's|/CACHEDIR.TAG$||'
 }
 
@@ -185,7 +186,7 @@ prune_build_output() {
   local root="$1" dir project
   [ -d "$root" ] || return 0
   while IFS= read -r dir; do
-    [ -n "$dir" ] && [ -d "$dir" ] || continue
+    [ -n "$dir" ] && [ "$dir" != "${root%/}" ] && [ -d "$dir" ] || continue
     case "$(basename "$dir")" in
       .venv) [ -f "$dir/pyvenv.cfg" ] || continue ;;
     esac
@@ -552,6 +553,11 @@ agent_scratch_prune_main() {
     echo "agent-scratch-prune: skipped: $rt_app is running (a real-time app)"
     return 0
   fi
+  # Link counts matter even with ample free space. Use only PIDs here.
+  python3 "$scratch_bin/../lib/scratch-prune.py" fnm "$DRY_RUN" || {
+    case "$?" in 124) exit 124 ;; esac
+    cleanup_failed=1
+  }
   if $scan_scratch && ! _read_active_paths; then
     skip_reason="active working directories could not be checked"
     scan_scratch=false
@@ -559,7 +565,7 @@ agent_scratch_prune_main() {
   if ! $scan_scratch; then
     echo "agent-scratch-prune: scratch skipped ($skip_reason)"
     prune_local_models || return 1
-    return 0
+    return "$cleanup_failed"
   fi
   _settings
   # Keep the LaunchAgent log bounded (it appends one line per removal).

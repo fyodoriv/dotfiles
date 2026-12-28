@@ -162,11 +162,12 @@ jobs:
             # The Mac reads these lines and pins the formula (lib/upstream-holds.sh).
             for check in "mise:$MISE" "chezmoi:$CHEZMOI" "topgrade:$TOPGRADE"; do
               if [ "${check#*:}" = failure ]; then
-                line=$(brew list --versions "${check%%:*}") || line=""
-                read -r name version _ <<< "$line"
-                if [ -n "$name" ] && [ -n "$version" ]; then
-                  echo "Failed formula: $name $version"
-                fi
+                # Every failed check gets a line: the Mac frees a formula
+                # that a newer report does not list.
+                name="${check%%:*}"
+                line=$(brew list --versions "$name") || line=""
+                read -r _ version _ <<< "$line"
+                echo "Failed formula: $name ${version:-unknown}"
               fi
             done
             echo

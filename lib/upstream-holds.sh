@@ -3,8 +3,8 @@
 #
 # The check (.github/workflows/brew-audit.yml) keeps one open bot issue with a
 # "Failed formula: <name> <version>" line for each failure. upstream_holds_sync
-# pins those formulas and unpins them when the issue no longer names them. It
-# unpins only what it pinned: ~/.local/state/dotfiles/upstream-holds lists them.
+# pins those formulas and unpins them when the issue closes, or when a newer
+# report no longer names them because their check passed. It unpins only what it pinned: ~/.local/state/dotfiles/upstream-holds lists them.
 # No network or an unreadable answer changes nothing. It never fails the caller.
 
 # _upstream_holds_save <file> <names>: replace the record in one step.
@@ -31,9 +31,13 @@ upstream_holds_sync() {
   # The repo is public: anyone can open an issue with this title, so the author
   # must be the bot, and only the checked formulas are read.
   failed="$(printf '%s' "$answer" | jq -r '
-    if type != "array" then error("not an issue list") else .[] end
-    | select(.title == "Weekly upstream compatibility failure"
-        and .user.login == "github-actions[bot]" and .pull_request == null)
+    def report: .title == "Weekly upstream compatibility failure"
+      and .user.login == "github-actions[bot]" and .pull_request == null;
+    if type != "array" then error("not an issue list")
+    # One page only: a full page without the report may have cut it off.
+    elif length >= 100 and (any(.[]; report) | not) then error("cut off")
+    else .[] end
+    | select(report)
     | (.body // "") | split("\n")[]
     | capture("^Failed formula: (?<name>chezmoi|topgrade|mise) (?<version>[0-9A-Za-z._+-]+)")
     | "\(.name) \(.version)"' 2>/dev/null)" || return 0
@@ -67,7 +71,7 @@ upstream_holds_sync() {
       held="$(grep -vx "$formula" <<< "$held" || true)"
       continue
     fi
-    echo "○ Held $formula: the weekly upstream check failed on $version. It is freed when that issue closes."
+    echo "○ Held $formula: the weekly upstream check failed (version $version). It is freed when that issue closes."
   done <<< "$failed"
 
   _upstream_holds_save "$state" "$held" || true

@@ -486,11 +486,13 @@ scripts in a clean home and tests headless Topgrade. The three checks run
 separately. A failed check, install error or timeout creates or updates one
 open bot issue with a run link and any available versions.
 
-The issue names each failed formula and its version. `dotfiles upgrade` and
-the weekly upgrade job run `brew pin` for those formulas before Topgrade.
-They unpin them on the first run after the issue closes. A run that names no
-formula adds a comment, so the holds stay. A pin you made yourself stays.
-Without network, nothing changes. Set `DOTFILES_UPSTREAM_HOLDS=0` to skip
+The issue names each failed formula and its version, or `unknown`.
+`dotfiles upgrade` and the weekly upgrade job run `brew pin` for those formulas
+before Topgrade. They unpin a formula on the first run after the issue closes,
+or after a newer report no longer lists it because its check passed. A run that
+names no formula adds a comment, so the holds stay. A pin you made yourself
+before the hold stays. If you replace an automatic pin with your own, the
+release removes yours too. Without network, nothing changes. Set `DOTFILES_UPSTREAM_HOLDS=0` to skip
 this step. A fork sets `DOTFILES_UPSTREAM_REPO=owner/name`.
 The render uses system awk. The npm modifier passes its multiline header
 through the environment because macOS awk rejects newlines in `-v` values.

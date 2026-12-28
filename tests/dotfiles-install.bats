@@ -189,6 +189,19 @@ fi'
   [[ "$output" == *"Look inside before you delete"* ]] || { echo "$output"; return 1; }
 }
 
+@test "restore leaves a new folder that is now a link, and the files behind it (#1676)" {
+  export SSH_TARGETS=1
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  # The person moves the new folder and links it back.
+  mv "$HOME/.ssh" "$HOME/my-ssh"
+  ln -s "$HOME/my-ssh" "$HOME/.ssh"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$HOME/.ssh" ] || { echo "$output"; return 1; }
+  [ -f "$HOME/my-ssh/config" ] || { echo "$output"; return 1; }
+}
+
 @test "a failed run removes a chezmoi config folder it created and lists script leftovers it keeps" {
   rm -rf "$HOME/.config"
   SCRIPT_CACHE=1 FAIL_APPLY=1 run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew

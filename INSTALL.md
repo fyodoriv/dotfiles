@@ -62,7 +62,9 @@ Show the person, in your own short words:
   domains (Slack, Outlook, Ghostty, and WebStorm),
 - that a critical error restores the backup by itself and removes the files
   the install created, then each new folder that is empty. A folder that holds
-  other files stays, so keys and settings made after the install are safe.
+  other files stays, so keys and settings made after the install are safe. A
+  folder the install made that is now a link stays too, with everything behind
+  it.
   Homebrew packages, caches and tools stay too (restore lists new paths),
 - how to undo later: `bash <DIR>/bin/dotfiles-install restore` (it asks first; an agent passes `--yes` after the user says yes); to undo only the macOS defaults, `restore --group macos-defaults`.
 

@@ -324,11 +324,25 @@ kept_config() {
   return 1
 }
 
+# A folder that the run made and that is now a link belongs to the person
+# (#1676): nothing is removed through it, and the link stays.
+behind_new_link() { # <backup dir> <path below HOME>
+  local path="$2"
+  [ -f "$1/absent-dirs.txt" ] || return 1
+  while :; do
+    if [ -L "$HOME/$path" ] && grep -qxF -- "$path" "$1/absent-dirs.txt"; then return 0; fi
+    case "$path" in */*) path="${path%/*}" ;; *) return 1 ;; esac
+  done
+}
+
 # Remove a file or link. A folder goes only when it is empty (#1676): it can
 # hold keys and settings that the person made after the install.
-remove_path() {
-  if [ -d "$1" ] && [ ! -L "$1" ]; then rmdir "$1" 2>/dev/null || true
-  else rm -f "$1"
+remove_path() { # <backup dir> <path below HOME>
+  local full="${HOME:?}/$2"
+  if behind_new_link "$1" "$2"; then
+    say "  ! kept ~/$2: its folder is a link now"
+  elif [ -d "$full" ] && [ ! -L "$full" ]; then rmdir "$full" 2>/dev/null || true
+  else rm -f "$full"
   fi
 }
 
@@ -338,9 +352,9 @@ remove_created_dirs() {
   local rel
   [ -f "$1/absent-dirs.txt" ] || return 0
   # chezmoi's own state file, in a folder that the run created.
-  ! grep -qx .config/chezmoi "$1/absent-dirs.txt" || rm -f "$HOME/.config/chezmoi/chezmoistate.boltdb"
+  ! grep -qxF .config/chezmoi "$1/absent-dirs.txt" || remove_path "$1" .config/chezmoi/chezmoistate.boltdb
   while IFS= read -r rel; do
-    if [ -n "$rel" ] && [ -d "$HOME/$rel" ]; then remove_path "${HOME:?}/$rel"; fi
+    if [ -n "$rel" ] && [ -d "$HOME/$rel" ]; then remove_path "$1" "$rel"; fi
   done < <(LC_ALL=C sort -ru "$1/absent-dirs.txt")
   return 0
 }
@@ -396,7 +410,7 @@ plan_chezmoi_config_restore() {
 restore_chezmoi_config() {
   local backup="$1" dir tmp
   if [ ! -f "$backup" ]; then
-    rm -f "$CHEZMOI_CONFIG"
+    remove_path "$(dirname "$backup")" "${CHEZMOI_CONFIG#"$HOME"/}"
     return 0
   fi
   dir="$(dirname "$CHEZMOI_CONFIG")"
@@ -427,7 +441,7 @@ do_restore() {
       [ -e "$plist" ] || continue
       rel="Library/LaunchAgents/$(basename "$plist")"
       launchctl bootout "gui/$(id -u)" "$plist" >/dev/null 2>&1 || true
-      grep -qxF "$rel" "$dir/launchagents.txt" 2>/dev/null || rm -f "$plist"
+      grep -qxF "$rel" "$dir/launchagents.txt" 2>/dev/null || remove_path "$dir" "$rel"
     done
   fi
   if [ -f "$dir/configs.txt" ]; then
@@ -442,14 +456,14 @@ do_restore() {
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     kept_config "$rel" && continue
-    remove_path "${HOME:?}/$rel"
+    remove_path "$dir" "$rel"
   done < "$dir/absent.txt"
   # Delete only what the archive holds (#1123): a file the backup could not
   # read stays where it is, so a restore never loses it.
   archived="$(tar -tzf "$dir/files.tar.gz")" || return 1
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
-    if grep -qxF -e "$rel" -e "$rel/" <<<"$archived"; then remove_path "${HOME:?}/$rel"
+    if grep -qxF -e "$rel" -e "$rel/" <<<"$archived"; then remove_path "$dir" "$rel"
     else say "  ! kept ~/$rel: the backup does not hold it"; fi
   done < "$dir/present.txt"
   (cd "$HOME" && tar -xzf "$dir/files.tar.gz") || return 1

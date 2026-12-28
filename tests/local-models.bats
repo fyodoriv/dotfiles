@@ -323,6 +323,61 @@ size_fixture() {
   [ ! -f "$FAKE_LOG" ]
 }
 
+cleanup_fixture() {
+  export LOCAL_MODELS_PRUNE_DAYS=14
+  printf 'qwen\tqwen3:32b\n' > "$LOCAL_MODELS_CURRENT"
+  printf '%s\n' 'qwen3:32b current 20 GB now' 'qwen3:14b medium 9 GB now' \
+    "$1 extra 3 GB now" > "$FAKE_STATE"
+  reserve app qwen3:32b qwen3:14b
+  model_age "$1" 7
+}
+
+@test "doctor lists a young unreserved size without failing either model audit" {
+  cleanup_fixture qwen3:0.6b
+  run "$SCRIPT" check --active-checkouts
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" status --active-checkouts
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"qwen3:0.6b"*"NOT reserved"*"7 days old"*"14 days"* ]]
+  [[ "$output" == *"unreserved: 3.0 GB, missing: 0"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "cleanup waits for the configured boundary before verifying a spare size" {
+  cleanup_fixture qwen3:4b
+  run "$SCRIPT" prune --min-age-days 14
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"would remove"* ]]
+  export LOCAL_MODELS_PRUNE_DAYS=7
+  run "$SCRIPT" status --active-checkouts
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ERROR: qwen has"* ]]
+  run "$SCRIPT" prune
+  [[ "$output" == *"would remove old model: qwen3:4b"*"verify qwen3:32b first"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "a recently downloaded older version still fails only the family audit" {
+  cleanup_fixture qwen2.5:14b
+  run "$SCRIPT" check --active-checkouts
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" status --active-checkouts
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ERROR: qwen has 3 installed models"* ]]
+  run "$SCRIPT" prune --min-age-days 14
+  [[ "$output" == *"would remove old model: qwen2.5:14b"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "an unknown age cannot excuse a conflicting size" {
+  cleanup_fixture qwen3:4b
+  rm "$LOCAL_MODELS_MANIFESTS/qwen3/4b"
+  run "$SCRIPT" status --active-checkouts
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"age unknown"*"ERROR: qwen has"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
 @test "status rejects duplicate families and lists every stale config" {
   family_fixture
   run "$SCRIPT" status

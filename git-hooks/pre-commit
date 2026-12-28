@@ -179,14 +179,44 @@ if [ "$has_leak_gate" -eq 1 ] && ! env_problem="$(oss_readiness_check_overlay_pa
   exit 1
 fi
 
+# Git applies role-specific configuration and caller overrides before
+# building these identities. Empty commits carry both identities too.
+if [ "$has_leak_gate" -eq 1 ] && [ "${ALLOW_PRIVATE_EMAIL:-0}" != 1 ] &&
+  [ -n "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" ]; then
+  identities=""
+  for role in COMMITTER AUTHOR; do
+    if ! ident="$(git var "GIT_${role}_IDENT" 2>/dev/null)"; then
+      echo "Commit blocked: Git could not resolve the $role identity." >&2
+      exit 1
+    fi
+    email="${ident##*<}"
+    identities+="${email%%>*}"$'\n'
+  done
+  oss_readiness_email_is_safe "${identities%$'\n'}" || {
+    if [ "$?" -ne 1 ]; then
+      echo "Commit blocked: private pattern scan failed." >&2
+      exit 1
+    fi
+    echo "Committer email or author email matches the private-email pattern." >&2
+    echo "Check identity overrides and set a public-safe user.email." >&2
+    echo "ALLOW_PRIVATE_EMAIL=1 allows a local-only commit. Pre-push still checks it." >&2
+    exit 1
+  }
+fi
+
+# A file extension can hide the end of an address from an anchored pattern.
+report_path() {
+  local path="$1"
+  [[ "$path" != *@* ]] || path='[path omitted]'
+  printf '%s  %s%s\n' "$DIM" "$path" "$RST" >&2
+}
+
 # ── Resolve list of staged files (Added, Copied, Modified, Renamed) ────
 # Deletions are NOT in this list — section 4 below uses its own diff-filter=D.
 mapfile -t STAGED < <(git diff --cached --name-only --diff-filter=ACMR -z 2>/dev/null | tr '\0' '\n')
 
-# Total staged-change count (including deletions). If truly empty (no ACMR,
-# no deletions, no renames-only) we have nothing to do here.
-total_staged_count=$(git diff --cached --name-only -z 2>/dev/null | tr -cd '\0' | wc -c | tr -d ' ')
-if [ "$total_staged_count" -eq 0 ]; then
+# Skip the second diff when we already know there are staged changes.
+if [ "${#STAGED[@]}" -eq 0 ] && git diff --cached --quiet --no-ext-diff; then
   delegate_hooks "$@"
   exit 0
 fi
@@ -237,7 +267,7 @@ done
 if [ "${#forbidden_files[@]}" -gt 0 ]; then
   printf '%s✗ Sensitive file types staged:%s\n' "$RED" "$RST" >&2
   for f in "${forbidden_files[@]}"; do
-    printf '%s  %s%s\n' "$DIM" "$f" "$RST" >&2
+    report_path "$f"
   done
   printf '%sAdd them to .gitignore or unstage them: git restore --staged <file>%s\n\n' "$YEL" "$RST" >&2
   exit 1
@@ -279,7 +309,7 @@ fi
 if [ "${#private_hits[@]}" -gt 0 ]; then
   printf '%sNote: %d staged file(s) mention private identifiers:%s\n' "$YEL" "${#private_hits[@]}" "$RST" >&2
   for f in "${private_hits[@]}"; do
-    printf '%s  %s%s\n' "$DIM" "$f" "$RST" >&2
+    report_path "$f"
   done
   printf '\n%sThe bats / vitest allowlist will decide if they pass. Run:%s\n' "$DIM" "$RST" >&2
   if [ -f "$CURRENT_REPO/tests/no-internal-refs.bats" ]; then
@@ -293,21 +323,15 @@ fi
 # ── 2. Hardcoded secret scan ───────────────────────────────────────────
 report_staged_secrets "${STAGED[@]}" || violations=1
 
-# ── 3. Author email leak ───────────────────────────────────────────────
-# The committer email used for the IN-FLIGHT commit. Block when it's
-# a private (overlay-pattern) email and the user hasn't explicitly opted in.
-commit_email="$(git config user.email 2>/dev/null || echo "")"
-if ! oss_readiness_email_is_safe "$commit_email"; then
-  if [ "${ALLOW_PRIVATE_EMAIL:-0}" != "1" ]; then
-    printf '%s✗ Committer email matches the private-email pattern.%s\n' "$RED" "$RST" >&2
-    printf '\n' >&2
-    printf '%sFix:%s set a public-safe email for this repo:\n' "$YEL" "$RST" >&2
-    printf '      git -C %s config user.email <your-public@email>\n' "$DOTFILES_DIR" >&2
-    printf '  ALLOW_PRIVATE_EMAIL=1 allows a local-only commit; the pre-push hook\n' >&2
-    printf '  still blocks pushing it.\n' >&2
-    printf '\n' >&2
-    violations=1
-  fi
+# ── 3. Addresses published in the staged mailmap ──────────────────────
+if [ -n "${OSS_READINESS_PRIVATE_EMAIL_PATTERN:-}" ]; then
+  for f in "${STAGED[@]}"; do
+    [ "$f" = .mailmap ] || continue
+    if ! git cat-file blob :.mailmap 2>/dev/null | oss_readiness_mailmap_is_safe; then
+      echo "Commit blocked: check private email addresses in the staged .mailmap." >&2
+      violations=1
+    fi
+  done
 fi
 
 if [ "$violations" -ne 0 ]; then
@@ -369,7 +393,7 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
   if [ "${#protected_deletions[@]}" -gt 0 ]; then
     printf '%s✗ %d protected file(s) staged for deletion:%s\n' "$RED" "${#protected_deletions[@]}" "$RST" >&2
     for f in "${protected_deletions[@]}"; do
-      printf '%s  %s%s\n' "$DIM" "$f" "$RST" >&2
+      report_path "$f"
     done
     printf '\n%sThese paths are part of dotfiles' "$YEL" >&2
     printf 's structural surface — bin/, tests/, lib/, modules/, skills/.\n' >&2
@@ -416,6 +440,10 @@ if [ "$is_dotfiles_repo" -eq 1 ]; then
       fi
     done
     [ "$held" -eq 0 ] || continue
+    if [[ "$file" == *@* ]]; then
+      new_hits+="  [path omitted]"$'\n'
+      continue
+    fi
     if [ -n "$file" ] && [ -n "${binary[$file]:-}" ]; then
       line="(binary file)"
       [[ "$new_hits" != *"  $file: $line"$'\n'* ]] || continue

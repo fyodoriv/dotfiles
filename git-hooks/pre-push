@@ -486,6 +486,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
           private_pattern_match "$marker_dir/new" || continue
         fi
         # A name with control characters is printed quoted, never raw.
+        [[ "$f" != *@* ]] || f='[path omitted]'
         [[ "$f" != *[[:cntrl:]]* ]] || printf -v f '%q' "$f"
         private_hits+=("$f")
       done
@@ -621,6 +622,17 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         exit 1
         ;;
     esac
+  fi
+
+  # A later deletion cannot hide an address in an earlier public mapping.
+  if [ "$is_private_repo" -eq 0 ] && [ -n "$OSS_READINESS_PRIVATE_EMAIL_PATTERN" ]; then
+    git -C "$CURRENT_REPO" log --full-history -m --root --format= -p --text \
+      --no-renames --no-ext-diff --no-textconv --no-color "${range_args[@]}" -- .mailmap \
+      2>/dev/null | added_lines > "$marker_dir/mailmap" || private_scan_error
+    if ! oss_readiness_mailmap_is_safe < "$marker_dir/mailmap"; then
+      printf 'Push blocked: check private email addresses in .mailmap history.\n' >&2
+      scan_failed=1
+    fi
   fi
 
   # 2. Author/committer scan: no commit in the range may carry a private

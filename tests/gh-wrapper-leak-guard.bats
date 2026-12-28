@@ -1001,7 +1001,7 @@ YML
   run "$GH_WRAPPER" workflow run ci.yml -R octo/tool -F "note=@$TEST_DIR/input.txt"
   assert_blocked "private-pattern match"
   local json
-  for json in '{"note":"zzwidgetcorp"}' '{"zzwidgetcorp":"x"}' '{"note":"zz\\u0077idgetcorp"}'; do
+  for json in '{"note":"zzwidgetcorp"}' '{"zzwidgetcorp":"x"}' '{"note":"zz\u0077idgetcorp"}'; do
     run bash -c 'printf "%s" "$1" | "$0" workflow run ci.yml -R octo/tool --json' "$GH_WRAPPER" "$json"
     assert_blocked "input: private-pattern match"
   done

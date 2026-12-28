@@ -82,6 +82,18 @@ jobs:
           git -C "$RUNNER_TEMP/bats" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
           sudo "$RUNNER_TEMP/bats/install.sh" /usr/local
           bash .github/scripts/linux-test-tools.sh
+      - name: Install dashboard browser fixtures for chart changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE_SHA"...HEAD -- skills/tooling-checkup/dashboard/ skills/tooling-checkup/scripts/dashboard_* tests/tooling-checkup-dashboard*.bats; then
+            exit 0
+          fi
+          deps="$RUNNER_TEMP/dashboard-gate"
+          npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund playwright@1.64.1 axe-core@4.14.0 d3@7.9.0
+          "$deps/node_modules/.bin/playwright" install chromium --only-shell
+          echo "DASHBOARD_NODE_PATH=$deps/node_modules" >> "$GITHUB_ENV"
       - name: Configure chezmoi
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
       - name: Check that production code does not throttle processes

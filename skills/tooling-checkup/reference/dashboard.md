@@ -22,7 +22,7 @@ JSON file that the checkup uploads. There are no live queries.
 | `latest` | one: newest checkup, every numeric metric | same | 72 |
 | `gate` | one per day: runs, failed runs, median `total` seconds | `~/.local/state/dotfiles/gate-timings.jsonl` | none |
 | `doctor` | one per day: last pass, fail, warn, skip | `~/.dotfiles-stats.jsonl` (`task: doctor`) | none |
-| `load` | one per hour, last 7 days (local time): samples, peak and mean load1, lowest free memory %, peak swap MB, overload samples (load1 > 2 x CPUs) | `~/.local/state/dotfiles/load-samples.tsv` | 24 |
+| `load` | one per UTC hour, last 7 days, displayed in local time. Includes samples, peak and mean load1, lowest free memory %, peak swap MB and overload samples (load1 > 2 x CPUs) | `~/.local/state/dotfiles/load-samples.tsv` | 24 |
 | `agent_time` | one per day and project, last 14 days: tool hours, calls, failed calls | agentbrew perf log `~/.local/state/agentbrew/perf/*.jsonl` | 48 |
 
 ## Update steps (Phase 10 step 4)
@@ -75,7 +75,19 @@ Overflow is measured with `scrollWidth > clientWidth` on the document and each
 panel, and by every element's right edge, so `overflow-x: clip` (which Hallmark
 requires on `html` and `body`) cannot hide it. The fixture holds a word wider
 than a phone cell. The `load` fixture matches the exporter: one row per hour
-over 7 days, `YYYY-MM-DDTHH:00`.
+over 7 days, `YYYY-MM-DDTHH:00Z`. The exporter uses the sample epoch.
+The page keeps the UTC instant and shows local time with a zone label.
+The gate checks all 168 plotted hours across the autumn clock change.
+Set `DASH_DST=spring` to check the spring change.
+
+The gate checks that ArrowLeft changes the tooltip and ArrowRight restores it.
+On phones it taps the chart with Playwright's touchscreen and checks that
+the tooltip selects an earlier point. Each data line must have at least
+3:1 contrast against the panel in both themes. The page adjusts line and
+point colors when the host palette has too little contrast.
+
+For pull requests that change the dashboard or its tests, Linux CI installs
+the pinned browser dependencies and Chromium before running Bats.
 
 `tests/tooling-checkup-dashboard.bats` runs the gate, plants an overflow and a
 break-anywhere rule to prove it fails on each, and skips when Playwright,

@@ -25,7 +25,7 @@ case "$1 $2" in
   "prefix -g") echo "$STUB_PREFIX" ;;
   "ls -g") echo "$STUB_INSTALLED" ;;
   "outdated -g") echo "$STUB_OUTDATED"; exit 1 ;;
-  "install -g") [ -n "${STUB_FIX_BIN:-}" ] && printf '#!/bin/sh\necho 5.66.0\n' > "$STUB_PREFIX/bin/$STUB_FIX_BIN" && chmod +x "$STUB_PREFIX/bin/$STUB_FIX_BIN"; exit 0 ;;
+  "install -g") [ -z "${STUB_INSTALL_FAILS:-}" ] || exit 1; [ -n "${STUB_FIX_BIN:-}" ] && printf '#!/bin/sh\necho 5.66.0\n' > "$STUB_PREFIX/bin/$STUB_FIX_BIN" && chmod +x "$STUB_PREFIX/bin/$STUB_FIX_BIN"; exit 0 ;;
 esac
 STUB
   chmod +x "$DOTFILES_NPM_BIN"
@@ -86,6 +86,16 @@ _broken_bin() { printf '#!/bin/sh\necho "could not find the CLI binary" >&2\nexi
   [ "$status" -eq 0 ]
   [[ "$output" == *"npm install -g --allow-scripts=@railway/cli @railway/cli@latest"* ]]
   ! grep -q '^install' "$NPM_LOG"
+}
+
+@test "a failed install is not reported as an update, though the old CLI still runs (#1699)" {
+  _good_bin
+  export STUB_OUTDATED='{"@railway/cli":{"current":"5.63.4","latest":"5.66.0"}}'
+  export STUB_INSTALL_FAILS=1
+  run "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"npm install failed for @railway/cli"* ]]
+  [[ "$output" != *"updated"* ]]
 }
 
 @test "topgrade [commands] wires the helper" {

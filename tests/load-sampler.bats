@@ -213,6 +213,35 @@ MOCK
   [ "$(stat -f %Lp "$DOTFILES_LOAD_SAMPLES")" = 600 ]
 }
 
+@test "load-sampler rewrites a full history only when it is 10% over the limit (#1699)" {
+  export PATH="$TEST_BIN:$PATH" DOTFILES_LOAD_SAMPLER_MAX_ROWS=100
+  seq 100 > "$DOTFILES_LOAD_SAMPLES"
+  inode="$(ls -i "$DOTFILES_LOAD_SAMPLES" | awk '{ print $1 }')"
+  "$SAMPLER_CMD"
+  # Appended in place: a rewrite would move a new file over this one.
+  [ "$(ls -i "$DOTFILES_LOAD_SAMPLES" | awk '{ print $1 }')" = "$inode" ]
+  [ "$(wc -l < "$DOTFILES_LOAD_SAMPLES")" -eq 101 ]
+  seq 110 > "$DOTFILES_LOAD_SAMPLES"
+  "$SAMPLER_CMD"
+  # Over the slack: cut back to the newest rows, never below the limit.
+  [ "$(wc -l < "$DOTFILES_LOAD_SAMPLES")" -eq 100 ]
+  [ "$(head -1 "$DOTFILES_LOAD_SAMPLES")" = 12 ]
+}
+
+@test "load-sampler waits for a copy that is writing, so no row is lost to a trim (#1699)" {
+  export PATH="$TEST_BIN:$PATH"
+  exec 8>> "$DOTFILES_LOAD_SAMPLES.lock"
+  perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or die; flock($f, LOCK_EX) or die'
+  "$SAMPLER_CMD" 8>&- 3>&- &
+  pid=$!
+  sleep 2
+  early="$(cat "$DOTFILES_LOAD_SAMPLES" 2>/dev/null || true)"
+  exec 8>&-
+  wait "$pid"
+  [ -z "$early" ]
+  [ "$(wc -l < "$DOTFILES_LOAD_SAMPLES")" -eq 1 ]
+}
+
 @test "load-sampler counts live heavy-run holders and skips ended and crashed runs (#887)" {
   export HEAVY_RUN_DIR="$TEST_DIR/heavy"
   mkdir -p "$HEAVY_RUN_DIR/slots"

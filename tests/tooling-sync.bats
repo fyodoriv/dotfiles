@@ -144,3 +144,60 @@ EOF
   grep -qx 5000 "$log_file"
   [[ "$(tail -n 1 "$log_file")" == *"tooling-sync done"* ]]
 }
+
+# A local origin and an agentbrew clone of it, one commit each.
+_commit() {
+  git -C "$1" commit -q -m "$2" --only -- "$(_new_file "$1" "$2")"
+}
+
+_new_file() {
+  echo "$2" > "$1/$2"
+  git -C "$1" add -- "$2"
+  echo "$2"
+}
+
+_clone_agentbrew() {
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=Tester GIT_AUTHOR_EMAIL=tester@example.com
+  export GIT_COMMITTER_NAME=Tester GIT_COMMITTER_EMAIL=tester@example.com
+  git init -q -b main "$TEST_DIR/origin"
+  _commit "$TEST_DIR/origin" first
+  git clone -q "$TEST_DIR/origin" "$TOOLING_ROOT/agentbrew"
+}
+
+@test "tooling-sync reports a checkout that diverged from its remote (#1699)" {
+  _clone_agentbrew
+  _commit "$TEST_DIR/origin" theirs
+  _commit "$TOOLING_ROOT/agentbrew" ours
+
+  run "$SCRIPT" --force
+  [ "$status" -eq 1 ]
+  grep -q 'FAIL pull .*diverged' "$log_file"
+  ! grep -q '(ok)' "$log_file"
+}
+
+@test "tooling-sync reports a branch that the remote does not have (#1699)" {
+  _clone_agentbrew
+  git -C "$TOOLING_ROOT/agentbrew" switch -q -c local-only
+
+  run "$SCRIPT" --force
+  [ "$status" -eq 1 ]
+  grep -q 'FAIL pull .*(local-only)' "$log_file"
+}
+
+@test "tooling-sync reports a checkout with no branch (#1699)" {
+  _clone_agentbrew
+  git -C "$TOOLING_ROOT/agentbrew" switch -q --detach
+
+  run "$SCRIPT" --force
+  [ "$status" -eq 1 ]
+  grep -q 'FAIL pull .*no branch checked out' "$log_file"
+}
+
+@test "tooling-sync accepts a checkout that is ahead of its remote (#1699)" {
+  _clone_agentbrew
+  _commit "$TOOLING_ROOT/agentbrew" ours
+
+  run "$SCRIPT" --force
+  [ "$status" -eq 0 ]
+  ! grep -q 'FAIL' "$log_file"
+}

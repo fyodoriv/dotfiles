@@ -108,6 +108,7 @@ jobs:
           brew update
           brew install --force-bottle bash bats-core chezmoi topgrade mise
           for tool in chezmoi topgrade mise; do
+            printf '%s: ' "$tool" >> "$RUNNER_TEMP/versions"
             "$(brew --prefix "$tool")/bin/$tool" --version >> "$RUNNER_TEMP/versions"
             echo "$(brew --prefix "$tool")/bin" >> "$GITHUB_PATH"
           done
@@ -123,6 +124,10 @@ jobs:
         run: |
           mkdir -p "$HOME/.config"
           ln -s "$PWD/mise" "$HOME/.config/mise"
+          # mise checks for TextEdit's sandbox even on a dry run.
+          prefs="$HOME/Library/Containers/com.apple.TextEdit/Data/Library/Preferences"
+          mkdir -p "$prefs"
+          plutil -create xml1 "$prefs/com.apple.TextEdit.plist"
           bin/dotfiles-mise plan
           chezmoi init --source "$PWD" --no-tty --promptDefaults
           chezmoi apply --dry-run --no-tty

@@ -911,13 +911,13 @@ strings name an explicit tool path that the hook replaces.
 
 | Host | Version | Case | Observed |
 | --- | --- | --- | --- |
-| Linux Bats | [44c1cef7](https://github.com/fyodoriv/dotfiles/actions/runs/52357780230/job/161941611504) | Ten inputs including two managed paths | All 40 verdict pairs matched |
-| Claude Code | 2.1.312 | Deny and rewrite one echo | Both hooks saw the original. The host returned the refusal without an execution marker. |
-| Codex | 0.167.0 | Deny and rewrite one echo | Not qualified on 44c1cef7. The refusal contained marker text also present in the proposal. No command exit was recorded. |
+| Linux Bats | 43e2007d | Ten inputs including two managed paths | All 40 verdict pairs matched. |
+| Claude Code | 2.1.312 | Deny and rewrite one echo | Both hooks saw the original. The host returned the refusal with no execution marker. |
+| Codex | 0.167.0 | Deny and rewrite one echo | Both hooks saw the original. The refusal quoted the proposal. No execution marker or command exit appeared. |
 
-The host check uses disposable settings and loopback only. It requires both
-before-tool receipts, the refusal reason and no execution marker or successful
-post-tool event. It covers Linux only.
+The [hosted Linux run](https://github.com/fyodoriv/dotfiles/actions/runs/52358604114/job/161944425733)
+used disposable settings and loopback only. Neither host reported a successful
+post-tool event. The echo output differs from the quoted command text.
 
 `prepend-endpoint-path.sh` recognizes Codex hook input by its nonempty
 `turn_id`. Native Codex `PreToolUse` calls for shell execution use `Bash` and

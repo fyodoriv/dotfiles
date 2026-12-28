@@ -16,12 +16,6 @@ import common  # noqa: E402
 
 # (feature, upstream, [removed files/globs], added lines estimate, note)
 PLAN_B = [
- ("doctor-repair", "osquery SQL pack (+ Fleet policies in the company layer)",
-  ["modules/security/doctor.sh"], 350, "148 security checks become ~1 query each"),
- ("doctor-repair", "osquery preferences table, generated from data/macos-defaults.json",
-  ["modules/macos/doctor.sh"], 40, "one generator, no hand-written check per key"),
- ("doctor-repair", "osquery launchd table",
-  ["bin/dotfiles-launchagent-drift", "lib/launchagent-duplicates.sh"], 40, ""),
  ("doctor-repair", "chezmoi verify / chezmoi doctor; brew bundle check",
   ["modules/chezmoi/doctor.sh", "modules/tools/doctor.sh", "modules/local-bin/doctor.sh", "modules/extras/doctor.sh", "modules/editor/doctor.sh"], 20, ""),
  ("agent-performance", "pueue (group heavy, parallel N)",
@@ -45,8 +39,6 @@ PLAN_B = [
 # Rows whose replacement behavior a fixture in fixtures.sh ran (upstream -> fixture).
 # Every other row rests on docs only.
 VERIFIED_BY = {
-    "osquery preferences table, generated from data/macos-defaults.json": "F1",
-    "osquery launchd table": "F1",
     "pueue (group heavy, parallel N)": "F2",
     "second chezmoi source + .chezmoidata layering + git signed tags": "F3, F5",
 }

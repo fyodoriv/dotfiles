@@ -4,17 +4,22 @@ import argparse
 import re
 import shlex
 import sqlite3
+import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+SAMPLE = "c70206961f17ba2b66acb055b612b1a82ec36bf5"
 MODULES = ("security", "macos", "resilience", "git", "workflow")
 CHECK = re.compile(r'^\s*check(?:_advisory|_defaults|_managed|_symlink)? "([^"]+)"')
 
 
 def inventory():
     for module in MODULES:
-        source = HERE.parents[1] / "modules" / module / "doctor.sh"
-        for line in source.read_text().splitlines():
+        source = subprocess.check_output(
+            ["git", "show", f"{SAMPLE}:modules/{module}/doctor.sh"],
+            cwd=HERE, text=True,
+        )
+        for line in source.splitlines():
             match = CHECK.match(line)
             if match:
                 yield module, match[1], line.strip()
@@ -88,6 +93,7 @@ def main():
         print(f"{module}: {matched}/{total} ({matched / total:.1%})")
     matched = sum(counts.values())
     print(f"total: {matched}/{len(rows)} ({matched / len(rows):.1%})")
+    print(f"distinct IDs: {len({key for _, key, _ in checks})}")
 
 
 if __name__ == "__main__":

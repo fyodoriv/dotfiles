@@ -15,7 +15,7 @@ Input: the [feature guide](https://github.com/fyodoriv/dotfiles/blob/ce50f67b1d1
 ## Answer
 
 **Verdict: do not merge dotfiles into 1 to 5 projects today.** The goal's
-target was 40% of owned lines retired. The best measured plan reaches 27.9%
+target was 40% of owned lines retired. The best measured plan reaches 24.4%
 of lines gross (Nix plus a scope cut, before new glue). The pivot rule
 applies, so this doc recommends narrower wins instead: keep the chezmoi base
 and move single jobs onto engines that already do them.
@@ -38,25 +38,25 @@ plus four small tools. Without the four small tools, the plan retires
 
 Moving the listed jobs retires:
 
-- **9.0% of owned runtime lines** (net 4,817 of 53,377). Rows that a fixture
-  ran retire 4.3% (net 2,270); the rest rest on docs.
-- **21% of the commits** that touched runtime code in the last 90 days
-  (89 of 430), and 20% of the fixes (44 of 218).
+- **6.3% of owned runtime lines** (net 3,384 of 53,377). Fixture-backed
+  rows account for 3.6% (net 1,897). The other rows rely on documentation.
+- **14% of the commits** that touched runtime code in the last 90 days
+  (60 of 430), and 13.3% of the fixes (29 of 218).
 
 The retired files are small but churn a lot, so the saving in maintenance
 time is about twice the saving in lines.
 
 **The Nix route retires more, but has a hard gate.** nix-darwin plus
 home-manager would replace chezmoi and the Homebrew, defaults, and launchd
-glue. That lifts the saving to 13.1% of lines and 31% of commits. It needs
+glue. That lifts the saving to 10.4% of lines and 25.6% of commits. It needs
 root and a `/nix` volume on every Mac. Adopt it only after a pilot on the
 managed company Mac passes (task below).
 
-**A scope cut adds the next 9 points.** Five features are not on your
+**A scope cut adds nearly 10 points to plan B.** Five features are not on your
 must-keep list and score 0 or less in the feature guide: local AI,
 telemetry, Slack drafts, Kimi, and Claude remote control. Moving them out
-adds 9% of commits. With the five engines this reaches 30% of commits
-(38% with Nix).
+adds 42 distinct commits to plan B. That brings its share to 23.7%
+(32.6% with Nix).
 
 **Confidence: medium.** The line and commit counts are measured. The fixture
 results are measured. The time saved per commit is an estimate.
@@ -150,7 +150,7 @@ pick in the [Feature matrix](#feature-matrix).
 
 | # | Feature | Candidates checked | Owner |
 |---|---|---|---|
-| 1 | Doctor and repair | osquery, mSCP, Fleet, goss, InSpec | dotfiles runner, with osquery checks |
+| 1 | Doctor and repair | osquery, mSCP, Fleet, goss, InSpec | Keep the shell doctor after the [coverage sample](#osquery-coverage-sample) |
 | 2 | Stable shell and CLI | mise, fnm (in use), direnv, Starship, Atuin | dotfiles `home/zshrc` |
 | 3 | Install with backup | chezmoi, home-manager, Mackup, yadm, dotbot | dotfiles backup step |
 | 4 | Overrides | chezmoi, home-manager, Ansible | chezmoi |
@@ -205,13 +205,13 @@ Labels follow the workflow:
 
 | # | Feature | Owner (one) | Uses | Label | Stays owned | Better than today |
 |---|---|---|---|---|---|---|
-| 1 | Doctor and repair | dotfiles (runner and fix map) | osquery SQL for checks; `chezmoi verify`; `brew bundle check` | **requires adaptation**. launchd, preferences, and Homebrew checks verified (F1); security checks assumed, not run. osquery has no repair. | Runner, the check-to-fix map, about 110 agent checks | Defaults checks are generated from the same JSON the apply uses, so the check and the apply cannot drift. The company layer reuses the same SQL in Fleet. |
+| 1 | Doctor and repair | dotfiles | Shell checks, with `chezmoi verify` and `brew bundle check` proposed for managed files and tools | **Stopped** the osquery pilot at 28.2% coverage | Runner, repair map, security, preferences and job checks | Preserves command resolution and live job checks |
 | 2 | Stable shell and CLI | dotfiles (`home/zshrc`) | zsh config plus Starship, Atuin, fzf, zoxide (in use); mise replaces fnm for Node.js | **documented** ([mise direnv guide](https://mise.jdx.dev/direnv.html)) | `home/zshrc`, Git and GitHub wrappers (privacy gates) | Homebrew installs direnv, but dotfiles adds no shell hook for it. There is no direnv hook to migrate. |
 | 3 | Install with backup | dotfiles (backup step) | chezmoi `init --apply` | **missing** in chezmoi. F3-B: `apply --force` kept no backup. | Backup step before apply, restore command | Back up every target that `chezmoi status` reports as changing, not a fixed list |
 | 4 | Overrides | chezmoi | `.chezmoidata` layers plus local `chezmoi.toml` data | **verified** (F3: machine config won over company data, and company data won over base data) | `~/.zshrc.local`, precedence docs | One written order: base, then company, then machine |
 | 5 | System defaults | dotfiles (defaults applier) | Keep `data/macos-defaults.json` and the one applier; adopt mSCP rules for security defaults | **verified** for reading the state (F1 `preferences` table); mSCP **documented** | The JSON and the applier | The NIST baseline replaces hand-picked security defaults |
 | 6 | Performance for agents | pueue | pueue group `heavy` with N slots | **requires adaptation**. Limit verified (F2). A crash case failed (F2 negative). | Memory-pressure pause and start, orphan check after a daemon restart, `app-priority` (no maintained upstream) | Persistent queue, JSON status, slot count changed live |
-| 7 | Stability | dotfiles (watchdog) | launchd `KeepAlive` and osquery `launchd` table checks | **requires adaptation** | Network watchdog, wake recovery | One SQL check for every job instead of a drift script |
+| 7 | Stability | dotfiles (watchdog) | launchd `KeepAlive` and shell checks | **Keep** the drift script | Network watchdog, wake recovery, drift and duplicate detection | A loaded job and a plist on disk remain distinct |
 | 8 | Terminal | dotfiles (config) | Ghostty and tmux config files (in use) | **documented** (installed: Ghostty 1.4.0 per its app bundle, tmux 3.8; no fixture ran them) | Config only | Pin one Ghostty config path. The macOS app-support file silently overrides `~/.config/ghostty`. |
 | 9 | Update scheduler | topgrade | topgrade, run by the existing upgrade LaunchAgent | **verified** for brew formulas, dry run only (F4); App Store, npm, pnpm, and mise steps **documented**; no built-in scheduler | One LaunchAgent, one status file | Run the doctor after each upgrade and hold a formula (`brew pin`) when it fails. Casks cannot be pinned, and casks that update themselves are skipped unless `--greedy` |
 | 10 | Observability | osquery | osquery scheduled queries; macmon for power and heat | **documented** | Hook counters and stats | Standard export (osquery JSON logs) instead of custom formats |
@@ -236,8 +236,8 @@ These limits decide where each pick can run. Labels follow the matrix.
 
 | Pick | Limit | What the plan does |
 |---|---|---|
-| osquery | A production `osqueryd` is a root LaunchDaemon. Some tables need root or Full Disk Access, which a managed Mac grants only through an MDM privacy profile (**documented**, osquery macOS deployment docs). F1 ran unprivileged with `-S`, so it shows only what a user process sees. | The doctor runs `osqueryd -S` as the user. Checks that need root stay in the shell doctor. On a company Mac that already runs osquery through Fleet, the company layer reads Fleet instead of starting a second daemon. |
-| osquery and the defaults applier | MDM configuration profiles can lock a preference. A `defaults write` to a managed key has no effect, and the doctor would report a false failure (**documented**, Apple configuration profile reference). | The doctor reads the osquery `managed_policies` table and reports a managed key as "set by MDM", not as a failure. |
+| osquery | A production `osqueryd` is a root LaunchDaemon. Some tables need root or Full Disk Access, which a managed Mac grants only through an MDM privacy profile (**documented**, osquery macOS deployment docs). F1 ran unprivileged with `-S`, so it shows only what a user process sees. | Keep osquery out of the doctor. The separate load sampler proposal still needs a permissions check. |
+| osquery and the defaults applier | MDM configuration profiles can lock a preference. A `defaults write` to a managed key has no effect, and the doctor would report a false failure (**documented**, Apple configuration profile reference). | Keep the existing defaults checks. Managed preference detection remains outside this pilot. |
 | topgrade | A LaunchAgent gets a minimal PATH and no interactive prompts. Casks that need a password, and `mas` without a signed-in App Store, fail (**documented**, launchd.plist(5) and topgrade docs). | The existing upgrade LaunchAgent sets PATH from the `launchagent-path` template; keep it. Mark password-needing casks to skip in `topgrade.toml`. |
 | Homebrew | `brew pin` works for formulae only. Casks with `auto_updates true` update themselves and are skipped by `brew upgrade` unless `--greedy` (**documented**, `brew pin` and `brew upgrade` help). | Hold formulae with `brew pin`. Leave self-updating casks to their own updater, and track their versions in the doctor. |
 | chezmoi | Runs as the user; it cannot write root-owned paths without `sudo`. SIP-protected paths are out of reach for every pick (**documented**). | Keep the `sudo pmset` power settings in [`macos.sh`](../macos.sh). The script skips them if `sudo -v` fails. |
@@ -346,18 +346,21 @@ work is the glue each plan keeps, plus upstream update reviews.
 | Option | One-time migration (estimate) | Runtime commits avoided per 90 days (measured) | Added recurring work (estimate) | Net (estimate) |
 |---|---|---|---|---|
 | Keep as is | 0 | 0 | 0 | 430 runtime commits per 90 days, 218 of them fixes |
-| Thin mediator: only the rows a fixture verified (osquery launchd and preferences checks, pueue, company overlay) | 4 PRs, about 8 to 16 owner hours | about 56 (13%) | 3 upstream releases per 90 days (osquery 2, pueue 1) | **saves about 50 commits per 90 days** |
-| Adopt, plan B: five engines | about 11 PRs, one per row in the retirement map; about 22 to 44 owner hours | about 89 (21%) | 65 upstream releases per 90 days from the six new upstreams (61 of them mise), checked by the weekly fixture job: at most 13 review runs, with owner time only when a fixture fails; plus glue fixes | **saves about 75 commits per 90 days** |
-| Plan B plus scope cut | plus 5 PRs to remove or move features | about 127 (30%) | same | **saves about 110** |
-| Adopt, plan A: Nix | 25 to 40 PRs plus a pilot, about 60 to 160 owner hours; learning the Nix language | about 133 (31%) | flake input updates, and repair after each major macOS upgrade (`/etc/zshrc` is rewritten): about 2 to 4 fixes per upgrade | **saves about 100**, if the pilot passes |
-| Plan A plus scope cut | as above, plus 5 PRs | about 162 (38%) | same | **saves about 135** |
+| Thin mediator: pueue and company overlay | 2 PRs, about 4 to 8 owner hours | 38 (8.8%) | 1 pueue release per 90 days and glue maintenance | **saves about 32 commits per 90 days** |
+| Adopt, plan B: five engines | 8 PRs, one per migration, about 16 to 32 owner hours | 60 (14.0%) | 65 upstream releases per 90 days from the six new upstreams (61 of them mise), checked by the weekly fixture job: at most 13 review runs, with owner time only when a fixture fails; plus glue fixes | **saves about 46 commits per 90 days** |
+| Plan B plus scope cut | plus 5 PRs to remove or move features | 102 (23.7%) | same | **saves about 88** |
+| Adopt, plan A: Nix | 22 to 37 PRs plus a pilot, about 54 to 148 owner hours; learning the Nix language | 110 (25.6%) | flake input updates, and repair after each major macOS upgrade (`/etc/zshrc` is rewritten): about 2 to 4 fixes per upgrade | **saves about 77**, if the pilot passes |
+| Plan A plus scope cut | as above, plus 5 PRs | 140 (32.6%) | same | **saves about 107** |
 
 Assumptions:
 
 - Commit counts stand in for owner attention. Most commits are agent-made,
   but each one needs review and a CI wait.
 - At an assumed 15 to 45 minutes of owner attention per commit, plan B saves
-  about 19 to 56 hours per 90 days, and the thin mediator about 11 to 33.
+  about 12 to 35 hours per 90 days, and the thin mediator about 8 to 24.
+- For net estimates, retain the original quarterly maintenance allowances
+  of 6 commits for the thin mediator, 14 for plan B and 33 for plan A.
+  Apply the same allowance with or without the scope cut.
 - One-time hours assume 2 to 4 owner hours per migration PR (review, CI
   waits, one fix round). The Nix range adds the pilot and learning time.
 - Update reviews count each upstream release in the last 90 days as one
@@ -370,16 +373,16 @@ Assumptions:
 
 Measured with `retire_map.py` (see the appendix). "Removed" is measured:
 the file lines at `d47936e4`. "Added" is an estimate of the glue, SQL, or
-config that replaces them, so "Net" is an estimate too. Four rows rest on a
-fixture run: the defaults and launchd checks (F1), the heavy-run queue (F2),
-and the company plugin loader (F3, F5). Together they retire net 2,270
-lines, 4.3% of 53,377. The other rows rest on docs.
+config that replaces them, so "Net" is an estimate too. Two rows have
+fixture evidence, the heavy-run queue (F2) and the company plugin loader
+(F3, F5). Together they retire an estimated 1,897 lines, 3.6% of 53,377.
+F1 showed that queries work, but the coverage sample ruled out replacing the doctor.
 
 | Feature | Removed | Added | Net | Takes the job |
 |---|---:|---:|---:|---|
-| Doctor: security checks | 1,410 | 350 | 1,060 | osquery SQL pack (Fleet in the company) |
-| Doctor: macOS defaults checks | 127 | 40 | 87 | osquery `preferences`, generated from the defaults JSON |
-| Doctor: launchd drift and duplicates | 326 | 40 | 286 | osquery `launchd` table |
+| Doctor: security checks | 0 | 0 | 0 | Keep the shell checks |
+| Doctor: macOS defaults checks | 0 | 0 | 0 | Keep the existing preferences checks |
+| Doctor: launchd drift and duplicates | 0 | 0 | 0 | Keep the drift script and duplicate detection |
 | Doctor: managed-file and tool checks | 200 | 20 | 180 | `chezmoi verify`, `brew bundle check` |
 | Heavy-run queue | 955 | 140 | 815 | pueue, plus the memory and orphan adapter |
 | Work-URL Chrome routing | 493 | 30 | 463 | Finicky |
@@ -388,12 +391,12 @@ lines, 4.3% of 53,377. The other rows rest on docs.
 | Glove80 helper | 434 | 60 | 374 | keymap-drawer, blueutil |
 | Load sampler | 131 | 20 | 111 | osquery scheduled query |
 | Company plugin loader and signers | 1,332 | 250 | 1,082 | second chezmoi source, signed Git tags |
-| **Plan B total** | **5,792** | **975** | **4,817** | 9.0% of 53,377 lines |
+| **Plan B total** | **3,929** | **545** | **3,384** | 6.3% of 53,377 lines |
 | Nix: defaults scripts | 630 | 120 | 510 | `system.defaults` |
 | Nix: launchd scripts | 715 | 60 | 655 | `launchd.user.agents` |
 | Nix: brew, apply state, uninstall | 520 | 80 | 440 | `homebrew` module, generations |
 | Nix: plugin extensions | 626 | 40 | 586 | flake inputs |
-| **Plan A total** | **8,283** | **1,275** | **7,008** | 13.1% |
+| **Plan A total** | **6,420** | **845** | **5,575** | 10.4% |
 
 The scope cut removes 6,602 lines in 30 files:
 
@@ -416,9 +419,9 @@ yes.
    Today the company layer edits shell and managed settings. If feeding data
    into the base templates is not enough, the owned overlay code stays large,
    and Nix flakes win on that row.
-3. **osquery covers fewer checks than estimated.** The estimate assumes most
-   of the 148 security checks map to osquery tables or mSCP rules. Sample
-   five modules first. Below half, row 1 stays mostly owned.
+3. **Reconsider the doctor only with new evidence.** The [coverage sample](#osquery-coverage-sample)
+   fell below 50%. Reopen the pilot if equivalent queries reach 70%
+   and a 14-day comparison can establish parity.
 4. **Fleet remediation is Premium only.** The free tier gives policies and
    webhooks, not fix scripts. The company layer then keeps the fix map too.
 
@@ -469,7 +472,7 @@ passes its gate. Each step is one PR.
    adapter. Gate: the F2 tests, including the crash case, pass in CI. The
    `heavy-run --status` output keeps its fields. Rollback: an environment
    switch sends runs to the old queue for 30 days.
-4. **osquery for the doctor. Stop here.** Only 92 of 326 checks (28.2%)
+4. **osquery for the doctor. Stop here.** Only 92 of 326 call sites (28.2%)
    have candidate SQL. Keep the shell checks and close [#952](https://github.com/fyodoriv/dotfiles/issues/952).
    The [coverage sample](#osquery-coverage-sample) fell below the 50% stop
    threshold, so skip the runner and the 14-day comparison.
@@ -489,12 +492,19 @@ docs.
 
 ### osquery coverage sample
 
-The 2026-12-28 sample missed the 70% target. Preferences account for 52
-of the 92 candidates. The largest module, security, often checks which
+The 2026-12-28 sample covered 326 call sites (314 distinct ID templates).
+It missed the 70% target. Preferences account for 52 of the 92 candidates.
+The largest module, security, often checks which
 command a shell selects under a specific PATH. File metadata cannot answer
 that question. Likewise, a launchd plist on disk does not prove that a job
-is loaded. The earlier estimate of 1,060 removable security lines no
-longer holds.
+is loaded. The three proposed doctor migrations now contribute zero savings.
+
+Counting the 79 PATH cases as matches would raise coverage to 171/326
+(52.5%), above the 50% stop threshold. A file can exist while a shell
+selects a different executable earlier in its search path. Some checks
+also start a new shell or use a LaunchAgent’s PATH. Passing the resolved
+command to SQL would leave the actual check in the shell. These 79 sites
+therefore stay outside the numerator.
 
 | Module | SQL candidates | Pass/fail sites | Share |
 |---|---:|---:|---:|
@@ -506,7 +516,10 @@ longer holds.
 | **Total** | **92** | **326** | **28.2%** |
 
 Run `python3 docs/upstream-consolidation/osquery-coverage.py` from the
-repository root. The [inventory](upstream-consolidation/osquery.tsv) has
+repository root with commit `c70206961f17ba2b66acb055b612b1a82ec36bf5`
+in the local Git history. The counter reads the five files at that commit
+with `git show`, so later changes cannot alter the sample. The
+[inventory](upstream-consolidation/osquery.tsv) has
 three tab-separated fields per row — module, ID template and SQL or reason.
 Rows follow each module's `doctor.sh` in source order. Count each call to
 `check`, `check_advisory`, `check_defaults`, `check_managed` or
@@ -527,8 +540,8 @@ boolean rules accept `true` and `false` as well as `1` and `0`.
 Each query returns one `pass` value. An expected false preference must
 return **1** when it matches. A zero result or no row fails.
 
-Hosted Linux runs `--verify` against synthetic SQLite tables. It checks
-the absent-item result for every query and exercises matching, wrong and missing
+The optional `--verify` flag uses synthetic SQLite tables. It checks the
+absent-item result for each query and exercises matching, wrong and missing
 values for every `check_defaults` call. See the pinned upstream
 [table definitions](https://github.com/osquery/osquery/tree/5.24.1/specs)
 and [preference conversion](https://github.com/osquery/osquery/blob/5.24.1/osquery/tables/system/darwin/preferences.cpp).
@@ -573,7 +586,7 @@ Hypothesis, Measurement, Success, Pivot, and Anchor.
 | [#953](https://github.com/fyodoriv/dotfiles/issues/953) | Replace upgrade scripts with topgrade steps and mise (rollout 1) |
 | [#957](https://github.com/fyodoriv/dotfiles/issues/957) | Swap the Glove80 helper and work-URL router (rollout 2 and 5) |
 | [#951](https://github.com/fyodoriv/dotfiles/issues/951) | Run heavy-run on pueue with a thin adapter (rollout 3) |
-| [#952](https://github.com/fyodoriv/dotfiles/issues/952) | Pilot osquery as the doctor's check engine (rollout 4) |
+| [#952](https://github.com/fyodoriv/dotfiles/issues/952) | Close the doctor pilot after the coverage sample (rollout 4) |
 | [#954](https://github.com/fyodoriv/dotfiles/issues/954) | Prototype the company overlay as a second chezmoi source (rollout 6) |
 | [#955](https://github.com/fyodoriv/dotfiles/issues/955) | Pilot nix-darwin on a managed company Mac (rollout 7, human step) |
 | [#956](https://github.com/fyodoriv/dotfiles/issues/956) | Decide the scope cut for five low-value features (owner decision) |

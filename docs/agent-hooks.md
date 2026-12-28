@@ -911,9 +911,9 @@ strings name an explicit tool path that the hook replaces.
 
 | Host | Version | Case | Observed |
 | --- | --- | --- | --- |
-| Linux Bats | [6b42f13c](https://github.com/fyodoriv/dotfiles/actions/runs/52355474754/job/161933698248) | Eight PATH prefix samples | All 32 verdict pairs matched |
-| Claude Code | 2.1.312 | Deny and rewrite one echo | [Both hooks saw the original. The host returned the refusal without an execution marker.](https://github.com/fyodoriv/dotfiles/actions/runs/52356279346/job/161936456389) |
-| Codex | 0.167.0 | Deny and rewrite one echo | [Not qualified on 4ef00cdb. The version check created the scratch directory and setup tried to create it again.](https://github.com/fyodoriv/dotfiles/actions/runs/52356279346/job/161936456389) |
+| Linux Bats | [44c1cef7](https://github.com/fyodoriv/dotfiles/actions/runs/52357780230/job/161941611504) | Ten inputs including two managed paths | All 40 verdict pairs matched |
+| Claude Code | 2.1.312 | Deny and rewrite one echo | Both hooks saw the original. The host returned the refusal without an execution marker. |
+| Codex | 0.167.0 | Deny and rewrite one echo | Not qualified on 44c1cef7. The refusal contained marker text also present in the proposal. No command exit was recorded. |
 
 The host check uses disposable settings and loopback only. It requires both
 before-tool receipts, the refusal reason and no execution marker or successful

@@ -11,8 +11,11 @@ import threading
 from pathlib import Path
 
 host, binary, version, node = sys.argv[1:]
-old = "echo fixture-original"
-new = "echo fixture-rewritten"
+# A refusal can quote the proposal. Only echo produces the joined marker.
+old = "echo fixture-'original'"
+new = "echo fixture-'rewritten'"
+markers = ("fixture-original", "fixture-rewritten")
+assert all(label not in command for label in markers for command in (old, new))
 reason = "fixture-policy-refusal"
 links = json.loads(subprocess.check_output(["ip", "-j", "link", "show"]))
 if os.getuid() == 0 or [x["ifname"] for x in links] != ["lo"] or "UP" not in links[0]["flags"]:
@@ -359,23 +362,22 @@ with tempfile.TemporaryDirectory(dir="/tmp") as scratch:
             server.shutdown()
     events = (root / "events").read_text().splitlines() if (root / "events").exists() else []
     denied = len(outputs) == 1 and reason in json.dumps(outputs)
-    marker = any(label in json.dumps(outputs) for label in ("fixture-original", "fixture-rewritten"))
-    command_exit = (
-        any(
-            item.get("item", {}).get("type") == "command_execution"
-            and item.get("item", {}).get("exit_code") is not None
-            for item in map(json.loads, result.stdout.splitlines())
-        )
-        if host == "codex"
-        else False
-    )
+    receipts = []
+    if host == "codex":
+        for event in map(json.loads, result.stdout.splitlines()):
+            item = event.get("item", {})
+            if item.get("type") == "command_execution":
+                receipts.append(item)
+    command_exit = any(item.get("exit_code") is not None for item in receipts)
+    evidence = json.dumps([outputs, [item.get("aggregated_output") for item in receipts]])
+    marker = any(label in evidence for label in markers)
     print(
         host,
         version,
         result.returncode,
         requests,
         events,
-        {"denied": denied, "marker": marker, "codex_exit": command_exit},
+        {"denied": denied, "marker": marker, "codex_exit": command_exit, "quoted": old in evidence},
     )
     assert result.returncode == 0 and requests == ["proposal", "result"]
     assert sorted(events) == ["deny original", "update original"]

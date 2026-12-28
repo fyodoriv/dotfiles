@@ -503,6 +503,17 @@ for i in range(20):
         + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b""))
 PY
   _commit "test: screenshots"
+  # Time identical local pushes on the same runner while the PR base
+  # still has the old hook. Keep the destinations independent.
+  if [[ "${BATS_AFFECTED_BASE:-}" =~ ^[0-9a-f]{40}$ ]] &&
+    ! git -C "$REPO_ROOT" cat-file -e "$BATS_AFFECTED_BASE:lib/picture_scan.py" 2>/dev/null; then
+    mkdir "$TEST_DIR/before"
+    git -C "$REPO_ROOT" archive "$BATS_AFFECTED_BASE" git-hooks lib config | tar -x -C "$TEST_DIR/before"
+    cp -R "$TEST_DIR/dest.git" "$TEST_DIR/before.git"
+    start="$(python3 -c 'import time; print(time.monotonic_ns())')"
+    GIT_CONFIG_VALUE_0="$TEST_DIR/before/git-hooks" git -C "$REPO" push --quiet "$TEST_DIR/before.git" main
+    echo "# base twenty screenshots $(( ($(python3 -c 'import time; print(time.monotonic_ns())') - start) / 1000000 )) ms" >&3
+  fi
   start="$(python3 -c 'import time; print(time.monotonic_ns())')"
   GIT_CONFIG_VALUE_0="$REPO_ROOT/git-hooks" git -C "$REPO" push --quiet "$TEST_DIR/dest.git" main
   echo "# twenty screenshots $(( ($(python3 -c 'import time; print(time.monotonic_ns())') - start) / 1000000 )) ms" >&3

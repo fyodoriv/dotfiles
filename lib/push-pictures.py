@@ -106,7 +106,7 @@ def history():
         while line := sys.stdin.buffer.readline(65536):
             header = start
             start = line.endswith(b"\n")
-            if not header:
+            if not header or not line.startswith((b"diff --git", b"index ")):
                 if not skip:
                     output.write(line)
                 continue

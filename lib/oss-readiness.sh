@@ -751,7 +751,7 @@ _oss_readiness_has_ids() {
 # answer. Returns 2 when git failed, the answer is short or an object is missing.
 _oss_readiness_all_present() {
   local status=0
-  git -C "$1" cat-file --batch-check='%(objectname) %(objecttype)' < "$2" > "$3" 2>/dev/null || return 2
+  git -C "$1" cat-file --batch-check='%(objectname) %(objecttype) %(objectsize)' < "$2" > "$3" 2>/dev/null || return 2
   _oss_readiness_has_ids "$2" "$3" || return 2
   LC_ALL=C grep -a -q ' missing$' "$3" || status=$?
   [ "$status" -eq 1 ] || return 2

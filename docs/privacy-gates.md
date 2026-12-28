@@ -65,8 +65,8 @@ short version every contributor needs:
    it with `grep -aiE`, as the history scan does, not with `git grep` (#1594).
    A file that cannot be read blocks the push.
 
-   The private-reference scan checks both the bytes and decoded text of
-   UTF-16 files with either byte order mark. A decoding error blocks the push.
+   For a file with either UTF-16 byte order mark, the private-reference
+   scan checks both raw bytes and decoded text. A decoding error blocks the push.
    A stray NUL does not hide a log entry.
 
    For PNG, JPEG, WebP and GIF files up to 20 MB, the hook checks the

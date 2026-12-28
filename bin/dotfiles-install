@@ -194,10 +194,11 @@ cmd_plan() {
   say "  - Any other tool repo to install with it? (--tool URL; default none)"
 }
 
-# Backup ids are timestamps, so the glob's sort order is oldest first.
+# Backup ids are timestamps, so the glob's sort order is oldest first. A folder
+# without files is from a run that stopped early and cannot be restored (#1676).
 latest_backup() {
   local d last=""
-  for d in "$BACKUP_ROOT"/*/; do [ -d "$d" ] && last="$(basename "$d")"; done
+  for d in "$BACKUP_ROOT"/*/; do [ -f "${d}files.tar.gz" ] && last="$(basename "$d")"; done
   printf '%s' "$last"
 }
 
@@ -243,11 +244,13 @@ backup_files() {
     : > "$dir/launchagents.txt"
   fi
   printf '%s\n' "${existing[@]+"${existing[@]}"}" > "$dir/present.txt"
+  # Written under another name, so a stop never leaves half an archive.
   if [ "${#existing[@]}" -gt 0 ]; then
-    (cd "$HOME" && tar -czf "$dir/files.tar.gz" "${existing[@]}") || return 1
+    (cd "$HOME" && tar -czf "$dir/files.tar.gz.part" "${existing[@]}") || return 1
   else
-    tar -czf "$dir/files.tar.gz" -T /dev/null || return 1
+    tar -czf "$dir/files.tar.gz.part" -T /dev/null || return 1
   fi
+  mv "$dir/files.tar.gz.part" "$dir/files.tar.gz" || return 1
   say "  ✓ ${#existing[@]} file(s) and LaunchAgent(s)"
 }
 
@@ -523,10 +526,32 @@ clone_readonly() {
   git -C "$2" remote set-url --push origin DISABLED
 }
 
+# A stop before the backup is complete (#1676): apply has not run, so put back
+# the chezmoi config that init wrote and drop the folder. The config goes only
+# when there was none at the start. A failed copy back keeps the folder.
+drop_partial_backup() {
+  local dir="$1" config="${CHEZMOI_CONFIG#"$HOME"/}"
+  if [ -f "$dir/config-was-absent" ]; then
+    remove_path "$dir" "$config"
+  elif [ -f "$dir/chezmoi.yaml" ] && ! cp "$dir/chezmoi.yaml" "$CHEZMOI_CONFIG"; then
+    say "✗ Could not put back ~/$config. Your copy is in $dir/chezmoi.yaml."
+    return 1
+  fi
+  remove_created_dirs "$dir"
+  rm -rf "${dir:?}"
+}
+
 critical() {
   receipt_finish false "$1"
   install_event error
   say ""
+  # Without a complete backup the EXIT trap of cmd_run cleans up.
+  if [ ! -f "$BACKUP_ROOT/$BACKUP_ID/files.tar.gz" ]; then
+    say "✗ Critical error during $1. Nothing was changed."
+    say "Please report it: https://github.com/fyodoriv/dotfiles/issues (attach the output above)."
+    feedback_step
+    exit 1
+  fi
   say "✗ Critical error during $1. Restoring your previous setup..."
   if do_restore "$BACKUP_ID"; then
     if [ "${LEFTOVER_COUNT:-0}" -gt 0 ]; then
@@ -550,11 +575,11 @@ backup_failed() {
   if [ "$what" = files ]; then receipt_finish false "the file backup"
   else receipt_finish false "the macOS settings backup"; fi
   install_event error
-  if [ -f "$dir/chezmoi.yaml" ]; then cp "$dir/chezmoi.yaml" "$CHEZMOI_CONFIG"; else rm -f "$CHEZMOI_CONFIG"; fi
-  remove_created_dirs "$dir"
-  rm -rf "${dir:?}"
+  trap - EXIT
+  local left="Nothing was changed."
+  drop_partial_backup "$dir" || left="Your chezmoi config was not put back."
   say ""
-  say "✗ Could not back up your $what. Nothing was changed."
+  say "✗ Could not back up your $what. $left"
   if [ "$what" = files ]; then
     say "  Make sure you can read every file named above (a file owned by root, for"
     say "  example after 'sudo npm login': sudo chown \"\$USER\" ~/<file>), then run again."
@@ -634,12 +659,26 @@ cmd_run() {
   step "2/6 Back up current settings"
   BACKUP_ID="$(date +%Y%m%d-%H%M%S)"
   dir="$BACKUP_ROOT/$BACKUP_ID"
-  (umask 077; mkdir -p "$dir") || { say "Cannot create $dir. Nothing was changed."; exit 1; }
+  # No -p for the last folder: a second install in the same second must not
+  # share it.
+  (umask 077; mkdir -p "$BACKUP_ROOT" && mkdir "$dir") || {
+    say "Cannot create $dir (another install may have started in this second). Nothing was changed. Run the install again."
+    exit 1
+  }
   # chezmoi init below creates ~/.config/chezmoi; restore removes it if it is new.
   : > "$dir/absent-dirs.txt"
   for rel in .config .config/chezmoi; do [ -e "$HOME/$rel" ] || printf '%s\n' "$rel" >> "$dir/absent-dirs.txt"; done
   home_paths > "$dir/home-before.txt"
-  [ -f "$CHEZMOI_CONFIG" ] && cp "$CHEZMOI_CONFIG" "$dir/chezmoi.yaml"
+  if [ ! -e "$CHEZMOI_CONFIG" ] && [ ! -L "$CHEZMOI_CONFIG" ]; then
+    : > "$dir/config-was-absent"
+  elif [ -f "$CHEZMOI_CONFIG" ] && ! cp "$CHEZMOI_CONFIG" "$dir/chezmoi.yaml"; then
+    # Stop before the trap: it must never act without a full copy.
+    rm -rf "${dir:?}"
+    say "✗ Could not copy $CHEZMOI_CONFIG. Nothing was changed."
+    exit 1
+  fi
+  # Any stop until the backup is complete, Ctrl-C included, removes it.
+  trap 'drop_partial_backup "$BACKUP_ROOT/$BACKUP_ID"' EXIT
   # Explicit flags take precedence over saved prompt*Once answers only for this init.
   DOTFILES_INSTALL_PROFILE="$profile" DOTFILES_INSTALL_NAME="$name" DOTFILES_INSTALL_EMAIL="$email" \
     DOTFILES_MACOS_PREFERENCES="$macos" chezmoi init --source "$REPO_DIR" --promptDefaults \
@@ -662,6 +701,7 @@ cmd_run() {
   fi
   backup_files "$dir" || backup_failed "$dir"
   python3 -B "$REPO_DIR/lib/install_defaults.py" backup "$dir" || backup_failed "$dir" "macOS settings"
+  trap - EXIT
   say "  Backup: $dir"
 
   step "3/6 Apply"

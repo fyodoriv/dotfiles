@@ -497,10 +497,14 @@ the queue is the source of truth.
 ## 6. Report
 
 End with a published Artifact, not chat text and not a loose HTML file
-(shared-rules **## Long-run reports**). Only without the Artifact tool, write
-one self-contained HTML file under `~/.local/state/update-tooling/` and give
-its path. Then ask in chat which next work to start, with the options from
-the Artifact. Paths show as `~/…`; no secrets. Build it from this outline:
+(shared-rules **## Long-run reports**). If the Artifact tool is unavailable,
+write one self-contained HTML file under `~/.local/state/update-tooling/`
+and share its path. Use `~/…`. Omit secrets.
+Ask in chat which report recommendation to start.
+
+Use `<meta name="color-scheme" content="light dark">` and CSS variables with
+a `prefers-color-scheme: dark` override. Keep all text (including blocked
+and OK) at ≥4.5:1 contrast in both modes.
 
 ```markdown
 ## Repository refresh
@@ -524,7 +528,5 @@ the Artifact. Paths show as `~/…`; no secrets. Build it from this outline:
 3. …
 ```
 
-If `/ship-it` is active, deliver only the current-session or verified
-user-owned changes through its full branch, pull-request, CI, merge, and
-machine-refresh protocol. Do not treat a routine repository refresh as
-permission to publish unknown work.
+When active, follow the full `/ship-it` protocol only for current-session
+or verified user-owned changes. Never publish unknown work.

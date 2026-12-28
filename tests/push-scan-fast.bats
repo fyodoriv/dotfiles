@@ -390,7 +390,7 @@ if mode == "text":
 if mode == "compressed":
     png += chunk(b"zTXt", b"Title\0\0" + zlib.compress(marker))
 if mode == "corrupt":
-    png += chunk(b"zTXt", b"Title\0\0bad stream")
+    png += chunk(b"zTXt", b"Title\0\0bad stream" + marker)
 if mode == "large":
     png += chunk(b"raNd", bytes(20_000_000))
 pixels = marker if mode in ("pixels", "broken", "large") else bytes(len(marker))
@@ -432,9 +432,18 @@ PY
 
 @test "unreadable compressed picture text blocks the push" {
   _picture corrupt
+  local oid
+  oid="$(git -C "$REPO" rev-parse HEAD:image)"
   _hook "$REPO_ROOT"
   [ "$status" -eq 1 ]
-  [[ "$output" == *picture* ]]
+  [[ "$output" == *"unreadable picture text"*"$oid"* ]]
+  [[ "$output" != *"bad stream"* && "$output" != *zz-fixture-private* ]]
+  git -C "$REPO" rm -q image
+  _commit "test: remove damaged image"
+  _hook "$REPO_ROOT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unreadable picture text"*"$oid"* ]]
+  [[ "$output" != *"bad stream"* && "$output" != *zz-fixture-private* ]]
 }
 
 @test "compressed picture text stops a push even after removal" {
@@ -572,4 +581,45 @@ for header in (b"\xff\xc0\0\x0b", b"\xff\xda\0\x08"):
     damaged = jpeg(b"").replace(header, header[:-1] + bytes([header[-1]+1]))
     assert word in metadata(damaged)
 PY
+}
+
+# A gitlink names a commit from a different repository. Its object is absent.
+_gitlink() {
+  git -C "$REPO" update-index --add --cacheinfo "160000,$1,dependency"
+  git -C "$REPO" commit --quiet -m "test: record dependency"
+}
+
+@test "adding a submodule skips the new file mode 160000 section" {
+  _gitlink 1111111111111111111111111111111111111111
+  # On the review branch, reproduce the refusal before checking the fix.
+  # The old head is absent after squash merge and in shallow checkouts.
+  local before=6d6f606e3a28c132b2714bb9e5de6cec7f14d259
+  if [[ -n "${BATS_AFFECTED_BASE:-}" ]] && git -C "$REPO_ROOT" merge-base --is-ancestor "$before" HEAD 2>/dev/null; then
+    mkdir "$TEST_DIR/review"
+    git -C "$REPO_ROOT" archive "$before" git-hooks lib config | tar -x -C "$TEST_DIR/review"
+    _hook "$TEST_DIR/review"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"picture or encoded text scan failed"* ]]
+    echo "# adding submodule before fix: expected 0, got $status (picture reader failed)" >&3
+  fi
+  _same_as_slow 0
+}
+
+@test "changing a submodule skips the index mode 160000" {
+  _gitlink 1111111111111111111111111111111111111111
+  git -C "$REPO" push --quiet "$TEST_DIR/dest.git" main
+  BASE="$(git -C "$REPO" rev-parse HEAD)"
+  _gitlink 2222222222222222222222222222222222222222
+  _same_as_slow 0
+}
+
+@test "invalid UTF-16 with a BOM keeps the normal byte scan" {
+  printf '\377\376abc' > "$REPO/data"
+  _commit "test: five bytes"
+  _same_as_slow 0
+  printf 'zz-fixture-private' >> "$REPO/data"
+  _commit "test: append marker"
+  _same_as_slow 1
+  [[ "$output" == *"file(s) in the push match"*"data"* ]]
+  [[ "$output" != *zz-fixture-private* ]]
 }

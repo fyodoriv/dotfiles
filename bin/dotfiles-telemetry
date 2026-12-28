@@ -91,7 +91,9 @@
 # time and hour, and
 # the count and day of unanswered questions live in one file, ${XDG_STATE_HOME:-~/.local/state}/dotfiles/telemetry.json (mode 600,
 # written with a temp file and a rename, under a short lock so two runs never
-# lose each other's change). Failures go to telemetry.log next to it. Delete the state file to reset: a new install id, the answer is unset
+# lose each other's change). Failures go to telemetry.log next to it. An off that could not be
+# saved leaves a marker (OFF_MARKERS); the next saved answer removes it.
+# Delete the state file to reset: a new install id, the answer is unset
 # again, and at most the capped newest events are sent after a new yes.
 # A state file whose content is not valid resets the same way (unset, never
 # yes), and starts both cursors at the end of the logs, so nothing old is
@@ -208,9 +210,10 @@ root_note() {
 
 new_install_id() { od -An -tx1 -N16 /dev/urandom | tr -d ' \n'; }
 
+# Returns 1 when the file was not replaced.
 save_state() {
   local tmp="$STATE.tmp.$$"
-  mkdir -p "$(dirname "$STATE")" 2>/dev/null || return 0
+  mkdir -p "$(dirname "$STATE")" 2>/dev/null || return 1
   (
     umask 077
     jq -n -c \
@@ -230,7 +233,7 @@ save_state() {
        + (if $sink != "" then {sink: $sink} else {} end)
        + (if ($err_cursors | length) > 0 then {err_cursors: $err_cursors} else {} end)' \
       >"$tmp" && mv -f "$tmp" "$STATE"
-  ) 2>/dev/null || rm -f "$tmp"
+  ) 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 1; }
 }
 
 # Read the state file into the S_ variables. It never writes: a write happens
@@ -363,9 +366,10 @@ state_set() {
     # Still the holder: write. Otherwise another run took the lock over while
     # this one stalled, so what was read is stale: read again.
     if state_owned; then
-      save_state
+      local rc=0
+      save_state || rc=1
       state_unlock
-      return 0
+      return "$rc"
     fi
   done
   return 1
@@ -430,6 +434,7 @@ not_now() {
   [ "$SINK_STATE" != "invalid" ] || { echo "sink policy invalid: $SINK_REASON"; return 0; }
   [ "$CORP_OFF" -eq 0 ] || { echo "$CORP_WHY"; return 0; }
   [ "$SINK_KIND" != "off" ] || { echo "off by org policy"; return 0; }
+  ! off_unsaved || { echo "your last \"off\" could not be saved; run: dotfiles telemetry off"; return 0; }
   consent_yes && return 0
   case "$S_CONSENT" in
     no) echo "you said no; change it: dotfiles telemetry on" ;;
@@ -579,8 +584,26 @@ load_sink() {
 is_org_sink() { [ "$SINK_STATE" = "valid" ] && { [ "$SINK_KIND" = "splunk-hec" ] || [ "$SINK_KIND" = "file" ]; }; }
 # consent: managed (valid only for an org sink): no stored yes is needed.
 managed_sink() { is_org_sink && [ "$SINK_CONSENT" = "managed" ]; }
-# A yes: the stored answer, or a managed sink with no stored no.
-consent_yes() { [ "$S_CONSENT" = "yes" ] || { managed_sink && [ "$S_CONSENT" != "no" ]; }; }
+# An "off" that could not be saved leaves an empty marker, so the old stored
+# yes sends nothing. Two places: a state folder that cannot be written still
+# leaves the config folder. The next saved answer removes both. When neither
+# can be written, OFF_UNSAVED covers only this run.
+OFF_MARKERS=("${STATE%.json}.off" "${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/telemetry-off")
+OFF_UNSAVED=0
+off_unsaved() { [ "$OFF_UNSAVED" -eq 1 ] || [ -e "${OFF_MARKERS[0]}" ] || [ -e "${OFF_MARKERS[1]}" ]; }
+# Returns 1 when no marker could be written.
+mark_off() {
+  local marker rc=1
+  OFF_UNSAVED=1
+  for marker in "${OFF_MARKERS[@]}"; do
+    mkdir -p "$(dirname "$marker")" 2>/dev/null
+    (umask 077 && : >"$marker") 2>/dev/null && rc=0
+  done
+  return "$rc"
+}
+# A yes: the stored answer, or a managed sink with no stored no. Never while
+# an "off" is not saved.
+consent_yes() { ! off_unsaved && { [ "$S_CONSENT" = "yes" ] || { managed_sink && [ "$S_CONSENT" != "no" ]; }; }; }
 
 # ── Corporate machines ──────────────────────────────────────────────────
 # Owner rule (docs/observability.md#org-log-sink): a corporate machine never
@@ -1342,7 +1365,9 @@ send_all() {
   # The try time is saved before the key lookup, so a Mac with no key looks
   # for one (and may ask the Keychain) at most once per RETRY_SECONDS. The
   # try hour lets lib/stats.sh skip the next start with no new process.
-  state_set S_LAST_TRY "$(epoch_now)" S_TRY_HOUR "$(date -u +%FT%H)"
+  # With no saved try time the daily path would send again on every wake.
+  state_set S_LAST_TRY "$(epoch_now)" S_TRY_HOUR "$(date -u +%FT%H)" ||
+    { echo "telemetry: not sent (the state file could not be updated)"; unlock; return 0; }
   clock_now
   RUN_START="$CLOCK"
   if is_org_sink; then
@@ -1525,7 +1550,9 @@ cmd_daily() {
   hour="$(date -u +%FT%H)"
   if [ -n "$(not_now)" ] || [ "$S_LAST_SEND" = "$(today)" ] ||
     [ $(($(epoch_now) - S_LAST_TRY)) -lt "$RETRY_SECONDS" ]; then
-    ! consent_yes || [ "$S_TRY_HOUR" = "$hour" ] || state_set S_TRY_HOUR "$hour" || true
+    # A stored yes that is blocked by an unsaved off needs the hour too.
+    { [ "$S_CONSENT" != "yes" ] && ! consent_yes; } || [ "$S_TRY_HOUR" = "$hour" ] ||
+      state_set S_TRY_HOUR "$hour" || true
     return 0
   fi
   clock_now
@@ -1536,9 +1563,11 @@ cmd_daily() {
 # record_consent yes|no: one locked read, change, and write. A new yes covers
 # only later events: both cursors move to the end of the logs, so nothing
 # recorded before the yes is ever sent. Then the LaunchAgent is made to match
-# the answer. Returns 1 when the answer could not be saved.
+# the answer. Returns 1 when the answer could not be saved; an unsaved "no"
+# leaves the off marker, so nothing is sent after it. Also 1 when a yes cannot
+# remove a marker.
 record_consent() {
-  local saved=1
+  local saved=1 blocked=0 marker
   if is_root; then root_note; return 1; fi
   for _ in 1 2 3; do
     state_lock || break
@@ -1547,24 +1576,44 @@ record_consent() {
       state_unlock
       break
     fi
-    if [ "$1" = "yes" ] && [ "$S_CONSENT" != "yes" ]; then
+    # An off that was not saved makes this yes a new one.
+    if [ "$1" = "yes" ] && { [ "$S_CONSENT" != "yes" ] || off_unsaved; }; then
       S_SENT="$(line_count "$STATS")" S_SENT_COMMANDS="$(line_count "$COMMANDS")"
     fi
     S_CONSENT="$1" S_CONSENT_AT="$(today)" S_CONSENT_TIME="$(date -u +%FT%TZ)"
     if state_owned; then
-      save_state
-      rm -f "$ASKED_UNTIL" "$ASKED_UNTIL.now" 2>/dev/null
+      if save_state; then
+        rm -f "$ASKED_UNTIL" "$ASKED_UNTIL.now" "${OFF_MARKERS[@]}" 2>/dev/null
+        saved=0
+      fi
       state_unlock
-      saved=0
       break
     fi
   done
   if [ "$saved" -ne 0 ]; then
     load_state
-    echo "telemetry: could not save your answer (the state file could not be read or locked). Nothing is sent." >&2
+    echo "telemetry: could not save your answer: $(show_home "$STATE") could not be read, locked, or written." >&2
+    if [ "$1" = "yes" ]; then
+      echo "telemetry: your answer did not change." >&2
+      return 1
+    fi
+    if mark_off; then
+      echo "telemetry: nothing is sent until an answer is saved. Fix the file or its folder, then run: dotfiles telemetry off" >&2
+    else
+      echo "telemetry: the block could not be written either, so a later run may still send. Fix the disk, then run: dotfiles telemetry off" >&2
+    fi
+    agent_sync
     return 1
   fi
+  if [ "$1" = "yes" ]; then
+    for marker in "${OFF_MARKERS[@]}"; do
+      [ -e "$marker" ] || continue
+      echo "telemetry: your answer was saved, but sending is still blocked: $(show_home "$marker") could not be removed. Remove it, then run: dotfiles telemetry on" >&2
+      blocked=1
+    done
+  fi
   agent_sync
+  return "$blocked"
 }
 
 # agent_wanted prints yes or no: should the LaunchAgent exist? Yes when the
@@ -1684,7 +1733,8 @@ cmd_cap_commands() {
       if tail -n "+$((drop + 1))" "$COMMANDS" >"$tmp" 2>/dev/null && mv -f "$tmp" "$COMMANDS" 2>/dev/null; then
         if [ -e "$STATE" ] && [ "$STATE_INVALID" -eq 0 ] && state_owned; then
           if [ "$S_SENT_COMMANDS" -gt "$drop" ]; then S_SENT_COMMANDS=$((S_SENT_COMMANDS - drop)); else S_SENT_COMMANDS=0; fi
-          save_state
+          # A stale cursor skips unsent lines and never sends one twice.
+          save_state || log_error "could not save the state after the log was cut"
         fi
       else
         rm -f "$tmp"

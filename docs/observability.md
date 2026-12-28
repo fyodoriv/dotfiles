@@ -499,6 +499,15 @@ token source. `dotfiles telemetry send --dry-run` prints the exact request
   `DOTFILES_TELEMETRY=0`, and `CI` stop every send, whatever the stored
   answer is.
 
+**An answer that cannot be saved** (a full disk, a folder with no write
+permission): `on` and `off` say so, name the file, and exit non-zero. After a
+failed `off`, a marker blocks every send: `telemetry.off` next to the state
+file, and `~/.config/dotfiles/telemetry-off`. The next answer that is saved
+removes both. An `on` then counts as a new yes, so events of the blocked time
+are never sent. When a marker cannot be removed, `on` names it and exits
+non-zero. If neither marker can be written, `off` says that a later run
+may still send.
+
 The two local logs are still written when telemetry is off. They never leave
 the Mac. `DOTFILES_STATS_LOG=0` turns the logs off too.
 

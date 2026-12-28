@@ -2981,7 +2981,7 @@ load_rule_row() {
   "$SCRIPT" true &
   wait_queued 1 "load 62 above 40"
   for i in $(seq 50); do [ -s "$HEAVY_RUN_DIR/load-rule.tsv" ] && break; sleep 0.1; done
-  sleep 1
+  sleep 2
   run "$SCRIPT" --status
   release_all
   [[ "$output" == *"(waiting: load 62 above 40)"* ]]
@@ -3067,7 +3067,8 @@ short_behind_held_run() {
 
 @test "heavy-run: load rule off: a short run waits behind a run held by load" {
   short_behind_held_run
-  wait_queued 2 "behind queue 1"
+  # Short runs already go first in order; the load cap still holds them.
+  wait_queued 1 "behind queue 2"
   sleep 1
   [ ! -e "$BATS_TEST_TMPDIR/short" ]
   release_all

@@ -1102,6 +1102,11 @@ memory pressure, free memory, and free disk checks still apply.
   than the load, waiting will not lower the load.
   Where `ps` is not allowed (some sandboxes), the line says `unknown`.
 
+The load average also counts threads that wait in the kernel. So
+`heavy_run_busy_load_rule` (off by default, #1700) can make the cap read the
+processor too. On or off, `heavy-run --load-report` shows what it would save in
+7 days: the saved seconds are upper bounds, because each start adds load.
+
 ### Short runs first and wait reasons
 
 Waiting runs went in arrival order, so a 5-second lint waited behind a

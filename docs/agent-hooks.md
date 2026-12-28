@@ -1129,6 +1129,10 @@ less, and runs over 5 minutes used 78% of the run time.
   - No known end: the queue holds only in the last 120 seconds of the exclusive
     wait. A command has no known end without history, or when it runs 60
     seconds or more over its history.
+  - A locked slot with no owner file is a run that is starting or ending, not
+    one with no known end. The grant record says what starts there. Without a
+    grant record the queue holds until the next look, and `--status` says
+    `a run is starting or ending`.
 - So new commands can pass an exclusive command until those last 120 seconds.
   Each exclusive command gets that hold once. With a wait limit of 120 seconds
   or less, the hold covers its whole wait.

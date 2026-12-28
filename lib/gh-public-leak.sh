@@ -213,6 +213,7 @@ _ghpl_flag_kind() {
   fi
   case "$f" in
     -R|--repo) _ghpl_k=repo; return 0 ;;
+    --hostname) _ghpl_k=hostname; return 0 ;;
   esac
   case "$_ghpl_cmd $_ghpl_sub" in
     gist\ *)
@@ -362,6 +363,44 @@ _ghpl_positional() {
   return 0
 }
 
+# Values that hold no text: numbers, true and false, project and option ids.
+_ghpl_no_text='^([0-9]+|true|false|PVT[A-Z]*_[A-Za-z0-9_-]+|[0-9a-f]{8})$'
+
+# Project writes and workflow run: a new gh version adds flags, so every
+# word is checked, whatever flag it belongs to. Only the target flags are
+# read by name, and --json, which takes the inputs from stdin.
+_ghpl_every_word() {
+  local arg val n=0 path
+  while [ "$#" -gt 0 ]; do
+    arg="$1"
+    shift
+    n=$((n + 1))
+    case "$arg" in
+      -R|--repo) _ghpl_repo_flag="${1:-}"; [ "$#" -eq 0 ] || shift; continue ;;
+      --repo=*) _ghpl_repo_flag="${arg#*=}"; continue ;;
+      -R?*) val="${arg#-R}"; _ghpl_repo_flag="${val#=}"; continue ;;
+      --hostname) _ghpl_hostname="${1:-}"; [ "$#" -eq 0 ] || shift; continue ;;
+      --hostname=*) _ghpl_hostname="${arg#*=}"; continue ;;
+      --json|--json=true)
+        if [ "$_ghpl_cmd" = workflow ] && [ ! -t 0 ]; then _ghpl_item input "input" -; fi
+        continue
+        ;;
+      --*=*) val="${arg#*=}" ;;
+      --*) val="$arg" ;;
+      -??*) val="${arg:2}"; val="${val#=}" ;;
+      *) val="$arg" ;;
+    esac
+    [[ "$val" =~ $_ghpl_no_text ]] || _ghpl_item text "argument $n" "$arg"
+    # gh can read a field value from a file or from stdin.
+    case "$val" in
+      *=@*)
+        path="${val#*=@}"
+        if [ "$path" = - ] || [ -e "$path" ]; then _ghpl_item file "argument $n file" "$path"; fi
+        ;;
+    esac
+  done
+}
+
 _ghpl_parse() {
   local args=("$@") n="$#" i=1 arg flag val rest c end_opts=0
   _ghpl_cmd="${1:-}"
@@ -371,6 +410,13 @@ _ghpl_parse() {
   _ghpl_url_ref=""; _ghpl_pos_ref=""; _ghpl_newrepo_vis=""
   _ghpl_npos=0; _ghpl_gist_pos=0
   [ "$_ghpl_cmd" != api ] || _ghpl_sub=api
+  case "$_ghpl_cmd ${2:-}" in
+    "workflow run"|project\ *)
+      _ghpl_sub="${2:-}"
+      _ghpl_every_word "${@:3}"
+      return 0
+      ;;
+  esac
   while [ "$i" -lt "$n" ]; do
     arg="${args[$i]}"
     i=$((i + 1))
@@ -440,6 +486,10 @@ _ghpl_parse() {
 _ghpl_resolve_targets() {
   local h ep ref idx rest
   _ghpl_th=(); _ghpl_ts=(); _ghpl_kind=repo
+  if [ -n "$_ghpl_hostname" ]; then
+    _ghpl_norm_host "$_ghpl_hostname"
+    _ghpl_dh="$_ghpl_nh"
+  fi
   case "$_ghpl_cmd" in
     api)
       h="$_ghpl_dh"
@@ -482,6 +532,12 @@ _ghpl_resolve_targets() {
           ;;
         *) _ghpl_kind=public; _ghpl_add_target "$h" "" ;;
       esac
+      ;;
+    project)
+      # A project has its own visibility, not a repo's: count it as public.
+      _ghpl_kind=public
+      _ghpl_norm_host "$_ghpl_dh"
+      _ghpl_add_target "$_ghpl_nh" ""
       ;;
     gist)
       _ghpl_kind=public
@@ -583,6 +639,9 @@ _ghpl_confirm_public() {
 
 # ── Text collection (reads files and stdin) ──────────────────────────
 
+# The largest release asset that the guard reads.
+_ghpl_asset_max=$((10 * 1024 * 1024))
+
 _ghpl_new_piece() {
   printf -v _ghpl_pf '%s/p%04d' "$_ghpl_tmp" "${#_ghpl_pl[@]}"
   _ghpl_pl+=("$1")
@@ -620,16 +679,62 @@ _ghpl_file() {
 }
 
 # A release asset or attachment: "<path>#<label>". The file name and the
-# label are published, not the contents.
+# label are published. A release asset is also a public download, so its
+# contents are checked too.
 _ghpl_asset() {
-  local val="$2" path alt=""
+  local val="$2" path alt="" dir
   path="${val%%#*}"
   [ "$path" = "$val" ] || alt="${val#*#}"
   if [ -e "$path" ]; then
-    _ghpl_text "$1" "${path##*/}"$'\n'"$alt"
-  else
-    _ghpl_text "$1" "$val"
+    _ghpl_text "$1" "${path##*/}"$'\n'"$alt" || return 1
+    [ "$_ghpl_cmd" != release ] || _ghpl_asset_contents "$path"
+    return
   fi
+  _ghpl_text "$1" "$val" || return 1
+  [ "$_ghpl_cmd" = release ] || return 0
+  case "$path" in
+    *[*?[]*)
+      _ghpl_problems+=("asset name: it holds a glob character, so name the files one by one")
+      return 0
+      ;;
+  esac
+  # A folder that cannot be listed hides its files.
+  dir="$path"
+  while [[ "$dir" == */* ]]; do
+    dir="${dir%/*}"
+    if [ -d "$dir" ] && { [ ! -r "$dir" ] || [ ! -x "$dir" ]; }; then
+      _ghpl_problems+=("asset contents: a folder cannot be listed or read")
+      return 0
+    fi
+  done
+  # gh reports a missing file itself.
+  return 0
+}
+
+# Adds the contents of asset "$1" to the scan. A file that cannot be checked
+# goes to _ghpl_problems, and only a person's grant lets it through.
+_ghpl_asset_contents() {
+  local f="$1" size
+  if [ ! -f "$f" ]; then
+    _ghpl_problems+=("asset contents: not a regular file")
+    return 0
+  fi
+  if [ ! -r "$f" ] || ! size="$(wc -c < "$f" 2>/dev/null)"; then
+    _ghpl_problems+=("asset contents: the file cannot be read")
+    return 0
+  fi
+  if [ "$size" -gt "$_ghpl_asset_max" ]; then
+    _ghpl_problems+=("asset contents: larger than $((_ghpl_asset_max / 1048576)) MiB")
+    return 0
+  fi
+  _ghpl_new_piece "asset contents" || return 1
+  cat "$f" > "$_ghpl_pf" 2>/dev/null || return 1
+  # Text means valid UTF-8 without NUL bytes.
+  if ! LC_ALL=C tr -d '\000' < "$_ghpl_pf" | cmp -s - "$_ghpl_pf" ||
+     ! iconv -f UTF-8 -t UTF-8 < "$_ghpl_pf" >/dev/null 2>&1; then
+    _ghpl_problems+=("asset contents: not readable as text")
+  fi
+  return 0
 }
 
 _ghpl_gistfile() {
@@ -701,7 +806,7 @@ _ghpl_input() {
   # Decoded strings catch JSON escapes such as \/ and /, and
   # decoded `content` catches base64 file bodies.
   _ghpl_new_piece "input" || return 1
-  jq -r '.. | strings' < "$path" > "$_ghpl_pf" 2>/dev/null || true
+  jq -r '.. | strings, (objects | keys_unsorted[])' < "$path" > "$_ghpl_pf" 2>/dev/null || true
   _ghpl_new_piece "input (decoded content)" || return 1
   { jq -r '.. | objects | .content? | strings' < "$path" 2>/dev/null || true; } \
     | base64 --decode > "$_ghpl_pf" 2>/dev/null || true
@@ -710,6 +815,7 @@ _ghpl_input() {
 _ghpl_collect() {
   local idx kind label val
   _ghpl_pl=()
+  _ghpl_problems=()
   for idx in "${!_ghpl_ik[@]}"; do
     kind="${_ghpl_ik[$idx]}"
     label="${_ghpl_il[$idx]}"
@@ -854,7 +960,7 @@ _ghpl_hint_repo_host() {
 }
 
 gh_public_leak_guard() {
-  local hits f class idx line report="" probe_status=0 pattern_load_status=0
+  local hits f class idx line report="" problems="" probe_status=0 pattern_load_status=0
   _ghpl_replay_index=""
   _ghpl_load_hosts
   _ghpl_parse "$@"
@@ -952,12 +1058,15 @@ gh_public_leak_guard() {
     _ghpl_cleanup; trap - EXIT
     return 0
   fi
-  if [ -z "$hits" ] || ! _ghpl_confirm_public; then
+  if { [ -z "$hits" ] && [ "${#_ghpl_problems[@]}" -eq 0 ]; } || ! _ghpl_confirm_public; then
     _ghpl_cleanup; trap - EXIT
     return 0
   fi
+  for line in ${_ghpl_problems[@]+"${_ghpl_problems[@]}"}; do
+    problems="$problems  - $line"$'\n'
+  done
   # Report in field order, one line per field and class.
-  while IFS=$'\t' read -r f class; do
+  [ -z "$hits" ] || while IFS=$'\t' read -r f class; do
     idx="${f##*/p}"
     line="  - ${_ghpl_pl[$((10#$idx))]}: $class"
     case $'\n'"$report" in
@@ -966,11 +1075,19 @@ gh_public_leak_guard() {
     esac
   done < <(printf '%s\n' "$hits" | sort -t $'\t' -k1,1 -s)
   {
-    echo "gh wrapper: blocked a write to public $_ghpl_target. The text has a private reference:"
-    printf '%s' "$report"
+    if [ -n "$report" ]; then
+      echo "gh wrapper: blocked a write to public $_ghpl_target. The text has a private reference:"
+      printf '%s' "$report"
+    else
+      echo "gh wrapper: blocked a write to public $_ghpl_target. The guard cannot check this file:"
+    fi
+    printf '%s' "$problems"
+    [ -z "$problems" ] ||
+      echo "Name each file, upload only UTF-8 text of at most $((_ghpl_asset_max / 1048576)) MiB, or ask a person to check the file."
     [ "$_ghpl_unconfirmed" = 0 ] || echo "  (could not confirm the target's visibility, so it counts as public)"
     _ghpl_hint_repo_host
-    echo "Replace each one with a generic placeholder: ~ for the home dir, github.example.com for a host, PROJ-123 for a ticket."
+    [ -z "$report" ] ||
+      echo "Replace each one with a generic placeholder: ~ for the home dir, github.example.com for a host, PROJ-123 for a ticket."
     echo "If a person checked the text and wants it public, they run 'dotfiles leak allow --once' in a terminal, then rerun."
   } >&2
   if [ -f "$_ghpl_dir/leak-allow.sh" ]; then
@@ -984,4 +1101,98 @@ gh_public_leak_guard() {
   fi
   _ghpl_cleanup
   exit 1
+}
+
+# ── gh aliases ───────────────────────────────────────────────────────
+# bin/gh calls gh_alias_check for a command that gh does not have itself.
+
+# Fills _ghpl_an/_ghpl_av from the YAML that "gh alias list" prints. Fails on
+# a line it cannot read. A value on more than one line keeps a newline.
+_ghpl_load_aliases() {
+  local out line name value idx
+  _ghpl_an=(); _ghpl_av=()
+  out="$("$REAL_GH" alias list 2>/dev/null </dev/null)" || return 1
+  while IFS= read -r line; do
+    case "$line" in
+      "") continue ;;
+      " "*)
+        [ "${#_ghpl_av[@]}" -gt 0 ] || return 1
+        idx=$((${#_ghpl_av[@]} - 1))
+        _ghpl_av[$idx]="${_ghpl_av[$idx]}"$'\n'
+        continue
+        ;;
+      ?*": "*) ;;
+      *) return 1 ;;
+    esac
+    name="${line%%: *}"
+    value="${line#*: }"
+    case "$name" in
+      \'*\'|\"*\") name="${name#?}"; name="${name%?}" ;;
+    esac
+    case "$value" in
+      \'*\'|\"*\") value="${value#?}"; value="${value%?}" ;;
+    esac
+    _ghpl_an+=("$name"); _ghpl_av+=("$value")
+  done <<< "$out"
+  return 0
+}
+
+# Returns 0 when argv is no alias, or an alias for a read. Otherwise returns 1
+# and sets _ghpl_alias_why. Aliases are never expanded into writes.
+gh_alias_check() {
+  local argv=("$@") words=() at=() rest=() expansion=() i=0 n="$#" k j name value found=-1 skip=0 arg
+  _ghpl_alias_why="could not read the gh aliases, so write the full gh command"
+  _ghpl_load_aliases || return 1
+  [ "${#_ghpl_an[@]}" -gt 0 ] || return 0
+  # The first three words that are not flags can name an alias.
+  while [ "$i" -lt "$n" ] && [ "${#words[@]}" -lt 3 ]; do
+    arg="${argv[$i]}"
+    if [ "$skip" = 1 ]; then
+      skip=0
+    else
+      case "$arg" in
+        -R|--repo|--hostname) skip=1 ;;
+        -*) ;;
+        *) words+=("$arg"); at+=("$i") ;;
+      esac
+    fi
+    i=$((i + 1))
+  done
+  k="${#words[@]}"
+  while [ "$k" -gt 0 ]; do
+    name="${words[*]:0:$k}"
+    for j in "${!_ghpl_an[@]}"; do
+      [ "${_ghpl_an[$j]}" != "$name" ] || { found="$j"; break; }
+    done
+    [ "$found" -lt 0 ] || break
+    k=$((k - 1))
+  done
+  [ "$found" -ge 0 ] || return 0
+  _ghpl_alias_why="blocked a gh alias: write the full gh command"
+  value="${_ghpl_av[$found]}"
+  # A shell alias, quotes, placeholders or more lines: not readable here.
+  case "$value" in
+    ""|'!'*|'|'*|'>'*|*\'*|*\"*|*'$'*|*\\*|*$'\n'*) return 1 ;;
+  esac
+  for i in "${!argv[@]}"; do
+    case " ${at[*]:0:$k} " in
+      *" $i "*) ;;
+      *) rest+=("${argv[$i]}") ;;
+    esac
+  done
+  read -r -a expansion <<< "$value"
+  _gh_command_first ${expansion[@]+"${expansion[@]}"}
+  case "${_gh_argv[0]:-} ${_gh_argv[1]:-}" in
+    "pr view"|"pr list"|"pr ls"|"pr status"|"pr checks"|"pr diff"|"pr checkout"|\
+    "issue view"|"issue list"|"issue ls"|"issue status"|\
+    "repo view"|"repo list"|"repo ls"|"repo clone"|\
+    "release view"|"release list"|"release ls"|"release download"|\
+    "run view"|"run list"|"run ls"|"run watch"|"run download"|\
+    "workflow view"|"workflow list"|"workflow ls"|"label list"|"label ls"|\
+    "gist view"|"gist list"|"gist ls"|"gist clone"|\
+    "project view"|"project list"|"project ls"|"project item-list"|"project field-list"|\
+    "auth status"|"alias list"|search\ *|status\ *) return 0 ;;
+    api\ *) ! _gh_is_write_shaped "${_gh_argv[@]}" ${rest[@]+"${rest[@]}"} ;;
+    *) return 1 ;;
+  esac
 }

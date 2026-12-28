@@ -291,7 +291,9 @@ The version is a plain counter. It says nothing about the terms.
 
 The generic markers in `lib/private-ref-markers.awk` need no pattern file.
 Pre-push reads `.oss-readiness-allow` from the destination tip or the
-advertised default branch for a new branch. Only globs under `tests/`
+advertised default branch for a new branch. It ignores replacement refs.
+Tags, missing branch tips, failed lookups and relative URLs that also name
+a remote grant no exemptions. Only globs under `tests/`
 without `**` can exempt fixtures. If the base cannot be read, every path
 gets checked. Run `tests/no-internal-refs.bats` with that env loaded before you
 push. If it finds a match, move the content to the overlay or generalize it

@@ -603,7 +603,7 @@ SH
     # One broken tool must not hide the others.
     %w[shadow checks topgrade].each do |id|
       condition = steps.find { |step| step["id"] == id }.fetch("if")
-      abort unless condition.include?("!cancelled()") && condition.include?("steps.install.outcome")
+      abort unless condition.include?("failure()") && condition.include?("steps.install.outcome")
     end
     puts steps.last.fetch("run")
   ' "$REPO_ROOT/.github/workflows/brew-audit.yml" > "$RUNNER_TEMP/report.sh"

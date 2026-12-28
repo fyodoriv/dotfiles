@@ -92,7 +92,10 @@ _plugin_plist_label() {
 # agents. Returns 3 when any Label is not declared (nothing is installed
 # for that template).
 plugin_launchagents_render() {
-  local name="$1" path="$2" src tmpl rendered label dest state status=0
+  local name="$1" path="$2" src tmpl rendered label dest state status=0 pending domain
+  # shellcheck source=lib/launchagent-preferences.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/launchagent-preferences.sh" || return 1
+  domain="gui/$(id -u)"
   src="$(plugin_contribution "$path" launchagents)" || {
     [ "$?" -eq 1 ] || return 1
     plugin_launchagents_remove "$name"
@@ -118,14 +121,27 @@ plugin_launchagents_render() {
     fi
     dest="$(plugin_launchagents_dir)/$label.plist"
     printf '%s\n' "$label" >> "$state.new" || { rm -f "$rendered"; return 1; }
-    if [ -f "$dest" ] && cmp -s "$rendered" "$dest"; then
+    pending="$state.$label.pending"
+    if [ ! -e "$pending" ] && [ -f "$dest" ] && cmp -s "$rendered" "$dest"; then
       rm -f "$rendered"; continue
     fi
     mkdir -p "$(plugin_launchagents_dir)" || { rm -f "$rendered"; return 1; }
-    launchctl bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
+    # A failed load must retry even when the installed bytes match next time.
+    : > "$pending" || { rm -f "$rendered"; return 1; }
+    launchctl bootout "$domain/$label" >/dev/null 2>&1 || true
+    if ! launchagent_wait_for_bootout launchctl "$domain/$label"; then
+      echo "plugin $name: could not unload $label. Preserving its plist." >&2
+      rm -f "$rendered"
+      [ "$status" -ne 0 ] || status=1
+      continue
+    fi
     mv "$rendered" "$dest" || { rm -f "$rendered"; return 1; }
-    launchctl bootstrap "gui/$(id -u)" "$dest" >/dev/null 2>&1 ||
+    if ! launchagent_bootstrap launchctl "$domain" "$dest"; then
       echo "plugin $name: could not load $label" >&2
+      [ "$status" -ne 0 ] || status=1
+      continue
+    fi
+    rm -f "$pending" || return 1
     echo "→ loaded $label (plugin $name)"
   done
   if [ "$status" -eq 0 ]; then
@@ -154,7 +170,12 @@ _plugin_launchagents_prune() {
   while IFS= read -r label; do
     [ -n "$label" ] || continue
     [[ "$label" != */* ]] || return 1
-    for file in "$replacement" "${state%/*}"/*.launchagents; do
+    if [ -n "$replacement" ]; then
+      grep -Fxq -- "$label" "$replacement" && continue
+      [ "$?" -eq 1 ] || return 1
+    fi
+    rm -f "$state.$label.pending" || return 1
+    for file in "${state%/*}"/*.launchagents; do
       [ "$file" != "$state" ] && [ -f "$file" ] || continue
       if grep -Fxq -- "$label" "$file"; then
         continue 2

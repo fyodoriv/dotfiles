@@ -132,45 +132,36 @@ if [ "$KILL_CHROME" = "1" ]; then
   fi
 fi
 
-bootstrap_agent() {
-  local label="$1" plist="$2"
-  local port bootstrap_err
-
-  run_cmd launchctl bootout "${GUI_DOMAIN}/${label}" 2>/dev/null || true
-
-  # launchd may still be tearing down the job; CDP Chrome may outlive bootout.
-  if port="$(cdp_chrome_port "$label" 2>/dev/null)"; then
-    if [ "$DRY_RUN" = "1" ]; then
-      info "[dry-run] sleep 0.5 before bootstrap $label"
-    else
-      sleep 0.5
-    fi
+stop_agent() {
+  local service="$GUI_DOMAIN/$1"
+  run_cmd launchctl bootout "$service" 2>/dev/null || true
+  if [ "$DRY_RUN" = 0 ] && ! launchagent_wait_for_bootout launchctl "$service"; then
+    warn "still loaded after bootout: $1"
+    return 1
   fi
+}
 
-  if run_cmd launchctl bootstrap "$GUI_DOMAIN" "$plist"; then
+bootstrap_agent() {
+  local label="$1" plist="$2" port=""
+  if [ "$DRY_RUN" = 1 ]; then
+    run_cmd launchctl bootstrap "$GUI_DOMAIN" "$plist"
     return 0
   fi
 
-  if port="$(cdp_chrome_port "$label" 2>/dev/null)"; then
+  # Only explicit reloads clean up Chrome processes that outlive bootout.
+  if [ "$DEFERRED" = 0 ] && port="$(cdp_chrome_port "$label")"; then
+    sleep 0.5
+  fi
+  if launchagent_bootstrap launchctl "$GUI_DOMAIN" "$plist"; then
+    return 0
+  fi
+  if [ -n "$port" ]; then
     warn "bootstrap failed for $label — killing stale CDP Chrome on port ${port} and retrying…"
-    if [ "$DRY_RUN" = "1" ]; then
-      info "[dry-run] pkill -f 'Google Chrome --remote-debugging-port=${port}'"
-      info "[dry-run] sleep 0.5"
-      info "[dry-run] launchctl bootstrap $GUI_DOMAIN $plist"
-      return 0
-    fi
     kill_cdp_chrome_port "$port"
     sleep 0.5
-  elif [ "$DRY_RUN" = "0" ]; then
-    sleep 0.5
+    launchagent_bootstrap launchctl "$GUI_DOMAIN" "$plist" && return 0
   fi
-
-  if run_cmd launchctl bootstrap "$GUI_DOMAIN" "$plist"; then
-    return 0
-  fi
-
-  bootstrap_err="$(launchctl bootstrap "$GUI_DOMAIN" "$plist" 2>&1)" || true
-  warn "bootstrap failed for $label${bootstrap_err:+ — ${bootstrap_err}}"
+  warn "bootstrap failed for $label"
   return 1
 }
 
@@ -212,10 +203,12 @@ if [ "$DEFERRED" = "1" ]; then
     fi
     plist="$HOME/Library/LaunchAgents/${label}.plist"
     info "deferred reload $label"
-    run_cmd launchctl bootout "${GUI_DOMAIN}/${label}" 2>/dev/null || true
-    if [ -f "$plist" ] && ! launchagent_preference_off "$label" && ! launchagent_disabled "$label"; then
-      run_cmd launchctl bootstrap "$GUI_DOMAIN" "$plist" \
-        || warn "bootstrap failed for $label"
+    if ! stop_agent "$label" ||
+      { [ -f "$plist" ] && ! launchagent_preference_off "$label" && ! launchagent_disabled "$label" &&
+        ! bootstrap_agent "$label" "$plist"; }; then
+      self_reload_defer "$label"
+      failed=1
+      continue
     fi
     done_count=$((done_count + 1))
   done
@@ -225,6 +218,7 @@ fi
 
 reloaded=0
 skipped=0
+failed=0
 
 for label in "${DOTFILES_LAUNCHAGENTS[@]}"; do
   plist="$HOME/Library/LaunchAgents/${label}.plist"
@@ -254,7 +248,10 @@ for label in "${DOTFILES_LAUNCHAGENTS[@]}"; do
         continue
       fi
       info "reload $label"
-      bootstrap_agent "$label" "$plist" || true
+      if ! stop_agent "$label" || ! bootstrap_agent "$label" "$plist"; then
+        failed=1
+        continue
+      fi
       ;;
   esac
   reloaded=$((reloaded + 1))
@@ -264,3 +261,4 @@ ok "LaunchAgents: ${reloaded} reloaded, ${skipped} skipped (${MODE})"
 if [ "$skipped" -gt 0 ] && [ "$DRY_RUN" = "0" ]; then
   info "Deploy missing plists: dotfiles apply"
 fi
+exit "$failed"

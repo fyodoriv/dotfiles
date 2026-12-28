@@ -1164,6 +1164,8 @@ does not count. It also asks the session page for its numbers and prints
 `agentsview-data` when the page is open but cannot give them within 10 seconds.
 For counts during a sync, `dotfiles-mac-dashboard session-counts` reads a
 [committed snapshot](docs/observability.md#session-sync-delays) without calling the daemon.
+The Mac dashboard and agent board use `ProcessType=Standard` so macOS does
+not throttle interactive requests as background work.
 All listen on this Mac only. agentsview can
 download model price lists from GitHub. While another agentsview server runs,
 the agentsview job waits for it to stop instead of restarting every minute.
@@ -1234,6 +1236,12 @@ unload. It retries bootstrap error 5 after waits of 1, 3, and 6 seconds.
 If unloading times out or a job stays off, apply reports the label and prints
 a recovery command. Apply retries failed loads on the next run, even when
 launchd still lists the label.
+
+Retired and opted-out jobs keep their plists until unload completes.
+Explicit and deferred reloads and changed plugin jobs use the same wait
+and bootstrap retries. A timeout leaves the installed plist in place.
+Failed reloads return an error. Deferred jobs keep their marker for another
+attempt, and plugins retry failed loads even if the plist has not changed.
 
 **Persistent daemons (always running)**
 

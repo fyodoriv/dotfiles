@@ -283,7 +283,7 @@ bootstrap" ]
   [ ! -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
 }
 
-@test "reload --deferred reloads a marked job once, then does nothing" {
+prepare_deferred_reload() {
   mkdir -p "$DOTFILES_RELOAD_MARKER_DIR"
   : > "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL"
   cat > "$TEST_DIR/stubs/chezmoi" <<STUB
@@ -294,7 +294,18 @@ case "\${1:-}" in
 esac
 STUB
   chmod +x "$TEST_DIR/stubs/chezmoi"
+}
 
+@test "deferred reload keeps the marker on a permanent bootstrap error" {
+  prepare_deferred_reload
+  BOOTSTRAP_STATUS=64 run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
+  [ "$status" -ne 0 ]
+  [ "$(count_log '^bootstrap')" -eq 1 ]
+  [ -e "$DOTFILES_RELOAD_MARKER_DIR/$SYNC_LABEL" ]
+}
+
+@test "reload --deferred reloads a marked job once, then does nothing" {
+  prepare_deferred_reload
   BOOTOUT_MODE=race run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred
   [ "$status" -eq 0 ]
   run "$REPO_ROOT/bin/dotfiles-reload-launchagents" --deferred

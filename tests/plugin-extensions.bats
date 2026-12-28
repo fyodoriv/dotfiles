@@ -122,6 +122,28 @@ PLIST
   [ "$(paste -sd, "$HOME/calls")" = bootout,print,print,bootstrap,bootstrap ]
 }
 
+@test "6b: a failed load reports the label and retries the same plist next time" {
+  mkdir -p "$PLUGIN/launchagents"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  cat > "$TEST_DIR/stub/launchctl" <<'STUB'
+#!/bin/bash
+echo "$1" >> "$MARKER"
+case "$1" in
+  print) exit 113 ;;
+  bootstrap) exit "${LOAD_STATUS:-0}" ;;
+esac
+STUB
+  LOAD_STATUS=64 run ext plugin_launchagents_pass
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"could not load com.acme.sync"* ]]
+  [[ "$output" != *"→ loaded"* ]]
+  [ "$(grep -c '^bootstrap$' "$MARKER")" -eq 1 ]
+  run ext plugin_launchagents_pass
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^bootstrap$' "$MARKER")" -eq 2 ]
+}
+
 @test "6b: an undeclared Label is refused and not installed" {
   mkdir -p "$PLUGIN/launchagents"
   plist com.other.agent > "$PLUGIN/launchagents/x.plist"

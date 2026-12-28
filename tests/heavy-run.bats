@@ -3196,3 +3196,86 @@ waiter_shows() {
   release_all
   [ "$started" = yes ]
 }
+
+# Short commands with a measured time. Each holds while $BATS_TEST_TMPDIR/hold
+# exists, for 20s at most. Pressure is what the file "pressure" says.
+short_known_runs() {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_PROBE="cat '$BATS_TEST_TMPDIR/pressure'"
+  local t="$BATS_TEST_TMPDIR" name
+  for name in a b; do
+    printf '#!/bin/sh\ntouch "%s/%s"\nfor i in $(seq 200); do [ -e "%s/hold" ] || break; sleep 0.1; done\n' \
+      "$t" "$name" "$t" >"$t/short_$name"
+    chmod +x "$t/short_$name"
+    "$SCRIPT" "$t/short_$name"
+    rm "$t/$name"
+  done
+  "$SCRIPT" --browser "$t/short_b"
+  rm "$t/b"
+  : >"$t/hold"
+}
+
+@test "heavy-run: under memory warn one short known run starts beside the one that goes" {
+  short_known_runs
+  # Arrival order, as for tickets old enough to keep their place.
+  export HEAVY_RUN_SHORT_SECONDS=0
+  local t="$BATS_TEST_TMPDIR"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  # An unknown run at the head of the queue waits, and hides no short run.
+  "$SCRIPT" touch "$t/unknown" &
+  wait_queued 1
+  "$SCRIPT" "$t/short_a" &
+  appears "$t/a"
+  # A second short run waits.
+  "$SCRIPT" "$t/short_b" &
+  wait_queued 2
+  sleep 1
+  [ ! -e "$t/b" ]
+  [ ! -e "$t/unknown" ]
+  # Neither of the two runs is paused.
+  [ ! -e "$HEAVY_RUN_DIR/slots/s1.paused" ]
+  [ ! -e "$HEAVY_RUN_DIR/slots/s2.paused" ]
+  # The first short run ends: the second one takes its place.
+  rm "$t/hold"
+  appears "$t/b"
+  [ ! -e "$t/unknown" ]
+  rm "$t/pressure"
+  appears "$t/unknown"
+  release_all
+}
+
+@test "heavy-run: under memory critical no short run starts, and one beside is paused" {
+  short_known_runs
+  local t="$BATS_TEST_TMPDIR" i
+  start_holder
+  wait_held 1
+  echo "memory pressure critical" >"$t/pressure"
+  "$SCRIPT" "$t/short_a" &
+  wait_queued 1
+  sleep 1
+  [ ! -e "$t/a" ]
+  echo "memory pressure warn" >"$t/pressure"
+  appears "$t/a"
+  echo "memory pressure critical" >"$t/pressure"
+  for i in $(seq 50); do [ -e "$HEAVY_RUN_DIR/slots/s2.paused" ] && break; sleep 0.1; done
+  [ -e "$HEAVY_RUN_DIR/slots/s2.paused" ]
+  [ ! -e "$HEAVY_RUN_DIR/slots/s1.paused" ]
+  rm "$t/pressure" "$t/hold"
+  release_all
+}
+
+@test "heavy-run: under memory warn a short browser run still waits" {
+  short_known_runs
+  local t="$BATS_TEST_TMPDIR"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  "$SCRIPT" --browser "$t/short_b" &
+  wait_queued 1
+  sleep 1
+  [ ! -e "$t/b" ]
+  rm "$t/pressure" "$t/hold"
+  appears "$t/b"
+  release_all
+}

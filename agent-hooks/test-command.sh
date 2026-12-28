@@ -123,7 +123,9 @@ _strip_text() {
         if ($pre =~ m{$shell[ \t]+(?:-\w+[ \t]+(?:[A-Za-z]\w*[ \t]+)?)*-\w*c\w*[ \t]+$}
             || $pre =~ m{${prefix}eval[ \t]+$}
             || $pre =~ m{$prefix(?:npx|bunx|(?:npm|pnpm)(?:[ \t]+(?:--prefix|-w|--workspace|-C|--dir|--filter|-F|--loglevel)[ \t]+[^\s;&|]+|[ \t]+-[^\s;&|]+)*[ \t]+(?:exec|x|dlx))(?:[ \t]+-[^\s;&|]+)*?[ \t](?:-c|--call)[ \t=]+$}) {
-          $in =~ s{\\(["\\$`])}{$1}g if $dq;
+          # Keep the dollar sign escaped: Perl reads it before a backtick as
+          # the match variable for the text before the last match (perlvar).
+          $in =~ s{\\(["\\\$`])}{$1}g if $dq;
           push @extra, strip($in);
         }
         $r/gsex;

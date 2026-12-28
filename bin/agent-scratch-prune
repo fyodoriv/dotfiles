@@ -124,10 +124,11 @@ _under_root() {
   return 1
 }
 
+# $4: the folder that no program may use; it holds PATH (default PATH).
 _remove() {
-  local label="$1" path="$2" kb="${3:-}"
+  local label="$1" path="$2" kb="${3:-}" owner="${4:-$2}"
   [ -L "$path" ] && return 0
-  _active_path "$path" && return 0
+  _active_path "$owner" && return 0
   if ! _under_root "$path"; then
     echo "refused (outside agent scratch roots): $path" >&2
     return 0
@@ -201,7 +202,7 @@ prune_build_output() {
     _recent "$project" "$BUILD_IDLE_DAYS" "$dir" && continue
     # A clone inside (pip install -e puts one in .venv/src) may hold work.
     _scratch_safe_to_remove "$dir" "$BUILD_IDLE_DAYS" || continue
-    _remove "build output" "$dir"
+    _remove "build output" "$dir" "" "$project"
   done < <(_build_dirs "$root" | sort -u)
 }
 
@@ -400,7 +401,7 @@ prune_worktree_build_output() {
           _recent "$dir" "$BUILD_IDLE_DAYS" && continue
           # A clone inside (pip install -e puts one in .venv/src) may hold work.
           _scratch_safe_to_remove "$dir" "$BUILD_IDLE_DAYS" || continue
-          _remove "worktree build output" "$dir"
+          _remove "worktree build output" "$dir" "" "${dir%/*}"
         done <<< "$dirs"
         build_checkout=""
       done < <(agent_repo_worktrees "$repo" /dev/null/no-orca-root)

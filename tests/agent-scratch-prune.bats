@@ -1692,3 +1692,14 @@ PY
   [ -d "$TMPD/box.noindex/clone/.git" ]
   [ ! -e "$TMPD/other" ]
 }
+
+@test "keeps build output while a program works in its project" {
+  local used="$STATE/run.Ab3xYz/used" other="$STATE/run.Ab3xYz/other"
+  mkdir -p "$used/node_modules/x" "$other/node_modules/x"
+  age "$STATE/run.Ab3xYz" 3
+  stub_lsof "echo n$(cd "$used" && pwd -P)"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -d "$used/node_modules/x" ]
+  [ ! -e "$other/node_modules" ]
+}

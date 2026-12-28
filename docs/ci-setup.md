@@ -484,6 +484,8 @@ A separate Linux job has two minutes to report failures. The Mac previews
 the mise preset and full chezmoi profile, applies files without lifecycle
 scripts in a clean home and tests headless Topgrade. A failed check, install error or timeout creates
 or updates one open bot issue with a run link and any available versions.
+The render uses system awk. The npm modifier passes its multiline header
+through the environment because macOS awk rejects newlines in `-v` values.
 
 Run one probe at a time. Manual runs only log the report. The second
 command plants an invalid template and should fail.

@@ -44,8 +44,10 @@ fi
 
 # Reuse the header to identify our keys and comments on later applies.
 # Keep allow-scripts managed even when the package list disappears.
-awk -F= -v managed="$managed" -v allow="$allow" '
+# macOS awk rejects literal newlines in -v assignments.
+NPMRC_HEADER="$managed" awk -F= -v allow="$allow" '
   BEGIN {
+    managed = ENVIRON["NPMRC_HEADER"]
     print managed
     n = split(managed, lines, "\n")
     for (i = 1; i <= n; i++) {

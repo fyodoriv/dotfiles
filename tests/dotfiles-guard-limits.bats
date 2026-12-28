@@ -349,3 +349,22 @@ approved_verdict() {
   grep -q '^  guard-limits)' "$REPO_ROOT/bin/dotfiles"
   grep -q 'guard-limits' "$REPO_ROOT/bin/dotfiles"
 }
+
+@test "set: an approval given while another dialog is open is kept" {
+  stub_dialog
+  cat > "$TEST_DIR/bin/osascript" <<'SH'
+#!/bin/sh
+# While the first dialog is open, a second proposal is made and approved.
+if [ -z "${NESTED:-}" ]; then
+  NESTED=1 bash "$GUARD" set AGENT_GUARD_ROLLING_MAX 80 </dev/null >/dev/null 2>&1 || exit 1
+fi
+echo Approve
+SH
+  run env GUARD="$CMD" bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
+  [ "$status" -eq 0 ]
+  grep -qx 'AGENT_GUARD_AGENT_MAX=20' "$LIMITS"
+  grep -qx 'AGENT_GUARD_ROLLING_MAX=80' "$LIMITS"
+  [ "$(jq -r '.env.AGENT_GUARD_ROLLING_MAX' "$SETTINGS")" = 80 ]
+  run bash "$CMD" check
+  [ "$status" -eq 0 ]
+}

@@ -462,3 +462,12 @@ EOF
   done < <(/usr/bin/grep -rl '^#!/usr/bin/env' "$bin_dir" 2>/dev/null || true)
   [ "$bad" -eq 0 ]
 }
+
+@test "jq shim: a plain jq of the person in ~/.local/bin stays" {
+  rm -f "$HOME/.local/bin/jq"
+  echo 'my own jq' > "$HOME/.local/bin/jq"
+  DOTFILES_BREW_PREFIX="$DOTFILES_BREW_PREFIX" "$SHIM_BIN/dotfiles-link-jq-shim"
+  [ ! -L "$HOME/.local/bin/jq" ]
+  [ "$(cat "$HOME/.local/bin/jq")" = 'my own jq' ]
+  [ ! -x "$HOME/.local/bin/jq" ]
+}

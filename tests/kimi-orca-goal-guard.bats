@@ -149,3 +149,32 @@ TOML
   grep -q '^hook-kimi-orca-goal-guard' "$root/config/perf-budget.tsv"
   grep -q 'local-ai.kimi_orca_goal_guard' "$root/modules/local-ai/doctor.sh"
 }
+
+@test "installer writes through a linked config.toml and keeps the link" {
+  mkdir -p "$TEST_HOME/own"
+  printf 'default_model = "a"\n' > "$TEST_HOME/own/kimi.toml"
+  ln -s "$TEST_HOME/own/kimi.toml" "$TEST_HOME/.kimi-code/config.toml"
+
+  run env -u KIMI_CODE_HOME HOME="$TEST_HOME" bash "$INSTALLER"
+  [ "$status" -eq 0 ]
+  [ -L "$TEST_HOME/.kimi-code/config.toml" ]
+  grep -q '^# >>> dotfiles-kimi-orca-goal-guard ' "$TEST_HOME/own/kimi.toml"
+}
+
+@test "installer handles an inline hooks list and never stops the apply" {
+  local config="$TEST_HOME/.kimi-code/config.toml"
+  printf 'default_model = "a"\nhooks = []  # none yet\n\n[thinking]\nenabled = true\n' > "$config"
+  run env -u KIMI_CODE_HOME HOME="$TEST_HOME" bash "$INSTALLER"
+  [ "$status" -eq 0 ]
+  python3 -c 'import sys, tomllib; d = tomllib.load(open(sys.argv[1], "rb")); assert len(d["hooks"]) == 1 and d["thinking"]["enabled"] and d["default_model"] == "a"' "$config"
+
+  printf 'hooks = [{ event = "Stop", command = "true" }]\n' > "$config"
+  cp "$config" "$TEST_HOME/before"
+  run env -u KIMI_CODE_HOME HOME="$TEST_HOME" bash "$INSTALLER"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"goal guard was not added"* ]]
+  [[ "$output" != *"goal guard wired"* ]]
+  cmp "$TEST_HOME/before" "$config"
+  run env -u KIMI_CODE_HOME HOME="$TEST_HOME" bash "$INSTALLER" --check
+  [ "$status" -eq 1 ]
+}

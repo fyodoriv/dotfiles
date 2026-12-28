@@ -1859,3 +1859,21 @@ _render_aws_gcloud_template() {
   [ "$(cat "$agents/com.dotfiles.agent-keepawake.plist")" = "manager plist" ]
   ! grep -Eq '^(bootout|unload) ' "$TEST_DIR/launchctl.log"
 }
+
+@test "local-llm install: a failed pipx install prints a failure and the retry command" {
+  local tmpl="$TEST_DOTFILES/.chezmoiscripts/run_after_install_local_llm.sh.tmpl"
+  printf '#!/bin/sh\n[ "$1" = list ] && exit 0\nexit 1\n' > "$MOCK_BIN/pipx"
+  chmod +x "$MOCK_BIN/pipx"
+  # The two functions hold no template tags, so they run without chezmoi.
+  {
+    echo 'set -euo pipefail'
+    echo 'UV_PYTHON=/stub/python3'
+    sed -n '/^_pipx_package_present() {$/,/^}$/p; /^_pipx_install_if_missing() {$/,/^}$/p' "$tmpl"
+    echo '_pipx_install_if_missing aider-chat aider-chat || true'
+  } > "$TEST_DIR/install.sh"
+  run bash "$TEST_DIR/install.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"aider-chat installed"* ]]
+  [[ "$output" == *"pipx install aider-chat failed"* ]]
+  [[ "$output" == *"pipx install --python '/stub/python3' 'aider-chat'"* ]]
+}

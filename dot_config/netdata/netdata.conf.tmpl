@@ -69,3 +69,7 @@
     otel = no
     python.d = no
     charts.d = no
+
+[plugin:macos]
+    # All four probes require privileges this job lacks. Keep sensors and GPU on.
+    powermetrics = no

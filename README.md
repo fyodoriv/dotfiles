@@ -1584,6 +1584,8 @@ before any start, so even a manual start never opens a public listener or
 sends anonymous statistics. It backs up a changed Homebrew config first.
 Netdata reads its config only at start, so apply also restarts a boot daemon
 that is older than its config.
+The unprivileged daemon skips the four `powermetrics` probes.
+The separate macOS sensors and GPU collectors stay on.
 
 Setup and the 30-minute `dotfiles-sync` job check the Netdata launchd log.
 Above 40 MB they keep the newest 5 MB in the same file. The open writer

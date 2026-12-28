@@ -176,6 +176,9 @@ config = ConfigParser(interpolation=None)
 config.read(sys.argv[1])
 assert config.getboolean("plugins", "macos")
 assert not config.getboolean("plugin:macos", "powermetrics", fallback=True)
+# Netdata 2.13 enables these independent macos.plugin collectors by default.
+for collector in ("sensors", "gpu"):
+    assert config.getboolean("plugin:macos", collector, fallback=True), collector
 assert set(config["plugin:macos"]) == {"powermetrics"}
 PY
 }

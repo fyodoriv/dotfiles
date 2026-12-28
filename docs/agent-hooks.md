@@ -745,8 +745,8 @@ input. This is the fallback in
 [#1206](https://github.com/fyodoriv/dotfiles/issues/1206).
 In the Claude Code and isolated Linux Codex controls, the before-tool
 observers saw the original command and the executor ran the replacement.
-The full guard matrix and the Mac Codex executor check remain open in
-[#883](https://github.com/fyodoriv/dotfiles/issues/883#issuecomment-7703292253).
+See the [guard matrix and host results](#path-hook-output) for the Linux
+checks. Mac Codex execution remains unqualified.
 
 Set `HEAVY_RUN_HOOK=off` to turn it off. Tests:
 `tests/agent-hooks-require-heavy-run.bats` and
@@ -903,15 +903,17 @@ Its output omits the crash probe added in [#1013](https://github.com/fyodoriv/do
 
 ## PATH hook output
 
-The Bash dispatcher calls one rewriter. The inventory test checks
-`Agentfile.yaml` and `agent-hooks/` for update fields. The matrix sends
-four refused and four allowed strings to each guard as data only.
+Bash rewriter: `agent-hooks/prepend-endpoint-path.sh`. The inventory test
+checks each configured command and scans the Agentfile and hook sources
+for update fields. The matrix calls the rewriter and four guards directly.
+It passes five refused and five allowed strings as data only. Two of the
+strings name an explicit tool path that the hook replaces.
 
 | Host | Version | Case | Observed |
 | --- | --- | --- | --- |
-| `agent-hooks/prepend-endpoint-path.sh` via `bash-hooks.sh` | [Linux fixture](https://github.com/fyodoriv/dotfiles/actions/runs/52355474754) | PATH prefix | All 32 guard verdicts matched |
-| Claude Code | 2.1.312 | Deny and rewrite one echo | Not qualified yet |
-| Codex | 0.167.0 | Deny and rewrite one echo | Not qualified yet |
+| Linux Bats | [6b42f13c](https://github.com/fyodoriv/dotfiles/actions/runs/52355474754/job/161933698248) | Eight PATH prefix samples | All 32 verdict pairs matched |
+| Claude Code | 2.1.312 | Deny and rewrite one echo | [Both hooks saw the original. The host returned the refusal without an execution marker.](https://github.com/fyodoriv/dotfiles/actions/runs/52356279346/job/161936456389) |
+| Codex | 0.167.0 | Deny and rewrite one echo | [Not qualified on 4ef00cdb. The version check created the scratch directory and setup tried to create it again.](https://github.com/fyodoriv/dotfiles/actions/runs/52356279346/job/161936456389) |
 
 The host check uses disposable settings and loopback only. It requires both
 before-tool receipts, the refusal reason and no execution marker or successful

@@ -274,6 +274,11 @@ with tempfile.TemporaryDirectory(dir="/tmp") as scratch:
         "SHELL": "/bin/bash",
         "PATH": f"{Path(node).parent}:{Path(binary).parent}:/usr/bin:/bin",
     }
+    if host == "codex":
+        # Even the version check initializes the disposable config directory.
+        config = home / ".codex"
+        config.mkdir()
+        env["CODEX_HOME"] = str(config)
     actual = subprocess.check_output([binary, "--version"], cwd=work, env=env, text=True)
     assert version in actual.split(), "unexpected host version"
     hook = root / "hook.py"
@@ -296,9 +301,6 @@ with tempfile.TemporaryDirectory(dir="/tmp") as scratch:
     with http.server.HTTPServer(("127.0.0.1", 0), Provider) as server:
         url = f"http://127.0.0.1:{server.server_port}"
         if host == "codex":
-            config = home / ".codex"
-            config.mkdir()
-            env["CODEX_HOME"] = str(config)
             (config / "hooks.json").write_text(json.dumps(settings))
             (config / "config.toml").write_text(
                 'model="fixture-model"\nmodel_provider="fixture"\ncheck_for_update_on_startup=false\n'
@@ -325,7 +327,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as scratch:
         else:
             env.update(
                 ANTHROPIC_BASE_URL=url,
-                ANTHROPIC_API_KEY="fixture-only",
+                ANTHROPIC_API_KEY=root.name,  # Disposable label for the loopback service.
                 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
                 DISABLE_AUTOUPDATER="1",
             )

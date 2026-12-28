@@ -3,7 +3,14 @@
 
 load test_helper
 
-GUARDS=(block-guard-limits-edit.sh block-local-tests.sh require-heavy-run.sh block-dangerous-git.sh)
+# Literal dependencies for bin/bats-affected.
+GUARD_PATHS=(
+  agent-hooks/block-guard-limits-edit.sh
+  agent-hooks/block-local-tests.sh
+  agent-hooks/require-heavy-run.sh
+  agent-hooks/block-dangerous-git.sh
+)
+GUARDS=("${GUARD_PATHS[@]##*/}")
 
 # Claude Code input for one Bash call.
 payload() {
@@ -43,13 +50,20 @@ agentfile_hooks() {
 @test "every Bash rewriter has a guide row and a verdict matrix" {
   cd "$BATS_TEST_DIRNAME/.."
   local sources rows
+  ruby -ryaml -e '
+    known = %w[bash-hooks prepend-endpoint-path session-endpoint-path
+               block-tasks-md-edit block-guard-limits-edit]
+    commands = YAML.load_file("Agentfile.yaml").fetch("hooks").map { |hook| hook.fetch("command") }
+    expected = known.map { |name| "~/.config/dotfiles/hooks/#{name}.sh" }
+    abort "Review the hook inventory for #883" unless commands.uniq.sort == expected.sort
+  '
   sources="$(git grep -lE 'updatedInput|updated_input|updatedCommand' -- Agentfile.yaml agent-hooks/)"
-  rows="$(awk -F'`' '/^\| `agent-hooks\// {print $2}' docs/agent-hooks.md)"
+  rows="$(awk -F'`' '/^Bash rewriter: `agent-hooks\// {print $2}' docs/agent-hooks.md)"
   [ "$sources" = "$rows" ] || { printf 'sources=%s guide=%s\n' "$sources" "$rows"; return 1; }
   [ "$rows" = "agent-hooks/prepend-endpoint-path.sh" ]
 }
 
-@test "the PATH rewrite preserves all four guard verdicts on eight inert inputs" {
+@test "the PATH rewrite preserves all four guard verdicts on ten inert inputs" {
   local repo guard command original rewritten after expected status_before prefix=
   repo="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   mkdir -p "$TEST_DOTFILES/bin"
@@ -63,7 +77,7 @@ agentfile_hooks() {
       prefix="${rewritten%%; *}"
       [[ "$prefix" == PATH=* ]]
     fi
-    [ "$rewritten" = "$prefix; $command" ]
+    [ "$rewritten" = "$prefix; ${command/\/usr\/bin\/grep/$TEST_DOTFILES/bin/grep}" ]
     after="$(payload "$rewritten" "$repo")"
     for guard in "${GUARDS[@]}"; do
       expected=0
@@ -81,6 +95,8 @@ agentfile_hooks() {
 -|make lint
 -|git status
 -|echo 'make e2e && npm test'
+-|/usr/bin/grep -n a README.md
+block-guard-limits-edit.sh|/usr/bin/grep -n a README.md > guard-limits.env
 block-guard-limits-edit.sh|echo x > guard-limits.env
 block-local-tests.sh|bats tests/x.bats
 require-heavy-run.sh|npm test

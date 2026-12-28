@@ -27,6 +27,8 @@
 # 10s goes first and skips the load cap and the ramp; it takes no extra slot.
 # On or off, each minute the old rule holds a run, $dir/load-rule.tsv gets both
 # decisions (no command text), and --load-report sums the last 7 days.
+# Only the scheduler reads the processor. A new waiter shows its saved answer, or
+# "waiting for the scheduler". A run with no queue decides for itself.
 #
 # Rules, in order: a real-time app limits runs to its slot allowance. An exclusive run
 # holds the rest once active. While it waits, it holds the queue only when the
@@ -1138,6 +1140,7 @@ exec perl -e "$common_code"'
   # What both rules say while the load cap is in play. With the setting off it
   # is read at most every 5 s, and only while the old rule holds.
   my ($view, $view_at) = (undef, 0);
+  # Only the scheduler (or a run with no queue) reads the processor and writes.
   sub load_view {
     my ($l, $cap, $minfree) = @_;
     return $view if $view && Time::HiRes::time() - $view_at < (new_rule() ? 1 : 5);
@@ -1153,26 +1156,39 @@ exec perl -e "$common_code"'
     if ($clear && $minfree) { my $fp = memo("free", \&free_pct); $clear = $fp < 0 || $fp >= $minfree; }
     my $may = $clear && !$crash && $l > $cap;
     put("$dir/load-verdict", join(" ", map { $_ ? 1 : 0 } $may && $busy >= 0 && $busy < 50,
-      $may && $recent ne "" && $recent <= $cap, $may, $clear && !$hold) . "\n");
+      $may && $recent ne "" && $recent <= $cap, $may, $clear && !$hold)
+      . " $view->{hold} $crash " . ($recent ne "" ? $recent : "-") . "\n");
     return $view;
+  }
+  # What a waiter shows: the answer the scheduler saved in the last 10 s.
+  sub saved_view {
+    return undef if time - ((stat "$dir/load-verdict")[9] // 0) > 10;
+    my @v = split / /, read1("$dir/load-verdict");
+    return @v == 7 ? { hold => $v[4], crash => $v[5], recent => $v[6] } : undef;
+  }
+  # The new rule for one ticket: the short lane skips the cap, but never in the
+  # crash pattern. decide() and the log both ask here.
+  sub new_holds {
+    my ($v, $key) = @_;
+    return $v->{crash} || $v->{hold} && !lane($key);
   }
   # One row a minute while a run waits and the old rule holds (or the new one,
   # when it is on): no command, no project. tsv() keeps it under 2 MB.
   sub log_load_rule {
-    my ($s, $waiting) = @_;
+    my ($s, $waiting, $key) = @_;
     my $v = $view;
     return unless $v && $waiting && Time::HiRes::time() - $view_at < 1;
     return unless $v->{load} > $v->{cap} || new_rule() && $v->{hold};
     return if time - ((stat "$dir/load-rule.tsv")[9] // 0) < 60;
     tsv("load-rule.tsv", "time\tload1\trecent\tcpu\tcap\tbusy\twaiting\told\tnew\tcrash",
       join("\t", stamp(), $v->{load}, $v->{recent} ne "" ? $v->{recent} : "-", $v->{busy}, $v->{cap},
-        $s->{busy}, $waiting, $v->{load} > $v->{cap} ? "hold" : "start", $v->{hold} ? "hold" : "start", $v->{crash}));
+        $s->{busy}, $waiting, $v->{load} > $v->{cap} ? "hold" : "start", new_holds($v, $key) ? "hold" : "start", $v->{crash}));
   }
 
   # Grant a slot, wait (hold the queue), skip (let later tickets go first),
   # or drain (only consider tickets that fit before the exclusive start).
   sub decide {
-    my ($s, $t, $set) = @_;
+    my ($s, $t, $set, $hint) = @_;
     my ($n, $ramp, $maxload, $pcap, undef, $minfree, $xshared, $mindisk, $loadfloor, $rt_slots, $bslots) = @$set;
     my ($rt_reason, $rt_limit) = realtime_policy($rt_slots);
     if ($rt_reason ne "") {
@@ -1206,19 +1222,19 @@ exec perl -e "$common_code"'
     return ("wait", "no free slot ($s->{busy}/$n busy)") if $s->{busy} >= $n;
     if ($s->{busy} > 0) {
       my $new = new_rule();
-      my $short = $new && lane($t->{key});
       my $m = (stat $last_start)[9];
       my $age = defined $m ? time - $m : 1e9;
-      return ("wait", sprintf("ramp: last run started %ds ago, next after %ds", $age, $ramp)) if $age < $ramp && !$short && ramp_needed($s);
+      return ("wait", sprintf("ramp: last run started %ds ago, next after %ds", $age, $ramp)) if $age < $ramp && ramp_needed($s) && !($new && lane($t->{key}));
       ($maxload) = auto_cap($dir) if $maxload eq "auto";
       # The load floor: on 2026-12-14 about 22 agent sessions held the load at
       # 45-62 (cap 40) for 30+ min with 1 run going, and no queued run started.
       # Below the floor the load cap does not hold; memory checks still do.
       if ($maxload > 0 && $s->{busy} >= $loadfloor) {
         my $l = memo("load", \&load1);
-        my $v = $new || $l > $maxload ? load_view($l, $maxload, $minfree) : undef;
-        # The short lane skips the cap, but never in the crash pattern.
-        my $hold = !$new ? $l > $maxload : $v->{crash} || !$short && $v->{hold};
+        my $v = $hint ? ($new ? saved_view() : undef)
+          : $new || $l > $maxload ? load_view($l, $maxload, $minfree) : undef;
+        return ("wait", "waiting for the scheduler") if $new && !$v && $l > $maxload;
+        my $hold = !$new ? $l > $maxload : $v && new_holds($v, $t->{key});
         if ($hold) {
           # The auto cap rises only while runs wait on load.
           if (open(my $lw, ">", "$dir/load-waited")) { close $lw; }
@@ -1333,7 +1349,7 @@ exec perl -e "$common_code"'
       took($s, $t, $g) if $g ne "";
     }
     my ($blocked, %why) = (0);
-    my ($known, $finish);
+    my ($known, $finish, $first);
     for my $t (short_first(@tickets)) {
       next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
@@ -1396,9 +1412,9 @@ exec perl -e "$common_code"'
         next;
       }
       $why{$t->{name}} = $arg;
-      $blocked = 1 if $what eq "wait";
+      if ($what eq "wait") { $blocked = 1; $first = $t->{key}; }
     }
-    log_load_rule($s, scalar keys %why);
+    log_load_rule($s, scalar keys %why, $first);
     for my $t (keys %why) {
       # Compare with the file, not memory: a waiter may have written its first reason.
       next if read1("$queue/$t.why") eq $why{$t};
@@ -1583,7 +1599,7 @@ exec perl -e "$common_code"'
   # Seconds the new load rule would have saved this run: by the processor check,
   # the recent load, the short lane, and all three. Off: nothing else changes.
   my @would = (0, 0, 0, 0);
-  my $my_lane = lane($key);
+  my $my_lane;
   sub load_verdict {
     return [] if time - ((stat "$dir/load-verdict")[9] // 0) > 10;
     return [split / /, read1("$dir/load-verdict")];
@@ -1597,7 +1613,7 @@ exec perl -e "$common_code"'
       $waited_on{$reason} += $dt;
       if ($reason eq "load" || $reason eq "ramp") {
         my ($cpu, $recent, $may, $all) = $reason eq "load" ? @{ memo("verdict", \&load_verdict) } : ();
-        my $short = $my_lane && ($reason eq "ramp" || $may);
+        my $short = ($my_lane //= lane($key) ? 1 : 0) && ($reason eq "ramp" || $may);
         my @free = ($cpu, $recent, $short, $all || $short);
         for my $i (0 .. 3) { $would[$i] += $dt if $free[$i]; }
       }
@@ -1619,7 +1635,7 @@ exec perl -e "$common_code"'
       step();
       # Until the scheduler gets to this ticket, show a first reason (it never grants).
       if (!$hinted++ && !$lead && !-e "$ticket.why" && !-e "$ticket.grant") {
-        my ($what, $arg) = decide(snapshot(), { project => $proj, project_id => $proj_id, exclusive => $exclusive, browser => $browser_run }, [settings()]);
+        my ($what, $arg) = decide(snapshot(), { project => $proj, project_id => $proj_id, exclusive => $exclusive, browser => $browser_run, key => $key }, [settings()], 1);
         if (opendir(my $qd, $queue)) {
           ($what, $arg) = ("wait", "behind") if grep { /^\d+-\d+$/ && $_ ne $GATE && $_ lt $name && held("$queue/$_") } readdir $qd;
         }
@@ -1630,7 +1646,7 @@ exec perl -e "$common_code"'
       if ($g ne "") { ($slot, $sfh) = take($g); last if defined $slot; unlink "$ticket.grant"; }
     } else {
       # No queue: decide for this run alone.
-      my ($what, $arg) = decide(snapshot(), { project => $proj, project_id => $proj_id, exclusive => $exclusive, browser => $browser_run }, [settings()]);
+      my ($what, $arg) = decide(snapshot(), { project => $proj, project_id => $proj_id, exclusive => $exclusive, browser => $browser_run, key => $key }, [settings()]);
       if ($what eq "grant") { ($slot, $sfh) = take($arg); last if defined $slot; }
       account($what eq "grant" ? "" : $arg);
     }

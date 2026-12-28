@@ -3117,3 +3117,83 @@ short_behind_held_run() {
   [[ "$output" == *"held minutes: 2; the new rule starts in 1"* ]]
   [[ "$output" == *"crash pattern: 1 held minutes; the new rule starts in 0"* ]]
 }
+
+# Queue one run, check what it shows as its reason, and take it away again.
+waiter_shows() {
+  "$SCRIPT" true &
+  local pid=$! rc=0
+  wait_queued 1 "$1" || rc=1
+  kill "$pid"
+  wait "$pid" || true
+  return "$rc"
+}
+
+@test "heavy-run: a waiter does not read the processor or write the load files" {
+  load_rule_case 62 20
+  export HEAVY_RUN_CPU_PROBE="touch $BATS_TEST_TMPDIR/probed"
+  start_holder
+  wait_held 1
+  # With the scheduler lock held, only the waiter itself can look.
+  perl -MFcntl=:flock -e 'open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die;
+    open(my $r, ">", $ARGV[1]); close $r; alarm 60;
+    select(undef, undef, undef, 0.05) until -e $ARGV[2]' \
+    "$HEAVY_RUN_DIR/sched.lock" "$BATS_TEST_TMPDIR/locked" "$RELEASE_ALL" &
+  appears "$BATS_TEST_TMPDIR/locked"
+  waiter_shows "load 62 above 40"
+  export HEAVY_RUN_BUSY_LOAD_RULE=1
+  waiter_shows "waiting for the scheduler"
+  # A saved answer of the scheduler is shown: hold, not the crash pattern.
+  echo "0 0 0 0 1 0 -" >"$HEAVY_RUN_DIR/load-verdict"
+  waiter_shows "load 62 above 40"
+  [ ! -e "$BATS_TEST_TMPDIR/probed" ] && [ ! -e "$HEAVY_RUN_DIR/load-prev" ] && clean=yes || clean=no
+  release_all
+  [ "$clean" = yes ]
+}
+
+@test "heavy-run: load rule off: the logged new decision knows the short lane" {
+  local marker="$BATS_TEST_TMPDIR/short"
+  "$SCRIPT" touch "$marker"
+  load_rule_case 62 70
+  start_holder
+  wait_held 1
+  "$SCRIPT" touch "$marker" &
+  wait_queued 1 "load 62 above 40"
+  appears "$HEAVY_RUN_DIR/load-rule.tsv"
+  release_all
+  [ "$(load_rule_row)" = "62 - 70 40 1 1 hold start 0" ]
+}
+
+@test "heavy-run: load rule on: a refused ps leaves the load cap as it was" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/bash\ncase " $* " in *" vm.loadavg "*) echo "{ 62 62 62 }"; exit 0 ;; esac\nexit 1\n' \
+    >"$BATS_TEST_TMPDIR/bin/sysctl"
+  printf '#!/bin/bash\ncase " $* " in *" pcpu= "*) echo "ps: operation not permitted" >&2; exit 1 ;; esac\nexec /bin/ps "$@"\n' \
+    >"$BATS_TEST_TMPDIR/bin/ps"
+  chmod +x "$BATS_TEST_TMPDIR/bin/sysctl" "$BATS_TEST_TMPDIR/bin/ps"
+  load_rule_case
+  unset HEAVY_RUN_LOAD_PROBE HEAVY_RUN_CPU_PROBE
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH" HEAVY_RUN_BUSY_LOAD_RULE=1
+  start_holder
+  wait_held 1
+  "$SCRIPT" true &
+  wait_queued 1 "load 62 above 40"
+  appears "$HEAVY_RUN_DIR/load-rule.tsv"
+  release_all
+  [ "$(load_rule_row)" = "62 - -1 40 1 1 hold hold 0" ]
+}
+
+@test "heavy-run: load rule on: a state folder that cannot be written does not stop a start" {
+  load_rule_case 62 70
+  echo 70 >"$BATS_TEST_TMPDIR/cpu"
+  export HEAVY_RUN_CPU_PROBE="cat $BATS_TEST_TMPDIR/cpu" HEAVY_RUN_BUSY_LOAD_RULE=1
+  start_holder
+  wait_held 1
+  "$SCRIPT" touch "$BATS_TEST_TMPDIR/second" &
+  wait_queued 1 "load 62 above 40"
+  chmod 500 "$HEAVY_RUN_DIR"
+  echo 20 >"$BATS_TEST_TMPDIR/cpu"
+  appears "$BATS_TEST_TMPDIR/second" && started=yes || started=no
+  chmod 700 "$HEAVY_RUN_DIR"
+  release_all
+  [ "$started" = yes ]
+}

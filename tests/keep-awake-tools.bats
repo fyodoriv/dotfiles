@@ -156,3 +156,18 @@ _run_policy_check() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"keep_awake_tools is false"* ]]
 }
+
+@test "amphetamine save-once keeps a copy that appears before it publishes" {
+  _own_amphetamine_setup
+  cat > "$BATS_TEST_TMPDIR/stubs/defaults" <<'STUB'
+#!/bin/bash
+# Another run publishes its copy between the check and the publish.
+[ "$1" = export ] || exit 0
+printf 'first-copy\n' > "$SAVED"
+printf '<plist><dict><key>later</key></dict></plist>\n'
+STUB
+  run bash "$REPO/bin/dotfiles-amphetamine-sync" save-once
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$SAVED")" = first-copy ]
+  [ "$(ls -A "${SAVED%/*}")" = "${SAVED##*/}" ]
+}

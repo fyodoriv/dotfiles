@@ -191,6 +191,18 @@ PY
   [ "$(git config -f "$HOME/.gitconfig.local" core.editor)" = "vi" ]
 }
 
+@test "bootstrap: a circular gitconfig.local link is reported, not followed forever (#1681)" {
+  stub_bootstrap_tools
+  ln -s "$HOME/loop" "$HOME/.gitconfig.local"
+  ln -s "$HOME/.gitconfig.local" "$HOME/loop"
+  DOTFILES_GIT_NAME="Ada Example" DOTFILES_GIT_EMAIL="ada@example.com" \
+    run timeout 20 bash "$TEST_DOTFILES/.chezmoiscripts/run_once_bootstrap.sh"
+  [ "$status" -eq 0 ] || { echo "$status: $output"; return 1; }
+  [[ "$output" == *"links in a circle"* ]]
+  [ "$(readlink "$HOME/.gitconfig.local")" = "$HOME/loop" ]
+  [ "$(readlink "$HOME/loop")" = "$HOME/.gitconfig.local" ]
+}
+
 @test "bootstrap: skips git config setup when gitconfig.local exists" {
   cat > "$MOCK_BIN/xcode-select" << 'MOCK'
 #!/bin/bash
@@ -504,7 +516,7 @@ STALE
 
   [ "$status" -eq 0 ]
   [ "$("$BASH" "$HOME/bin/claude")" = mine ]
-  [[ "$output" == *"run_after_claude-wrapper.sh --replace"* ]]
+  [[ "$output" == *"run_after_claude-wrapper.sh' --replace"* ]]
 }
 
 @test "claude wrapper: keeps your own link to another script" {
@@ -651,6 +663,7 @@ STALE
   mkdir -p "$HOME/bin"
   cat > "$HOME/bin/claude" <<'STALE'
 #!/bin/bash
+# Managed by dotfiles
 unset ANTHROPIC_MODEL
 # Tag: default-permission-mode-bypass
 # Tag: default-name-from-cwd

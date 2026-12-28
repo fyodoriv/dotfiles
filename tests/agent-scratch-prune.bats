@@ -32,6 +32,8 @@ setup() {
   export AGENT_SCRATCH_REPO_ROOTS="$TEST_DIR/apps" AGENT_SCRATCH_CLAUDE_TMP_DIR="$CTMP"
   stub_lsof 'echo n/nonexistent'
   stub_ps 'echo idle'
+  # A fixture can set an old content time, but never an old change time.
+  export AGENT_SCRATCH_CTIME_IDLE_DAYS=0
 }
 
 @test "automatic scratch cleanup starts only below 150 decimal GB" {
@@ -1727,4 +1729,16 @@ PY
   [ -f "$wt/f" ]
   [ -f "$WT_ROOT/late/repo/f" ]
   [ ! -e "$STATE/free.Ab3xYz" ]
+}
+
+@test "keeps a temp folder that was unpacked or moved in today" {
+  unset AGENT_SCRATCH_CTIME_IDLE_DAYS
+  mkdir -p "$TMPD/unpacked"
+  echo x > "$TMPD/unpacked/f"
+  echo x > "$TMPD/moved.txt"
+  age "$TMPD" 10
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$TMPD/unpacked/f" ]
+  [ -f "$TMPD/moved.txt" ]
 }

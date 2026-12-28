@@ -345,8 +345,12 @@ def refresh(roots):
     return Active(paths, read_processes("ps", "-axww", "-o", "command="), roots)
 
 
-def scan(path, cutoff):
-    """Ignore directory timestamps. Never follow links or accept partial scans."""
+def scan(path, cutoff, changed):
+    """Never follow links or accept partial scans.
+
+    Unpacking and moving keep the content time, so the change time counts too.
+    A folder's content time stays ignored.
+    """
     pending = [path]
     blocks = 0
     found = git = False
@@ -354,7 +358,7 @@ def scan(path, cutoff):
         remaining()
         item = pending.pop()
         info = os.lstat(item)
-        if info.st_uid != os.getuid():
+        if info.st_uid != os.getuid() or int(info.st_ctime) > changed:
             return None
         if os.path.basename(item) == ".git":
             git = True
@@ -448,7 +452,9 @@ def temp(script, directory, days, dry):
     roots = {directory, root, (root + "/").replace(".noindex/", "/", 1).rstrip("/")}
     paths, commands = os.fsdecode(sys.stdin.buffer.read()).split("\0", 1)
     first = Active(paths.splitlines(), commands, roots)
-    cutoff = int(time.time()) - int(days) * 86400
+    start_time = int(time.time())
+    cutoff = start_time - int(days) * 86400
+    changed = start_time - int(os.environ.get("AGENT_SCRATCH_CTIME_IDLE_DAYS") or days) * 86400
     names = sorted(os.listdir(root))
     # A batch offset survives a deadline, without recording any temp names.
     cursor = os.open(Path.home() / ".dotfiles-scratch-prune.flock", os.O_RDWR | os.O_NOFOLLOW)
@@ -474,7 +480,7 @@ def temp(script, directory, days, dry):
                 info = os.lstat(path)
                 if info.st_uid != os.getuid() or stat.S_ISLNK(info.st_mode):
                     continue
-                result = scan(path, cutoff)
+                result = scan(path, cutoff, changed)
                 if result:
                     kb, git = result
                     if not git or safe_checkout(script, path, days, log):
@@ -499,7 +505,7 @@ def temp(script, directory, days, dry):
                 if dry == "false":
                     if stat.S_ISDIR(info.st_mode):
                         # A nested write during lsof need not change the top directory.
-                        if scan(path, cutoff) != (kb, git):
+                        if scan(path, cutoff, changed) != (kb, git):
                             continue
                         if git and not safe_checkout(script, path, days, log):
                             continue

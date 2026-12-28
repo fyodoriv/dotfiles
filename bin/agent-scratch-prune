@@ -21,7 +21,8 @@
 #      Steps 3 and 4 keep the whole entry if any nested checkout is unsafe.
 #   4. Old temp entries: files and folders in the macOS per-user temp folder
 #      (getconf DARWIN_USER_TEMP_DIR, where agent mktemp runs land) with no
-#      change for TMP_IDLE_DAYS (default 3, the age macOS itself uses).
+#      change for TMP_IDLE_DAYS (default 3, the age macOS itself uses). The
+#      change time counts too: an unpacked or moved folder keeps old content.
 #      App entries (com.*, .com.*, TemporaryItems) and sockets are skipped. Agents
 #      left 37 GB there in one week on the owner's Mac.
 #   2b. Repo worktrees: every worktree that a git repo directly under
@@ -69,6 +70,7 @@
 #   AGENT_SCRATCH_DIR_IDLE_DAYS        default 30
 #   AGENT_SCRATCH_TMP_DIR              default: getconf DARWIN_USER_TEMP_DIR
 #   AGENT_SCRATCH_TMP_IDLE_DAYS        default 3
+#   AGENT_SCRATCH_CTIME_IDLE_DAYS      change time, default as TMP_IDLE_DAYS
 #   AGENT_SCRATCH_TIMEOUT_SECONDS      whole job, default 1200
 #   AGENT_SCRATCH_REPO_ROOTS           space-separated, default ~/apps ~/apps/tooling
 #   AGENT_SCRATCH_CLAUDE_TMP_DIR       default /private/tmp/claude-<uid>

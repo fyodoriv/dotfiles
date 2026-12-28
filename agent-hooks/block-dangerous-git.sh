@@ -144,8 +144,8 @@ gh_with_timeout() {
 default_ref() {
   # Status 1: git says there is no default branch. Status 2: git gave no answer.
   # With "strict", status 3: a branch was found, but after a lookup error.
-  local target cand got status=1 g="${_query_git:-git}"
-  if target="$("$g" symbolic-ref -q refs/remotes/origin/HEAD 2>/dev/null)"; then
+  local target cand got status=1
+  if target="$(query_git symbolic-ref -q refs/remotes/origin/HEAD 2>/dev/null)"; then
     case "$target" in
       refs/remotes/origin/?*) printf '%s\n' "$target"; return 0 ;;
       *) return 1 ;;
@@ -155,7 +155,7 @@ default_ref() {
     [ "$got" -eq 1 ] || status=2
   fi
   for cand in main master; do
-    if "$g" show-ref --verify --quiet "refs/remotes/origin/$cand"; then
+    if query_git show-ref --verify --quiet "refs/remotes/origin/$cand"; then
       printf 'refs/remotes/origin/%s\n' "$cand"
       [ "${1-}" = strict ] && [ "$status" -eq 2 ] && return 3
       return 0
@@ -872,8 +872,19 @@ def word:
        and ($p[0] | home_exp | not)
     then "\u0001$" + $p[0].Param.Value
     else literal_word end;
-.. | objects
-| if .Type? == "CallExpr" then [(.Args // [])[] | word] | select(length > 0) | @tsv
+# A subshell has its own working directory. Emit scope markers so a cd
+# there cannot redirect the next lookup in the parent shell.
+def nodes:
+  if ((.Type? // "") | IN("Subshell", "CmdSubst")) then
+    {scope:"enter"}, (.[]? | nodes), {scope:"leave"}
+  else ., (.[]? | nodes) end;
+nodes | objects
+| if .Type? == "CallExpr" then
+    [(.Assigns[]? | .Name.Value | select(startswith("GIT_") and
+       (IN("GIT_EDITOR", "GIT_SEQUENCE_EDITOR") | not)) | . + "="),
+     (.Args[]? | word)] | select(length > 0) | @tsv
+  elif .scope? == "enter" then "\u0004"
+  elif .scope? == "leave" then "\u0005"
   elif (.Op? | type) == "string" and (.Op | IN(">", ">>", ">|", "&>", "&>>", "<>", ">&")) and
     .Word? != null then
     (.Word | word) as $t
@@ -1050,7 +1061,10 @@ find_query_git() {
     if [ "$magic" != '#!' ]; then _query_git="$cand"; return 0; fi
   done
 }
-query_git() { "${_query_git:-git}" "$@"; }
+# Only replay literal Git selectors. Never evaluate a command or load an
+# arbitrary inline setting in the guard. The fallback ref queries use these too.
+history_opts=()
+query_git() { "${_query_git:-git}" ${history_opts[@]+"${history_opts[@]}"} "$@"; }
 
 # Replaced history: HEAD shares no commit with the default branch. A shallow
 # clone, a missing default branch, or an unborn HEAD cannot tell, so it passes.
@@ -1068,21 +1082,64 @@ remember_unanswered() {
   fi
   _history_ok+="$1"$'\n'
 }
-check_history() {
-  local dir="$1" verb="$2" out def got unsure=0
-  local -a f
+# Remember a literal branch or start point by worktree, even across cd and -C.
+# File checkouts, a new branch at HEAD and unresolved names keep the prior tip.
+select_history_tip() {
+  local dir="$1" sub="$2" word ref="" skip=0 repo oid
+  local -a history_opts=(${selectors[@]+"${selectors[@]}"})
+  shift 2
+  case "$command" in *push*|*pull*|*merge*) ;; *) return 0 ;; esac
+  if [ "$_git_detect" = 1 ]; then _git_hit=1; return 0; fi
+  for word; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case "$word" in
+      --orphan|--orphan=*) history_changed=1; return 0 ;;
+      --) [ "$sub" != checkout ] || return 0 ;;
+      -b|-B|-c|-C|--create|--force-create) skip=1 ;;
+      -) ref='@{-1}' ;;
+      -*) ;;
+      *) [ -z "$ref" ] || return 0; ref="$word" ;;
+    esac
+  done
+  if [ "$history_unknown" = 1 ]; then history_changed=1; return 0; fi
   [ -n "$dir" ] || return 0
+  case "$ref" in ''|HEAD|$'\001'*|*'$'*|*'`'*) return 0 ;; esac
+  find_query_git
+  oid="$(query_git -C "$dir" rev-parse -q --verify --end-of-options "$ref^{commit}" 2>/dev/null)" || return 0
+  repo="$(query_git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+  switched_dirs+=("$repo")
+  switched_oids+=("$oid")
+}
+check_history() {
+  local dir="$1" verb="$2" out def got unsure=0 tip=HEAD repo i
+  local -a f
+  if [ "$verb" = push ] && { [ "$history_unknown" = 1 ] || [ "$history_changed" = 1 ]; }; then
+    git_block "git $verb" "The guard cannot determine the repository or history. Run git $verb separately from the intended worktree after earlier steps finish."
+    return 0
+  fi
+  [ -n "$dir" ] || return 0
+  # A directory alone cannot identify an explicit Git context. Scope the
+  # cache to this call, including any entries made by remember_unanswered.
+  local -a history_opts=(${selectors[@]+"${selectors[@]}"})
+  if [ "${#switched_dirs[@]}" -gt 0 ]; then
+    find_query_git
+    repo="$(query_git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+    for ((i = ${#switched_dirs[@]} - 1; i >= 0; i--)); do
+      if [ "${switched_dirs[i]}" = "$repo" ]; then tip="${switched_oids[i]}"; break; fi
+    done
+  fi
+  if [ "${#history_opts[@]}" -gt 0 ] || [ "$tip" != HEAD ]; then local _history_ok=$'\n'; fi
   # A large text can name push a hundred times: ask git once for each folder.
   # Remember a folder only after a definite answer. After a timeout, a signal or
   # another error, the next call for this folder asks again.
   case "$_history_ok" in *$'\n'"$dir"$'\n'*) return 0 ;; esac
   find_query_git
-  out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD \
+  out="$(query_git -C "$dir" rev-parse --is-shallow-repository "$tip" \
     --abbrev-ref refs/remotes/origin/HEAD 2>/dev/null)" || {
     # A missing ref gives 128. Another status is a lookup error.
     [ "$?" -eq 128 ] || unsure=1
     # No origin/HEAD: fall back to origin/main or origin/master.
-    out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD 2>/dev/null)" || {
+    out="$(query_git -C "$dir" rev-parse --is-shallow-repository "$tip" 2>/dev/null)" || {
       # The push passes here. The calls below only decide what to remember.
       remember_unanswered "$dir"
       return 0
@@ -1104,7 +1161,7 @@ check_history() {
   def="${f[2]}"
   # A shallow clone cannot tell. A block is never remembered.
   if [ "${f[0]}" != false ] ||
-    query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1; then
+    query_git -C "$dir" merge-base "$tip" "refs/remotes/$def" >/dev/null 2>&1; then
     [ "$unsure" -eq 1 ] || _history_ok+="$dir"$'\n'
     return 0
   fi
@@ -1153,11 +1210,28 @@ check_worktree_add() {
 # the rest are the words after the git word.
 check_git_invocation() {
   local dir="$1" sub w j=0 staged=0 worktree=0 dot=0 msg=0 value=0
+  local -a selectors=()
+  local history_unknown="$call_unknown"
   shift
   local -a a=("$@")
   while [ "$j" -lt "${#a[@]}" ]; do
     case "${a[j]}" in
       -C) join_dir "$dir" "${a[j+1]-}"; dir="$_jd"; value=1; j=$((j + 2)) ;;
+      $'\001'*|*'$'*)
+        history_unknown=1; value=1; j=$((j + 1)) ;;
+      --git-dir|--work-tree|--git-dir=*|--work-tree=*)
+        w="${a[j]}"
+        case "$w" in
+          *=*) j=$((j + 1)) ;;
+          *) w="$w=${a[j+1]-}"; j=$((j + 2)) ;;
+        esac
+        case "${w#*=}" in
+          ''|$'\001'*|*'$'*|*'`'*) history_unknown=1 ;;
+          *) selectors+=("$w") ;;
+        esac
+        value=1 ;;
+      --no-replace-objects) selectors+=("${a[j]}"); j=$((j + 1)) ;;
+      --bare) selectors+=("--git-dir=$dir"); j=$((j + 1)) ;;
       -c)
         # An inline alias runs its value: check that with the words after it.
         case "${a[j+1]-}" in
@@ -1165,12 +1239,14 @@ check_git_invocation() {
             w="${a[j+1]#*=}"
             # shellcheck disable=SC2086
             check_git_invocation "$dir" $w ${a[@]+"${a[@]:j+2}"} ;;
+          user.name=*|user.email=*|color.*=*) ;;
+          *) history_unknown=1 ;;
         esac
         value=1; j=$((j + 2)) ;;
-      --git-dir|--work-tree|--namespace|--config-env|--super-prefix|--attr-source|--shallow-file)
-        value=1; j=$((j + 2)) ;;
-      -*=*) value=1; j=$((j + 1)) ;;
-      -p|-P|-v|-h|--paginate|--no-pager|--no-replace-objects|--bare|--literal-pathspecs|\
+      --namespace|--config-env|--super-prefix|--attr-source|--shallow-file)
+        history_unknown=1; value=1; j=$((j + 2)) ;;
+      -*=*) history_unknown=1; value=1; j=$((j + 1)) ;;
+      -p|-P|-v|-h|--paginate|--no-pager|--literal-pathspecs|\
       --glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks|--no-lazy-fetch|\
       --no-advice|--exec-path|--html-path|--man-path|--info-path|--version|--help)
         j=$((j + 1)) ;;
@@ -1281,12 +1357,28 @@ check_git_invocation() {
     worktree)
       [ "${a[0]-}" = add ] && check_worktree_add "$dir" ${a[@]+"${a[@]:1}"} ;;
   esac
+  # Embedded words in the fallback text scan can be repeated prose. Only
+  # record state changes for a command, while still checking every Git word.
+  [ "$embedded" = 0 ] || return 0
+  # Predict explicit branch changes. Routine sync and integration commands
+  # keep the ancestry check without imposing a separate push.
+  case "$sub" in
+    checkout|switch) select_history_tip "$dir" "$sub" ${a[@]+"${a[@]}"} ;;
+    reset|update-ref|replace|filter-branch|filter-repo) history_changed=1 ;;
+    symbolic-ref|config)
+      case "${a[0]-}" in
+        --get*|--list|-l|--show-origin|--show-scope|get|list) ;;
+        *) [ "${#a[@]}" -lt 2 ] || history_changed=1 ;;
+      esac ;;
+    remote)
+      case "${a[0]-}" in add|remove|rm|rename|set-*) history_changed=1 ;; esac ;;
+  esac
   return 0
 }
 
 # Check each git word in one simple command, and follow a literal cd.
 check_call_words() {
-  local word i=0
+  local word i=0 call_unknown=0 embedded=0
   [ "$#" -gt 0 ] || return 0
   if [ "$1" = cd ]; then
     case "${2-}" in
@@ -1302,7 +1394,14 @@ check_call_words() {
   set --
   for word in "${cw[@]}"; do
     i=$((i + 1))
+    case "$word" in
+      GIT_DIR=*|GIT_WORK_TREE=*|GIT_COMMON_DIR=*|GIT_CONFIG*=*|GIT_OBJECT_*=*|\
+      GIT_ALTERNATE_*=*|GIT_NAMESPACE=*|GIT_*REPLACE*=*|GIT_SHALLOW_FILE=*|GIT_GRAFT_FILE=*)
+        call_unknown=1
+        if [ "${cw[0]}" = export ] || [ "${#cw[@]}" -eq 1 ]; then history_changed=1; fi ;;
+    esac
     is_git_word "${word##*/}" || continue
+    if [ "$i" -gt 1 ] && [ "${cw[i-2]}" = '=' ]; then embedded=1; fi
     check_git_invocation "$_git_dir" "${cw[@]:i}"
   done
 }
@@ -1354,7 +1453,8 @@ text_scan() {
 }
 
 scan_words() {
-  local _param_prefix='$'
+  local _param_prefix='$' history_changed=0
+  local -a switched_dirs=() switched_oids=()
   local row text line word tail old_ifs="$IFS"
   local -a rows lines cw edited
   join_dir "" "${hook_cwd:-$PWD}"; _git_dir="$_jd"
@@ -1402,9 +1502,10 @@ scan_words() {
 # Scan the words of each parsed simple command. Fails (status 1) when the
 # command runs text the parser cannot read, or the parse fails.
 parsed_scan() {
-  local _param_prefix=$'\001$'
-  local calls line runner=0 word old_ifs="$IFS"
-  local -a lines cw
+  local _param_prefix=$'\001$' history_changed=0
+  local -a switched_dirs=() switched_oids=()
+  local calls line runner=0 word old_ifs="$IFS" depth=0
+  local -a lines cw dirs
   command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
   calls="$(printf '%s' "$command" | shfmt --to-json 2>/dev/null |
     jq -r --arg home "$HOME" "$GIT_CALLS_JQ" 2>/dev/null)" || return 1
@@ -1417,6 +1518,8 @@ parsed_scan() {
     case "$line" in
       $'\002'*) redirect_is_plain "${line#?}" || runner=1; continue ;;
       $'\003') runner=1; continue ;; # Git runs this editor value.
+      $'\004') dirs[depth]="$_git_dir"; depth=$((depth + 1)); continue ;;
+      $'\005') depth=$((depth - 1)); _git_dir="${dirs[depth]}"; continue ;;
     esac
     IFS=$'\t'
     # shellcheck disable=SC2206
@@ -1460,6 +1563,7 @@ parsed_branch_calls_inert() {
     case "$line" in
       $'\002'*) redirect_is_plain "${line#?}" || return 1; continue ;;
       $'\003') return 1 ;;
+      $'\004'|$'\005') continue ;;
     esac
     IFS=$'\t'
     # shellcheck disable=SC2206
@@ -1493,7 +1597,10 @@ _quoted_value_re='(^|[[:space:]])(-[cC][[:space:]]+|--(git-dir|work-tree|namespa
 check_git_commands() {
   local _git_dir
   _git_detect=1 _git_hit=0
-  text_scan
+  case "$command" in
+    *cd*push*) _git_hit=1 ;;
+    *) text_scan ;;
+  esac
   _git_detect=0
   [ "$_git_hit" -eq 1 ] || [[ "$command" =~ $_quoted_value_re ]] || return 0
   parsed_scan || text_scan

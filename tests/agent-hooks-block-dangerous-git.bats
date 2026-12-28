@@ -752,6 +752,93 @@ _replaced_repo() {
   git -C "$1" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m new
 }
 
+@test "#1619 each call checks its own literal repository including fallback refs" {
+  local good="$BATS_TEST_TMPDIR/good" other="$BATS_TEST_TMPDIR/other repo" text
+  _guard_repo "$good"
+  _replaced_repo "$other"
+  for text in "git push && git --git-dir='$other/.git' push" \
+    "git -C .. -C 'other repo' push" \
+    "cd '$other' && (cd '$good' && git status) && git push" \
+    "git -C .. --git-dir 'other repo/.git' pull" \
+    "git --git-dir='$other/.git' merge main"; do
+    _guard_in "$good" "$text"
+    [ "$status" -eq 2 ] && [[ "$output" == *"replaced history"* ]] || { echo "$text: $output"; return 1; }
+  done
+}
+
+@test "#1619 history options apply to every query in their own call" {
+  local repo="$BATS_TEST_TMPDIR/shared" replacement
+  _replaced_repo "$repo"
+  replacement=$(git -C "$repo" -c user.name=t -c user.email=t@example.com \
+    commit-tree HEAD^{tree} -p origin/main -m linked)
+  git -C "$repo" replace HEAD "$replacement"
+  _guard_in "$repo" 'git push'
+  [ "$status" -eq 0 ]
+  _guard_in "$repo" 'git push && git --no-replace-objects push'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"replaced history"* ]]
+}
+
+@test "#1619 unknown push context has one recovery step" {
+  local repo="$BATS_TEST_TMPDIR/shared" text
+  _guard_repo "$repo"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  for text in 'GIT_DIR="$folder" git push' 'git --git-dir="$folder" push' \
+    'git --config-env=core.worktree=DIR push' 'git config core.worktree elsewhere && git push' \
+    'git -c core.worktree=elsewhere push' 'git switch --orphan topic && git push' \
+    'git checkout --orphan topic && git push' 'git update-ref HEAD main && git push' \
+    'git replace HEAD main && git push' 'git filter-branch HEAD && git push' \
+    'git push && git reset HEAD~1 && git push'; do
+    _guard_in "$repo" "$text"
+    [ "$status" -eq 2 ] && [[ "$output" == *"Run git push separately"* ]] || { echo "$text: $output"; return 1; }
+  done
+}
+
+@test "#1619 routine preparation and unresolved folders still allow pushes" {
+  local repo="$BATS_TEST_TMPDIR/shared" text
+  _guard_repo "$repo"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  for text in 'git fetch && git push' 'git pull && git push' 'git rebase main && git push' \
+    'git am patch && git push' 'git cherry-pick topic && git push' 'git revert HEAD && git push' \
+    'git bisect reset && git push' 'git remote get-url origin && git push' \
+    'git switch main && git push' 'git checkout -b topic && git push' \
+    'git switch -c topic main && git push' 'git checkout -- file && git push' \
+    'git -C "$folder" push' 'cd "$folder" && git push'; do
+    _guard_in "$repo" "$text"
+    [ "$status" -eq 0 ] || { echo "$text: $output"; return 1; }
+  done
+}
+
+@test "#1619 branch changes select the pushed ancestry only in that worktree" {
+  local repo="$BATS_TEST_TMPDIR/repo" text
+  _replaced_repo "$repo"
+  git -C "$repo" worktree add -q -b linked ../linked main
+  for text in 'git switch main' 'git checkout -b topic main' 'git switch -c topic origin/main'; do
+    _guard_in "$repo" "$text && git push"
+    [ "$status" -eq 0 ] || { echo "$text: $output"; return 1; }
+  done
+  git -C "$repo" checkout -q main
+  for text in 'git push && git switch fresh' 'git checkout fresh' 'git switch -c topic fresh' \
+    'git checkout -b topic fresh' 'git switch fresh && git checkout -- file' \
+    'git switch fresh && git switch -c topic' 'git switch fresh && git -C ../linked switch linked'; do
+    _guard_in "$repo" "$text && git push"
+    [ "$status" -eq 2 ] && [[ "$output" == *"replaced history"* ]] || { echo "$text: $output"; return 1; }
+  done
+}
+
+@test "#1619 ordinary pushes keep their history check" {
+  local repo="$BATS_TEST_TMPDIR/shared" text
+  _guard_repo "$repo"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  git -C "$repo" worktree add -q -b topic ../linked
+  for text in 'git push' 'git -C ../shared push' 'git commit -m update && git push' \
+    'git merge --no-edit origin/main && git push' \
+    'git status && git push' 'git -c user.name=Example push' 'git push && git push'; do
+    _guard_in "$BATS_TEST_TMPDIR/linked" "$text"
+    [ "$status" -eq 0 ] || { echo "$text: $output"; return 1; }
+  done
+}
+
 @test "#2869 a history lookup with no definite answer is asked again" {
   local repo="$BATS_TEST_TMPDIR/replaced" case_
   _replaced_repo "$repo"

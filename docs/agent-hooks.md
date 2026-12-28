@@ -397,10 +397,10 @@ the conservative scan too (#1555):
 | `submodule foreach`, `bisect run`, `filter-branch`, `send-email` | the command or filter |
 | `grep` | `-O`, `--open-files-in-pager=` |
 | `for-each-repo` | the subcommand after its options |
-| `config` | a `!` alias, or a `core.editor` or `sequence.editor` value, that names `git` |
+| `config` | a Git or shell alias, or a command in `core.editor`, `sequence.editor`, `core.pager` or `core.sshCommand` |
 | `fetch`, `pull`, `ls-remote`, `clone` | `--upload-pack` (also `clone -u`, joined or not, and `ls-remote --exec`) |
 | `push`, `archive` | `--receive-pack`, `--exec` |
-| any call after `GIT_SEQUENCE_EDITOR=` or `GIT_EDITOR=` | an editor command that names `git` or cannot be read, also when exported |
+| assignments to `GIT_SEQUENCE_EDITOR`, `GIT_EDITOR`, `GIT_PAGER` or `GIT_SSH_COMMAND` | a command that names `git` or cannot be read, also when exported |
 
 An unreadable word, such as `"$(...)"`, counts as such an argument for `rebase`.
 For `difftool`, `grep`, `config` and the transport calls it counts only when the
@@ -412,8 +412,11 @@ word check. Both the Git checks and the branch check also read the command with
 these rewritten the way Git reads them. The rewrite only adds refusals. A command
 over 8 KB is not rewritten, to stay within the time limit.
 
-Known gaps: a `cd` inside a subshell is still followed for later commands. An
-alias from a Git config file or `--config-env` is not expanded.
+For a possible Git alias, the guard reads the alias from the selected
+worktree's Git configuration. It checks the value and arguments as text.
+It never runs the alias. The guard refuses chains longer than eight aliases
+and asks for the full command when `--config-env` supplies an alias.
+After a subshell exits, lookups use the parent shell's folder again.
 
 Replaying the hook by hand: set `DOTFILES_NATIVE_GUARD_BYPASS=1`, and run
 outside the agent sandbox. In the sandbox, bash here-strings and `mktemp -d`

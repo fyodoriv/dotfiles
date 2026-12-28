@@ -159,7 +159,8 @@ if [ -f "$DOTFILES_DIR/lib/agent-worktrees-noindex.sh" ]; then
   elif [ -d "$(dirname "$(agent_worktrees_dir)")" ]; then
     check "spotlight.agent_worktrees" "$(agent_worktrees_dir) is a symlink to a Spotlight-skipped .noindex folder" \
       "agent_worktrees_noindexed" \
-      "agent_worktrees_noindex_fix"
+      "agent_worktrees_noindex_fix" \
+      "You: run dotfiles doctor --module workflow --fix. If blocked, inspect $(agent_worktrees_dir) and its .noindex sibling in Finder. Back up both, move the conflicting file or link aside, keep the active folder at the original path, then rerun dotfiles doctor --module workflow --fix."
   fi
   unset _wf_exclude_worktrees
 fi

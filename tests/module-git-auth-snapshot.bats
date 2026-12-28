@@ -22,7 +22,7 @@ setup() {
   : > "$GH_AUTH_FIXTURE_ARGS"
   : > "$CHECK_RESULTS"
   GH_AUTH_FIXTURE_RC=0
-  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo, gist, read:org, workflow, admin:public_key, delete_repo'
+  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo, workflow'
   GH_AUTH_ACTIVE_OUTPUT=''
   GH_ADMIN_SCOPES=false
   IS_ENTERPRISE=false
@@ -47,6 +47,7 @@ setup() {
     esac
   }
   chezmoi() { printf 'false\n'; }
+  launchctl() { :; }
   check_managed() { :; }
   check_symlink() { :; }
   check_advisory() { :; }
@@ -55,16 +56,36 @@ setup() {
     $LIST_MODE && return 0
     $OVERRIDE_AUTH_CHECKS && return 0
     case "$id" in git.gh_auth|git.gh_scope.*) ;; *) return 0 ;; esac
+    printf '%s %s\n' "$id" "${5:-}" >> "$TEST_DIR/help"
     if [ "$id" = git.gh_auth ] && $OVERRIDE_AUTH_ONLY; then return 0; fi
     if eval "$test_cmd" >/dev/null 2>&1; then result=0; else result=$?; fi
     printf '%s:%s\n' "$id" "$result" >> "$CHECK_RESULTS"
   }
 }
 
+@test "doctor requests only scopes used by PRs and optional workflow pushes" {
+  GH_ADMIN_SCOPES=true
+  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo, workflow'
+  source "$MODULE"
+  [ "$(grep '^git.gh_scope' "$CHECK_RESULTS")" = $'git.gh_scope.repo:0\ngit.gh_scope.workflow:0' ]
+  grep -q 'git.gh_auth .*You:.*gh auth login -h github.com' "$TEST_DIR/help"
+  for scope in repo workflow; do
+    grep -q "git.gh_scope.$scope .*You:.*gh auth refresh -h github.com -s $scope" "$TEST_DIR/help"
+  done
+}
+
+@test "unknown gh_admin_scopes requires only repo" {
+  GH_ADMIN_SCOPES=""
+  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo'
+  source "$MODULE"
+  [ "$(grep '^git.gh_scope' "$CHECK_RESULTS")" = 'git.gh_scope.repo:0' ]
+}
+
 @test "git auth snapshot probes once while retaining normal auth and scope checks" {
+  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo'
   source "$MODULE"
   [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 1 ]
-  [ "$(wc -l < "$CHECK_RESULTS" | tr -d ' ')" -eq 4 ]
+  [ "$(wc -l < "$CHECK_RESULTS" | tr -d ' ')" -eq 2 ]
   ! grep -v ':0$' "$CHECK_RESULTS"
 }
 
@@ -72,7 +93,7 @@ setup() {
   GH_ADMIN_SCOPES=true
   source "$MODULE"
   [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 1 ]
-  [ "$(wc -l < "$CHECK_RESULTS" | tr -d ' ')" -eq 7 ]
+  [ "$(wc -l < "$CHECK_RESULTS" | tr -d ' ')" -eq 3 ]
   ! grep -v ':0$' "$CHECK_RESULTS"
 }
 
@@ -95,10 +116,11 @@ setup() {
 }
 
 @test "git auth snapshot reports a missing scope" {
-  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo, gist'
+  GH_ADMIN_SCOPES=true
+  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo'
   source "$MODULE"
   grep -qx 'git.gh_auth:0' "$CHECK_RESULTS"
-  grep -qx 'git.gh_scope.read:org:1' "$CHECK_RESULTS"
+  grep -qx 'git.gh_scope.workflow:1' "$CHECK_RESULTS"
   [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 1 ]
 }
 
@@ -108,7 +130,7 @@ scope_active_checked() {
 }
 
 @test "scope exact rejects delete_repo as repo" {
-  GH_AUTH_FIXTURE_OUTPUT='Token scopes: delete_repo, gist, read:org'
+  GH_AUTH_FIXTURE_OUTPUT='Token scopes: delete_repo, workflow'
   source "$MODULE"
   [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 1 ]
   grep -qx 'git.gh_scope.repo:1' "$CHECK_RESULTS" || { echo 'false repo grant'; return 1; }
@@ -116,44 +138,46 @@ scope_active_checked() {
 }
 
 @test "scope exact ignores non-scope text" {
-  GH_AUTH_FIXTURE_OUTPUT=$'Token scopes: repo, read:org\ngist not granted'
+  GH_AUTH_FIXTURE_OUTPUT=$'Token scopes: workflow\nrepo not granted'
   source "$MODULE"
   [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 1 ]
-  grep -qx 'git.gh_scope.gist:1' "$CHECK_RESULTS" || { echo 'false gist grant'; return 1; }
+  grep -qx 'git.gh_scope.repo:1' "$CHECK_RESULTS" || { echo 'false repo grant'; return 1; }
   scope_active_checked
 }
 
-@test "scope exact rejects longer org name" {
-  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo, gist, read:organization'
+@test "scope exact rejects longer workflow name" {
+  GH_ADMIN_SCOPES=true
+  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo, workflows'
   source "$MODULE"
   [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 1 ]
-  grep -qx 'git.gh_scope.read:org:1' "$CHECK_RESULTS" || { echo 'false org grant'; return 1; }
+  grep -qx 'git.gh_scope.workflow:1' "$CHECK_RESULTS" || { echo 'false workflow grant'; return 1; }
   scope_active_checked
 }
 
 scope_all_granted() {
+  GH_ADMIN_SCOPES=true
   source "$MODULE"
-  for scope in repo gist read:org; do grep -qx "git.gh_scope.$scope:0" "$CHECK_RESULTS" || return 1; done
+  for scope in repo workflow; do grep -qx "git.gh_scope.$scope:0" "$CHECK_RESULTS" || return 1; done
   scope_active_checked
 }
 
 @test "scope exact accepts bare names" {
-  GH_AUTH_FIXTURE_OUTPUT='  - Token scopes: repo, gist, read:org'
+  GH_AUTH_FIXTURE_OUTPUT='  - Token scopes: repo, workflow'
   scope_all_granted
 }
 
 @test "scope exact accepts quoted names" {
-  GH_AUTH_FIXTURE_OUTPUT="  - Token scopes: 'repo', 'gist', 'read:org'"
+  GH_AUTH_FIXTURE_OUTPUT="  - Token scopes: 'repo', 'workflow'"
   scope_all_granted
 }
 
 @test "scope exact accepts double-quoted names" {
-  GH_AUTH_FIXTURE_OUTPUT='  - Token scopes: "repo", "gist", "read:org"'
+  GH_AUTH_FIXTURE_OUTPUT='  - Token scopes: "repo", "workflow"'
   scope_all_granted
 }
 
 @test "scope exact selects active account" {
-  GH_AUTH_FIXTURE_OUTPUT=$'Active account: false\nToken scopes: repo, gist, read:org\nActive account: true\nToken scopes: gist, read:org'
+  GH_AUTH_FIXTURE_OUTPUT=$'Active account: false\nToken scopes: repo, workflow\nActive account: true\nToken scopes: gist, read:org'
   GH_AUTH_ACTIVE_OUTPUT='  - Token scopes: gist, read:org'
   source "$MODULE"
   grep -qx 'git.gh_scope.repo:1' "$CHECK_RESULTS"
@@ -161,13 +185,14 @@ scope_all_granted() {
 }
 
 @test "scope exact rejects ambiguous evidence" {
-  for value in 'Fine-grained token' $'Token scopes: repo, gist, read:org\nToken scopes: repo' "Token scopes: 'repo', 'gist" 'Token scopes:' 'Token scopes: repo, @invalid, gist'; do
+  GH_ADMIN_SCOPES=true
+  for value in 'Fine-grained token' $'Token scopes: repo, workflow\nToken scopes: repo' "Token scopes: 'repo', 'gist" 'Token scopes:' 'Token scopes: repo, @invalid, gist'; do
     GH_AUTH_FIXTURE_OUTPUT="$value"
     : > "$CHECK_RESULTS"
     : > "$GH_AUTH_FIXTURE_LOG"
     : > "$GH_AUTH_FIXTURE_ARGS"
     source "$MODULE"
-    for scope in repo gist read:org; do grep -qx "git.gh_scope.$scope:1" "$CHECK_RESULTS" || return 1; done
+    for scope in repo workflow; do grep -qx "git.gh_scope.$scope:1" "$CHECK_RESULTS" || return 1; done
     scope_active_checked
   done
   GH_AUTH_FIXTURE_OUTPUT='unknown flag: --active'
@@ -177,7 +202,7 @@ scope_all_granted() {
   : > "$GH_AUTH_FIXTURE_ARGS"
   source "$MODULE"
   grep -qx 'git.gh_auth:1' "$CHECK_RESULTS"
-  for scope in repo gist read:org; do grep -qx "git.gh_scope.$scope:1" "$CHECK_RESULTS" || return 1; done
+  for scope in repo workflow; do grep -qx "git.gh_scope.$scope:1" "$CHECK_RESULTS" || return 1; done
   scope_active_checked
 }
 
@@ -197,16 +222,17 @@ scope_all_granted() {
   FIX_MODE=true
   GH_ADMIN_SCOPES=true
   source "$MODULE"
-  [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 7 ]
+  [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 3 ]
 }
 
 @test "git auth snapshot refreshes on the next module run" {
   source "$MODULE"
   : > "$CHECK_RESULTS"
-  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo, gist'
+  GH_ADMIN_SCOPES=true
+  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo'
   source "$MODULE"
   [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 2 ]
-  grep -qx 'git.gh_scope.read:org:1' "$CHECK_RESULTS"
+  grep -qx 'git.gh_scope.workflow:1' "$CHECK_RESULTS"
 }
 
 
@@ -214,7 +240,7 @@ scope_all_granted() {
   OVERRIDE_AUTH_ONLY=true
   source "$MODULE"
   [ "$(wc -l < "$GH_AUTH_FIXTURE_LOG" | tr -d ' ')" -eq 1 ]
-  [ "$(wc -l < "$CHECK_RESULTS" | tr -d ' ')" -eq 3 ]
+  [ "$(wc -l < "$CHECK_RESULTS" | tr -d ' ')" -eq 1 ]
   ! grep -v ':0$' "$CHECK_RESULTS"
 }
 

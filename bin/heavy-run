@@ -1551,15 +1551,18 @@ exec perl -e "$common_code"'
   $peak = $load0;
   my ($stopped, $stopped_at, $stopped_for) = (0, 0, 0);
   my $stop_why = "";
+  # The pause lines of the owner file: each later rewrite keeps them.
+  my $pauses = "";
   # Every STOP and CONT goes through here, so the stopped time adds up.
   my $set_stopped = sub {
     my ($on) = @_;
     return if $on == $stopped;
     if ($on) { $stopped_at = monotonic(); } else { $stopped_for += monotonic() - $stopped_at; }
     $stopped = $on;
+    $pauses = sprintf("paused=%d\n", $stopped_for)
+      . ($on ? sprintf("paused_since=%.3f\n", Time::HiRes::time()) : "");
     # A run the watchdog stops keeps its "stopped=" line.
-    put($ownerfile, $record . sprintf("paused=%d\n", $stopped_for)
-      . ($on ? sprintf("paused_since=%.3f\n", Time::HiRes::time()) : "")) if $stop_why eq "";
+    put($ownerfile, $record . $pauses) if $stop_why eq "";
   };
   for my $sig (@handled) {
     $SIG{$sig} = sub {
@@ -1628,7 +1631,7 @@ exec perl -e "$common_code"'
     my ($now) = @_;
     $used = 0;
     $idle_from = $used_from = $now;
-    put($ownerfile, $record) if $reported;
+    put($ownerfile, $record . $pauses) if $reported;
     $reported = 0;
   };
   my $stop_run = sub {
@@ -1636,7 +1639,7 @@ exec perl -e "$common_code"'
     $stop_why = $why;
     %victims = map { $_ => 1 } tree($pid);
     print STDERR "heavy-run: stopping the run: $why\n";
-    put($ownerfile, $record . "stopped=$why\n");
+    put($ownerfile, $record . $pauses . "stopped=$why\n");
     if (open(my $wl, ">>", $waitlog)) { print $wl stamp(), " stopped pid=$pid slot=$slot reason=$why\n"; close $wl; }
     kill "TERM", keys %victims;
     kill "CONT", keys %victims;
@@ -1685,7 +1688,7 @@ exec perl -e "$common_code"'
     $used = 0;
     $used_from = $now;
     my $secs = int($now - $idle_from);
-    put($ownerfile, $record . "idle_since=" . (time - $secs) . "\n");
+    put($ownerfile, $record . $pauses . "idle_since=" . (time - $secs) . "\n");
     (my $pn = $proj) =~ s{.*/}{};
     # Only the program name: arguments can hold private text.
     (my $cn = $cmd[0]) =~ s{.*/}{}s;

@@ -138,8 +138,7 @@ make_checkout() {
 }
 
 @test "#1695 a replaced body file cannot change the scanned issue comment" {
-  export ORIGINAL_BODY="$TEST_DIR/body.md"
-  printf 'checked note\n' > "$ORIGINAL_BODY"
+  export ORIGINAL_BODY="$TEST_DIR/body file.md" TMPDIR="$TEST_DIR"
   mkdir "$TEST_DIR/bin"
   cat > "$TEST_DIR/bin/cat" <<'STUB'
 #!/bin/bash
@@ -149,10 +148,20 @@ if [ "${1:-}" = "$ORIGINAL_BODY" ]; then
 fi
 STUB
   chmod +x "$TEST_DIR/bin/cat"
-  PATH="$TEST_DIR/bin:$PATH" run "$GH_WRAPPER" issue comment 3 -R octo/tool --body-file "$ORIGINAL_BODY"
-  [ "$status" -eq 0 ]
-  [ "$(cat "$ORIGINAL_BODY")" = "replacement note" ]
-  [ "$(cat "$GH_BODY")" = "checked note" ]
+  local form
+  for form in --body-file --body-file= -F -F=; do
+    printf 'checked note\n' > "$ORIGINAL_BODY"
+    rm -f "$GH_BODY"
+    case "$form" in
+      *=) set -- "$form$ORIGINAL_BODY" ;;
+      *) set -- "$form" "$ORIGINAL_BODY" ;;
+    esac
+    PATH="$TEST_DIR/bin:$PATH" run "$GH_WRAPPER" issue comment 3 -R octo/tool "$@"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$ORIGINAL_BODY")" = "replacement note" ]
+    [ "$(cat "$GH_BODY")" = "checked note" ]
+    ! compgen -G "$TMPDIR/gh-leak.*"
+  done
 }
 
 @test "blocks a private term in a --body-file" {

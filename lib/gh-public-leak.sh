@@ -320,7 +320,7 @@ _ghpl_take() {
       ;;
     gistfile) _ghpl_item gistfile "" "$val" ;;
     text:*) _ghpl_item text "${_ghpl_k#text:}" "$val" ;;
-    file:*) _ghpl_item file "${_ghpl_k#file:}" "$val" ;;
+    file:*) _ghpl_item file "${_ghpl_k#file:}" "$val" "$3" ;;
     asset:*) _ghpl_item asset "${_ghpl_k#asset:}" "$val" ;;
   esac
   return 0
@@ -485,7 +485,7 @@ _ghpl_parse() {
             val="${args[$i]:-}"
             i=$((i + 1))
           fi
-          _ghpl_take "-$c" "$val"
+          _ghpl_take "-$c" "$val" "$((i - 1))"
           break
         done
         ;;
@@ -699,6 +699,7 @@ _ghpl_buffer_stdin() {
 # agent PR wrapper will buffer and check a nonregular body file later.
 _ghpl_file() {
   local path="$2"
+  _ghpl_pf=""
   if [ "$path" = "-" ]; then
     _ghpl_buffer_stdin || return 1
     path="$_ghpl_stdin"
@@ -875,7 +876,15 @@ _ghpl_collect() {
     case "$kind" in
       skip) continue ;;
       text) _ghpl_text "$label" "$val" ;;
-      file) _ghpl_file "$label" "$val" "${_ghpl_defer_agent_pr_body:-0}" ;;
+      file)
+        _ghpl_file "$label" "$val" "${_ghpl_defer_agent_pr_body:-0}" || return 1
+        # Only body and notes flags have an argv index. Keep attached
+        # options intact and leave deferred pipes to the wrapper.
+        if [ -n "${_ghpl_ii[$idx]}" ] && [ -n "$_ghpl_pf" ] && [ "$val" != - ]; then
+          local pos="${_ghpl_ii[$idx]}"
+          _ghpl_body_args[$pos]="${_ghpl_args[$pos]%"$val"}$_ghpl_pf"
+        fi
+        ;;
       asset) _ghpl_asset "$label" "$val" ;;
       gistfile) _ghpl_gistfile "$val" ;;
       field-raw) _ghpl_field 0 "$val" ;;
@@ -974,6 +983,7 @@ _ghpl_owner_public_write() {
 }
 
 _ghpl_cleanup() {
+  _ghpl_body_args=()
   [ -z "${_ghpl_tmp:-}" ] || rm -rf "$_ghpl_tmp"
   _ghpl_tmp=""
 }
@@ -1014,6 +1024,8 @@ _ghpl_hint_repo_host() {
 
 gh_public_leak_guard() {
   local hits f class idx line report="" problems="" probe_status=0 pattern_load_status=0
+  local _ghpl_args=("$@")
+  _ghpl_body_args=()
   _ghpl_replay_index=""
   _ghpl_load_hosts
   _ghpl_parse "$@"
@@ -1127,6 +1139,8 @@ gh_public_leak_guard() {
     return 0
   fi
   if { [ -z "$hits" ] && [ "${#_ghpl_problems[@]}" -eq 0 ]; } || ! _ghpl_confirm_public; then
+    # bin/gh owns the scanned files until this invocation exits.
+    if [ "${#_ghpl_body_args[@]}" -gt 0 ]; then return 0; fi
     _ghpl_cleanup; trap - EXIT
     return 0
   fi
@@ -1163,6 +1177,7 @@ gh_public_leak_guard() {
     . "$_ghpl_dir/leak-allow.sh"
     if leak_allow_consume any; then
       echo "gh wrapper: used the one-time bypass a person granted." >&2
+      if [ "${#_ghpl_body_args[@]}" -gt 0 ]; then return 0; fi
       _ghpl_cleanup; trap - EXIT
       return 0
     fi

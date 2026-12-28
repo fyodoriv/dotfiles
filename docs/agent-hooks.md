@@ -26,7 +26,10 @@ same pattern lookup and one-use grant path.
 
 Use `-F file` or `-F -` (stdin) in place of `--body-file` for PR and
 issue creation, edits, comments, and PR reviews. Both forms apply the
-same attribution rules. In `gh api`, `-F` still supplies a field.
+same attribution rules. For regular body and release notes files, the
+wrapper passes the privacy scan's copy to the attribution filter or directly
+to GitHub CLI. Replacing the original file cannot change the checked input.
+The wrapper removes its copy on exit. In `gh api`, `-F` still supplies a field.
 A `gh api -F body=@file` value (also `@-`) of a comment, issue or pull
 request call goes through the same attribution filter. A file without an
 attribution line keeps its typed reference and bytes. Other calls stay

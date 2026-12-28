@@ -34,6 +34,7 @@ setup() {
   fixed()   { fix_count=$((fix_count + 1)); }
   skipped() { skip_count=$((skip_count + 1)); }
   audit_warn() { warn_count=$((warn_count + 1)); }
+  check_not_checked() { skip_count=$((skip_count + 1)); }
 
   is_overridden() { grep -qx "$1" "$OVERRIDES_FILE" 2>/dev/null; }
 
@@ -1036,4 +1037,18 @@ SH
   mkdir -p "$TEST_DIR/npm-prefix/lib/node_modules/@anthropic-ai/claude-code"
   source "$BATS_TEST_DIRNAME/../modules/agentbrew/doctor.sh"
   [ "$result" = leftover ]
+}
+
+@test "agentbrew: a failed npm prefix is not reported as clean" {
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/bin/npm"
+  chmod +x "$TEST_DIR/bin/npm"
+  local ran="" not_checked=""
+  check_advisory() { :; }
+  check() { [ "$1" != agentbrew.claude_no_npm_leftover ] || ran=yes; }
+  check_not_checked() {
+    [ "$1" != agentbrew.claude_no_npm_leftover ] || not_checked="$2"
+  }
+  source "$BATS_TEST_DIRNAME/../modules/agentbrew/doctor.sh"
+  [ -z "$ran" ]
+  [[ "$not_checked" == *"npm gave no global folder"* ]]
 }

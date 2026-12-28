@@ -1324,3 +1324,36 @@ _locale_warning() {
     if ! eval "$forwarding_test"; then echo "false alarm: $config"; return 1; fi
   done
 }
+
+# The layout of private_dot_ssh/private_config.tmpl. OpenSSH resolves `~` in an
+# Include against the account home, not $HOME, so the paths are absolute here.
+_managed_ssh_layout() {
+  printf 'Include "%s/.ssh/config.enterprise*"\nInclude "%s/.ssh/config.local"\nHost *\n  UseKeychain yes\n' \
+    "$TEST_HOME" "$TEST_HOME" > "$TEST_HOME/.ssh/config"
+}
+
+@test "security: agent forwarding in an included SSH file is found" {
+  _managed_ssh_layout
+  printf 'Host *\n  ForwardAgent yes\n' > "$TEST_HOME/.ssh/config.local"
+  local forwarding_test=""
+  check_advisory() {
+    [ "$1" != security.ssh_agent_forwarding ] || forwarding_test="$3"
+  }
+  source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  [ -n "$forwarding_test" ]
+  if eval "$forwarding_test"; then return 1; fi
+  printf 'Host one.example.com\n  ForwardAgent yes\n' > "$TEST_HOME/.ssh/config.local"
+  eval "$forwarding_test"
+}
+
+@test "security: an SSH config that ssh cannot read is not reported as safe" {
+  echo "NoSuchSetting yes" > "$TEST_HOME/.ssh/config"
+  local ran="" not_checked=""
+  check_advisory() { [ "$1" != security.ssh_agent_forwarding ] || ran=yes; }
+  check_not_checked() {
+    [ "$1" != security.ssh_agent_forwarding ] || not_checked="$2"
+  }
+  source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  [ -z "$ran" ]
+  [[ "$not_checked" == *"cannot read the SSH config"* ]]
+}

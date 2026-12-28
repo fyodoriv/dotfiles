@@ -148,5 +148,5 @@ teardown() {
   source "$BATS_TEST_DIRNAME/../modules/enterprise/doctor.sh"
   [ "$failed" = " enterprise.java" ]
   [ -z "$java_repair" ]
-  [[ "$java_advice" == *"brew install --cask temurin@21"* ]]
+  [[ "$java_advice" == "no Java runtime — run: brew install --cask temurin@21"* ]]
 }

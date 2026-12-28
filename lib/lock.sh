@@ -54,7 +54,9 @@ _lock_owner_alive() {
 
 # What one lock file is: its modification time and content.
 _lock_identity() {
-  stat -f %m "$DOTFILES_LOCK" 2>/dev/null || stat -c %Y "$DOTFILES_LOCK" 2>/dev/null
+  # GNU form first: GNU stat reads -f as "file system" and prints numbers that
+  # change between calls. BSD stat rejects -c and prints nothing.
+  stat -c %Y "$DOTFILES_LOCK" 2>/dev/null || stat -f %m "$DOTFILES_LOCK" 2>/dev/null
   cat "$DOTFILES_LOCK" 2>/dev/null
 }
 
@@ -149,7 +151,7 @@ acquire_lock() {
       lock_pid=$(head -1 "$DOTFILES_LOCK" 2>/dev/null || echo "")
     done
     local judged
-    judged=$(_lock_identity)
+    judged=$(_lock_identity) || true
     {
       IFS= read -r lock_pid || true
       IFS= read -r lock_caller || true

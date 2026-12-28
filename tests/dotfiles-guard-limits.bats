@@ -368,3 +368,20 @@ SH
   run bash "$CMD" check
   [ "$status" -eq 0 ]
 }
+
+@test "set: an approval keeps its limit when the table changes during the dialog" {
+  stub_dialog
+  cat > "$TEST_DIR/bin/osascript" <<'SH'
+#!/bin/sh
+# An update adds a limit at the top of the table while the dialog is open.
+env_script="$(dirname "$0")/../.chezmoiscripts/run_after_claude-settings-env.sh"
+awk '{ sub(/^GUARD_LIMITS_TABLE=\047/, "&AGENT_GUARD_NEW_MAX 5 20\n"); print }' \
+  "$env_script" > "$env_script.new" && mv "$env_script.new" "$env_script"
+echo Approve
+SH
+  run bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
+  [ "$status" -eq 0 ]
+  grep -q '^AGENT_GUARD_NEW_MAX 5 20$' "$TEST_DIR/.chezmoiscripts/run_after_claude-settings-env.sh"
+  grep -qx 'AGENT_GUARD_AGENT_MAX=20' "$LIMITS"
+  [ "$(grep -c '^AGENT_GUARD_NEW_MAX=' "$LIMITS")" -eq 0 ]
+}

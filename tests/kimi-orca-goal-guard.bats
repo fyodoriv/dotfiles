@@ -178,3 +178,30 @@ TOML
   run env -u KIMI_CODE_HOME HOME="$TEST_HOME" bash "$INSTALLER" --check
   [ "$status" -eq 1 ]
 }
+
+@test "installer without tomllib leaves an inline hooks list untouched" {
+  local config="$TEST_HOME/.kimi-code/config.toml"
+  mkdir -p "$TEST_HOME/notoml"
+  printf 'raise ImportError("no tomllib")\n' > "$TEST_HOME/notoml/tomllib.py"
+  printf 'matrix = [\n  [1],\n]\nhooks = [{ event = "Stop", command = "true" }]\n' > "$config"
+  cp "$config" "$TEST_HOME/before"
+  run env -u KIMI_CODE_HOME HOME="$TEST_HOME" PYTHONPATH="$TEST_HOME/notoml" bash "$INSTALLER"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"goal guard was not added"* ]]
+  cmp "$TEST_HOME/before" "$config"
+
+  printf 'hooks = []\n' > "$config"
+  run env -u KIMI_CODE_HOME HOME="$TEST_HOME" PYTHONPATH="$TEST_HOME/notoml" bash "$INSTALLER"
+  [ "$status" -eq 0 ]
+  grep -q '^\[\[hooks\]\]' "$config"
+  [ "$(grep -c '^hooks = ' "$config")" -eq 0 ]
+}
+
+@test "installer keeps a hooks line inside a multi-line string" {
+  local config="$TEST_HOME/.kimi-code/config.toml"
+  printf 'note = """\nhooks = []\n"""\n' > "$config"
+  run env -u KIMI_CODE_HOME HOME="$TEST_HOME" bash "$INSTALLER"
+  [ "$status" -eq 0 ]
+  grep -qx 'hooks = \[\]' "$config"
+  grep -q '^\[\[hooks\]\]' "$config"
+}

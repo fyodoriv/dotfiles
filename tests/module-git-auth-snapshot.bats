@@ -281,3 +281,47 @@ stale_token_check() {
   stale_token_check
   grep -qx 'git.gh_launchctl_token:1' "$CHECK_RESULTS"
 }
+
+# A GUI session holding one token, kept in a file so unsetenv persists.
+gui_token_fixture() {
+  GUI_TOKEN="$TEST_DIR/gui-token"
+  printf 'synthetic-marker\n' > "$GUI_TOKEN"
+  launchctl() {
+    case "$*" in
+      'getenv GITHUB_TOKEN') cat "$GUI_TOKEN" 2>/dev/null || true ;;
+      'unsetenv GITHUB_TOKEN') rm -f "$GUI_TOKEN" ;;
+      *) return 1 ;;
+    esac
+  }
+  unset GITHUB_TOKEN
+}
+
+@test "the GUI token repair clears a stale value, passes the recheck and prints no token" {
+  gui_token_fixture
+  gh() {
+    [ "$*" = 'auth status -h github.com' ] || return 0
+    echo "Token: ${GITHUB_TOKEN:-keyring}"
+    [ -z "${GITHUB_TOKEN:-}" ]
+  }
+  check() {
+    [ "$1" = git.gh_launchctl_token ] || return 0
+    if eval "$3"; then echo 'first check passed'; return 1; fi
+    eval "$4"
+    eval "$3" && echo repaired
+  }
+  run source "$MODULE"
+  [[ "$output" == *repaired* && "$output" != *"first check passed"* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *synthetic-marker* ]] || return 1
+  [ ! -e "$GUI_TOKEN" ]
+}
+
+@test "an unreadable keyring login never fails the GUI token check, so --fix keeps the value" {
+  gui_token_fixture
+  gh() { [ "$*" != 'auth status -h github.com' ]; }
+  check() {
+    [ "$1" = git.gh_launchctl_token ] || return 0
+    eval "$3" || eval "$4"
+  }
+  source "$MODULE"
+  [ -f "$GUI_TOKEN" ]
+}

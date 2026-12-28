@@ -577,10 +577,13 @@ for unexpected writes, and still fail on read errors or any matching write.
 `[ "$status" -eq 1 ]` on a missing log fails a zero-call run. See
 `assert_no_scheduler_writes` in `tests/git-maintenance.bats` (#1306).
 
-The timed canary in `tests/telemetry.bats` holds the background log write
-until both commands return. Release the writer and use `wait_for_command_lines`
-before teardown. Otherwise the writer can create `commands.jsonl` while
-`rm` removes the fixture. Keep cleanup errors visible.
+In `tests/telemetry.bats`, use `wait_for_command_lines` before cleanup.
+The timed canary releases its held writer after both commands return.
+The terminal consent test runs `stats` twice, so it waits for two records.
+Unsetting `DOTFILES_TELEMETRY_SPAWN` stops the daily send, but the timing
+writer can still create `commands.jsonl` during cleanup. For detached sends,
+wait for the expected result and the release of the send lock. Keep cleanup
+errors visible.
 
 **`doctor` job fails**: The doctor job runs `chezmoi apply` first, then `dotfiles doctor --report`. Failures usually mean a module check assumes something about the environment that CI runners don't have. The `DOTFILES_CI=1` env var is set so modules can skip CI-incompatible checks.
 

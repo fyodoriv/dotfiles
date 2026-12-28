@@ -440,3 +440,17 @@ _idle_gradle_caches() {
   [ "$status" -eq 0 ]
   [ -f "$caches/8.1/old.jar" ]
 }
+
+# ── Docker: nothing a person made is removed ──────────────────────
+
+@test "cleanup removes only dangling images and old build cache from Docker" {
+  _stub_package_managers "exit 0"
+  printf '#!/bin/bash\n[ "$1" = info ] && exit 0\necho "$*" >> "%s/docker-calls"\n' "$TEST_DIR" > "$TEST_DIR/stub/docker"
+  chmod +x "$TEST_DIR/stub/docker"
+  PATH="$TEST_DIR/stub:$PATH" run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  # The exact calls: no system, container, network or volume command.
+  diff <(printf '%s\n' "image prune -f" "builder prune -f --filter until=168h") "$TEST_DIR/docker-calls"
+  grep -Fq "Cleaned Docker dangling images" <<< "$output"
+  grep -Fq "Cleaned Docker build cache older than 7 days" <<< "$output"
+}

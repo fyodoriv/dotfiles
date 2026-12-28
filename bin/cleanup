@@ -285,9 +285,11 @@ cleanup_main() {
   if $DRY_RUN; then prune+=(--dry-run); fi
   "${prune[@]}" || warn "Skipped node_modules in /tmp: the check failed"
 
-  # Docker dangling images/containers (if Docker is running)
+  # Docker, if it runs: dangling images and old build cache only. No container,
+  # network or volume is removed, so never `docker system prune` here.
   if docker info &>/dev/null 2>&1; then
-    clean "Docker dangling" "" "docker system prune -f"
+    clean "Docker dangling images" "" "docker image prune -f"
+    clean "Docker build cache older than 7 days" "" "docker builder prune -f --filter until=168h"
   fi
 
   prune_old_dirs "snapshot(s)" "$HOME/.dotfiles-snapshots" 10

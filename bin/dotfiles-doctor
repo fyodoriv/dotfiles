@@ -884,7 +884,7 @@ check_managed() {
     if (( result )); then
       desc="$desc (cannot verify required npm settings)"
       $JSON_MODE && _json_add "$id" "fail" "$desc"
-      fail "$desc"
+      fail "$desc — fix: review required settings in modify_private_dot_npmrc and keep local login lines"
       failed_check_ids+=("$id")
     elif [ -n "$keys" ]; then
       desc="$desc (local keys: $keys)"

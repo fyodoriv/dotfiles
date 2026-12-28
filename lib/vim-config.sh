@@ -62,20 +62,26 @@ if [ "$tool" = ghostty ] && [ ! -L "$path" ] && [ -f "$path" ] && [ -r "$path" ]
   fi
 fi
 
-# Keep old shipped copies out of the personal restore order.
-save_copy() {
-  local archive
-  archive="$(mktemp "$path.dotfiles.XXXXXX")" && mv -f "$path" "$archive"
-}
-
+# Adopt existing installs before returning, so the next move or update
+# still recognizes them. Leave both the target and a correct record alone.
 install_config() {
+  local value="$src" digest
   mkdir -p "$state" "${path%/*}" || return 1
   if [ "$tool" = ghostty ]; then
-    local digest
     digest="$(shasum -a 256 < "$src")" || return 1
-    echo "${digest%% *}" > "$state/$tool-copy" && cp -n "$src" "$path"
+    record="$state/$tool-copy"
+    value="${digest%% *}"
+  fi
+  if [ "$(cat "$record" 2>/dev/null)" != "$value" ]; then
+    printf '%s\n' "$value" > "$record" || return 1
+  fi
+  if [ "$tool" = ghostty ]; then
+    if [ "$copy" = current ]; then return 0; fi
+    if [ "$copy" = previous ]; then rm -f "$path" || return 1; fi
+    cp -n "$src" "$path"
   else
-    echo "$src" > "$record" && ln -sfn "$src" "$path"
+    if [ -L "$path" ] && [ "$(readlink "$path")" = "$src" ]; then return 0; fi
+    ln -sfn "$src" "$path"
   fi
 }
 
@@ -117,7 +123,7 @@ wanted() {
 
 # A script-free or targeted apply must never bypass the backup.
 decide() {
-  if [ "$(wanted "$1")" = link ] && { is_link || ! exists "$path" || [ "$copy" = current ]; }; then
+  if [ "$(wanted "$1")" = link ] && { is_link || ! exists "$path" || [ "$copy" != none ]; }; then
     echo link
   else
     echo keep
@@ -139,8 +145,7 @@ suggest() {
 prepare() {
   local back to
   if [ "$(wanted "$1")" = keep ]; then
-    if is_link; then rm -f "$path" || return 1; fi
-    if [ "$copy" != none ]; then save_copy || return 1; fi
+    if is_link || [ "$copy" != none ]; then rm -f "$path" || return 1; fi
     if [ "$1" != mine ]; then
       suggest
       return 0
@@ -154,10 +159,7 @@ prepare() {
     fi
     return 0
   fi
-  if is_link && [ "$(readlink "$path")" = "$src" ]; then return 0; fi
-  if [ "$copy" = current ]; then return 0; fi
-  if [ "$copy" = previous ]; then save_copy || return 1; fi
-  if is_link || ! exists "$path"; then
+  if is_link || [ "$copy" != none ] || ! exists "$path"; then
     install_config
     return $?
   fi

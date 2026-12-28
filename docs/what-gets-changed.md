@@ -87,9 +87,10 @@ For example, run `dotfiles config set tmux_config dotfiles`, then `dotfiles appl
 To switch back, set `tmux_config` to `mine` and apply again.
 
 Auto keeps unreadable files and links to other locations. It leaves current
-dotfiles links and the current Ghostty copy in place. When an exact shipped
-Ghostty copy changes, the old copy stays beside it as `config.dotfiles.*`.
-This keeps your personal backup available for `mine`.
+dotfiles links and the current Ghostty copy in place. Apply records the link
+targets and Ghostty checksum so it can recognize them after a checkout move
+or update. A new shipped Ghostty config replaces the old shipped copy without
+creating an archive. Your personal backup stays available for `mine`.
 
 ### First install on a Mac you already use
 

@@ -931,6 +931,13 @@ sees only commands an agent types, not tests that start inside `git push`.
 `heavy_run_browser_slots` (default 1; env `HEAVY_RUN_BROWSER_SLOTS`): over all
 projects, at most that many browser runs go at once.
 
+Put `--browser`, `--exclusive` and `--no-pause` in any order before the
+command. Repeating a flag has no effect. For example, `heavy-run --browser
+--exclusive make e2e` and `heavy-run --exclusive --browser make e2e` both
+run alone by default. The exclusive lock already covers every slot, so
+the browser limit adds no wait. Adding `--no-pause` keeps the run exclusive.
+After the command name, all arguments go to the command unchanged.
+
 A browser test command counts without the flag, because the agent hook and
 people type plain `heavy-run`. These are recognized, also behind `env` or
 `timeout N` (without flags). `VAR=x` works only before `heavy-run` or behind

@@ -172,7 +172,8 @@ level="${HEAVY_RUN_NICE:-15}"
 export HEAVY_RUN_PAUSE_APPS="${HEAVY_RUN_PAUSE_APPS-GeForceNOW}"
 
 usage() {
-  echo "Usage: heavy-run [--exclusive | --no-pause] [--browser] <command...> | heavy-run status (or --status)"
+  echo "Usage: heavy-run [--exclusive] [--no-pause] [--browser] <command...> | heavy-run status (or --status)"
+  echo "Flags can appear in any order before the command. Repeating a flag has no effect."
 }
 
 # Settings: env first, then the chezmoi data, then the default. A trailing
@@ -518,21 +519,21 @@ case "${1:-}" in
     ;;
 esac
 
+# Stop at the command so its own flags pass through unchanged.
 exclusive=0
-if [ "${1:-}" = --exclusive ]; then
-  exclusive=1
-  shift
-  [ $# -gt 0 ] || { usage >&2; exit 2; }
-fi
-# --no-pause: a normal shared slot that memory pressure never pauses (a
-# real-time app still does). For gates whose tests time out on wall clock.
-# Unlike --exclusive, other runs keep going beside it.
 nopause=0
-if [ "${1:-}" = --no-pause ] && [ "$exclusive" = 0 ]; then
-  nopause=1
+browser=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --exclusive) exclusive=1 ;;
+    --no-pause) nopause=1 ;; # Skip memory pauses, but still yield to real-time apps.
+    --browser) browser=1 ;;
+    *) break ;;
+  esac
   shift
-  [ $# -gt 0 ] || { usage >&2; exit 2; }
-fi
+done
+[ "$#" -gt 0 ] || { usage >&2; exit 2; }
+
 # True when the command is a browser test run, so it counts as --browser
 # without the flag: the agent hook and people type plain `heavy-run` (#887).
 # Same names as agent-hooks/require-heavy-run.sh: playwright test, e2e* and ui*
@@ -589,12 +590,7 @@ is_browser_test() {
 
 # --browser: also counts toward the browser limit (heavy_run_browser_slots).
 # A browser test command counts without it.
-browser=0
-if [ "${1:-}" = --browser ]; then
-  browser=1
-  shift
-  [ $# -gt 0 ] || { usage >&2; exit 2; }
-elif is_browser_test "$@"; then
+if [ "$browser" = 0 ] && is_browser_test "$@"; then
   browser=1
 fi
 export HEAVY_RUN_NOPAUSE_RUN=$nopause HEAVY_RUN_BROWSER_RUN=$browser

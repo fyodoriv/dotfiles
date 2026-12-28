@@ -2381,10 +2381,45 @@ auto_env() {
   done
 }
 
-@test "heavy-run: --browser: needs a command" {
-  run "$SCRIPT" --browser
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"Usage"* ]]
+@test "heavy-run: --browser and --exclusive work in either order" {
+  run -0 "$SCRIPT" --browser --exclusive true
+  run -0 "$SCRIPT" --exclusive --browser true
+}
+
+@test "heavy-run: all flag orders keep the exclusive slot" {
+  local first second third
+  local flags=(--browser --exclusive --no-pause)
+  for first in "${flags[@]}"; do
+    for second in "${flags[@]}"; do
+      [ "$first" != "$second" ] || continue
+      for third in "${flags[@]}"; do
+        [ "$third" != "$first" ] && [ "$third" != "$second" ] || continue
+        run -0 "$SCRIPT" "$first" "$second" "$third" sh -c 'echo "$HEAVY_RUN_SLOT"'
+        [ "$output" = exclusive ]
+      done
+    done
+  done
+}
+
+@test "heavy-run: repeated flags still need a command and count once" {
+  local flag
+  for flag in --browser --exclusive --no-pause; do
+    run -2 "$SCRIPT" "$flag"
+    [[ "$output" == *"Usage"* ]]
+    run -2 "$SCRIPT" "$flag" "$flag"
+    [[ "$output" == *"Usage"* ]]
+    run -0 "$SCRIPT" "$flag" "$flag" true
+  done
+}
+
+@test "heavy-run: the command keeps its own flags" {
+  run -0 "$SCRIPT" --browser printf '%s\n' --exclusive --browser --no-pause
+  [ "$output" = $'--exclusive\n--browser\n--no-pause' ]
+}
+
+@test "heavy-run: an unknown flag still starts the command" {
+  run -127 "$SCRIPT" --unknown --exclusive true
+  [[ "$output" == *"heavy-run: cannot run --unknown:"* ]]
 }
 
 @test "heavy-run: --browser: rejects a bad HEAVY_RUN_BROWSER_SLOTS" {

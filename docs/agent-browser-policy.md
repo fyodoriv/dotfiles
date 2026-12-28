@@ -128,20 +128,28 @@ Use the temporary browser only for true isolation, conflicting credentials, or a
 
 ### Slack drafts: `slack-draft`
 
-A Slack MCP saves drafts but cannot attach a file, count drafts, or delete one. `slack-draft` does those three in a tab you own, through `agent-tab`, so it never takes the user's focus.
+Use `slack-draft` to read, clear, count and delete drafts or attach files in a tab you own, through `agent-tab`, so it never takes the user's focus.
 
 ```bash
 export SLACK_DRAFT_URL=https://<your-workspace>.slack.com/   # set in your shell; never commit it
 tab="$(slack-draft open --owner "$AGENT_ID")"
 slack-draft attach --owner "$AGENT_ID" "$tab" ./report.pdf
+slack-draft attach --owner "$AGENT_ID" "$tab" ./report.pdf --channel C1 --thread 123.000001
+slack-draft read --owner "$AGENT_ID" "$tab" C1 123.000001
+slack-draft clear --owner "$AGENT_ID" "$tab" C1 123.000001 --yes
 slack-draft count  --owner "$AGENT_ID" "$tab" "weekly report" --to Alex
 slack-draft delete --owner "$AGENT_ID" "$tab" "weekly report" --to Alex --yes
 ```
 
-- `count` and `delete` read the Drafts view, so open it in the tab first. A draft matches when its recipient field equals the name and its body holds the text (both sides ignore case, extra spaces, and a leading `@`; non-ASCII names work, but full-width and math-bold look-alikes stay different names). `--to Al` never matches Alexandra.
+- `count` and `delete` open the Drafts view automatically. A draft matches when its recipient field equals the name and its body holds the text (both sides ignore case, extra spaces, and a leading `@`; non-ASCII names work, but full-width and math-bold look-alikes stay different names). `--to Al` never matches Alexandra.
 - `delete` prints the matched drafts before it asks, then deletes only those rows (exact recipient and full body), one per call. If the live list differs from what you confirmed, it deletes nothing more and exits 1. It answers Slack's delete dialog only. Blank text is refused (exit 2), because it would match every draft.
 - Slack's list may be virtualized. When a delete cannot be confirmed (the row is still there, its delete dialog is still open, or `agent-tab` failed partway through `--all`), `delete` says "unknown", with the count it did confirm, and exits 1; it never reports a false "deleted 0". Check the tab then.
-- `attach` uses the file input of the main composer, not a thread pane. If the input is missing it clicks the attach button first (the menu opens; no file dialog does).
+- `read <tab> <channel> [thread_ts]` and `clear` open Drafts. Use a channel or DM ID. You can replace the channel argument with `--channel <id>`. Omit the timestamp to select only top-level drafts.
+- `read` prints a JSON array of `{id,text}` objects. It keeps line breaks and Slack mention tokens such as `<@U1>`, `<!subteam^S1>`, `<#C2>` and `<!here>`.
+- Each `read` or `clear` checks the current page. The visible count must match the list total or every row’s set size. An empty list requires Slack’s empty state because a zero count can appear while rows load. The helper retries busy reads within the deadline without repeating the delete click. Missing or conflicting evidence returns `unknown`. Check the full list in Slack before saving another draft.
+- Run `clear` **before** saving a replacement. It asks for confirmation unless you pass `--yes`, deletes all drafts at that destination and reads the list again. If verification fails, inspect Drafts before retrying.
+- `attach` uses the current main composer by default. Pass `--channel <id>` to navigate there. Add `--thread <thread_ts>` to upload only in that reply box. If needed, the helper clicks the attachment button. It never submits a message.
+- Owner verification is still open. Check the page selectors, mention tokens, thread upload preview and final draft list in a disposable workspace.
 - `delete` changes data. It asks first; `--yes` skips the question; with no terminal and no `--yes` it exits 4. Several matches exit 4 unless you pass `--all`.
 - `count` and `delete` navigate the owned tab to its workspace Drafts page
   before matching. Readiness, reads, and confirmed deletions share one

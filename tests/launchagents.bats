@@ -325,11 +325,11 @@ PY
     run env HOME="$home" XDG_STATE_HOME="$home/state" SOURCE_DIR="$home" \
       bash -euo pipefail -c '
         source "$1"
-        shift
+        source "$2"
+        shift 2
         should_skip_agent() { return 1; }
         launchagent_disabled() { return 1; }
         self_reload_should_defer() { return 1; }
-        launchagent_wait_for_bootout() { ! "$1" print "$2"; }
         launchctl() {
           local label="${2##*/}"
           case "$1" in
@@ -352,7 +352,7 @@ PY
           done
         done
         [ "$failed" -eq 0 ]
-      ' _ "$fixture/install.sh" "$jobs"/*.plist
+      ' _ "$fixture/install.sh" "$REPO_ROOT/lib/launchagent-preferences.sh" "$jobs"/*.plist
     [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 
     for src in "$jobs"/*.plist; do

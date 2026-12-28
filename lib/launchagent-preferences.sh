@@ -122,6 +122,22 @@ launchagent_wait_for_bootout() {
   ! "$ctl" print "$service" >/dev/null 2>&1
 }
 
+# Only error 5 can indicate a teardown race. Report the final error once.
+launchagent_bootstrap() {
+  local ctl="$1" domain="$2" plist="$3" delay output rc
+  for delay in 1 3 6 0; do
+    if output="$("$ctl" bootstrap "$domain" "$plist" 2>&1)"; then
+      return 0
+    else
+      rc=$?
+    fi
+    [ "$rc" -eq 5 ] && [ "$delay" -gt 0 ] || break
+    sleep "$delay"
+  done
+  [ -z "$output" ] || printf '%s\n' "$output" >&2
+  return "$rc"
+}
+
 launchagent_remove_retired() {
   local ctl="$1" domain="$2" label="$3" plist="$HOME/Library/LaunchAgents/$3.plist"
   local jobs

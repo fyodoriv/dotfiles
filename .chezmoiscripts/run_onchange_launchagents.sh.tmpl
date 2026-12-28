@@ -168,7 +168,7 @@ if ! command -v launchctl &>/dev/null; then
   exit 0
 fi
 
-launchagent_read_disabled
+launchagent_read_disabled_once
 mkdir -p "$HOME/Library/LaunchAgents"
 mkdir -p "$HOME/.local/share/dotfiles/logs"
 
@@ -320,21 +320,11 @@ install_plist() {
     [ -f "$dst" ] || return 0
   fi
 
-  local delay bootstrap_output bootstrap_status
-  # Each nonzero delay gives error 5 one retry. Zero ends the retry budget.
-  for delay in 1 3 6 0; do
-    if bootstrap_output="$(launchctl bootstrap "$domain" "$dst" 2>&1)"; then
-      rm -f "$pending"
-      echo "✓ $name"
-      return 0
-    else
-      bootstrap_status=$?
-    fi
-    [ "$bootstrap_status" -eq 5 ] && [ "$delay" -gt 0 ] || break
-    sleep "$delay"
-  done
-
-  [ -z "$bootstrap_output" ] || printf '%s\n' "$bootstrap_output" >&2
+  if launchagent_bootstrap launchctl "$domain" "$dst"; then
+    rm -f "$pending"
+    echo "✓ $name"
+    return 0
+  fi
   if launchctl print "$service" >/dev/null 2>&1; then
     echo "⚠ Could not load: $name (launchd still lists the label; next apply will retry)" >&2
   else

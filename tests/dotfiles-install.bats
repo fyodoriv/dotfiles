@@ -731,6 +731,17 @@ make_tool_repo() {
   jq -se '[.[] | select(.task == "install")] | length == 1 and .[0].ok == true and .[0].fail == 2 and (.[0].duration_ms | type) == "number"' "$DOTFILES_STATS_FILE"
 }
 
+@test "a real install with a clean doctor fills the README one-command row at the next proof run" {
+  export DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$TEST_DIR/stats.jsonl"
+  stub doctor 'echo "{\"task\":\"doctor\",\"timestamp\":\"2026-01-02T00:00:00Z\",\"fail\":0}" >> "$DOTFILES_STATS_FILE"'
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run bash "$REPO/scripts/proof.sh" --collect "$TEST_DIR/metrics.json"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  row="$(PROOF_METRICS="$TEST_DIR/metrics.json" bash "$REPO/scripts/proof.sh" --render | grep '^| One command sets up a Mac')"
+  [[ "$row" == *" min "* && "$row" == *"1 of 1 install runs"* && "$row" == *"real use"* ]] || { echo "$row"; return 1; }
+}
+
 @test "a failed install records an install event with ok false" {
   export DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$TEST_DIR/stats.jsonl"
   FAIL_VERIFY=1 run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew

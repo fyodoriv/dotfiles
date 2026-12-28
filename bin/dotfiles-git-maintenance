@@ -96,6 +96,13 @@ discover_repos() {
       [ -d "$root" ] || continue
       for dir in "$root"/*/; do
         [ -d "$dir/.git" ] || continue
+        # One broken .git folder must not stop the others (#1676). --git-dir
+        # keeps Git from answering for a parent repo.
+        if command -v git >/dev/null 2>&1 &&
+           ! git --git-dir="${dir}.git" rev-parse --git-dir >/dev/null 2>&1; then
+          echo "⚠ Skipped ${dir%/}: Git cannot read its .git folder" >&2
+          continue
+        fi
         physical="$(cd "$dir" 2>/dev/null && pwd -P)" || continue
         [ -n "$physical" ] && printf '%s\n' "$physical"
       done
@@ -116,7 +123,7 @@ unregistered_repos() {
   while IFS= read -r repo; do
     [ -n "$repo" ] || continue
     grep -qxF -- "$repo" <<<"$registered" || printf '%s\n' "$repo"
-  done < <(discover_repos)
+  done <<<"$discovered"
 }
 
 # Run `git maintenance start` when the hourly plist is absent, the job is not
@@ -137,6 +144,7 @@ scheduler_needs_start() {
 }
 
 registered="$(registered_repos)"
+discovered="$(discover_repos)"
 unregistered="$(unregistered_repos "$registered")"
 needs_start=false
 scheduler_needs_start && needs_start=true
@@ -183,8 +191,11 @@ if [ -n "$unregistered" ]; then
     [ -n "$repo" ] || continue
     # Subshell cd, not `git -C`: Apple Git 2.54's `git -C <repo> maintenance
     # register` also registers the caller's $PWD in maintenance.repo.
-    (cd "$repo" && git maintenance register --config-file "$LOCAL_CONFIG")
-    echo "✓ Registered $repo for git maintenance"
+    if (cd "$repo" && git maintenance register --config-file "$LOCAL_CONFIG"); then
+      echo "✓ Registered $repo for git maintenance"
+    else
+      echo "⚠ Could not register $repo for git maintenance; continuing" >&2
+    fi
   done <<<"$unregistered"
 fi
 
@@ -193,8 +204,7 @@ if $needs_start; then
   # it inside a repo we already maintain, never the caller's $PWD.
   start_repo="${unregistered%%$'\n'*}"
   if [ -z "$start_repo" ]; then
-    all_repos="$(discover_repos)"
-    start_repo="${all_repos%%$'\n'*}"
+    start_repo="${discovered%%$'\n'*}"
   fi
   if [ -z "$start_repo" ]; then
     start_repo="${registered%%$'\n'*}"

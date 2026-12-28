@@ -36,9 +36,11 @@ case "$1" in
   managed)
     [ -z "${STOP_AT_MANAGED:-}" ] || { kill -TERM "$PPID"; exit 0; }
     case "$*" in
-      *dirs*) printf ".agent-browser\n"; [ -z "${FRESH_TARGETS:-}" ] || echo .config/ghostty ;;
+      *dirs*) printf ".agent-browser\n"; [ -z "${FRESH_TARGETS:-}" ] || echo .config/ghostty
+         [ -z "${SSH_TARGETS:-}" ] || printf ".config\n.ssh\n" ;;
       *) printf ".zshrc\n.gitconfig\n.agent-browser/config.json\n"
-         [ -z "${FRESH_TARGETS:-}" ] || printf ".vimrc\n.config/ghostty/config\n" ;;
+         [ -z "${FRESH_TARGETS:-}" ] || printf ".vimrc\n.config/ghostty/config\n"
+         [ -z "${SSH_TARGETS:-}" ] || echo .ssh/config ;;
     esac ;;
   apply)
     if [ -n "${CONFIG_HELPER:-}" ]; then
@@ -48,6 +50,7 @@ case "$1" in
     fi
     echo "# dotfiles zshrc" > "$HOME/.zshrc"; echo "[user]" > "$HOME/.gitconfig"
     mkdir -p "$HOME/.agent-browser"; echo "{}" > "$HOME/.agent-browser/config.json"
+    [ -z "${SSH_TARGETS:-}" ] || { mkdir -p "$HOME/.ssh"; echo "Host *" > "$HOME/.ssh/config"; }
     [ -z "${SCRIPT_CACHE:-}" ] || { mkdir -p "$HOME/.cache/e2e-tool"; echo x > "$HOME/.cache/e2e-tool/data"; }
     mkdir -p "$HOME/Library/LaunchAgents"; echo plist > "$HOME/Library/LaunchAgents/com.dotfiles.sync.plist"
     if grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" && [ "${DOTFILES_SKIP_MACOS_DEFAULTS:-}" != 1 ]; then
@@ -164,6 +167,41 @@ fi'
   [ "$status" -eq 1 ]
   [ ! -e "$HOME/.agent-browser" ] || { echo "left behind: $(cd "$HOME" && find .agent-browser)"; return 1; }
   diff <(printf '%s\n' "$before") <(list)
+}
+
+@test "restore keeps the keys and settings made after the install in folders it created (#1676)" {
+  # A new Mac: no ~/.ssh and no ~/.config before the install.
+  rm -rf "$HOME/.config"
+  export SSH_TARGETS=1
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mkdir -p "$HOME/.config/other"
+  echo key > "$HOME/.ssh/id_ed25519"
+  echo mine > "$HOME/.config/other/settings"
+  # chezmoi's own state file, which the real apply writes here.
+  echo state > "$HOME/.config/chezmoi/chezmoistate.boltdb"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.ssh/id_ed25519")" = key ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.config/other/settings")" = mine ]
+  # Managed files go, and so does each new folder that is then empty.
+  [ ! -e "$HOME/.ssh/config" ]
+  [ ! -e "$HOME/.config/chezmoi" ]
+  [ ! -e "$HOME/.agent-browser" ]
+  [[ "$output" == *"Look inside before you delete"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore leaves a new folder that is now a link, and the files behind it (#1676)" {
+  export SSH_TARGETS=1
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  # The person moves the new folder and links it back.
+  mv "$HOME/.ssh" "$HOME/my-ssh"
+  ln -s "$HOME/my-ssh" "$HOME/.ssh"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$HOME/.ssh" ] || { echo "$output"; return 1; }
+  [ -f "$HOME/my-ssh/config" ] || { echo "$output"; return 1; }
 }
 
 @test "a failed run removes a chezmoi config folder it created and lists script leftovers it keeps" {

@@ -33,8 +33,8 @@
 # Phases: preflight -> backup (chezmoi config, every file chezmoi manages,
 # dotfiles LaunchAgents, each macOS settings domain) -> apply -> heal ->
 # verify -> agentbrew. A failed apply or verify restores the backup by itself.
-# A restore removes the targets and folders the run created. Homebrew
-# packages stay installed; script caches and tools stay and are listed.
+# A restore removes the targets the run created, then each new folder that is
+# empty. Homebrew packages stay installed; other new files stay and are listed.
 set -uo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -165,9 +165,9 @@ cmd_plan() {
   fi
   step "If something goes wrong"
   say "  A critical error in apply or verify restores the backup automatically:"
-  say "  files, LaunchAgents, and macOS settings, and it removes the files and folders"
-  say "  the install created. Homebrew packages stay installed; caches and tools the"
-  say "  install scripts made stay too, and the restore lists them."
+  say "  files, LaunchAgents, and macOS settings, and it removes the files the install"
+  say "  created, then each new folder that is empty. Homebrew packages stay installed;"
+  say "  other new files (caches, tools, your own) stay, and the restore lists them."
   say "  Restore replaces whole saved domains, including any later edits."
   say "  It cannot undo power settings, login items, or App Nap changes outside"
   say "  the saved domains (Slack, Outlook, Ghostty, and WebStorm)."
@@ -313,7 +313,7 @@ report_leftovers() {
   n="$(printf '%s\n' "$left" | wc -l | tr -d ' ')"
   LEFTOVER_COUNT="$n"
   say "  ! $n new path(s) in your home folder are not chezmoi targets, so restore keeps them."
-  say "    The install scripts made them (caches, tools, local config). Delete them by hand if you do not want them:"
+  say "    The install scripts or you made them after the backup. Look inside before you delete one:"
   printf '%s\n' "$left" | head -20 | sed 's|^\./|      ~/|'
   [ "$n" -le 20 ] || say "      ... and $((n - 20)) more"
 }
@@ -327,17 +327,39 @@ kept_config() {
   return 1
 }
 
-# Remove the directories that did not exist before the run. Never remove one
-# that holds the backups. Backups made before absent-dirs.txt skip this.
+# A folder that the run made and that is now a link belongs to the person
+# (#1676): nothing is removed through it, and the link stays.
+behind_new_link() { # <backup dir> <path below HOME>
+  local path="$2"
+  [ -f "$1/absent-dirs.txt" ] || return 1
+  while :; do
+    if [ -L "$HOME/$path" ] && grep -qxF -- "$path" "$1/absent-dirs.txt"; then return 0; fi
+    case "$path" in */*) path="${path%/*}" ;; *) return 1 ;; esac
+  done
+}
+
+# Remove a file or link. A folder goes only when it is empty (#1676): it can
+# hold keys and settings that the person made after the install.
+remove_path() { # <backup dir> <path below HOME>
+  local full="${HOME:?}/$2"
+  if behind_new_link "$1" "$2"; then
+    say "  ! kept ~/$2: its folder is a link now"
+  elif [ -d "$full" ] && [ ! -L "$full" ]; then rmdir "$full" 2>/dev/null || true
+  else rm -f "$full"
+  fi
+}
+
+# Remove the folders that did not exist before the run and are empty now,
+# children first. Backups made before absent-dirs.txt skip this.
 remove_created_dirs() {
   local rel
   [ -f "$1/absent-dirs.txt" ] || return 0
+  # chezmoi's own state file, in a folder that the run created.
+  ! grep -qxF .config/chezmoi "$1/absent-dirs.txt" || remove_path "$1" .config/chezmoi/chezmoistate.boltdb
   while IFS= read -r rel; do
-    [ -n "$rel" ] || continue
-    case "$BACKUP_ROOT/" in "$HOME/$rel/"*) continue ;; esac
-    kept_config "$rel" && continue
-    rm -rf "${HOME:?}/$rel"
-  done < "$1/absent-dirs.txt"
+    if [ -n "$rel" ] && [ -d "$HOME/$rel" ]; then remove_path "$1" "$rel"; fi
+  done < <(LC_ALL=C sort -ru "$1/absent-dirs.txt")
+  return 0
 }
 
 # Decide before touching any file whether restoring chezmoi.yaml must merge
@@ -391,7 +413,7 @@ plan_chezmoi_config_restore() {
 restore_chezmoi_config() {
   local backup="$1" dir tmp
   if [ ! -f "$backup" ]; then
-    rm -f "$CHEZMOI_CONFIG"
+    remove_path "$(dirname "$backup")" "${CHEZMOI_CONFIG#"$HOME"/}"
     return 0
   fi
   dir="$(dirname "$CHEZMOI_CONFIG")"
@@ -422,7 +444,7 @@ do_restore() {
       [ -e "$plist" ] || continue
       rel="Library/LaunchAgents/$(basename "$plist")"
       launchctl bootout "gui/$(id -u)" "$plist" >/dev/null 2>&1 || true
-      grep -qxF "$rel" "$dir/launchagents.txt" 2>/dev/null || rm -f "$plist"
+      grep -qxF "$rel" "$dir/launchagents.txt" 2>/dev/null || remove_path "$dir" "$rel"
     done
   fi
   if [ -f "$dir/configs.txt" ]; then
@@ -437,19 +459,19 @@ do_restore() {
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     kept_config "$rel" && continue
-    rm -rf "${HOME:?}/$rel"
+    remove_path "$dir" "$rel"
   done < "$dir/absent.txt"
-  remove_created_dirs "$dir"
   # Delete only what the archive holds (#1123): a file the backup could not
   # read stays where it is, so a restore never loses it.
   archived="$(tar -tzf "$dir/files.tar.gz")" || return 1
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
-    if grep -qxF -e "$rel" -e "$rel/" <<<"$archived"; then rm -rf "${HOME:?}/$rel"
+    if grep -qxF -e "$rel" -e "$rel/" <<<"$archived"; then remove_path "$dir" "$rel"
     else say "  ! kept ~/$rel: the backup does not hold it"; fi
   done < "$dir/present.txt"
   (cd "$HOME" && tar -xzf "$dir/files.tar.gz") || return 1
   restore_chezmoi_config "$dir/chezmoi.yaml" || return 1
+  remove_created_dirs "$dir"
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     label="${rel##*/}"

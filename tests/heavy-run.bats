@@ -3325,8 +3325,10 @@ hold_slot_without_owner() {
   echo s1 >"$ticket.grant"
   perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 60;
     open(my $t, "<", $ARGV[0]) or die; flock($t, LOCK_EX) or die;
-    select(undef, undef, undef, 0.05) until -e $ARGV[1]' "$ticket" "$RELEASE_ALL" &
-  sleep 0.5
+    open(my $r, ">", $ARGV[2]); close $r;
+    select(undef, undef, undef, 0.05) until -e $ARGV[1]' \
+    "$ticket" "$RELEASE_ALL" "$BATS_TEST_TMPDIR/ticket-held" &
+  appears "$BATS_TEST_TMPDIR/ticket-held"
   "$SCRIPT" --exclusive true &
   for i in $(seq 50); do
     run "$SCRIPT" --status

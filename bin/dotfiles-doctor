@@ -821,6 +821,44 @@ check_symlink() {
   fi
 }
 
+# Render only the required settings. The modifier normally preserves npm login
+# lines, so a chezmoi diff cannot tell us which keys belong to the user.
+_npmrc_local_keys() {
+  [ -f "$2" ] && [ ! -L "$2" ] || return 1
+  CHEZMOI_SOURCE_DIR="$3" /bin/sh "$1" </dev/null | LC_ALL=C awk '
+    /^[[:space:]]*([#;]|$)/ { next }
+    {
+      sep = index($0, "=")
+      if (!sep) exit 1
+      key = substr($0, 1, sep - 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+      value = substr($0, sep + 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+      if (FILENAME == "-") {
+        required[key] = value
+        expected++
+        next
+      }
+      array = sub(/\[\]$/, "", key)
+      if (key in required) {
+        if (array || value != required[key] || seen[key]++) exit 1
+        matched++
+        next
+      }
+      # Omit registry URLs and scopes. Never echo arbitrary input.
+      sub(/^.*:/, "", key)
+      if (key !~ /^[A-Za-z0-9_.-]+$/) key = "(other)"
+      if (!listed[key]++) keys = keys (keys ? ", " : "") key
+    }
+    END {
+      if (!expected || matched != expected) exit 1
+      if (keys != "") print keys
+    }
+  ' - "$2"
+  # Both the renderer and the comparison must succeed.
+  [[ "${PIPESTATUS[*]}" = "0 0" ]]
+}
+
 check_managed() {
   local id="$1" src="$2" dst="$3"
   local desc="$dst → dotfiles"
@@ -835,6 +873,27 @@ check_managed() {
   if is_overridden "$id" || brew_skipped "$id"; then
     $JSON_MODE && _json_add "$id" "skip" "$desc"
     skipped "$desc"
+    return
+  fi
+
+  if [ "$id" = managed.npmrc ]; then
+    local keys result=0
+    _check_begin
+    keys=$(_npmrc_local_keys "$src" "$dst" "$link_dir" 2>/dev/null) || result=1
+    _check_end || result=1
+    if (( result )); then
+      desc="$desc (cannot verify required npm settings)"
+      $JSON_MODE && _json_add "$id" "fail" "$desc"
+      fail "$desc — fix: review required settings in modify_private_dot_npmrc and keep local login lines"
+      failed_check_ids+=("$id")
+    elif [ -n "$keys" ]; then
+      desc="$desc (local keys: $keys)"
+      $JSON_MODE && _json_add "$id" "warn" "$desc"
+      audit_warn "$desc"
+    else
+      $JSON_MODE && _json_add "$id" "pass" "$desc (managed)"
+      pass "$desc (managed)"
+    fi
     return
   fi
 

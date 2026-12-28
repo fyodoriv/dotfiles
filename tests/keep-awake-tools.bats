@@ -19,6 +19,20 @@ setup() {
   [ "$status" -eq 1 ]
 }
 
+# The background sync runs apply with the launchd PATH. On an Intel Mac that
+# PATH has no /usr/local/sbin, where Homebrew puts sleepwatcher.
+@test "an Intel Mac keeps sleepwatcher when sbin is not on PATH (#1697)" {
+  local sbin="$BATS_TEST_TMPDIR/usr-local-sbin"
+  mkdir -p "$sbin"
+  printf '#!/bin/sh\n' > "$sbin/sleepwatcher"
+  chmod +x "$sbin/sleepwatcher"
+  eval "$(sed -n '/^should_skip_agent() {/,/^}/p' "$TMPL" | sed "s|/usr/local/sbin|$sbin|g")"
+  PROFILE=full KEEP_AWAKE_TOOLS=true
+  command() { [ "$2" = "sleepwatcher" ] && return 1; builtin command "$@"; }
+  run should_skip_agent sleepwatcher
+  [ "$status" -eq 1 ]
+}
+
 @test "keep_awake_tools=false skips sleepwatcher, even on full" {
   PROFILE=full KEEP_AWAKE_TOOLS=false
   run should_skip_agent sleepwatcher

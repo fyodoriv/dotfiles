@@ -562,3 +562,25 @@ JSON
   [ "$rows" -gt 0 ]
   [ "$(wc -l < "$MOCK_LOG" | tr -d ' ')" -eq "$rows" ]
 }
+
+@test "a refused write names the row, the other rows are written, and the run ends well (#1697)" {
+  cat > "$TEST_DOTFILES/data/macos-defaults.json" <<'JSON'
+[
+  {"domain": "NSGlobalDomain", "key": "Before", "type": "bool", "value": true, "section": "Test", "script": "core"},
+  {"domain": "com.apple.universalaccess", "key": "Refused", "type": "bool", "value": true, "section": "Test", "script": "core"},
+  {"domain": "NSGlobalDomain", "key": "After", "type": "bool", "value": true, "section": "Test", "script": "core"}
+]
+JSON
+  cat > "$TEST_DIR/bin/defaults" <<'MOCK'
+#!/bin/bash
+echo "$@" >> "$MOCK_LOG"
+case "$*" in *com.apple.universalaccess*) echo "Could not write domain" >&2; exit 1 ;; esac
+MOCK
+
+  run apply_defaults core
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"cannot write com.apple.universalaccess Refused"* ]]
+  grep -q 'write NSGlobalDomain Before -bool true' "$MOCK_LOG"
+  grep -q 'write NSGlobalDomain After -bool true' "$MOCK_LOG"
+}

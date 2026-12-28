@@ -73,30 +73,77 @@ exercise() {
   exercise vim .vimrc home/vimrc
 }
 
-@test "auto leaves a full installation unchanged, including the copied Ghostty file" {
+full_install() {
+  local checkout="$BATS_TEST_TMPDIR/checkout"
+  export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
+  mkdir -p "$checkout/lib" "$checkout/home" "$checkout/dot_config/ghostty"
+  cp "$root/lib/vim-config.sh" "$checkout/lib/"
+  cp "$root/home/"{vimrc,tmux.conf,ideavimrc} "$checkout/home/"
+  cp "$root/dot_config/ghostty/config" "$checkout/dot_config/ghostty/"
+  root="$checkout"
   ln -s "$root/home/vimrc" "$HOME/.vimrc"
   ln -s "$root/home/tmux.conf" "$HOME/.tmux.conf"
   ln -s "$root/home/ideavimrc" "$HOME/.ideavimrc"
   cp "$root/dot_config/ghostty/config" "$HOME/.config/ghostty/config"
-  before="$(ls -iA "$HOME" "$HOME/.config/ghostty")"
+  [ ! -e "$XDG_STATE_HOME/dotfiles" ]
+}
+
+prepare_all() {
+  local tool
   for tool in vim tmux ideavim ghostty; do
     run config prepare auto
     [ "$status" -eq 0 ]
     [ -z "$output" ]
   done
+}
+
+@test "auto leaves a full installation unchanged, including the copied Ghostty file" {
+  full_install
+  before="$(ls -iA "$HOME" "$HOME/.config/ghostty")"
+  prepare_all
+  prepare_all
   [ "$before" = "$(ls -iA "$HOME" "$HOME/.config/ghostty")" ]
   cmp "$root/dot_config/ghostty/config" "$HOME/.config/ghostty/config"
 }
 
-@test "auto upgrades the earlier shipped Ghostty copy and preserves the original" {
+@test "one prepare adopts existing links before the checkout moves" {
+  full_install
+  prepare_all
+  mv "$root" "$BATS_TEST_TMPDIR/moved"
+  root="$BATS_TEST_TMPDIR/moved"
+  for tool in vim tmux ideavim; do
+    [ "$(config decide auto)" = link ]
+    config prepare auto
+  done
+  [ "$(readlink "$HOME/.vimrc")" = "$root/home/vimrc" ]
+  [ "$(readlink "$HOME/.tmux.conf")" = "$root/home/tmux.conf" ]
+  [ "$(readlink "$HOME/.ideavimrc")" = "$root/home/ideavimrc" ]
+}
+
+@test "one prepare adopts the existing Ghostty copy for later shipped updates" {
+  full_install
+  prepare_all
+  tool=ghostty
+  file="$HOME/.config/ghostty/config"
+  echo personal > "$file.before-dotfiles"
+  for size in 16 18; do
+    echo "font-size = $size" > "$root/dot_config/ghostty/config"
+    [ "$(config decide auto)" = link ]
+    config prepare auto
+    cmp "$file" "$root/dot_config/ghostty/config"
+    [ "$(cat "$file.before-dotfiles")" = personal ]
+    [ ! -e "$file".dotfiles.* ]
+  done
+}
+
+@test "auto upgrades the earlier shipped Ghostty copy and preserves the personal backup" {
   tool=ghostty
   file="$HOME/.config/ghostty/config"
   git -C "$root" show 53630a18:dot_config/ghostty/config > "$file"
-  cp "$file" "$HOME/previous"
   echo 'personal' > "$file.before-dotfiles"
   config prepare auto
   cmp "$file" "$root/dot_config/ghostty/config"
-  cmp "$file".dotfiles.* "$HOME/previous"
+  [ ! -e "$file".dotfiles.* ]
   config prepare mine
   [ "$(cat "$file")" = personal ]
 }

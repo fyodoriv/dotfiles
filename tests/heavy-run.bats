@@ -1082,17 +1082,116 @@ SH
   [ "$output" = 2 ]
 }
 
+queue_exclusive_gap() {
+  export HEAVY_RUN_SLOTS=20 HEAVY_RUN_PROJECT_SLOTS=20 HEAVY_RUN_SHORT_SECONDS="$1"
+  export CLOCK_FILE="$BATS_TEST_TMPDIR/clock" EVENTS="$BATS_TEST_TMPDIR/events"
+  local history="$HEAVY_RUN_DIR/durations.tsv"
+  # Stay ahead of real file mtimes so a zero ramp never sees a negative age.
+  QUEUE_EPOCH=$(( $(date +%s) + 120 ))
+  advance() {
+    echo "$((QUEUE_EPOCH + ${2:-$1})) $1" > "$CLOCK_FILE.new"
+    mv "$CLOCK_FILE.new" "$CLOCK_FILE"
+  }
+  advance 0
+  # The second argument lets wall time move back while elapsed time advances.
+  cat > "$BATS_TEST_TMPDIR/QueueClock.pm" <<'PERL'
+use Time::HiRes ();
+sub reading { open my $f, "<", $ENV{CLOCK_FILE} or die $!; return (split / /, <$f>)[$_[0]] + 0 }
+*CORE::GLOBAL::time = sub () { reading(0) };
+*Time::HiRes::time = sub () { reading(0) };
+*Time::HiRes::clock_gettime = sub { reading(1) };
+1;
+PERL
+  export PERL5OPT="-I$BATS_TEST_TMPDIR -MQueueClock"
+  local short='echo short >> "$EVENTS"' long='echo long >> "$EVENTS"'
+  : > "$BATS_TEST_TMPDIR/release-holder"
+  start_fifo_holder
+  wait "$!"
+  rm "$FIFO_RELEASE"
+  "$SCRIPT" sh -c "$short"
+  "$SCRIPT" sh -c "$long"
+  awk -v holder="${2:-700}" -v later="${3:-800}" 'BEGIN {FS=OFS="\t"} {$2 = NR == 1 ? holder : NR == 2 ? 3 : later; print}' "$history" > "$history.new"
+  mv "$history.new" "$history"
+  : > "$EVENTS"
+  : > "$HEAVY_RUN_DIR/waits.log"
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" --exclusive sh -c 'echo exclusive >> "$EVENTS"' &
+  wait_queued 1
+  "$SCRIPT" sh -c "$long" &
+}
+
+queue_short_batch() {
+  local i
+  "$SCRIPT" sh -c 'echo unknown >> "$EVENTS"' &
+  wait_queued 3
+  for i in $(seq 15); do "$SCRIPT" sh -c 'echo short >> "$EVENTS"' & done
+}
+
+@test "heavy-run: a 3600s estimate cannot admit an 1800s run before an early finish" {
+  queue_exclusive_gap 60 3600 1800
+  wait_queued 2 "exclusive: 1800s does not fit"
+  advance 4
+  release_fifo_holder
+  wait
+  [ "$(cat "$EVENTS")" = $'exclusive\nlong' ]
+  grep -q ' waited=4 .* slot=exclusive ' "$HEAVY_RUN_DIR/waits.log"
+}
+
+@test "heavy-run: strict arrival order costs 700s per short command" {
+  queue_exclusive_gap 0
+  queue_short_batch
+  wait_queued 18
+  [ ! -s "$EVENTS" ]
+  advance 700
+  release_fifo_holder
+  wait
+  [ "$(head -1 "$EVENTS")" = exclusive ]
+  [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]
+  [ "$(grep -c ' waited=700 ' "$HEAVY_RUN_DIR/waits.log")" -eq 18 ]
+}
+
+@test "heavy-run: 15 short runs fit before an exclusive start and admission closes at 600s" {
+  queue_exclusive_gap 60
+  queue_short_batch
+  all_short() { [ "${#lines[@]}" -eq 15 ] && [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]; }
+  ask_until all_short cat "$EVENTS"
+  wait_queued 3 "exclusive: no duration history"
+  grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)"
+  [ "$(grep -c ' waited=0 ' "$HEAVY_RUN_DIR/waits.log")" -eq 16 ]
+  advance 599
+  advance 600 400
+  "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
+  wait_queued 4 "exclusive: admission closed after 600s"
+  advance 700
+  release_fifo_holder
+  wait
+  [ "$(sed -n '16p' "$EVENTS")" = exclusive ]
+  grep -q ' waited=700 .* slot=exclusive ' "$HEAVY_RUN_DIR/waits.log"
+}
+
+@test "heavy-run: status explains when an older waiter disables backfilling" {
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" --exclusive true &
+  wait_queued 1
+  "$BATS_TEST_DIRNAME/fixtures/heavy-run-429" true &
+  wait_queued 2 "exclusive: waiting for 1 running run(s) to end (older waiter in queue)"
+  release_fifo_holder
+  wait
+}
+
 @test "heavy-run: slots: --exclusive waits for running runs, then blocks later runs" {
   export HEAVY_RUN_SLOTS=4
   log="$BATS_TEST_TMPDIR/order"
   start_holder
   wait_held 1
   "$SCRIPT" --exclusive sh -c "echo excl-start >>'$log'; sleep 1; echo excl-end >>'$log'" &
-  wait_queued 1
+  wait_queued 1 "exclusive: waiting for 1 running run(s) to end (no usable holder history)"
   "$SCRIPT" sh -c "echo after >>'$log'" &
   wait_queued 2
   run "$SCRIPT" --status
-  [[ "${lines[2]}" == "queue 1: "*"[exclusive] (waiting: exclusive: waiting for 1 running run(s) to end)" ]]
+  [[ "${lines[2]}" == "queue 1: "*"[exclusive] (waiting: exclusive: waiting for 1 running run(s) to end (no usable holder history))" ]]
   [[ "${lines[3]}" == "queue 2: "*"(waiting: behind queue 1)" ]]
   [ ! -e "$log" ]
   : > "$RELEASE_ALL"

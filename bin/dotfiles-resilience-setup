@@ -115,6 +115,14 @@ if [ "${1:-}" = "--lid-close" ]; then
   exit 0
 fi
 
+if [ ! -t 0 ]; then
+  if [ ! -d "$AMPHETAMINE_PATH" ]; then
+    hint "You: for lid-closed sessions, sign in to the App Store and install Amphetamine."
+  fi
+  hint "You: run dotfiles-resilience-setup in a terminal to start the setup wizard."
+  exit 0
+fi
+
 # ── 1. tmux ───────────────────────────────────────────────────────────
 section "tmux (session persistence)"
 if command -v tmux >/dev/null 2>&1; then
@@ -142,7 +150,6 @@ else
 fi
 
 # ── 3. mas (App Store CLI) ────────────────────────────────────────────
-if [ -t 0 ]; then
 section "mas (App Store CLI — for Amphetamine install)"
 if command -v mas >/dev/null 2>&1; then
   ok "mas $(mas version) installed"
@@ -176,15 +183,6 @@ else
   else
     hint "opening App Store page for manual install..."
     open "macappstore://apps.apple.com/app/amphetamine/id${AMPHETAMINE_APP_ID}" 2>/dev/null || true
-  fi
-fi
-else
-  section "App Store setup"
-  if [ ! -d "$AMPHETAMINE_PATH" ]; then
-    warn "Amphetamine.app not installed"
-    hint "You: install Amphetamine from the App Store, then run dotfiles-resilience-setup in a terminal."
-  else
-    ok "Amphetamine.app installed"
   fi
 fi
 

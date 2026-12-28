@@ -177,7 +177,7 @@ settings:
   gh_admin_scopes:
     type: bool
     default: false
-    description: Require the workflow, admin:public_key and delete_repo gh scopes in the git doctor.
+    description: Also check the gh workflow scope for HTTPS pushes that edit workflow files.
   keep_awake_tools:
     type: bool
     default: derived

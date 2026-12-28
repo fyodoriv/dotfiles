@@ -158,7 +158,7 @@ unverifiable scans are always repeated.
 |----|---------------|----------|
 | `agent.*` | All deployed `com.dotfiles.*` LaunchAgents loaded | `launchctl load` |
 | `spotlight.*` (11 dirs) | Dev directories (`~/apps`, `~/.cache`, `~/.npm`, `~/.yarn`, `~/.docker`, `~/.pyenv`, `~/.local`, `~/.config`, `~/Library/Caches`, etc.) have a `.metadata_never_index` marker **and** are out of the Spotlight index. The marker alone is not proof: on macOS 27, `~/apps` has it and is still indexed. The probe (`lib/spotlight-probe.sh`) runs `mdls -name _kMDItemFileName` on up to 3 direct children; `(null)` means not indexed. | `touch .metadata_never_index`. If the probe still finds an indexed item, you: open System Settings → Spotlight → Search Privacy, then add the named folder. |
-| `spotlight.agent_worktrees` | `~/apps/tooling/wt` is a symlink to `wt.noindex`. Spotlight skips a `.noindex` folder; it ignores the `.metadata_never_index` marker there. Runs only when `~/apps/tooling` exists. | Rename `wt` to `wt.noindex` and link `wt` to it. Existing worktree paths keep working. |
+| `spotlight.agent_worktrees` | `~/apps/tooling/wt` is a symlink to `wt.noindex`. Spotlight skips a `.noindex` folder; it ignores the `.metadata_never_index` marker there. Runs only when `~/apps/tooling` exists. | Rename `wt` to `wt.noindex` and link `wt` to it. Existing worktree paths keep working. If repair stops, back up both paths and check for a conflicting link or second directory. Preserve the active tree and move the conflict aside before retrying `dotfiles doctor --module workflow --fix`. |
 | `launchagents.no_stale_plists` | No installed `com.dotfiles.*` plist differs from what its template renders now. A plist that is still older after an apply was written by an older version and the apply did not upgrade it. Skips jobs that settings turn off, jobs disabled in launchd and the agent Chrome job. Runs `dotfiles-background-parity --stale`. | Runs the LaunchAgent installer again, from the applied checkout only |
 | `disk.agent_history` (advisory) | An installed weekly history job has missed fewer than two scheduled runs | Check that agentsview is running and its index is readable. Inspect the count-only job log. |
 | `disk.free_space` (advisory) | The home volume has at least 10% free space. AI agents can fill a disk with scratch copies and build output in a week. | None. Run `agent-scratch-prune --dry-run`, then without `--dry-run`; then look at the largest folders. |
@@ -205,6 +205,12 @@ or argument form. Both findings stop repair for that job.
 Read-only auth and scope checks share one lazy `gh auth status` result for
 that module run. Fix mode probes again after each possible change. The
 temporary output and exit code are cleared after the scope checks.
+The doctor checks `repo` for private pull requests. Enable `gh_admin_scopes`
+to check `workflow` for HTTPS pushes that change workflow files.
+In Terminal, run `gh auth login -h github.com` to sign in. Check the active
+account with `gh auth status -h github.com --active`. For a missing scope,
+run `gh auth refresh -h github.com -s repo` or substitute `workflow`.
+The doctor never starts interactive authorization.
 
 After [setting up your Git config](onboarding.md#step-3-set-up-personal-git-config),
 install the optional driver with `brew install mergiraf` and run
@@ -346,6 +352,7 @@ Conditional MCP checks only run when the MCP server is present in `~/.config/age
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
+| `agentbrew.status` | Run `agentbrew status --ci` without the calling session’s `CLAUDECODE` flag. Drift and command failures still fail the check. | You can inspect drift in Terminal with `env -u CLAUDECODE agentbrew status --ci` and repair it with `env -u CLAUDECODE agentbrew status --fix`. |
 | `agentbrew.cli_available` | agentbrew CLI available | None |
 | `agentbrew.agentfile_exists` | `Agentfile.yaml` in dotfiles | None |
 | `agentbrew.initialized` | agentbrew state initialized | `agentbrew init` |
@@ -464,7 +471,7 @@ Guards the one-time setup of a personal Mac.
 
 ### resilience
 
-Keeps agents recovering on wake and alive through network drops and terminal close: tmux, sleepwatcher (`~/.wakeup` → one quiet `network-watchdog` run per wake), the local-only Netdata monitor, and optional manual Amphetamine sessions. Setup wizard: `dotfiles-resilience-setup` (`--lid-close` only reports whether closing the lid sleeps the Mac). Without a terminal, the wizard skips the App Store and package installation steps and reports what you can do by hand.
+Keeps agents recovering on wake and alive through network drops and terminal close: tmux, sleepwatcher (`~/.wakeup` → one quiet `network-watchdog` run per wake), the local-only Netdata monitor, and optional manual Amphetamine sessions. Setup wizard: `dotfiles-resilience-setup` (`--lid-close` only reports whether closing the lid sleeps the Mac). Without a terminal, the wizard prints the next steps and exits before probing tools. The read-only `--lid-close` report still works.
 
 The process-scoped keep-awake manager and the periodic `network-resilience`
 LaunchAgent were removed in #1389. `bin/dotfiles-retire-keepawake` reconciles

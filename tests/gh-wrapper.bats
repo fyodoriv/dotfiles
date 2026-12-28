@@ -35,6 +35,10 @@ while [ "$#" -gt 0 ]; do
       shift
       printf '%s' "$1" > "$GH_COMMENT"
       ;;
+    -F=body=@*|--field=body=@*|-Fbody=@*)
+      printf '%s' "$1" > "$GH_API_REF"
+      cat "${1#*=@}" > "$GH_API_BODY"
+      ;;
     --input)
       shift
       # Capture the JSON document the wrapper passed via --input so
@@ -42,15 +46,31 @@ while [ "$#" -gt 0 ]; do
       # the same way the api-body tests inspect $GH_API_BODY.
       cat "$1" > "$GH_API_INPUT"
       ;;
-    -f|--field|-F|--raw-field)
+    -F|--field)
+      # A typed field reads "@" as a file or as stdin.
       shift
       case "$1" in
+        body=@-)
+          printf '%s' "$1" > "$GH_API_REF"
+          cat > "$GH_API_BODY"
+          ;;
+        body=@*)
+          printf '%s' "$1" > "$GH_API_REF"
+          cat "${1#body=@}" > "$GH_API_BODY"
+          ;;
         body=*)
           # Capture every `body=…` field value the wrapper emitted so
           # the api-body tests can inspect strip + footer behaviour
           # the same way the body-file tests inspect $GH_BODY.
           printf '%s' "${1#body=}" > "$GH_API_BODY"
           ;;
+      esac
+      ;;
+    -f|--raw-field)
+      # A raw field keeps the text as it is, "@" included.
+      shift
+      case "$1" in
+        body=*) printf '%s' "${1#body=}" > "$GH_API_BODY" ;;
       esac
       ;;
   esac
@@ -67,6 +87,7 @@ STUB
   export GH_BODY
   export GH_COMMENT
   export GH_API_BODY
+  export GH_API_REF="$TEST_DIR/gh-api-ref.txt"
   export GH_API_INPUT
 }
 
@@ -1078,4 +1099,83 @@ JSON
     [[ "$output" == *'replace prediction placeholders'* ]]
     [ ! -f "$GH_BODY" ]
   done
+}
+
+# ── `gh api -F body=@file` (#1670) ──────────────────────────────
+
+attributed_body_file() {
+  printf '%s\n' 'Ready to merge.' '' 'Generated with [Claude Code](https://example.com)' \
+    'Co-Authored-By: Claude <noreply@anthropic.com>' > "$TEST_DIR/comment.md"
+}
+
+# The stub must answer a harmless read before the wrapper gets a write.
+prove_gh_stub() {
+  "$GH_WRAPPER" api rate_limit >/dev/null && grep -qx 'api rate_limit' "$GH_ARGS"
+}
+
+assert_attribution_filtered() {
+  grep -q 'Ready to merge.' "$GH_API_BODY"
+  ! grep -qE 'Generated with|Co-Authored-By' "$GH_API_BODY"
+}
+
+@test "gh api typed body file is filtered for comments, issues and pull requests" {
+  prove_gh_stub
+  attributed_body_file
+  local file="$TEST_DIR/comment.md" endpoint
+  for endpoint in repos/o/r/issues/1/comments repos/o/r/issues repos/o/r/pulls/2 \
+                  repos/o/r/pulls/2/reviews repos/o/r/pulls/comments/3; do
+    : > "$GH_API_BODY"
+    run "$GH_WRAPPER" api -X POST "$endpoint" -F "body=@$file"
+    [ "$status" -eq 0 ] || { echo "$endpoint: $output"; return 1; }
+    assert_attribution_filtered
+  done
+}
+
+@test "gh api typed body file is filtered in every flag form and from stdin" {
+  prove_gh_stub
+  attributed_body_file
+  local file="$TEST_DIR/comment.md" endpoint=repos/o/r/issues/1/comments form
+  for form in "--field body=@$file" "--field=body=@$file" "-F=body=@$file" "-Fbody=@$file"; do
+    : > "$GH_API_BODY"
+    # shellcheck disable=SC2086  # the form is one or two words without spaces
+    run "$GH_WRAPPER" api "$endpoint" $form
+    [ "$status" -eq 0 ] || { echo "$form: $output"; return 1; }
+    assert_attribution_filtered || { echo "not filtered: $form"; return 1; }
+  done
+  : > "$GH_API_BODY"
+  run "$GH_WRAPPER" api "$endpoint" -F body=@- < "$file"
+  [ "$status" -eq 0 ]
+  assert_attribution_filtered
+}
+
+@test "gh api typed body file without attribution keeps its reference and bytes" {
+  prove_gh_stub
+  printf 'plain comment\n\n' > "$TEST_DIR/comment.md"
+  run "$GH_WRAPPER" api repos/o/r/issues/1/comments -F "body=@$TEST_DIR/comment.md"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GH_API_REF")" = "body=@$TEST_DIR/comment.md" ]
+  cmp "$TEST_DIR/comment.md" "$GH_API_BODY"
+  run "$GH_WRAPPER" api repos/o/r/issues/1/comments -F body=@- < "$TEST_DIR/comment.md"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GH_API_REF")" = "body=@-" ]
+  cmp "$TEST_DIR/comment.md" "$GH_API_BODY"
+}
+
+@test "gh api typed body file stays unchanged for other calls" {
+  prove_gh_stub
+  attributed_body_file
+  run "$GH_WRAPPER" api repos/o/r/releases -F "body=@$TEST_DIR/comment.md"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GH_API_REF")" = "body=@$TEST_DIR/comment.md" ]
+  cmp "$TEST_DIR/comment.md" "$GH_API_BODY"
+}
+
+@test "gh api raw body field with @ stays literal text" {
+  prove_gh_stub
+  printf 'synthetic file text\n' > "$TEST_DIR/raw-ref.md"
+  run "$GH_WRAPPER" api repos/o/r/issues/1/comments -f "body=@$TEST_DIR/raw-ref.md"
+  [ "$status" -eq 0 ]
+  grep -qxF "@$TEST_DIR/raw-ref.md" "$GH_API_BODY"
+  run grep -c 'synthetic file text' "$GH_API_BODY"
+  [ "$output" = 0 ]
 }

@@ -363,7 +363,7 @@ if [ "${1:-}" = "api" ]; then
         # Bare body= as a positional after -f / --field / -F /
         # --raw-field — covered by the walker.
         needs_filter=1 ; is_api_body=1 ; break ;;
-      -f=body=*|--field=body=*|-F=body=*|--raw-field=body=*)
+      -f=body=*|--field=body=*|-F=body=*|--raw-field=body=*|-Fbody=@*)
         needs_filter=1 ; is_api_body=1 ; break ;;
       --input|--input=*)
         needs_filter=1 ; is_api_body=1 ; break ;;
@@ -844,6 +844,37 @@ _filter_api_input_json() {
   printf '%s' "$tmp"
 }
 
+# `gh api -F body=@<file>` sends a file. Filter its attribution lines in a
+# comment, issue or pull request call. Without such a line, the typed
+# reference and its bytes stay (#1481). Sets _api_field to the field to send.
+_filter_api_file_field() {
+  local path="${1#body=@}" endpoint="${_ghpl_endpoint:-}" copy out
+  local graphql_text='(add|create|update)[A-Za-z]*(Comment|Issue|PullRequest|Review)'
+  _api_field="$1"
+  endpoint="${endpoint%%\?*}"
+  case "/${endpoint#/}" in
+    */issues|*/issues/*|*/pulls|*/pulls/*|*/comments|*/comments/*) ;;
+    /graphql) [[ "${argv[*]}" =~ $graphql_text ]] || return 0 ;;
+    *) return 0 ;;
+  esac
+  [ "$path" = - ] || [ -f "$path" ] || return 0
+  copy=$(mktemp "$wrapper_dir/gh-wrapper-field.XXXXXX")
+  if [ "$path" = - ]; then
+    # The copy takes the place of stdin, so gh can still read "@-".
+    cat > "$copy"
+    exec 0< "$copy"
+  else
+    cat < "$path" > "$copy"
+  fi
+  _agent_attr_text_matches -iE "$(_agent_attr_combined_re)" "$(cat "$copy")" || return 0
+  out=$(mktemp "$wrapper_dir/gh-wrapper-field.XXXXXX")
+  _strip_agent_attribution_in_stream < "$copy" > "$out"
+  if _gh_wrapper_is_agent_context; then
+    _ensure_agent_footer "$out"
+  fi
+  _api_field="body=@$out"
+}
+
 # Walk argv. For body-bearing flags, replace the value with a
 # filtered temp file; everything else is forwarded verbatim. The
 # uniform replacement is `--body-file <tmp>` (or `--notes-file
@@ -929,7 +960,10 @@ while [ "$i" -lt "$nargs" ]; do
         if [ "$i" -lt "$nargs" ]; then
           next_val="${argv[$i]}"
           case "$arg:$next_val" in
-            -F:body=@*|--field:body=@*) new_args+=("$arg" "$next_val") ;;
+            -F:body=@*|--field:body=@*)
+              _filter_api_file_field "$next_val"
+              new_args+=("$arg" "$_api_field")
+              ;;
             -f:body=*|-F:body=*|--raw-field:body=*|--field:body=*)
               raw_val="${next_val#body=}"
               filtered=$(_filter_comment_string "$raw_val")
@@ -946,7 +980,14 @@ while [ "$i" -lt "$nargs" ]; do
         new_args+=("$arg")
       fi
       ;;
-    -F=body=@*|--field=body=@*) new_args+=("$arg") ;;
+    -F=body=@*|--field=body=@*|-Fbody=@*)
+      if [ "$is_api_body" = "1" ]; then
+        _filter_api_file_field "body=@${arg#*body=@}"
+        new_args+=("${arg%%body=@*}$_api_field")
+      else
+        new_args+=("$arg")
+      fi
+      ;;
     -f=body=*|--field=body=*|-F=body=*|--raw-field=body=*)
       if [ "$is_api_body" = "1" ]; then
         flag_prefix="${arg%%=body=*}"

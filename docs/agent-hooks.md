@@ -27,6 +27,10 @@ same pattern lookup and one-use grant path.
 Use `-F file` or `-F -` (stdin) in place of `--body-file` for PR and
 issue creation, edits, comments, and PR reviews. Both forms apply the
 same attribution rules. In `gh api`, `-F` still supplies a field.
+A `gh api -F body=@file` value (also `@-`) of a comment, issue or pull
+request call goes through the same attribution filter. A file without an
+attribution line keeps its typed reference and bytes. Other calls stay
+unchanged.
 
 For API writes, use a literal owner and repository when the checkout
 cannot resolve them. Supply literal text with `--raw-field`. The wrapper

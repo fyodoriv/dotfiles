@@ -343,7 +343,7 @@ install_configs() {
       cp "$HOME/$rel" "$TEST_DIR/${rel##*/}.original"
     done
   fi
-  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --profile full
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --profile full "${@:2}"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   for rel in "${configs[@]}"; do
     if [ "$rel" = .config/ghostty/config ]; then
@@ -352,6 +352,33 @@ install_configs() {
       [ -L "$HOME/$rel" ]
     fi
   done
+}
+
+@test "one failed config reports the tool and lets the rest of restore finish (#1502)" {
+  local plist="$HOME/Library/LaunchAgents/com.dotfiles.sync.plist"
+  mkdir -p "${plist%/*}"
+  echo original > "$plist"
+  install_configs own --with-preferences
+  [ "$(cat "$plist")" = plist ]
+  [ -e "$STORE/com.apple.finder" ]
+  # Fail just the first tool's move. Its backup must survive for retry.
+  stub mv 'if [ "$2" = "$HOME/.vimrc.before-dotfiles" ]; then exit 1; fi
+exec /bin/mv "$@"'
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Could not restore vim config"* ]]
+  [[ "$output" != *"✓ Restored files"* ]]
+  cmp "$TEST_DIR/.vimrc.original" "$HOME/.vimrc.before-dotfiles"
+  for rel in "${configs[@]:1}"; do
+    cmp "$TEST_DIR/${rel##*/}.original" "$HOME/$rel"
+  done
+  [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
+  [ ! -e "$HOME/.gitconfig" ]
+  [ "$(cat "$plist")" = original ]
+  grep -q 'launchctl bootstrap .*com.dotfiles.sync.plist' "$LOG"
+  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = old-config ]
+  [ "$(cat "$STORE/com.apple.dock")" = original-dock ]
+  [ ! -e "$STORE/com.apple.finder" ]
 }
 
 @test "restore returns all four personal configs byte for byte (#1502)" {

@@ -289,7 +289,8 @@ bare `agentbrew sync` also installs every catalog skill marked `recommended`,
 including skills the Agentfile removed, which brings back duplicates.
 
 Use the dotfiles `agentbrew` shim when it resolves to the applied build. Do not
-edit generated agent configuration directories directly.
+edit generated agent configuration directories directly. For a kept command
+that differs from its source, follow [Merge drift](#merge-drift).
 
 ### Dotfiles
 
@@ -344,7 +345,7 @@ the runs):
 Do not add a second plain `dotfiles apply` to this step. If both commands
 apply in one refresh, a drift line survived the helper's apply: chezmoi
 cannot converge that file (for example, another program rewrites it). Report
-that line as drift to fix in the source.
+that line and follow [Merge drift](#merge-drift).
 
 `--if-changed` makes the explicit apply cheap when nothing changed. It skips
 `chezmoi apply` and the doctor pass (about 200 s) when both are true:
@@ -359,9 +360,44 @@ Then it prints `skipped chezmoi apply and doctor`, and the step 4 doctor
 modules check the rest of the machine. Otherwise it prints why, including
 each drift line, and runs the full apply. Report each drift line. Use plain
 `dotfiles apply` when the user asks for a full apply or a step 4 check
-fails. If apply asks for a noninteractive drift confirmation, such as a
-missing TTY, do not use `--force`. Preserve the live file and report the
-drift for source reconciliation.
+fails. If apply asks for a noninteractive drift confirmation or lacks a
+TTY, use the recovery step below. Never force a whole apply.
+
+### Merge drift
+
+Handle each affected file once. Continue independent updates and health
+checks while waiting for approval. Report unresolved files as pending.
+
+1. Back up the live file with its permissions in a private directory outside
+   the checkout and sync roots. Verify the backup before editing. Keep file
+   contents, diffs and private paths out of logs and reports.
+2. Compare the backup locally with the rendered target (`chezmoi cat`) or
+   the winning command source. Keep live-only behavior. Take the source for
+   stale or equivalent lines. Put private or company settings in an active
+   local include or private overlay, never in public source. If a difference
+   is unclear, keep it and ask. Check these cases:
+   - **Git** — After `gh auth setup-git`, compare helper scope, order and
+     empty resets. Prefer the managed helper when equivalent. Keep needed
+     overrides in `.gitconfig.local`. Check effective settings with
+     `git config --get-urlmatch credential.helper` and the affected URL.
+   - **SSH** — The template preserves a leading `Include`. Do not duplicate
+     it. Use `config.local` or the private overlay for extra directives.
+     Compare `ssh -G` for the affected host before and after. Order matters.
+   - **Commands** — Preserve useful instructions in the winning source or
+     an active private override. Check that sync will recreate the copy
+     before proposing its removal.
+3. Preview the result. Ask the owner for an explicit yes before overwriting
+   live edits, running `chezmoi apply --force` on the named file, or moving
+   or deleting a kept command. Name each target and what it would lose.
+   Without approval leave it intact. If it changed since backup, start
+   the comparison again. Use normal apply when it can converge safely.
+4. After approval, limit any forced apply to that file through the same
+   queue and lock checks. For a stale command, remove only the approved
+   copy and run `agentbrew sync --only commands`. Verify the deployed
+   behavior against the backup and intended changes. Retry the checked
+   `apply --if-changed` for dotfiles or repeat command sync for commands.
+   Check `chezmoi status` or `agentbrew status --ci` and the sync warnings.
+   If drift returns, retain the backup and report the conflict. Do not loop.
 
 ### LaunchAgents
 

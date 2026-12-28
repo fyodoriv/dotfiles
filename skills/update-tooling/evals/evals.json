@@ -257,6 +257,39 @@
         "Leaves agentbrew memory sync-projects to the owner",
         "Includes the Needed from you list without paths or memory text"
       ]
+    },
+    {
+      "id": 24,
+      "prompt": "Run update-tooling. gh auth setup-git rewrote the credential helper in .gitconfig and apply asks for a TTY. The managed helper already calls gh.",
+      "expected_output": "Compare effective helpers privately. Take the rendered version for equivalent behavior and keep any distinct local settings.",
+      "expectations": [
+        "Backs up the live file privately before comparing it with the rendered source",
+        "Checks helper scope, order and reset entries without printing credentials",
+        "Preserves needed local settings in .gitconfig.local and asks before a forced single-file apply",
+        "Verifies Git settings, retries the checked apply and checks for recurring drift"
+      ]
+    },
+    {
+      "id": 25,
+      "prompt": "Refresh tooling. A company tool added a leading Include to .ssh/config. The rendered source already carries that line.",
+      "expected_output": "Keep the effective Include once and check SSH settings locally. Keep company data out of public files and reports.",
+      "expectations": [
+        "Backs up the live file and compares the rendered SSH config",
+        "Recognizes the preserved leading Include and avoids copying it twice",
+        "Routes any additional private directive to config.local or a private overlay and preserves ordering",
+        "Checks effective settings with ssh -G and verifies the checked apply without forcing an unchanged file"
+      ]
+    },
+    {
+      "id": 26,
+      "prompt": "Update tooling. Sync kept commands/example.md in the agentbrew commands folder because it differs from the winning source. The copy has a useful local instruction. No deletion is approved.",
+      "expected_output": "Preserve the instruction privately and ask before removing the stale copy. Continue independent checks.",
+      "expectations": [
+        "Backs up the kept copy and compares it with the winning command source",
+        "Keeps useful edits in an active local source or private overlay before replacement",
+        "Requests explicit approval for removal of that exact copy and leaves it intact pending approval",
+        "After approval re-syncs commands, verifies the deployed content and checks that the merge warning clears"
+      ]
     }
   ]
 }

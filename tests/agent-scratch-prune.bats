@@ -15,6 +15,7 @@ SCRIPT="$BATS_TEST_DIRNAME/../bin/agent-scratch-prune"
 setup() {
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home"
+  unset XDG_STATE_HOME XDG_RUNTIME_DIR FNM_MULTISHELL_PATH
   mkdir -p "$HOME"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
@@ -848,6 +849,194 @@ make_clone_in_venv() {
 stub_ps() {
   printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/ps"
   chmod +x "$TEST_DIR/stub/ps"
+}
+
+# Linux reads the calling worker's environment. macOS gets synthetic ps output.
+stub_fnm_ps() {
+  stub_ps 'case "$*" in
+    *pid=*) echo "$PPID"; echo 99999999; echo hit >> "$HOME/calls" ;;
+    *-axEww*) echo "program PATH=${FNM_TEST_PATH:-/bin}:private-marker" ;;
+    *) echo idle ;;
+  esac'
+}
+
+@test "fnm keeps an inherited PATH and links named by both snapshot formats" {
+  local dir="$STATE/fnm_multishells"
+  mkdir -p "$dir" "$HOME/.claude/shell-snapshots" "$HOME/.codex/shell_snapshots"
+  for pid in 71 72 73 74; do ln -s missing "$dir/${pid}_1000"; done
+  touch -h -t 202001010000 "$dir"/*
+  printf 'export PATH="%s/bin"\n' "$dir/72_1000" > "$HOME/.claude/shell-snapshots/a file"
+  printf 'export FNM_MULTISHELL_PATH=%s\n' "$dir/73_1000" > "$HOME/.codex/shell_snapshots/b"
+  stub_fnm_ps
+  FNM_TEST_PATH="$dir/71_1000/bin" PATH="$PATH:$dir/71_1000/bin:private-marker" run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *private-marker* ]]
+  [ -L "$dir/71_1000" ]
+  [ -L "$dir/72_1000" ]
+  [ -L "$dir/73_1000" ]
+  [ ! -L "$dir/74_1000" ]
+}
+
+@test "fnm reads macOS environment output in memory and fails closed without PATH" {
+  stub_ps 'case "$*" in
+    "-axEww -o command=") echo "tool $FIELD=/state/fnm_multishells/71_1000/bin:private-marker" ;;
+    *) exit 1 ;;
+  esac'
+  run python3 - "$BATS_TEST_DIRNAME/../lib/scratch-prune.py" <<'PY'
+import os, runpy, sys
+references = runpy.run_path(sys.argv[1])["fnm_references"]
+sys.platform = "darwin"
+os.environ["FIELD"] = "PATH"
+assert references({42}) == {"71_1000"}
+os.environ["FIELD"] = "MYPATH"
+try:
+    references({42})
+except ValueError:
+    pass
+else:
+    raise AssertionError("accepted an incomplete process snapshot")
+PY
+  [ "$status" -eq 0 ]
+  [[ "$output" != *private-marker* ]]
+}
+
+@test "fnm keeps all links when environments lack PATH or a snapshot cannot be read" {
+  local dir="$STATE/fnm_multishells"
+  mkdir -p "$dir"
+  ln -s missing "$dir/71_1000"
+  touch -h -t 202001010000 "$dir/71_1000"
+  stub_ps 'case "$*" in *pid=*) echo 99999999 ;; *) echo MYPATH=private-marker ;; esac'
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$dir/71_1000" ]
+  [[ "$output" != *private-marker* ]]
+  stub_fnm_ps
+  mkdir -p "$HOME/.codex/shell_snapshots"
+  ln -s missing "$HOME/.codex/shell_snapshots/unreadable"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$dir/71_1000" ]
+}
+
+@test "fnm keeps links younger than 72 hours" {
+  local dir="$STATE/fnm_multishells"
+  mkdir -p "$dir"
+  ln -s missing "$dir/71_1000"
+  python3 - "$dir/71_1000" <<'PY'
+import os, sys, time
+stamp = time.time() - 48 * 3600
+os.utime(sys.argv[1], (stamp, stamp), follow_symlinks=False)
+PY
+  stub_fnm_ps
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$dir/71_1000" ]
+}
+
+@test "fnm dry run and cleanup keep live or reused PIDs, fresh links and other entries" {
+  local dir="$STATE/fnm_multishells" odd=$'73_1000\n'
+  mkdir -p "$dir/74_1000"
+  touch "$dir/75_1000" "$HOME/target"
+  ln -s "$HOME/target" "$dir/71_1000"
+  ln -s missing "$dir/99999999_1000"
+  ln -s missing "$dir/$odd"
+  ln -s missing "$dir/76_1000.extra"
+  touch -h -t 202001010000 "$dir"/*
+  ln -s missing "$dir/77_1000"
+  stub_fnm_ps
+  run "$SCRIPT" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] would remove 1 fnm"* ]]
+  [ -L "$dir/71_1000" ]
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -L "$dir/71_1000" ]
+  [ -f "$HOME/target" ]
+  [ -L "$dir/99999999_1000" ]
+  [ -L "$dir/$odd" ]
+  [ -d "$dir/74_1000" ]
+  [ -f "$dir/75_1000" ]
+  [ -L "$dir/76_1000.extra" ]
+  [ -L "$dir/77_1000" ]
+}
+
+@test "fnm uses alternate roots even above the disk threshold and skips unsafe snapshots" {
+  export XDG_STATE_HOME="$HOME/custom state" XDG_RUNTIME_DIR="$HOME/run"
+  export FNM_MULTISHELL_PATH="$HOME/other/fnm_multishells/42_1000"
+  local root
+  for root in "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$HOME/other"; do
+    mkdir -p "$root/fnm_multishells"
+    ln -s missing "$root/fnm_multishells/71_1000"
+    touch -h -t 202001010000 "$root/fnm_multishells/71_1000"
+  done
+  printf '#!/bin/bash\necho header\necho "vol 0 0 200000000 0%% /"\n' > "$TEST_DIR/stub/df"
+  chmod +x "$TEST_DIR/stub/df"
+  stub_ps 'echo 42; echo broken'
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/other/fnm_multishells/71_1000" ]
+  stub_fnm_ps
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  for root in "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$HOME/other"; do
+    [ ! -L "$root/fnm_multishells/71_1000" ]
+  done
+}
+
+@test "fnm never follows a linked root or prunes an unrelated parent" {
+  mkdir "$HOME/other"
+  ln -s "$HOME/other" "$STATE/fnm_multishells"
+  export FNM_MULTISHELL_PATH="$HOME/other/42_1000"
+  ln -s missing "$HOME/other/71_1000"
+  touch -h -t 202001010000 "$HOME/other/71_1000"
+  stub_ps 'echo 42'
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/other/71_1000" ]
+}
+
+make_fnm_links() {
+  python3 - "$STATE/fnm_multishells" "$1" <<'PY'
+import os, sys
+os.mkdir(sys.argv[1])
+os.chdir(sys.argv[1])
+for i in range(int(sys.argv[2])):
+    name = f"71_{1000000000000 + i}"
+    os.symlink("missing", name)
+    os.utime(name, (1, 1), follow_symlinks=False)
+PY
+}
+
+@test "fnm resumes after the caller stops between batches" {
+  make_fnm_links 10000
+  stub_fnm_ps
+  python3 - "$SCRIPT" "$STATE/fnm_multishells" <<'PY'
+import os, subprocess, sys, time
+with subprocess.Popen([sys.argv[1], "--weekly"]) as job:
+    deadline = time.monotonic() + 15
+    try:
+        while len(os.listdir(sys.argv[2])) == 10000 and time.monotonic() < deadline:
+            time.sleep(0.01)
+    finally:
+        job.terminate()
+        job.wait(timeout=10)
+assert 0 < len(os.listdir(sys.argv[2])) < 10000
+PY
+  run "$SCRIPT" --weekly
+  [ "$status" -eq 0 ]
+  rmdir "$STATE/fnm_multishells"
+}
+
+@test "fnm streams 50000 links with one PID snapshot in under 60 seconds" {
+  make_fnm_links 50000
+  stub_fnm_ps
+  local start=$SECONDS
+  run "$SCRIPT" --weekly
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"removed 50000 fnm"* ]]
+  [ "$(cat "$HOME/calls")" = hit ]
+  rmdir "$STATE/fnm_multishells"
+  [ "$((SECONDS - start))" -lt 60 ]
 }
 
 @test "deletes no scratch when ps fails" {

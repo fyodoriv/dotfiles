@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import time
+from itertools import islice
 from pathlib import Path
 
 BATCH = 512
@@ -177,6 +178,160 @@ def read_processes(*args):
     return os.fsdecode(result.stdout)
 
 
+def fnm_roots():
+    roots = {Path.home() / ".local/state/fnm_multishells"}
+    for key in ("XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
+        base = Path(os.environ.get(key, ""))
+        if base.is_absolute():
+            roots.add(base / "fnm_multishells")
+    parent = Path(os.environ.get("FNM_MULTISHELL_PATH", "")).parent
+    if parent.is_absolute() and parent.name == "fnm_multishells":
+        roots.add(parent)
+    return roots
+
+
+def fnm_environments(live):
+    if sys.platform == "darwin":
+        yield os.fsencode(read_processes("ps", "-axEww", "-o", "command="))
+    elif sys.platform == "linux":
+        for pid in live:
+            process = Path("/proc") / str(pid)
+            try:
+                if process.stat().st_uid == os.getuid():
+                    yield (process / "environ").read_bytes()
+            except FileNotFoundError:
+                # A process (including ps itself) may already have exited.
+                if process.exists():
+                    raise
+
+
+def fnm_snapshots():
+    for relative in (".claude/shell-snapshots", ".codex/shell_snapshots"):
+        folder = Path.home() / relative
+        try:
+            info = folder.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError("unsafe snapshot folder")
+        pending = [folder]
+        while pending:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(entry.path)
+                    elif entry.is_file(follow_symlinks=False):
+                        fd = os.open(entry.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                        with os.fdopen(fd, "rb") as snapshot:
+                            yield snapshot.read()
+                    else:
+                        raise ValueError("unsafe snapshot entry")
+
+
+def fnm_references(live):
+    # A child started after this snapshot inherits from a program already
+    # covered by it. One snapshot protects inherited paths for the whole run.
+    link = re.compile(rb"fnm_multishells/([1-9][0-9]*_[0-9]+)")
+    path = re.compile(rb"(?:^|\s)PATH=" if sys.platform == "darwin" else rb"(?:^|\0)PATH=")
+    protected = set()
+    found_path = False
+    for data in fnm_environments(live):
+        found_path = found_path or path.search(data) is not None
+        protected.update(link.findall(data))
+    if not found_path:
+        raise ValueError("missing environment list")
+    for data in fnm_snapshots():
+        protected.update(link.findall(data))
+    # Keep only link names. A path may use an alias for the state directory.
+    return {name.decode("ascii") for name in protected}
+
+
+def fnm_batch(fd, names, live, protected, cutoff, dry):
+    candidates = []
+    for name in names:
+        match = re.fullmatch(r"([1-9][0-9]*)_[0-9]+", name)
+        if not match or int(match[1]) in live or name in protected:
+            continue
+        try:
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) and info.st_uid == os.getuid() and info.st_mtime < cutoff:
+            candidates.append((name, info))
+    if dry or not candidates:
+        return len(candidates)
+
+    # One supervisor grant covers at most BATCH atomic unlinks. A later
+    # run can start from the beginning without a cursor or a staging area.
+    control = int(os.environ["SCRATCH_CONTROL"])
+    os.write(control, b"B%010d" % os.getpid())
+    if os.read(control, 1) != b"Y":
+        raise SystemExit(1)
+    count = 0
+    try:
+        for name, info in candidates:
+            remaining()
+            try:
+                last = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                if (stat.S_ISLNK(last.st_mode) and os.path.samestat(last, info)
+                        and last.st_ctime_ns == info.st_ctime_ns):
+                    os.unlink(name, dir_fd=fd)
+                    count += 1
+            except FileNotFoundError:
+                continue
+    finally:
+        os.write(control, b"E")
+    return count
+
+
+def fnm(dry):
+    cutoff = time.time() - 72 * 3600
+    live = None
+    seen = set()
+    count = failed = 0
+    for root in fnm_roots():
+        try:
+            fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            failed = 1
+            continue
+        try:
+            info = os.fstat(fd)
+            key = info.st_dev, info.st_ino
+            if key in seen or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                continue
+            seen.add(key)
+            if live is None:
+                try:
+                    rows = read_processes("ps", "-ax", "-o", "pid=").splitlines()
+                    live = {int(row) for row in rows}
+                    protected = fnm_references(live)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    print("agent-scratch-prune: usage unknown, keeping fnm links")
+                    return 0
+            with os.scandir(fd) as entries:
+                while True:
+                    remaining()
+                    names = [entry.name for entry in islice(entries, BATCH)]
+                    if not names:
+                        break
+                    count += fnm_batch(fd, names, live, protected, cutoff, dry == "true")
+                    if len(names) == BATCH:
+                        time.sleep(0.01)
+        except OSError:
+            failed = 1
+        finally:
+            os.close(fd)
+    if seen:
+        verb = "[dry-run] would remove" if dry == "true" else "removed"
+        print(f"agent-scratch-prune: {verb} {count} fnm links")
+    if failed:
+        print("agent-scratch-prune: fnm cleanup incomplete", file=sys.stderr)
+    return failed
+
+
 def listing():
     data = read_processes("lsof", "-nP", "-u", str(os.getuid()), "-Fn")
     if any(line.startswith(("lsof:", "WARNING:")) or
@@ -310,7 +465,7 @@ def temp(script, directory, days, dry):
             os.pwrite(cursor, f"{(offset + start + len(batch)) % len(names):020d}".encode(), 0)
         candidates = []
         for name in batch:
-            if name.startswith(("com.", ".com.", "..", ".agent-scratch-trash-")) or name in (".git", "TemporaryItems"):
+            if name.startswith(("com.", ".com.", "..", ".agent-scratch-trash-")) or name in (".git", "TemporaryItems", "fnm_multishells"):
                 continue
             path = os.path.join(root, name)
             if first.holds(path) or "\n" in path:
@@ -372,5 +527,5 @@ if __name__ == "__main__":
         except (OSError, subprocess.SubprocessError, ValueError):
             sys.exit(1)
         sys.exit(0)
-    action = {"run": launch, "worker": worker, "temp": temp}[sys.argv[1]]
+    action = {"run": launch, "worker": worker, "temp": temp, "fnm": fnm}[sys.argv[1]]
     sys.exit(action(*sys.argv[2:]))

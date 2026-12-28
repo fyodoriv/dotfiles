@@ -26,12 +26,15 @@ and personal overrides separate as described in [#978](https://github.com/fyodor
 The converter reads [Mathias Bynens’ .macos](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos)
 as data under the [MIT license](../mise/presets/community/LICENSE-MIT.txt).
 The [drduh guide](https://github.com/drduh/macOS-Security-and-Privacy-Guide/tree/e9e78149b113b36cb9e5f93ae9f95c63441d623c)
-informed the quarantine and immediate screen-lock choices.
+informed two choices and contributed no rows. Keep quarantine enabled
+and require a password immediately after the screen saver starts.
+The preset also keeps app updates enabled but omits permission to restart
+automatically because a restart can lose unsaved work.
 
-Of 215 active writes, 180 become entries and [35 have skip reasons](../mise/presets/community/skipped.md).
+Of 215 active writes, 179 become entries and [36 have skip reasons](../mise/presets/community/skipped.md).
 Count each domain, key, scope and host once, including repeated dictionary
-edits. This gives 176 of 211 keys overall (83.4%) and 160 of 176 macOS keys
-(90.9%, Apple domains, global preferences and the Spotlight volume file).
+edits. This gives 175 of 211 keys overall (82.9%) and 159 of 176 macOS keys
+(90.3%, Apple domains, global preferences and the Spotlight volume file).
 Overall coverage misses 90% but exceeds the 70% script threshold. There is
 no fallback script. Never run the upstream file to fill gaps.
 

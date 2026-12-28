@@ -12,21 +12,23 @@ import tomllib
 preset = pathlib.Path("community.toml")
 rows = tomllib.loads(preset.read_text())["bootstrap"]["settings"]["macos"]["defaults_entries"]
 keys = {r["key"] for r in rows}
-assert len(rows) == 180
-assert len({(r["domain"], r["key"], r.get("host"), r.get("scope")) for r in rows}) == 176
+assert len(rows) == 179
+assert len({(r["domain"], r["key"], r.get("host"), r.get("scope")) for r in rows}) == 175
 skips = pathlib.Path("skipped.md").read_text().splitlines()
 reasons = [line.split("|") for line in skips if line.startswith("| [")]
-assert len(reasons) == 35 and all(fields[4].strip() for fields in reasons)
+assert len(reasons) == 36 and all(fields[4].strip() for fields in reasons)
+assert any(fields[3].strip() == "AutoUpdateRestartRequired" for fields in reasons)
 assert len(rows) + len(reasons) == 215
 assert not keys.intersection({
     "LSQuarantine", "skip-verify", "skip-verify-locked", "skip-verify-remote",
     "SignNewEmailsByDefault", "BlocklistURL", "MagnetOpenAsk", "DownloadAsk",
     "auto-open-ro-root", "auto-open-rw-root", "WarnOnEmptyTrash",
     "FXEnableExtensionChangeWarning", "OpenWindowForNewRemovableDisk",
+    "AutoUpdateRestartRequired",
 })
 settings = {r["key"]: r["value"] for r in rows}
 assert settings["askForPassword"] is True and settings["askForPasswordDelay"] == 0
-assert all(settings[k] is True for k in ("AutomaticCheckEnabled", "AutomaticDownload",
+assert all(settings[k] is True for k in ("AutoUpdate", "AutomaticCheckEnabled", "AutomaticDownload",
                                         "CriticalUpdateInstall", "ConfigDataInstall"))
 assert any(r.get("host") == "current" and r["key"] == "com.apple.mouse.tapBehavior"
            and type(r["value"]) is int for r in rows)

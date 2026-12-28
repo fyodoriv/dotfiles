@@ -32,6 +32,7 @@ SKIP = {
     691: "Keep the quit confirmation",
     698: "Keep backup reminders",
     728: "Avoid enabling Dashboard developer mode",
+    775: "Avoid automatic restarts that could lose unsaved work",
     822: "Keep email signing",
     861: "Depends on the omitted download directory",
     862: "Requires shell expansion of a user path",

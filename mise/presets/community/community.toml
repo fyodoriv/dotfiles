@@ -964,12 +964,6 @@ domain = "com.apple.commerce"
 key = "AutoUpdate"
 value = true
 
-# L775 | Apple schema: not checked
-[[bootstrap.settings.macos.defaults_entries]]
-domain = "com.apple.commerce"
-key = "AutoUpdateRestartRequired"
-value = true
-
 # L782 | Apple schema: not checked
 [[bootstrap.settings.macos.defaults_entries]]
 domain = "com.apple.ImageCapture"

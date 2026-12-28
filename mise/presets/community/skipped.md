@@ -1,6 +1,6 @@
 # Skipped community preferences
 
-All domains mapped 176/211 keys (83.4%). macOS mapped 160/176 keys (90.9%). 180 entries, 35 skipped writes.
+All domains mapped 175/211 keys (82.9%). macOS mapped 159/176 keys (90.3%). 179 entries, 36 skipped writes.
 
 [Mathias Bynens, .macos](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos) ([MIT](LICENSE-MIT.txt)).
 
@@ -23,6 +23,7 @@ All domains mapped 176/211 keys (83.4%). macOS mapped 160/176 keys (90.9%). 180 
 | [691](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos#L691) | com.googlecode.iterm2 | PromptOnQuit | Keep the quit confirmation | not checked |
 | [698](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos#L698) | com.apple.TimeMachine | DoNotOfferNewDisksForBackup | Keep backup reminders | not checked |
 | [728](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos#L728) | com.apple.dashboard | devmode | Avoid enabling Dashboard developer mode | not checked |
+| [775](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos#L775) | com.apple.commerce | AutoUpdateRestartRequired | Avoid automatic restarts that could lose unsaved work | not checked |
 | [822](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos#L822) | org.gpgtools.gpgmail | SignNewEmailsByDefault | Keep email signing | not checked |
 | [861](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos#L861) | org.m0k.transmission | UseIncompleteDownloadFolder | Depends on the omitted download directory | not checked |
 | [862](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos#L862) | org.m0k.transmission | IncompleteDownloadFolder | Requires shell expansion of a user path | not checked |

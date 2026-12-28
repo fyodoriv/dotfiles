@@ -183,9 +183,20 @@ _fix_hint() {
   fi
 }
 
+# Checks removed by the scope cut (#956). Their IDs stay known, so an override
+# saved before the upgrade stays valid and no saved file needs a rewrite.
+RETIRED_CHECK_IDS=(
+  local-ai.kimi_key
+  local-llm.aider local-llm.arch.arm64_native local-llm.bootstrap.sentinel
+  local-llm.huggingface_cli local-llm.mlx_lm local-llm.model.weights_cached
+  local-llm.pipx local-llm.server.reachable
+  obsidian.daily_folder obsidian.templates_folder obsidian.vault_exists
+  obsidian.vim_mode tool.obsidian
+  security.local_ai_no_model_spawn security.local_ai_warmup_no_curl
+)
 collect_known_check_ids() {
   local DOTFILES_DOCTOR_FULL=true LIST_MODE=true
-  _known_ids=()
+  _known_ids=("${RETIRED_CHECK_IDS[@]}")
   _collect_id() { _known_ids+=("$1"); }
   # Override check functions to just collect IDs.
   check()          { _collect_id "$1"; }

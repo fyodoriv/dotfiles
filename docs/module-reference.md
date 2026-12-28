@@ -69,6 +69,8 @@ when plugins share a module name. Core module names take priority. The
 selection lives for one doctor process. `--list` lists selected plugin checks
 without running their test commands. ID discovery uses list mode even when a
 module is opted out, so existing override IDs remain valid.
+IDs of checks removed by the scope cut (#956) stay known too
+(`RETIRED_CHECK_IDS` in `bin/dotfiles-doctor`), so a saved override needs no edit.
 
 Modules are sorted by severity: **critical** → **important** → **performance** → **cosmetic**.
 

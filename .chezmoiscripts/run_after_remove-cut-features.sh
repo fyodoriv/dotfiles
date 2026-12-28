@@ -11,15 +11,20 @@ case "$config" in
   *.yaml | *.yml)
     if [ -f "$config" ] && command -v yq >/dev/null 2>&1 &&
       yq -e '.data | has("obsidian")' "$config" >/dev/null 2>&1; then
-      # Write a copy with the same mode, then swap it in: a failed write keeps the file.
-      tmp="$config.cut-features.$$"
-      cp -p "$config" "$tmp"
-      if yq 'del(.data.obsidian)' "$config" >"$tmp" && yq -e '.data' "$tmp" >/dev/null 2>&1; then
-        mv -f "$tmp" "$config"
-        echo "✓ Removed the old 'obsidian' setting. The Obsidian app and your notes stay."
+      # A swap would turn a link into a plain file, so a linked file is left alone.
+      if [ -L "$config" ]; then
+        echo "⚠ $config is a link, so it stays as it is. Delete the 'obsidian' line yourself." >&2
       else
-        rm -f "$tmp"
-        echo "⚠ Could not remove the old 'obsidian' setting; your settings file is unchanged." >&2
+        # Write a copy with the same mode, then swap it in: a failed write keeps the file.
+        tmp="$config.cut-features.$$"
+        cp -p "$config" "$tmp"
+        if yq 'del(.data.obsidian)' "$config" >"$tmp" && yq -e '.data' "$tmp" >/dev/null 2>&1; then
+          mv -f "$tmp" "$config"
+          echo "✓ Removed the old 'obsidian' setting. The Obsidian app and your notes stay."
+        else
+          rm -f "$tmp"
+          echo "⚠ Could not remove the old 'obsidian' setting; your settings file is unchanged." >&2
+        fi
       fi
     fi
     ;;

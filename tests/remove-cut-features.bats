@@ -77,3 +77,14 @@ YAML
   [ "$status" -eq 0 ]
   [ "$(cat "$CONFIG")" = "data: [obsidian" ]
 }
+
+@test "upgrade: a symlinked settings file stays a link and keeps its content" {
+  mv "$CONFIG" "$HOME/my-chezmoi.yaml"
+  ln -s "$HOME/my-chezmoi.yaml" "$CONFIG"
+  cp "$HOME/my-chezmoi.yaml" "$HOME/before.yaml"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$CONFIG" ]
+  cmp "$HOME/before.yaml" "$HOME/my-chezmoi.yaml"
+  [[ "$output" == *"is a link"* ]]
+}

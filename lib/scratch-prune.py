@@ -190,11 +190,67 @@ def fnm_roots():
     return roots
 
 
-def fnm_batch(fd, names, live, cutoff, dry):
+def fnm_environments(live):
+    if sys.platform == "darwin":
+        yield os.fsencode(read_processes("ps", "-axEww", "-o", "command="))
+    elif sys.platform == "linux":
+        for pid in live:
+            process = Path("/proc") / str(pid)
+            try:
+                if process.stat().st_uid == os.getuid():
+                    yield (process / "environ").read_bytes()
+            except FileNotFoundError:
+                # A process (including ps itself) may already have exited.
+                if process.exists():
+                    raise
+
+
+def fnm_snapshots():
+    for relative in (".claude/shell-snapshots", ".codex/shell_snapshots"):
+        folder = Path.home() / relative
+        try:
+            info = folder.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError("unsafe snapshot folder")
+        pending = [folder]
+        while pending:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(entry.path)
+                    elif entry.is_file(follow_symlinks=False):
+                        fd = os.open(entry.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                        with os.fdopen(fd, "rb") as snapshot:
+                            yield snapshot.read()
+                    else:
+                        raise ValueError("unsafe snapshot entry")
+
+
+def fnm_references(live):
+    # A child started after this snapshot inherits from a program already
+    # covered by it. One snapshot protects inherited paths for the whole run.
+    link = re.compile(rb"fnm_multishells/([1-9][0-9]*_[0-9]+)")
+    path = re.compile(rb"(?:^|\s)PATH=" if sys.platform == "darwin" else rb"(?:^|\0)PATH=")
+    protected = set()
+    found_path = False
+    for data in fnm_environments(live):
+        found_path = found_path or path.search(data) is not None
+        protected.update(link.findall(data))
+    if not found_path:
+        raise ValueError("missing environment list")
+    for data in fnm_snapshots():
+        protected.update(link.findall(data))
+    # Keep only link names. A path may use an alias for the state directory.
+    return {name.decode("ascii") for name in protected}
+
+
+def fnm_batch(fd, names, live, protected, cutoff, dry):
     candidates = []
     for name in names:
         match = re.fullmatch(r"([1-9][0-9]*)_[0-9]+", name)
-        if not match or int(match[1]) in live:
+        if not match or int(match[1]) in live or name in protected:
             continue
         try:
             info = os.stat(name, dir_fd=fd, follow_symlinks=False)
@@ -229,7 +285,7 @@ def fnm_batch(fd, names, live, cutoff, dry):
 
 
 def fnm(dry):
-    cutoff = time.time() - 86400
+    cutoff = time.time() - 72 * 3600
     live = None
     seen = set()
     count = failed = 0
@@ -251,8 +307,9 @@ def fnm(dry):
                 try:
                     rows = read_processes("ps", "-ax", "-o", "pid=").splitlines()
                     live = {int(row) for row in rows}
+                    protected = fnm_references(live)
                 except (OSError, ValueError, subprocess.SubprocessError):
-                    print("agent-scratch-prune: PIDs unknown, keeping fnm links")
+                    print("agent-scratch-prune: usage unknown, keeping fnm links")
                     return 0
             with os.scandir(fd) as entries:
                 while True:
@@ -260,7 +317,7 @@ def fnm(dry):
                     names = [entry.name for entry in islice(entries, BATCH)]
                     if not names:
                         break
-                    count += fnm_batch(fd, names, live, cutoff, dry == "true")
+                    count += fnm_batch(fd, names, live, protected, cutoff, dry == "true")
                     if len(names) == BATCH:
                         time.sleep(0.01)
         except OSError:

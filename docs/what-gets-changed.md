@@ -410,11 +410,17 @@ checks `fnm_multishells` under `~/.local/state`, `XDG_STATE_HOME` and
 when that folder is named `fnm_multishells`. Missing folders need no
 setup. The job does not run fnm.
 
-The job takes one PID snapshot for these folders. It removes only symbolic
-links named `<pid>_<milliseconds>` whose own modification time is more
-than 24 hours old and whose PID is absent. A reused PID protects the link.
-An unreadable process list keeps all links. The job never follows link
-targets. It pauses between batches of 512 under the same lock and time
+The job removes only symbolic links named `<pid>_<milliseconds>` whose own
+modification time is more than 72 hours old. A live PID protects the link,
+even if another program now uses that PID. A child can still use a link
+after the shell exits. The job checks running programs' environments once
+per run in memory and keeps links they name. It never logs or saves those
+environments. It also keeps links named in `~/.claude/shell-snapshots`
+and `~/.codex/shell_snapshots`. Missing snapshot folders are fine.
+
+The job keeps all links if it cannot read the process list, environments
+or a snapshot file, or if it finds no `PATH=` in the environments. It never
+follows link targets. It pauses between batches of 512 under the same lock and time
 limit as temp cleanup. If interrupted, the next run scans what remains.
 The log reports a count. Use `agent-scratch-prune --dry-run` to preview it.
 

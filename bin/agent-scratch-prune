@@ -41,7 +41,8 @@
 #      lists in .agents/local-models, LOCAL_MODELS_PRUNE_DAYS after download
 #      (setting local_models_prune_days, 14 in the LaunchAgent). Off when 0
 #      or unset, and in --dry-run it only reports.
-#   7. fnm shell links older than 24 hours whose PID is absent from ps.
+#   7. fnm links older than 72 hours with no live PID, inherited reference
+#      or saved shell snapshot reference.
 #
 # Before deleting scratch, list the folders that processes work in
 # or hold a file open in, and the command lines of running programs, and
@@ -553,7 +554,7 @@ agent_scratch_prune_main() {
     echo "agent-scratch-prune: skipped: $rt_app is running (a real-time app)"
     return 0
   fi
-  # Link counts matter even with ample free space. Use only PIDs here.
+  # Link counts matter even with ample free space. Keep environments in memory.
   python3 "$scratch_bin/../lib/scratch-prune.py" fnm "$DRY_RUN" || {
     case "$?" in 124) exit 124 ;; esac
     cleanup_failed=1

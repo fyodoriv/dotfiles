@@ -855,7 +855,7 @@ stub_ps() {
 stub_fnm_ps() {
   stub_ps 'case "$*" in
     *pid=*) echo "$PPID"; echo 99999999; echo hit >> "$HOME/calls" ;;
-    *-axEww*) echo "program PATH=$PATH" ;;
+    *-axEww*) echo "program PATH=${FNM_TEST_PATH:-/bin}:private-marker" ;;
     *) echo idle ;;
   esac'
 }
@@ -868,13 +868,36 @@ stub_fnm_ps() {
   printf 'export PATH="%s/bin"\n' "$dir/72_1000" > "$HOME/.claude/shell-snapshots/a file"
   printf 'export FNM_MULTISHELL_PATH=%s\n' "$dir/73_1000" > "$HOME/.codex/shell_snapshots/b"
   stub_fnm_ps
-  PATH="$PATH:$dir/71_1000/bin:private-marker" run "$SCRIPT"
+  FNM_TEST_PATH="$dir/71_1000/bin" PATH="$PATH:$dir/71_1000/bin:private-marker" run "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" != *private-marker* ]]
   [ -L "$dir/71_1000" ]
   [ -L "$dir/72_1000" ]
   [ -L "$dir/73_1000" ]
   [ ! -L "$dir/74_1000" ]
+}
+
+@test "fnm reads macOS environment output in memory and fails closed without PATH" {
+  stub_ps 'case "$*" in
+    "-axEww -o command=") echo "tool $FIELD=/state/fnm_multishells/71_1000/bin:private-marker" ;;
+    *) exit 1 ;;
+  esac'
+  run python3 - "$BATS_TEST_DIRNAME/../lib/scratch-prune.py" <<'PY'
+import os, runpy, sys
+references = runpy.run_path(sys.argv[1])["fnm_references"]
+sys.platform = "darwin"
+os.environ["FIELD"] = "PATH"
+assert references({42}) == {"71_1000"}
+os.environ["FIELD"] = "MYPATH"
+try:
+    references({42})
+except ValueError:
+    pass
+else:
+    raise AssertionError("accepted an incomplete process snapshot")
+PY
+  [ "$status" -eq 0 ]
+  [[ "$output" != *private-marker* ]]
 }
 
 @test "fnm keeps all links when environments lack PATH or a snapshot cannot be read" {

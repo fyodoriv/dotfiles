@@ -431,6 +431,46 @@ STUB
   [[ "$output" == *"30-second limit"* ]]
 }
 
+@test "captured read needs explicit consent before accessing private drafts" {
+  drafts '[{"id":"a","channel":"C1","body":"fixture-only-text"}]'
+  run "$SCRIPT" read T1 C1
+  [[ "$output" != *fixture-only-text* ]]
+  [ "$status" -eq 4 ]
+  [[ "$output" == *--show-text* ]]
+  run "$SCRIPT" read T1 C1 --yes
+  [ "$status" -eq 4 ]
+  run "$SCRIPT" clear T1 C1 --show-text
+  [ "$status" -eq 2 ]
+  [ ! -s "$CALLS" ]
+  run "$SCRIPT" read T1 C1 --show-text
+  [ "$status" -eq 0 ]
+  jq -e '. == [{"id":"a","text":"fixture-only-text"}]' <<< "$output"
+}
+
+@test "read prints JSON on a terminal without an output flag" {
+  drafts '[{"id":"a","channel":"C1","body":"fixture-only-text"}]'
+  run python3 -c '
+import os, subprocess, sys
+master, terminal = os.openpty()
+subprocess.run(sys.argv[1:], stdout=terminal, check=True)
+os.close(terminal)
+print(os.read(master, 1024).decode().strip())
+' "$SCRIPT" read T1 C1
+  [ "$status" -eq 0 ]
+  jq -e '. == [{"id":"a","text":"fixture-only-text"}]' <<< "$output"
+}
+
+@test "captured clear omits draft text before and after confirmation" {
+  drafts '[{"id":"a","channel":"C1","body":"fixture-only-text"}]'
+  run "$SCRIPT" clear T1 C1 < /dev/null
+  [ "$status" -eq 4 ]
+  [[ "$output" != *fixture-only-text* ]]
+  [[ "$output" == *"1 draft(s) to clear"* ]]
+  run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" != *fixture-only-text* && "$output" == *"verified 0"* ]]
+}
+
 @test "read opens Drafts and keeps all mention types, whitespace and exact thread IDs" {
   echo C2 > "$PAGE_STATE"
   drafts '[
@@ -438,10 +478,10 @@ STUB
     {"id":"b","channel":"C1","thread":"123.000001","body":"rendered","parts":[" hi ",{"userId":"U1"},"\n",{"usergroupId":"S1"}," ",{"channelId":"C2"}," ",{"broadcast":"here"}," "]},
     {"id":"c","channel":"C2","thread":"123.000001","body":"other"},
     {"id":"d","channel":"C1","thread":"123.000001","body":"second"}]'
-  run "$SCRIPT" read T1 C1 123.000001
+  run "$SCRIPT" read --show-text T1 C1 123.000001
   [ "$status" -eq 0 ]
   jq -e '. == [{"id":"b","text":" hi <@U1>\n<!subteam^S1> <#C2> <!here> "},{"id":"d","text":"second"}]' <<< "$output"
-  run "$SCRIPT" read T1 --channel C1
+  run "$SCRIPT" read --show-text T1 --channel C1
   [ "$status" -eq 0 ]
   jq -e '. == [{"id":"a","text":"main"}]' <<< "$output"
 }
@@ -531,7 +571,7 @@ STUB
 @test "without a known total read and clear report unknown even for a nonmatching list" {
   drafts '[{"id":"a","channel":"C2","body":"visible"}]'
   export FAKE_NO_TOTAL=1
-  run "$SCRIPT" read T1 C1
+  run "$SCRIPT" read --show-text T1 C1
   [ "$status" -eq 1 ]
   [[ "$output" == *unknown* ]]
   run "$SCRIPT" clear T1 C1 --yes
@@ -546,7 +586,7 @@ STUB
 
 @test "row totals can prove completeness and conflicting totals stop a clear" {
   drafts '[{"id":"a","channel":"C1","body":"text","size":"1"}]'
-  FAKE_NO_TOTAL=1 run "$SCRIPT" read T1 C1
+  FAKE_NO_TOTAL=1 run "$SCRIPT" read --show-text T1 C1
   [ "$status" -eq 0 ]
   jq -e '.[0].text == "text"' <<< "$output"
   drafts '[{"id":"a","channel":"C1","body":"text","size":"0"}]'
@@ -558,7 +598,7 @@ STUB
 
 @test "late rows preserve emoji alt text and the recipient channel ID" {
   drafts '[{"id":"a","to":"room","toChannel":"C1","body":"hi","parts":["hi ",{"alt":":wave:"}]}]'
-  FAKE_LATE_ROWS="$TEST_DIR/first-list" run "$SCRIPT" read T1 C1
+  FAKE_LATE_ROWS="$TEST_DIR/first-list" run "$SCRIPT" read --show-text T1 C1
   [ "$status" -eq 0 ]
   jq -e '. == [{"id":"a","text":"hi :wave:"}]' <<< "$output"
   FAKE_LATE_ROWS="$TEST_DIR/second-list" run "$SCRIPT" clear T1 C1 --yes
@@ -569,7 +609,7 @@ STUB
 @test "a zero total before the empty state cannot hide a late draft" {
   drafts '[{"id":"a","channel":"C1","body":"late"}]'
   export FAKE_EARLY_ZERO=1
-  FAKE_LATE_ROWS="$TEST_DIR/read-zero" run "$SCRIPT" read T1 C1
+  FAKE_LATE_ROWS="$TEST_DIR/read-zero" run "$SCRIPT" read --show-text T1 C1
   [ "$status" -eq 0 ]
   jq -e '. == [{"id":"a","text":"late"}]' <<< "$output"
   FAKE_LATE_ROWS="$TEST_DIR/clear-zero" run "$SCRIPT" clear T1 C1 --yes

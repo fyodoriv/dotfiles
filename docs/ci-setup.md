@@ -473,6 +473,23 @@ verified without the network — see `tests/tasks-lint.bats`.
 
 ---
 
+## Weekly upstream check
+
+At 09:53 UTC on Sunday, the macOS workflow gives the latest Homebrew
+chezmoi, Topgrade and mise nine minutes in a disposable home. It previews
+the mise preset and full chezmoi profile, applies files without lifecycle
+scripts in a clean home and tests headless Topgrade. A failed check creates
+or updates one open issue with versions and a run link. Install failures
+stay in the Actions log.
+
+Run one probe at a time. Manual runs only log the report. The second
+command plants an invalid template and should fail.
+
+```sh
+gh workflow run macos.yml -f upstream=current
+gh workflow run macos.yml -f upstream=broken
+```
+
 ## Enabling CI on a fork
 
 ### GitHub.com (public)

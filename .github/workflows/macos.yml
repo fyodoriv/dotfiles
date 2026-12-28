@@ -6,6 +6,11 @@ on:
     - cron: "53 9 * * 0"
   workflow_dispatch:
     inputs:
+      upstream:
+        description: Run only upstream checks (broken plants an invalid template)
+        type: choice
+        options: [normal, current, broken]
+        default: normal
       mise_heal_only:
         description: Run only the disposable mise LaunchAgent trial
         type: boolean
@@ -26,6 +31,75 @@ env:
   HOMEBREW_NO_INSTALL_CLEANUP: "1"
 
 jobs:
+  upstream:
+    if: github.event.schedule == '53 9 * * 0' || ((inputs.upstream == 'current' || inputs.upstream == 'broken') && !inputs.mise_heal_only)
+    runs-on: macos-latest
+    timeout-minutes: 9
+    concurrency:
+      group: dotfiles-macos-2
+      queue: max
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create a disposable home
+        run: |
+          echo "HOME=$(mktemp -d "$RUNNER_TEMP/upstream.XXXXXX")" >> "$GITHUB_ENV"
+      - name: Refresh Homebrew and record versions
+        run: |
+          brew update
+          brew install bash bats-core chezmoi topgrade mise
+          for tool in chezmoi topgrade mise; do
+            "$(brew --prefix "$tool")/bin/$tool" --version
+            echo "$(brew --prefix "$tool")/bin" >> "$GITHUB_PATH"
+          done
+          brew list --versions chezmoi topgrade mise | tee "$RUNNER_TEMP/versions"
+      - name: Plant a render failure in the disposable checkout
+        if: inputs.upstream == 'broken'
+        run: echo '{{ invalidUpstreamFunction }}' >> dot_config/topgrade.toml.tmpl
+      - name: Check the shadow preset, render, scratch apply and headless upgrade
+        id: checks
+        shell: bash
+        env:
+          DOTFILES_INSTALL_PROFILE: full
+        run: |
+          mkdir -p "$HOME/.config"
+          ln -s "$PWD/mise" "$HOME/.config/mise"
+          bin/dotfiles-mise plan
+          chezmoi init --source "$PWD" --no-tty --promptDefaults
+          chezmoi apply --dry-run --no-tty
+          bats --filter 'chezmoi apply succeeds on clean HOME' tests/chezmoi.bats
+          bats tests/topgrade-config.bats
+      - name: Print the failure report
+        if: failure() && steps.checks.outcome == 'failure'
+        run: |
+          {
+            echo 'The weekly upstream compatibility check failed.'
+            echo
+            cat "$RUNNER_TEMP/versions"
+            echo
+            echo "[Failed checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo
+            echo '---'
+            echo '_🤖 Written by an agent, not Fyodor. Ping me if this looks off._'
+          } | tee "$RUNNER_TEMP/report.md"
+      - name: Update the open report or create one
+        if: failure() && steps.checks.outcome == 'failure' && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title='Weekly upstream compatibility failure'
+          number=$(gh issue list --state open --author 'github-actions[bot]' --search "in:title \"$title\"" \
+            --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/report.md"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/report.md"
+          fi
+
   mise-heal:
     if: inputs.mise_heal_only
     runs-on: macos-latest
@@ -43,7 +117,7 @@ jobs:
   test:
     name: Native suite
     # Not on the weekly coverage cron: that run traces the full suite already.
-    if: github.event.schedule != '53 9 * * 0' && !inputs.mise_heal_only
+    if: github.event.schedule != '53 9 * * 0' && (github.event_name == 'schedule' || inputs.upstream == 'normal') && !inputs.mise_heal_only
     runs-on: macos-latest
     concurrency:
       group: dotfiles-macos-1
@@ -100,7 +174,7 @@ jobs:
 
   doctor:
     # Apply files only. The sandboxed install covers lifecycle scripts.
-    if: github.event.schedule != '53 9 * * 0' && !inputs.mise_heal_only
+    if: github.event.schedule != '53 9 * * 0' && (github.event_name == 'schedule' || inputs.upstream == 'normal') && !inputs.mise_heal_only
     runs-on: macos-latest
     concurrency:
       group: dotfiles-macos-2
@@ -155,7 +229,7 @@ jobs:
           echo "OK (under ${threshold}ms threshold)"
 
   integrations:
-    if: github.event.schedule != '53 9 * * 0' && !inputs.mise_heal_only
+    if: github.event.schedule != '53 9 * * 0' && (github.event_name == 'schedule' || inputs.upstream == 'normal') && !inputs.mise_heal_only
     runs-on: macos-latest
     concurrency:
       group: dotfiles-macos-2
@@ -190,7 +264,7 @@ jobs:
     # slower than the plain suite, so it stays off pull requests. The suite
     # targets macOS, so the job runs there with the same Homebrew tools as
     # `test` (the packaged Bats; no clone of bats-core).
-    if: (github.event.schedule == '53 9 * * 0' || github.event_name == 'workflow_dispatch') && !inputs.mise_heal_only
+    if: (github.event.schedule == '53 9 * * 0' || github.event_name == 'workflow_dispatch') && (github.event_name == 'schedule' || inputs.upstream == 'normal') && !inputs.mise_heal_only
     runs-on: macos-latest
     concurrency:
       group: dotfiles-macos-2

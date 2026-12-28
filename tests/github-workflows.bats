@@ -567,3 +567,19 @@ SH
   [ "$status" -eq 100 ]
   [[ "$output" == *"Unable to locate package"* ]]
 }
+
+@test "weekly upstream checks isolate manual probes from issue writes" {
+  ruby -ryaml -e '
+    jobs = YAML.safe_load(File.read(ARGV.first), aliases: true).fetch("jobs")
+    probe = jobs.fetch("upstream")
+    abort unless probe.fetch("timeout-minutes") < 10
+    abort unless probe.fetch("if").include?("53 9 * * 0")
+    %w[test doctor integrations coverage].each do |name|
+      abort unless jobs.fetch(name).fetch("if").include?("inputs.upstream")
+    end
+    writes = probe.fetch("steps").select { |step| step.dig("env", "GH_TOKEN") }
+    abort unless writes.size == 1
+    guard = writes.first.fetch("if")
+    abort unless guard.end_with?("&& github.event_name == \x27schedule\x27") && !guard.include?("||")
+  ' "$REPO_ROOT/.github/workflows/macos.yml"
+}

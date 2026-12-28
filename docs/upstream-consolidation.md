@@ -463,12 +463,9 @@ docs.
 
 - **Upstream binaries:** Homebrew installs and updates them. The existing
   `com.dotfiles.dotfiles-upgrade` LaunchAgent runs topgrade on its schedule.
-- **Discovery and promotion are separate steps:**
-  1. a weekly CI job installs the latest Homebrew versions of pueue,
-     osquery, chezmoi, and topgrade on a macOS runner and runs the fixture
-     tests (F1 to F5, negative cases included);
-  2. when a fixture fails, the job opens an issue, and the local upgrade
-     holds that formula with `brew pin <formula>` until it is fixed.
+- **[Weekly compatibility check](ci-setup.md#weekly-upstream-check):** a
+  hosted Mac tests chezmoi, Topgrade and mise. A failure updates one issue.
+  The check leaves local upgrades and formula pins unchanged.
 - **No auto-merge:** Homebrew updates are not PRs, so there is nothing to
   merge. Dependabot keeps its current GitHub Actions scope.
 - **The company layer** pins the base by Git tag and moves the pin after its

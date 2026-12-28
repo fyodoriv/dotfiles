@@ -315,6 +315,15 @@ report_leftovers() {
   [ "$n" -le 20 ] || say "      ... and $((n - 20)) more"
 }
 
+# A newly created target (or its parent) can now hold a personal config.
+kept_config() {
+  local file
+  for file in "${kept_configs[@]+"${kept_configs[@]}"}"; do
+    case "$file" in "$1"|"$1"/*) return 0 ;; esac
+  done
+  return 1
+}
+
 # Remove the directories that did not exist before the run. Never remove one
 # that holds the backups. Backups made before absent-dirs.txt skip this.
 remove_created_dirs() {
@@ -323,6 +332,7 @@ remove_created_dirs() {
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     case "$BACKUP_ROOT/" in "$HOME/$rel/"*) continue ;; esac
+    kept_config "$rel" && continue
     rm -rf "${HOME:?}/$rel"
   done < "$1/absent-dirs.txt"
 }
@@ -398,6 +408,7 @@ restore_chezmoi_config() {
 
 do_restore() {
   local id="${1:-$(latest_backup)}" dir rel plist archived label
+  local tool saved kept_configs=() config_failed=0
   [ -n "$id" ] || { say "No backup found in $BACKUP_ROOT"; return 1; }
   dir="$BACKUP_ROOT/$id"
   [ -f "$dir/files.tar.gz" ] || { say "Backup $id not found in $BACKUP_ROOT"; return 1; }
@@ -411,7 +422,20 @@ do_restore() {
       grep -qxF "$rel" "$dir/launchagents.txt" 2>/dev/null || rm -f "$plist"
     done
   fi
-  while IFS= read -r rel; do [ -n "$rel" ] && rm -rf "${HOME:?}/$rel"; done < "$dir/absent.txt"
+  if [ -f "$dir/configs.txt" ]; then
+    while read -r tool rel saved; do
+      if ! bash "$REPO_DIR/lib/vim-config.sh" restore "$saved" "$tool"; then
+        say "  ✗ Could not restore $tool config at ~/$rel"
+        config_failed=1
+      fi
+      if [ -e "$HOME/$rel" ] || [ -L "$HOME/$rel" ]; then kept_configs+=("$rel"); fi
+    done < "$dir/configs.txt"
+  fi
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    kept_config "$rel" && continue
+    rm -rf "${HOME:?}/$rel"
+  done < "$dir/absent.txt"
   remove_created_dirs "$dir"
   # Delete only what the archive holds (#1123): a file the backup could not
   # read stays where it is, so a restore never loses it.
@@ -435,8 +459,11 @@ do_restore() {
   done < "$dir/launchagents.txt"
   python3 -B "$REPO_DIR/lib/install_defaults.py" restore "$dir" || return 1
   killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
-  say "  ✓ Restored files, LaunchAgents, chezmoi config, and macOS settings from backup $id"
+  if [ "$config_failed" -eq 0 ]; then
+    say "  ✓ Restored files, LaunchAgents, chezmoi config, and macOS settings from backup $id"
+  fi
   report_leftovers "$dir"
+  return "$config_failed"
 }
 
 # restore --group <name> (#1208): put back one group from a backup and leave
@@ -625,7 +652,7 @@ cmd_run() {
       critical "preserving ~/$rel"
     fi
   done < "$dir/imports.txt"
-  chezmoi apply --source "$REPO_DIR" --force || critical "chezmoi apply"
+  DOTFILES_INSTALL_CONFIG_LOG="$dir/configs.txt" chezmoi apply --source "$REPO_DIR" --force || critical "chezmoi apply"
 
   step "4/6 Heal"
   local stats_lines=0 heal_fail=""

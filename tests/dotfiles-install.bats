@@ -32,8 +32,18 @@ case "$1" in
     prefs="${DOTFILES_MACOS_PREFERENCES:-}"
     [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
     mkdir -p "$HOME/.config/chezmoi"; printf "new-config\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
-  managed) case "$*" in *dirs*) printf ".agent-browser\n" ;; *) printf ".zshrc\n.gitconfig\n.agent-browser/config.json\n" ;; esac ;;
+  managed)
+    case "$*" in
+      *dirs*) printf ".agent-browser\n"; [ -z "${FRESH_TARGETS:-}" ] || echo .config/ghostty ;;
+      *) printf ".zshrc\n.gitconfig\n.agent-browser/config.json\n"
+         [ -z "${FRESH_TARGETS:-}" ] || printf ".vimrc\n.config/ghostty/config\n" ;;
+    esac ;;
   apply)
+    if [ -n "${CONFIG_HELPER:-}" ]; then
+      for tool in vim tmux ideavim ghostty; do
+        bash "$CONFIG_HELPER" prepare auto "$tool" || exit 1
+      done
+    fi
     echo "# dotfiles zshrc" > "$HOME/.zshrc"; echo "[user]" > "$HOME/.gitconfig"
     mkdir -p "$HOME/.agent-browser"; echo "{}" > "$HOME/.agent-browser/config.json"
     [ -z "${SCRIPT_CACHE:-}" ] || { mkdir -p "$HOME/.cache/e2e-tool"; echo x > "$HOME/.cache/e2e-tool/data"; }
@@ -317,6 +327,107 @@ fi'
   [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
   [ ! -e "$STORE/com.apple.finder" ]
   [ ! -e "$STORE/host" ]
+}
+
+install_configs() {
+  export CONFIG_HELPER="$REPO/lib/vim-config.sh" XDG_CONFIG_HOME="$HOME/.config"
+  configs=(.vimrc .tmux.conf .ideavimrc .config/ghostty/config)
+  local rel
+  if [ "$1" = own ]; then
+    mkdir -p "$HOME/.config/ghostty"
+    for rel in "${configs[@]}"; do
+      case "$rel" in
+        .vimrc|.ideavimrc) printf '" personal %s\n\n' "$rel" ;;
+        *) printf '# personal %s\n\n' "$rel" ;;
+      esac > "$HOME/$rel"
+      cp "$HOME/$rel" "$TEST_DIR/${rel##*/}.original"
+    done
+  fi
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --profile full "${@:2}"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  for rel in "${configs[@]}"; do
+    if [ "$rel" = .config/ghostty/config ]; then
+      cmp "$REPO/dot_config/ghostty/config" "$HOME/$rel"
+    else
+      [ -L "$HOME/$rel" ]
+    fi
+  done
+}
+
+@test "one failed config reports the tool and lets the rest of restore finish (#1502)" {
+  local plist="$HOME/Library/LaunchAgents/com.dotfiles.sync.plist"
+  mkdir -p "${plist%/*}"
+  echo original > "$plist"
+  install_configs own --with-preferences
+  [ "$(cat "$plist")" = plist ]
+  [ -e "$STORE/com.apple.finder" ]
+  # Fail just the first tool's move. Its backup must survive for retry.
+  stub mv 'if [ "$2" = "$HOME/.vimrc.before-dotfiles" ]; then exit 1; fi
+exec /bin/mv "$@"'
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Could not restore vim config"* ]]
+  [[ "$output" != *"✓ Restored files"* ]]
+  cmp "$TEST_DIR/.vimrc.original" "$HOME/.vimrc.before-dotfiles"
+  for rel in "${configs[@]:1}"; do
+    cmp "$TEST_DIR/${rel##*/}.original" "$HOME/$rel"
+  done
+  [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
+  [ ! -e "$HOME/.gitconfig" ]
+  [ "$(cat "$plist")" = original ]
+  grep -q 'launchctl bootstrap .*com.dotfiles.sync.plist' "$LOG"
+  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = old-config ]
+  [ "$(cat "$STORE/com.apple.dock")" = original-dock ]
+  [ ! -e "$STORE/com.apple.finder" ]
+}
+
+@test "restore returns all four personal configs byte for byte (#1502)" {
+  install_configs own
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ]
+  for rel in "${configs[@]}"; do
+    cmp "$TEST_DIR/${rel##*/}.original" "$HOME/$rel"
+    [ ! -L "$HOME/$rel" ]
+  done
+}
+
+@test "restore keeps and identifies both personal versions (#1502)" {
+  install_configs own
+  for rel in "${configs[@]}"; do
+    rm "$HOME/$rel"
+    printf 'new settings\n' > "$HOME/$rel"
+  done
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ]
+  for rel in "${configs[@]}"; do
+    [ "$(cat "$HOME/$rel")" = "new settings" ]
+    cmp "$TEST_DIR/${rel##*/}.original" "$HOME/$rel.before-dotfiles"
+    [[ "$output" == *"~/$rel "*"~/$rel.before-dotfiles"* ]]
+  done
+}
+
+@test "restore removes all four fresh configs including dangling links (#1502)" {
+  install_configs empty
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ]
+  for rel in "${configs[@]}"; do
+    [ ! -e "$HOME/$rel" ] && [ ! -L "$HOME/$rel" ] || return 1
+  done
+}
+
+@test "restore protects edits under newly managed paths and ignores older backups (#1502)" {
+  export FRESH_TARGETS=1
+  echo older > "$HOME/.tmux.conf.before-dotfiles"
+  install_configs empty
+  rm "$HOME/.vimrc"
+  echo newer > "$HOME/.vimrc"
+  echo newer > "$HOME/.config/ghostty/config"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.vimrc")" = newer ]
+  [ "$(cat "$HOME/.config/ghostty/config")" = newer ]
+  [ "$(cat "$HOME/.tmux.conf.before-dotfiles")" = older ]
+  [ ! -e "$HOME/.tmux.conf" ] && [ ! -L "$HOME/.tmux.conf" ]
 }
 
 @test "manual restore removes added keys from populated and empty domains (#1125)" {

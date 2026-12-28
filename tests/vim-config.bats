@@ -12,6 +12,18 @@ setup() {
 
 vc() { bash "$REPO_ROOT/lib/vim-config.sh" "$@"; }
 
+@test "mine stays silent with a personal config and an older backup (#1502)" {
+  echo 'set number' > "$HOME/.vimrc"
+  echo 'set ruler' > "$HOME/.vimrc.before-dotfiles"
+  for attempt in 1 2; do
+    run vc prepare mine
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+  done
+  [ "$(cat "$HOME/.vimrc")" = 'set number' ]
+  [ "$(cat "$HOME/.vimrc.before-dotfiles")" = 'set ruler' ]
+}
+
 @test "auto links on factory settings: no file, an empty file, only comments" {
   [ "$(vc decide auto)" = link ]
   : > "$HOME/.vimrc"

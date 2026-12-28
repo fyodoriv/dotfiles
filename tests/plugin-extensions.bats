@@ -16,7 +16,7 @@ setup() {
   mkdir -p "$HOME" "$TEST_DIR/stub"
   printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/stub/chezmoi"
   printf '#!/bin/sh\necho "brew $*" >> "%s"\n[ -z "${BREW_FAIL:-}" ]\n' "$MARKER" > "$TEST_DIR/stub/brew"
-  printf '#!/bin/sh\necho "launchctl $*" >> "%s"\n' "$MARKER" > "$TEST_DIR/stub/launchctl"
+  printf '#!/bin/sh\n[ "$1" != print-disabled ] || exit 0\necho "launchctl $*" >> "%s"\n[ "$1" != print ]\n' "$MARKER" > "$TEST_DIR/stub/launchctl"
   export DOTFILES_LAUNCHAGENTS_DIR="$TEST_DIR/LaunchAgents" XDG_STATE_HOME="$HOME/.local/state"
   chmod +x "$TEST_DIR/stub/"*
   export PATH="$TEST_DIR/stub:$PATH"
@@ -106,6 +106,73 @@ PLIST
   grep -q "dotfiles-acme/bin/run" "$dest"
   ! grep -q '@HOME@\|@PLUGIN_DIR@' "$dest"
   grep -q "launchctl bootstrap gui/" "$MARKER"
+}
+
+@test "6b: a changed plugin waits before replacing the plist and retries error 5" {
+  mkdir -p "$PLUGIN/launchagents" "$DOTFILES_LAUNCHAGENTS_DIR"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  export OLD_PLIST="$DOTFILES_LAUNCHAGENTS_DIR/com.acme.sync.plist"
+  echo old > "$OLD_PLIST"
+  cat "$BATS_TEST_DIRNAME/fixtures/slow-launchctl.sh" > "$TEST_DIR/stub/launchctl"
+  run ext plugin_launchagents_pass
+  [ "$status" -eq 0 ]
+  [ -e "$HOME/loaded" ]
+  [ ! -e "$HOME/early-replacement" ]
+  [ "$(paste -sd, "$HOME/calls")" = print-disabled,bootout,print,print,bootstrap,bootstrap ]
+}
+
+@test "6b: a disabled plugin stays off across two successful applies" {
+  mkdir -p "$PLUGIN/launchagents" "$DOTFILES_LAUNCHAGENTS_DIR"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  local dest="$DOTFILES_LAUNCHAGENTS_DIR/com.acme.sync.plist"
+  local pending="$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents.com.acme.sync.pending"
+  mkdir -p "${pending%/*}"
+  touch "$pending"
+  echo old > "$dest"
+  cat > "$TEST_DIR/stub/launchctl" <<'STUB'
+#!/bin/bash
+echo "$1" >> "$MARKER"
+case "$1" in
+  print-disabled) echo '"com.acme.sync" => disabled' ;;
+  print) exit 113 ;;
+  bootstrap) exit 5 ;;
+esac
+STUB
+  printf '#!/bin/sh\necho sleep >> "$MARKER"\n' > "$TEST_DIR/stub/sleep"
+  chmod +x "$TEST_DIR/stub/sleep"
+  run ext plugin_launchagents_pass
+  local first_status="$status" first_output="$output"
+  run ext plugin_launchagents_pass
+  [ "$first_status $status" = "0 0" ]
+  [ "$(cat "$MARKER")" = $'print-disabled\nprint-disabled' ]
+  [ "$first_output" = "⊘ Skipping com.acme.sync (disabled in launchd)" ]
+  [ "$output" = "$first_output" ]
+  [ ! -e "$pending" ]
+  grep -q "dotfiles-acme/bin/run" "$dest"
+}
+
+@test "6b: a failed load reports the label and retries the same plist next time" {
+  mkdir -p "$PLUGIN/launchagents"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  cat > "$TEST_DIR/stub/launchctl" <<'STUB'
+#!/bin/bash
+echo "$1" >> "$MARKER"
+case "$1" in
+  print) exit 113 ;;
+  bootstrap) exit "${LOAD_STATUS:-0}" ;;
+esac
+STUB
+  LOAD_STATUS=64 run ext plugin_launchagents_pass
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"could not load com.acme.sync"* ]]
+  [[ "$output" != *"→ loaded"* ]]
+  [ "$(grep -c '^bootstrap$' "$MARKER")" -eq 1 ]
+  run ext plugin_launchagents_pass
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^bootstrap$' "$MARKER")" -eq 2 ]
 }
 
 @test "6b: an undeclared Label is refused and not installed" {

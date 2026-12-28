@@ -57,7 +57,7 @@ fi
 printf '%s\n' "$*" > "$GH_POSTED"
 prev=""
 for a in "$@"; do
-  case "$a" in *=@-|-) cat > "$GH_STDIN" ;; esac
+  case "$a" in *=@-|-|--json) [ -t 0 ] || cat > "$GH_STDIN" ;; esac
   case "$prev" in --body-file|--notes-file) cat "$a" > "$GH_BODY" ;; esac
   case "$prev" in --input) [ "$a" = - ] || cat "$a" > "$GH_STDIN" ;; esac
   prev="$a"
@@ -819,4 +819,194 @@ Actions: ${{ github.event.pull_request.number }} and github.event.repository.nam
   run env -u BATS_TEST_FILENAME DOTFILES_PUBLIC_PUSH_ALLOWLIST=/dev/null \
     "$GH_WRAPPER" pr comment 8 -R fyodoriv/careerbrew --body "plain text"
   assert_blocked "pattern file"
+}
+
+# ── Release asset contents (issue #1154) ─────────────────────────────
+
+@test "blocks a private term inside a release asset" {
+  printf 'host list: zzwidgetcorp\n' > "$TEST_DIR/notes.txt"
+  run "$GH_WRAPPER" release upload v1.0.0 -R octo/tool "$TEST_DIR/notes.txt"
+  assert_blocked "asset contents: private-pattern match"
+  run "$GH_WRAPPER" release create v1.0.0 -R octo/tool "$TEST_DIR/notes.txt#Build log"
+  assert_blocked "asset contents: private-pattern match"
+}
+
+@test "refuses a release asset that is not text" {
+  printf 'abc\000def\n' > "$TEST_DIR/tool.bin"
+  run "$GH_WRAPPER" release upload v1.0.0 -R octo/tool "$TEST_DIR/tool.bin"
+  assert_blocked "not readable as text"
+  [[ "$output" == *"dotfiles leak allow --once"* ]]
+  printf 'caf\351\n' > "$TEST_DIR/latin.txt"
+  run "$GH_WRAPPER" release upload v1.0.0 -R octo/tool "$TEST_DIR/latin.txt"
+  assert_blocked "not readable as text"
+}
+
+@test "refuses a release asset over the size limit or not a regular file" {
+  head -c 10485761 /dev/zero | tr '\0' 'a' > "$TEST_DIR/big.log"
+  run "$GH_WRAPPER" release upload v1.0.0 -R octo/tool "$TEST_DIR/big.log"
+  assert_blocked "larger than 10 MiB"
+  mkdir "$TEST_DIR/dist"
+  run "$GH_WRAPPER" release upload v1.0.0 -R octo/tool "$TEST_DIR/dist"
+  assert_blocked "not a regular file"
+}
+
+@test "a person's one-time grant lets a binary release asset through" {
+  mkdir -p "$HOME/.local/state/dotfiles"
+  printf 'any %s\n' "$(( $(date +%s) + 600 ))" > "$HOME/.local/state/dotfiles/leak-allow-once"
+  printf 'abc\000def\n' > "$TEST_DIR/tool.bin"
+  run "$GH_WRAPPER" release upload v1.0.0 -R octo/tool "$TEST_DIR/tool.bin"
+  assert_posted
+}
+
+@test "clean release assets and private targets still post" {
+  printf 'Fixture build log.\n' > "$TEST_DIR/build.log"
+  : > "$TEST_DIR/empty.txt"
+  run "$GH_WRAPPER" release upload v1.0.0 -R octo/tool "$TEST_DIR/build.log" "$TEST_DIR/empty.txt"
+  assert_posted
+  rm -f "$GH_POSTED"
+  printf 'abc\000zzwidgetcorp\n' > "$TEST_DIR/tool.bin"
+  STUB_VISIBILITY=private run "$GH_WRAPPER" release upload v1.0.0 -R octo/tool "$TEST_DIR/tool.bin"
+  assert_posted
+}
+
+# ── gh aliases (issue #1154) ─────────────────────────────────────────
+
+# Make the stub answer "gh alias list" in gh's own output format.
+_with_aliases() {
+  export GH_ALIASES="$TEST_DIR/aliases.yml"
+  cat > "$GH_ALIASES"
+  mv "$GH_STUB" "$GH_STUB.base"
+  cat > "$GH_STUB" <<'STUB'
+#!/bin/bash
+if [ "$1 $2" = "alias list" ]; then
+  [ -z "${STUB_ALIAS_FAIL:-}" ] || exit 1
+  cat "$GH_ALIASES"
+  exit 0
+fi
+exec "$0.base" "$@"
+STUB
+  chmod +x "$GH_STUB"
+}
+
+@test "blocks a private term sent through an alias" {
+  _with_aliases <<'YML'
+ic: issue create
+chain: ic --repo octo/tool
+pr mine: pr comment 8 -R octo/tool
+say: issue comment 3 -R octo/tool --body "$1"
+raw: api -X POST repos/octo/tool/issues/1/comments
+YML
+  run "$GH_WRAPPER" ic -R octo/tool --title "zzwidgetcorp rollout" --body "Plain."
+  assert_blocked "title: private-pattern match"
+  run "$GH_WRAPPER" chain --title "zzwidgetcorp rollout" --body "Plain."
+  assert_blocked "title: private-pattern match"
+  run "$GH_WRAPPER" pr mine --body "zzwidgetcorp notes"
+  assert_blocked "body: private-pattern match"
+  run "$GH_WRAPPER" say "zzwidgetcorp notes"
+  assert_blocked "body: private-pattern match"
+  run "$GH_WRAPPER" raw -f "body=zzwidgetcorp"
+  assert_blocked "field body: private-pattern match"
+}
+
+@test "refuses a shell alias that can write to GitHub" {
+  _with_aliases <<'YML'
+boom: '!gh issue create --title "$1"'
+sneaky: '!gh pr view 1 | sh'
+two: |
+    !gh pr list
+    gh issue close 1
+YML
+  local name
+  for name in boom sneaky two; do
+    run "$GH_WRAPPER" "$name" hello
+    assert_blocked "shell alias"
+  done
+}
+
+@test "read-only aliases still run as typed" {
+  _with_aliases <<'YML'
+co: pr checkout
+mine: '!gh pr list --author @me | grep "$1" | head -n 5'
+titles: |
+    !gh pr list --json title --jq '.[] | .title'
+YML
+  run "$GH_WRAPPER" co 8
+  assert_posted
+  [ "$(cat "$GH_POSTED")" = "co 8" ]
+  run "$GH_WRAPPER" mine zzwidgetcorp
+  assert_posted
+  [ "$(cat "$GH_POSTED")" = "mine zzwidgetcorp" ]
+  run "$GH_WRAPPER" titles
+  assert_posted
+  no_visibility_lookup
+}
+
+@test "a clean write alias posts as the command it names" {
+  _with_aliases <<'YML'
+ic: issue create -R octo/tool
+YML
+  run "$GH_WRAPPER" ic --title "Fixture title" --body "Plain."
+  assert_posted
+  [[ "$(cat "$GH_POSTED")" == "issue create -R octo/tool --title Fixture title"* ]]
+}
+
+@test "an unreadable alias list refuses an unknown command" {
+  _with_aliases <<'YML'
+ic: issue create
+YML
+  STUB_ALIAS_FAIL=1 run "$GH_WRAPPER" ic --title "Fixture title"
+  assert_blocked "could not read the gh aliases"
+}
+
+@test "built-in read commands do not ask for the alias list" {
+  run "$GH_WRAPPER" pr view 8 -R octo/tool
+  assert_posted
+  run "$GH_WRAPPER" run list
+  assert_posted
+  ! grep -q '^alias list' "$GH_CALLS"
+}
+
+# ── Projects and workflow inputs (issue #1154) ───────────────────────
+
+@test "blocks a private term in project writes" {
+  run "$GH_WRAPPER" project item-create 1 --owner octo --title "zzwidgetcorp rollout"
+  assert_blocked "title: private-pattern match"
+  run "$GH_WRAPPER" project item-edit --id X1 --body "zzwidgetcorp notes"
+  assert_blocked "body: private-pattern match"
+  run "$GH_WRAPPER" project create --owner octo --title "zzwidgetcorp board"
+  assert_blocked "title: private-pattern match"
+  run "$GH_WRAPPER" project edit 1 --readme "zzwidgetcorp plan"
+  assert_blocked "readme: private-pattern match"
+  run "$GH_WRAPPER" project item-edit --id X1 --field-id F1 --text "zzwidgetcorp"
+  assert_blocked "field text: private-pattern match"
+  run "$GH_WRAPPER" project field-create 1 --name "zzwidgetcorp" --data-type TEXT
+  assert_blocked "name: private-pattern match"
+}
+
+@test "clean project writes and project reads still run" {
+  run "$GH_WRAPPER" project item-create 1 --owner octo --title "Fixture task" -t "{{.id}}"
+  assert_posted
+  rm -f "$GH_POSTED"
+  run "$GH_WRAPPER" project item-list 1 --owner zzwidgetcorp
+  assert_posted
+}
+
+@test "blocks a private term in workflow run inputs" {
+  run "$GH_WRAPPER" workflow run ci.yml -R octo/tool -f "note=zzwidgetcorp"
+  assert_blocked "field note: private-pattern match"
+  run "$GH_WRAPPER" workflow run ci.yml -R octo/tool --raw-field="title=zzwidgetcorp"
+  assert_blocked "field title: private-pattern match"
+  printf 'zzwidgetcorp\n' > "$TEST_DIR/input.txt"
+  run "$GH_WRAPPER" workflow run ci.yml -R octo/tool -F "note=@$TEST_DIR/input.txt"
+  assert_blocked "field note: private-pattern match"
+  run bash -c 'printf "{\"note\":\"zzwidgetcorp\"}" | "$0" workflow run ci.yml -R octo/tool --json' "$GH_WRAPPER"
+  assert_blocked "input: private-pattern match"
+}
+
+@test "clean workflow run inputs still reach gh" {
+  run "$GH_WRAPPER" workflow run ci.yml -R octo/tool --ref main -f "name=fixture"
+  assert_posted
+  run bash -c 'printf "{\"name\":\"fixture\"}" | "$0" workflow run ci.yml -R octo/tool --json' "$GH_WRAPPER"
+  assert_posted
+  [ "$(cat "$GH_STDIN")" = '{"name":"fixture"}' ]
 }

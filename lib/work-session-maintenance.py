@@ -343,9 +343,10 @@ def memory(report):
 
 def scratch(settings, report):
     _, _, _, model_days, scratch_days = settings
+    # The cleanup stops itself at 840 s, so its report arrives before the 900 s kill.
     env = dict(os.environ, LOCAL_MODELS_PRUNE_DAYS=str(model_days),
-               AGENT_SCRATCH_DIR_IDLE_DAYS=str(scratch_days))
-    status, output = command([str(ROOT / "bin/agent-scratch-prune"), "--weekly"], 300, env=env)
+               AGENT_SCRATCH_DIR_IDLE_DAYS=str(scratch_days), AGENT_SCRATCH_TIMEOUT_SECONDS="840")
+    status, output = command([str(ROOT / "bin/agent-scratch-prune"), "--weekly"], 900, env=env)
     for line in output.splitlines():
         if re.fullmatch(r"removed unreserved model: [A-Za-z0-9_./:@+-]+ \([0-9.]+ [KMGTP]?B\)", line):
             report.append(line)
@@ -356,11 +357,18 @@ def scratch(settings, report):
             report.append(line)
         elif re.fullmatch(r"agent-scratch-prune: freed [0-9.]+ GiB in [0-9]+ item\(s\)", line):
             report.append(line)
+        elif re.fullmatch(r"local-models: time limit reached; [0-9]+ model\(s\) not looked at; "
+                          r"the next run starts again from the full list", line):
+            report.append(line)
         elif line == "agent-scratch-prune: scratch skipped (active working directories could not be checked)":
             report.append("Scratch skipped: active working directories could not be checked.")
     if status:
         raise StepError("scratch or model cleanup needs review; run agent-scratch-prune --dry-run")
     if "agent-scratch-prune: scratch skipped " in output:
+        return
+    if "agent-scratch-prune: time limit reached" in output:
+        report.append("Cleanup reached its time limit before it finished. Models it did not look at "
+                      "are not counted; the next run starts again.")
         return
     if "agent-scratch-prune: freed " not in output:
         report.append("Scratch skipped: cleanup is busy or a real-time app is running.")

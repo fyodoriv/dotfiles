@@ -136,3 +136,17 @@ teardown() {
   [[ "$fixes" == *"enterprise.gcloud_user_dir=dotfiles-install-aws-gcloud --gcloud"* ]]
   [[ "$fixes" != *"awscli"* ]]
 }
+
+@test "enterprise: a java command without a Java runtime is not installed Java" {
+  # macOS ships /usr/bin/java also when no JDK exists. It only exits with 1.
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/bin/java"
+  local failed="" java_repair="unset" java_advice=""
+  check() {
+    [ "$1" != enterprise.java ] || { java_repair="$4"; java_advice="${5:-}"; }
+    eval "$3" >/dev/null 2>&1 || failed="$failed $1"
+  }
+  source "$BATS_TEST_DIRNAME/../modules/enterprise/doctor.sh"
+  [ "$failed" = " enterprise.java" ]
+  [ -z "$java_repair" ]
+  [[ "$java_advice" == *"brew install --cask temurin@21"* ]]
+}

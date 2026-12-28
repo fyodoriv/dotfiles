@@ -1016,3 +1016,24 @@ YAML
   PATH="$TEST_DOTFILES/bin:$PATH" run source "$BATS_TEST_DIRNAME/../modules/agentbrew/doctor.sh"
   [[ "$output" == *'path hook coverage: pass'* ]]
 }
+
+@test "agentbrew: an old npm copy of Claude Code is found with npm 9 and later" {
+  cat > "$TEST_DIR/bin/npm" <<SH
+#!/bin/sh
+[ "\$*" = "prefix -g" ] && { echo "$TEST_DIR/npm-prefix"; exit 0; }
+echo "Unknown command" >&2
+exit 1
+SH
+  chmod +x "$TEST_DIR/bin/npm"
+  local result=""
+  check_advisory() { :; }
+  check() {
+    [ "$1" = agentbrew.claude_no_npm_leftover ] || return 0
+    if eval "$3"; then result=clean; else result=leftover; fi
+  }
+  source "$BATS_TEST_DIRNAME/../modules/agentbrew/doctor.sh"
+  [ "$result" = clean ]
+  mkdir -p "$TEST_DIR/npm-prefix/lib/node_modules/@anthropic-ai/claude-code"
+  source "$BATS_TEST_DIRNAME/../modules/agentbrew/doctor.sh"
+  [ "$result" = leftover ]
+}

@@ -423,3 +423,17 @@ _mk_ide() {
     [ "$fail_count" -le 1 ]   # at most symlink.ideavimrc on full
   done
 }
+
+@test "jetbrains: a plugin install gets a longer time limit than other repairs" {
+  _mk_ide "$TEST_HOME/Library/Application Support/JetBrains/WebStorm2024.3"
+  echo "Example Plugin" > "$TEST_DOTFILES/jetbrains/recommended_plugins.txt"
+  local seen=""
+  FIX_TIMEOUT=30
+  check_advisory() { :; }
+  check() {
+    case "$1" in plugins.recommended.*) seen="$FIX_TIMEOUT" ;; esac
+  }
+  source "$BATS_TEST_DIRNAME/../modules/jetbrains/doctor.sh"
+  [ "$seen" = 180 ]
+  [ "$FIX_TIMEOUT" = 30 ]
+}

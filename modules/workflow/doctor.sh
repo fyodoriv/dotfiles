@@ -7,6 +7,54 @@ source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
 source "$DOTFILES_DIR/lib/self-reload.sh"
 export -f launchagent_retired _self_reload_dir self_reload_is_self self_reload_defer self_reload_claim
 
+# Inspect the installed paths, including binary plists. Jobs often send both
+# streams to one file. Read metadata only and report each file once.
+_wf_large_job_logs() {
+  python3 - "$HOME/Library/LaunchAgents" "${DOTFILES_LAUNCH_DAEMONS:-/Library/LaunchDaemons}" <<'PY'
+import plistlib
+import stat
+import sys
+from pathlib import Path
+from xml.parsers.expat import ExpatError
+
+seen = set()
+large = []
+for directory in sys.argv[1:]:
+    for plist in sorted(Path(directory).glob("com.dotfiles.*.plist")):
+        try:
+            with plist.open("rb") as stream:
+                job = plistlib.load(stream)
+        except (OSError, ValueError, ExpatError, plistlib.InvalidFileException):
+            continue
+        if not isinstance(job, dict):
+            continue
+        for key in ("StandardOutPath", "StandardErrorPath"):
+            name = job.get(key)
+            if not isinstance(name, str) or not name.startswith("/"):
+                continue
+            try:
+                info = Path(name).stat()
+            except (OSError, ValueError):
+                continue
+            identity = info.st_dev, info.st_ino
+            if identity in seen or not stat.S_ISREG(info.st_mode) or info.st_size <= 100_000_000:
+                continue
+            seen.add(identity)
+            size = f"{info.st_size / 1_000_000:.6f}".rstrip("0").rstrip(".")
+            large.append(f"{name} ({size} MB)")
+print(", ".join(large))
+PY
+}
+
+_wf_log_warning=""
+if ! ${LIST_MODE:-false}; then
+  _wf_log_warning="$(_wf_large_job_logs)" || _wf_log_warning="could not inspect job logs"
+fi
+check_advisory "launchagents.log_sizes" \
+  "Managed launchd logs over 100 MB: ${_wf_log_warning:-none}" \
+  '[ -z "$_wf_log_warning" ]' \
+  "Review the named logs and fix repeated errors. Trim open logs in place."
+
 # ── One LaunchAgent per job ───────────────────────────────────────────
 # A legacy or hand-installed copy of a managed agent runs the job twice.
 # `dotfiles apply` removes the copies that lib/launchagent-duplicates.sh

@@ -1582,6 +1582,13 @@ before any start, so even a manual start never opens a public listener or
 sends anonymous statistics. It backs up a changed Homebrew config first.
 Netdata reads its config only at start, so apply also restarts a boot daemon
 that is older than its config.
+
+Setup and the 30-minute `dotfiles-sync` job check the Netdata launchd log.
+Above 40 MB they keep the newest 5 MB in the same file. The open writer
+can keep appending without a restart. The log can grow between checks.
+If sync is off, only setup trims it. Run `dotfiles doctor --module workflow`
+to see managed launchd logs over 100 MB.
+
 Boot start runs as your unprivileged user (never
 root) through `/Library/LaunchDaemons/com.dotfiles.netdata.plist`; run
 `dotfiles-netdata-setup --boot-steps` for the numbered one-time `sudo` steps,

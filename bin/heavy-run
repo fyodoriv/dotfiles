@@ -436,7 +436,10 @@ case "${1:-}" in
       # CPU cores that a set of process trees uses now, from one ps call.
       sub tree_cpu {
         my %kids; my %cpu;
-        for (split /\n/, cmd_out("ps -A -o pid= -o ppid= -o pcpu=")) {
+        my $ps = cmd_out("ps -A -o pid= -o ppid= -o pcpu=");
+        # A sandbox can forbid ps. No answer is not the same as no load.
+        return undef unless $ps =~ /\d/;
+        for (split /\n/, $ps) {
           next unless /^\s*(\d+)\s+(\d+)\s+([\d.]+)/;
           push @{$kids{$2}}, $1; $cpu{$1} = $3;
         }
@@ -514,9 +517,12 @@ case "${1:-}" in
         } else { $capped = 0; }
         # How much of the load comes from heavy-run runs: when it is small, waiting
         # does not lower the load, and the floor keeps the queue moving.
-        printf "load from heavy-run runs: about %.1f cores (%d running; the cap holds runs from %d running)\n",
-          tree_cpu(@pids), scalar @busy, $loadfloor > 1 ? $loadfloor : 1
-          if $capped && @busy;
+        if ($capped && @busy) {
+          my $cpu = tree_cpu(@pids);
+          printf "load from heavy-run runs: %s%d running; the cap holds runs from %d running)\n",
+            defined $cpu ? sprintf("about %.1f cores (", $cpu) : "unknown (ps is not allowed here; ",
+            scalar @busy, $loadfloor > 1 ? $loadfloor : 1;
+        }
       }' "$dir" "$lock" "$owner" "$queue" "$slots_set" "$maxload" "$loadfloor"
     ;;
 esac

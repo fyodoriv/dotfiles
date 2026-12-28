@@ -777,7 +777,7 @@ without_inert_branch_text() {
   local LC_ALL=C spans start end kind replacement suffix stripped="$command"
   local semicolon='^[[:blank:]]*;'
   case "$command" in
-    *echo*|*--arg*|*-C*--show-current*) ;;
+    *echo*|*printf*|*--arg*|*-C*--show-current*) ;;
     *) return 1 ;;
   esac
   spans=$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
@@ -809,7 +809,7 @@ print_loop_only() {
   # shfmt and the shells read some characters differently (a backslash, a
   # carriage return, a comment sign in $( )). Only the characters that the
   # #1553 command needs reach the parser.
-  local other=$'*[!A-Za-z0-9 \n"$()*./;|-]*'
+  local other=$'*[!A-Za-z0-9_ \n"$()*./;|-]*'
   # shellcheck disable=SC2254 # $other is a pattern.
   case "$command" in $other) return 1 ;; esac
   words=$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |

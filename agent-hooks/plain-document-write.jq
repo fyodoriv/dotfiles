@@ -43,10 +43,22 @@ def simple_call:
     ((.Redirs // []) | length) == 0 and
     .Cmd.Type == "CallExpr" and ((.Cmd.Assigns // []) | length) == 0);
 
+def static_operand:
+  ((plain_word // "") | test("^[A-Za-z0-9_./-]+$")) or
+  ((.Parts | length) == 1 and .Parts[0].Type == "DblQuoted" and .Parts[0].Dollar != true and
+    (.Parts[0].Parts | length == 1 and
+      (.[0] | .Type == "ParamExp" and .Short == true and
+        (.Param.Value | test("^[A-Za-z_][A-Za-z0-9_]*$")))));
+
 def literal_argument_spans:
   standalone_call | .Stmts[0] | simple_call | .Cmd.Args
   | if (.[0] | plain_word) == "echo" then
       .[1:][] | select(quoted_issue_word)
+    elif length == 4 and (.[0] | plain_word) == "printf" and
+         (.[1] | quoted_issue_word) and
+         (.[1].Parts[0] | (.Value // ([.Parts[].Value] | join(""))) == "%s %s\\n") and
+         (.[2] | static_operand) and (.[3] | quoted_issue_word) then
+      .[3]
     elif length == 6 and ([.[0:3][] | plain_word] == ["jq", "-n", "--arg"]) and
          (.[3] | plain_word | strings | test("^[A-Za-z_][A-Za-z0-9_]*$")) and
          (.[4] | quoted_issue_word) and
@@ -56,13 +68,6 @@ def literal_argument_spans:
     else empty
     end
   | [.Pos.Offset, .End.Offset, "argument"];
-
-def static_repo_operand:
-  ((plain_word // "") | test("^[A-Za-z0-9_./-]+$")) or
-  ((.Parts | length) == 1 and .Parts[0].Type == "DblQuoted" and .Parts[0].Dollar != true and
-    (.Parts[0].Parts | length == 1 and
-      (.[0] | .Type == "ParamExp" and .Short == true and
-        (.Param.Value | test("^[A-Za-z_][A-Za-z0-9_]*$")))));
 
 def quoted_substitution:
   select((.Parts | length) == 1 and .Parts[0].Type == "DblQuoted" and .Parts[0].Dollar != true)
@@ -76,7 +81,7 @@ def repo_branch_query:
   quoted_substitution | simple_call | .Cmd.Args
   | select(length == 5 and
       (.[0] | plain_word) == "git" and (.[1] | plain_word) == "-C" and
-      (.[2] | static_repo_operand) and
+      (.[2] | static_operand) and
       (.[3] | plain_word) == "branch" and (.[4] | plain_word) == "--show-current");
 
 def repo_branch_comparison_spans:
@@ -292,7 +297,7 @@ def printed_word($name):
   (.Parts // [])
   | length == 1 and (.[0] | .Type == "DblQuoted" and .Dollar != true and
       all((.Parts // [])[];
-        .Type == "Lit" or loop_value($name) or
+        (.Type == "Lit" and (.Value | contains("_") | not)) or loop_value($name) or
         (.Type == "CmdSubst" and ((.Stmts // []) | length) == 1 and
           (.Stmts[0] | folder_query($name)))));
 

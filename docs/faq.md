@@ -89,7 +89,13 @@ See the [forking guide](forking-guide.md). Key steps: fork the repo, update `.ch
 dotfiles update   # pulls latest + re-applies
 ```
 
-Or let the auto-sync LaunchAgent handle it — it runs every 30 minutes.
+Automatic sync is off by default. Set `auto_sync: true` in the chezmoi
+configuration and run `dotfiles apply` to install the sync LaunchAgent.
+It runs at load and every 30 minutes. This setting also enables hourly
+tooling sync. See [sync behavior](multi-machine.md#how-sync-works).
+
+Run `launchctl print "gui/$(id -u)/com.dotfiles.dotfiles-sync"`.
+Check `runs` and `last exit code`. Zero means the last run succeeded.
 
 ### What does `dotfiles doctor` actually check?
 
@@ -187,6 +193,9 @@ Homebrew not on PATH. Check: `ls /opt/homebrew/bin/brew`. If missing, install Ho
 A tracked file was edited directly. Preview: `chezmoi diff`. Accept dotfiles version: `chezmoi apply --force`. Or keep your version: `chezmoi re-add ~/.zshrc`.
 
 ### LaunchAgents not running
+
+Check that you enabled the job first. See the
+[sync checks](troubleshooting.md#dotfiles-not-auto-updating-sync-launchagent-fails-silently).
 
 ```bash
 dotfiles doctor --fix --module workflow

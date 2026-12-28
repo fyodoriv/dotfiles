@@ -1,5 +1,20 @@
 # Observability
 
+The former `com.dotfiles.app-priority` LaunchAgent ran every 60 seconds.
+[Its retirement](https://github.com/fyodoriv/dotfiles/pull/1391) stopped
+the scheduled calls. Old entries stay in the usage log. Compare recent
+counts before attributing a large share of the log to an active job.
+Set `DOTFILES_STATS_FILE` to the path of your `.dotfiles-stats.jsonl` log.
+
+```bash
+tail -n 2000 "$DOTFILES_STATS_FILE" | jq -s '
+  def counts: {total: length, priority: map(select(.task == "app-priority")) | length};
+  {window: counts, last_day: (map(select((.timestamp | fromdate? // 0) >= now - 86400)) | counts)}'
+```
+
+If new entries keep appearing, run `dotfiles-launchagent-drift` to check
+for a retired job. Manual calls and custom schedules still record runs.
+
 `app-priority` timing records include an allowlisted `runtime` value (`rust`
 or `shell`). It identifies the path selected for that run. It does not record
 process names or command contents.

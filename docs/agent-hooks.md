@@ -276,6 +276,10 @@ Beside another command, only a `.md` or `.txt` note file is trusted: a `.json`
 file can be the command list of a Git hook tool. A relative note path is refused
 when the call contains `cd`.
 
+The branch guard treats the last argument of a standalone
+`printf "%s %s\n" "$label" "example"` as text when it is a quoted literal.
+It still checks command substitutions and commands after the note.
+
 One loop that only prints each folder's branch passes (#1553):
 
 ```bash
@@ -283,7 +287,8 @@ ls -d wt/x*; for d in wt/x*; do echo "$d $(git -C $d branch --show-current) $(gi
 ```
 
 The command may hold only these characters, read in the byte locale: ASCII
-letters, digits, space, line feed and `" $ ( ) * . / - ; |`. `shfmt` and the
+letters, digits, space, line feed and `" $ ( ) * . / - ; |`. Plain paths
+in listings and loop items may also contain underscores. `shfmt` and the
 shells read some other characters differently, such as a backslash, a carriage
 return or `#` inside `$( )`. Any other character keeps the strict reading.
 

@@ -5,6 +5,9 @@
 # acquire_lock "caller-name"  →  returns 0 if acquired, 1 if locked by another
 # release_lock                →  removes the lock file
 #
+# A stale lock is removed under a kernel lock on "$DOTFILES_LOCK.guard", so
+# only one command takes it over. The guard file stays; it holds no state.
+#
 # A group lock records its leader's PID. After DOTFILES_LOCK_MAX_AGE seconds
 # (default 6 hours), check for reuse of the process or group ID.
 
@@ -47,6 +50,25 @@ _lock_owner_alive() {
     *dotfiles*) return 0 ;;
   esac
   return 1
+}
+
+# What one lock file is: its modification time and content.
+_lock_identity() {
+  stat -f %m "$DOTFILES_LOCK" 2>/dev/null || stat -c %Y "$DOTFILES_LOCK" 2>/dev/null
+  cat "$DOTFILES_LOCK" 2>/dev/null
+}
+
+# Removes the lock only while it still is the one judged stale ($1). Without
+# this, a second command that judged the same old lock removed the new lock of
+# the first. The kernel frees the flock when the subshell ends, even on a crash.
+_lock_remove_stale() {
+  local judged="$1" message="$2"
+  (
+    perl -e 'open(my $guard, ">&=", 9) or exit 1; flock($guard, 2) or exit 1' || exit 1
+    [ "$(_lock_identity)" = "$judged" ] || exit 0
+    warn "$message"
+    rm -f "$DOTFILES_LOCK" 2>/dev/null
+  ) 9>> "$DOTFILES_LOCK.guard"
 }
 
 acquire_lock() {
@@ -126,6 +148,8 @@ acquire_lock() {
       tries=$((tries + 1))
       lock_pid=$(head -1 "$DOTFILES_LOCK" 2>/dev/null || echo "")
     done
+    local judged
+    judged=$(_lock_identity)
     {
       IFS= read -r lock_pid || true
       IFS= read -r lock_caller || true
@@ -144,12 +168,11 @@ acquire_lock() {
       return 1
     fi
     # Stale lock — process is dead, or its PID was reused by another program
+    local message="[lock] Removing stale lock from $lock_caller (pid $lock_pid)"
     if [ -n "$lock_pid" ] && kill -0 "$lock_pid" 2>/dev/null; then
-      warn "[lock] Removing stale lock from $lock_caller (pid $lock_pid is not a dotfiles process)"
-    else
-      warn "[lock] Removing stale lock from $lock_caller (pid $lock_pid)"
+      message="[lock] Removing stale lock from $lock_caller (pid $lock_pid is not a dotfiles process)"
     fi
-    if rm -f "$DOTFILES_LOCK" 2>/dev/null; then
+    if _lock_remove_stale "$judged" "$message"; then
       continue
     fi
 

@@ -836,15 +836,37 @@ check_symlink() {
 # lines, so a chezmoi diff cannot tell us which keys belong to the user.
 _npmrc_local_keys() {
   [ -f "$2" ] && [ ! -L "$2" ] || return 1
-  CHEZMOI_SOURCE_DIR="$3" /bin/sh "$1" </dev/null | LC_ALL=C awk '
+  CHEZMOI_SOURCE_DIR="$3" /bin/sh "$1" </dev/null | LC_ALL=C awk -v sq="'" '
+    BEGIN {
+      # npm flags that may be named from a line without "=".
+      count = split("audit color commit-hooks dry-run engine-strict foreground-scripts " \
+        "force fund git-tag-version ignore-scripts legacy-peer-deps offline " \
+        "package-lock prefer-offline prefer-online progress save-exact " \
+        "sign-git-commit sign-git-tag strict-peer-deps strict-ssl timing " \
+        "unicode update-notifier", names, " ")
+      for (i = 1; i <= count; i++) flag[names[i]] = 1
+    }
     /^[[:space:]]*([#;]|$)/ { next }
     {
+      # npm reads a key without "=" as true. A section header is not a key.
+      if (/^[[:space:]]*\[/) exit 1
       sep = index($0, "=")
-      if (!sep) exit 1
-      key = substr($0, 1, sep - 1)
+      if (sep) {
+        key = substr($0, 1, sep - 1)
+        value = substr($0, sep + 1)
+      } else {
+        key = $0
+        sub(/[#;].*/, "", key)
+        value = "true"
+      }
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
-      value = substr($0, sep + 1)
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+      # npm drops the quotes around a key. An escape inside them is not read.
+      first = substr(key, 1, 1)
+      if (length(key) > 1 && (first == "\"" || first == sq) && substr(key, length(key)) == first) {
+        key = substr(key, 2, length(key) - 2)
+        if (index(key, "\\")) exit 1
+      }
       if (FILENAME == "-") {
         required[key] = value
         expected++
@@ -858,7 +880,8 @@ _npmrc_local_keys() {
       }
       # Omit registry URLs and scopes. Never echo arbitrary input.
       sub(/^.*:/, "", key)
-      if (key !~ /^[A-Za-z0-9_.-]+$/) key = "(other)"
+      # A line without "=" can be a pasted value: name only a listed flag.
+      if (key !~ /^[A-Za-z0-9_.-]+$/ || (!sep && !(key in flag))) key = "(other)"
       if (!listed[key]++) keys = keys (keys ? ", " : "") key
     }
     END {

@@ -70,6 +70,14 @@ run_hook() {
   done
 }
 
+@test "commands with escaped text stay refused (#1670)" {
+  for c in 'bash -c "echo \$HOME; make check"' 'sh -c "echo \$(make check)"' 'eval "echo \$x; make check"' \
+           'npx -c "echo \$x; make check"'; do
+    run_hook "$c"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c ($output)"; return 1; }
+  done
+}
+
 # Documented gaps (docs/agent-hooks.md): the hook is a guardrail, not a
 # security boundary. These pass on purpose; if one starts to block, update the doc.
 @test "known gaps: a command name built at run time and a script piped to a shell pass" {

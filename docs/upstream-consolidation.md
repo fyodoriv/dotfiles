@@ -557,8 +557,9 @@ and [preference conversion](https://github.com/osquery/osquery/blob/5.24.1/osque
 - **Upstream binaries:** Homebrew installs and updates them. The existing
   `com.dotfiles.dotfiles-upgrade` LaunchAgent runs topgrade on its schedule.
 - **[Weekly compatibility check](ci-setup.md#weekly-upstream-check):** a
-  hosted Mac tests chezmoi, Topgrade and mise. A failure updates one issue.
-  The check leaves local upgrades and formula pins unchanged.
+  hosted Mac tests chezmoi, Topgrade and mise. A failure updates one issue
+  with the formula and version. The local upgrade pins that formula until the
+  issue closes. pueue and osquery join this check when they are adopted.
 - **No auto-merge:** Homebrew updates are not PRs, so there is nothing to
   merge. Dependabot keeps its current GitHub Actions scope.
 - **The company layer** pins the base by Git tag and moves the pin after its

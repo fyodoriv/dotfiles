@@ -593,6 +593,38 @@ SH
   ' "$REPO_ROOT/.github/workflows/brew-audit.yml"
 }
 
+@test "weekly report names each failed formula with its version" {
+  export RUNNER_TEMP="$BATS_TEST_TMPDIR" GITHUB_OUTPUT="$BATS_TEST_TMPDIR/output"
+  export GITHUB_SERVER_URL=https://github.example.com GITHUB_REPOSITORY=example/dotfiles GITHUB_RUN_ID=123
+  ruby -ryaml -e '
+    steps = YAML.safe_load(File.read(ARGV.first), aliases: true).dig("jobs", "upstream", "steps")
+    ids = steps.map { |step| step["id"] }
+    abort unless %w[shadow checks topgrade].all? { |id| ids.include?(id) }
+    # One broken tool must not hide the others.
+    %w[shadow checks topgrade].each do |id|
+      condition = steps.find { |step| step["id"] == id }.fetch("if")
+      abort unless condition.include?("failure()") && condition.include?("steps.install.outcome")
+    end
+    puts steps.last.fetch("run")
+  ' "$REPO_ROOT/.github/workflows/brew-audit.yml" > "$RUNNER_TEMP/report.sh"
+  brew() { echo "$3 9.9.9"; }
+  export -f brew
+  export MISE=success CHEZMOI=failure TOPGRADE=failure
+  run bash -eo pipefail "$RUNNER_TEMP/report.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Failed formula: chezmoi 9.9.9"* ]]
+  [[ "$output" == *"Failed formula: topgrade 9.9.9"* ]]
+  [[ "$output" != *"Failed formula: mise"* ]]
+  # Mixed result: a failed check whose version cannot be read keeps its line,
+  # or the new report would release the Mac's hold.
+  brew() { [ "$3" = chezmoi ] && return 1; echo "$3 9.9.9"; }
+  export -f brew
+  run bash -eo pipefail "$RUNNER_TEMP/report.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Failed formula: chezmoi unknown"* ]]
+  [[ "$output" == *"Failed formula: topgrade 9.9.9"* ]]
+}
+
 @test "weekly report edits only an open bot issue and handles missing probe output" {
   export RUNNER_TEMP="$BATS_TEST_TMPDIR" GITHUB_REPOSITORY=example/dotfiles
   export GITHUB_SERVER_URL=https://github.example.com GITHUB_RUN_ID=123 REPORT=""
@@ -612,8 +644,18 @@ SH
   export PAGE_TWO='[{"number":2,"title":"Weekly upstream compatibility failure","user":{"login":"github-actions[bot]"}}]'
   run bash -eo pipefail "$RUNNER_TEMP/report.sh"
   [ "$status" -eq 0 ]
-  [ "$output" = "issue edit 2" ]
+  # A run that named no formula must keep the holds in the open issue.
+  [ "$output" = "issue comment 2" ]
   grep -Fq 'actions/runs/123' "$RUNNER_TEMP/report.md"
+  export REPORT="Failed formula: chezmoi 2.75.0"
+  run bash -eo pipefail "$RUNNER_TEMP/report.sh"
+  [ "$status" -eq 0 ]
+  [ "$output" = "issue edit 2" ]
+  export REPORT="Failed formula: "
+  run bash -eo pipefail "$RUNNER_TEMP/report.sh"
+  [ "$status" -eq 0 ]
+  [ "$output" = "issue comment 2" ]
+  export REPORT=""
   export PAGE_TWO='[]'
   run bash -eo pipefail "$RUNNER_TEMP/report.sh"
   [ "$status" -eq 0 ]

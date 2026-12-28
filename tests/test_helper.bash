@@ -14,6 +14,8 @@ esac
 # lib/stats.sh); a test that checks a write sets the variable back to 1.
 export DOTFILES_ERRORS_LOG=0
 export DOTFILES_STATS_LOG=0
+# No test asks GitHub for upstream holds (lib/upstream-holds.sh) by accident.
+export DOTFILES_UPSTREAM_HOLDS=0
 
 # Create isolated temp environment for each test
 setup() {

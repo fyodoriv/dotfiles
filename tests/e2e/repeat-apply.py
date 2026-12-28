@@ -33,7 +33,15 @@ with tempfile.TemporaryDirectory() as tmp:
 
     shims = root / "bin"
     shims.mkdir()
-    shutil.copy2(Path(os.environ["RUNNER_TEMP"]) / "chezmoi", shims)
+    # Doctor can change managed files such as netdata.conf. Accept the
+    # overwrite in this disposable home without a TTY. Keep dotfiles apply
+    # argument-free so it still measures the full fingerprint and record.
+    chezmoi = shims / "chezmoi"
+    chezmoi.write_text("""#!/bin/bash
+if [[ $1 == apply ]]; then set -- "$@" --force; fi
+exec "$PROFILE_CHEZMOI" "$@"
+""")
+    chezmoi.chmod(0o755)
     shutil.copy2(src / "tests/fixtures/linux-plutil.py", shims / "plutil")
     (shims / "plutil").chmod(0o755)
     for name in ("brew defaults launchctl killall sudo pmset mas osascript softwareupdate "
@@ -53,6 +61,7 @@ exit 0
     log = root / "times"
     env = dict(HOME=str(home), USER="fixture", SHELL="/bin/bash", CI="true",
                PATH=f"{shims}:/usr/bin:/bin", TMPDIR=tmp, PROFILE_LOG=str(log),
+               PROFILE_CHEZMOI=str(Path(os.environ["RUNNER_TEMP"]) / "chezmoi"),
                DOTFILES_INSTALL_PROFILE="full", GIT_TERMINAL_PROMPT="0")
 
     def run(*args):

@@ -372,8 +372,8 @@ How it decides:
    (`-c alias.x=...`) is checked as the command it runs. A quoted or escaped
    option value also reaches the parsed check, because it can hold a separator.
 5. The guard follows literal `cd` and `-C` paths from the hook's `cwd`.
-   A subshell keeps its own folder. A routine commit preserves ancestry,
-   so a commit and push can run together. The guard refuses a push if it
+   A subshell keeps its own folder. A routine commit or merge preserves
+   ancestry, so either can precede a push. The guard refuses a push if it
    cannot resolve the folder or Git settings, or if an earlier Git call can
    change the refs, history or configuration used by the check.
    Run `git push` separately from the intended worktree after earlier steps finish.

@@ -800,6 +800,7 @@ _replaced_repo() {
   git -C "$repo" update-ref refs/remotes/origin/main HEAD
   git -C "$repo" worktree add -q -b topic ../linked
   for text in 'git push' 'git -C ../shared push' 'git commit -m update && git push' \
+    'git merge --no-edit origin/main && git push' \
     'git status && git push' 'git -c user.name=Example push' 'git push && git push'; do
     _guard_in "$BATS_TEST_TMPDIR/linked" "$text"
     [ "$status" -eq 0 ] || { echo "$text: $output"; return 1; }

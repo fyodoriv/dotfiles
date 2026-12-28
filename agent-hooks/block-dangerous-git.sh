@@ -880,7 +880,8 @@ def nodes:
   else ., (.[]? | nodes) end;
 nodes | objects
 | if .Type? == "CallExpr" then
-    [(.Assigns[]? | .Name.Value | select(startswith("GIT_")) | . + "="),
+    [(.Assigns[]? | .Name.Value | select(startswith("GIT_") and
+       (IN("GIT_EDITOR", "GIT_SEQUENCE_EDITOR") | not)) | . + "="),
      (.Args[]? | word)] | select(length > 0) | @tsv
   elif .scope? == "enter" then "\u0004"
   elif .scope? == "leave" then "\u0005"
@@ -1062,6 +1063,7 @@ find_query_git() {
 }
 # Only replay literal Git selectors. Never evaluate a command or load an
 # arbitrary inline setting in the guard. The fallback ref queries use these too.
+history_opts=()
 query_git() { "${_query_git:-git}" ${history_opts[@]+"${history_opts[@]}"} "$@"; }
 
 # Replaced history: HEAD shares no commit with the default branch. A shallow
@@ -1090,6 +1092,7 @@ check_history() {
   [ -n "$dir" ] || return 0
   # A directory alone cannot identify an explicit Git context. Scope the
   # cache to this call, including any entries made by remember_unanswered.
+  local -a history_opts=(${selectors[@]+"${selectors[@]}"})
   if [ "${#history_opts[@]}" -gt 0 ]; then local _history_ok=$'\n'; fi
   # A large text can name push a hundred times: ask git once for each folder.
   # Remember a folder only after a definite answer. After a timeout, a signal or
@@ -1172,7 +1175,7 @@ check_worktree_add() {
 # the rest are the words after the git word.
 check_git_invocation() {
   local dir="$1" sub w j=0 staged=0 worktree=0 dot=0 msg=0 value=0
-  local -a history_opts=()
+  local -a selectors=()
   local history_unknown="$call_unknown"
   shift
   local -a a=("$@")
@@ -1189,10 +1192,11 @@ check_git_invocation() {
         esac
         case "${w#*=}" in
           ''|$'\001'*|*'$'*|*'`'*) history_unknown=1 ;;
-          *) history_opts+=("$w") ;;
+          *) selectors+=("$w") ;;
         esac
         value=1 ;;
-      --no-replace-objects|--bare) history_opts+=("${a[j]}"); j=$((j + 1)) ;;
+      --no-replace-objects) selectors+=("${a[j]}"); j=$((j + 1)) ;;
+      --bare) selectors+=("--git-dir=$dir"); j=$((j + 1)) ;;
       -c)
         # An inline alias runs its value: check that with the words after it.
         case "${a[j+1]-}" in
@@ -1321,10 +1325,12 @@ check_git_invocation() {
   # Embedded words in the fallback text scan can be repeated prose. Only
   # record state changes for a command, while still checking every Git word.
   [ "$embedded" = 0 ] || return 0
-  # A normal commit extends the current ancestry. Moving refs, changing
+  # Normal commits and merges preserve ancestry. Moving refs, changing
   # the graph or writing configuration can invalidate even a fresh lookup.
   case "$sub" in
-    checkout|switch|reset|rebase|merge|pull|fetch|remote|update-ref|symbolic-ref|\
+    merge)
+      case "${a[0]-}" in --abort|--quit) history_changed=1 ;; esac ;;
+    checkout|switch|reset|rebase|pull|fetch|remote|update-ref|symbolic-ref|\
     replace|filter-branch|filter-repo|config|am|cherry-pick|revert|bisect)
       history_changed=1 ;;
   esac
@@ -1551,7 +1557,7 @@ check_git_commands() {
   local _git_dir
   _git_detect=1 _git_hit=0
   case "$command" in
-    *'('*cd*')'*push*) _git_hit=1 ;;
+    *cd*push*) _git_hit=1 ;;
     *) text_scan ;;
   esac
   _git_detect=0

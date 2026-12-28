@@ -258,6 +258,59 @@ family_fixture() {
   printf '%s\n' '{"model":"ollama/qwen3-coder:30b","small_model":"ollama/qwen3-coder:30b"}' > "$LOCAL_MODELS_OPENCODE"
 }
 
+size_fixture() {
+  printf 'qwen\tqwen3:32b\n' > "$LOCAL_MODELS_CURRENT"
+  printf '%s\n' 'qwen3:4b small 3 GB now' 'qwen3:14b medium 9 GB now' > "$FAKE_STATE"
+  reserve judge qwen3:4b
+  reserve eval qwen3:14b
+}
+
+@test "check and status accept reserved sizes of the current version without the default size" {
+  size_fixture
+  run "$SCRIPT" check
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unreserved: 0.0 GB, missing: 0"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "an older version of the same size still fails both audits" {
+  size_fixture
+  echo 'qwen2.5:14b old 9 GB now' >> "$FAKE_STATE"
+  reserve legacy qwen2.5:14b
+  run "$SCRIPT" check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"stale config: qwen2.5:14b"* ]]
+  [[ "$output" != *"stale config: qwen3:"* ]]
+  run "$SCRIPT" status
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ERROR: qwen has"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "status lists an unreserved size beside reserved sizes" {
+  size_fixture
+  echo 'qwen3:8b extra 5 GB now' >> "$FAKE_STATE"
+  run "$SCRIPT" status
+  [[ "$output" == *"qwen3:8b"*"NOT reserved"* ]]
+  [[ "$output" == *"unreserved: 5.0 GB, missing: 0"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "the default size cannot satisfy a missing named size" {
+  size_fixture
+  echo 'qwen3:32b default 20 GB now' >> "$FAKE_STATE"
+  reserve large qwen3:32b qwen3:8b
+  run "$SCRIPT" check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"missing: qwen3:8b (ollama pull qwen3:8b)"* ]]
+  run "$SCRIPT" status
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"qwen3:8b"*"MISSING"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
 @test "status rejects duplicate families and lists every stale config" {
   family_fixture
   run "$SCRIPT" status

@@ -372,12 +372,14 @@ How it decides:
    (`-c alias.x=...`) is checked as the command it runs. A quoted or escaped
    option value also reaches the parsed check, because it can hold a separator.
 5. The guard follows literal `cd` and `-C` paths from the hook's `cwd`.
-   A subshell keeps its own folder. A routine commit or merge preserves
-   ancestry, so either can precede a push. The guard refuses a push if it
-   cannot resolve the folder or Git settings, or if an earlier Git call can
-   change the refs, history or configuration used by the check.
+   A subshell keeps its own folder. For a branch change, the guard checks
+   the named branch or start point in that worktree. A new branch without
+   a start point, a file checkout or an unresolved name keeps the current
+   tip. Routine fetch, pull, rebase, commit and merge steps can precede a push.
+   The guard refuses a push after an orphan checkout, a direct ref write,
+   a history filter or replacement, or an unresolved change to Git settings.
    Run `git push` separately from the intended worktree after earlier steps finish.
-   Pull and merge still skip an unknown folder.
+   When the folder is unknown, the guard skips the ancestry lookup.
    A shallow clone, an unborn `HEAD` or a missing default
    branch also skips it. The default branch is `origin/HEAD`, else
    `origin/main` or `origin/master`. A stale `origin/HEAD` can cause a false

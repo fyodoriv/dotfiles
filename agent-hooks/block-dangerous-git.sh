@@ -1082,10 +1082,38 @@ remember_unanswered() {
   fi
   _history_ok+="$1"$'\n'
 }
+# Remember a literal branch or start point by worktree, even across cd and -C.
+# File checkouts, a new branch at HEAD and unresolved names keep the prior tip.
+select_history_tip() {
+  local dir="$1" sub="$2" word ref="" skip=0 repo oid
+  local -a history_opts=(${selectors[@]+"${selectors[@]}"})
+  shift 2
+  case "$command" in *push*|*pull*|*merge*) ;; *) return 0 ;; esac
+  if [ "$_git_detect" = 1 ]; then _git_hit=1; return 0; fi
+  for word; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case "$word" in
+      --orphan|--orphan=*) history_changed=1; return 0 ;;
+      --) [ "$sub" != checkout ] || return 0 ;;
+      -b|-B|-c|-C|--create|--force-create) skip=1 ;;
+      -) ref='@{-1}' ;;
+      -*) ;;
+      *) [ -z "$ref" ] || return 0; ref="$word" ;;
+    esac
+  done
+  if [ "$history_unknown" = 1 ]; then history_changed=1; return 0; fi
+  [ -n "$dir" ] || return 0
+  case "$ref" in ''|HEAD|$'\001'*|*'$'*|*'`'*) return 0 ;; esac
+  find_query_git
+  oid="$(query_git -C "$dir" rev-parse -q --verify --end-of-options "$ref^{commit}" 2>/dev/null)" || return 0
+  repo="$(query_git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+  switched_dirs+=("$repo")
+  switched_oids+=("$oid")
+}
 check_history() {
-  local dir="$1" verb="$2" out def got unsure=0
+  local dir="$1" verb="$2" out def got unsure=0 tip=HEAD repo i
   local -a f
-  if [ "$verb" = push ] && { [ -z "$dir" ] || [ "$history_unknown" = 1 ] || [ "$history_changed" = 1 ]; }; then
+  if [ "$verb" = push ] && { [ "$history_unknown" = 1 ] || [ "$history_changed" = 1 ]; }; then
     git_block "git $verb" "The guard cannot determine the repository or history. Run git $verb separately from the intended worktree after earlier steps finish."
     return 0
   fi
@@ -1093,18 +1121,25 @@ check_history() {
   # A directory alone cannot identify an explicit Git context. Scope the
   # cache to this call, including any entries made by remember_unanswered.
   local -a history_opts=(${selectors[@]+"${selectors[@]}"})
-  if [ "${#history_opts[@]}" -gt 0 ]; then local _history_ok=$'\n'; fi
+  if [ "${#switched_dirs[@]}" -gt 0 ]; then
+    find_query_git
+    repo="$(query_git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+    for ((i = ${#switched_dirs[@]} - 1; i >= 0; i--)); do
+      if [ "${switched_dirs[i]}" = "$repo" ]; then tip="${switched_oids[i]}"; break; fi
+    done
+  fi
+  if [ "${#history_opts[@]}" -gt 0 ] || [ "$tip" != HEAD ]; then local _history_ok=$'\n'; fi
   # A large text can name push a hundred times: ask git once for each folder.
   # Remember a folder only after a definite answer. After a timeout, a signal or
   # another error, the next call for this folder asks again.
   case "$_history_ok" in *$'\n'"$dir"$'\n'*) return 0 ;; esac
   find_query_git
-  out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD \
+  out="$(query_git -C "$dir" rev-parse --is-shallow-repository "$tip" \
     --abbrev-ref refs/remotes/origin/HEAD 2>/dev/null)" || {
     # A missing ref gives 128. Another status is a lookup error.
     [ "$?" -eq 128 ] || unsure=1
     # No origin/HEAD: fall back to origin/main or origin/master.
-    out="$(query_git -C "$dir" rev-parse --is-shallow-repository HEAD 2>/dev/null)" || {
+    out="$(query_git -C "$dir" rev-parse --is-shallow-repository "$tip" 2>/dev/null)" || {
       # The push passes here. The calls below only decide what to remember.
       remember_unanswered "$dir"
       return 0
@@ -1126,7 +1161,7 @@ check_history() {
   def="${f[2]}"
   # A shallow clone cannot tell. A block is never remembered.
   if [ "${f[0]}" != false ] ||
-    query_git -C "$dir" merge-base HEAD "refs/remotes/$def" >/dev/null 2>&1; then
+    query_git -C "$dir" merge-base "$tip" "refs/remotes/$def" >/dev/null 2>&1; then
     [ "$unsure" -eq 1 ] || _history_ok+="$dir"$'\n'
     return 0
   fi
@@ -1325,14 +1360,18 @@ check_git_invocation() {
   # Embedded words in the fallback text scan can be repeated prose. Only
   # record state changes for a command, while still checking every Git word.
   [ "$embedded" = 0 ] || return 0
-  # Normal commits and merges preserve ancestry. Moving refs, changing
-  # the graph or writing configuration can invalidate even a fresh lookup.
+  # Predict explicit branch changes. Routine sync and integration commands
+  # keep the ancestry check without imposing a separate push.
   case "$sub" in
-    merge)
-      case "${a[0]-}" in --abort|--quit) history_changed=1 ;; esac ;;
-    checkout|switch|reset|rebase|pull|fetch|remote|update-ref|symbolic-ref|\
-    replace|filter-branch|filter-repo|config|am|cherry-pick|revert|bisect)
-      history_changed=1 ;;
+    checkout|switch) select_history_tip "$dir" "$sub" ${a[@]+"${a[@]}"} ;;
+    reset|update-ref|replace|filter-branch|filter-repo) history_changed=1 ;;
+    symbolic-ref|config)
+      case "${a[0]-}" in
+        --get*|--list|-l|--show-origin|--show-scope|get|list) ;;
+        *) [ "${#a[@]}" -lt 2 ] || history_changed=1 ;;
+      esac ;;
+    remote)
+      case "${a[0]-}" in add|remove|rm|rename|set-*) history_changed=1 ;; esac ;;
   esac
   return 0
 }
@@ -1415,6 +1454,7 @@ text_scan() {
 
 scan_words() {
   local _param_prefix='$' history_changed=0
+  local -a switched_dirs=() switched_oids=()
   local row text line word tail old_ifs="$IFS"
   local -a rows lines cw edited
   join_dir "" "${hook_cwd:-$PWD}"; _git_dir="$_jd"
@@ -1463,6 +1503,7 @@ scan_words() {
 # command runs text the parser cannot read, or the parse fails.
 parsed_scan() {
   local _param_prefix=$'\001$' history_changed=0
+  local -a switched_dirs=() switched_oids=()
   local calls line runner=0 word old_ifs="$IFS" depth=0
   local -a lines cw dirs
   command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1

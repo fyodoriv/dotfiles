@@ -296,13 +296,26 @@ _ghpl_take() {
     hostname) _ghpl_hostname="$val" ;;
     method) _ghpl_method="$val" ;;
     skip) ;;
-    input) _ghpl_item input "input" "$val" "${3:-}" ;;
+    input)
+      # gh uses the last scalar option. Never open a superseded path.
+      if [ -n "$_ghpl_input_index" ]; then
+        _ghpl_ik[$_ghpl_input_item]=skip
+        _ghpl_skip[$_ghpl_input_index]=1
+        if [ "$_ghpl_input_split" = 1 ]; then
+          _ghpl_skip[$((_ghpl_input_index - 1))]=1
+        fi
+      fi
+      _ghpl_input_index="$3"
+      _ghpl_input_split="${4:-0}"
+      _ghpl_input_item="${#_ghpl_ik[@]}"
+      _ghpl_item input "input" "$val" "$3"
+      ;;
     field-raw|field-typed)
       _ghpl_item "$_ghpl_k" "" "$val"
-      # A repo created through the API is private only when asked.
       case "$val" in
-        private=[Tt][Rr][Uu][Ee]|visibility=[Pp][Rr][Ii][Vv][Aa][Tt][Ee]|visibility=[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll])
-          _ghpl_newrepo_vis=private ;;
+        private=true|visibility=private|visibility=internal)
+          [ "$_ghpl_newrepo_vis" = public ] || _ghpl_newrepo_vis=private ;;
+        private=*|visibility=*) _ghpl_newrepo_vis=public ;;
       esac
       ;;
     gistfile) _ghpl_item gistfile "" "$val" ;;
@@ -408,6 +421,8 @@ _ghpl_parse() {
   _ghpl_ik=(); _ghpl_il=(); _ghpl_iv=(); _ghpl_ii=()
   _ghpl_repo_flag=""; _ghpl_hostname=""; _ghpl_method=""; _ghpl_endpoint=""
   _ghpl_url_ref=""; _ghpl_pos_ref=""; _ghpl_newrepo_vis=""
+  _ghpl_input_index=""; _ghpl_skip=(); _ghpl_repo_update=0
+  _ghpl_dynamic=0; _ghpl_unknown_target=0
   _ghpl_npos=0; _ghpl_gist_pos=0
   [ "$_ghpl_cmd" != api ] || _ghpl_sub=api
   case "$_ghpl_cmd ${2:-}" in
@@ -451,7 +466,7 @@ _ghpl_parse() {
           *)
             val="${args[$i]:-}"
             i=$((i + 1))
-            _ghpl_take "$arg" "$val" "$((i - 1))"
+            _ghpl_take "$arg" "$val" "$((i - 1))" 1
             ;;
         esac
         ;;
@@ -484,7 +499,7 @@ _ghpl_parse() {
 # Fills _ghpl_th/_ghpl_ts with the write targets and sets _ghpl_kind:
 # repo (check visibility), public (gists, graphql, no repo), or newrepo.
 _ghpl_resolve_targets() {
-  local h ep ref idx rest
+  local h ep ref idx rest owner repo base
   _ghpl_th=(); _ghpl_ts=(); _ghpl_kind=repo
   if [ -n "$_ghpl_hostname" ]; then
     _ghpl_norm_host "$_ghpl_hostname"
@@ -508,22 +523,35 @@ _ghpl_resolve_targets() {
       case "$ep" in
         repos/*/*)
           ref="${ep#repos/}"
-          case "$ref" in
-            *"{owner}"*|*"{repo}"*|:owner/*|*/:repo*)
+          owner="${ref%%/*}"
+          rest="${ref#*/}"
+          repo="${rest%%/*}"
+          if [ "${rest%/}" = "$repo" ] && [[ "$_ghpl_method" = [Pp][Aa][Tt][Cc][Hh] ]]; then
+            _ghpl_repo_update=1
+          fi
+          case "$owner/$repo" in
+            *"{owner}"*|*"{repo}"*|:owner/*|*/:repo)
               if [ -n "${GH_REPO:-}" ]; then
                 _ghpl_parse_ref "$GH_REPO"
                 _ghpl_add_target "$h" "$_ghpl_rs"
               else
                 _ghpl_cwd_targets
-                for idx in "${!_ghpl_th[@]}"; do _ghpl_th[$idx]="$h"; done
                 [ "${#_ghpl_th[@]}" -gt 0 ] || _ghpl_add_target "$h" ""
               fi
+              for idx in "${!_ghpl_th[@]}"; do
+                _ghpl_th[$idx]="$h"
+                base="${_ghpl_ts[$idx]}"
+                rest="$owner/$repo"
+                case "$owner" in '{owner}'|:owner) rest="${base%%/*}/$repo" ;; esac
+                case "$repo" in '{repo}'|:repo) rest="${rest%%/*}/${base#*/}" ;; esac
+                _ghpl_ts[$idx]="$rest"
+              done
               ;;
-            *)
-              rest="${ref#*/}"
-              _ghpl_add_target "$h" "${ref%%/*}/${rest%%/*}"
-              ;;
+            *) _ghpl_add_target "$h" "$owner/$repo" ;;
           esac
+          for rest in "${_ghpl_ts[@]}"; do
+            case "$rest" in /*|*/|*'{'*|*':'*) _ghpl_unknown_target=1 ;; esac
+          done
           ;;
         user/repos|orgs/*/repos)
           _ghpl_kind=newrepo
@@ -532,6 +560,12 @@ _ghpl_resolve_targets() {
           ;;
         *) _ghpl_kind=public; _ghpl_add_target "$h" "" ;;
       esac
+      # With --input, typed fields are query parameters, not body fields.
+      if [ -n "$_ghpl_input_index" ]; then
+        _ghpl_newrepo_vis=public
+      elif [ "$_ghpl_repo_update" = 1 ] && [ "$_ghpl_newrepo_vis" = public ]; then
+        _ghpl_kind=public
+      fi
       ;;
     project)
       # A project has its own visibility, not a repo's: count it as public.
@@ -769,6 +803,11 @@ _ghpl_field() {
       label="field $key" ;;
   esac
   before="${#_ghpl_pl[@]}"
+  if [ "$typed" = 1 ]; then
+    case "$val" in
+      *'{branch}'*|*'{owner}'*|*'{repo}'*|*':branch'*|*':owner'*|*':repo'*) _ghpl_dynamic=1 ;;
+    esac
+  fi
   if [ "$typed" = 1 ] && [ "${val#@}" != "$val" ]; then
     _ghpl_file "$label" "${val#@}" || return 1
   else
@@ -784,7 +823,7 @@ _ghpl_field() {
 
 _ghpl_input() {
   local path="$1" stream=0
-  if [ "$path" = "-" ]; then
+  if [ "$path" = "-" ] || [ "$path" = /dev/stdin ]; then
     _ghpl_buffer_stdin || return 1
     path="$_ghpl_stdin"
   elif [ ! -f "$path" ]; then
@@ -793,8 +832,21 @@ _ghpl_input() {
   fi
   [ -r "$path" ] || return 1
   _ghpl_new_piece "input" || return 1
-  cat "$path" > "$_ghpl_pf" 2>/dev/null || return 1
+  cat < "$path" > "$_ghpl_pf" 2>/dev/null || return 1
   path="$_ghpl_pf"
+  if [ "$_ghpl_kind" = newrepo ] || [ "$_ghpl_repo_update" = 1 ]; then
+    if ! _ghpl_newrepo_vis=$(jq -ser '
+      select(length == 1) | .[0] | objects |
+      if (.private == false or .visibility == "public") then "public"
+      elif (.private == true or .visibility == "private" or .visibility == "internal") then "private"
+      else "unchanged" end' < "$path" 2>/dev/null); then
+      echo "gh wrapper: provide one JSON object for repository visibility." >&2
+      exit 1
+    fi
+    if [ "$_ghpl_repo_update" = 1 ] && [ "$_ghpl_newrepo_vis" = public ]; then
+      _ghpl_kind=public
+    fi
+  fi
   if [ "$stream" = 1 ]; then
     _ghpl_graphql_stream="$path"
     _ghpl_graphql_stream_index="$2"
@@ -821,6 +873,7 @@ _ghpl_collect() {
     label="${_ghpl_il[$idx]}"
     val="${_ghpl_iv[$idx]}"
     case "$kind" in
+      skip) continue ;;
       text) _ghpl_text "$label" "$val" ;;
       file) _ghpl_file "$label" "$val" "${_ghpl_defer_agent_pr_body:-0}" ;;
       asset) _ghpl_asset "$label" "$val" ;;
@@ -966,6 +1019,10 @@ gh_public_leak_guard() {
   _ghpl_parse "$@"
   _ghpl_resolve_targets
   _ghpl_keep_github_targets || return 0
+  if [ "$_ghpl_unknown_target" = 1 ]; then
+    echo 'gh wrapper: specify a literal repository owner and name.' >&2
+    exit 1
+  fi
 
   _ghpl_stdin=""
   _ghpl_graphql_stream=""
@@ -973,7 +1030,7 @@ gh_public_leak_guard() {
   _ghpl_tmp="$(mktemp -d "${TMPDIR:-/tmp}/gh-leak.XXXXXX")"
   trap _ghpl_cleanup EXIT
   if ! _ghpl_collect; then
-    if _ghpl_confirm_public; then
+    if _ghpl_confirm_public || [ "$_ghpl_repo_update" = 1 ]; then
       echo "gh wrapper: blocked a write to public $_ghpl_target: could not collect request content." >&2
       if [ "$_ghpl_cmd" = api ]; then
         echo 'For API input, use a readable regular file or --input -.' >&2
@@ -993,7 +1050,8 @@ gh_public_leak_guard() {
       _ghpl_cleanup; trap - EXIT
       return 0
     fi
-    grep -sE '(^|[^A-Za-z0-9_])mutation([^A-Za-z0-9_]|$)' "$_ghpl_tmp"/p* \
+    # A field alias followed by a colon is not an operation keyword.
+    grep -sE '(^|[^A-Za-z0-9_])mutation([[:space:],]*$|[[:space:],]+[^[:space:],:]|[^A-Za-z0-9_:[:space:],])' "$_ghpl_tmp"/p* \
       >/dev/null 2>&1 || probe_status=$?
     case "$probe_status" in
       1)
@@ -1022,6 +1080,10 @@ gh_public_leak_guard() {
         return 0
         ;;
     esac
+  fi
+  if [ "$_ghpl_dynamic" = 1 ]; then
+    echo 'gh wrapper: supply a literal value with --raw-field instead of a typed placeholder.' >&2
+    exit 1
   fi
   _ghpl_load_patterns || pattern_load_status=$?
   # The owner's public repos need both patterns from a current file.

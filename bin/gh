@@ -296,6 +296,11 @@ if _gh_is_write_shaped "$@"; then
     esac
     set -- "${argv[@]}"
   fi
+  if [ "${#_ghpl_skip[@]}" -gt 0 ]; then
+    argv=("$@")
+    for idx in "${!_ghpl_skip[@]}"; do unset 'argv[idx]'; done
+    set -- "${argv[@]}"
+  fi
 fi
 
 # Orchestrator pipelines preserve attribution — exec straight through.
@@ -579,7 +584,7 @@ _ensure_agent_footer() {
   # footer. We normalize to one canonical footer regardless of what the
   # caller passed in. Idempotent: if only the canonical footer is present
   # the awk pass is a no-op.
-  tmp_file=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-strip.XXXXXX")
+  tmp_file=$(mktemp "$wrapper_dir/gh-wrapper-strip.XXXXXX")
   name="$(_agent_footer_name)"
   awk -v name="$name" '
     /^---[[:space:]]*$/ { divider = $0; have_divider = 1; next }
@@ -606,7 +611,7 @@ _ensure_agent_footer() {
     return 0
   fi
 
-  tmp_file=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-footer.XXXXXX")
+  tmp_file=$(mktemp "$wrapper_dir/gh-wrapper-footer.XXXXXX")
   awk 'BEGIN{n=0} {a[++n]=$0} END{
     while (n>0 && a[n] ~ /^[[:space:]]*$/) n--
     for (i=1;i<=n;i++) print a[i]
@@ -732,7 +737,7 @@ _prepare_body_tmp() {
   # PR create: full treatment — markdown normalisation, footer, and
   # owner template validation.
   if [ "${argv[0]} ${argv[1]}" = "pr create" ]; then
-    normalized=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-normalized.XXXXXX")
+    normalized=$(mktemp "$wrapper_dir/gh-wrapper-normalized.XXXXXX")
     _normalize_markdown_body "$tmp" > "$normalized"
     mv "$normalized" "$tmp"
     _ensure_agent_footer "$tmp"
@@ -751,24 +756,19 @@ _prepare_body_tmp() {
   _ensure_agent_footer "$tmp"
 }
 
-# Track temp files so we clean up on exit.
-WRAPPER_TMPS=()
-cleanup() {
-  for t in "${WRAPPER_TMPS[@]:-}"; do
-    [ -n "${t:-}" ] && [ -f "$t" ] && rm -f "$t"
-  done
-  return 0
-}
-trap cleanup EXIT INT TERM
+# Command substitutions cannot register files in a parent array.
+# Keep all filter outputs under one directory owned by the parent.
+wrapper_dir=$(mktemp -d "${TMPDIR:-/tmp}/gh-wrapper-files.XXXXXX")
+trap 'rm -rf "$wrapper_dir"' EXIT
+trap 'exit 1' INT TERM
 
 # Filter a body string and write it to a fresh temp file. Echo the
 # temp file path on stdout (the caller substitutes it into argv).
 _make_filtered_tmp() {
   body="$1"
-  tmp=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-body.XXXXXX")
+  tmp=$(mktemp "$wrapper_dir/gh-wrapper-body.XXXXXX")
   printf '%s' "$body" | _strip_agent_attribution_in_stream > "$tmp"
   _prepare_body_tmp "$tmp"
-  WRAPPER_TMPS+=("$tmp")
   printf '%s' "$tmp"
 }
 
@@ -782,8 +782,7 @@ _make_filtered_tmp() {
 _filter_comment_string() {
   local input tmp filtered
   input="$1"
-  tmp=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-comment.XXXXXX")
-  WRAPPER_TMPS+=("$tmp")
+  tmp=$(mktemp "$wrapper_dir/gh-wrapper-comment.XXXXXX")
   printf '%s' "$input" | _strip_agent_attribution_in_stream > "$tmp"
   if _gh_wrapper_is_agent_context; then
     _ensure_agent_footer "$tmp"
@@ -812,11 +811,11 @@ _filter_api_input_json() {
     echo "gh wrapper: --input requires jq for safe agent-attribution filtering; jq not found on PATH. Either install jq (brew install jq) or use -f body=… for body-bearing requests." >&2
     return 1
   fi
-  tmp=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-api-input.XXXXXX")
+  tmp=$(mktemp "$wrapper_dir/gh-wrapper-api-input.XXXXXX")
   if [ "$src" = "-" ]; then
     cat > "$tmp"
   else
-    cat "$src" > "$tmp"
+    cat < "$src" > "$tmp" || return 1
   fi
   # If the file isn't valid JSON, leave it alone — gh's own error
   # message is more helpful than ours would be.
@@ -828,15 +827,19 @@ _filter_api_input_json() {
   body=$(jq -r 'if (.body? | type) == "string" then .body else empty end' < "$tmp")
   if [ -n "$body" ] || jq -e 'has("body") and (.body | type) == "string"' < "$tmp" >/dev/null 2>&1; then
     filtered_body=$(_filter_comment_string "$body")
-    transformed=$(jq --arg val "$filtered_body" '.body = $val' < "$tmp") \
-      && printf '%s' "$transformed" > "$tmp"
+    if [ "$filtered_body" != "$body" ]; then
+      transformed=$(jq --arg val "$filtered_body" '.body = $val' < "$tmp") \
+        && printf '%s' "$transformed" > "$tmp"
+    fi
   fi
   # Top-level note (project cards)
   note=$(jq -r 'if (.note? | type) == "string" then .note else empty end' < "$tmp")
   if [ -n "$note" ] || jq -e 'has("note") and (.note | type) == "string"' < "$tmp" >/dev/null 2>&1; then
     filtered_note=$(_filter_comment_string "$note")
-    transformed=$(jq --arg val "$filtered_note" '.note = $val' < "$tmp") \
-      && printf '%s' "$transformed" > "$tmp"
+    if [ "$filtered_note" != "$note" ]; then
+      transformed=$(jq --arg val "$filtered_note" '.note = $val' < "$tmp") \
+        && printf '%s' "$transformed" > "$tmp"
+    fi
   fi
   printf '%s' "$tmp"
 }
@@ -925,8 +928,9 @@ while [ "$i" -lt "$nargs" ]; do
         i=$((i+1))
         if [ "$i" -lt "$nargs" ]; then
           next_val="${argv[$i]}"
-          case "$next_val" in
-            body=*)
+          case "$arg:$next_val" in
+            -F:body=@*|--field:body=@*) new_args+=("$arg" "$next_val") ;;
+            -f:body=*|-F:body=*|--raw-field:body=*|--field:body=*)
               raw_val="${next_val#body=}"
               filtered=$(_filter_comment_string "$raw_val")
               new_args+=("$arg" "body=$filtered")
@@ -942,6 +946,7 @@ while [ "$i" -lt "$nargs" ]; do
         new_args+=("$arg")
       fi
       ;;
+    -F=body=@*|--field=body=@*) new_args+=("$arg") ;;
     -f=body=*|--field=body=*|-F=body=*|--raw-field=body=*)
       if [ "$is_api_body" = "1" ]; then
         flag_prefix="${arg%%=body=*}"
@@ -974,8 +979,7 @@ while [ "$i" -lt "$nargs" ]; do
           # The initial leak scan leaves this agent PR body here. Scan the raw
           # bytes before stripping, with the same target and a separate
           # EXIT trap so the wrapper still cleans up both files.
-          raw=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-stream.XXXXXX")
-          WRAPPER_TMPS+=("$raw")
+          raw=$(mktemp "$wrapper_dir/gh-wrapper-stream.XXXXXX")
           cat < "$path" > "$raw"
           (gh_public_leak_guard "${new_args[@]}" --body-file "$raw" "${argv[@]:i+1}")
           path="$raw"
@@ -986,8 +990,7 @@ while [ "$i" -lt "$nargs" ]; do
           continue
         fi
       fi
-      tmp=$(mktemp "${TMPDIR:-/tmp}/gh-wrapper-body.XXXXXX")
-      WRAPPER_TMPS+=("$tmp")
+      tmp=$(mktemp "$wrapper_dir/gh-wrapper-body.XXXXXX")
       _strip_agent_attribution_in_stream < "$path" > "$tmp"
       _prepare_body_tmp "$tmp"
       new_args+=("$body_flag_target" "$tmp")
@@ -1001,7 +1004,6 @@ while [ "$i" -lt "$nargs" ]; do
       if [ "$is_api_body" = "1" ] && [ "$i" -lt "$nargs" ]; then
         path="${argv[$i]}"
         if tmp=$(_filter_api_input_json "$path") && [ -n "$tmp" ]; then
-          WRAPPER_TMPS+=("$tmp")
           new_args+=("--input" "$tmp")
         else
           # jq missing or filter failed — pass through verbatim and let
@@ -1018,7 +1020,6 @@ while [ "$i" -lt "$nargs" ]; do
       if [ "$is_api_body" = "1" ]; then
         path="${arg#*=}"
         if tmp=$(_filter_api_input_json "$path") && [ -n "$tmp" ]; then
-          WRAPPER_TMPS+=("$tmp")
           new_args+=("--input" "$tmp")
         else
           new_args+=("$arg")

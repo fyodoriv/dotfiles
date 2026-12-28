@@ -28,6 +28,14 @@ Use `-F file` or `-F -` (stdin) in place of `--body-file` for PR and
 issue creation, edits, comments, and PR reviews. Both forms apply the
 same attribution rules. In `gh api`, `-F` still supplies a field.
 
+For API writes, use a literal owner and repository when the checkout
+cannot resolve them. Supply literal text with `--raw-field`. The wrapper
+asks for explicit values when it cannot check a typed substitution.
+It checks repository creation and publication against the request body.
+Only the last `--input` supplies that body. Use `--input -` for stdin.
+The wrapper preserves typed stdin references and removes temporary
+payloads when the command exits.
+
 For agent-authored `gh pr create` bodies, `bin/gh` checks the
 [common opening](ship-it-reference.md#default-pr-body-skeleton) and prints
 the template on refusal. Replace each placeholder with a value on the

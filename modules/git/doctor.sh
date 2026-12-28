@@ -247,15 +247,16 @@ if command -v gh &>/dev/null; then
   }
   check "git.gh_protocol"       "gh CLI uses SSH protocol"    "[ \"\$(gh config get git_protocol 2>/dev/null)\" = 'ssh' ]"    "gh config set git_protocol ssh 2>/dev/null"
   check "git.gh_auth" "gh authenticated to github.com" \
-    "_git_gh_authenticated"
-  # Required scopes: repo, gist, read:org; plus workflow, admin:public_key and
-  # delete_repo when gh_admin_scopes is on (default: false).
-  # Re-add a missing scope: gh auth refresh -h github.com -s <scope>
-  _scopes="repo gist read:org"
-  [ "${GH_ADMIN_SCOPES:-false}" = "true" ] && _scopes="$_scopes workflow admin:public_key delete_repo"
+    "_git_gh_authenticated" "" \
+    "You: in Terminal run gh auth login -h github.com and complete sign-in. If --active is unsupported, upgrade gh first."
+  # bin/pr creates private PRs. HTTPS pushes through gh auth git-credential
+  # also need workflow when the branch changes workflow files.
+  _scopes="repo"
+  [ "${GH_ADMIN_SCOPES:-false}" = "true" ] && _scopes="$_scopes workflow"
   for _scope in $_scopes; do
     check "git.gh_scope.$_scope" "gh token has $_scope scope" \
-      "_git_gh_has_scope '$_scope'"
+      "_git_gh_has_scope '$_scope'" "" \
+      "gh cannot confirm $_scope. You: check gh auth status -h github.com --active in Terminal. If missing, run gh auth refresh -h github.com -s $_scope and authorize it."
   done
   unset _scope _scopes _git_gh_auth_snapshot_ready _git_gh_auth_snapshot_output _git_gh_auth_snapshot_status
   # A stored GITHUB_TOKEN overrides the keyring, so a stale one breaks gh with

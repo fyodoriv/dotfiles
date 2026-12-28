@@ -1242,12 +1242,13 @@ if $_agentbrew_runtime_allowed \
   elif $REPORT_MODE; then echo ""; echo "### 🤖 AgentBrew"
   else echo ""; echo -e "${BLUE}═══ AgentBrew ═══${NC}"; fi
 
-  if PATH="${_agentbrew_runtime_path:-$PATH}" _timeout 15 agentbrew status --ci >/dev/null 2>&1; then
+  # A caller's session marker is not part of the installed configuration.
+  if PATH="${_agentbrew_runtime_path:-$PATH}" _timeout 15 env -u CLAUDECODE agentbrew status --ci >/dev/null 2>&1; then
     $JSON_MODE && _json_add "agentbrew.status" "pass" "agentbrew status --ci — clean"
     pass "agentbrew status --ci — clean"
   else
-    $JSON_MODE && _json_add "agentbrew.status" "fail" "agentbrew status --ci — drift detected" "agentbrew status --fix"
-    fail "agentbrew status --ci — drift detected — fix: agentbrew status --fix"
+    $JSON_MODE && _json_add "agentbrew.status" "fail" "AgentBrew status failed. You: run env -u CLAUDECODE agentbrew status --ci in Terminal to inspect drift." "env -u CLAUDECODE agentbrew status --fix"
+    fail "AgentBrew status failed. You: run env -u CLAUDECODE agentbrew status --ci in Terminal to inspect drift — fix: env -u CLAUDECODE agentbrew status --fix"
     failed_check_ids+=("agentbrew.status")
   fi
 fi

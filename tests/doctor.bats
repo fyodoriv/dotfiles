@@ -809,7 +809,9 @@ case "$1 $2" in
     done
     echo "mcp: []" > "$output"
     ;;
-  "status --ci") exit 0 ;;
+  "status --ci")
+    if [ -n "${CLAUDECODE+x}" ]; then echo inherited >> "$AGENTBREW_CALL_LOG"; exit 1; fi
+    exit 0 ;;
   "doctor ") echo "agentbrew doctor should not be called" >&2; exit 42 ;;
   *) exit 0 ;;
 esac
@@ -831,12 +833,14 @@ EOF
     BASH_ENV= \
     ENV= \
     AGENTBREW_CALL_LOG="$TEST_DIR/agentbrew-calls.log" \
+    CLAUDECODE=1 \
     DOTFILES_LOCK="$TEST_DIR/doctor-agentbrew.lock" \
     DOTFILES_REPOS_DIR="$TEST_DIR/repos" \
     PATH="$TEST_DIR/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     bash "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --module agentbrew --quiet
 
   grep -qx 'status --ci' "$TEST_DIR/agentbrew-calls.log"
+  ! grep -qx inherited "$TEST_DIR/agentbrew-calls.log" || return 1
   ! grep -q '^doctor' "$TEST_DIR/agentbrew-calls.log"
 }
 

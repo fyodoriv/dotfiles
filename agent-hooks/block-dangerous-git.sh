@@ -441,7 +441,9 @@ git_words_delete_branch() {
     if [ "$a" -eq 1 ] || [ "$b" -eq 1 ]; then
       case "$word" in
         -C|--git-dir|--work-tree|--namespace) [ "$a" -eq 0 ] || nc=1; [ "$b" -eq 0 ] || nd=1 ;;
-        -c|--config-env) nd=1 ;;
+        -c) nd=1 ;;
+        --config-env) nd=1; _alias_candidate=1 ;;
+        --config-env=*) nb=1; _alias_candidate=1 ;;
         --git-dir=*|--work-tree=*|--namespace=*|--no-pager|-p|--paginate)
           [ "$a" -eq 0 ] || na=1; [ "$b" -eq 0 ] || nb=1 ;;
         -*) nb=1 ;;
@@ -455,10 +457,19 @@ git_words_delete_branch() {
       case "$word" in
         update-ref) uref=1 ;;
         push) push=1 ;;
+        # Reuse this pass to flag possible aliases. A shell separator can
+        # still be attached to a builtin in the unquoted word list.
+        status|diff|log|show|rev-parse|ls-files|fetch|add|switch|grep|tag|remote|branch) ;;
+        *) case "${word%%[;&|)]*}" in
+             status|diff|log|show) ;;
+             *) _alias_candidate=1 ;;
+           esac ;;
       esac
       if is_branch_word "$word"; then br=1; elif [ "$unk" -eq 1 ]; then other=1; fi
     fi
-    if is_git_word "${word##*/}"; then na=1; fi
+    if is_git_word "${word##*/}"; then na=1
+    else case "$word" in *[\(\;\&\|]git) _alias_candidate=1 ;; esac
+    fi
     a=$na b=$nb c=$nc d=$nd
   done
   return 1
@@ -881,7 +892,7 @@ def nodes:
 nodes | objects
 | if .Type? == "CallExpr" then
     [(.Assigns[]? | .Name.Value | select(startswith("GIT_") and
-       (IN("GIT_EDITOR", "GIT_SEQUENCE_EDITOR") | not)) | . + "="),
+       (IN("GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_PAGER", "GIT_SSH_COMMAND") | not)) | . + "="),
      (.Args[]? | word)] | select(length > 0) | @tsv
   elif .scope? == "enter" then "\u0004"
   elif .scope? == "leave" then "\u0005"
@@ -891,7 +902,7 @@ nodes | objects
     | select(.Op != ">&" or ($t | test("^([0-9]+-?|-)$") | not))
     | "\u0002" + ([$t] | @tsv)
   elif (.Name? | type) == "object" and .Value? != null and
-    (.Name.Value | IN("GIT_SEQUENCE_EDITOR", "GIT_EDITOR")) and
+    (.Name.Value | IN("GIT_SEQUENCE_EDITOR", "GIT_EDITOR", "GIT_PAGER", "GIT_SSH_COMMAND")) and
     (.Value | word | test("[Gg][Ii][Tt]|^\u0001")) then "\u0003"
   else empty end'
 
@@ -948,7 +959,7 @@ may_hide_option() {
   case "$1" in
     difftool) opt='--ex|[[:space:]"'\'']-[A-Za-z]*x' ;;
     grep) opt='--op|[[:space:]"'\'']-[A-Za-z]*O' ;;
-    config) opt='[aA][lL][iI][aA][sS]\.|[eE][dD][iI][tT][oO][rR]' ;;
+    config) opt='[aA][lL][iI][aA][sS]\.|[eE][dD][iI][tT][oO][rR]|[pP][aA][gG][eE][rR]|[sS][sS][hH][cC]' ;;
     fetch|pull) opt='--upl' ;;
     ls-remote) opt='--upl|--ex' ;;
     clone) opt='--upl|[[:space:]"'\'']-[A-Za-z]*u' ;;
@@ -989,7 +1000,7 @@ git_runs_argument() {
         case "$w" in -O?*|-[!-ef]*O?*|--op*=*) return 0 ;; esac
       done ;;
     config)
-      # An alias or editor value matters only when it can name git.
+      # Git can run an editor, pager or SSH command.
       for w; do
         case "$w" in !*[gG][iI][tT]*) return 0 ;; esac
         if [ "$key" -eq 1 ]; then
@@ -997,6 +1008,8 @@ git_runs_argument() {
         fi
         case "$w" in
           [cC][oO][rR][eE].[eE][dD][iI][tT][oO][rR]) key=1 ;;
+          [cC][oO][rR][eE].[pP][aA][gG][eE][rR]) key=1 ;;
+          [cC][oO][rR][eE].[sS][sS][hH][cC][oO][mM][mM][aA][nN][dD]) key=1 ;;
           [sS][eE][qQ][uU][eE][nN][cC][eE].[eE][dD][iI][tT][oO][rR]) key=1 ;;
           *) key=0 ;;
         esac
@@ -1206,6 +1219,20 @@ check_worktree_add() {
   [ "$ok" -eq 1 ] || git_block "git worktree add" "$hint"
 }
 
+# Treat alias values as data. A plain alias starts with a Git subcommand.
+check_alias_value() {
+  local hook_cwd="$1" command="$2" _git_dir _alias_depth=$((${_alias_depth:-0} + 1))
+  shift 2
+  [ "$_alias_depth" -le 8 ] || refuse "Git alias chain is too long. Spell out the command."
+  case "$command" in
+    !*) command="${command#!}" ;;
+    *) command="git $command" ;;
+  esac
+  command+=" $*"
+  text_scan
+  if looks_like_branch_delete; then block_branch_delete; fi
+}
+
 # Check one git invocation. $1 is the folder it runs in (empty when unknown);
 # the rest are the words after the git word.
 check_git_invocation() {
@@ -1243,7 +1270,14 @@ check_git_invocation() {
           *) history_unknown=1 ;;
         esac
         value=1; j=$((j + 2)) ;;
-      --namespace|--config-env|--super-prefix|--attr-source|--shallow-file)
+      --config-env|--config-env=*)
+        w="${a[j]}"
+        if [ "$w" = --config-env ]; then w="${a[j+1]-}"; j=$((j + 1)); else w="${w#*=}"; fi
+        case "$w" in
+          [aA][lL][iI][aA][sS].*) git_block "Git environment alias" "Spell out the Git command so the guard can check it." ;;
+        esac
+        history_unknown=1; value=1; j=$((j + 1)) ;;
+      --namespace|--super-prefix|--attr-source|--shallow-file)
         history_unknown=1; value=1; j=$((j + 2)) ;;
       -*=*) history_unknown=1; value=1; j=$((j + 1)) ;;
       -p|-P|-v|-h|--paginate|--no-pager|--literal-pathspecs|\
@@ -1356,6 +1390,31 @@ check_git_invocation() {
       done ;;
     worktree)
       [ "${a[0]-}" = add ] && check_worktree_add "$dir" ${a[@]+"${a[@]:1}"} ;;
+    config)
+      for ((j = 0; j + 1 < ${#a[@]}; j++)); do
+        case "${a[j]}" in
+          --get*|--unset*|get|unset|list) break ;;
+          [aA][lL][iI][aA][sS].*)
+            if [ "$_git_detect" = 1 ]; then _git_hit=1
+            elif [ "${_parsed:-0}" = 1 ]; then check_alias_value "$dir" "${a[j+1]}"
+            fi
+            break ;;
+        esac
+      done ;;
+    status|diff|log|show|rev-parse|ls-files|fetch|add|switch|grep|tag|remote|symbolic-ref|\
+    clone|init|rebase|cherry-pick|merge-base|show-ref|cat-file|ls-remote|for-each-ref|\
+    rev-list|diff-tree|diff-index|blame|submodule|apply|revert|help|version) ;;
+    *)
+      # Only look up a possible alias in its parsed worktree. Never run its value.
+      if [[ "$sub" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$ ]]; then
+        if [ "$_git_detect" = 1 ]; then _git_hit=1
+        elif [ "${_parsed:-0}" = 1 ] && [ -n "$dir" ]; then
+          find_query_git
+          if w="$(query_git -C "$dir" ${selectors[@]+"${selectors[@]}"} config --get "alias.$sub" 2>/dev/null)"; then
+            check_alias_value "$dir" "$w" ${a[@]+"${a[@]}"}
+          fi
+        fi
+      fi ;;
   esac
   # Embedded words in the fallback text scan can be repeated prose. Only
   # record state changes for a command, while still checking every Git word.
@@ -1502,6 +1561,7 @@ scan_words() {
 # Scan the words of each parsed simple command. Fails (status 1) when the
 # command runs text the parser cannot read, or the parse fails.
 parsed_scan() {
+  local _parsed=1
   local _param_prefix=$'\001$' history_changed=0
   local -a switched_dirs=() switched_oids=()
   local calls line runner=0 word old_ifs="$IFS" depth=0
@@ -1517,7 +1577,7 @@ parsed_scan() {
   for line in ${lines[@]+"${lines[@]}"}; do
     case "$line" in
       $'\002'*) redirect_is_plain "${line#?}" || runner=1; continue ;;
-      $'\003') runner=1; continue ;; # Git runs this editor value.
+      $'\003') runner=1; continue ;; # Git runs this setting.
       $'\004') dirs[depth]="$_git_dir"; depth=$((depth + 1)); continue ;;
       $'\005') depth=$((depth - 1)); _git_dir="${dirs[depth]}"; continue ;;
     esac
@@ -1607,18 +1667,24 @@ check_git_commands() {
 }
 
 # A cheap text test first: most commands name none of these git subcommands.
+_alias_candidate=0 _checked_git=0
 case "$command" in
   *[gG][iI][tT]*)
     case "$command" in
       *reset*|*clean*|*checkout*|*restore*|*stash*|*push*|*pull*|*merge*|*commit*|*worktree*|*branch*'$'*|*update-ref*'$'*)
-        check_git_commands ;;
+        check_git_commands; _checked_git=1 ;;
     esac ;;
 esac
 
 # Checked last so a merged-branch delete never masks another blocked command.
 # The subcommand is parsed, so "git -C <dir> branch", "-d -f", "--delete --force",
 # "-fd", and a flag after the branch name are checked like the plain form.
-if looks_like_branch_delete; then
+_branch_hit=0
+if looks_like_branch_delete; then _branch_hit=1; fi
+if [ "$_checked_git" = 0 ] && { [ "$_alias_candidate" = 1 ] || [ "$_branch_hit" = 1 ]; }; then
+  check_git_commands
+fi
+if [ "$_branch_hit" = 1 ]; then
   # Keep every segment, including the Python body, in the branch detector.
   _segments=""
   find_boundary_parser || true

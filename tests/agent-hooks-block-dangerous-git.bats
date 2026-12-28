@@ -1695,3 +1695,63 @@ _check_in_folder() {
     [ "$status" -eq 2 ] || { echo "expected block, got $status: $text"; return 1; }
   done
 }
+
+@test "#1565 a push checks the parent history after a subshell" {
+  _replaced_repo "$BATS_TEST_TMPDIR/parent"
+  _guard_repo "$BATS_TEST_TMPDIR/other"
+  _guard_in "$BATS_TEST_TMPDIR/parent" '(cd ../other && git status) && git push'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"replaced history"* ]]
+}
+
+@test "#1565 a shared parent history passes after a subshell" {
+  _guard_repo "$BATS_TEST_TMPDIR/parent"
+  _replaced_repo "$BATS_TEST_TMPDIR/other"
+  _guard_in "$BATS_TEST_TMPDIR/parent" '(cd ../other && git status) && git push'
+  [ "$status" -eq 0 ]
+}
+
+@test "#1565 configured aliases check the command and its arguments" {
+  _guard_repo "$BATS_TEST_TMPDIR/repo"
+  git -C "$BATS_TEST_TMPDIR/repo" config alias.sample reset
+  _guard_in "$BATS_TEST_TMPDIR/repo" 'git sample --hard'
+  [ "$status" -eq 2 ]
+  _guard_in "$BATS_TEST_TMPDIR/repo" "A='stash drop' git --config-env=alias.sample=A sample"
+  [ "$status" -eq 2 ]
+}
+
+@test "#1565 a configured status alias passes" {
+  _guard_repo "$BATS_TEST_TMPDIR/repo"
+  git -C "$BATS_TEST_TMPDIR/repo" config alias.sample 'status --short'
+  _guard_in "$BATS_TEST_TMPDIR/repo" 'git sample'
+  [ "$status" -eq 0 ]
+}
+
+@test "#1565 storing a hard reset alias is refused" {
+  _check_command_text "git config alias.sample 'reset --hard'"
+  [ "$status" -eq 2 ]
+}
+
+@test "#1565 storing a log alias passes" {
+  _check_command_text "git config alias.sample 'log --oneline'"
+  [ "$status" -eq 0 ]
+}
+
+@test "#1565 pager and SSH settings check Git commands" {
+  local text
+  for text in "git config core.pager 'git reset --hard'" \
+    "git config core.sshCommand 'git stash drop'" \
+    "GIT_PAGER='git reset --hard' git log" "GIT_SSH_COMMAND='git stash drop' git fetch"; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || return 1
+  done
+}
+
+@test "#1565 ordinary pager and SSH commands pass" {
+  local text
+  for text in "git config core.pager 'less -R'" "git config core.sshCommand 'ssh -v'" \
+    "GIT_PAGER=cat git log" "GIT_SSH_COMMAND='ssh -v' git fetch"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || return 1
+  done
+}

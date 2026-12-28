@@ -237,9 +237,7 @@
 {{- if hasKey . "launchagents_off" -}}
 {{-   $launchagentsOff = .launchagents_off -}}
 {{- end -}}
-{{/* gh_admin_scopes makes the git doctor require the workflow,
-     admin:public_key and delete_repo gh scopes. Default: false, so agents do
-     not need power to delete repos or change SSH keys unless opted in. */ -}}
+{{/* Opt in to checking workflow for HTTPS pushes that edit workflows. */ -}}
 {{- $ghAdminScopes := false -}}
 {{- if hasKey . "gh_admin_scopes" -}}
 {{-   $ghAdminScopes = .gh_admin_scopes -}}

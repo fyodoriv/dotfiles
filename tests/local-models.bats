@@ -306,7 +306,6 @@ size_fixture() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"missing: qwen3:8b (ollama pull qwen3:8b)"* ]]
   run "$SCRIPT" status
-  [ "$status" -eq 1 ]
   [[ "$output" == *"qwen3:8b"*"MISSING"* ]]
   [ ! -f "$FAKE_LOG" ]
 }

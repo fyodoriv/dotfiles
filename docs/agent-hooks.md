@@ -813,6 +813,9 @@ resolve a command built at runtime.
 `.chezmoiscripts/run_after_kimi-orca-goal-guard.sh` inside its own
 `dotfiles-kimi-orca-goal-guard` block (Orca's `orca-managed-kimi-hooks` block
 is left untouched).
+A linked `config.toml` stays a link: the script writes to its target. An empty
+`hooks = []` line is replaced by the block. Any other inline `hooks` value gives
+a warning, the file stays, and the apply goes on.
 
 Inside an Orca chat (`ORCA_STRUCTURED_SESSION=1` or `ORCA_AGENT_SESSION_ID`
 is set), Kimi runs as `kimi acp`. When the model calls `CreateGoal` (or

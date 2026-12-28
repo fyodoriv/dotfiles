@@ -16,7 +16,8 @@ hook="$HOME/.config/dotfiles/hooks/kimi-orca-goal-guard.sh"
 
 [ -f "$config" ] || exit 0
 
-python3 - "$config" "$hook" "$mode" <<'PY'
+rc=0
+python3 - "$config" "$hook" "$mode" <<'PY' || rc=$?
 import os
 import re
 import sys
@@ -28,6 +29,8 @@ except ImportError:
     tomllib = None
 
 config_path, hook_path, mode = sys.argv[1], sys.argv[2], sys.argv[3]
+# Write to the real target of a link, so the person's link stays.
+config_path = os.path.realpath(config_path)
 begin = "# >>> dotfiles-kimi-orca-goal-guard (managed by dotfiles; do not edit) >>>"
 end = "# <<< dotfiles-kimi-orca-goal-guard <<<"
 raw_command = f'/bin/bash "{hook_path}"'
@@ -74,15 +77,24 @@ if matches:
         return block + "\n" if seen == 1 else ""
     updated = pattern.sub(replace_block, original)
 else:
-    sep = "" if original.endswith("\n") or not original else "\n"
-    updated = original + sep + "\n" + block + "\n"
+    # An empty `hooks = []` line blocks [[hooks]] tables and holds nothing, so
+    # drop it. Only the lines before the first table header are top level.
+    header = re.search(r"(?m)^[ \t]*\[", original)
+    top = header.start() if header else len(original)
+    empty = r"(?m)^[ \t]*hooks[ \t]*=[ \t]*\[[ \t]*\][ \t]*(?:#.*)?(?:\n|$)"
+    base = re.sub(empty, "", original[:top], count=1) + original[top:]
+    sep = "" if base.endswith("\n") or not base else "\n"
+    updated = base + sep + "\n" + block + "\n"
 
 if tomllib is not None:
     try:
         tomllib.loads(updated)
-    except ValueError as exc:
-        print(f"⚠ Refusing to write invalid Kimi config.toml ({exc})", file=sys.stderr)
-        sys.exit(1)
+    except ValueError:
+        # The original parsed, so `hooks` has a form [[hooks]] cannot extend.
+        # Exit 3: warn, change nothing, and let the apply go on.
+        print(f"⚠ {sys.argv[1]} sets hooks inline, so the goal guard was not added. "
+              "Change hooks to [[hooks]] tables, then run dotfiles apply.", file=sys.stderr)
+        sys.exit(3)
 
 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(config_path), prefix=".config.toml.")
 try:
@@ -95,6 +107,9 @@ except BaseException:
         os.unlink(tmp)
     raise
 PY
+
+[ "$rc" -ne 3 ] || exit 0
+[ "$rc" -eq 0 ] || exit "$rc"
 
 if [ "$mode" = "apply" ]; then
   echo "✓ Kimi Orca goal guard wired in $config"

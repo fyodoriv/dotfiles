@@ -36,10 +36,15 @@ die() { echo "✗ $1" >&2; exit "${2:-1}"; }
 # The limits table and current values, from the env script (one source).
 # State owner: this process.
 KEYS=() VALS=() DEFS=() CEILS=() SRCS=() NEW_VALS=()
-while IFS=$'\t' read -r k v d c s; do
-  KEYS+=("$k") VALS+=("$v") DEFS+=("$d") CEILS+=("$c") SRCS+=("$s")
-done < <(bash "$ENV_SCRIPT" --print-limits)
-[ "${#KEYS[@]}" -gt 0 ] || die "could not read the limits table from $ENV_SCRIPT"
+_read_limits() {
+  local k v d c s
+  KEYS=() VALS=() DEFS=() CEILS=() SRCS=()
+  while IFS=$'\t' read -r k v d c s; do
+    KEYS+=("$k") VALS+=("$v") DEFS+=("$d") CEILS+=("$c") SRCS+=("$s")
+  done < <(bash "$ENV_SCRIPT" --print-limits)
+  [ "${#KEYS[@]}" -gt 0 ] || die "could not read the limits table from $ENV_SCRIPT"
+}
+_read_limits
 
 _index() {
   local i
@@ -158,6 +163,8 @@ _set() {
 
   case "$decision" in
     approved-*)
+      # One save at a time, so the log order is the save order.
+      _lock || die "Approved, but the save lock could not be taken; nothing changed." 1
       _log "$id" "$decision" "$changes" || die "Approved, but the log line could not be written; nothing changed." 1
       _save
       echo "✓ Approved. Saved $LIMITS_FILE."
@@ -210,9 +217,25 @@ OSA
   fi
 }
 
-# _save: writes every non-default value of NEW_VALS, atomically, mode 600.
+# _lock: holds the save lock on fd 9 until this process ends. The kernel drops
+# it then, also after a crash, so no stale lock can stay.
+_lock() {
+  local file="$HOME/.local/state/dotfiles/limits-save.lock"
+  mkdir -p "$(dirname "$file")" && exec 9>>"$file" &&
+    perl -MFcntl=:flock -e 'alarm 60; open(my $f, ">&=", 9) or exit 1; flock($f, LOCK_EX) or exit 1'
+}
+
+# _save: reads the file again (another approval may have saved while the
+# dialog was open), changes only the approved names, then writes every
+# non-default value, atomically, mode 600. Call _lock first.
 _save() {
   local i v tmp
+  local -a before=("${VALS[@]}") proposed=("${NEW_VALS[@]}")
+  _read_limits
+  NEW_VALS=("${VALS[@]}")
+  for i in "${!KEYS[@]}"; do
+    [ "${proposed[$i]}" = "${before[$i]}" ] || NEW_VALS[$i]="${proposed[$i]}"
+  done
   mkdir -p "$(dirname "$LIMITS_FILE")"
   tmp="$(mktemp "$(dirname "$LIMITS_FILE")/.guard-limits.XXXXXX")"
   {

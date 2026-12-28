@@ -135,7 +135,7 @@ if command -v uv &>/dev/null; then
     done
     # pip3 if available
     uv_pip="$uv_dir/pip3.13"
-    if [ -x "$uv_pip" ]; then
+    if [ -x "$uv_pip" ] && { [ -L "$_py_link_dir/pip3" ] || [ ! -e "$_py_link_dir/pip3" ]; }; then
       ln -sf "$uv_pip" "$_py_link_dir/pip3" 2>/dev/null && echo "  ✓ $_py_link_dir/pip3 → $uv_pip"
     fi
     unset _py_link_dir

@@ -30,7 +30,9 @@ same attribution rules. In `gh api`, `-F` still supplies a field.
 A `gh api -F body=@file` value (also `@-`) of a comment, issue or pull
 request call goes through the same attribution filter. A file without an
 attribution line keeps its typed reference and bytes. Other calls stay
-unchanged.
+unchanged. The call is read from the path after `repos/<owner>/<name>/`, so a
+repository named `issues` or `pulls` changes nothing. For `gh api graphql`,
+the filter also reads a mutation in `-F query=@file`, on github.com targets.
 
 For API writes, use a literal owner and repository when the checkout
 cannot resolve them. Supply literal text with `--raw-field`. The wrapper

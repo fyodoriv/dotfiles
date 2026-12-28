@@ -1065,6 +1065,12 @@ gh_public_leak_guard() {
         _ghpl_cleanup; trap - EXIT; return 0
         ;;
       0)
+        # bin/gh reads the name of the call here, so a query file is read once.
+        for idx in "${!_ghpl_pl[@]}"; do
+          [ "${_ghpl_pl[$idx]}" = "field query" ] || continue
+          printf -v f '%s/p%04d' "$_ghpl_tmp" "$idx"
+          IFS= read -r -d '' _ghpl_query_text < "$f" || true
+        done
         if [ -n "$_ghpl_graphql_stream" ]; then
           echo "gh wrapper: GraphQL writes require a readable regular file or --input -." >&2
           exit 1

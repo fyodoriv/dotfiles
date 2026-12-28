@@ -1179,3 +1179,33 @@ assert_attribution_filtered() {
   run grep -c 'synthetic file text' "$GH_API_BODY"
   [ "$output" = 0 ]
 }
+
+# ── Footer gaps: GraphQL query files, repositories named issues (#1680) ──
+
+@test "gh api graphql with the query in a file filters the comment body" {
+  prove_gh_stub
+  attributed_body_file
+  # shellcheck disable=SC2016  # GraphQL variables, not shell ones
+  printf '%s\n' 'mutation($id: ID!, $body: String!) {' \
+    '  addComment(input: {subjectId: $id, body: $body}) { clientMutationId }' '}' >"$TEST_DIR/query.graphql"
+  run env AGENT_PUBLIC_WRITE_GUARD=1 "$GH_WRAPPER" api graphql \
+    -F "query=@$TEST_DIR/query.graphql" -F id=X -F "body=@$TEST_DIR/comment.md"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  assert_attribution_filtered
+  grep -q 'Written by an agent, not Fyodor' "$GH_API_BODY"
+}
+
+@test "gh api release text in a repository named issues or pulls stays unchanged" {
+  prove_gh_stub
+  attributed_body_file
+  local name
+  for name in issues pulls comments; do
+    : >"$GH_API_BODY"
+    run "$GH_WRAPPER" api "repos/o/$name/releases" -F "body=@$TEST_DIR/comment.md"
+    [ "$status" -eq 0 ] || { echo "$name: $output"; return 1; }
+    cmp "$TEST_DIR/comment.md" "$GH_API_BODY"
+    run "$GH_WRAPPER" api "repos/o/$name/issues/1/comments" -F "body=@$TEST_DIR/comment.md"
+    [ "$status" -eq 0 ]
+    assert_attribution_filtered
+  done
+}

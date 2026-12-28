@@ -85,17 +85,21 @@ jobs:
       - name: Configure chezmoi
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
       - name: Check the final stats writer at teardown
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           proof=$(mktemp -d)
           mkdir "$proof/tests"
           cp -R bin lib config "$proof/"
-          cp tests/test_helper.bash "$proof/tests/"
+          cp tests/test_helper.bash tests/host-load.bash "$proof/tests/"
           # Slow only the second asynchronous command write in this isolated copy.
           sed '/^      log_command /i\      if [ -s "$DOTFILES_COMMANDS_FILE" ]; then sleep 0.5; fi' bin/dotfiles > "$proof/bin/dotfiles"
+          git show "$BASE_SHA:tests/telemetry.bats" > "$proof/original.bats"
           # Snapshot before cleanup. Drain the writer even if the snapshot fails.
-          awk '
+          instrument() {
+            awk '
             /^teardown\(\) {/ {
               print
               print "  local observed=$(wc -l < \"$DOTFILES_COMMANDS_FILE\")"
@@ -107,9 +111,20 @@ jobs:
               print "  echo \"timing records at teardown=$observed after drain=2\""
               print "  [ \"$observed\" -eq 2 ]"
             }
-          ' tests/telemetry.bats > "$proof/tests/telemetry.bats"
+            ' "$1" > "$proof/tests/telemetry.bats"
+          }
           filter='^a normal command on a terminal asks once'
-          ./bin/heavy-run bats --filter "$filter" "$proof/tests/telemetry.bats"
+          check_writer() {
+            ./bin/heavy-run bats --formatter tap --filter "$filter" "$proof/tests/telemetry.bats"
+          }
+          instrument "$proof/original.bats"
+          if check_writer > "$proof/red.log" 2>&1; then
+            echo 'Expected the original test to reach teardown early'
+            exit 1
+          fi
+          cat "$proof/red.log"
+          grep -Fq 'timing records at teardown=1 after drain=2' "$proof/red.log"
+          grep -Fq 'not ok 1 a normal command on a terminal asks once' "$proof/red.log"
       - name: Check that production code does not throttle processes
         if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         run: ./bin/heavy-run bats tests/no-process-throttling.bats

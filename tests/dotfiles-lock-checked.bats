@@ -89,9 +89,9 @@ stub_cmd() {
   printf '%s\nsync\n' "$$" > "$DOTFILES_LOCK"
   stub_cmd topgrade 'exit 0'
 
-  run env PATH="$STUB_DIR:/usr/bin:/bin" "$BATS_TEST_DIRNAME/../bin/dotfiles-upgrade" --yes
+  run env DOTFILES_UPGRADE_LOCK_WAIT=0 PATH="$STUB_DIR:/usr/bin:/bin" "$BATS_TEST_DIRNAME/../bin/dotfiles-upgrade" --yes < /dev/null
   [ "$status" -eq 75 ]
-  [[ "$output" == *"[lock] Skipping"* ]]
+  [[ "$output" == *"[lock] Timed out"* ]]
   [ ! -s "$COUNT" ]
   grep -Fq '[lock] Skipping' "$log"
   run "$SCRIPT" --log "$log"

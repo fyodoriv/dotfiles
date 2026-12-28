@@ -108,7 +108,11 @@ fi
 if ! $DRY_RUN; then
   confirm_yes "$YES" "upgrades the software of every package manager on this Mac (topgrade); that is hard to roll back"
   # Keep acquire_lock in this shell so its EXIT trap holds through topgrade.
-  if ! acquire_lock "upgrade" >&2; then
+  # The weekly job has no terminal and no second try for a week, so it waits
+  # for a running sync. A person gets the answer at once and can run it again.
+  _take_lock=(acquire_lock "upgrade")
+  [ -t 0 ] || _take_lock=(wait_for_lock "upgrade" "${DOTFILES_UPGRADE_LOCK_WAIT:-1800}")
+  if ! "${_take_lock[@]}" >&2; then
     printf '[lock] Skipping dotfiles-upgrade at %s — could not acquire lock\n' \
       "$(date '+%Y-%m-%d %H:%M')" >> "$UPGRADE_LOG" || true
     exit 75

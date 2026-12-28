@@ -22,7 +22,8 @@
 #
 # Rules, in order: a real-time app limits runs to its slot allowance. An exclusive run
 # holds the rest once active. For its first 600s in line, runs may start
-# if they fit before the last expected slot release. A capped project yields;
+# if they fit before both the last expected release and the 600s deadline.
+# A capped project yields;
 # then a free slot, and, while other runs are going, the ramp
 # (HEAVY_RUN_RAMP seconds since the last start), the 1-minute load (only
 # while HEAVY_RUN_LOAD_FLOOR runs or more go), memory pressure, and free memory
@@ -656,7 +657,8 @@ exec perl -e "$common_code"'
   my $browser_run = ($ENV{HEAVY_RUN_BROWSER_RUN} // "") eq "1" ? 1 : 0;
   delete $ENV{HEAVY_RUN_BROWSER_RUN};
   my $t0 = time;
-  my $wait_started = $exclusive ? Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) : 0;
+  sub monotonic { return Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()); }
+  my $wait_started = $exclusive ? monotonic() : 0;
   my $slotdir = "$dir/slots";
   my $last_start = "$dir/last-start";
   my $gate_open = "$dir/gate-open";
@@ -1143,6 +1145,7 @@ exec perl -e "$common_code"'
       $invalid_ticket_project = 1 unless defined $id;
       push @tickets, { name => $t, kind => $kind, project => $f{project}, project_id => $id,
         key => $f{key} // "", since => (stat $xf)[9],
+        wait_started => $f{wait_started},
         browser => $kind eq "v2" && ($f{browser} // 0) eq "1" ? 1 : 0,
         grant => read1("$queue/$t.grant"),
         exclusive => $kind eq "v2" ? ($f{exclusive} // 0) : ($f{line} =~ /\[exclusive\]$/ ? 1 : 0) };
@@ -1180,27 +1183,35 @@ exec perl -e "$common_code"'
       my ($what, $arg) = decide($s, $t, \@set);
       # Check the time after load and memory probes, which can block.
       if (defined $finish) {
-        my $now = Time::HiRes::time();
-        if ($t->{exclusive} || $now >= $cutoff) {
+        my $remaining = $cutoff - monotonic();
+        if ($t->{exclusive} || $remaining <= 0) {
           $blocked = 1;
           $why{$t->{name}} = "behind";
           next;
         }
         my $secs = $known->{$t->{key}};
-        if (!defined $secs || $now + $secs >= $finish) {
+        # A holder can finish early. Never use its estimate to extend the window.
+        if (!defined $secs || $secs >= $remaining || Time::HiRes::time() + $secs >= $finish) {
           $why{$t->{name}} = defined $secs ? "exclusive: ${secs}s does not fit" : "exclusive: no duration history";
           next;
         }
       }
       if ($what eq "drain") {
         $what = "wait";
-        $cutoff = $t->{since} + 600;
-        if (time >= $cutoff) {
+        if (grep { $_->{kind} ne "v2" } @tickets) {
+          $arg .= " (older waiter in queue)";
+        } elsif (!defined $t->{wait_started}) {
+          $arg .= " (older exclusive ticket)";
+        } elsif (monotonic() >= $t->{wait_started} + 600) {
           $arg = "exclusive: admission closed after 600s";
-        } elsif (short_limit() && !grep { $_->{kind} ne "v2" } @tickets) {
+        } elsif (!short_limit()) {
+          $arg .= " (duration ordering disabled)";
+        } else {
+          $cutoff = $t->{wait_started} + 600;
           $known = durations();
           $finish = last_finish($s, $known);
-          $what = "skip" if $finish > Time::HiRes::time();
+          if ($finish > Time::HiRes::time()) { $what = "skip"; }
+          else { $arg .= " (no usable holder history)"; }
         }
       }
       if ($what eq "grant" && $t->{kind} eq "old") {
@@ -1307,7 +1318,7 @@ exec perl -e "$common_code"'
   my $exclusive_wait = $exclusive
     ? setting("HEAVY_RUN_EXCLUSIVE_WAIT", "heavy_run_exclusive_wait_seconds", 900, $is_wait) : 0;
   sub enforce_exclusive_deadline {
-    return unless $exclusive && Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) - $wait_started >= $exclusive_wait;
+    return unless $exclusive && monotonic() - $wait_started >= $exclusive_wait;
     if ($ticket) { unlink $ticket, "$ticket.grant", "$ticket.why"; close $tfh; }
     ungate();
     print STDERR "heavy-run: exclusive wait reached ${exclusive_wait}s. Check heavy-run --status and retry later\n";
@@ -1352,6 +1363,7 @@ exec perl -e "$common_code"'
     flock($tfh, LOCK_EX) or die "cannot lock $tmp: $!\n";
     # Lines 2 and 3 keep the layout older heavy-run code reads.
     print $tfh "$info\nwait=\nproject=$proj\nkind=v2\nexclusive=$exclusive\nbrowser=$browser_run\nreader=project-id-v1\nkey=$key\n";
+    print $tfh "wait_started=$wait_started\n" if $exclusive;
     $tfh->flush;
     $name = sprintf("%010d-%d", $n, $$);
     rename($tmp, "$queue/$name") or do { unlink $tmp; die "cannot rename $tmp: $!\n" };

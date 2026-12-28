@@ -1073,15 +1073,18 @@ less, and runs over 5 minutes used 78% of the run time.
   an aged ticket when its project or browser has reached its cap.
 - While an exclusive ticket waits for running commands, the scheduler adds
   each running command’s last successful duration to its start time. The
-  latest known finish sets the deadline. A later command can start only
-  if its last successful duration puts its finish strictly before that
-  deadline. A command without history cannot pass or extend the deadline.
-- At 600 seconds from the exclusive ticket’s arrival, the scheduler stops
-  admitting later commands. An active exclusive command always runs alone.
+  later command must finish strictly before both the latest known finish
+  and the end of the exclusive command’s first 600 seconds of waiting.
+  For example, a 1,800-second command stays queued even if a running
+  command usually takes 3,600 seconds. The running command may end early.
+  A command without history cannot pass or extend the deadline.
+- The 600-second limit uses a monotonic clock, so setting the system clock
+  back cannot extend it. An active exclusive command always runs alone.
   Estimates can be wrong, so a command that overruns can delay the start.
   The exclusive wait timeout still applies.
-- `heavy-run --status` shows when a duration is missing, a command does
-  not fit or the 600-second window has closed. Slot, project, browser,
+- `heavy-run --status` shows when a duration is missing, an older waiter
+  disables backfilling, a command does not fit or the 600-second window
+  has closed. Slot, project, browser,
   ramp, load and memory checks still apply.
 - Only a run that exits 0 counts. A failed or killed run changes nothing.
 - While an older `heavy-run` waits in the queue, the arrival order applies.

@@ -215,6 +215,10 @@ EOF
   grep -Fq 'only waits for a hosted run is waiting, not done' "$owner_rules"
   grep -Fq 'Do not send `worker_done` yet' "$owner_rules"
   grep -Fq '`WAIT <repo> <run id>`' "$owner_rules"
+  grep -Fq 'A Claude Code background watcher wakes the same chat.' "$owner_rules"
+  grep -Fq "only when the coordinator's order names who wakes you." "$owner_rules"
+  grep -Fq 'With no waker, keep the fail-fast watcher in the foreground.' "$owner_rules"
+  grep -Fq 'A WAIT turn needs no "Needed from you" line: WAIT is its last line.' "$owner_rules"
   grep -Fq 'a fresh-context review of the diff before the merge' "$owner_rules"
 }
 

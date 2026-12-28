@@ -311,6 +311,52 @@ run_path_repair_with_late_node_block() {
   [ "$pass_count" -ge 1 ]
 }
 
+# The Linux CI shim adds -L to BSD mode reads, hiding link mistakes.
+use_native_link_modes() {
+  if [[ "$OSTYPE" == linux* ]]; then
+    stat() {
+      if [[ "$1" == -f && "$2" == %Lp ]]; then
+        shift 2
+        /usr/bin/stat -c %a "$@"
+      else
+        command stat "$@"
+      fi
+    }
+  fi
+}
+
+@test "security: linked SSH config accepts 600 and 644 and warns on 666" {
+  use_native_link_modes
+  touch "$TEST_HOME/target"
+  ln -s "$TEST_HOME/target" "$TEST_HOME/.ssh/config"
+  check_advisory() {
+    if [ "$1" = security.ssh_config_perms ]; then
+      config_check="$3"
+    fi
+  }
+  source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  [ -n "${config_check:-}" ]
+  chmod 600 "$TEST_HOME/target"
+  eval "$config_check"
+  chmod 644 "$TEST_HOME/target"
+  eval "$config_check"
+  chmod 666 "$TEST_HOME/target"
+  if eval "$config_check"; then return 1; fi
+}
+
+@test "security: linked SSH directory and sensitive file use target permissions" {
+  use_native_link_modes
+  mv "$TEST_HOME/.ssh" "$TEST_HOME/keys"
+  chmod 700 "$TEST_HOME/keys"
+  ln -s "$TEST_HOME/keys" "$TEST_HOME/.ssh"
+  touch "$TEST_HOME/target"
+  chmod 600 "$TEST_HOME/target"
+  ln -s "$TEST_HOME/target" "$TEST_HOME/.netrc"
+  source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  if failed_ids_contains security.ssh_dir_perms; then return 1; fi
+  [[ "${warn_messages[*]}" != *".netrc"* ]]
+}
+
 @test "security: ssh directory permissions fail when wrong" {
   chmod 755 "$TEST_HOME/.ssh"
   echo "Host *" > "$TEST_HOME/.ssh/config"

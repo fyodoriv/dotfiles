@@ -535,13 +535,9 @@ check_advisory "agentbrew.launchagent_node_pinned" "LaunchAgents and ~/.local/bi
 # 'Multiple installations found' warnings in claude /doctor.
 # Fix: npm -g uninstall @anthropic-ai/claude-code
 _claude_npm_leftover() {
-  local npm_bin
-  npm_bin="$(npm -g bin 2>/dev/null)/claude"
-  [ ! -f "$npm_bin" ] && return 0  # no npm global claude — clean
-  local native_bin="$HOME/.local/bin/claude"
-  # Leftover only if npm bin points to a different path than native
-  [ "$npm_bin" = "$native_bin" ] && return 0
-  return 1
+  # The package folder, not bin/claude: a Homebrew install also puts a `claude`
+  # there, and `npm uninstall` cannot remove that one.
+  [ ! -d "$(npm prefix -g 2>/dev/null)/lib/node_modules/@anthropic-ai/claude-code" ]
 }
 check "agentbrew.claude_no_npm_leftover" "no stale npm global claude-code install" \
   "_claude_npm_leftover" \

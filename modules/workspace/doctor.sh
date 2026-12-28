@@ -52,7 +52,8 @@ _workspace_declared_roots_exist() {
 check "workspace.declared_roots_exist" \
   "declared workspace roots exist on disk" \
   "_workspace_declared_roots_exist" \
-  "edit ~/.config/tasks-md/workspaces.json (or .yaml) — fix or remove the missing path"
+  "" \
+  "declared workspace roots exist on disk — edit ~/.config/tasks-md/workspaces.json (or .yaml): fix or remove the missing path"
 
 # Bootstrap flag: every repo (child dir with a TASKS.md) of a declared
 # workspace is a git checkout. A plain copy cannot pull, push, or carry a

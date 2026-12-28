@@ -150,7 +150,7 @@ _opencode_legacy_alias_present() {
 }
 check "local-ai.oc_alias" "Managed 'oc' executable available on PATH" \
   "_opencode_oc_available" \
-  "Re-apply dotfiles to put the managed launcher on PATH"
+  "" "Managed 'oc' executable is not on PATH — re-apply dotfiles to put the managed launcher there"
 check_advisory "local-ai.oc_legacy_alias" "Shell files have no possible legacy oc attach alias" \
   "! _opencode_legacy_alias_present" \
   "Check whether the legacy alias overrides the managed launcher"
@@ -182,7 +182,7 @@ PY
 }
 check "local-ai.opencode_tools_enabled" "opencode.json: at least one Ollama model declares tools: true" \
   "_opencode_config_has_tools" \
-  "Add \"tools\": true to the current model entry under provider.ollama.models in ~/.config/opencode/opencode.json"
+  "" "opencode.json: no Ollama model declares tools: true — add \"tools\": true to the current model under provider.ollama.models in ~/.config/opencode/opencode.json"
 
 # ── opencode.json MCP format (opencode 1.14+ schema) ─────────────────
 # Detects the OLD MCP stdio format that opencode 1.14+ rejects with

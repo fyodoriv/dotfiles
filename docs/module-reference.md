@@ -810,7 +810,7 @@ later checks in the same run.
 | `enterprise.aws` | AWS CLI installed | `dotfiles-install-aws-gcloud --aws` |
 | `enterprise.kubectl` | kubectl installed | `brew install kubernetes-cli` |
 | `enterprise.gradle` | Gradle installed | `brew install gradle` |
-| `enterprise.java` | Java installed | `brew install openjdk@21` |
+| `enterprise.java` | `java -version` works | None (hint: `brew install --cask temurin@21`, asks for your password) |
 | `enterprise.node` | Node.js installed | `brew install fnm` |
 | `enterprise.docker` | Docker installed | `brew install docker` |
 | `enterprise.gh` | GitHub CLI installed | `brew install gh` |

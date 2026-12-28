@@ -50,7 +50,7 @@
 # skips what they name. With no list it deletes no scratch. The command
 # lines can hold secrets: they are compared in memory and never printed.
 # The lists are read again just before each removal; the temp-folder pass
-# (step 5) reads them once per batch.
+# (step 4) reads them once per batch.
 #
 # Never touched: dirty or unpushed work, locked worktrees, the applied
 # checkout (`chezmoi source-path`) and the checkout this script runs from,

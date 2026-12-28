@@ -64,6 +64,37 @@ wait_held() {
   return 1
 }
 
+# Run "$2..." again until the function $1 accepts $output and $lines, for at
+# most 10 s (ASK_SECONDS). On failure it prints the last output.
+ask_until() {
+  local check=$1 limit=${ASK_SECONDS:-10}
+  local end=$((SECONDS + limit))
+  shift
+  while :; do
+    run "$@"
+    "$check" && return 0
+    [ "$SECONDS" -lt "$end" ] || break
+    sleep 0.1
+  done
+  printf '%s not met in %s s (exit %s); last output:\n%s\n' "$check" "$limit" "$status" "$output" >&2
+  return 1
+}
+
+@test "heavy-run: ask_until asks again until the text is there" {
+  asked="$BATS_TEST_TMPDIR/asked"
+  late() { echo . >>"$asked"; [ "$(wc -l <"$asked")" -ge 3 ] && echo ready || echo starting; }
+  is_ready() { [ "$output" = ready ]; }
+  ask_until is_ready late
+  [ "$(wc -l <"$asked")" -eq 3 ]
+}
+
+@test "heavy-run: ask_until prints the last output when the text never comes" {
+  is_ready() { [ "$output" = ready ]; }
+  ASK_SECONDS=1 run ask_until is_ready echo "queue 1: starting"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is_ready not met in 1 s"*"queue 1: starting"* ]]
+}
+
 @test "heavy-run: runs the command and returns its exit status" {
   run --separate-stderr "$SCRIPT" sh -c 'echo hi; exit 3'
   [ "$status" -eq 3 ]
@@ -396,7 +427,7 @@ short_and_long_order() {
   "$SCRIPT" sh -c "$cmd_short" &
   wait_queued 2
   sleep "${HOLD_SECONDS:-1}"
-  run "$SCRIPT" --status
+  ask_until "${STATUS_CHECK:-true}" "$SCRIPT" --status
   status_lines=("${lines[@]}")
   release_fifo_holder
   wait
@@ -451,10 +482,14 @@ queue_short_commands() {
 }
 
 @test "heavy-run: a run behind a later short run names it as its blocker" {
+  blocker_rows() {
+    [[ "${lines[2]}" == "queue 1: "*"echo long"*"(waiting: behind queue 2)" ]] &&
+      [[ "${lines[3]}" == "queue 2: "*"echo short"*"(waiting: no free slot (1/1 busy))" ]]
+  }
+  # The status is asked until it matches, so this test needs no hold.
+  STATUS_CHECK=blocker_rows HOLD_SECONDS=0
   # No command substitution: it would lose status_lines.
   short_and_long_order >"$BATS_TEST_TMPDIR/out"
-  [[ "${status_lines[2]}" == "queue 1: "*"echo long"*"(waiting: behind queue 2)" ]]
-  [[ "${status_lines[3]}" == "queue 2: "*"echo short"*"(waiting: no free slot (1/1 busy))" ]]
 }
 
 @test "heavy-run: HEAVY_RUN_SHORT_SECONDS=0 keeps arrival order" {
@@ -494,12 +529,15 @@ queue_short_commands() {
   wait_queued 2
   "$SCRIPT" sh -c "echo short >>'$log'" &
   wait_queued 3
+  # The fixed wait stays: short must not pass the older waiter in this time.
   sleep 1
+  older_first_rows() {
+    [[ "${lines[2]}" == "queue 1: "*"echo old"*"(waiting: no free slot (1/1 busy))" ]] &&
+      [[ "${lines[3]}" == "queue 2: "*"echo long"*"(waiting: behind queue 1)" ]] &&
+      [[ "${lines[4]}" == "queue 3: "*"echo short"*"(waiting: behind queue 1)" ]]
+  }
   # Ask while the older waiter is queued: after it starts, short goes first again.
-  run "$SCRIPT" --status
-  [[ "${lines[2]}" == "queue 1: "*"echo old"*"(waiting: no free slot (1/1 busy))" ]]
-  [[ "${lines[3]}" == "queue 2: "*"echo long"*"(waiting: behind queue 1)" ]]
-  [[ "${lines[4]}" == "queue 3: "*"echo short"*"(waiting: behind queue 1)" ]]
+  ask_until older_first_rows "$SCRIPT" --status
   release_fifo_holder
   wait
   [ "$(head -n 1 "$log")" = old ]
@@ -537,10 +575,11 @@ queue_short_commands() {
   wait_queued 2
   "$SCRIPT" sh -c "echo s >>'$log'" &
   wait_queued 3
-  sleep 1
-  run "$SCRIPT" --status
-  [[ "$output" == *"queue 1: "*"(waiting: browser limit: 1/1 browser runs)"* ]]
-  [[ "$output" == *"queue 2: "*"echo long"*"(waiting: behind queue 3)"* ]]
+  browser_limit_rows() {
+    [[ "$output" == *"queue 1: "*"(waiting: browser limit: 1/1 browser runs)"* ]] &&
+      [[ "$output" == *"queue 2: "*"echo long"*"(waiting: behind queue 3)"* ]]
+  }
+  ask_until browser_limit_rows "$SCRIPT" --status
   release_fifo_holder
   wait
 }
@@ -1643,9 +1682,9 @@ wait_for_realtime_log() {
   local run_pid=$!
   sleep 1.5
   [ ! -e "$BATS_TEST_TMPDIR/ran" ]
-  run "$SCRIPT" --status
+  app_holds() { [[ "$output" == *"waiting: $APP is running (a real-time app)"* ]]; }
+  ask_until app_holds "$SCRIPT" --status
   kill "$app"; wait "$app" 2>/dev/null || true
-  [[ "$output" == *"waiting: $APP is running (a real-time app)"* ]]
   wait "$run_pid"
   [ "$(cat "$BATS_TEST_TMPDIR/ran")" = ran ]
 }
@@ -1695,8 +1734,10 @@ wait_for_realtime_log() {
   grep -q '^heavy-run: paused:' "$root/controller.log"
 
   kill -TERM "$BATS_RT_PROBE_CHILDREN"
+  # The fixed wait gives the run time to stop again before the line count.
   sleep 1
-  grep -qx caught "$root/out"
+  term_caught() { grep -qx caught <<<"$output"; }
+  ask_until term_caught cat "$root/out"
   lines=$(wc -l < "$root/out")
   sleep 1
   [ "$(wc -l < "$root/out")" -eq "$lines" ]

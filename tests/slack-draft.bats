@@ -530,7 +530,7 @@ STUB
 
 @test "without a known total read and clear report unknown even for a nonmatching list" {
   drafts '[{"id":"a","channel":"C2","body":"visible"}]'
-  export FAKE_NO_TOTAL=1 SLACK_DRAFT_TIMEOUT_SECONDS=2
+  export FAKE_NO_TOTAL=1
   run "$SCRIPT" read T1 C1
   [ "$status" -eq 1 ]
   [[ "$output" == *unknown* ]]
@@ -564,4 +564,24 @@ STUB
   FAKE_LATE_ROWS="$TEST_DIR/second-list" run "$SCRIPT" clear T1 C1 --yes
   [ "$status" -eq 0 ]
   jq -e 'length == 0' "$DRAFTS_JSON"
+}
+
+@test "a zero total before the empty state cannot hide a late draft" {
+  drafts '[{"id":"a","channel":"C1","body":"late"}]'
+  export FAKE_EARLY_ZERO=1
+  FAKE_LATE_ROWS="$TEST_DIR/read-zero" run "$SCRIPT" read T1 C1
+  [ "$status" -eq 0 ]
+  jq -e '. == [{"id":"a","text":"late"}]' <<< "$output"
+  FAKE_LATE_ROWS="$TEST_DIR/clear-zero" run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 0 ]
+  jq -e 'length == 0' "$DRAFTS_JSON"
+}
+
+@test "clear retries a busy list before the click and after removal in one delete call" {
+  drafts '[{"id":"a","channel":"C1","body":"old"},{"id":"b","channel":"C2","body":"keep"}]'
+  FAKE_BUSY_BEFORE_DELETE=1 FAKE_BUSY_AFTER_DELETE=1 run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"verified 0"* ]]
+  [ "$(cat "$DELCOUNT")" -eq 1 ]
+  jq -e 'map(.id) == ["b"]' "$DRAFTS_JSON"
 }

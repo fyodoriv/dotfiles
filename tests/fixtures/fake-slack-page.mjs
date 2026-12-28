@@ -20,7 +20,12 @@ import vm from "node:vm";
 
 const file = process.env.DRAFTS_JSON;
 const load = () => (file ? JSON.parse(fs.readFileSync(file, "utf8")) : []);
-const save = (rows) => file && fs.writeFileSync(file, JSON.stringify(rows));
+let busy = process.env.FAKE_BUSY_BEFORE_DELETE && process.argv[2].includes("  b.click();");
+let lateRows = false;
+const save = rows => {
+  if (file) fs.writeFileSync(file, JSON.stringify(rows));
+  busy = process.env.FAKE_BUSY_AFTER_DELETE;
+};
 const pageState = () => process.env.PAGE_STATE ? fs.readFileSync(process.env.PAGE_STATE, "utf8").trim() : "drafts";
 const location = new URL(process.env.FAKE_SLACK_URL || `https://app.slack.com/client/TFIXTURE/${pageState()}`);
 let pending = null;
@@ -95,6 +100,7 @@ const document = {
       return out;
     }
     if (process.env.FAKE_LATE_ROWS && !fs.existsSync(process.env.FAKE_LATE_ROWS)) {
+      lateRows = true;
       fs.writeFileSync(process.env.FAKE_LATE_ROWS, "1");
       return [];
     }
@@ -106,7 +112,12 @@ const document = {
       if (pageState() !== "drafts" || process.env.FAKE_DRAFTS_NEVER_READY) return null;
       return {
         getAttribute(name) {
+          if (name === "aria-busy" && busy) {
+            busy = false;
+            return "true";
+          }
           if (name !== "aria-rowcount" || process.env.FAKE_LOADING || process.env.FAKE_NO_TOTAL) return null;
+          if (lateRows && process.env.FAKE_EARLY_ZERO) return "0";
           return String(load().length);
         },
       };

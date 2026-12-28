@@ -1139,6 +1139,45 @@ queue_short_batch() {
   grep -q ' waited=4 .* slot=exclusive ' "$HEAVY_RUN_DIR/waits.log"
 }
 
+@test "heavy-run: exclusive: a holder that ends within 60s but after the deadline holds nobody" {
+  export HEAVY_RUN_EXCLUSIVE_WAIT=30
+  queue_exclusive_gap 60 50 3
+  long_ran() { [ "$output" = long ]; }
+  ask_until long_ran cat "$EVENTS"
+  release_fifo_holder
+  wait
+}
+
+# The holder is far over its history, so it has no known end. New runs keep
+# arriving: they pass until the last 120s of the wait, and again after it.
+@test "heavy-run: exclusive: an unknown end holds the queue only in the last 120s" {
+  queue_exclusive_gap 60 10 3
+  local t n=1
+  seen() { [ "${#lines[@]}" -eq "$n" ]; }
+  for t in 100 300 500 700; do
+    advance "$t"
+    n=$((n + 1))
+    "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
+    ask_until seen cat "$EVENTS"
+  done
+  advance 790
+  "$SCRIPT" sh -c 'echo late >> "$EVENTS"' &
+  wait_queued 2 "behind queue 1"
+  "$SCRIPT" --status | grep -Fq "(last 120s of its wait)"
+  advance 850
+  "$SCRIPT" sh -c 'echo late >> "$EVENTS"' &
+  wait_queued 3
+  ! grep -q late "$EVENTS"
+  advance 900
+  two_late() { [ "$(grep -c '^late$' "$EVENTS")" -eq 2 ]; }
+  ask_until two_late cat "$EVENTS"
+  release_fifo_holder
+  wait
+  ! grep -q exclusive "$EVENTS"
+  run "$SCRIPT" --help
+  [[ "$output" == *"last 120s"* ]]
+}
+
 @test "heavy-run: strict arrival order costs 700s per short command" {
   queue_exclusive_gap 0
   queue_short_batch
@@ -2093,7 +2132,7 @@ assert_adopts_concurrent_queue_directory() {
   rm "$BATS_TEST_TMPDIR/pressure"
   wait "$new_pid"
   [ "$(wc -l < "$new")" -eq 12 ]
-  grep -q "heavy-run: paused: memory pressure warn (older runs go first)" "$BATS_TEST_TMPDIR/err"
+  grep -q "heavy-run: paused: memory pressure warn (the run with the least time left goes first)" "$BATS_TEST_TMPDIR/err"
   grep -q "heavy-run: resumed" "$BATS_TEST_TMPDIR/err"
   wait
 }
@@ -2826,6 +2865,46 @@ grown_under_pressure() {
   grown_under_pressure
   [ "$older_grew" -gt 0 ]
   [ "$newer_grew" -eq 0 ]
+}
+
+# The real-time rule keeps the oldest run; the newer one has less time left.
+# Both holds at once must leave one run going.
+both_holds() {
+  rt_probe_setup
+  export HEAVY_RUN_REALTIME_SLOTS=1
+  rt_probe_mode clear
+  two_known_runs "$1"
+  rt_probe_mode present
+  grown_under_pressure
+  [ "$older_grew" -gt 0 ]
+  [ "$newer_grew" -eq 0 ]
+}
+
+@test "heavy-run: memory guard: with one real-time slot under warn one run goes on" {
+  both_holds "memory pressure warn"
+}
+
+@test "heavy-run: memory guard: with one real-time slot under critical one run goes on" {
+  both_holds "memory pressure critical"
+}
+
+# A stop by the watchdog rewrites the owner file: the pause total must stay.
+@test "heavy-run: a run the watchdog stops keeps its pause total" {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_PROBE="test -e '$BATS_TEST_TMPDIR/pressure' && echo memory pressure warn"
+  start_holder
+  wait_held 1
+  local out="$BATS_TEST_TMPDIR/new" i owner="$HEAVY_RUN_DIR/slots/s2.owner"
+  HEAVY_RUN_MAX_SECONDS=4 "$SCRIPT" sh -c "trap '' TERM; while :; do echo . >> '$out'; sleep 0.25; done" 2>/dev/null &
+  local new_pid=$!
+  for i in $(seq 50); do [ -s "$out" ] && break; sleep 0.1; done
+  : > "$BATS_TEST_TMPDIR/pressure"
+  sleep 3
+  rm "$BATS_TEST_TMPDIR/pressure"
+  for i in $(seq 100); do grep -q '^stopped=' "$owner" 2>/dev/null && break; sleep 0.1; done
+  grep -q '^stopped=' "$owner"
+  grep -q '^paused=[1-9]' "$owner"
+  wait "$new_pid" || true
+  release_all
 }
 
 # One run that works about 2s and stands stopped for about 5s.

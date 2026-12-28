@@ -745,8 +745,8 @@ input. This is the fallback in
 [#1206](https://github.com/fyodoriv/dotfiles/issues/1206).
 In the Claude Code and isolated Linux Codex controls, the before-tool
 observers saw the original command and the executor ran the replacement.
-The full guard matrix and the Mac Codex executor check remain open in
-[#883](https://github.com/fyodoriv/dotfiles/issues/883#issuecomment-7703292253).
+See the [guard matrix and host results](#path-hook-output) for the Linux
+checks. Mac Codex execution remains unqualified.
 
 Set `HEAVY_RUN_HOOK=off` to turn it off. Tests:
 `tests/agent-hooks-require-heavy-run.bats` and
@@ -902,6 +902,22 @@ plus one unpushed sync commit that changed only `home/gitignore_global`.
 Its output omits the crash probe added in [#1013](https://github.com/fyodoriv/dotfiles/pull/1013).
 
 ## PATH hook output
+
+Bash rewriter: `agent-hooks/prepend-endpoint-path.sh`. The inventory test
+checks each configured command and scans the Agentfile and hook sources
+for update fields. The matrix calls the rewriter and four guards directly.
+It passes five refused and five allowed strings as data only. Two of the
+strings name an explicit tool path that the hook replaces.
+
+| Host | Version | Case | Observed |
+| --- | --- | --- | --- |
+| Linux Bats | 43e2007d | Ten inputs including two managed paths | All 40 verdict pairs matched. |
+| Claude Code | 2.1.312 | Deny and rewrite one echo | Both hooks saw the original. The host returned the refusal with no execution marker. |
+| Codex | 0.167.0 | Deny and rewrite one echo | Both hooks saw the original. The refusal quoted the proposal. No execution marker or command exit appeared. |
+
+The [hosted Linux run](https://github.com/fyodoriv/dotfiles/actions/runs/52358604114/job/161944425733)
+used disposable settings and loopback only. Neither host reported a successful
+post-tool event. The echo output differs from the quoted command text.
 
 `prepend-endpoint-path.sh` recognizes Codex hook input by its nonempty
 `turn_id`. Native Codex `PreToolUse` calls for shell execution use `Bash` and

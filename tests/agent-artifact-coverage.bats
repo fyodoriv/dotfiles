@@ -210,6 +210,18 @@ EOF
   grep -Fq 'it pending. The judge rejects an ask that lacks the link or a reason for' "$owner_rules"
 }
 
+@test "owner rules: an Orca worker on a hosted run is waiting, and review precedes merge" {
+  local owner_rules="$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md"
+  grep -Fq 'only waits for a hosted run is waiting, not done' "$owner_rules"
+  grep -Fq 'Do not send `worker_done` yet' "$owner_rules"
+  grep -Fq '`WAIT <repo> <run id>`' "$owner_rules"
+  grep -Fq 'A Claude Code background watcher wakes the same chat.' "$owner_rules"
+  grep -Fq "only when the coordinator's order names who wakes you." "$owner_rules"
+  grep -Fq 'With no waker, keep the fail-fast watcher in the foreground.' "$owner_rules"
+  grep -Fq 'A WAIT turn needs no "Needed from you" line: WAIT is its last line.' "$owner_rules"
+  grep -Fq 'a fresh-context review of the diff before the merge' "$owner_rules"
+}
+
 @test "Agentfile inline rules do not repeat the agentbrew bootstrap" {
   local agentfile
   agentfile="$(repo_root)/Agentfile.yaml"

@@ -40,6 +40,54 @@ agentfile_hooks() {
   [ "$bash_hooks" = 'PreToolUse|Bash|~/.config/dotfiles/hooks/bash-hooks.sh|60' ]
 }
 
+@test "every Bash rewriter has a guide row and a verdict matrix" {
+  cd "$BATS_TEST_DIRNAME/.."
+  local sources rows
+  sources="$(git grep -lE 'updatedInput|updated_input|updatedCommand' -- Agentfile.yaml agent-hooks/)"
+  rows="$(awk -F'`' '/^\| `agent-hooks\// {print $2}' docs/agent-hooks.md)"
+  [ "$sources" = "$rows" ] || { printf 'sources=%s guide=%s\n' "$sources" "$rows"; return 1; }
+  [ "$rows" = "agent-hooks/prepend-endpoint-path.sh" ]
+}
+
+@test "the PATH rewrite preserves all four guard verdicts on eight inert inputs" {
+  local repo guard command original rewritten after expected status_before prefix=
+  repo="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  mkdir -p "$TEST_DOTFILES/bin"
+  # Only the hooks read these strings. Never evaluate them as shell commands.
+  while IFS='|' read -r refused_by command; do
+    original="$(payload "$command" "$repo")"
+    run hook "$repo/agent-hooks/prepend-endpoint-path.sh" "$original"
+    [ "$status" -eq 0 ]
+    rewritten="$(jq -er '.hookSpecificOutput.updatedInput.command' <<<"$output")"
+    if [ -z "$prefix" ]; then
+      prefix="${rewritten%%; *}"
+      [[ "$prefix" == PATH=* ]]
+    fi
+    [ "$rewritten" = "$prefix; $command" ]
+    after="$(payload "$rewritten" "$repo")"
+    for guard in "${GUARDS[@]}"; do
+      expected=0
+      if [ "$guard" = "$refused_by" ]; then expected=2; fi
+      run hook "$repo/agent-hooks/$guard" "$original"
+      status_before="$status"
+      run hook "$repo/agent-hooks/$guard" "$after"
+      [ "$status_before" -eq "$expected" ] && [ "$status" -eq "$status_before" ] || {
+        echo "$guard expected=$expected before=$status_before after=$status sample=$command"
+        return 1
+      }
+    done
+  done <<'CASES'
+-|echo fixture
+-|make lint
+-|git status
+-|echo 'make e2e && npm test'
+block-guard-limits-edit.sh|echo x > guard-limits.env
+block-local-tests.sh|bats tests/x.bats
+require-heavy-run.sh|npm test
+block-dangerous-git.sh|git reset --hard
+CASES
+}
+
 @test "the installer links bash-hooks.sh and every guard it runs" {
   local name
   for name in bash-hooks.sh "${GUARDS[@]}" refuse.sh prepend-endpoint-path.sh bootstrap-endpoint-path.sh; do

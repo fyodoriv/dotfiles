@@ -2129,10 +2129,10 @@
     },
     {
       "path": "lib/gh-public-leak.sh",
-      "source_object": "c4430ac27872e2cb81096cd05a315930fd9d3630",
+      "source_object": "8004abf1d56de4fcb91f2d98b972bcb1f73bb6b6",
       "language": "jq",
-      "start": 22274,
-      "end": 22292,
+      "start": 25937,
+      "end": 25955,
       "owner": "dotfiles",
       "caller": "cli",
       "state": "exception",

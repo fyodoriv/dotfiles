@@ -1005,18 +1005,14 @@ exec perl -e "$common_code"'
     return \%s;
   }
 
-  # Only a running command with a known start and duration can open a gap.
-  # A pending grant reserves capacity but cannot extend the estimate.
-  sub last_finish {
-    my ($s, $known) = @_;
-    my $end = 0;
-    for my $run (@{$s->{runs}}) {
-      next unless defined $run->{key} && $run->{start} <= Time::HiRes::time();
-      my $secs = $known->{$run->{key}} // next;
-      my $finish = $run->{start} + $secs;
-      $end = $finish if $finish > $end;
-    }
-    return $end;
+  # Seconds a run still needs: its last passed time less its time so far.
+  # undef: no history, no start yet, or over that time by 60s or more.
+  sub time_left {
+    my ($run, $known, $now) = @_;
+    my $secs = defined $run->{key} ? $known->{$run->{key}} : undef;
+    return undef unless defined $secs && $run->{start} <= $now;
+    my $left = $secs - ($now - $run->{start});
+    return $left <= -60 ? undef : $left > 0 ? $left : 0;
   }
 
   # Grant a slot, wait (hold the queue), skip (let later tickets go first),
@@ -1145,7 +1141,7 @@ exec perl -e "$common_code"'
       $invalid_ticket_project = 1 unless defined $id;
       push @tickets, { name => $t, kind => $kind, project => $f{project}, project_id => $id,
         key => $f{key} // "", since => (stat $xf)[9],
-        wait_started => $f{wait_started},
+        wait_started => $f{wait_started}, wait_limit => $f{wait_limit},
         browser => $kind eq "v2" && ($f{browser} // 0) eq "1" ? 1 : 0,
         grant => read1("$queue/$t.grant"),
         exclusive => $kind eq "v2" ? ($f{exclusive} // 0) : ($f{line} =~ /\[exclusive\]$/ ? 1 : 0) };
@@ -1174,7 +1170,7 @@ exec perl -e "$common_code"'
       took($s, $t, $g) if $g ne "";
     }
     my ($blocked, %why) = (0);
-    my ($known, $finish, $cutoff);
+    my ($known, $finish);
     for my $t (short_first(@tickets)) {
       next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
@@ -1183,15 +1179,14 @@ exec perl -e "$common_code"'
       my ($what, $arg) = decide($s, $t, \@set);
       # Check the time after load and memory probes, which can block.
       if (defined $finish) {
-        my $remaining = $cutoff - monotonic();
-        if ($t->{exclusive} || $remaining <= 0) {
+        if ($t->{exclusive}) {
           $blocked = 1;
           $why{$t->{name}} = "behind";
           next;
         }
         my $secs = $known->{$t->{key}};
         # A holder can finish early. Never use its estimate to extend the window.
-        if (!defined $secs || $secs >= $remaining || Time::HiRes::time() + $secs >= $finish) {
+        if (!defined $secs || Time::HiRes::time() + $secs >= $finish) {
           $why{$t->{name}} = defined $secs ? "exclusive: ${secs}s does not fit" : "exclusive: no duration history";
           next;
         }
@@ -1202,16 +1197,26 @@ exec perl -e "$common_code"'
           $arg .= " (older waiter in queue)";
         } elsif (!defined $t->{wait_started}) {
           $arg .= " (older exclusive ticket)";
-        } elsif (monotonic() >= $t->{wait_started} + 600) {
-          $arg = "exclusive: admission closed after 600s";
         } elsif (!short_limit()) {
           $arg .= " (duration ordering disabled)";
-        } else {
-          $cutoff = $t->{wait_started} + 600;
+        } elsif (@{$s->{runs}}) {
+          # Hold the queue only just before the exclusive run can start. A run
+          # with no known end holds nothing: nobody can say when that is.
           $known = durations();
-          $finish = last_finish($s, $known);
-          if ($finish > Time::HiRes::time()) { $what = "skip"; }
-          else { $arg .= " (no usable holder history)"; }
+          my $now = Time::HiRes::time();
+          my @left = map { time_left($_, $known, $now) } @{$s->{runs}};
+          if (grep { !defined } @left) {
+            $what = "skip";
+          } else {
+            my ($left) = sort { $b <=> $a } @left;
+            if ($left <= 60) {
+              $arg .= " (ends soon)";
+            } else {
+              # Past the exclusive deadline, the wait cannot help: hold nothing.
+              $what = "skip";
+              $finish = $now + $left if $left <= $t->{wait_started} + ($t->{wait_limit} // 900) - monotonic();
+            }
+          }
         }
       }
       if ($what eq "grant" && $t->{kind} eq "old") {
@@ -1363,7 +1368,7 @@ exec perl -e "$common_code"'
     flock($tfh, LOCK_EX) or die "cannot lock $tmp: $!\n";
     # Lines 2 and 3 keep the layout older heavy-run code reads.
     print $tfh "$info\nwait=\nproject=$proj\nkind=v2\nexclusive=$exclusive\nbrowser=$browser_run\nreader=project-id-v1\nkey=$key\n";
-    print $tfh "wait_started=$wait_started\n" if $exclusive;
+    print $tfh "wait_started=$wait_started\nwait_limit=$exclusive_wait\n" if $exclusive;
     $tfh->flush;
     $name = sprintf("%010d-%d", $n, $$);
     rename($tmp, "$queue/$name") or do { unlink $tmp; die "cannot rename $tmp: $!\n" };

@@ -68,11 +68,14 @@ const rowEl = (r, i) => ({
         const cur = load(); cur.splice(i, 1); save(cur);
       });
     }
-    if (sel.includes("_to")) return r.to === undefined ? null : el(r.to);
+    if (sel.includes("_to")) return r.to === undefined ? null : {
+      ...el(r.to), dataset: { channelId: r.toChannel },
+    };
     if (sel.includes("_body")) return r.body === undefined ? null : {
       ...el(r.body),
       childNodes: r.parts?.map(part => typeof part === "string"
         ? { nodeType: 3, textContent: part }
+        : part.alt !== undefined ? { tagName: "IMG", alt: part.alt }
         : { dataset: part, innerText: "@display", childNodes: [] }),
     };
     return null;
@@ -91,11 +94,23 @@ const document = {
       if (openDialog) out.push(openDialog);
       return out;
     }
+    if (process.env.FAKE_LATE_ROWS && !fs.existsSync(process.env.FAKE_LATE_ROWS)) {
+      fs.writeFileSync(process.env.FAKE_LATE_ROWS, "1");
+      return [];
+    }
     return pageState() === "drafts" ? load().map(rowEl) : [];
   },
   querySelector(sel) {
     if (sel.includes("drafts_empty_state")) return !load().length && !process.env.FAKE_LOADING ? el("") : null;
-    if (sel.includes("drafts_page")) return pageState() === "drafts" && !process.env.FAKE_DRAFTS_NEVER_READY ? el("") : null;
+    if (sel.includes("drafts_page")) {
+      if (pageState() !== "drafts" || process.env.FAKE_DRAFTS_NEVER_READY) return null;
+      return {
+        getAttribute(name) {
+          if (name !== "aria-rowcount" || process.env.FAKE_LOADING || process.env.FAKE_NO_TOTAL) return null;
+          return String(load().length);
+        },
+      };
+    }
     const state = () => fs.existsSync(process.env.INPUT_STATE || "") && fs.readFileSync(process.env.INPUT_STATE, "utf8").trim() === "1";
     if (sel.includes("thread")) {
       if (!process.env.FAKE_THREAD || !sel.includes(process.env.FAKE_THREAD)) return null;

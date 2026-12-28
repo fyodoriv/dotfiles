@@ -499,7 +499,7 @@ STUB
 }
 
 @test "clear distinguishes an empty list from a loading view" {
-  FAKE_LOADING=1 run "$SCRIPT" clear T1 C1 --yes
+  SLACK_DRAFT_TIMEOUT_SECONDS=2 FAKE_LOADING=1 run "$SCRIPT" clear T1 C1 --yes
   [ "$status" -eq 1 ]
   [[ "$output" == *Check* ]]
   run "$SCRIPT" clear T1 C1 --yes
@@ -526,4 +526,42 @@ STUB
   [ "$status" -eq 1 ]
   [[ "$output" == *changed* ]]
   jq -e '.[0].body == "hello NEW unseen"' "$DRAFTS_JSON"
+}
+
+@test "without a known total read and clear report unknown even for a nonmatching list" {
+  drafts '[{"id":"a","channel":"C2","body":"visible"}]'
+  export FAKE_NO_TOTAL=1 SLACK_DRAFT_TIMEOUT_SECONDS=2
+  run "$SCRIPT" read T1 C1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *unknown* ]]
+  run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *unknown* && "$output" != *"verified 0"* ]]
+  run "$SCRIPT" clear T1 C2 --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *unknown* ]]
+  [ ! -e "$DELCOUNT" ]
+  jq -e '.[0].id == "a"' "$DRAFTS_JSON"
+}
+
+@test "row totals can prove completeness and conflicting totals stop a clear" {
+  drafts '[{"id":"a","channel":"C1","body":"text","size":"1"}]'
+  FAKE_NO_TOTAL=1 run "$SCRIPT" read T1 C1
+  [ "$status" -eq 0 ]
+  jq -e '.[0].text == "text"' <<< "$output"
+  drafts '[{"id":"a","channel":"C1","body":"text","size":"0"}]'
+  run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *unknown* ]]
+  [ ! -e "$DELCOUNT" ]
+}
+
+@test "late rows preserve emoji alt text and the recipient channel ID" {
+  drafts '[{"id":"a","to":"room","toChannel":"C1","body":"hi","parts":["hi ",{"alt":":wave:"}]}]'
+  FAKE_LATE_ROWS="$TEST_DIR/first-list" run "$SCRIPT" read T1 C1
+  [ "$status" -eq 0 ]
+  jq -e '. == [{"id":"a","text":"hi :wave:"}]' <<< "$output"
+  FAKE_LATE_ROWS="$TEST_DIR/second-list" run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 0 ]
+  jq -e 'length == 0' "$DRAFTS_JSON"
 }

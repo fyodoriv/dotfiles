@@ -33,7 +33,7 @@ case "$1" in
           jq '[{id:"new",channel:"C1",to:"Bob",body:"hello NEW unseen"}] + .' "$DRAFTS_JSON" > "$DRAFTS_JSON.n"; mv "$DRAFTS_JSON.n" "$DRAFTS_JSON"
         fi
         # INJECT: change the list right after the first read (what the user confirmed)
-        if [ -n "${INJECT:-}" ] && [ ! -e "$MARK" ] && [[ "$5" == *"JSON.stringify(hits().map"* ]]; then
+        if [ -n "${INJECT:-}" ] && [ ! -e "$MARK" ] && [[ "$out" == "["* ]]; then
           touch "$MARK"
           case "$INJECT" in
             prepend) jq '[{to:"Bob",body:"hello NEW unseen"}] + .' "$DRAFTS_JSON" > "$DRAFTS_JSON.n" ;;

@@ -188,12 +188,13 @@ page_prelude() {
     echo 'const hits = byText;'
     return
   fi
-  jq -rn --arg channel "$CHANNEL" --arg thread "$THREAD" --arg body "$SEL_DRAFT_BODY" --arg view "$SEL_DRAFT_VIEW" '
-    "const channel = \($channel|@json), thread = \($thread|@json), body = \($body|@json), view = \($view|@json);"'
+  jq -rn --arg channel "$CHANNEL" --arg thread "$THREAD" --arg body "$SEL_DRAFT_BODY" --arg view "$SEL_DRAFT_VIEW" --arg to "$SEL_DRAFT_TO" '
+    "const channel = \($channel|@json), thread = \($thread|@json), body = \($body|@json), view = \($view|@json), recipient = \($to|@json);"'
   cat <<'JS'
 const plain = node => {
   if (node.nodeType === 3) return node.textContent;
   if (node.tagName === "BR") return "\n";
+  if (node.tagName === "IMG") return node.alt || node.getAttribute?.("aria-label") || "";
   const data = node.dataset || {};
   if (data.userId) return "<@" + data.userId + ">";
   if (data.usergroupId || data.userGroupId) return "<!subteam^" + (data.usergroupId || data.userGroupId) + ">";
@@ -206,16 +207,23 @@ const plain = node => {
 const hits = () => {
   const list = document.querySelector(view);
   const all = rows();
-  const incomplete = size => size === "-1" || Number(size) > all.length;
-  if (!list || list.getAttribute?.("aria-busy") === "true" ||
-      (!all.length && !document.querySelector('[data-qa="drafts_empty_state"], [data-qa="drafts_list_empty"]')) ||
-      incomplete(list.getAttribute?.("aria-rowcount")) ||
-      all.some(r => incomplete(r.el.getAttribute?.("aria-setsize"))))
-    throw Error("Incomplete Drafts view");
+  if (!list || list.getAttribute("aria-busy") === "true") return null;
+  const total = list.getAttribute("aria-rowcount");
+  const sizes = all.map(r => r.el.getAttribute("aria-setsize"));
+  const matches = size => size === String(all.length);
+  // A mounted view can precede its rows. A visible subset proves nothing.
+  if (!all.length) {
+    if (total !== null && !matches(total)) return null;
+    if (!matches(total) && !document.querySelector('[data-qa="drafts_empty_state"], [data-qa="drafts_list_empty"]')) return null;
+  } else if ((total === null ? !sizes.every(matches) : !matches(total)) ||
+             sizes.some(size => size !== null && size !== undefined && !matches(size))) {
+    throw Error("Unknown draft count");
+  }
   const result = [];
   const seen = new Set();
   for (const {el} of all) {
-    const {channelId, threadTs, draftId} = el.dataset;
+    const {threadTs, draftId} = el.dataset;
+    const channelId = el.dataset.channelId || el.querySelector(recipient)?.dataset?.channelId;
     if (!channelId) throw Error("Missing draft destination");
     if (channelId !== channel || (threadTs || "") !== thread) continue;
     const content = el.querySelector(body);
@@ -229,12 +237,21 @@ JS
 }
 
 place_rows() {
-  local result
-  result="$(tab_eval_until "$2" "$1" "(() => {
+  local result script
+  script="(() => {
 $(page_prelude "" "")
-return JSON.stringify(hits().map(({id,text}) => ({id,text})));
-})()")" || return 1
-  jq -ce 'select(type == "array")' <<< "$result"
+const found = hits();
+return found === null ? 'loading' : JSON.stringify(found.map(({id,text}) => ({id,text})));
+})()"
+  while [ "$(date +%s)" -lt "$2" ]; do
+    result="$(tab_eval_until "$2" "$1" "$script")" || return 1
+    if [ "$result" != loading ]; then
+      jq -ce 'select(type == "array")' <<< "$result"
+      return
+    fi
+    sleep 0.1
+  done
+  return 1
 }
 
 # Prints a JSON array of {to, body} (full, exact field text) for the matches.
@@ -370,7 +387,7 @@ cmd_place() {
   validate_place
   deadline="$(command_deadline)"
   ensure_drafts "$tab" "$deadline"
-  rem="$(place_rows "$tab" "$deadline")" || die "Check the Drafts view and retry when all rows are loaded"
+  rem="$(place_rows "$tab" "$deadline")" || die "unknown: Check the Drafts view and retry when all rows are loaded"
   if [ "$COMMAND" = read ]; then
     printf '%s\n' "$rem"
     return
@@ -380,7 +397,7 @@ cmd_place() {
     printf '%s\n' "$rem"
     remove_rows "$tab" "" "$rem" "$CHANNEL${THREAD:+ thread $THREAD}"
   fi
-  rem="$(place_rows "$tab" "$deadline")" || die "Check Drafts. Could not verify removal"
+  rem="$(place_rows "$tab" "$deadline")" || die "unknown: Check Drafts. Could not verify removal"
   [ "$rem" = '[]' ] || die "Check Drafts. Drafts remain at this destination"
   echo "slack-draft: verified 0 drafts remaining"
 }

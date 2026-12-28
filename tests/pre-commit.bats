@@ -371,3 +371,71 @@ STUB
   [[ "$output" != *"--no-verify"* ]]
   [[ "$output" == *"Fix the reported issue, stage the corrected files, and retry the commit."* ]]
 }
+
+email_fixture() {
+  cd "$TEST_REPO"
+  export HOME="$TEST_DIR/home" XDG_CONFIG_HOME="$TEST_DIR/home/.config"
+  mkdir -p "$XDG_CONFIG_HOME/oss-readiness"
+  printf "%s\n" "OSS_READINESS_INTERNAL_PATTERN='fixture-only-marker'" \
+    "OSS_READINESS_PRIVATE_EMAIL_PATTERN='^hidden@private[.]example$'" \
+    > "$XDG_CONFIG_HOME/oss-readiness/oss-readiness.env"
+  touch lib/oss-readiness.sh
+  export GIT_AUTHOR_NAME=Fixture GIT_COMMITTER_NAME=Fixture
+  export GIT_AUTHOR_EMAIL=safe@private.example GIT_COMMITTER_EMAIL=safe@private.example
+  git config user.email safe@private.example
+  echo change >> README.md
+  git add -- README.md
+}
+
+@test "pre-commit rejects either private identity override" {
+  email_fixture
+  for role in AUTHOR COMMITTER; do
+    run env "GIT_${role}_EMAIL=hidden@private.example" "$HOOK"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *private-email* && "$output" != *hidden@private.example* ]]
+  done
+}
+
+@test "pre-commit accepts safe overrides of a private default" {
+  email_fixture
+  git config user.email hidden@private.example
+  run "$HOOK"
+  [ "$status" -eq 0 ]
+}
+
+@test "pre-commit rejects private aliases in the indexed mailmap" {
+  email_fixture
+  echo 'Fixture <safe@private.example> <hidden@private.example>' > .mailmap
+  git add -- .mailmap
+  : > .mailmap
+  run "$HOOK"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *mailmap* && "$output" != *hidden@private.example* ]]
+}
+
+@test "pre-commit ignores unstaged mailmap edits" {
+  email_fixture
+  echo 'Fixture <safe@private.example>' > .mailmap
+  git add -- .mailmap
+  echo 'Fixture <hidden@private.example>' >> .mailmap
+  run "$HOOK"
+  [ "$status" -eq 0 ]
+}
+
+@test "pre-commit omits addresses in rejected paths" {
+  email_fixture
+  touch hidden@private.example.pem
+  git add -- hidden@private.example.pem
+  run "$HOOK"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'Sensitive file types'* && "$output" != *hidden@private.example* ]]
+}
+
+@test "pre-commit still names ordinary rejected paths" {
+  email_fixture
+  touch fixture.pem
+  git add -- fixture.pem
+  run "$HOOK"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *fixture.pem* ]]
+}

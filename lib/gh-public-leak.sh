@@ -845,7 +845,7 @@ _ghpl_collect() {
 # collected pieces. A few processes in all, not a few per piece.
 _ghpl_scan() {
   local f pattern emails matches secret_args=()
-  local email_re='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]+'
+  local email_re="$OSS_READINESS_EMAIL_RE"
   compgen -G "$_ghpl_tmp/p*" >/dev/null || return 0
   if [ -n "${OSS_READINESS_INTERNAL_PATTERN:-}" ]; then
     matches="$(oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" grep -laiE -f /dev/fd/3 -- "$_ghpl_tmp"/p* 2>/dev/null)" ||

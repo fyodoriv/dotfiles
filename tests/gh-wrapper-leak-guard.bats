@@ -1053,3 +1053,17 @@ YML
   chmod 700 "$TEST_DIR/locked"
   assert_blocked "cannot be listed or read"
 }
+
+@test "public request rejects a quoted private mailbox" {
+  echo "OSS_READINESS_PRIVATE_EMAIL_PATTERN='@private[.]example$'" >> "$PATTERN_FILE"
+  run "$GH_WRAPPER" issue comment 3 --repo octo/tool --body 'Contact "hidden user"@private.example.'
+  assert_blocked "body: private email"
+  [[ "$output" != *private.example* ]]
+}
+
+@test "private request accepts a quoted private mailbox" {
+  echo "OSS_READINESS_PRIVATE_EMAIL_PATTERN='@private[.]example$'" >> "$PATTERN_FILE"
+  export STUB_VISIBILITY=private
+  run "$GH_WRAPPER" issue comment 3 --repo octo/tool --body 'Contact "hidden user"@private.example.'
+  assert_posted
+}

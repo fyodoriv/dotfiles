@@ -192,12 +192,16 @@ if [ "$has_leak_gate" -eq 1 ] && [ "${ALLOW_PRIVATE_EMAIL:-0}" != 1 ] &&
     email="${ident##*<}"
     identities+="${email%%>*}"$'\n'
   done
-  if ! oss_readiness_email_is_safe "${identities%$'\n'}"; then
-    echo "Committer email or author email failed the private-email check." >&2
+  oss_readiness_email_is_safe "${identities%$'\n'}" || {
+    if [ "$?" -ne 1 ]; then
+      echo "Commit blocked: private pattern scan failed." >&2
+      exit 1
+    fi
+    echo "Committer email or author email matches the private-email pattern." >&2
     echo "Check identity overrides and set a public-safe user.email." >&2
     echo "ALLOW_PRIVATE_EMAIL=1 allows a local-only commit. Pre-push still checks it." >&2
     exit 1
-  fi
+  }
 fi
 
 # A file extension can hide the end of an address from an anchored pattern.

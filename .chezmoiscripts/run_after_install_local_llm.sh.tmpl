@@ -59,8 +59,13 @@ _pipx_install_if_missing() {
     return 0
   fi
   echo "→ pipx install --python ${UV_PYTHON} '${spec}'..."
-  pipx install --python "$UV_PYTHON" "$spec" >/dev/null
-  echo "✓ pipx ${app} installed"
+  # The caller's `|| true` turns off set -e in here, so test the result.
+  if pipx install --python "$UV_PYTHON" "$spec" >/dev/null; then
+    echo "✓ pipx ${app} installed"
+  else
+    echo "⚠ pipx install ${app} failed — retry with: pipx install --python '${UV_PYTHON}' '${spec}'"
+    return 1
+  fi
 }
 
 if ! UV_PYTHON="$(_resolve_uv_python)"; then

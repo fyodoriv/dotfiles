@@ -136,3 +136,14 @@ $CHEZMOI_SOURCE_DIR/bin/dotfiles-remove-framework-python" ]
   [ "$status" -eq 0 ]
   grep -Fx "$TEST_DEV_DOTFILES/bin/dotfiles-remove-framework-python" "$CALLS"
 }
+
+@test "uv-python-setup: a plain pip3 of the person stays" {
+  stage_uv_setup
+  cp /bin/echo "$(dirname "$PYTHON_PATH")/pip3.13"
+  mkdir -p "$HOME/.local/bin"
+  echo 'my own pip3' > "$HOME/.local/bin/pip3"
+  run /bin/bash "$TEST_DOTFILES/.chezmoiscripts/setup.sh"
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/.local/bin/pip3" ]
+  [ "$(cat "$HOME/.local/bin/pip3")" = 'my own pip3' ]
+}

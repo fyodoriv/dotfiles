@@ -41,6 +41,9 @@ chmod +x "$SHIM" 2>/dev/null || true
 LOCAL_JQ="${HOME:-}/.local/bin/jq"
 if [ -n "${HOME:-}" ]; then
   mkdir -p "${HOME}/.local/bin"
-  ln -sfn "$BREW_JQ" "$LOCAL_JQ"
-  chmod +x "$LOCAL_JQ" 2>/dev/null || true
+  # A plain file here belongs to the person: keep it.
+  if [ -L "$LOCAL_JQ" ] || [ ! -e "$LOCAL_JQ" ]; then
+    ln -sfn "$BREW_JQ" "$LOCAL_JQ"
+    chmod +x "$LOCAL_JQ" 2>/dev/null || true
+  fi
 fi

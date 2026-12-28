@@ -243,6 +243,13 @@ _check_morning_time() {
     argv0="$(plutil -extract ProgramArguments.0 raw -o - "$rendered")"
     command="$(plutil -extract ProgramArguments.1 raw -o - "$rendered" 2>/dev/null || true)"
     rm -f "$rendered"
+    # A named launcher execs its first argument. Check that command too.
+    for entry in "$program" "$argv0" "$command"; do
+      if [ "$entry" = /usr/bin/env ]; then
+        echo "$label: use an absolute command and EnvironmentVariables"
+        return 1
+      fi
+    done
     case "${program:-$argv0}" in
       /bin/bash|/bin/sh)
         echo "$label: replace the bare shell with a named Program"

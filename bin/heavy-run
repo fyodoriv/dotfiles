@@ -21,11 +21,13 @@
 # An older waiter in the queue turns off sorting and backfilling.
 #
 # Rules, in order: a real-time app limits runs to its slot allowance. An exclusive run
-# holds the rest once active. For its first 600s in line, runs may start
-# if they fit before both the last expected release and the 600s deadline.
+# holds the rest once active. While it waits, it holds the queue only when the
+# running runs end within 60s. Before that, a run may start if it ends first.
+# A running run with no known end, or one past the exclusive deadline, holds nobody.
 # A capped project yields;
 # then a free slot, and, while other runs are going, the ramp
-# (HEAVY_RUN_RAMP seconds since the last start), the 1-minute load (only
+# (HEAVY_RUN_RAMP seconds since the last start; none after a run that ended or
+# takes 10s or less), the 1-minute load (only
 # while HEAVY_RUN_LOAD_FLOOR runs or more go), memory pressure, and free memory
 # (HEAVY_RUN_MIN_FREE_PCT). The first run always starts,
 # unless free disk is below HEAVY_RUN_MIN_FREE_DISK_GB: that floor holds every run
@@ -49,7 +51,8 @@
 # Pausing is central too: while a real-time app runs, the scheduler marks runs
 # beyond the oldest HEAVY_RUN_REALTIME_SLOTS paused ($dir/slots/s<n>.paused).
 # The default is 0. Under memory pressure (memory guard on), it also marks
-# every memory-guarded run but the oldest. Each run stops (SIGSTOP) its own process
+# every memory-guarded run but one: under "warn" the run with the least known
+# time left, else the oldest. Each run stops (SIGSTOP) its own process
 # tree while its mark exists and goes on (SIGCONT) when it is gone.
 #
 # Older heavy-run waiters (tickets without "kind=v2") keep their place: every
@@ -78,7 +81,8 @@
 # the queue folder is unusable, heavy-run warns once and decides for itself.
 # Each run appends "waited=<seconds>" to the wait log (skipped if its folder
 # cannot be made). A run that waited adds why=<reason>:<seconds>,... (load,
-# slots, memory, exclusive and so on). Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
+# slots, memory, exclusive and so on). A run that was paused adds
+# "paused=<seconds>" when it ends. Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
 # holds the queue until it resumes; a scheduler keeps its code until it exits.
 #
 # A perl parent and its watcher hold the flocks (closed on exec, so the command
@@ -140,8 +144,8 @@
 #                       run starts, the first one too; 0 = off (setting
 #                       heavy_run_min_free_disk_gb; default 15, or 0 when CI=true)
 #   HEAVY_RUN_DISK_PROBE  a command that prints the free disk in GB; replaces df (tests)
-#   HEAVY_RUN_MEMORY_GUARD  1 = under memory pressure stop every run but the
-#                       oldest until it clears; 0 = off (setting heavy_run_memory_guard)
+#   HEAVY_RUN_MEMORY_GUARD  1 = under memory pressure stop every run but one
+#                       until it clears; 0 = off (setting heavy_run_memory_guard)
 #   HEAVY_RUN_FREE_MODEL  1 = while memory pressure holds a run, unload idle models
 #                       of a local Ollama server; 0 = off (setting
 #                       heavy_run_free_model; default 1)

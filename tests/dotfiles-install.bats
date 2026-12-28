@@ -27,12 +27,14 @@ case "$1" in
       *) echo core ;;
     esac ;;
   init)
+    [ -z "${FAIL_INIT:-}" ] || exit 1
     echo "answers: $DOTFILES_INSTALL_PROFILE $DOTFILES_INSTALL_NAME $DOTFILES_INSTALL_EMAIL" >> "$LOG"
     # Models .chezmoi.yaml.tmpl: the installer env wins, then the saved choice, then off.
     prefs="${DOTFILES_MACOS_PREFERENCES:-}"
     [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
     mkdir -p "$HOME/.config/chezmoi"; printf "new-config\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
   managed)
+    [ -z "${STOP_AT_MANAGED:-}" ] || { kill -TERM "$PPID"; exit 0; }
     case "$*" in
       *dirs*) printf ".agent-browser\n"; [ -z "${FRESH_TARGETS:-}" ] || echo .config/ghostty ;;
       *) printf ".zshrc\n.gitconfig\n.agent-browser/config.json\n"
@@ -1101,4 +1103,26 @@ SH
   run bash "$REPO/bin/dotfiles-install" restore --group power --yes
   [ "$status" -eq 2 ]
   [[ "$output" == *"Groups you can restore alone: macos-defaults"* ]]
+}
+
+@test "restore without an id skips a backup without files (#1676)" {
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mkdir -p "$XDG_STATE_HOME/dotfiles/install-backups/99999999-999999"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
+}
+
+@test "a run that stops before the backup is complete leaves no backup folder (#1676)" {
+  local root="$XDG_STATE_HOME/dotfiles/install-backups" stop
+  for stop in FAIL_INIT STOP_AT_MANAGED; do
+    run env "$stop=1" bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+    [ "$status" -ne 0 ] || { echo "$stop: $output"; return 1; }
+    [ -z "$(ls -A "$root" 2>/dev/null)" ] || { echo "$stop left: $(ls "$root")"; return 1; }
+    [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = "old-config" ] || { echo "$stop changed the config"; return 1; }
+    [[ "$output" != *"Automatic restore failed"* ]] || { echo "$output"; return 1; }
+  done
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }

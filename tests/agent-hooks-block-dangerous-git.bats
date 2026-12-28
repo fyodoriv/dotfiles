@@ -1554,6 +1554,31 @@ _expect_allowed() {
   _under "$cpu" 3 || { echo "cpu=$cpu"; return 1; }
 }
 
+# shellcheck disable=SC2016
+@test "#1695 printf can label a literal branch deletion example" {
+  _check_command_text 'printf "%s %s\n" "$label" "git branch -D topic"'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+# shellcheck disable=SC2016
+@test "#1695 a branch listing accepts an underscore in a worktree path" {
+  mkdir -p "$BATS_TEST_TMPDIR/work_trees/x1"
+  _check_in_folder "$BATS_TEST_TMPDIR" 'ls -d work_trees/x*; for d in work_trees/x*; do echo "$d $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+# shellcheck disable=SC2016
+@test "#1695 a real branch deletion in a substitution or after a note stays blocked" {
+  local text
+  for text in \
+    'printf "%s %s\n" "$label" "$(git branch -D topic)"' \
+    'printf "%s %s\n" "$label" "git branch -D topic"; git branch -D topic' \
+    'ls -d work_trees/x*; for d in work_trees/x*; do echo "$d $(git -C $d branch -D topic) $(git -C $d status --porcelain | wc -l)"; done'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected block: $text"; return 1; }
+  done
+}
+
 # Issue #1553: a loop that only prints each folder's branch.
 _check_in_folder() {
   local payload

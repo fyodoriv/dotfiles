@@ -137,6 +137,24 @@ make_checkout() {
   assert_blocked "body: private-pattern match"
 }
 
+@test "#1695 a replaced body file cannot change the scanned issue comment" {
+  export ORIGINAL_BODY="$TEST_DIR/body.md"
+  printf 'checked note\n' > "$ORIGINAL_BODY"
+  mkdir "$TEST_DIR/bin"
+  cat > "$TEST_DIR/bin/cat" <<'STUB'
+#!/bin/bash
+/bin/cat "$@" || exit 1
+if [ "${1:-}" = "$ORIGINAL_BODY" ]; then
+  printf 'replacement note\n' > "$ORIGINAL_BODY"
+fi
+STUB
+  chmod +x "$TEST_DIR/bin/cat"
+  PATH="$TEST_DIR/bin:$PATH" run "$GH_WRAPPER" issue comment 3 -R octo/tool --body-file "$ORIGINAL_BODY"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$ORIGINAL_BODY")" = "replacement note" ]
+  [ "$(cat "$GH_BODY")" = "checked note" ]
+}
+
 @test "blocks a private term in a --body-file" {
   printf 'Notes from the zzwidgetcorp rollout.\n' > "$TEST_DIR/body.md"
   run "$GH_WRAPPER" pr edit 8 --repo octo/tool --body-file "$TEST_DIR/body.md"

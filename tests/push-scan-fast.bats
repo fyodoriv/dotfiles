@@ -623,3 +623,46 @@ _gitlink() {
   [[ "$output" == *"file(s) in the push match"*"data"* ]]
   [[ "$output" != *zz-fixture-private* ]]
 }
+
+@test "an odd final UTF-16 byte cannot hide earlier text at the tip or in history" {
+  printf '\357\273\277zz-fixture-private' | iconv -f UTF-8 -t UTF-16LE > "$REPO/log"
+  printf '\377' >> "$REPO/log"
+  _commit "test: incomplete final character"
+  local before=c0bfffccced74033ca7fee6987e788b0e6d6ea30
+  if [[ -n "${BATS_AFFECTED_BASE:-}" ]] && git -C "$REPO_ROOT" merge-base --is-ancestor "$before" HEAD 2>/dev/null; then
+    mkdir "$TEST_DIR/review"
+    git -C "$REPO_ROOT" archive "$before" git-hooks lib config | tar -x -C "$TEST_DIR/review"
+    _hook "$TEST_DIR/review"
+    [ "$status" -eq 0 ]
+    echo "# damaged UTF-16 before fix: expected 1, got $status" >&3
+  fi
+  _same_as_slow 1
+  [[ "$output" == *"file(s) in the push match"*"log"* ]]
+  git -C "$REPO" rm -q log
+  _commit "test: remove encoded log"
+  _same_as_slow 1
+  [[ "$output" == *"1 commit(s) in the push add lines"* ]]
+}
+
+@test "odd-length UTF-16 over 64 KiB retains a word across decoder reads" {
+  # The reader consumes a 12-byte prefix and then 64 KiB at a time.
+  # Start the word at byte 65536 so the next read splits it.
+  printf '\357\273\277%32767szz-fixture-private' '' | iconv -f UTF-8 -t UTF-16BE > "$REPO/log"
+  printf '\001' >> "$REPO/log"
+  _commit "test: incomplete large log"
+  _same_as_slow 1
+  [[ "$output" == *"file(s) in the push match"*"log"* ]]
+  [[ "$output" != *zz-fixture-private* ]]
+}
+
+@test "mailmap email check adds no picture reader start" {
+  _added_then_removed .mailmap 'Fixture <hidden@private.example> <safe@example.test>\n'
+  # Count history reads only. The tip reader also receives two batch files.
+  printf '#!/bin/bash\nif [[ "$3" == */push-pictures.py && $# == 4 ]]; then echo read >> "%s"; fi\nexec "%s" "$@"\n' \
+    "$TEST_DIR/reads" "$(command -v python3)" > "$TEST_DIR/bin/python3"
+  chmod +x "$TEST_DIR/bin/python3"
+  PATH="$TEST_DIR/bin:$PATH" _hook "$REPO_ROOT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *mailmap* && "$output" != *hidden@private.example* ]]
+  [ "$(cat "$TEST_DIR/reads")" = read ]
+}

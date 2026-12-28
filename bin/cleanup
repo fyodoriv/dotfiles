@@ -257,8 +257,11 @@ cleanup_main() {
     [ -d "$dir" ] && clean "$(basename "$dir") cache" "$dir/tmp"
   done
 
-  # Node modules in temp/test projects
-  clean "node_modules in /tmp" "" "fd -t d -d 3 '^node_modules$' /tmp --exec rm -rf {} 2>/dev/null"
+  # Node modules in temp/test projects, with the age and in-use checks of the
+  # scratch pruner.
+  local prune=("$(dirname "${BASH_SOURCE[0]}")/agent-scratch-prune" --tmp-node-modules)
+  if $DRY_RUN; then prune+=(--dry-run); fi
+  "${prune[@]}" || warn "Skipped node_modules in /tmp: the check failed"
 
   # Docker dangling images/containers (if Docker is running)
   if docker info &>/dev/null 2>&1; then

@@ -1742,3 +1742,32 @@ PY
   [ -f "$TMPD/unpacked/f" ]
   [ -f "$TMPD/moved.txt" ]
 }
+
+@test "cleanup removes /tmp node_modules only when idle and unused" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local idle="$CLEANUP_TMP_DIR/idle" fresh="$CLEANUP_TMP_DIR/fresh" used="$CLEANUP_TMP_DIR/used"
+  mkdir -p "$idle/node_modules/x" "$fresh/node_modules/x" "$used/node_modules/x" "$TEST_DIR/stub"
+  age "$CLEANUP_TMP_DIR" 10
+  echo new > "$fresh/node_modules/x/a.js"
+  stub_lsof "echo n$(cd "$used" && pwd -P)"
+  local tool
+  for tool in brew npm pnpm yarn uv docker fd; do
+    printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/stub/$tool"
+  done
+  chmod +x "$TEST_DIR/stub/"*
+  run "$BATS_TEST_DIRNAME/../bin/cleanup"
+  [ "$status" -eq 0 ]
+  [ ! -e "$idle/node_modules" ]
+  [ -d "$fresh/node_modules/x" ]
+  [ -d "$used/node_modules/x" ]
+}
+
+@test "/tmp node_modules unpacked today stay" {
+  unset AGENT_SCRATCH_CTIME_IDLE_DAYS
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  mkdir -p "$CLEANUP_TMP_DIR/app/node_modules/x"
+  age "$CLEANUP_TMP_DIR" 10
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ -d "$CLEANUP_TMP_DIR/app/node_modules/x" ]
+}

@@ -60,7 +60,12 @@
 # The weekly work-session pass also prunes scratch. Model and fnm checks run
 # independently of free space in both modes.
 #
+# --tmp-node-modules removes only node_modules folders in /tmp (bin/cleanup
+# calls it): your own, at most 3 levels down, idle TMP_IDLE_DAYS with their
+# project, and used by no program.
+#
 # Usage: agent-scratch-prune [--dry-run|--weekly|--low-space]
+#        agent-scratch-prune --tmp-node-modules [--dry-run]
 #
 # Overrides (tests and one-off runs):
 #   AGENT_SCRATCH_STATE_DIR            default ~/.local/state
@@ -75,6 +80,7 @@
 #   AGENT_SCRATCH_REPO_ROOTS           space-separated, default ~/apps ~/apps/tooling
 #   AGENT_SCRATCH_CLAUDE_TMP_DIR       default /private/tmp/claude-<uid>
 #   AGENT_SCRATCH_CLEANUP              default the cleanup script beside this one
+#   CLEANUP_TMP_DIR                    default /tmp (--tmp-node-modules)
 
 set -euo pipefail
 
@@ -94,6 +100,7 @@ _settings() {
   TMP_DIR="${AGENT_SCRATCH_TMP_DIR:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)}"
   TMP_DIR="${TMP_DIR%/}"
   TMP_IDLE_DAYS="${AGENT_SCRATCH_TMP_IDLE_DAYS:-3}"
+  CTIME_IDLE_DAYS="${AGENT_SCRATCH_CTIME_IDLE_DAYS:-$TMP_IDLE_DAYS}"
   REPO_ROOTS="${AGENT_SCRATCH_REPO_ROOTS-$HOME/apps $HOME/apps/tooling}"
   CLAUDE_TMP_DIR="${AGENT_SCRATCH_CLAUDE_TMP_DIR-/private/tmp/claude-$(id -u)}"
   CLAUDE_TMP_DIR="${CLAUDE_TMP_DIR%/}"
@@ -220,6 +227,45 @@ prune_build_output() {
     _scratch_safe_to_remove "$dir" "$BUILD_IDLE_DAYS" || continue
     _remove "build output" "$dir" "" "$project"
   done < <(_build_dirs "$root" | sort -u)
+}
+
+# node_modules in /tmp ────────────────────────────────────────────────────
+# True when anything under $1 (not in .git or $2) changed in TMP_IDLE_DAYS. npm
+# keeps old content times, so the change time counts too. A find error counts.
+_tmp_recent() {
+  local matches changed=()
+  # 0 turns the change time off: find versions disagree on what -0 means.
+  [ "$CTIME_IDLE_DAYS" -eq 0 ] || changed=(-o -ctime "-$CTIME_IDLE_DAYS")
+  matches="$(find "$1" \( -path "$2" -o -name .git \) -prune \
+    -o \( \( ! -type d -mtime "-$TMP_IDLE_DAYS" \) ${changed[@]+"${changed[@]}"} \) -print -quit 2>/dev/null)" || return 0
+  [ -n "$matches" ]
+}
+
+prune_tmp_node_modules() {
+  local root dir owner
+  # /tmp is a link on macOS, and find does not follow it.
+  root="$(cd "${CLEANUP_TMP_DIR:-/tmp}" 2>/dev/null && pwd -P)" || return 0
+  if ! _read_active_paths; then
+    echo "agent-scratch-prune: scratch skipped (active working directories could not be checked)"
+    return 0
+  fi
+  _settings
+  _find_protected_checkouts
+  build_checkout="$root" # lets _under_root accept this root
+  while IFS= read -r dir; do
+    [ -n "$dir" ] && [ -d "$dir" ] || continue
+    _tmp_recent "$dir" /nonexistent-skip && continue
+    owner="${dir%/*}"
+    # For /tmp/node_modules the folder around it is all of /tmp.
+    if [ "$owner" = "$root" ]; then
+      owner="$dir"
+    else
+      _tmp_recent "$owner" "$dir" && continue
+    fi
+    _scratch_safe_to_remove "$dir" "$TMP_IDLE_DAYS" || continue
+    _remove "node_modules in temp" "$dir" "" "$owner"
+  done < <(find "$root" -mindepth 1 -maxdepth 3 \( -name .git -prune \) \
+    -o \( -type d -name node_modules -user "$(id -u)" -print -prune \) 2>/dev/null)
 }
 
 # 2. Agent worktrees ───────────────────────────────────────────────────────
@@ -542,7 +588,7 @@ prune_local_models() {
 }
 
 agent_scratch_prune_main() {
-  local scan_scratch=true low_space=false rt_app cleanup_failed=0 skip_reason=""
+  local scan_scratch=true low_space=false rt_app cleanup_failed=0 skip_reason="" tmp_modules=false
   local scratch_bin
   scratch_bin="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
   # shellcheck source=../lib/scratch-mutate.sh
@@ -554,6 +600,10 @@ agent_scratch_prune_main() {
       ;;
     --dry-run) DRY_RUN=true ;;
     --weekly) : ;;
+    --tmp-node-modules)
+      tmp_modules=true
+      [ "${2:-}" != --dry-run ] || DRY_RUN=true
+      ;;
     --low-space)
       low_space=true
       if _disk_needs_pruning; then
@@ -576,6 +626,10 @@ agent_scratch_prune_main() {
   if rt_app="$(realtime_app_running)"; then
     echo "agent-scratch-prune: skipped: $rt_app is running (a real-time app)"
     return 0
+  fi
+  if $tmp_modules; then
+    prune_tmp_node_modules
+    return "$cleanup_failed"
   fi
   # Link counts matter even with ample free space. Keep environments in memory.
   python3 "$scratch_bin/../lib/scratch-prune.py" fnm "$DRY_RUN" || {

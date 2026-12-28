@@ -122,6 +122,37 @@ PLIST
   [ "$(paste -sd, "$HOME/calls")" = bootout,print,print,bootstrap,bootstrap ]
 }
 
+@test "6b: a disabled plugin stays off across two successful applies" {
+  mkdir -p "$PLUGIN/launchagents" "$DOTFILES_LAUNCHAGENTS_DIR"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  local dest="$DOTFILES_LAUNCHAGENTS_DIR/com.acme.sync.plist"
+  local pending="$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents.com.acme.sync.pending"
+  mkdir -p "${pending%/*}"
+  touch "$pending"
+  echo old > "$dest"
+  cat > "$TEST_DIR/stub/launchctl" <<'STUB'
+#!/bin/bash
+echo "$1" >> "$MARKER"
+case "$1" in
+  print-disabled) echo '"com.acme.sync" => disabled' ;;
+  print) exit 113 ;;
+  bootstrap) exit 5 ;;
+esac
+STUB
+  printf '#!/bin/sh\necho sleep >> "$MARKER"\n' > "$TEST_DIR/stub/sleep"
+  chmod +x "$TEST_DIR/stub/sleep"
+  run ext plugin_launchagents_pass
+  local first_status="$status" first_output="$output"
+  run ext plugin_launchagents_pass
+  [ "$first_status $status" = "0 0" ]
+  [ "$(cat "$MARKER")" = $'print-disabled\nprint-disabled' ]
+  [ "$first_output" = "⊘ Skipping com.acme.sync (disabled in launchd)" ]
+  [ "$output" = "$first_output" ]
+  [ ! -e "$pending" ]
+  grep -q "dotfiles-acme/bin/run" "$dest"
+}
+
 @test "6b: a failed load reports the label and retries the same plist next time" {
   mkdir -p "$PLUGIN/launchagents"
   plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"

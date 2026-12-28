@@ -1,0 +1,1095 @@
+# Mathias Bynens (MIT, see LICENSE-MIT.txt)
+# https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos
+
+# L29 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.universalaccess"
+key = "reduceTransparency"
+value = true
+
+# L32 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleHighlightColor"
+value = "0.764700 0.976500 0.568600"
+
+# L35 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSTableViewDefaultSizeMode"
+value = 2
+
+# L38 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleShowScrollBars"
+value = "Always"
+
+# L42 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSUseAnimatedFocusRing"
+value = false
+
+# L45 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSToolbarTitleViewRolloverDelay"
+value = 0.0
+
+# L52 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSWindowResizeTime"
+value = 0.001
+
+# L55 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSNavPanelExpandedStateForSaveMode"
+value = true
+
+# L56 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSNavPanelExpandedStateForSaveMode2"
+value = true
+
+# L59 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "PMPrintingExpandedStateForPrint"
+value = true
+
+# L60 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "PMPrintingExpandedStateForPrint2"
+value = true
+
+# L63 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSDocumentSaveNewDocumentsToCloud"
+value = false
+
+# L66 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.print.PrintingPrefs"
+key = "Quit When Finished"
+value = true
+
+# L76 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSTextShowsControlCharacters"
+value = true
+
+# L79 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.systempreferences"
+key = "NSQuitAlwaysKeepsWindows"
+value = false
+
+# L82 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSDisableAutomaticTermination"
+value = true
+
+# L88 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.helpviewer"
+key = "DevMode"
+value = true
+
+# L103 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSAutomaticCapitalizationEnabled"
+value = false
+
+# L106 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSAutomaticDashSubstitutionEnabled"
+value = false
+
+# L109 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSAutomaticPeriodSubstitutionEnabled"
+value = false
+
+# L112 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSAutomaticQuoteSubstitutionEnabled"
+value = false
+
+# L115 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "NSAutomaticSpellingCorrectionEnabled"
+value = false
+
+# L128 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.driver.AppleBluetoothMultitouch.trackpad"
+key = "Clicking"
+value = true
+
+# L129 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "com.apple.mouse.tapBehavior"
+host = "current"
+value = 1
+
+# L130 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "com.apple.mouse.tapBehavior"
+value = 1
+
+# L133 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.driver.AppleBluetoothMultitouch.trackpad"
+key = "TrackpadCornerSecondaryClick"
+value = 2
+
+# L134 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.driver.AppleBluetoothMultitouch.trackpad"
+key = "TrackpadRightClick"
+value = true
+
+# L135 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "com.apple.trackpad.trackpadCornerClickBehavior"
+host = "current"
+value = 1
+
+# L136 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "com.apple.trackpad.enableSecondaryClick"
+host = "current"
+value = true
+
+# L139 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "com.apple.swipescrolldirection"
+value = false
+
+# L142 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.BluetoothAudioAgent"
+key = "Apple Bitpool Min (editable)"
+value = 40
+
+# L146 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleKeyboardUIMode"
+value = 3
+
+# L149 | Apple schema: universalaccess
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.universalaccess"
+key = "closeViewScrollWheelToggle"
+value = true
+
+# L150 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.universalaccess"
+key = "HIDScrollZoomModifierMask"
+value = 262144
+
+# L152 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.universalaccess"
+key = "closeViewZoomFollowsFocus"
+value = true
+
+# L155 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "ApplePressAndHoldEnabled"
+value = false
+
+# L158 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "KeyRepeat"
+value = 1
+
+# L159 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "InitialKeyRepeat"
+value = 10
+
+# L164 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleLanguages"
+value = ["en", "nl"]
+
+# L165 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleLocale"
+value = "en_GB@currency=EUR"
+
+# L166 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleMeasurementUnits"
+value = "Centimeters"
+
+# L167 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleMetricUnits"
+value = true
+
+# L170 | Apple schema: loginwindow
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.loginwindow"
+key = "showInputMenu"
+scope = "system"
+value = true
+
+# L224 | Apple schema: screensaver
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.screensaver"
+key = "askForPassword"
+value = true
+
+# L225 | Apple schema: screensaver
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.screensaver"
+key = "askForPasswordDelay"
+value = 0
+
+# L231 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.screencapture"
+key = "type"
+value = "png"
+
+# L234 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.screencapture"
+key = "disable-shadow"
+value = true
+
+# L238 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleFontSmoothing"
+value = 1
+
+# L241 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.windowserver"
+key = "DisplayResolutionEnabled"
+scope = "system"
+value = true
+
+# L248 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "QuitMenuItem"
+value = true
+
+# L251 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "DisableAllAnimations"
+value = true
+
+# L255 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "NewWindowTarget"
+value = "PfDe"
+
+# L259 | Apple schema: finder
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "ShowExternalHardDrivesOnDesktop"
+value = true
+
+# L260 | Apple schema: finder
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "ShowHardDrivesOnDesktop"
+value = true
+
+# L261 | Apple schema: finder
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "ShowMountedServersOnDesktop"
+value = true
+
+# L262 | Apple schema: finder
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "ShowRemovableMediaOnDesktop"
+value = true
+
+# L268 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "AppleShowAllExtensions"
+value = true
+
+# L271 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "ShowStatusBar"
+value = true
+
+# L274 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "ShowPathbar"
+value = true
+
+# L277 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "_FXShowPosixPathInTitle"
+value = true
+
+# L280 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "_FXSortFoldersFirst"
+value = true
+
+# L283 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "FXDefaultSearchScope"
+value = "SCcf"
+
+# L289 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "com.apple.springing.enabled"
+value = true
+
+# L292 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "com.apple.springing.delay"
+value = 0.0
+
+# L295 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.desktopservices"
+key = "DSDontWriteNetworkStores"
+value = true
+
+# L296 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.desktopservices"
+key = "DSDontWriteUSBStores"
+value = true
+
+# L333 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "FXPreferredViewStyle"
+value = "Nlsv"
+
+# L353 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.finder"
+key = "FXInfoPanesExpanded"
+value = { General = true, OpenWith = true, Privileges = true }
+
+# L363 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "mouse-over-hilite-stack"
+value = true
+
+# L366 | Apple schema: dock
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "tilesize"
+value = 36
+
+# L369 | Apple schema: dock
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "mineffect"
+value = "scale"
+
+# L372 | Apple schema: dock
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "minimize-to-application"
+value = true
+
+# L375 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "enable-spring-load-actions-on-all-items"
+value = true
+
+# L378 | Apple schema: dock
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "show-process-indicators"
+value = true
+
+# L389 | Apple schema: dock
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "launchanim"
+value = false
+
+# L392 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "expose-animation-duration"
+value = 0.1
+
+# L396 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "expose-group-by-app"
+value = false
+
+# L399 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dashboard"
+key = "mcx-disabled"
+value = true
+
+# L402 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "dashboard-in-overlay"
+value = true
+
+# L405 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "mru-spaces"
+value = false
+
+# L408 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "autohide-delay"
+value = 0.0
+
+# L410 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "autohide-time-modifier"
+value = 0.0
+
+# L413 | Apple schema: dock
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "autohide"
+value = true
+
+# L416 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "showhidden"
+value = true
+
+# L419 | Apple schema: dock
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "show-recents"
+value = false
+
+# L450 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "wvous-tl-corner"
+value = 2
+
+# L451 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "wvous-tl-modifier"
+value = 0
+
+# L453 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "wvous-tr-corner"
+value = 4
+
+# L454 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "wvous-tr-modifier"
+value = 0
+
+# L456 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "wvous-bl-corner"
+value = 5
+
+# L457 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.dock"
+key = "wvous-bl-modifier"
+value = 0
+
+# L464 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "UniversalSearchEnabled"
+value = false
+
+# L465 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "SuppressSearchSuggestions"
+value = true
+
+# L468 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "WebKitTabToLinksPreferenceKey"
+value = true
+
+# L469 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "com.apple.Safari.ContentPageGroupIdentifier.WebKit2TabsToLinks"
+value = true
+
+# L472 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "ShowFullURLInSmartSearchField"
+value = true
+
+# L475 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "HomePage"
+value = "about:blank"
+
+# L478 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "AutoOpenSafeDownloads"
+value = false
+
+# L481 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "com.apple.Safari.ContentPageGroupIdentifier.WebKit2BackspaceKeyNavigationEnabled"
+value = true
+
+# L484 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "ShowFavoritesBar"
+value = false
+
+# L487 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "ShowSidebarInTopSites"
+value = false
+
+# L490 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "DebugSnapshotsUpdatePolicy"
+value = 2
+
+# L493 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "IncludeInternalDebugMenu"
+value = true
+
+# L496 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "FindOnPageMatchesWordStartsOnly"
+value = false
+
+# L499 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "ProxiesInBookmarksBar"
+value = []
+
+# L502 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "IncludeDevelopMenu"
+value = true
+
+# L503 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "WebKitDeveloperExtrasEnabledPreferenceKey"
+value = true
+
+# L504 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "com.apple.Safari.ContentPageGroupIdentifier.WebKit2DeveloperExtrasEnabled"
+value = true
+
+# L507 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "NSGlobalDomain"
+key = "WebKitDeveloperExtras"
+value = true
+
+# L510 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "WebContinuousSpellCheckingEnabled"
+value = true
+
+# L512 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "WebAutomaticSpellingCorrectionEnabled"
+value = false
+
+# L515 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "AutoFillFromAddressBook"
+value = false
+
+# L516 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "AutoFillPasswords"
+value = false
+
+# L517 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "AutoFillCreditCardData"
+value = false
+
+# L518 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "AutoFillMiscellaneousForms"
+value = false
+
+# L521 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "WarnAboutFraudulentWebsites"
+value = true
+
+# L524 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "WebKitPluginsEnabled"
+value = false
+
+# L525 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "com.apple.Safari.ContentPageGroupIdentifier.WebKit2PluginsEnabled"
+value = false
+
+# L528 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "WebKitJavaEnabled"
+value = false
+
+# L529 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "com.apple.Safari.ContentPageGroupIdentifier.WebKit2JavaEnabled"
+value = false
+
+# L530 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "com.apple.Safari.ContentPageGroupIdentifier.WebKit2JavaEnabledForLocalFiles"
+value = false
+
+# L533 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "WebKitJavaScriptCanOpenWindowsAutomatically"
+value = false
+
+# L534 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "com.apple.Safari.ContentPageGroupIdentifier.WebKit2JavaScriptCanOpenWindowsAutomatically"
+value = false
+
+# L543 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "SendDoNotTrackHTTPHeader"
+value = true
+
+# L546 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Safari"
+key = "InstallExtensionUpdatesAutomatically"
+value = true
+
+# L553 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.mail"
+key = "DisableReplyAnimations"
+value = true
+
+# L554 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.mail"
+key = "DisableSendAnimations"
+value = true
+
+# L557 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.mail"
+key = "AddressesIncludeNameOnPasteboard"
+value = false
+
+# L560 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.mail"
+key = "NSUserKeyEquivalents"
+path = ["Send"]
+value = "@↩"
+
+# L563 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.mail"
+key = "DraftsViewerAttributes"
+path = ["DisplayInThreadedMode"]
+value = "yes"
+
+# L564 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.mail"
+key = "DraftsViewerAttributes"
+path = ["SortedDescending"]
+value = "yes"
+
+# L565 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.mail"
+key = "DraftsViewerAttributes"
+path = ["SortOrder"]
+value = "received-date"
+
+# L568 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.mail"
+key = "DisableInlineAttachmentViewing"
+value = true
+
+# L571 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.mail"
+key = "SpellCheckingBehavior"
+value = "NoSpellCheckingEnabled"
+
+# L591 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.spotlight"
+key = "orderedItems"
+value = [{ enabled = 1, name = "APPLICATIONS" }, { enabled = 1, name = "SYSTEM_PREFS" }, { enabled = 1, name = "DIRECTORIES" }, { enabled = 1, name = "PDF" }, { enabled = 1, name = "FONTS" }, { enabled = 0, name = "DOCUMENTS" }, { enabled = 0, name = "MESSAGES" }, { enabled = 0, name = "CONTACT" }, { enabled = 0, name = "EVENT_TODO" }, { enabled = 0, name = "IMAGES" }, { enabled = 0, name = "BOOKMARKS" }, { enabled = 0, name = "MUSIC" }, { enabled = 0, name = "MOVIES" }, { enabled = 0, name = "PRESENTATIONS" }, { enabled = 0, name = "SPREADSHEETS" }, { enabled = 0, name = "SOURCE" }, { enabled = 0, name = "MENU_DEFINITION" }, { enabled = 0, name = "MENU_OTHER" }, { enabled = 0, name = "MENU_CONVERSION" }, { enabled = 0, name = "MENU_EXPRESSION" }, { enabled = 0, name = "MENU_WEBSEARCH" }, { enabled = 0, name = "MENU_SPOTLIGHT_SUGGESTIONS" }]
+
+# L626 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.terminal"
+key = "StringEncodings"
+value = ["4"]
+
+# L682 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.terminal"
+key = "SecureKeyboardEntry"
+value = true
+
+# L685 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.Terminal"
+key = "ShowLineMarks"
+value = 0
+
+# L708 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.ActivityMonitor"
+key = "OpenMainWindow"
+value = true
+
+# L711 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.ActivityMonitor"
+key = "IconType"
+value = 5
+
+# L714 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.ActivityMonitor"
+key = "ShowCategory"
+value = 0
+
+# L717 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.ActivityMonitor"
+key = "SortColumn"
+value = "CPUUsage"
+
+# L718 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.ActivityMonitor"
+key = "SortDirection"
+value = 0
+
+# L725 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.addressbook"
+key = "ABShowDebugMenu"
+value = true
+
+# L731 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.iCal"
+key = "IncludeDebugMenu"
+value = true
+
+# L734 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.TextEdit"
+key = "RichText"
+value = 0
+
+# L736 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.TextEdit"
+key = "PlainTextEncoding"
+value = 4
+
+# L737 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.TextEdit"
+key = "PlainTextEncodingForWrite"
+value = 4
+
+# L740 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.DiskUtility"
+key = "DUDebugMenuEnabled"
+value = true
+
+# L741 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.DiskUtility"
+key = "advanced-image-options"
+value = true
+
+# L744 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.QuickTimePlayerX"
+key = "MGPlayMovieOnOpen"
+value = true
+
+# L751 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.appstore"
+key = "WebKitDeveloperExtras"
+value = true
+
+# L754 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.appstore"
+key = "ShowDebugMenu"
+value = true
+
+# L757 | Apple schema: softwareupdate (deprecated)
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.SoftwareUpdate"
+key = "AutomaticCheckEnabled"
+value = true
+
+# L760 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.SoftwareUpdate"
+key = "ScheduleFrequency"
+value = 1
+
+# L763 | Apple schema: softwareupdate (deprecated)
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.SoftwareUpdate"
+key = "AutomaticDownload"
+value = true
+
+# L766 | Apple schema: softwareupdate (deprecated)
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.SoftwareUpdate"
+key = "CriticalUpdateInstall"
+value = true
+
+# L769 | Apple schema: softwareupdate (deprecated)
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.SoftwareUpdate"
+key = "ConfigDataInstall"
+value = true
+
+# L772 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.commerce"
+key = "AutoUpdate"
+value = true
+
+# L775 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.commerce"
+key = "AutoUpdateRestartRequired"
+value = true
+
+# L782 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.ImageCapture"
+key = "disableHotPlug"
+host = "current"
+value = true
+
+# L789 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.messageshelper.MessageController"
+key = "SOInputLineSettings"
+path = ["automaticEmojiSubstitutionEnablediMessage"]
+value = false
+
+# L792 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.messageshelper.MessageController"
+key = "SOInputLineSettings"
+path = ["automaticQuoteSubstitutionEnabled"]
+value = false
+
+# L795 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.messageshelper.MessageController"
+key = "SOInputLineSettings"
+path = ["continuousSpellCheckingEnabled"]
+value = false
+
+# L802 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.google.Chrome"
+key = "AppleEnableSwipeNavigateWithScrolls"
+value = false
+
+# L803 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.google.Chrome.canary"
+key = "AppleEnableSwipeNavigateWithScrolls"
+value = false
+
+# L806 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.google.Chrome"
+key = "AppleEnableMouseSwipeNavigateWithScrolls"
+value = false
+
+# L807 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.google.Chrome.canary"
+key = "AppleEnableMouseSwipeNavigateWithScrolls"
+value = false
+
+# L810 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.google.Chrome"
+key = "DisablePrintPreview"
+value = true
+
+# L811 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.google.Chrome.canary"
+key = "DisablePrintPreview"
+value = true
+
+# L814 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.google.Chrome"
+key = "PMPrintingExpandedStateForPrint2"
+value = true
+
+# L815 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.google.Chrome.canary"
+key = "PMPrintingExpandedStateForPrint2"
+value = true
+
+# L829 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.operasoftware.Opera"
+key = "PMPrintingExpandedStateForPrint2"
+value = true
+
+# L830 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.operasoftware.OperaDeveloper"
+key = "PMPrintingExpandedStateForPrint2"
+value = true
+
+# L837 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.irradiatedsoftware.SizeUp"
+key = "StartAtLogin"
+value = true
+
+# L840 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.irradiatedsoftware.SizeUp"
+key = "ShowPrefsOnNextStart"
+value = false
+
+# L865 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "org.m0k.transmission"
+key = "DownloadLocationConstant"
+value = true
+
+# L872 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "org.m0k.transmission"
+key = "CheckRemoveDownloading"
+value = true
+
+# L878 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "org.m0k.transmission"
+key = "WarningDonate"
+value = false
+
+# L889 | Apple schema: not checked
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "org.m0k.transmission"
+key = "RandomPort"
+value = true

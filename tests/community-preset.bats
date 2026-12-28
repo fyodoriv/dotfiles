@@ -12,15 +12,52 @@ import tomllib
 preset = pathlib.Path("community.toml")
 rows = tomllib.loads(preset.read_text())["bootstrap"]["settings"]["macos"]["defaults_entries"]
 keys = {r["key"] for r in rows}
-assert len(rows) >= 148
+assert len(rows) == 180
+assert len({(r["domain"], r["key"], r.get("host"), r.get("scope")) for r in rows}) == 176
+skips = pathlib.Path("skipped.md").read_text().splitlines()
+reasons = [line.split("|") for line in skips if line.startswith("| [")]
+assert len(reasons) == 35 and all(fields[4].strip() for fields in reasons)
+assert len(rows) + len(reasons) == 215
 assert not keys.intersection({
     "LSQuarantine", "skip-verify", "skip-verify-locked", "skip-verify-remote",
     "SignNewEmailsByDefault", "BlocklistURL", "MagnetOpenAsk", "DownloadAsk",
+    "auto-open-ro-root", "auto-open-rw-root", "WarnOnEmptyTrash",
+    "FXEnableExtensionChangeWarning", "OpenWindowForNewRemovableDisk",
 })
+settings = {r["key"]: r["value"] for r in rows}
+assert settings["askForPassword"] is True and settings["askForPasswordDelay"] == 0
+assert all(settings[k] is True for k in ("AutomaticCheckEnabled", "AutomaticDownload",
+                                        "CriticalUpdateInstall", "ConfigDataInstall"))
 assert any(r.get("host") == "current" and r["key"] == "com.apple.mouse.tapBehavior"
            and type(r["value"]) is int for r in rows)
 assert any(r["key"] == "AutoOpenSafeDownloads" and r["value"] is False for r in rows)
 assert all("community.toml" not in f.read_text() for f in preset.resolve().parents[2].glob("config*.toml"))
+PY
+}
+
+@test "community converter preserves types, dictionary paths and scopes" {
+  python3 -B - <<'PY'
+import tomllib
+from convert import convert
+
+source = r"""
+# defaults write example Ignored -int 0
+defaults -currentHost write example "Two words" -float 0
+sudo defaults write /Library/Preferences/example Items -array "one item" two
+defaults write example Options -dict-add "a" -bool false
+defaults write example Options -dict-add "b" -string "true"
+defaults write example Panes -dict \
+    Visible -bool true
+"""
+config, report = convert(source)
+rows = tomllib.loads(config)["bootstrap"]["settings"]["macos"]["defaults_entries"]
+assert len(rows) == 5 and "4/4 keys" in report
+assert rows[0]["host"] == "current" and rows[0]["key"] == "Two words"
+assert type(rows[0]["value"]) is float
+assert rows[1] == dict(scope="system", domain="example", key="Items", value=["one item", "two"])
+assert rows[2]["path"] == ["a"] and rows[2]["value"] is False
+assert rows[3]["path"] == ["b"] and rows[3]["value"] == "true"
+assert rows[4]["value"] == {"Visible": True}
 PY
 }
 

@@ -15,6 +15,55 @@ Mac by `scripts/ci-mise-heal.sh` (#979; run `gh workflow run macos.yml -f
 mise_heal_only=true`). Managed-Mac MDM and endpoint-tool gates stay in #981,
 and cutover happens one area per PR after those pass.
 
+## Optional community macOS preferences
+
+The [community preset](../mise/presets/community/community.toml) is a separate
+review file. No profile loads it. It includes system preferences and app
+choices such as keyboard repeat, language order and browser behavior.
+Review the entries before selecting any for a base layer. Keep organization
+and personal overrides separate as described in [#978](https://github.com/fyodoriv/dotfiles/issues/978).
+
+The converter reads [Mathias Bynens’ .macos](https://github.com/mathiasbynens/dotfiles/blob/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos)
+as data under the [MIT license](../mise/presets/community/LICENSE-MIT.txt).
+The [drduh guide](https://github.com/drduh/macOS-Security-and-Privacy-Guide/tree/e9e78149b113b36cb9e5f93ae9f95c63441d623c)
+informed the quarantine and immediate screen-lock choices.
+
+Of 215 active writes, 180 become entries and [35 have skip reasons](../mise/presets/community/skipped.md).
+Count each domain, key, scope and host once, including repeated dictionary
+edits. This gives 176 of 211 keys overall (83.4%) and 160 of 176 macOS keys
+(90.9%, Apple domains, global preferences and the Spotlight volume file).
+Overall coverage misses 90% but exceeds the 70% script threshold. There is
+no fallback script. Never run the upstream file to fill gaps.
+
+The line comments and skip table identify 21 matching domain and key pairs
+in [Apple’s profile schemas](https://github.com/apple/device-management/tree/4247d8083a5d86f9e10df303ba5f60d7e5f48f3c/mdm/profiles).
+The converter uses booleans for the password switch and three update
+switches that the source writes as integers. Apple deprecates four update
+keys. A schema match does not prove that an unmanaged write still works.
+All other entries are marked “not checked”. See the float and container
+limitations below.
+
+Regenerate with Python 3.11 or later from the repository root. The converter
+checks the SHA-256 before writing files. Review all source lines, the skip
+rules and the schema matches together when changing the pin.
+
+```sh
+cd mise/presets/community
+work=$(mktemp -d)
+curl -fsSL https://raw.githubusercontent.com/mathiasbynens/dotfiles/b7c7894e7bb2de5d60bfb9a2f5e46d01a61300ea/.macos -o "$work/.macos"
+python3 convert.py "$work/.macos"
+git diff -- community.toml skipped.md
+```
+
+For a preview on a disposable Mac account with mise 2026.12.2, continue
+in the same shell. Use an empty project so no pilot config participates.
+Check for zero parse errors. The dry run does not confirm live behavior.
+
+```sh
+cp community.toml "$work/mise.toml"
+(cd "$work" && mise trust && mise bootstrap --only macos-defaults --dry-run)
+```
+
 ## What is in the preset
 
 | File | Selects | Contents |

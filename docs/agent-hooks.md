@@ -968,6 +968,12 @@ The rest go on when pressure clears.
 - Under `warn`, the run with the least known time left goes on. A run without
   history counts as the longest. Ties go to the oldest.
 - Under `critical` (or a custom probe), the oldest run goes on.
+- The run that goes on is picked among the runs the real-time rule lets go on.
+  So with active runs, no exclusive run in the slot and a real-time allowance of
+  1 or more, at least one run is never paused. With an allowance of 0 (the
+  default), a real-time app stops them all.
+- A paused run names the rule: `(the run with the least time left goes first)`
+  under `warn`, else `(older runs go first)`.
 
 ### Browser runs (`heavy-run --browser`)
 
@@ -1111,17 +1117,20 @@ less, and runs over 5 minutes used 78% of the run time.
 - While an exclusive ticket waits for running commands, the scheduler takes
   each running command’s last passed time, less the time it has run. Paused
   time does not count as run time.
+  - An end after the exclusive deadline (`heavy_run_exclusive_wait_seconds`):
+    the exclusive command holds nobody.
   - 60 seconds or less left: the queue holds, so the exclusive command starts.
   - More time left: a queued command starts if it ends before the running ones.
-  - No known end, or an end after the exclusive deadline
-    (`heavy_run_exclusive_wait_seconds`): the exclusive command holds nobody.
-    A command has no known end without history, or when it runs 60 seconds or
-    more over its history.
-- So a busy queue can keep an exclusive command waiting until its timeout
-  when the running command has no known end.
+  - No known end: the queue holds only in the last 120 seconds of the exclusive
+    wait. A command has no known end without history, or when it runs 60
+    seconds or more over its history.
+- So new commands can pass an exclusive command until those last 120 seconds.
+  Each exclusive command gets that hold once. With a wait limit of 120 seconds
+  or less, the hold covers its whole wait.
 - An active exclusive command always runs alone.
 - `heavy-run --status` shows when a duration is missing, a command does not
-  fit, an older waiter disables backfilling or the start is near (`ends soon`).
+  fit, an older waiter disables backfilling, the start is near (`ends soon`) or the
+  last part of the wait began (`last 120s of its wait`).
   Slot, project, browser, ramp, load and memory checks still apply.
 - The ramp has no pause when the last started command has ended, or when its
   history says 10 seconds or less.

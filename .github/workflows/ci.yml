@@ -125,6 +125,13 @@ jobs:
           cat "$proof/red.log"
           grep -Fq 'timing records at teardown=1 after drain=2' "$proof/red.log"
           grep -Fq 'not ok 1 a normal command on a terminal asks once' "$proof/red.log"
+          instrument tests/telemetry.bats
+          for i in {1..50}; do
+            echo "Delayed stats writer run $i"
+            check_writer | tee "$proof/green.log"
+            grep -q '^ok 1 a normal command on a terminal asks once' "$proof/green.log"
+          done
+          echo 'Delayed stats writer: 50 passes, 0 failures'
       - name: Check that production code does not throttle processes
         if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         run: ./bin/heavy-run bats tests/no-process-throttling.bats

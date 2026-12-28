@@ -482,9 +482,8 @@ Empty Safari and TextEdit containers let mise preview sandboxed settings.
 Only the mise preview uses the read-only GitHub token to resolve taps.
 A separate Linux job has two minutes to report failures. The Mac previews
 the mise preset and full chezmoi profile, applies files without lifecycle
-scripts in a clean home and tests headless Topgrade. A failed check creates
-or updates one open issue with versions and a run link. Install failures
-stay in the Actions log.
+scripts in a clean home and tests headless Topgrade. A failed check, install error or timeout creates
+or updates one open bot issue with a run link and any available versions.
 
 Run one probe at a time. Manual runs only log the report. The second
 command plants an invalid template and should fail.

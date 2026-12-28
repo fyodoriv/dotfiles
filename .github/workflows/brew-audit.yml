@@ -141,12 +141,16 @@ jobs:
           bats tests/topgrade-config.bats
       - name: Print the failure report
         id: report
-        if: failure() && (steps.shadow.outcome == 'failure' || steps.checks.outcome == 'failure')
+        if: failure()
         run: |
           {
             echo 'The weekly upstream compatibility check failed.'
             echo
-            cat "$RUNNER_TEMP/versions"
+            if [ -s "$RUNNER_TEMP/versions" ]; then
+              cat "$RUNNER_TEMP/versions"
+            else
+              echo 'Setup failed before tool versions were available.'
+            fi
             echo
             echo "[Failed checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
             echo
@@ -161,7 +165,8 @@ jobs:
 
   report-upstream:
     needs: upstream
-    if: failure() && needs.upstream.outputs.report != '' && github.event_name == 'schedule'
+    # A timeout can stop the Mac before it emits the report.
+    if: always() && needs.upstream.result != 'success' && needs.upstream.result != 'skipped' && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -173,10 +178,17 @@ jobs:
           REPORT: ${{ needs.upstream.outputs.report }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
+          if [ -z "$REPORT" ]; then
+            REPORT=$(printf '%s\n\n%s\n\n%s\n%s' \
+              'The weekly probe stopped before it could report versions.' \
+              "[Check the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" \
+              '---' '_🤖 Written by an agent, not Fyodor. Ping me if this looks off._')
+          fi
           printf '%s\n' "$REPORT" > "$RUNNER_TEMP/report.md"
           title='Weekly upstream compatibility failure'
-          number=$(gh issue list --state open --author 'github-actions[bot]' --search "in:title \"$title\"" \
-            --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+          number=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" |
+            jq -sr --arg title "$title" '[.[][] | select(.user.login == "github-actions[bot]" and .title == $title and .pull_request == null)][0].number // empty')
           if [ -n "$number" ]; then
             gh issue edit "$number" --body-file "$RUNNER_TEMP/report.md"
           else

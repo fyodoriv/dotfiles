@@ -83,7 +83,7 @@ Every module declares one of four severity tiers in `modules/<name>/severity`. T
 | **critical** | Security & safety — failures need immediate attention | `security`, `ssh`, `workflow` |
 | **important** | Core developer config — should be correct for daily work | `agent-browser`, `agentbrew`, `chezmoi`, `chrome`, `editor`, `git`, `local-bin`, `memory`, `mise`, `personal-machine`, `resilience`, `shell`, `sync`, `upgrade` |
 | **performance** | System performance — nice to have, not blocking | `macos`, `tools` |
-| **cosmetic** | Personal preference — ok to skip | `claude`, `codex`, `enterprise`, `extras`, `jetbrains`, `local-llm`, `prompt`, `terminal`; no `severity` file (defaults to cosmetic): `home-theater`, `local-ai`, `obsidian`, `vscode`, `workspace` |
+| **cosmetic** | Personal preference — ok to skip | `claude`, `codex`, `enterprise`, `extras`, `jetbrains`, `local-llm`, `prompt`, `terminal`; no `severity` file (defaults to cosmetic): `home-theater`, `local-ai`, `obsidian`, `orca`, `vscode`, `workspace` |
 
 Filter usage:
 
@@ -680,6 +680,23 @@ true; `dotfiles-node-upgrade` invokes it on the selected Node when AI tools are
 enabled or the user already has a Codex link. Use
 `dotfiles-install-codex --upgrade` to update. Never link the terminal CLI to
 ChatGPT.app's bundled CLI. Install the GUI with `brew install --cask chatgpt`.
+
+### orca (conditional)
+
+Run `dotfiles doctor --module orca`. The module stays silent without
+`/Applications/Orca.app`. Set `DOTFILES_ORCA_APP` for a different location.
+All five checks give advice only, even with `--fix`.
+
+| ID | What it checks |
+|----|----------------|
+| `orca.version` | Reports the bundle version from Info.plist without launching the app. |
+| `orca.cli` | Looks for an executable `orca` on PATH. |
+| `orca.hooks` | Runs [orca-hook-check](agent-hooks.md#orca-hooks-in-the-shared-hook-files) with `--no-probe`. Both Claude and Codex need Orca hooks, one per registered event. |
+| `orca.runtime` | Checks for a regular file with mode 600 using metadata alone. If the runtime file is absent, start Orca and retry. |
+| `orca.trust` | Counts checkouts that lack Codex trust without printing paths. Doctor ignores folders without a `.git` file or directory and skips this check if none remain. A trusted main checkout covers linked worktrees unless a worktree explicitly refuses trust. Requires Python 3.11 or later. |
+
+Doctor respects `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
+`DOTFILES_ORCA_WORKSPACES_DIR`. Review projects before granting trust.
 
 ### claude — full-only · `ai-tools`
 

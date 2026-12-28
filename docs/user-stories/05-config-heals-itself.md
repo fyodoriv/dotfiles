@@ -46,7 +46,7 @@ without those runtimes.
 | 🚨 Critical | security, ssh, workflow | Security and safety |
 | ⚙️ Important | agent-browser, agentbrew, chezmoi, chrome, editor, git, local-bin, memory, mise, personal-machine, plugins, resilience, shell, sync, upgrade | Core developer config |
 | ⚡ Performance | macos, tools | System performance |
-| 💅 Cosmetic | claude, codex, enterprise, extras, home-theater, jetbrains, local-ai, local-llm, obsidian, prompt, terminal, vscode, workspace | Personal preference |
+| 💅 Cosmetic | claude, codex, enterprise, extras, home-theater, jetbrains, local-ai, local-llm, obsidian, orca, prompt, terminal, vscode, workspace | Personal preference |
 
 ### 3. Safe updates from upstream
 

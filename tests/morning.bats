@@ -292,6 +292,15 @@ create_test_repo() {
   [[ "$output" == *"1 macOS update(s) available"* ]]
 }
 
+@test "morning gives no update count from a check that failed (#1699)" {
+  printf '#!/bin/bash\necho "* Label: Example Update 1.0"\nexit 1\n' > "$STUB_DIR/softwareupdate"
+
+  run bash "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"macOS: not checked (no answer)"* ]]
+  [[ "$output" != *"update(s) available"* ]]
+}
+
 @test "morning shows today's notes when file exists" {
   mkdir -p "$HOME/.notes"
   echo "Remember to review PRs" > "$HOME/.notes/$(date +%Y-%m-%d).md"

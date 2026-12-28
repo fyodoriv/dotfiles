@@ -171,7 +171,8 @@ _clone_agentbrew() {
 
   run "$SCRIPT" --force
   [ "$status" -eq 1 ]
-  grep -q 'FAIL pull .*diverged' "$log_file"
+  grep -q 'FAIL pull .*cannot fast-forward' "$log_file"
+  ! grep -q 'diverged or no matching' "$log_file"
   ! grep -q '(ok)' "$log_file"
 }
 

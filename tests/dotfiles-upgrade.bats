@@ -233,6 +233,28 @@ STUB
   grep -q '"task":"upgrade".*"ok":false' "$DOTFILES_STATS_FILE"
 }
 
+@test "a failed upgrade still runs the three repairs and keeps its status (#1699)" {
+  # The script finds the repairs next to itself, so it runs from a copy.
+  local tree="$TEST_DIR/tree" name
+  mkdir -p "$tree/bin"
+  cp "$SCRIPT" "$tree/bin/"
+  ln -s "$BATS_TEST_DIRNAME/../lib" "$tree/lib"
+  for name in adhoc-sign-bottles adhoc-sign-uv-pythons link-jq-shim; do
+    printf '#!/bin/bash\necho "repair %s"\n' "$name" > "$tree/bin/dotfiles-$name"
+    chmod +x "$tree/bin/dotfiles-$name"
+  done
+  export TOPGRADE_STUB_RC=7
+
+  run "$tree/bin/dotfiles-upgrade" --yes
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"repair adhoc-sign-bottles"* ]]
+  [[ "$output" == *"repair adhoc-sign-uv-pythons"* ]]
+  [[ "$output" == *"repair link-jq-shim"* ]]
+
+  run "$tree/bin/dotfiles-upgrade" --dry-run
+  [[ "$output" != *"repair "* ]]
+}
+
 @test "full run creates log file" {
   run "$SCRIPT" --yes
   [ "$status" -eq 0 ]

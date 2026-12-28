@@ -242,6 +242,17 @@ _gh_wrapper_is_agent_context() {
 
 self_dir=""
 strip_loaded=false
+_ghpl_body_args=()
+
+# A body snapshot needs the wrapper's EXIT trap even on pass-through calls.
+_gh_passthrough() {
+  if [ "${#_ghpl_body_args[@]}" -gt 0 ]; then
+    "$REAL_GH" "$@"
+    exit $?
+  fi
+  exec "$REAL_GH" "$@"
+}
+
 _ghpl_defer_agent_pr_body=0
 _ghpl_query_text="" # a GraphQL mutation's query field, set by the leak guard
 
@@ -288,6 +299,13 @@ if _gh_is_write_shaped "$@"; then
   # shellcheck source=lib/gh-public-leak.sh
   . "$leak_lib"
   gh_public_leak_guard "$@"
+  if [ "${#_ghpl_body_args[@]}" -gt 0 ]; then
+    argv=("$@")
+    for idx in "${!_ghpl_body_args[@]}"; do
+      argv[$idx]="${_ghpl_body_args[$idx]}"
+    done
+    set -- "${argv[@]}"
+  fi
   if [ -n "$_ghpl_replay_index" ]; then
     argv=("$@")
     # The guard buffered a read-only GraphQL stream on stdin.
@@ -306,7 +324,7 @@ fi
 
 # Orchestrator pipelines preserve attribution — exec straight through.
 if [ -n "${MINSKY_PIPELINE:-}" ]; then
-  exec "$REAL_GH" "$@"
+  _gh_passthrough "$@"
 fi
 
 # Resolve the alias once so every PR creation check sees the same command.
@@ -373,7 +391,7 @@ if [ "${1:-}" = "api" ]; then
 fi
 
 if [ "$needs_filter" = "0" ]; then
-  exec "$REAL_GH" "$@"
+  _gh_passthrough "$@"
 fi
 
 # Source the shared strip library so the wrapper, the global
@@ -386,7 +404,7 @@ strip_lib="$self_dir/../lib/strip-agent-attribution.sh"
 if [ ! -f "$strip_lib" ]; then
   # Defense-in-depth: if the lib disappears, fall back to plain gh
   # rather than blocking the user.
-  exec "$REAL_GH" "$@"
+  _gh_passthrough "$@"
 fi
 if ! "$strip_loaded"; then
   # shellcheck source=lib/strip-agent-attribution.sh
@@ -760,7 +778,11 @@ _prepare_body_tmp() {
 # Command substitutions cannot register files in a parent array.
 # Keep all filter outputs under one directory owned by the parent.
 wrapper_dir=$(mktemp -d "${TMPDIR:-/tmp}/gh-wrapper-files.XXXXXX")
-trap 'rm -rf "$wrapper_dir"' EXIT
+if [ "${#_ghpl_body_args[@]}" -gt 0 ]; then
+  trap 'rm -rf "$wrapper_dir"; _ghpl_cleanup' EXIT
+else
+  trap 'rm -rf "$wrapper_dir"' EXIT
+fi
 trap 'exit 1' INT TERM
 
 # Filter a body string and write it to a fresh temp file. Echo the

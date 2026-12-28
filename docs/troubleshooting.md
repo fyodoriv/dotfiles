@@ -516,12 +516,13 @@ chezmoi init --source ~/apps/dotfiles --apply
 
 ## LaunchAgents not running (no auto-sync, no auto-doctor)
 
-The LaunchAgent plists are not loaded into launchctl.
+Some jobs are optional. A missing sync job is expected when `auto_sync`
+is off. For enabled jobs, check which LaunchAgents are loaded.
 
 **Fix:**
 
 ```bash
-# Auto-load all dotfiles LaunchAgents
+# Repair enabled LaunchAgents
 dotfiles doctor --fix --module workflow
 
 # Verify they're loaded
@@ -542,17 +543,28 @@ plutil ~/Library/LaunchAgents/com.dotfiles.dotfiles-sync.plist
 
 ## Dotfiles not auto-updating (sync LaunchAgent fails silently)
 
-The sync agent runs `dotfiles sync` on a schedule. It fails if the repo has uncommitted changes or a stuck rebase.
-
-**Fix:**
+Automatic sync is off by default. To install the job, set `auto_sync: true`
+in the chezmoi configuration and run `dotfiles apply`. This also enables
+hourly tooling sync. The dotfiles job runs at load and every 30 minutes.
 
 ```bash
-cd ~/apps/dotfiles
-git status              # check for uncommitted changes
-git rebase --abort      # if a rebase is stuck
-git remote set-head origin --auto  # if sync cannot tell the default branch
-dotfiles sync --dry-run # test manually
+launchctl print "gui/$(id -u)/com.dotfiles.dotfiles-sync"
 ```
+
+- If launchctl cannot find the job, check the setting and the enabled
+  LaunchAgents above.
+- Check `runs` and `last exit code`. An idle job between runs is normal.
+  Zero means the last run succeeded.
+- If the exit code is nonzero, check `dotfiles-sync.log` in the dotfiles
+  log directory. Run these checks from the checkout the job manages.
+
+```bash
+git status
+dotfiles sync --dry-run
+```
+
+Sync skips Orca worktrees. On a feature branch or when the default branch
+is unknown, it only fetches and reports. See [sync behavior](multi-machine.md#how-sync-works).
 
 ---
 

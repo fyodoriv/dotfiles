@@ -587,7 +587,7 @@ SH
   local -a doctor=(/bin/bash "$MANAGED_DOCTOR" --module editor --json)
 
   printf '%s\n' 'foreground-scripts ; a note' '"color"=synthetic-marker' "'progress'" \
-    'Synthetic_Marker_Line' >> "$target"
+    'Synthetic_Marker_Line' 'synthetic-marker-pasted' >> "$target"
   run "${doctor[@]}"
   [ "$status" -eq 0 ]
   [[ "$output" != *synthetic-marker* && "$output" != *Synthetic_Marker* ]]

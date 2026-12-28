@@ -46,7 +46,8 @@ while [ "$#" -gt 0 ]; do
       # the same way the api-body tests inspect $GH_API_BODY.
       cat "$1" > "$GH_API_INPUT"
       ;;
-    -f|--field|-F|--raw-field)
+    -F|--field)
+      # A typed field reads "@" as a file or as stdin.
       shift
       case "$1" in
         body=@-)
@@ -55,12 +56,7 @@ while [ "$#" -gt 0 ]; do
           ;;
         body=@*)
           printf '%s' "$1" > "$GH_API_REF"
-          # A raw field keeps the @ text, which names no file.
-          if [ -f "${1#body=@}" ]; then
-            cat "${1#body=@}" > "$GH_API_BODY"
-          else
-            printf '%s' "${1#body=}" > "$GH_API_BODY"
-          fi
+          cat "${1#body=@}" > "$GH_API_BODY"
           ;;
         body=*)
           # Capture every `body=…` field value the wrapper emitted so
@@ -68,6 +64,13 @@ while [ "$#" -gt 0 ]; do
           # the same way the body-file tests inspect $GH_BODY.
           printf '%s' "${1#body=}" > "$GH_API_BODY"
           ;;
+      esac
+      ;;
+    -f|--raw-field)
+      # A raw field keeps the text as it is, "@" included.
+      shift
+      case "$1" in
+        body=*) printf '%s' "${1#body=}" > "$GH_API_BODY" ;;
       esac
       ;;
   esac
@@ -1169,7 +1172,10 @@ assert_attribution_filtered() {
 
 @test "gh api raw body field with @ stays literal text" {
   prove_gh_stub
-  run "$GH_WRAPPER" api repos/o/r/issues/1/comments -f body=@not-a-file
+  printf 'synthetic file text\n' > "$TEST_DIR/raw-ref.md"
+  run "$GH_WRAPPER" api repos/o/r/issues/1/comments -f "body=@$TEST_DIR/raw-ref.md"
   [ "$status" -eq 0 ]
-  grep -q '^@not-a-file' "$GH_API_BODY"
+  grep -qxF "@$TEST_DIR/raw-ref.md" "$GH_API_BODY"
+  run grep -c 'synthetic file text' "$GH_API_BODY"
+  [ "$output" = 0 ]
 }

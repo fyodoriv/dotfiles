@@ -13,6 +13,8 @@
 //   runsCap      the runs table shows more than 5 rows before "Show N more"
 //   tableRoles   a table, row, header or cell lacks its ARIA role (phone CSS drops native table semantics)
 //   charts       a chart has no svg role=img, no aria-label, no visible latest value, or no tooltip on focus/tap
+//   chartContrast   a data line contrasts less than 3:1 with the panel
+//   loadHours    the chart lost or shifted an hour during a clock change
 //   resize       after the window narrows, a chart svg is scaled below 97% (14 px text would shrink)
 //   badDay       a calendar day that does not exist (2026-02-30) is drawn as a point
 //   noData       a dataset that dash.data() returns as undefined must not stop the other panels from drawing
@@ -31,6 +33,7 @@ const prefix = process.argv[3];
 const OUT = process.env.DASH_OUT || process.env.TMPDIR || os.tmpdir();
 const PLANT = process.env.DASH_PLANT || '';
 const DROP = process.env.DASH_DROP || '';
+const loadStart = process.env.DASH_DST === 'spring' ? Date.UTC(2026, 2, 5) : Date.UTC(2026, 9, 29);
 const day = i => new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10);
 const LONG_WORD = 'agentbrew-doctor-gate-timing-regression-investigation-2026';
 const runs = Array.from({ length: 20 }, (_, i) => ({
@@ -46,8 +49,12 @@ const data = {
   gate: { status: 'ok', data: Array.from({ length: 14 }, (_, i) => ({ day: day(i), median_total_s: 60 + i * 3 })) },
   // One impossible day (Feb 30) must be dropped, not rolled over to Mar 2.
   doctor: { status: 'ok', data: [...Array.from({ length: 14 }, (_, i) => ({ day: day(i), fail: i % 4 })), { day: '2026-02-30', fail: 9 }] },
-  // The real export: one row per hour for 7 days, 'YYYY-MM-DDTHH:00' in local time.
-  load: { status: 'ok', data: Array.from({ length: 168 }, (_, i) => ({ hour: day(Math.floor(i / 24)) + 'T' + String(i % 24).padStart(2, '0') + ':00', samples: 12, peak_load1: Math.round((2 + 3 * Math.abs(Math.sin(i / 9)) + (i % 24 > 9 && i % 24 < 18 ? 2 : 0)) * 10) / 10 })) },
+  // The UTC week contains a clock change in the browser's time zone.
+  load: { status: 'ok', data: Array.from({ length: 168 }, (_, i) => ({
+    hour: new Date(loadStart + i * 3600000).toISOString().slice(0, 13) + ':00Z',
+    samples: 12,
+    peak_load1: Math.round((2 + 3 * Math.abs(Math.sin(i / 9)) + (i % 24 > 9 && i % 24 < 18 ? 2 : 0)) * 10) / 10,
+  })) },
   agent_time: { status: 'ok', data: ['agentbrew', 'dotfiles', 'tasks.md', 'tooling-checkup-dashboard-fixture-repo-name'].flatMap(p => Array.from({ length: 14 }, (_, i) => ({ day: day(i), project: p, tool_hours: 0.5 + i / 10, calls: 100 + i, failed_calls: i % 3 }))) },
 };
 if (DROP) delete data[DROP];
@@ -95,12 +102,30 @@ function measure() {
   });
   const rows = [...document.querySelectorAll('#tc-runs tbody tr')];
   const charts = [];
+  const chartContrast = [];
+  const luminance = c => {
+    const rgb = [c.r, c.g, c.b].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+  };
   document.querySelectorAll('.tc-chart').forEach(sec => {
     const svg = sec.querySelector('svg');
     if (!svg) { if (sec.querySelector('.tc-plot').textContent !== 'no data') charts.push(sec.id + ': no svg'); return; }
     if (svg.getAttribute('role') !== 'img') charts.push(sec.id + ': svg has no role=img');
     if (!/latest .*min .*max /.test(svg.getAttribute('aria-label') || '')) charts.push(sec.id + ': aria-label lacks latest, min, max');
     if (!sec.querySelector('.tc-now').textContent.trim()) charts.push(sec.id + ': no visible latest value');
+    const paper = d3.rgb(getComputedStyle(sec).getPropertyValue('--tc-panel').trim());
+    const panel = luminance(paper);
+    // The series is a direct child. Axis paths live inside groups.
+    const lines = svg.querySelectorAll(':scope > path');
+    if (!lines.length) charts.push(sec.id + ': missing data line');
+    lines.forEach(line => {
+      const style = getComputedStyle(line);
+      const ink = d3.rgb(style.stroke);
+      const alpha = ink.opacity * style.strokeOpacity * style.opacity;
+      const stroke = luminance(d3.rgb(d3.interpolateRgb(paper, ink)(alpha)));
+      const ratio = (Math.max(stroke, panel) + 0.05) / (Math.min(stroke, panel) + 0.05);
+      if (!(ratio >= 3)) chartContrast.push(sec.id + ': ' + ratio.toFixed(2) + ':1');
+    });
   });
   const tableRoles = [];
   document.querySelectorAll('table').forEach(t => {
@@ -110,7 +135,8 @@ function measure() {
     if (t.querySelectorAll('tr:not([role=row])').length) tableRoles.push(id + ': tr without role=row');
     if (t.querySelectorAll('tbody td:not([role=cell])').length) tableRoles.push(id + ': td without role=cell');
   });
-  return { tableRoles, splitWords, overflow, runsRows: rows.length, runsVisible: rows.filter(r => r.getClientRects().length).length, smallText: [...small], smallTargets: targets, charts };
+  const loadPoints = [...document.querySelectorAll('#tc-load svg circle[r="4"]')].map(circle => circle.__data__);
+  return { tableRoles, splitWords, overflow, runsRows: rows.length, runsVisible: rows.filter(r => r.getClientRects().length).length, smallText: [...small], smallTargets: targets, charts, chartContrast, loadHours: new Set(loadPoints.map(point => +point.x)).size, shiftedHours: loadPoints.filter(point => +point.x !== Date.parse(point.r.hour)).length };
 }
 
 (async () => {
@@ -118,7 +144,7 @@ function measure() {
   const out = {};
   const sizes = { phone: [375, 812], desktop: [1280, 800] };
   for (const t of ['light', 'dark']) for (const [sn, [w, h]] of Object.entries(sizes)) {
-    const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: t, reducedMotion: 'reduce', hasTouch: sn === 'phone' });
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: t, reducedMotion: 'reduce', hasTouch: sn === 'phone', timezoneId: 'America/Toronto' });
     const p = await ctx.newPage();
     const file = path.join(OUT, `${prefix}-${t}-${sn}.html`);
     fs.writeFileSync(file, page(t));
@@ -133,10 +159,23 @@ function measure() {
     if (!DROP) {
       await p.focus('#tc-gate svg');
       if (await tipOf('tc-gate') !== 'block') interaction.push('no tooltip on focus');
+      const gateTip = p.locator('#tc-gate .tc-tip');
+      const beforeArrow = await gateTip.textContent();
       await p.keyboard.press('ArrowLeft');
+      if (!await gateTip.isVisible() || await gateTip.textContent() === beforeArrow) interaction.push('ArrowLeft did not change tooltip');
+      await p.keyboard.press('ArrowRight');
+      if (!await gateTip.isVisible() || await gateTip.textContent() !== beforeArrow) interaction.push('ArrowRight did not restore tooltip');
       await p.evaluate(() => document.activeElement.blur());
-      await p.click('#tc-doctor svg', { position: { x: 120, y: 60 } });
+      await p.focus('#tc-doctor svg');
+      const latestDoctor = await p.locator('#tc-doctor .tc-tip').textContent();
+      await p.evaluate(() => document.activeElement.blur());
+      if (sn === 'phone') {
+        await p.locator('#tc-doctor svg').scrollIntoViewIfNeeded();
+        const rect = await p.locator('#tc-doctor svg').boundingBox();
+        await p.touchscreen.tap(rect.x + 120, rect.y + 60);
+      } else await p.click('#tc-doctor svg', { position: { x: 120, y: 60 } });
       if (await tipOf('tc-doctor') !== 'block') interaction.push('no tooltip on tap');
+      else if (await p.locator('#tc-doctor .tc-tip').textContent() === latestDoctor) interaction.push('tap did not select an earlier point');
     }
     const badDay = await p.evaluate(() => document.querySelectorAll('#tc-doctor svg circle[r="4"]').length);
     if (!DROP && badDay !== 14) interaction.push('doctor chart drew ' + badDay + ' points, expected 14 (Feb 30 dropped)');
@@ -174,6 +213,9 @@ function measure() {
     if (r.runsVisible > 5) fails.push(k + ' runsCap ' + r.runsVisible);
     if (r.tableRoles.length) fails.push(k + ' tableRoles ' + r.tableRoles.slice(0, 3));
     if (r.charts.length) fails.push(k + ' charts ' + r.charts.slice(0, 3));
+    if (r.chartContrast.length) fails.push(k + ' chartContrast ' + r.chartContrast);
+    if (!DROP && r.loadHours !== 168) fails.push(k + ' loadHours ' + r.loadHours + ' expected 168');
+    if (!DROP && r.shiftedHours) fails.push(k + ' shiftedHours ' + r.shiftedHours);
     if (r.interaction.length) fails.push(k + ' interaction ' + r.interaction);
     if (r.resize.length) fails.push(k + ' resize ' + JSON.stringify(r.resize.slice(0, 2)));
     if (r.noData && (r.noData.dropped !== 'no data' || r.noData.others < 4)) fails.push(k + ' noData ' + JSON.stringify(r.noData));

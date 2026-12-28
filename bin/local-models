@@ -205,12 +205,18 @@ _ref_sources() {
   printf '%s\n' "$out"
 }
 
+# Only a plain parameter count can vary. Keep version and variant names exact.
+_same_version_size() {
+  local size='^[0-9]+([.][0-9]+)?[bm]$'
+  [[ "${1%:*}" == "${2%:*}" && "${1##*:}" =~ $size && "${2##*:}" =~ $size ]]
+}
+
 _stale_refs() {
   local refs="$1" models="$2" tag path current bad=0
   while IFS=$'\t' read -r tag path; do
     [ -n "$tag" ] || continue
     current="$(_current_for "$(_family "$tag")" "$models")"
-    if [ -n "$current" ] && [ "$tag" != "$current" ]; then
+    if [ -n "$current" ] && [ "$tag" != "$current" ] && ! _same_version_size "$tag" "$current"; then
       printf 'stale config: %s -> %s (%s)\n' "$tag" "$current" "$path"
       bad=1
     fi
@@ -222,26 +228,41 @@ _stale_refs() {
 }
 
 _family_errors() {
-  local installed="$1" models="$2" installed_tags tag family count current found bad=0
-  installed_tags="$(cut -f1 <<<"$installed")"
+  local installed="$1" models="$2" reserved="$3" installed_tags tag family count current found bad=0
+  # Collapse reserved sizes only for the family audit. The inventory and
+  # missing-model check still use the exact installed tags.
+  installed_tags="$(while IFS=$'\t' read -r tag _; do
+    [ -n "$tag" ] || continue
+    if grep -Fxq -- "$tag" <<<"$reserved"; then
+      current="$(_current_for "$(_family "$tag")" "$models")"
+      if _same_version_size "$tag" "${current:-$tag}"; then
+        tag="${current:-${tag%:*}}"
+      fi
+    fi
+    printf '%s\n' "$tag"
+  done <<<"$installed" | sort -u)"
   while read -r count family; do
     current="$(_current_for "$family" "$models")"
+    if [ "$count" -eq 1 ] && { [ -z "$current" ] || grep -Fxq -- "$current" <<<"$installed_tags"; }; then
+      continue
+    fi
+    found=()
+    while IFS=$'\t' read -r tag _; do
+      if [ -n "$tag" ] && [ "$(_family "$tag")" = "$family" ]; then found+=("$tag"); fi
+    done <<<"$installed"
     if [ "$count" -gt 1 ]; then
       printf 'ERROR: %s has %s installed models (current: %s)\n' \
-        "$family" "$count" "${current:-undeclared}"
+        "$family" "${#found[@]}" "${current:-undeclared}"
       bad=1
     fi
     if [ -n "$current" ] && ! grep -Fxq -- "$current" <<<"$installed_tags"; then
-      found="$(while IFS=$'\t' read -r tag _; do
-        if [ -n "$tag" ] && [ "$(_family "$tag")" = "$family" ]; then printf '%s ' "$tag"; fi
-      done <<<"$installed")"
       printf 'ERROR: %s is missing its current model %s (installed: %s)\n' \
-        "$family" "$current" "${found% }"
+        "$family" "$current" "${found[*]}"
       bad=1
     fi
   done < <(while IFS=$'\t' read -r tag _; do
     [ -n "$tag" ] && _family "$tag"
-  done <<<"$installed" | sort | uniq -c)
+  done <<<"$installed_tags" | sort | uniq -c)
   return "$bad"
 }
 
@@ -319,17 +340,18 @@ cmd_status() {
     missing=$((missing + 1))
   done <<<"$reserved"
   printf 'unreserved: %d.%d GB, missing: %d\n' $((unres / 10)) $((unres % 10)) "$missing"
-  _family_errors "$installed" "$models" || bad=1
+  _family_errors "$installed" "$models" "$reserved" || bad=1
   _stale_refs "$refs" "$models" || bad=1
   return "$bad"
 }
 
-# Resolve "tag<TAB>source" reservation lines "$1" to declared tags using "$2".
+# Keep requested sizes of the current version. Redirect stale tags to the default.
 _install_targets() {
   local refs="$1" models="$2" tag current
   while IFS=$'\t' read -r tag _; do
     [ -n "$tag" ] || continue
     current="$(_current_for "$(_family "$tag")" "$models")"
+    if _same_version_size "$tag" "$current"; then current="$tag"; fi
     printf '%s\n' "${current:-$tag}"
   done <<<"$refs" | sort -u
 }
@@ -462,7 +484,7 @@ cmd_prune() {
     [ "$tag" = "$current" ] && continue
     if [ -n "$current" ]; then
       if ! grep -Fxq -- "$current" <<<"$installed_tags"; then
-        printf 'kept old model: %s (current %s is not installed; run local-models ensure or local-models migrate --yes)\n' "$tag" "$current"
+        printf 'kept old model: %s (current %s is not installed; run ollama pull %s)\n' "$tag" "$current" "$current"
         continue
       fi
       old_candidates+="$tag"$'\t'"$size"$'\told\t'"$current"$'\n'
@@ -570,6 +592,9 @@ cmd_migrate() {
     family="$(_family "$tag")"
     current="$(_current_for "$family" "$models")"
     [ -n "$current" ] && [ "$tag" != "$current" ] || continue
+    if _same_version_size "$tag" "$current" && grep -Fxq -- "$tag" < <(cut -f1 <<<"$refs"); then
+      continue
+    fi
     candidates+="$tag"$'\n'
     replacements+="$current"$'\n'
   done <<<"$installed_tags"

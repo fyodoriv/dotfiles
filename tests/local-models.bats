@@ -258,6 +258,71 @@ family_fixture() {
   printf '%s\n' '{"model":"ollama/qwen3-coder:30b","small_model":"ollama/qwen3-coder:30b"}' > "$LOCAL_MODELS_OPENCODE"
 }
 
+size_fixture() {
+  printf 'qwen\tqwen3:32b\n' > "$LOCAL_MODELS_CURRENT"
+  printf '%s\n' 'qwen3:4b small 3 GB now' 'qwen3:14b medium 9 GB now' > "$FAKE_STATE"
+  reserve judge qwen3:4b
+  reserve eval qwen3:14b
+}
+
+@test "check and status accept reserved sizes of the current version without the default size" {
+  size_fixture
+  run "$SCRIPT" check
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unreserved: 0.0 GB, missing: 0"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "three reserved sizes need no migration or installation" {
+  size_fixture
+  echo 'qwen3:32b default 20 GB now' >> "$FAKE_STATE"
+  reserve large qwen3:32b
+  run "$SCRIPT" status
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" migrate
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" ensure
+  [ "$status" -eq 0 ]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "an older version of the same size still fails both audits" {
+  size_fixture
+  echo 'qwen2.5:14b old 9 GB now' >> "$FAKE_STATE"
+  reserve legacy qwen2.5:14b
+  run "$SCRIPT" check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"stale config: qwen2.5:14b"* ]]
+  [[ "$output" != *"stale config: qwen3:"* ]]
+  run "$SCRIPT" status
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ERROR: qwen has 3 installed models"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "status lists an unreserved size beside reserved sizes" {
+  size_fixture
+  echo 'qwen3:8b extra 5 GB now' >> "$FAKE_STATE"
+  run "$SCRIPT" status
+  [[ "$output" == *"qwen3:8b"*"NOT reserved"* ]]
+  [[ "$output" == *"unreserved: 5.0 GB, missing: 0"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
+@test "the default size cannot satisfy a missing named size" {
+  size_fixture
+  echo 'qwen3:32b default 20 GB now' >> "$FAKE_STATE"
+  reserve large qwen3:32b qwen3:8b
+  run "$SCRIPT" check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"missing: qwen3:8b (ollama pull qwen3:8b)"* ]]
+  run "$SCRIPT" status
+  [[ "$output" == *"qwen3:8b"*"MISSING"* ]]
+  [ ! -f "$FAKE_LOG" ]
+}
+
 @test "status rejects duplicate families and lists every stale config" {
   family_fixture
   run "$SCRIPT" status
@@ -578,21 +643,21 @@ family_fixture() {
 
 @test "a stale worktree reservation names its file and how to clear it" {
   printf 'qwen qwen3:32b\n' > "$LOCAL_MODELS_CURRENT"
-  printf '%s\n' 'qwen3:32b new 20 GB now' 'qwen3:14b old 9 GB now' > "$FAKE_STATE"
+  printf '%s\n' 'qwen3:32b new 20 GB now' 'qwen2.5:14b old 9 GB now' > "$FAKE_STATE"
   : > "$FAKE_STATE.loaded"
   reserve qwen-app qwen3:32b
-  reserve tooling/wt/stale-pr qwen3:14b
+  reserve tooling/wt/stale-pr qwen2.5:14b
   stale="$HOME/apps/tooling/wt/stale-pr/.agents/local-models"
 
   run "$SCRIPT" status
   [ "$status" -eq 1 ]
-  [[ "$output" == *"stale config: qwen3:14b -> qwen3:32b ($stale)"* ]]
+  [[ "$output" == *"stale config: qwen2.5:14b -> qwen3:32b ($stale)"* ]]
   [[ "$output" == *"next step: update each file above"* ]]
   [[ "$output" == *"git worktree remove"* ]]
 
   run "$SCRIPT" migrate --yes
   [ "$status" -eq 1 ]
-  [[ "$output" == *"kept referenced model: qwen3:14b (reserved by $stale)"* ]]
+  [[ "$output" == *"kept referenced model: qwen2.5:14b (reserved by $stale)"* ]]
   [[ "$output" == *"next step: update that reservation to qwen3:32b"* ]]
   [ "$(cat "$FAKE_LOG")" = "run qwen3:32b" ]
 
@@ -600,7 +665,7 @@ family_fixture() {
   : > "$FAKE_LOG"
   run "$SCRIPT" migrate --yes
   [ "$status" -eq 0 ]
-  [ "$(cat "$FAKE_LOG")" = $'run qwen3:32b\nrm qwen3:14b' ]
+  [ "$(cat "$FAKE_LOG")" = $'run qwen3:32b\nrm qwen2.5:14b' ]
 }
 
 @test "status names the installed member when the configured current model is absent" {

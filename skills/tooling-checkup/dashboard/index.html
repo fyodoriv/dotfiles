@@ -106,18 +106,43 @@
     return d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d : null;
   };
   var tcTime = function (v) { return v ? new Date(String(v)) : null; };
-  var tcHour = function (v) { return v ? new Date(String(v).slice(0, 13) + ':00:00') : null; };
   var tcWhen = function (v) {
     var d = tcIsDay(v) ? tcDay(v) : (v ? new Date(String(v)) : null);
     if (!d || isNaN(+d)) return tcShow(v);
     var day = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-    return tcIsDay(v) ? day : day + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return tcIsDay(v) ? day : day + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
   };
   // dash.data(id) can return undefined before a dataset is attached: treat that as "no data" for that panel only.
   var tcData = function (id) {
     var d = dash.data(id);
     return d && d.status === 'ok' && Array.isArray(d.data) ? d.data : [];
   };
+
+  function tcChartColor(section, color) {
+    function luminance(c) {
+      var rgb = [c.r, c.g, c.b].map(function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+    }
+    var panel = d3.color(getComputedStyle(section).getPropertyValue('--tc-panel').trim());
+    var base = d3.hsl(color);
+    if (!panel || isNaN(base.l)) return color;
+    var backgrounds = [luminance(panel.rgb())];
+    for (var parent = section; parent; parent = parent.parentElement) {
+      var behind = d3.color(getComputedStyle(parent).backgroundColor);
+      if (behind && behind.opacity === 1) { backgrounds.push(luminance(behind.rgb())); break; }
+    }
+    function legible(c) {
+      var light = luminance(d3.rgb(c));
+      return backgrounds.every(function (paper) { return (Math.max(light, paper) + 0.05) / (Math.min(light, paper) + 0.05) >= 3.05; });
+    }
+    if (legible(color)) return color;
+    var target = backgrounds[0] > 0.179 ? 0 : 1;
+    for (var step = 1; step <= 20; step++) {
+      var adjusted = d3.hsl(base.h, base.s, base.l + (target - base.l) * step / 20).formatRgb();
+      if (legible(adjusted)) return adjusted;
+    }
+    return color;
+  }
 
   function tcLine(id, rows, xKey, yKey, color, parseX) {
     var section = document.getElementById(id);
@@ -131,6 +156,7 @@
     var w = Math.max(box.clientWidth || 320, 280), h = 180, m = { t: 8, r: 12, b: 24, l: 40 };
     // Redraw when the panel width changes, so 14 px axis text is never scaled down by the viewBox.
     section._tcRedraw = function () { tcLine(id, rows, xKey, yKey, color, parseX); };
+    var ink = tcChartColor(section, color);
     var last = pts[pts.length - 1];
     var lo = d3.min(pts, function (p) { return p.y; }), hi = d3.max(pts, function (p) { return p.y; });
     now.textContent = 'Latest ' + last.y + ' on ' + tcWhen(last.r[xKey]);
@@ -141,9 +167,9 @@
       .attr('aria-label', section.querySelector('h2').textContent + ': latest ' + last.y + ' on ' + tcWhen(last.r[xKey]) + ', min ' + lo + ', max ' + hi + '. Arrow keys step through points.');
     svg.append('g').attr('transform', 'translate(0,' + (h - m.b) + ')').call(d3.axisBottom(x).ticks(Math.min(w < 500 ? 3 : 6, pts.length)));
     svg.append('g').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).ticks(4));
-    svg.append('path').datum(pts).attr('fill', 'none').attr('stroke', color).attr('stroke-width', 2)
+    svg.append('path').datum(pts).attr('fill', 'none').attr('stroke', ink).attr('stroke-width', 2)
       .attr('d', d3.line().x(function (p) { return x(p.x); }).y(function (p) { return y(p.y); }));
-    svg.selectAll('circle').data(pts).enter().append('circle').attr('r', 4).attr('fill', color)
+    svg.selectAll('circle').data(pts).enter().append('circle').attr('r', 4).attr('fill', ink)
       .attr('cx', function (p) { return x(p.x); }).attr('cy', function (p) { return y(p.y); });
     var mark = svg.append('circle').attr('r', 7).attr('fill', 'none').attr('stroke', 'currentColor').attr('stroke-width', 2).style('display', 'none');
     tip.setAttribute('aria-live', 'polite');
@@ -230,7 +256,7 @@
     tcLine('tc-overload', runRows, 'time', 'machine_overload_rows_24h', dash.colors[0], tcTime);
     tcLine('tc-gate', tcData('gate'), 'day', 'median_total_s', dash.colors[1], tcDay);
     tcLine('tc-doctor', tcData('doctor'), 'day', 'fail', dash.colors[2], tcDay);
-    tcLine('tc-load', tcData('load'), 'hour', 'peak_load1', dash.colors[3], tcHour);
+    tcLine('tc-load', tcData('load'), 'hour', 'peak_load1', dash.colors[3], tcTime);
 
     var agentRows = tcData('agent_time');
     var perDay = {}, perProject = {};

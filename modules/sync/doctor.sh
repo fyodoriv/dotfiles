@@ -27,7 +27,9 @@ else
     last_ts=$(printf '%s\n' "$last_sync" | grep -o '"timestamp":"[^"]*"' | cut -d'"' -f4)
     [ -n "$last_ts" ] || return 1
     local last_epoch now_epoch
-    last_epoch=$(date -jf "%Y-%m-%dT%H:%M:%SZ" "$last_ts" "+%s" 2>/dev/null) || return 1
+    # The timestamp is UTC: without -u, BSD date reads it as local time.
+    last_epoch=$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$last_ts" +%s 2>/dev/null ||
+      date -u -d "$last_ts" +%s 2>/dev/null) || return 1
     now_epoch=$(date "+%s")
     [ $((now_epoch - last_epoch)) -lt 7200 ]
   }
@@ -41,7 +43,7 @@ _check_sync_worktree() {
     check_fn=check_advisory
   fi
   "$check_fn" "sync.clean" "no uncommitted dotfiles changes" \
-    "[ -z \"\$(git -C '${DOTFILES_LINK_DIR:-$DOTFILES_DIR}' status --porcelain 2>/dev/null)\" ]" \
+    "_sync_dirty=\$(git -C '${DOTFILES_LINK_DIR:-$DOTFILES_DIR}' status --porcelain 2>/dev/null) && [ -z \"\$_sync_dirty\" ]" \
     ""
 }
 _check_sync_worktree

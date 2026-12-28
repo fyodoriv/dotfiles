@@ -16,7 +16,7 @@ Colors tell them apart: the agents Chrome is bright orange (`#FF6D00`, profile `
 
 The old `chrome-debug` (9222), `debug-chrome` (9224), and `tooling-chrome` (9225) agents are retired. `dotfiles apply` unloads and deletes them (orphan unload), and the doctor check `agent-browser.no_retired_chromes` removes any copy left behind.
 
-`~/.agent-browser/config.json` sets `"cdp": "9223"` (chezmoi `private_dot_agent-browser/modify_config.json`, other keys kept). So agent-browser attaches to the agents Chrome by default. When that Chrome is down, agent-browser fails. It does not start its own browser. Start it with `~/.agent-browser/ensure-chrome.sh`.
+`~/.agent-browser/config.json` sets `"cdp": "9223"` (chezmoi `private_dot_agent-browser/modify_config.json`, other keys kept). So agent-browser attaches to the agents Chrome by default. When that Chrome is down, agent-browser fails. It does not start its own browser. Start it with `~/.agent-browser/ensure-chrome.sh`. That script asks the port several times first and never restarts a running Chrome, so open tabs stay.
 
 ### The temporary browser
 

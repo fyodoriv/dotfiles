@@ -62,6 +62,20 @@ Waiting on. It rejects a Waiting-on item that lacks its check or its next
 time, or whose next time is already in the past. Fix the lines before you
 send.
 
+## Orca workers
+
+A dispatched worker that only waits for a hosted run is waiting, not done.
+A queued run counts too.
+- Do not send `worker_done` yet. It completes the Task, and a coordinator
+  can merge on it.
+- Send one `--type status` message with the PR, the head SHA and the run id.
+- Keep one bounded watcher, or use the one the coordinator named. End the
+  turn with the last line `WAIT <repo> <run id>`.
+- When the run ends, read the result, then send `worker_done`.
+
+A coordinator that merges a worker's PR first runs or asks for
+a fresh-context review of the diff before the merge.
+
 ## Shared memory
 
 At session start, when the memory MCP is available, call get_bootstrap_profile with this agent's ID and current task_summary, then search ranked memory and mistake notes before consequential decisions.

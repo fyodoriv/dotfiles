@@ -68,3 +68,106 @@ _setup_sleepwatcher_block() {
   run grep -q 'agent-keepawake)' "$TMPL"
   [ "$status" -eq 1 ]
 }
+
+# A fake app, and a `defaults` that reports one trigger of your own.
+_own_amphetamine_setup() {
+  REPO="$BATS_TEST_DIRNAME/.."
+  export DOTFILES_DIR="$REPO" HOME="$BATS_TEST_TMPDIR/home" XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
+  export AMPHETAMINE_APP_PATH="$BATS_TEST_TMPDIR/Amphetamine.app"
+  export AMPHETAMINE_CONTAINER_DIR="$BATS_TEST_TMPDIR/no-container"
+  export WRITES="$BATS_TEST_TMPDIR/writes" MARK="$BATS_TEST_TMPDIR/mark"
+  SAVED="$XDG_STATE_HOME/dotfiles/backups/amphetamine-prefs.before-dotfiles.plist"
+  export SAVED
+  mkdir -p "$HOME" "$AMPHETAMINE_APP_PATH" "$BATS_TEST_TMPDIR/stubs"
+  echo my-trigger > "$MARK"
+  cat > "$BATS_TEST_TMPDIR/stubs/defaults" <<'STUB'
+#!/bin/bash
+case "$1" in
+  read) printf '{\n    "Enable Triggers" = 1;\n    "Trigger Data" = ({});\n}\n' ;;
+  export)
+    out="$3"
+    [ "$out" != - ] || out=/dev/stdout
+    printf '<plist><dict><key>%s</key></dict></plist>\n' "$(cat "$MARK")" > "$out" ;;
+  write)
+    [ -s "$SAVED" ] && saved=saved || saved=unsaved
+    printf '%s %s\n' "$saved" "$3" >> "$WRITES" ;;
+esac
+STUB
+  # Read stdin only when plutil gets `-` as input, so no writer sees a closed pipe.
+  printf '#!/bin/bash\ncase "$*" in *" -") cat >/dev/null ;; esac\n' > "$BATS_TEST_TMPDIR/stubs/plutil"
+  chmod +x "$BATS_TEST_TMPDIR/stubs/"*
+  export PATH="$BATS_TEST_TMPDIR/stubs:$PATH"
+}
+
+# Run the module. Like dotfiles-doctor, run a repair in a new bash.
+_run_policy_check() {
+  export KEEP_AWAKE_TOOLS="$1"
+  check() {
+    case "$1" in
+      resilience.amphetamine_managed_session_policy)
+        printf '%s\n' "$2" > "$BATS_TEST_TMPDIR/desc"
+        bash -c "$4" ;;
+      resilience.amphetamine_sync_in_sync) touch "$BATS_TEST_TMPDIR/sync-checked" ;;
+    esac
+  }
+  check_advisory() { :; }
+  check_not_checked() { :; }
+  audit_warn() { :; }
+  is_overridden() { return 1; }
+  source "$BATS_TEST_DIRNAME/../modules/resilience/doctor.sh"
+}
+
+@test "doctor leaves your Amphetamine preferences alone when keep_awake_tools is off" {
+  _own_amphetamine_setup
+  _run_policy_check false
+  [ ! -e "$WRITES" ]
+  [ ! -e "$BATS_TEST_TMPDIR/desc" ]
+  [ ! -e "$BATS_TEST_TMPDIR/sync-checked" ]
+}
+
+@test "doctor saves your Amphetamine preferences once, before the first change" {
+  _own_amphetamine_setup
+  _run_policy_check true
+  grep -Fq my-trigger "$SAVED"
+  grep -q '^saved Trigger Data$' "$WRITES"
+  ! grep -q '^unsaved' "$WRITES"
+  grep -Fq "$SAVED" "$BATS_TEST_TMPDIR/desc"
+
+  echo later > "$MARK"
+  _run_policy_check true
+  grep -Fq my-trigger "$SAVED"
+}
+
+@test "amphetamine sync apply saves your preferences before the first write" {
+  command -v jq >/dev/null || skip "jq not installed"
+  _own_amphetamine_setup
+  run "$REPO/bin/dotfiles-amphetamine-sync" apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$SAVED"* ]]
+  grep -Fq my-trigger "$SAVED"
+  ! grep -q '^unsaved' "$WRITES"
+}
+
+@test "apply does not touch Amphetamine when keep_awake_tools is off" {
+  local tmpl="$BATS_TEST_DIRNAME/../.chezmoiscripts/run_onchange_after_amphetamine-prefs.sh.tmpl"
+  sed -e 's/{{ dig "keep_awake_tools" (eq .profile "full") . }}/false/' \
+    -e 's/{{[^}]*}}/x/g' "$tmpl" > "$BATS_TEST_TMPDIR/prefs.sh"
+  run bash "$BATS_TEST_TMPDIR/prefs.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"keep_awake_tools is false"* ]]
+}
+
+@test "amphetamine save-once keeps a copy that appears before it publishes" {
+  _own_amphetamine_setup
+  cat > "$BATS_TEST_TMPDIR/stubs/defaults" <<'STUB'
+#!/bin/bash
+# Another run publishes its copy between the check and the publish.
+[ "$1" = export ] || exit 0
+printf 'first-copy\n' > "$SAVED"
+printf '<plist><dict><key>later</key></dict></plist>\n'
+STUB
+  run bash "$REPO/bin/dotfiles-amphetamine-sync" save-once
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$SAVED")" = first-copy ]
+  [ "$(ls -A "${SAVED%/*}")" = "${SAVED##*/}" ]
+}

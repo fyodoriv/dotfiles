@@ -106,8 +106,16 @@ if [ -n "$identity_source" ]; then
   # Escape special characters for sed replacement (handles / \ & |)
   _sed_escape() { printf '%s' "$1" | sed 's/[\\&|]/\\&/g'; }
   # A linked file stays a link: write to what it points at.
+  # The step limit stops at links that point in a circle.
   target="$GITCONFIG_LOCAL"
+  steps=0
   while [ -L "$target" ]; do
+    steps=$((steps + 1))
+    if [ "$steps" -gt 40 ]; then
+      echo "⚠ ~/.gitconfig.local links in a circle, so it was not written. Fix the link, then set your git name and email in it." >&2
+      echo "✓ Bootstrap complete"
+      exit 0
+    fi
     link="$(readlink "$target")"
     case "$link" in /*) target="$link" ;; *) target="$(dirname "$target")/$link" ;; esac
   done

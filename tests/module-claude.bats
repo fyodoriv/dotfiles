@@ -136,6 +136,23 @@ WRAPPER
   [ "$fail_count" -eq 3 ]
 }
 
+@test "claude: wrapper check gives your own script a command, not an auto-repair" {
+  mkdir -p "$TEST_HOME/bin"
+  printf '#!/bin/bash\necho mine\n' > "$TEST_HOME/bin/claude"
+  check() {
+    [ "$1" = claude.model_wrapper ] || return 0
+    printf '%s' "$4" > "$TEST_DIR/fix"
+    printf '%s' "${5:-}" > "$TEST_DIR/help"
+  }
+
+  source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
+
+  [ ! -s "$TEST_DIR/fix" ]
+  grep -Fq 'your own script' "$TEST_DIR/help"
+  grep -Fq 'run_after_claude-wrapper.sh' "$TEST_DIR/help"
+  grep -Fq -- '--replace' "$TEST_DIR/help"
+}
+
 @test "claude: wrapper check fails when unmanaged wrapper is missing" {
   chezmoi() { echo true; }
   PATH=/usr/bin:/bin source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"

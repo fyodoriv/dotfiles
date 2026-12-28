@@ -12,12 +12,18 @@
 # re-run on every `dotfiles apply`.
 #
 # Skipped automatically when:
+#   - keep_awake_tools is off (your own preferences stay as they are)
 #   - Amphetamine.app is not installed (corporate machines without App Store)
 #   - data/amphetamine-prefs.json is missing (fresh install, nothing to apply)
 #   - data/amphetamine-prefs.json is empty {} (placeholder before first export)
 set -euo pipefail
 
 DOTFILES_DIR="{{ .chezmoi.homeDir }}/{{ .dotfiles_dir }}"
+
+if [ "{{ dig "keep_awake_tools" (eq .profile "full") . }}" != "true" ]; then
+  echo "⊘ keep_awake_tools is false — your Amphetamine preferences stay as they are"
+  exit 0
+fi
 
 if [ ! -d /Applications/Amphetamine.app ]; then
   echo "⊘ Amphetamine.app not installed — skipping Amphetamine prefs sync"

@@ -191,6 +191,18 @@ PY
   [ "$(git config -f "$HOME/.gitconfig.local" core.editor)" = "vi" ]
 }
 
+@test "bootstrap: a circular gitconfig.local link is reported, not followed forever (#1681)" {
+  stub_bootstrap_tools
+  ln -s "$HOME/loop" "$HOME/.gitconfig.local"
+  ln -s "$HOME/.gitconfig.local" "$HOME/loop"
+  DOTFILES_GIT_NAME="Ada Example" DOTFILES_GIT_EMAIL="ada@example.com" \
+    run timeout 20 bash "$TEST_DOTFILES/.chezmoiscripts/run_once_bootstrap.sh"
+  [ "$status" -eq 0 ] || { echo "$status: $output"; return 1; }
+  [[ "$output" == *"links in a circle"* ]]
+  [ "$(readlink "$HOME/.gitconfig.local")" = "$HOME/loop" ]
+  [ "$(readlink "$HOME/loop")" = "$HOME/.gitconfig.local" ]
+}
+
 @test "bootstrap: skips git config setup when gitconfig.local exists" {
   cat > "$MOCK_BIN/xcode-select" << 'MOCK'
 #!/bin/bash
@@ -466,7 +478,7 @@ MOCK
 @test "claude wrapper: failed rendering leaves the previous wrapper intact" {
   write_fake_claude
   mkdir -p "$HOME/bin"
-  echo "previous wrapper" > "$HOME/bin/claude"
+  echo "# previous wrapper, Managed by dotfiles" > "$HOME/bin/claude"
   printf '#!/bin/bash\nexit 1\n' > "$MOCK_BIN/sed"
   chmod +x "$MOCK_BIN/sed"
 
@@ -474,7 +486,7 @@ MOCK
 
   [ "$status" -ne 0 ]
   [[ "$output" != *"wrapper installed"* ]]
-  [ "$(cat "$HOME/bin/claude")" = "previous wrapper" ]
+  [ "$(cat "$HOME/bin/claude")" = "# previous wrapper, Managed by dotfiles" ]
 }
 
 @test "claude wrapper: replaces stale enterprise-error wrapper content" {
@@ -482,6 +494,7 @@ MOCK
   mkdir -p "$HOME/bin"
   cat > "$HOME/bin/claude" <<'STALE'
 #!/bin/bash
+# Managed by dotfiles
 echo "inaccessible on Enterprise accounts"
 unset ANTHROPIC_MODEL
 STALE
@@ -492,6 +505,44 @@ STALE
   [ "$status" -eq 0 ]
   ! grep -Fq 'inaccessible on Enterprise accounts' "$HOME/bin/claude"
   grep -Fq 'Managed by dotfiles' "$HOME/bin/claude"
+}
+
+@test "claude wrapper: keeps a script that dotfiles did not write" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  printf '#!/bin/bash\necho mine\n' > "$HOME/bin/claude"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -eq 0 ]
+  [ "$("$BASH" "$HOME/bin/claude")" = mine ]
+  [[ "$output" == *"run_after_claude-wrapper.sh' --replace"* ]]
+}
+
+@test "claude wrapper: keeps your own link to another script" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  printf '#!/bin/bash\necho mine\n' > "$HOME/my-claude"
+  ln -s "$HOME/my-claude" "$HOME/bin/claude"
+
+  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
+
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$HOME/bin/claude")" = "$HOME/my-claude" ]
+}
+
+@test "claude wrapper: --replace keeps a copy of your script" {
+  write_fake_claude
+  mkdir -p "$HOME/bin"
+  echo "first script" > "$HOME/bin/claude"
+  bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh" --replace
+  grep -Fq 'Managed by dotfiles' "$HOME/bin/claude"
+  [ "$(cat "$HOME/bin/claude.before-dotfiles")" = "first script" ]
+
+  echo "second script" > "$HOME/bin/claude"
+  bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh" --replace
+  [ "$(cat "$HOME/bin/claude.before-dotfiles")" = "first script" ]
+  grep -qx "second script" "$HOME/bin/claude.before-dotfiles".?*
 }
 
 @test "claude wrapper: strips ANTHROPIC_MODEL before execing real CLI" {
@@ -612,6 +663,7 @@ STALE
   mkdir -p "$HOME/bin"
   cat > "$HOME/bin/claude" <<'STALE'
 #!/bin/bash
+# Managed by dotfiles
 unset ANTHROPIC_MODEL
 # Tag: default-permission-mode-bypass
 # Tag: default-name-from-cwd

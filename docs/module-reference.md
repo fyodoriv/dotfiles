@@ -498,9 +498,9 @@ still gates `sleepwatcher`.
 | `resilience.mas_installed` | Optional `mas` App Store CLI installed (advisory) | You: run `brew install mas` for the CLI, or use the App Store directly |
 | `resilience.amphetamine_installed` | Amphetamine.app installed (advisory) | You: install it from the App Store, then run `dotfiles-resilience-setup` in a terminal |
 | `resilience.amphetamine_stale_single_use` | advisory — no stale Amphetamine Single-Use assertion (12h+) | — (hint: end the Amphetamine session) |
-| `resilience.amphetamine_managed_session_policy` | Amphetamine has no generic trigger or automatic session | Applies the managed session policy |
+| `resilience.amphetamine_managed_session_policy` | Amphetamine has no generic trigger or automatic session | Saves your preferences once, then applies the managed session policy. Skipped when `keep_awake_tools` is off |
 | `resilience.amphetamine_sync_tool` | `dotfiles-amphetamine-sync` executable | `chmod +x` |
-| `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. A container that macOS blocks, or a read that times out, is reported as not checked, not as drift. |
+| `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Skipped when `keep_awake_tools` is off. Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. A container that macOS blocks, or a read that times out, is reported as not checked, not as drift. |
 | `resilience.agent_wake_recover_script` | `dotfiles-agent-wake-recover` executable | `chmod +x` |
 | `resilience.wakeup_agent_recover` | `~/.wakeup` runs `dotfiles-agent-wake-recover` | `dotfiles apply` |
 | `resilience.ac_idle_timers_normal` | AC sleep equals [`ac_sleep_minutes`](home-theater.md) and AC disk sleep is 10 min | `sudo pmset -c ...` |
@@ -554,7 +554,7 @@ The macOS doctor checks `macos.dock_auto_swoosh` on every profile to keep backgr
 | DS_Store | `no_ds_store_network`, `no_ds_store_usb` | 2 | No .DS_Store on external volumes |
 | Screenshots | `screenshot_type`, `screenshot_shadow` | 2 | PNG format, no shadow |
 | Input | `mouse_speed`, `trackpad_speed`, `tap_to_click`, `three_finger_drag` | 4 | Speed settings, tap-to-click |
-| System | `app_nap`, `crash_reporter`, `save_to_disk`, `expand_save`, `no_quarantine`, `password_after_sleep`, `password_after_sleep_delay`, `screensaver_idle_time`, `pmset_display_sleep_15`, `pmset_battery_sleep_15`, `pmset_battery_disk_sleep_15`, `tiling_edge` | 12 | App Nap off, save to disk, 15-minute idle lock, Gatekeeper quarantine off. The three `pmset_*` checks say "not checked" on a Mac without a battery |
+| System | `app_nap`, `crash_reporter`, `save_to_disk`, `expand_save`, `no_quarantine`, `password_after_sleep`, `password_after_sleep_delay`, `screensaver_idle_time`, `pmset_display_sleep_15`, `pmset_battery_sleep_15`, `pmset_battery_disk_sleep_15`, `tiling_edge` | 12 | App Nap off, save to disk, 15-minute idle lock, Gatekeeper quarantine off. On a Mac without a battery, the two `pmset_battery_*` checks say "not checked" and display sleep is checked on AC power only |
 | Dock folders | `dock_applications`, `dock_downloads` | 2 | Applications grid + Downloads stack (requires dockutil; full profile only) |
 | Dock reset | `dock_no_static_only` | 1 | Dock not in static-only mode |
 

@@ -1,0 +1,93 @@
+#!/usr/bin/env bats
+
+load test_helper
+
+setup() {
+  TEST_DIR="$(mktemp -d)"
+  export HOME="$TEST_DIR/home" DOTFILES_CI=0 DOTFILES_DOCTOR_NOTIFY=0
+  export DOTFILES_ORCA_APP="$HOME/Orca.app"
+  unset CLAUDE_CONFIG_DIR CODEX_HOME DOTFILES_ORCA_WORKSPACES_DIR
+  repo="$BATS_TEST_DIRNAME/.."
+  support="$HOME/Library/Application Support/orca"
+  runtime="$support/orca-runtime.json"
+  workspace="$HOME/orca/workspaces/example/topic"
+  mkdir -p "$DOTFILES_ORCA_APP/Contents" "$HOME/bin" "$support" "$workspace" "$HOME/.claude" "$HOME/.codex"
+  printf '%s\n' '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.4.287</string></dict></plist>' > "$DOTFILES_ORCA_APP/Contents/Info.plist"
+  printf '#!/bin/sh\ntouch "$HOME/executed"\n' > "$HOME/bin/orca"
+  chmod +x "$HOME/bin/orca"
+  export PATH="$HOME/bin:/usr/bin:/bin"
+  printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"~/.orca/agent-hooks/status.sh"},{"type":"command","command":"other"}]}]}}' > "$HOME/.claude/settings.json"
+  cp "$HOME/.claude/settings.json" "$HOME/.codex/hooks.json"
+  printf '%s\n' 'private-fixture-value' > "$runtime"
+  chmod 600 "$runtime"
+  printf '[projects."%s"]\ntrust_level = "trusted"\n' "$workspace" > "$HOME/.codex/config.toml"
+}
+
+doctor() {
+  run bash "$repo/bin/dotfiles-doctor" --module orca --json
+  [[ "$output" != *private-fixture-value* ]]
+  [ ! -e "$HOME/executed" ]
+  jq -e 'type == "array"' <<< "$output"
+}
+
+repair() {
+  doctor
+  jq -e --arg id "orca.$1" --arg hint "$2" '
+    any(.[]; .id == $id and .status == "warn" and (.fix | contains($hint)))' <<< "$output"
+}
+
+@test "Orca reports version, CLI, hooks, runtime and trust without running the CLI" {
+  doctor
+  jq -e 'map(select(.module == "orca")) |
+    (map(.id) | sort == ["orca.cli","orca.hooks","orca.runtime","orca.trust","orca.version"]) and
+    all(.[]; .status == "pass") and any(.[]; .message | contains("1.4.287"))' <<< "$output"
+}
+
+@test "Orca stays silent when the app is absent" {
+  mv "$DOTFILES_ORCA_APP" "$HOME/unused"
+  doctor
+  jq -e 'all(.[]; .module != "orca")' <<< "$output"
+  run bash "$repo/bin/dotfiles-doctor" --module orca
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"─── orca"* ]]
+}
+
+@test "Orca suggests a reinstall for unreadable version metadata" {
+  printf 'invalid' > "$DOTFILES_ORCA_APP/Contents/Info.plist"
+  repair version "Reinstall"
+}
+
+@test "Orca explains how to restore the CLI on PATH" {
+  rm "$HOME/bin/orca"
+  repair cli "PATH"
+}
+
+@test "Orca flags duplicate Claude hooks on one event" {
+  file="$HOME/.claude/settings.json"
+  jq '.hooks.Stop += .hooks.Stop' "$file" > "$file.new"
+  mv "$file.new" "$file"
+  repair hooks "Orca"
+}
+
+@test "Orca flags absent Codex hooks even with healthy Claude hooks" {
+  printf '{}\n' > "$HOME/.codex/hooks.json"
+  repair hooks "Orca"
+}
+
+@test "Orca warns about a readable runtime file without changing it" {
+  chmod 644 "$runtime"
+  repair runtime "chmod 600"
+  [ "$(LC_ALL=C ls -ld "$runtime" | cut -c1-10)" = "-rw-r--r--" ]
+}
+
+@test "Orca gives a reason when there is no live runtime file" {
+  rm "$runtime"
+  doctor
+  jq -e 'any(.[]; .id == "orca.runtime" and .status == "skip" and
+    (.message | contains("not checked") and contains("runtime file")))' <<< "$output"
+}
+
+@test "Orca detects a worktree without trust even when the root is trusted" {
+  printf '[projects."%s"]\ntrust_level = "trusted"\n' "$HOME/orca/workspaces" > "$HOME/.codex/config.toml"
+  repair trust "Codex"
+}

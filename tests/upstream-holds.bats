@@ -21,7 +21,11 @@ echo "$*" >> "$CALLS"
 case "$1 $2" in
   "list --pinned") cat "$PINS" ;;
   "list --versions") [ "$3" != mise ] && echo "$3 1.0.0" ;;
-  "pin "*) echo "$2" >> "$PINS" ;;
+  "pin "*)
+    # The record must exist before the pin: a stop in between stays releasable.
+    grep -qx "$2" "$XDG_STATE_HOME/dotfiles/upstream-holds" || exit 98
+    [ -z "${PIN_FAIL:-}" ] || exit 1
+    echo "$2" >> "$PINS" ;;
   "unpin "*) grep -vx "$2" "$PINS" > "$PINS.new"; mv "$PINS.new" "$PINS" ;;
   *) echo "unexpected brew $*" >&2; exit 99 ;;
 esac
@@ -101,6 +105,23 @@ issue() {
   sync_holds
   # mise is not a brew formula on this stub Mac, so there is nothing to pin.
   [ ! -s "$PINS" ]
+}
+
+@test "a state that cannot be written makes no pin" {
+  mkdir -p "$XDG_STATE_HOME"
+  : > "$XDG_STATE_HOME/dotfiles"
+  issue 'github-actions[bot]' 'Failed formula: chezmoi 2.75.0'
+  sync_holds
+  [ ! -s "$PINS" ]
+  ! grep -q '^pin ' "$CALLS"
+}
+
+@test "a pin that fails leaves no record" {
+  export PIN_FAIL=1
+  issue 'github-actions[bot]' 'Failed formula: chezmoi 2.75.0'
+  sync_holds
+  grep -q '^pin chezmoi' "$CALLS"
+  ! grep -qx chezmoi "$XDG_STATE_HOME/dotfiles/upstream-holds"
 }
 
 @test "the upgrade holds before Topgrade runs and a dry run holds nothing" {

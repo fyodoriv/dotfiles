@@ -615,6 +615,12 @@ SH
   [[ "$output" == *"Failed formula: chezmoi 9.9.9"* ]]
   [[ "$output" == *"Failed formula: topgrade 9.9.9"* ]]
   [[ "$output" != *"Failed formula: mise"* ]]
+  # A version that cannot be read gives no line at all.
+  brew() { return 1; }
+  export -f brew
+  run bash -eo pipefail "$RUNNER_TEMP/report.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Failed formula:"* ]]
 }
 
 @test "weekly report edits only an open bot issue and handles missing probe output" {
@@ -643,6 +649,10 @@ SH
   run bash -eo pipefail "$RUNNER_TEMP/report.sh"
   [ "$status" -eq 0 ]
   [ "$output" = "issue edit 2" ]
+  export REPORT="Failed formula: "
+  run bash -eo pipefail "$RUNNER_TEMP/report.sh"
+  [ "$status" -eq 0 ]
+  [ "$output" = "issue comment 2" ]
   export REPORT=""
   export PAGE_TWO='[]'
   run bash -eo pipefail "$RUNNER_TEMP/report.sh"

@@ -207,8 +207,9 @@ save the long text with the Write tool, then run one short command that reads it
 (`git commit -F <message-file>` or `gh pr create --body-file <body-file>`). The
 `bash-hooks` time-limit refusal names the same step.
 
-The replaced-history check starts `git`. It runs once for each folder in a
-command, so a long text that names push on many lines stays fast. A folder is
+The replaced-history check starts `git`. Plain calls share one check per
+folder in a command. Calls with explicit Git directory, worktree or history
+options use their own check, including the default branch lookup. A folder is
 remembered only after a definite answer from `git`: a pass, "not a repository",
 an unborn `HEAD` or no default branch. After a timeout, a signal or another error
 the next push in the same command asks again. The same holds when the check
@@ -370,9 +371,14 @@ How it decides:
    take the next word or not, so both readings are checked. An inline alias
    (`-c alias.x=...`) is checked as the command it runs. A quoted or escaped
    option value also reaches the parsed check, because it can hold a separator.
-5. The repo checks run in the folder the command acts on: the hook's `cwd`,
-   then each `-C <dir>` and literal `cd <dir>`. An unknown folder skips the
-   history check. A shallow clone, an unborn `HEAD` or a missing default
+5. The guard follows literal `cd` and `-C` paths from the hook's `cwd`.
+   A subshell keeps its own folder. A routine commit preserves ancestry,
+   so a commit and push can run together. The guard refuses a push if it
+   cannot resolve the folder or Git settings, or if an earlier Git call can
+   change the refs, history or configuration used by the check.
+   Run `git push` separately from the intended worktree after earlier steps finish.
+   Pull and merge still skip an unknown folder.
+   A shallow clone, an unborn `HEAD` or a missing default
    branch also skips it. The default branch is `origin/HEAD`, else
    `origin/main` or `origin/master`. A stale `origin/HEAD` can cause a false
    block; the hint names `git remote set-head origin --auto`.

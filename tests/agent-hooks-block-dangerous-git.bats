@@ -758,6 +758,7 @@ _replaced_repo() {
   _replaced_repo "$other"
   for text in "git push && git --git-dir='$other/.git' push" \
     "git -C .. -C 'other repo' push" \
+    "cd '$other' && (cd '$good' && git status) && git push" \
     "git -C .. --git-dir 'other repo/.git' pull" \
     "git --git-dir='$other/.git' merge main"; do
     _guard_in "$good" "$text"
@@ -765,12 +766,26 @@ _replaced_repo() {
   done
 }
 
+@test "#1619 history options apply to every query in their own call" {
+  local repo="$BATS_TEST_TMPDIR/shared" replacement
+  _replaced_repo "$repo"
+  replacement=$(git -C "$repo" -c user.name=t -c user.email=t@example.com \
+    commit-tree HEAD^{tree} -p origin/main -m linked)
+  git -C "$repo" replace HEAD "$replacement"
+  _guard_in "$repo" 'git push'
+  [ "$status" -eq 0 ]
+  _guard_in "$repo" 'git push && git --no-replace-objects push'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"replaced history"* ]]
+}
+
 @test "#1619 unknown push context has one recovery step" {
   local repo="$BATS_TEST_TMPDIR/shared" text
   _guard_repo "$repo"
   git -C "$repo" update-ref refs/remotes/origin/main HEAD
   for text in 'git -C "$folder" push' 'cd "$folder" && git push' \
-    'GIT_DIR="$folder" git push' 'git --config-env=core.worktree=DIR push' \
+    'GIT_DIR="$folder" git push' 'git --git-dir="$folder" push' \
+    'git --config-env=core.worktree=DIR push' 'git config core.worktree elsewhere && git push' \
     'git -c core.worktree=elsewhere push' 'git switch topic && git push' \
     'git fetch && git push' 'git rebase topic && git push' \
     'git push && git reset HEAD~1 && git push'; do

@@ -34,6 +34,7 @@ const el = (text, onClick) => ({ innerText: text, click: onClick || (() => {}) }
 // Deletes by POSITION in the list at query time, like a virtualized list: a
 // script that reuses a stale row removes the wrong draft.
 const rowEl = (r, i) => ({
+  dataset: { draftId: r.id, channelId: r.channel, threadTs: r.thread },
   innerText: `To: ${r.to}\n${r.body}`,
   querySelector(sel) {
     if (sel.includes("_delete")) {
@@ -61,7 +62,12 @@ const rowEl = (r, i) => ({
       });
     }
     if (sel.includes("_to")) return r.to === undefined ? null : el(r.to);
-    if (sel.includes("_body")) return r.body === undefined ? null : el(r.body);
+    if (sel.includes("_body")) return r.body === undefined ? null : {
+      ...el(r.body),
+      childNodes: r.parts?.map(part => typeof part === "string"
+        ? { nodeType: 3, textContent: part }
+        : { dataset: part, innerText: "@display", childNodes: [] }),
+    };
     return null;
   },
 });
@@ -83,6 +89,11 @@ const document = {
   querySelector(sel) {
     if (sel.includes("drafts_page")) return pageState() === "drafts" && !process.env.FAKE_DRAFTS_NEVER_READY ? el("") : null;
     const state = () => fs.existsSync(process.env.INPUT_STATE || "") && fs.readFileSync(process.env.INPUT_STATE, "utf8").trim() === "1";
+    if (sel.includes("thread")) {
+      if (!process.env.FAKE_THREAD || !sel.includes(process.env.FAKE_THREAD)) return null;
+      if (sel.includes("type=file")) return state() ? el("") : null;
+      if (!sel.includes("attach")) return null;
+    }
     if (sel.includes("type=file")) return state() ? el("") : null;
     if (sel.includes("attach")) {
       return el("", () => { if (process.env.FAKE_INPUT_AFTER_CLICK) fs.writeFileSync(process.env.INPUT_STATE, "1"); });

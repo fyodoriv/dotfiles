@@ -28,9 +28,9 @@ case "$1" in
           dn=$(( $(cat "$DELCOUNT" 2>/dev/null || echo 0) + 1 )); echo "$dn" > "$DELCOUNT"
           if [ "${FAIL_ON_DELETE_CALL:-0}" = "$dn" ]; then echo "agent-tab: cdp Runtime.evaluate: no answer in 10 s" >&2; exit 1; fi
         fi
-        out="$(node "$PAGE" "$5")"; echo "$out"
+        out="$(node "$PAGE" "$5")" || exit 1; echo "$out"
         if [[ "$5" == *"  b.click();"* ]] && [ "${INJECT_AFTER_DELETE:-0}" = "$(cat "$DELCOUNT")" ]; then
-          jq '[{to:"Bob",body:"hello NEW unseen"}] + .' "$DRAFTS_JSON" > "$DRAFTS_JSON.n"; mv "$DRAFTS_JSON.n" "$DRAFTS_JSON"
+          jq '[{id:"new",channel:"C1",to:"Bob",body:"hello NEW unseen"}] + .' "$DRAFTS_JSON" > "$DRAFTS_JSON.n"; mv "$DRAFTS_JSON.n" "$DRAFTS_JSON"
         fi
         # INJECT: change the list right after the first read (what the user confirmed)
         if [ -n "${INJECT:-}" ] && [ ! -e "$MARK" ] && [[ "$5" == *"JSON.stringify(hits().map"* ]]; then
@@ -41,7 +41,7 @@ case "$1" in
           esac
           mv "$DRAFTS_JSON.n" "$DRAFTS_JSON"
         fi ;;
-  nav) echo drafts > "$PAGE_STATE"; echo navigated ;;
+  nav) echo "${5#*/client/TFIXTURE/}" > "$PAGE_STATE"; echo navigated ;;
   open) echo T1 ;;
   upload) echo "agent-tab: uploaded" ;;
 esac
@@ -429,4 +429,71 @@ STUB
   [ "$status" -eq 1 ]
   [ "$SECONDS" -lt 3 ]
   [[ "$output" == *"30-second limit"* ]]
+}
+
+@test "read opens Drafts and keeps all mention types, whitespace and exact thread IDs" {
+  echo C2 > "$PAGE_STATE"
+  drafts '[
+    {"id":"a","channel":"C1","body":"main"},
+    {"id":"b","channel":"C1","thread":"123.000001","body":"rendered","parts":[" hi ",{"userId":"U1"},"\n",{"usergroupId":"S1"}," ",{"channelId":"C2"}," ",{"broadcast":"here"}," "]},
+    {"id":"c","channel":"C2","thread":"123.000001","body":"other"},
+    {"id":"d","channel":"C1","thread":"123.000001","body":"second"}]'
+  run "$SCRIPT" read T1 C1 123.000001
+  [ "$status" -eq 0 ]
+  jq -e '. == [{"id":"b","text":" hi <@U1>\n<!subteam^S1> <#C2> <!here> "},{"id":"d","text":"second"}]' <<< "$output"
+  run "$SCRIPT" read T1 --channel C1
+  [ "$status" -eq 0 ]
+  jq -e '. == [{"id":"a","text":"main"}]' <<< "$output"
+}
+
+@test "clear confirms, removes only main drafts and verifies the final list" {
+  drafts '[{"id":"a","channel":"C1","body":"a"},{"id":"b","channel":"C1","thread":"123.000001","body":"a"},{"id":"c","channel":"C1","body":"a"},{"id":"d","channel":"C2","body":"a"}]'
+  run "$SCRIPT" clear T1 C1 < /dev/null
+  [ "$status" -eq 4 ]
+  [[ "$output" == *--yes* ]]
+  FAKE_CONFIRM=1 run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 0 ]
+  jq -e 'map(.id) == ["b","d"]' "$DRAFTS_JSON"
+  run "$SCRIPT" clear T1 C1 123.000001 --yes
+  [ "$status" -eq 0 ]
+  jq -e 'map(.id) == ["d"]' "$DRAFTS_JSON"
+}
+
+@test "clear never claims success when a draft arrives after the final delete" {
+  drafts '[{"id":"a","channel":"C1","body":"old"}]'
+  INJECT_AFTER_DELETE=1 run "$SCRIPT" clear T1 C1 --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Check"* ]]
+  jq -e '.[0].body == "hello NEW unseen"' "$DRAFTS_JSON"
+}
+
+@test "attach --channel navigates and scopes both the button and upload to the requested reply" {
+  echo 0 > "$INPUT_STATE"
+  FAKE_THREAD=123.000001 FAKE_INPUT_AFTER_CLICK=1 run "$SCRIPT" attach T1 "$TEST_DIR/report.pdf" --channel C1 --thread 123.000001
+  [ "$status" -eq 0 ]
+  grep -Fq 'nav --owner agent-a T1 https://app.slack.com/client/TFIXTURE/C1/thread/C1-123.000001' "$CALLS"
+  grep -q '^upload .*thread.*123\.000001.*input\[type=file\]' "$CALLS"
+  ! grep -q '^upload .*primary_view' "$CALLS"
+}
+
+@test "a missing thread never falls back to a ready main composer" {
+  run "$SCRIPT" attach T1 "$TEST_DIR/report.pdf" --channel C1 --thread 123.000001
+  [ "$status" -eq 1 ]
+  [[ "$output" == *thread* ]]
+  ! grep -q '^upload ' "$CALLS"
+}
+
+@test "invalid destinations cannot reach the browser" {
+  run "$SCRIPT" clear T1 C1 invalid --yes
+  [ "$status" -eq 2 ]
+  run "$SCRIPT" attach T1 "$TEST_DIR/report.pdf" --channel '../drafts'
+  [ "$status" -eq 2 ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "draft helper permits only attachment, delete and delete confirmation clicks, never send" {
+  run grep -Eo '[[:alnum:]_]+\.click\(' "$SCRIPT"
+  [ "$output" = $'b.click(\nb.click(\nok.click(' ]
+  ! grep -Ei 'send|submit|KeyboardEvent|dispatchEvent|\.press\(|\.keyDown\(' "$SCRIPT"
+  ! grep -E '"\$AGENT_TAB" (key|press|click|type) ' "$SCRIPT"
 }

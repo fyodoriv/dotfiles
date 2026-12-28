@@ -12,7 +12,7 @@ if os.getenv("GITHUB_EVENT_NAME") != "pull_request" or os.getenv("RUNNER_OS") !=
 # Time the child without replacing its EXIT trap. Keep the same wrapper on
 # both passes so chezmoi can compare the rendered hashes normally.
 wrapper = r'''
-if [[ ${PROFILE_CHILD:-} != "$0" ]]; then
+if [[ ${PROFILE_PHASE:-} == apply && ${PROFILE_CHILD:-} != "$0" ]]; then
   start=$EPOCHREALTIME
   PROFILE_CHILD="$0" /bin/bash "$0" "$@"
   rc=$?
@@ -38,7 +38,13 @@ with tempfile.TemporaryDirectory() as tmp:
     # argument-free so it still measures the full fingerprint and record.
     chezmoi = shims / "chezmoi"
     chezmoi.write_text("""#!/bin/bash
-if [[ $1 == apply ]]; then set -- "$@" --force; fi
+if [[ $1 == apply && ! -e $PROFILE_LOG.started ]]; then
+  # Doctor later invokes scripts and targeted applies of its own.
+  # Only the first full apply and its children inherit this marker.
+  touch "$PROFILE_LOG.started"
+  export PROFILE_PHASE=apply
+  set -- "$@" --force
+fi
 exec "$PROFILE_CHEZMOI" "$@"
 """)
     chezmoi.chmod(0o755)
@@ -77,6 +83,7 @@ exit 0
     run("chezmoi", "init", "--source", str(src), "--no-tty", "--promptDefaults")
     for attempt in (1, 2):
         log.write_text("")
+        (root / "times.started").unlink(missing_ok=True)
         output = run("bash", "bin/dotfiles", "apply")
         timing = re.search(r"Apply timing: chezmoi apply (\d+)s, doctor \d+s", output)
         assert timing, "Missing apply timing"
@@ -86,7 +93,8 @@ exit 0
     for row in log.read_text().splitlines():
         name, start, end, status = row.split()
         seconds[name] = seconds.get(name, 0) + float(end) - float(start)
-    assert seconds, "No lifecycle scripts observed"
+    assert "run_before_00-refuse-foreign-source.sh" in seconds
+    assert "run_after_agentbrew-sync.sh" in seconds
     for script in scripts:
         name = script.name
         mode = "once" if name.startswith("run_once_") else (

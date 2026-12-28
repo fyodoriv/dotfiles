@@ -1,0 +1,326 @@
+security	security.ssh_dir_perms	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=0 AND mode='0700') AS pass
+security	security.ssh_key.$key_name	not expressible: Private key paths are outside the allowed inventory.
+security	security.fd_available	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.ssh_config_perms	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=0 AND mode IN ('0600','0644')) AS pass
+security	security.ssh_agent_forwarding	not expressible: Requires ordered SSH Host block text and wildcard matching.
+security	security.ssh_dir_exists	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND type='directory') AS pass
+security	security.no_secrets	not expressible: Requires Gitleaks rules and scan status for tracked files.
+security	security.secret_in_file.${rel//\//_}	not expressible: Requires Gitleaks rules and scan status for tracked files.
+security	security.no_secrets	not expressible: Requires Gitleaks rules and scan status for tracked files.
+security	security.tracked_env.${line//\//_}	not expressible: Requires Git index membership, including tracked but absent paths.
+security	security.no_env_tracked	not expressible: Requires Git index membership, including tracked but absent paths.
+security	security.sensitive_perms.$sf_name	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND substr(mode,-2)='00') AS pass
+security	security.sensitive_perms.$sf_name	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=0 AND substr(mode,-1)='0') AS pass
+security	security.uv_python_downloads_never	not expressible: Requires parsing the uv TOML download policy.
+security	security.git_credential	not expressible: Requires Git config resolution with the selected scope and includes.
+security	security.git_gpgsign	not expressible: Requires Git config resolution with the selected scope and includes.
+security	security.no_nohup.$init_name	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.brew_bottles_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.no_framework_python	SELECT NOT EXISTS (SELECT 1 FROM file WHERE path=:path AND type='directory') AS pass
+security	security.framework_venv.${venv_name//\//_}	not expressible: Requires reading interpreter paths from pyvenv.cfg.
+security	security.pipx_framework_venv.$pkg_name	not expressible: Requires reading interpreter paths from pyvenv.cfg.
+security	security.pipx_venv_native_arch.$pkg_name	not expressible: Requires reading interpreter paths from pyvenv.cfg.
+security	security.curl_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.curl_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.curl_shim_target_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.curl_not_bare_homebrew	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.curl_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.network_watchdog_no_curl	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.local_ai_warmup_no_curl	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.local_ai_no_model_spawn	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.ollama_no_duplicate_supervisor	SELECT NOT EXISTS (SELECT 1 FROM file WHERE path IN (:supervisor,:warmup) AND type<>'unknown') AS pass
+security	security.jq_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.jq_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.jq_shim_target_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.local_bin_jq_shim	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1 AND symlink_target_path<>'') AS pass
+security	security.endpoint_shims_adhoc_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.jq_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.jq_not_bare_homebrew	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.brew_jq_installed	SELECT EXISTS (SELECT 1 FROM homebrew_packages WHERE prefix=:prefix AND type='formula' AND name='jq') AS pass
+security	security.brew_ggrep_adhoc_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.brew_perl_adhoc_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.brew_curl_adhoc_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.brew_libcurl_adhoc_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.node_publisher_exception	not expressible: Requires the exception variable in the calling shell.
+security	security.recurring_automation_no_blocked_node	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.blocked_node_jobs_unloaded	not expressible: Installed launchd plists do not establish loaded state in the GUI domain.
+security	security.agent_node_jobs_enabled	not expressible: Installed launchd plists do not establish loaded state in the GUI domain.
+security	security.ollama_publisher_safe_mode	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.python3_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.python3_13_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.python3_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.python3_13_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.python3_shim_target_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.python3_publisher_authority	SELECT EXISTS (SELECT 1 FROM signature WHERE path=:path AND authority<>'') AS pass
+security	security.recurring_automation_no_publisher_na_python	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.agent_git_guard_parser	not expressible: Requires the guard parser readiness probe.
+security	security.agent_hooks_no_publisher_na_python	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.python3_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.python3_13_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.launchctl_path_dotfiles_first	not expressible: Requires the ordered PATH from launchctl getenv.
+security	security.curl_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.curl_launchagent_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.python3_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.python3_13_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.jq_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.python3_13_not_framework	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.uv_python_adhoc_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.endpoint_bootstrap_la	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND type='regular') AS pass
+security	security.endpoint_bootstrap_sentinel	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND type='regular') AS pass
+security	security.adhoc_sign_launchagent	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND type='regular') AS pass
+security	security.launchagent_path_shims	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.grep_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.ggrep_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.grep_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.ggrep_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.ggrep_shim_target_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.grep_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.ggrep_not_bare_homebrew	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.ggrep_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.grep_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sed_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.sed_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.sed_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sed_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.awk_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.awk_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.awk_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.awk_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.git_wrapper_present	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.git_launchagent_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_jq.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_ggrep.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_curl.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_curl.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_perl.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_perl.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_find.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_grep.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_sed.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_awk.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_python3.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_python3_13.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_python3_13.${_la_endpoint_deploy_label}	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_stale_dotfiles_path.${_la_endpoint_deploy_label}	not expressible: Requires detecting stale deployment roots in plist PATH entries.
+security	security.deployed_la_jq	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_ggrep	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_curl	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_perl	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_find	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_grep	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_sed	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_awk	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_python3	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_python3_13	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.deployed_la_locale	not expressible: Requires the repository exclusions and presence of nested environment keys.
+security	security.zsh_minimal_path_endpoint	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.bash_minimal_path_endpoint	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.zsh_minimal_path_ggrep	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.bash_minimal_path_ggrep	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.zsh_minimal_path_perl	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.bash_minimal_path_perl	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.zsh_minimal_path_curl	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.bash_minimal_path_curl	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_homebrew_only_ggrep	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_ggrep_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_homebrew_only_perl	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_perl_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_homebrew_only_jq	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_homebrew_only_jq_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_jq_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_homebrew_only_curl	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_homebrew_only_curl_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_curl_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_keg_curl_without_dotfiles	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_curl_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_homebrew_only_find_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_find_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_homebrew_only_grep_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_homebrew_only_sed_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_sed_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_homebrew_only_awk_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_awk_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_homebrew_only_python3_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_python3_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_python3_13_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.sandbox_homebrew_only_git_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_node_resolves	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_npx_resolves	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.sandbox_node_resolves	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.hooks_use_bootstrap.${_hook_rel//\//_}	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.hooks_use_bootstrap	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.launchctl_bash_env	not expressible: Requires BASH_ENV from launchctl getenv.
+security	security.perl_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.perl_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.perl_shim_target_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.perl_not_bare_homebrew	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.perl_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.perl_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.perl_launchagent_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.find_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.find_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.find_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.otool_shim	not expressible: File mode alone cannot establish effective execute access with ACLs.
+security	security.otool_shim_not_script	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1) AS pass
+security	security.otool_not_system	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.otool_not_tool_shim_public	not expressible: The diagnostic substring can occur outside the signature identifier.
+security	security.otool_launchagent_path	not expressible: Only the shell resolves commands in the tested PATH and environment.
+security	security.homebrew_native_prefix	not expressible: Installed packages do not identify the brew command selected by PATH.
+security	security.brew_grep_installed	SELECT EXISTS (SELECT 1 FROM homebrew_packages WHERE prefix=:prefix AND type='formula' AND name='grep') AS pass
+security	security.brew_gnu_sed_installed	SELECT EXISTS (SELECT 1 FROM homebrew_packages WHERE prefix=:prefix AND type='formula' AND name='gnu-sed') AS pass
+security	security.brew_gawk_installed	SELECT EXISTS (SELECT 1 FROM homebrew_packages WHERE prefix=:prefix AND type='formula' AND name='gawk') AS pass
+security	security.brew_findutils_installed	SELECT EXISTS (SELECT 1 FROM homebrew_packages WHERE prefix=:prefix AND type='formula' AND name='findutils') AS pass
+security	security.brew_gfind_adhoc_signed	not expressible: Signature metadata lacks the explicit codesign ad hoc flag.
+security	security.brew_findutils_installed	SELECT EXISTS (SELECT 1 FROM homebrew_packages WHERE prefix=:prefix AND type='formula' AND name='findutils') AS pass
+security	security.brew_perl_installed	SELECT EXISTS (SELECT 1 FROM homebrew_packages WHERE prefix=:prefix AND type='formula' AND name='perl') AS pass
+security	security.brew_curl_installed	SELECT EXISTS (SELECT 1 FROM homebrew_packages WHERE prefix=:prefix AND type='formula' AND name='curl') AS pass
+security	security.no_env_shebang.${_env_rel//\//_}	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.no_env_shebangs	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.no_env_shebang.${_env_hook_rel//\//_}	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.no_env_shebangs_git_hooks	not expressible: Requires matching script contents, including the shell syntax under test.
+security	security.launchagent_no_env.${_la_env_rel//\//_}	not expressible: Requires scanning unrendered template contents for env invocations.
+security	security.launchagent_no_env	not expressible: Requires scanning unrendered template contents for env invocations.
+security	security.git_ssh_hung_upload_pack	not expressible: Session classification requires excluded process arguments.
+security	security.agent_config_backup_bearer	not expressible: Requires scanning private backup contents for tokens.
+macos	macos.window_animations	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSAutomaticWindowAnimationsEnabled' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.scroll_animations	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSScrollAnimationEnabled' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.resize_time	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSWindowResizeTime' AND host='any' AND subkey='' AND CAST(value AS NUMERIC)=0.001 AND value GLOB '[0-9]*' AND value NOT GLOB '*[^0-9.]*' AND value NOT GLOB '*.*.*') AS pass
+macos	macos.key_repeat	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='KeyRepeat' AND host='any' AND subkey='' AND value='1') AS pass
+macos	macos.initial_key_repeat	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='InitialKeyRepeat' AND host='any' AND subkey='' AND value='15') AS pass
+macos	macos.press_and_hold	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='ApplePressAndHoldEnabled' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.autocorrect	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSAutomaticSpellingCorrectionEnabled' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.autocapitalize	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSAutomaticCapitalizationEnabled' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.smartquotes	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSAutomaticQuoteSubstitutionEnabled' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.smartdashes	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSAutomaticDashSubstitutionEnabled' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.period_substitution	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSAutomaticPeriodSubstitutionEnabled' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.text_completion	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSAutomaticTextCompletionEnabled' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.dock_autohide	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='autohide' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.dock_autohide_delay	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='autohide-delay' AND host='any' AND subkey='' AND CAST(value AS NUMERIC)=0 AND value GLOB '[0-9]*' AND value NOT GLOB '*[^0-9.]*' AND value NOT GLOB '*.*.*') AS pass
+macos	macos.dock_launch_anim	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='launchanim' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.dock_minimize	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='minimize-to-application' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.dock_mru	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='mru-spaces' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.dock_auto_swoosh	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='workspaces-auto-swoosh' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.dock_bottom_right_corner	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='wvous-br-corner' AND host='any' AND subkey='' AND value='1') AS pass
+macos	macos.dock_recents	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='show-recents' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.dock_expose_speed	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='expose-animation-duration' AND host='any' AND subkey='' AND CAST(value AS NUMERIC)=0.1 AND value GLOB '[0-9]*' AND value NOT GLOB '*[^0-9.]*' AND value NOT GLOB '*.*.*') AS pass
+macos	macos.app_nap	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSAppSleepDisabled' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.finder_hidden_files	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.finder' AND key='AppleShowAllFiles' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.finder_pathbar	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.finder' AND key='ShowPathbar' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.finder_statusbar	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.finder' AND key='ShowStatusBar' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.finder_folders_first	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.finder' AND key='_FXSortFoldersFirst' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.finder_extensions	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='AppleShowAllExtensions' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.finder_no_anim	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.finder' AND key='DisableAllAnimations' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.finder_ext_warning	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.finder' AND key='FXEnableExtensionChangeWarning' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.finder_search_scope	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.finder' AND key='FXDefaultSearchScope' AND host='any' AND subkey='' AND value='SCcf') AS pass
+macos	macos.finder_column_view	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.finder' AND key='FXPreferredViewStyle' AND host='any' AND subkey='' AND value='clmv') AS pass
+macos	macos.finder_desktop_icons	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.finder' AND key='CreateDesktop' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.no_ds_store_network	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.desktopservices' AND key='DSDontWriteNetworkStores' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.no_ds_store_usb	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.desktopservices' AND key='DSDontWriteUSBStores' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.crash_reporter	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.CrashReporter' AND key='DialogType' AND host='any' AND subkey='' AND value='none') AS pass
+macos	macos.save_to_disk	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSDocumentSaveNewDocumentsToCloud' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.expand_save	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='NSNavPanelExpandedStateForSaveMode' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.no_quarantine	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.LaunchServices' AND key='LSQuarantine' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.screenshot_type	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.screencapture' AND key='type' AND host='any' AND subkey='' AND value='png') AS pass
+macos	macos.screenshot_shadow	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.screencapture' AND key='disable-shadow' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.mouse_speed	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='com.apple.mouse.scaling' AND host='any' AND subkey='' AND CAST(value AS NUMERIC)=3 AND value GLOB '[0-9]*' AND value NOT GLOB '*[^0-9.]*' AND value NOT GLOB '*.*.*') AS pass
+macos	macos.trackpad_speed	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='.GlobalPreferences' AND key='com.apple.trackpad.scaling' AND host='any' AND subkey='' AND CAST(value AS NUMERIC)=3 AND value GLOB '[0-9]*' AND value NOT GLOB '*[^0-9.]*' AND value NOT GLOB '*.*.*') AS pass
+macos	macos.tap_to_click	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.AppleMultitouchTrackpad' AND key='Clicking' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.three_finger_drag	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.AppleMultitouchTrackpad' AND key='TrackpadThreeFingerDrag' AND host='any' AND subkey='' AND value IN ('0','false')) AS pass
+macos	macos.three_finger_swipe	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.AppleMultitouchTrackpad' AND key='TrackpadThreeFingerHorizSwipeGesture' AND host='any' AND subkey='' AND value='2') AS pass
+macos	macos.three_finger_mission_control	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.AppleMultitouchTrackpad' AND key='TrackpadThreeFingerVertSwipeGesture' AND host='any' AND subkey='' AND value='2') AS pass
+macos	macos.three_finger_drag	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.AppleMultitouchTrackpad' AND key='TrackpadThreeFingerDrag' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.tiling_edge	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.WindowManager' AND key='EnableTilingByEdgeDrag' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.password_after_sleep	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.screensaver' AND key='askForPassword' AND host='any' AND subkey='' AND value='1') AS pass
+macos	macos.password_after_sleep_delay	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.screensaver' AND key='askForPasswordDelay' AND host='any' AND subkey='' AND value='0') AS pass
+macos	macos.screensaver_idle_time	SELECT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.screensaver' AND key='idleTime' AND host='any' AND subkey='' AND value='900') AS pass
+macos	macos.pmset_display_sleep_15	not expressible: Requires pmset availability and power-source-specific custom settings.
+macos	macos.pmset_battery_sleep_15	not expressible: Requires pmset availability and power-source-specific custom settings.
+macos	macos.pmset_battery_disk_sleep_15	not expressible: Requires pmset availability and power-source-specific custom settings.
+macos	macos.pmset_ac_sleep_1	not expressible: Requires pmset availability and power-source-specific custom settings.
+macos	macos.pmset_ac_disk_sleep_10	not expressible: Requires pmset availability and power-source-specific custom settings.
+macos	macos.dock_no_static_only	SELECT NOT EXISTS (SELECT 1 FROM preferences WHERE domain='com.apple.dock' AND key='static-only' AND host='any' AND subkey='' AND value IN ('1','true')) AS pass
+macos	macos.dock_applications	not expressible: Requires dockutil folder matching in persistent-others.
+macos	macos.dock_downloads	not expressible: Requires dockutil folder matching in persistent-others.
+resilience	resilience.tmux_installed	not expressible: Only the shell resolves commands in the tested PATH and environment.
+resilience	resilience.agent_tmux_executable	not expressible: File mode alone cannot establish effective execute access with ACLs.
+resilience	resilience.sleepwatcher_binary	not expressible: File mode alone cannot establish effective execute access with ACLs.
+resilience	resilience.sleepwatcher_loaded	not expressible: Installed launchd plists do not establish loaded state in the GUI domain.
+resilience	resilience.wakeup_hook_exists	not expressible: Requires matching script contents, including the shell syntax under test.
+resilience	resilience.network_watchdog_exec	not expressible: File mode alone cannot establish effective execute access with ACLs.
+resilience	resilience.network_watchdog_wake_only	not expressible: Installed launchd plists do not establish loaded state in the GUI domain.
+resilience	resilience.keepawake_retired	not expressible: Needs live power assertions and the retirement helper.
+resilience	resilience.netdata_config	not expressible: Requires the Netdata setup validator and cloud claim state.
+resilience	resilience.netdata_loopback_api	not expressible: Requires HTTP responses and fresh charts.
+resilience	resilience.netdata_running	not expressible: Process inventory is excluded to avoid collecting command lines.
+resilience	resilience.mas_installed	not expressible: Only the shell resolves commands in the tested PATH and environment.
+resilience	resilience.amphetamine_installed	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND type='directory') AS pass
+resilience	resilience.amphetamine_power_protect	SELECT (:enabled=0 OR :arm=0 OR NOT EXISTS (SELECT 1 FROM file WHERE path=:app AND type='directory') OR (EXISTS (SELECT 1 FROM file WHERE path=:script AND type='regular') AND EXISTS (SELECT 1 FROM file WHERE path=:config AND type='regular'))) AS pass
+resilience	resilience.amphetamine_stale_single_use	not expressible: Requires pmset assertion names and elapsed time.
+resilience	resilience.amphetamine_managed_session_policy	not expressible: Cannot distinguish a preferences read timeout from absent trigger settings.
+resilience	resilience.amphetamine_sync_tool	not expressible: File mode alone cannot establish effective execute access with ACLs.
+resilience	resilience.amphetamine_sync_in_sync	not expressible: Requires the app container diff against the repository JSON.
+resilience	resilience.agent_wake_recover_script	not expressible: File mode alone cannot establish effective execute access with ACLs.
+resilience	resilience.wakeup_agent_recover	not expressible: Requires matching script contents, including the shell syntax under test.
+resilience	resilience.ac_idle_timers_normal	not expressible: Requires custom AC power timers and the sleep policy resolver.
+resilience	resilience.pmset_tcpkeepalive	not expressible: Requires pmset availability and its active TCP keepalive value.
+resilience	resilience.ulimit_sufficient	not expressible: Requires the calling shell's open file limit.
+resilience	resilience.launchd_maxfiles	not expressible: Requires live launchctl maxfiles limits.
+resilience	resilience.headless_chrome_under_heavy_run	not expressible: Chrome lock inspection needs excluded process arguments.
+resilience	resilience.native_arm64_shell	not expressible: Host architecture does not identify a translated shell.
+resilience	resilience.node_native_arch	not expressible: Requires running the selected Node binary to read its architecture.
+git	managed.gitconfig	not expressible: Requires rendering the managed chezmoi template.
+git	symlink.gitignore	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1 AND symlink_target_path=:target) AS pass
+git	symlink.gitcommit	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1 AND symlink_target_path=:target) AS pass
+git	symlink.git_editor	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1 AND symlink_target_path=:target) AS pass
+git	git.local_config	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND type='regular') AS pass
+git	git.gitconfig_no_user	not expressible: Requires Git to parse user.* entries in one specific config file.
+git	git.user_name	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.user_email	not expressible: Requires Git config resolution with the selected scope and includes.
+git	managed.gitconfig_personal	not expressible: Requires rendering the managed chezmoi template.
+git	git.personal_includeif_block	not expressible: Requires a literal marker in local Git config.
+git	git.personal_disabled_but_file_exists	SELECT NOT EXISTS (SELECT 1 FROM file WHERE path=:path AND type='regular') AS pass
+git	git.pull_rebase	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.push_autosetup	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.pager_delta	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.rerere	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.diff_algorithm	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.fetch_prune	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.rebase_autostash	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.fsmonitor_off	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.splitindex_off	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.maintenance_auto	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.safe_aliases	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.maintenance_scheduler	not expressible: Requires running the repository maintenance scheduler check.
+git	git.mergiraf	not expressible: Only the shell resolves commands in the tested PATH and environment.
+git	git.mergiraf	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.mergiraf	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.safe_guard	not expressible: File mode alone cannot establish effective execute access with ACLs.
+git	git.hooks_path	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.hooks_path_no_local_override	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.hook_integrity.$_hook	not expressible: Requires comparing hook bytes with the Git HEAD blob.
+git	git.worktree_fsmon.$repo_name	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.lefthook_local_hookspath.$_lh_name	not expressible: Requires Git config resolution with the selected scope and includes.
+git	git.gh_protocol	not expressible: Requires gh configuration resolution.
+git	git.gh_auth	not expressible: Requires live GitHub authentication or scope validation.
+git	git.gh_scope.$_scope	not expressible: Requires live GitHub authentication or scope validation.
+git	git.gh_env_token	not expressible: Requires live GitHub authentication or scope validation.
+git	git.gh_launchctl_token	not expressible: Requires live GitHub authentication or scope validation.
+git	git.hooks_executable	not expressible: File mode alone cannot establish effective execute access with ACLs.
+git	git.pre_commit_hook_works	not expressible: Requires executing the pre-commit self-test.
+git	git.pre_push_hook_works	not expressible: Requires executing the pre-push self-test.
+git	git.private_patterns_compile	not expressible: Requires compiling locally supplied private patterns.
+git	git.user_email_is_public_safe	not expressible: Requires private email policy and effective Git identity.
+git	git.xcode_license	not expressible: Requires the command line tools license probe.
+workflow	launchagents.log_sizes	not expressible: Requires parsing job log paths with the managed job exclusion rules.
+workflow	launchagents.no_duplicate_jobs	not expressible: Requires repository job identity and duplicate detection rules.
+workflow	launchagents.no_same_name_twins	not expressible: Requires the managed job name and suffix exclusions.
+workflow	launchagents.preferences_readable	not expressible: Requires evaluating chezmoi schedule preferences.
+workflow	launchagents.no_retired_jobs	not expressible: Installed launchd plists do not establish loaded state in the GUI domain.
+workflow	launchagents.no_stale_plists	not expressible: Requires rendering current templates and comparing installed plists.
+workflow	$agent_id	not expressible: Installed launchd plists do not establish loaded state in the GUI domain.
+workflow	$agent_id	not expressible: Installed launchd plists do not establish loaded state in the GUI domain.
+workflow	disk.agent_history	not expressible: Requires the weekly history pack schedule and missed-run calculation.
+workflow	spotlight.$local_name	not expressible: Requires Spotlight indexing state in addition to the marker file.
+workflow	spotlight.agent_worktrees	SELECT EXISTS (SELECT 1 FROM file WHERE path=:path AND symlink=1 AND type='directory' AND (symlink_target_path GLOB '*.noindex' OR symlink_target_path GLOB '*.noindex/')) AS pass
+workflow	disk.free_space	SELECT EXISTS (SELECT 1 FROM mounts WHERE path=:mount AND blocks>0 AND blocks_available*100>=10*blocks) AS pass
+workflow	disk.repo_worktrees	not expressible: Requires Git worktree enumeration and repository-specific filtering.

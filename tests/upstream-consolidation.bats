@@ -7,10 +7,12 @@
 
   run python3 "$root/docs/upstream-consolidation/retire_map.py"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"plan B: removed 5792 (10.9%), net 4817 lines = 9.0% of 53377"* ]]
-  [[ "$output" == *"plan A: removed 8283 (15.5%), net 7008 lines = 13.1% of 53377"* ]]
+  [[ "$output" == *"plan B: removed 3929 (7.4%), net 3384 lines = 6.3% of 53377"* ]]
+  [[ "$output" == *"plan A: removed 6420 (12.0%), net 5575 lines = 10.4% of 53377"* ]]
 
   run python3 "$root/docs/upstream-consolidation/churn.py"
   [ "$status" -eq 0 ]
+  [[ "$output" == *"plan B     files= 29 lines=  3929 ( 7.4%) commits=  60 "* ]]
+  [[ "$output" == *"plan A     files= 46 lines=  6420 (12.0%) commits= 110 "* ]]
   [[ "$output" == *"scope cut  files= 30 lines=  6602 (12.4%) commits=  44 "* ]]
 }

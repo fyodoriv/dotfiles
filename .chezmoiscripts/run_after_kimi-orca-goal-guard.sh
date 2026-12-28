@@ -80,7 +80,7 @@ else:
     # An empty `hooks = []` line blocks [[hooks]] tables and holds nothing, so
     # drop it. Only the lines before the first table header are top level. With
     # a multi-line string there, the line may be text, so nothing is removed.
-    header = re.search(r"(?m)^[ \t]*\[\[?[^\[\]\n]*\]\]?[ \t]*(?:#.*)?$", original)
+    header = re.search(r"(?m)^[ \t]*\[", original)
     top = header.start() if header else len(original)
     head = original[:top]
     if '"""' not in head and "'''" not in head:
@@ -91,7 +91,7 @@ else:
     updated = base + sep + "\n" + block + "\n"
 
 # [[hooks]] tables cannot extend a `hooks =` value. Python before 3.11 has no
-# tomllib, so there a top-level `hooks =` line counts as one.
+# tomllib, so there any `hooks =` line counts as one: at worst a needless warning.
 if tomllib is not None:
     try:
         tomllib.loads(updated)
@@ -99,7 +99,7 @@ if tomllib is not None:
     except ValueError:
         inline = True
 else:
-    inline = not matches and re.search(r"(?m)^[ \t]*[\"']?hooks[\"']?[ \t]*=", head) is not None
+    inline = not matches and re.search(r"(?m)^[ \t]*[\"']?hooks[\"']?[ \t]*=", base) is not None
 if inline:
     # Exit 3: warn, change nothing, and let the apply go on.
     print(f"⚠ {sys.argv[1]} sets hooks inline, so the goal guard was not added. "

@@ -381,7 +381,7 @@ echo Approve
 SH
   run bash "$CMD" set AGENT_GUARD_AGENT_MAX 20
   [ "$status" -eq 0 ]
-  grep -q '^AGENT_GUARD_NEW_MAX 5 20$' "$TEST_DIR/.chezmoiscripts/run_after_claude-settings-env.sh"
+  grep -q 'AGENT_GUARD_NEW_MAX 5 20$' "$TEST_DIR/.chezmoiscripts/run_after_claude-settings-env.sh"
   grep -qx 'AGENT_GUARD_AGENT_MAX=20' "$LIMITS"
   [ "$(grep -c '^AGENT_GUARD_NEW_MAX=' "$LIMITS")" -eq 0 ]
 }

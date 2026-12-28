@@ -205,3 +205,12 @@ TOML
   grep -qx 'hooks = \[\]' "$config"
   grep -q '^\[\[hooks\]\]' "$config"
 }
+
+@test "installer keeps a hooks line under a table name with brackets" {
+  local config="$TEST_HOME/.kimi-code/config.toml"
+  printf '["a[b]"]\nhooks = []\n' > "$config"
+  run env -u KIMI_CODE_HOME HOME="$TEST_HOME" bash "$INSTALLER"
+  [ "$status" -eq 0 ]
+  grep -qx 'hooks = \[\]' "$config"
+  grep -q '^\[\[hooks\]\]' "$config"
+}

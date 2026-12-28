@@ -290,6 +290,62 @@ EOF
   [ "$(head -1 "$DOTFILES_LOCK")" = "$winner" ]
 }
 
+@test "two commands that judge one stale lock at the same time: one gets it" {
+  printf '%s\n%s\n' "99999" "dead-caller" > "$DOTFILES_LOCK"
+  cat > "$TEST_DIR/contender.sh" <<'EOS'
+warn() { :; }
+source "$LOCK_LIB"
+me="$1" other="$2"
+eval "real$(declare -f _lock_owner_alive)"
+await() {
+  local n=0
+  until [ -e "$TEST_DIR/$1" ]; do
+    [ "$n" -lt 200 ] || exit 1
+    n=$((n + 1))
+    sleep 0.05
+  done
+}
+_lock_owner_alive() {
+  [ "$1" = 99999 ] || { real_lock_owner_alive "$@"; return; }
+  : > "$TEST_DIR/judged.$me"
+  await "judged.$other"
+  # "second" removes only after "first" has its lock: the order that lost it.
+  [ "$me" = first ] || await result.first
+  return 1
+}
+if acquire_lock "$me"; then echo won > "$TEST_DIR/result.$me"; else echo refused > "$TEST_DIR/result.$me"; fi
+# The winner stays alive until both have an answer.
+await "result.$other"
+EOS
+  export LOCK_LIB TEST_DIR
+  bash "$TEST_DIR/contender.sh" first second 3>&- &
+  local first=$!
+  bash "$TEST_DIR/contender.sh" second first 3>&- &
+  local second=$!
+  wait "$first" "$second" || true
+  [ "$(cat "$TEST_DIR/result.first")" = won ]
+  [ "$(cat "$TEST_DIR/result.second")" = refused ]
+}
+
+@test "the lock age is a number where stat is the GNU one" {
+  source "$LOCK_LIB"
+  : > "$DOTFILES_LOCK"
+  touch -t 202001010000 "$DOTFILES_LOCK"
+  # GNU stat: -f means "file system" and prints text; -c gives the time.
+  stat() {
+    if [ "$1" = -c ]; then
+      perl -e 'print((stat $ARGV[0])[9], "\n")' "$3"
+    else
+      printf '  File: "%s"\n    ID: 0 Type: apfs\n' "$3"
+      return 1
+    fi
+  }
+  run _lock_age
+  echo "$output"
+  [[ "$output" =~ ^[0-9]+$ ]]
+  [ "$output" -gt 86400 ]
+}
+
 @test "doctor takes the lock when --fix is any of the arguments" {
   sleep 60 3>&- &
   local owner=$!

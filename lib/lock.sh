@@ -22,10 +22,16 @@ DOTFILES_LOCK="${DOTFILES_LOCK:-$HOME/.dotfiles.lock}"
 # Seconds after which a live-PID lock needs proof the owner is a dotfiles process.
 _lock_max_age() { echo "${DOTFILES_LOCK_MAX_AGE:-21600}"; }
 
+# Prints the lock file's modification time. GNU form first: GNU stat reads -f as
+# "file system" and prints text. BSD stat rejects -c and prints nothing.
+_lock_mtime() {
+  stat -c %Y "$DOTFILES_LOCK" 2>/dev/null || stat -f %m "$DOTFILES_LOCK" 2>/dev/null
+}
+
 # Prints the lock file age in seconds (0 when unknown).
 _lock_age() {
   local mtime now
-  mtime=$(stat -f %m "$DOTFILES_LOCK" 2>/dev/null || stat -c %Y "$DOTFILES_LOCK" 2>/dev/null || echo "")
+  mtime=$(_lock_mtime) || mtime=""
   [ -n "$mtime" ] || { echo 0; return; }
   now=$(date +%s)
   echo $((now - mtime))
@@ -54,9 +60,7 @@ _lock_owner_alive() {
 
 # What one lock file is: its modification time and content.
 _lock_identity() {
-  # GNU form first: GNU stat reads -f as "file system" and prints numbers that
-  # change between calls. BSD stat rejects -c and prints nothing.
-  stat -c %Y "$DOTFILES_LOCK" 2>/dev/null || stat -f %m "$DOTFILES_LOCK" 2>/dev/null
+  _lock_mtime
   cat "$DOTFILES_LOCK" 2>/dev/null
 }
 

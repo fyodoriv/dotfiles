@@ -17,11 +17,13 @@
 #
 # Short runs first: a run whose command last passed in this project within
 # HEAVY_RUN_SHORT_SECONDS goes shortest first, with ties in arrival order.
-# It never passes an exclusive run or a run that waited 5 times that long.
-# Only the order changes. An older waiter in the queue turns it off.
+# Sorting stops at an exclusive run or a run that waited 5 times that long.
+# An older waiter in the queue turns off sorting and backfilling.
 #
-# Rules, in order: a real-time app limits runs to its slot allowance; an exclusive run (active
-# or next) holds the rest; a project at its cap lets later projects go first;
+# Rules, in order: a real-time app limits runs to its slot allowance. An exclusive run
+# holds the rest once active. For its first 600s in line, runs may start
+# if they fit before both the last expected release and the 600s deadline.
+# A capped project yields;
 # then a free slot, and, while other runs are going, the ramp
 # (HEAVY_RUN_RAMP seconds since the last start), the 1-minute load (only
 # while HEAVY_RUN_LOAD_FLOOR runs or more go), memory pressure, and free memory
@@ -655,7 +657,8 @@ exec perl -e "$common_code"'
   my $browser_run = ($ENV{HEAVY_RUN_BROWSER_RUN} // "") eq "1" ? 1 : 0;
   delete $ENV{HEAVY_RUN_BROWSER_RUN};
   my $t0 = time;
-  my $wait_started = $exclusive ? Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) : 0;
+  sub monotonic { return Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()); }
+  my $wait_started = $exclusive ? monotonic() : 0;
   my $slotdir = "$dir/slots";
   my $last_start = "$dir/last-start";
   my $gate_open = "$dir/gate-open";
@@ -984,7 +987,8 @@ exec perl -e "$common_code"'
       if (defined $id) { $s{proj}{$id}++; }
       elsif (%f) { $s{invalid_project} = 1; }
       else { $s{unowned}{$k} = 1; }
-      push @{$s{runs}}, { id => "s$k", start => $f{start} // 9e9, mark => "$slotdir/s$k.paused", nopause => ($f{nopause} // 0) };
+      push @{$s{runs}}, { id => "s$k", start => $f{start} // 9e9, key => $f{key},
+        mark => "$slotdir/s$k.paused", nopause => ($f{nopause} // 0) };
     }
     for my $k (slot_files($slotdir)) {
       next unless held("$slotdir/$k");
@@ -1001,8 +1005,22 @@ exec perl -e "$common_code"'
     return \%s;
   }
 
-  # The decision for one ticket: ("grant", slot), ("wait", why) that holds the
-  # tickets behind it too, or ("skip", why) that lets later tickets go first.
+  # Only a running command with a known start and duration can open a gap.
+  # A pending grant reserves capacity but cannot extend the estimate.
+  sub last_finish {
+    my ($s, $known) = @_;
+    my $end = 0;
+    for my $run (@{$s->{runs}}) {
+      next unless defined $run->{key} && $run->{start} <= Time::HiRes::time();
+      my $secs = $known->{$run->{key}} // next;
+      my $finish = $run->{start} + $secs;
+      $end = $finish if $finish > $end;
+    }
+    return $end;
+  }
+
+  # Grant a slot, wait (hold the queue), skip (let later tickets go first),
+  # or drain (only consider tickets that fit before the exclusive start).
   sub decide {
     my ($s, $t, $set) = @_;
     my ($n, $ramp, $maxload, $pcap, undef, $minfree, $xshared, $mindisk, $loadfloor, $rt_slots, $bslots) = @$set;
@@ -1023,7 +1041,7 @@ exec perl -e "$common_code"'
     # (and is never memory-paused), so one run no longer holds the whole Mac.
     if ($t->{exclusive} && !$xshared) {
       return ("grant", "exclusive") if !$s->{active} && !$s->{busy};
-      return ("wait", $s->{busy} ? "exclusive: waiting for $s->{busy} running run(s) to end" : "exclusive: waiting for an older heavy-run");
+      return ("drain", $s->{busy} ? "exclusive: waiting for $s->{busy} running run(s) to end" : "exclusive: waiting for an older heavy-run");
     }
     my $p = $t->{project_id};
     return ("wait", "queue project metadata unavailable") unless defined $p;
@@ -1127,6 +1145,7 @@ exec perl -e "$common_code"'
       $invalid_ticket_project = 1 unless defined $id;
       push @tickets, { name => $t, kind => $kind, project => $f{project}, project_id => $id,
         key => $f{key} // "", since => (stat $xf)[9],
+        wait_started => $f{wait_started},
         browser => $kind eq "v2" && ($f{browser} // 0) eq "1" ? 1 : 0,
         grant => read1("$queue/$t.grant"),
         exclusive => $kind eq "v2" ? ($f{exclusive} // 0) : ($f{line} =~ /\[exclusive\]$/ ? 1 : 0) };
@@ -1155,12 +1174,46 @@ exec perl -e "$common_code"'
       took($s, $t, $g) if $g ne "";
     }
     my ($blocked, %why) = (0);
+    my ($known, $finish, $cutoff);
     for my $t (short_first(@tickets)) {
       next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
       if ($t->{kind} eq "unknown") { $blocked = 1; next; }
       if ($blocked) { $why{$t->{name}} = "behind"; next; }
       my ($what, $arg) = decide($s, $t, \@set);
+      # Check the time after load and memory probes, which can block.
+      if (defined $finish) {
+        my $remaining = $cutoff - monotonic();
+        if ($t->{exclusive} || $remaining <= 0) {
+          $blocked = 1;
+          $why{$t->{name}} = "behind";
+          next;
+        }
+        my $secs = $known->{$t->{key}};
+        # A holder can finish early. Never use its estimate to extend the window.
+        if (!defined $secs || $secs >= $remaining || Time::HiRes::time() + $secs >= $finish) {
+          $why{$t->{name}} = defined $secs ? "exclusive: ${secs}s does not fit" : "exclusive: no duration history";
+          next;
+        }
+      }
+      if ($what eq "drain") {
+        $what = "wait";
+        if (grep { $_->{kind} ne "v2" } @tickets) {
+          $arg .= " (older waiter in queue)";
+        } elsif (!defined $t->{wait_started}) {
+          $arg .= " (older exclusive ticket)";
+        } elsif (monotonic() >= $t->{wait_started} + 600) {
+          $arg = "exclusive: admission closed after 600s";
+        } elsif (!short_limit()) {
+          $arg .= " (duration ordering disabled)";
+        } else {
+          $cutoff = $t->{wait_started} + 600;
+          $known = durations();
+          $finish = last_finish($s, $known);
+          if ($finish > Time::HiRes::time()) { $what = "skip"; }
+          else { $arg .= " (no usable holder history)"; }
+        }
+      }
       if ($what eq "grant" && $t->{kind} eq "old") {
         # An older waiter starts by itself once the gate opens for it alone.
         if ($gate eq "" && put($gate_open, "$t->{name}\n")) { $gate = $t->{name}; took($s, $t, "old"); next; }
@@ -1265,7 +1318,7 @@ exec perl -e "$common_code"'
   my $exclusive_wait = $exclusive
     ? setting("HEAVY_RUN_EXCLUSIVE_WAIT", "heavy_run_exclusive_wait_seconds", 900, $is_wait) : 0;
   sub enforce_exclusive_deadline {
-    return unless $exclusive && Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) - $wait_started >= $exclusive_wait;
+    return unless $exclusive && monotonic() - $wait_started >= $exclusive_wait;
     if ($ticket) { unlink $ticket, "$ticket.grant", "$ticket.why"; close $tfh; }
     ungate();
     print STDERR "heavy-run: exclusive wait reached ${exclusive_wait}s. Check heavy-run --status and retry later\n";
@@ -1310,6 +1363,7 @@ exec perl -e "$common_code"'
     flock($tfh, LOCK_EX) or die "cannot lock $tmp: $!\n";
     # Lines 2 and 3 keep the layout older heavy-run code reads.
     print $tfh "$info\nwait=\nproject=$proj\nkind=v2\nexclusive=$exclusive\nbrowser=$browser_run\nreader=project-id-v1\nkey=$key\n";
+    print $tfh "wait_started=$wait_started\n" if $exclusive;
     $tfh->flush;
     $name = sprintf("%010d-%d", $n, $$);
     rename($tmp, "$queue/$name") or do { unlink $tmp; die "cannot rename $tmp: $!\n" };
@@ -1422,7 +1476,7 @@ exec perl -e "$common_code"'
   # Publish the owner atomically before retiring the grant or starting work.
   my @t = localtime;
   my $record = sprintf "%02d:%02d:%02d pid=%d %s\nproject=%s\nstart=%.3f\nreader=project-id-v1\nnopause=%d\nbrowser=%d\n", @t[2,1,0], $pid, $display, $proj, Time::HiRes::time(), $nopause_run, $browser_run;
-  $record .= "token=$ENV{HEAVY_RUN_TOKEN}\n";
+  $record .= "key=$key\ntoken=$ENV{HEAVY_RUN_TOKEN}\n";
   put($ownerfile, $record) or die "heavy-run: cannot publish $ownerfile: $!\n";
   if ($ticket) { unlink "$ticket.grant", "$ticket.why", $ticket; close $tfh; }
 

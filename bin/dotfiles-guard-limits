@@ -229,12 +229,15 @@ _lock() {
 # dialog was open), changes only the approved names, then writes every
 # non-default value, atomically, mode 600. Call _lock first.
 _save() {
-  local i v tmp
-  local -a before=("${VALS[@]}") proposed=("${NEW_VALS[@]}")
+  local i j v tmp
+  local -a keys=("${KEYS[@]}") before=("${VALS[@]}") proposed=("${NEW_VALS[@]}")
   _read_limits
   NEW_VALS=("${VALS[@]}")
-  for i in "${!KEYS[@]}"; do
-    [ "${proposed[$i]}" = "${before[$i]}" ] || NEW_VALS[$i]="${proposed[$i]}"
+  # Join by name: an update may have changed the table while the dialog was open.
+  for i in "${!keys[@]}"; do
+    [ "${proposed[$i]}" = "${before[$i]}" ] && continue
+    j="$(_index "${keys[$i]}")" || continue
+    NEW_VALS[$j]="${proposed[$i]}"
   done
   mkdir -p "$(dirname "$LIMITS_FILE")"
   tmp="$(mktemp "$(dirname "$LIMITS_FILE")/.guard-limits.XXXXXX")"

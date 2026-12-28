@@ -78,23 +78,33 @@ if matches:
     updated = pattern.sub(replace_block, original)
 else:
     # An empty `hooks = []` line blocks [[hooks]] tables and holds nothing, so
-    # drop it. Only the lines before the first table header are top level.
-    header = re.search(r"(?m)^[ \t]*\[", original)
+    # drop it. Only the lines before the first table header are top level. With
+    # a multi-line string there, the line may be text, so nothing is removed.
+    header = re.search(r"(?m)^[ \t]*\[\[?[^\[\]\n]*\]\]?[ \t]*(?:#.*)?$", original)
     top = header.start() if header else len(original)
-    empty = r"(?m)^[ \t]*hooks[ \t]*=[ \t]*\[[ \t]*\][ \t]*(?:#.*)?(?:\n|$)"
-    base = re.sub(empty, "", original[:top], count=1) + original[top:]
+    head = original[:top]
+    if '"""' not in head and "'''" not in head:
+        empty = r"(?m)^[ \t]*hooks[ \t]*=[ \t]*\[[ \t]*\][ \t]*(?:#.*)?(?:\n|$)"
+        head = re.sub(empty, "", head, count=1)
+    base = head + original[top:]
     sep = "" if base.endswith("\n") or not base else "\n"
     updated = base + sep + "\n" + block + "\n"
 
+# [[hooks]] tables cannot extend a `hooks =` value. Python before 3.11 has no
+# tomllib, so there a top-level `hooks =` line counts as one.
 if tomllib is not None:
     try:
         tomllib.loads(updated)
+        inline = False
     except ValueError:
-        # The original parsed, so `hooks` has a form [[hooks]] cannot extend.
-        # Exit 3: warn, change nothing, and let the apply go on.
-        print(f"⚠ {sys.argv[1]} sets hooks inline, so the goal guard was not added. "
-              "Change hooks to [[hooks]] tables, then run dotfiles apply.", file=sys.stderr)
-        sys.exit(3)
+        inline = True
+else:
+    inline = not matches and re.search(r"(?m)^[ \t]*[\"']?hooks[\"']?[ \t]*=", head) is not None
+if inline:
+    # Exit 3: warn, change nothing, and let the apply go on.
+    print(f"⚠ {sys.argv[1]} sets hooks inline, so the goal guard was not added. "
+          "Change hooks to [[hooks]] tables, then run dotfiles apply.", file=sys.stderr)
+    sys.exit(3)
 
 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(config_path), prefix=".config.toml.")
 try:

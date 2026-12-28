@@ -1382,7 +1382,7 @@ exec perl -e "$common_code"'
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
       if ($t->{kind} eq "unknown") { $blocked = 1; next; }
       # A wait for memory "warn" still lets one short run go beside (#1708).
-      # Nothing behind an exclusive ticket goes beside: it waits its turn first.
+      # Nor does one go beside past an exclusive ticket that holds the queue.
       if ($blocked && !($warned && beside_fits($s, $t))) { $warned = 0 if $t->{exclusive}; $why{$t->{name}} = "behind"; next; }
       my ($what, $arg) = decide($s, $t, \@set);
       if ($blocked && $what ne "grant") { $why{$t->{name}} = "behind"; next; }

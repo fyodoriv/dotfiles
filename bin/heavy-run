@@ -20,6 +20,16 @@
 # Sorting stops at an exclusive run or a run that waited 5 times that long.
 # An older waiter in the queue turns off sorting and backfilling.
 #
+# Load rule (#1700), off by default (HEAVY_RUN_BUSY_LOAD_RULE): the load cap
+# also reads the processor. It holds when the load of the last 30 s or so is over
+# the cap and the processor is 50% busy or more, and always when the load is over
+# 8 x cores with the processor under 35% busy. A command that last passed within
+# 10s goes first and skips the load cap and the ramp; it takes no extra slot.
+# On or off, each minute the old rule holds a run, $dir/load-rule.tsv gets both
+# decisions (no command text), and --load-report sums the last 7 days.
+# Only the scheduler reads the processor. A new waiter shows its saved answer, or
+# "waiting for the scheduler". A run with no queue decides for itself.
+#
 # Rules, in order: a real-time app limits runs to its slot allowance. An exclusive run
 # holds the rest once active. While it waits, it holds the queue only when the
 # running runs end within 60s. Before that, a run may start if it ends first.
@@ -101,6 +111,7 @@
 #   heavy-run --exclusive scripts/metrics.sh   # alone on the machine
 #   heavy-run --browser pnpm test:e2e          # a queued run that also counts as a browser run
 #   heavy-run --status          # running slots, the queue, and why each waits
+#   heavy-run --load-report     # what the new load rule would save, last 7 days
 #
 # Env (each wins over its setting in ~/.config/chezmoi/chezmoi.yaml; the
 # scheduler reads them live, so an env value in the scheduler's caller applies
@@ -120,6 +131,11 @@
 #   HEAVY_RUN_MAX_LOAD  1-minute load above which no extra run starts; 0 = off;
 #                       auto = heavy-run sets it from the cores and tunes it from
 #                       run outcomes (setting heavy_run_max_load; default 0)
+#   HEAVY_RUN_BUSY_LOAD_RULE  1 = the load cap also reads the processor (see
+#                       "Load rule" above); 0 = load alone
+#                       (setting heavy_run_busy_load_rule; default 0)
+#   HEAVY_RUN_CPU_PROBE  a command that prints the busy processor percent; replaces
+#                       ps (tests; with HEAVY_RUN_LOAD_PROBE alone it is unknown)
 #   HEAVY_RUN_LOAD_FLOOR  while fewer runs than this go, the load cap does not
 #                       hold the next run, so outside load cannot stall the
 #                       queue; 0-64, 0 or 1 = the cap holds every extra run
@@ -181,7 +197,7 @@ level="${HEAVY_RUN_NICE:-15}"
 export HEAVY_RUN_PAUSE_APPS="${HEAVY_RUN_PAUSE_APPS-GeForceNOW}"
 
 usage() {
-  echo "Usage: heavy-run [--exclusive] [--no-pause] [--browser] <command...> | heavy-run status (or --status)"
+  echo "Usage: heavy-run [--exclusive] [--no-pause] [--browser] <command...> | heavy-run status (or --status) | heavy-run --load-report"
   echo "Flags can appear in any order before the command. Repeating a flag has no effect."
   echo "While a running command has no known end, a waiting --exclusive run holds the queue only in the last 120s of its wait."
 }
@@ -238,6 +254,10 @@ case "${HEAVY_RUN_KEEP_ORPHAN:-0}" in
   *) echo "heavy-run: HEAVY_RUN_KEEP_ORPHAN must be 0 or 1, got '$HEAVY_RUN_KEEP_ORPHAN'" >&2; exit 2 ;;
 esac
 
+case "${HEAVY_RUN_BUSY_LOAD_RULE:-0}" in
+  0 | 1) ;;
+  *) echo "heavy-run: HEAVY_RUN_BUSY_LOAD_RULE must be 0 or 1, got '$HEAVY_RUN_BUSY_LOAD_RULE'" >&2; exit 2 ;;
+esac
 case "${HEAVY_RUN_FREE_MODEL:-1}" in
   0 | 1) ;;
   *) echo "heavy-run: HEAVY_RUN_FREE_MODEL must be 0 or 1, got '$HEAVY_RUN_FREE_MODEL'" >&2; exit 2 ;;
@@ -427,6 +447,42 @@ case "${1:-}" in
     usage
     [ -n "${1:-}" ] && exit 0
     exit 2
+    ;;
+  --load-report)
+    exec perl -e 'use strict; use warnings; use POSIX qw(strftime);
+      my ($waits, $rows) = @ARGV;
+      my $from = strftime("%Y-%m-%dT%H:%M:%S", localtime(time - 7 * 86400));
+      my (@before, @after, %sum);
+      if (open(my $f, "<", $waits)) {
+        while (<$f>) {
+          # Only lines that carry would=: an older heavy-run measured nothing.
+          next unless /^(\S+) waited=(\d+) .* would=(\d+),(\d+),(\d+),(\d+)$/ && $1 ge $from;
+          my ($w, $cpu, $recent, $short, $new) = ($2, $3, $4, $5, $6);
+          $sum{waited} += $w; $sum{cpu} += $cpu; $sum{recent} += $recent;
+          $sum{short} += $short; $sum{new} += $new;
+          push @before, $w; push @after, $w > $new ? $w - $new : 0;
+        }
+      }
+      for my $p ("$rows.1", $rows) {
+        open(my $f, "<", $p) or next;
+        while (<$f>) {
+          chomp; my @c = split /\t/;
+          next unless @c == 10 && $c[0] =~ /^\d/ && $c[0] ge $from && $c[7] eq "hold";
+          $sum{held}++; $sum{starts}++ if $c[8] eq "start";
+          next unless $c[9] eq "1";
+          $sum{crash}++; $sum{crashstarts}++ if $c[8] eq "start";
+        }
+      }
+      sub n { return $sum{$_[0]} // 0 }
+      sub p95 { my @s = sort { $a <=> $b } @_; return @s ? $s[int((95 * @s + 99) / 100) - 1] : 0 }
+      print "heavy-run load rule, last 7 days. Saved seconds are upper bounds: a start adds load.\n";
+      printf "runs: %d\n", scalar @before;
+      printf "waiting: %ds; saved by processor %ds, recent load %ds, short lane %ds, all three %ds\n",
+        map { n($_) } qw(waited cpu recent short new);
+      printf "95 of 100 runs waited at most: %ds before, %ds after\n", p95(@before), p95(@after);
+      printf "held minutes: %d; the new rule starts in %d\n", n("held"), n("starts");
+      printf "crash pattern: %d held minutes; the new rule starts in %d\n", n("crash"), n("crashstarts");
+    ' "$waitlog" "$dir/load-rule.tsv"
     ;;
   --status)
     exec perl -e "$common_code"'
@@ -780,7 +836,15 @@ exec perl -e "$common_code"'
       }
     }
     $flush->();
-    return @order;
+    return @order unless new_rule();
+    # The short lane: ahead of everything but an exclusive run, however old.
+    my (@lane, @rest);
+    my $barrier = 0;
+    for my $t (@order) {
+      $barrier ||= $t->{exclusive};
+      if (!$barrier && lane($t->{key})) { push @lane, $t } else { push @rest, $t }
+    }
+    return (@lane, @rest);
   }
 
   # Only fixed labels reach the log, even for an unfamiliar task.
@@ -1042,10 +1106,89 @@ exec perl -e "$common_code"'
     return !(defined $secs && $secs <= 10);
   }
 
+  # --- The load rule (#1700). With the setting off it decides nothing.
+  sub new_rule { return setting("HEAVY_RUN_BUSY_LOAD_RULE", "heavy_run_busy_load_rule", 0, $is_bit); }
+  sub lane { my $secs = durations()->{$_[0] // ""}; return defined $secs && $secs <= 10; }
+  # Busy share of all cores in percent, -1 when unknown.
+  sub cpu_busy {
+    if (($ENV{HEAVY_RUN_CPU_PROBE} // "") ne "") {
+      return cmd_out($ENV{HEAVY_RUN_CPU_PROBE}) =~ /^\s*(\d+(?:\.\d+)?)\s*$/ ? $1 : -1;
+    }
+    return -1 if ($ENV{HEAVY_RUN_LOAD_PROBE} // "") ne "";
+    my @p = cmd_out("ps -A -o pcpu=") =~ /\d+(?:\.\d+)?/g or return -1;
+    my $sum = 0;
+    $sum += $_ for @p;
+    return sprintf("%.0f", $sum / memo("cores", \&cores));
+  }
+  # The load of the last 30 s or so, "" when unknown. The 1-minute average keeps
+  # e^(-t/60) of its old value after t seconds, so two readings give the rest.
+  sub recent_load {
+    my ($l) = @_;
+    my $now = time;
+    my ($at, $old, $was) = read1("$dir/load-prev") =~ /^(\d+) ([\d.]+) ([\d.]*)$/;
+    my $age = defined $at ? $now - $at : -1;
+    return $was if $age >= 0 && $age < 30;
+    my $recent = "";
+    if ($age >= 30 && $age <= 120) {
+      my $k = exp(-$age / 60);
+      my $r = ($l - $old * $k) / (1 - $k);
+      $recent = sprintf("%.0f", $r > 0 ? $r : 0);
+    }
+    put("$dir/load-prev", "$now $l $recent\n");
+    return $recent;
+  }
+  # What both rules say while the load cap is in play. With the setting off it
+  # is read at most every 5 s, and only while the old rule holds.
+  my ($view, $view_at) = (undef, 0);
+  # Only the scheduler (or a run with no queue) reads the processor and writes.
+  sub load_view {
+    my ($l, $cap, $minfree) = @_;
+    return $view if $view && Time::HiRes::time() - $view_at < (new_rule() ? 1 : 5);
+    $view_at = Time::HiRes::time();
+    my $busy = cpu_busy();
+    my $recent = recent_load($l);
+    my $crash = $l > 8 * memo("cores", \&cores) && $busy >= 0 && $busy < 35 ? 1 : 0;
+    # Unknown processor use: the new rule is the old one.
+    my $hold = $crash || ($busy < 0 ? $l > $cap : ($recent ne "" ? $recent : $l) > $cap && $busy >= 50);
+    $view = { load => $l, recent => $recent, busy => $busy, cap => $cap, crash => $crash, hold => $hold ? 1 : 0 };
+    # For the waiters: which idea alone, and all together, would free them now.
+    my $clear = memo("pressure", \&pressure) eq "";
+    if ($clear && $minfree) { my $fp = memo("free", \&free_pct); $clear = $fp < 0 || $fp >= $minfree; }
+    my $may = $clear && !$crash && $l > $cap;
+    put("$dir/load-verdict", join(" ", map { $_ ? 1 : 0 } $may && $busy >= 0 && $busy < 50,
+      $may && $recent ne "" && $recent <= $cap, $may, $clear && !$hold)
+      . " $view->{hold} $crash " . ($recent ne "" ? $recent : "-") . "\n");
+    return $view;
+  }
+  # What a waiter shows: the answer the scheduler saved in the last 10 s.
+  sub saved_view {
+    return undef if time - ((stat "$dir/load-verdict")[9] // 0) > 10;
+    my @v = split / /, read1("$dir/load-verdict");
+    return @v == 7 ? { hold => $v[4], crash => $v[5], recent => $v[6] } : undef;
+  }
+  # The new rule for one ticket: the short lane skips the cap, but never in the
+  # crash pattern. decide() and the log both ask here.
+  sub new_holds {
+    my ($v, $key) = @_;
+    return $v->{crash} || $v->{hold} && !lane($key);
+  }
+  # One row a minute while a run waits and the old rule holds (or the new one,
+  # when it is on): no command, no project. tsv() keeps it under 2 MB.
+  sub log_load_rule {
+    my ($s, $waiting, $key) = @_;
+    my $v = $view;
+    return unless $v && $waiting && Time::HiRes::time() - $view_at < 1;
+    return unless $v->{load} > $v->{cap} || new_rule() && $v->{hold};
+    return if time - ((stat "$dir/load-rule.tsv")[9] // 0) < 60;
+    tsv("load-rule.tsv", "time\tload1\trecent\tcpu\tcap\tbusy\twaiting\told\tnew\tcrash",
+      join("\t", stamp(), $v->{load}, $v->{recent} ne "" ? $v->{recent} : "-", $v->{busy}, $v->{cap},
+        $s->{busy}, $waiting, $v->{load} > $v->{cap} ? "hold" : "start", new_holds($v, $key) ? "hold" : "start", $v->{crash}));
+  }
+
   # Grant a slot, wait (hold the queue), skip (let later tickets go first),
   # or drain (only consider tickets that fit before the exclusive start).
   sub decide {
-    my ($s, $t, $set) = @_;
+    my ($s, $t, $set, $hint) = @_;
     my ($n, $ramp, $maxload, $pcap, undef, $minfree, $xshared, $mindisk, $loadfloor, $rt_slots, $bslots) = @$set;
     my ($rt_reason, $rt_limit) = realtime_policy($rt_slots);
     if ($rt_reason ne "") {
@@ -1078,17 +1221,26 @@ exec perl -e "$common_code"'
     }
     return ("wait", "no free slot ($s->{busy}/$n busy)") if $s->{busy} >= $n;
     if ($s->{busy} > 0) {
+      my $new = new_rule();
       my $m = (stat $last_start)[9];
       my $age = defined $m ? time - $m : 1e9;
-      return ("wait", sprintf("ramp: last run started %ds ago, next after %ds", $age, $ramp)) if $age < $ramp && ramp_needed($s);
+      return ("wait", sprintf("ramp: last run started %ds ago, next after %ds", $age, $ramp)) if $age < $ramp && ramp_needed($s) && !($new && lane($t->{key}));
       ($maxload) = auto_cap($dir) if $maxload eq "auto";
       # The load floor: on 2026-12-14 about 22 agent sessions held the load at
       # 45-62 (cap 40) for 30+ min with 1 run going, and no queued run started.
       # Below the floor the load cap does not hold; memory checks still do.
-      if ($maxload > 0 && $s->{busy} >= $loadfloor && (my $l = memo("load", \&load1)) > $maxload) {
-        # The auto cap rises only while runs wait on load.
-        if (open(my $lw, ">", "$dir/load-waited")) { close $lw; }
-        return ("wait", "load $l above $maxload");
+      if ($maxload > 0 && $s->{busy} >= $loadfloor) {
+        my $l = memo("load", \&load1);
+        my $v = $hint ? ($new ? saved_view() : undef)
+          : $new || $l > $maxload ? load_view($l, $maxload, $minfree) : undef;
+        return ("wait", "waiting for the scheduler") if $new && !$v && $l > $maxload;
+        my $hold = !$new ? $l > $maxload : $v && new_holds($v, $t->{key});
+        if ($hold) {
+          # The auto cap rises only while runs wait on load.
+          if (open(my $lw, ">", "$dir/load-waited")) { close $lw; }
+          my $shown = $l > $maxload ? $l : $v->{recent};
+          return ("wait", "load $shown above $maxload");
+        }
       }
       if ((my $pr = memo("pressure", \&pressure)) ne "") { return ("wait", $pr); }
       if ($minfree) {
@@ -1197,7 +1349,7 @@ exec perl -e "$common_code"'
       took($s, $t, $g) if $g ne "";
     }
     my ($blocked, %why) = (0);
-    my ($known, $finish);
+    my ($known, $finish, $first);
     for my $t (short_first(@tickets)) {
       next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
@@ -1260,8 +1412,9 @@ exec perl -e "$common_code"'
         next;
       }
       $why{$t->{name}} = $arg;
-      $blocked = 1 if $what eq "wait";
+      if ($what eq "wait") { $blocked = 1; $first = $t->{key}; }
     }
+    log_load_rule($s, scalar keys %why, $first);
     for my $t (keys %why) {
       # Compare with the file, not memory: a waiter may have written its first reason.
       next if read1("$queue/$t.why") eq $why{$t};
@@ -1443,11 +1596,28 @@ exec perl -e "$common_code"'
   }
   my $hinted = 0;
   my (%waited_on, $reason, $reason_at);
+  # Seconds the new load rule would have saved this run: by the processor check,
+  # the recent load, the short lane, and all three. Off: nothing else changes.
+  my @would = (0, 0, 0, 0);
+  my $my_lane;
+  sub load_verdict {
+    return [] if time - ((stat "$dir/load-verdict")[9] // 0) > 10;
+    return [split / /, read1("$dir/load-verdict")];
+  }
   # Count the time since the last look on the reason seen then.
   sub account {
     my ($why) = @_;
     my $now = Time::HiRes::time();
-    $waited_on{$reason} += $now - $reason_at if defined $reason;
+    if (defined $reason) {
+      my $dt = $now - $reason_at;
+      $waited_on{$reason} += $dt;
+      if ($reason eq "load" || $reason eq "ramp") {
+        my ($cpu, $recent, $may, $all) = $reason eq "load" ? @{ memo("verdict", \&load_verdict) } : ();
+        my $short = ($my_lane //= lane($key) ? 1 : 0) && ($reason eq "ramp" || $may);
+        my @free = ($cpu, $recent, $short, $all || $short);
+        for my $i (0 .. 3) { $would[$i] += $dt if $free[$i]; }
+      }
+    }
     $reason_at = $now;
     return if $why eq "";
     if ($why eq "behind") {
@@ -1465,7 +1635,7 @@ exec perl -e "$common_code"'
       step();
       # Until the scheduler gets to this ticket, show a first reason (it never grants).
       if (!$hinted++ && !$lead && !-e "$ticket.why" && !-e "$ticket.grant") {
-        my ($what, $arg) = decide(snapshot(), { project => $proj, project_id => $proj_id, exclusive => $exclusive, browser => $browser_run }, [settings()]);
+        my ($what, $arg) = decide(snapshot(), { project => $proj, project_id => $proj_id, exclusive => $exclusive, browser => $browser_run, key => $key }, [settings()], 1);
         if (opendir(my $qd, $queue)) {
           ($what, $arg) = ("wait", "behind") if grep { /^\d+-\d+$/ && $_ ne $GATE && $_ lt $name && held("$queue/$_") } readdir $qd;
         }
@@ -1476,7 +1646,7 @@ exec perl -e "$common_code"'
       if ($g ne "") { ($slot, $sfh) = take($g); last if defined $slot; unlink "$ticket.grant"; }
     } else {
       # No queue: decide for this run alone.
-      my ($what, $arg) = decide(snapshot(), { project => $proj, project_id => $proj_id, exclusive => $exclusive, browser => $browser_run }, [settings()]);
+      my ($what, $arg) = decide(snapshot(), { project => $proj, project_id => $proj_id, exclusive => $exclusive, browser => $browser_run, key => $key }, [settings()]);
       if ($what eq "grant") { ($slot, $sfh) = take($arg); last if defined $slot; }
       account($what eq "grant" ? "" : $arg);
     }
@@ -1496,7 +1666,8 @@ exec perl -e "$common_code"'
   if (open(my $wl, ">>", $waitlog)) {
     my $waited = time - $t0;
     my $why = join(",", map { $waited_on{$_} >= 0.5 ? sprintf("%s:%.0f", $_, $waited_on{$_}) : () } sort keys %waited_on);
-    printf $wl "%s waited=%d pid=%d slot=%s kind=%s%s\n", stamp(), $waited, $$, $slot, run_kind(@cmd), $why ne "" ? " why=$why" : "";
+    printf $wl "%s waited=%d pid=%d slot=%s kind=%s%s would=%.0f,%.0f,%.0f,%.0f\n",
+      stamp(), $waited, $$, $slot, run_kind(@cmd), $why ne "" ? " why=$why" : "", @would;
     close $wl;
   }
   # Block signals across fork so none can kill the parent before it forwards.

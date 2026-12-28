@@ -303,6 +303,11 @@ settings:
     default: ""
     optional: true
     description: While fewer heavy-run runs than this go, the load cap (heavy_run_max_load) does not hold the next run, so outside load cannot stall the queue (memory checks still apply). Empty = 2; 0 or 1 = the cap holds every extra run. HEAVY_RUN_LOAD_FLOOR wins.
+  heavy_run_busy_load_rule:
+    type: int:0-1
+    default: ""
+    optional: true
+    description: 1 = the load cap also reads the processor. A run waits only when the recent load is over the cap and the processor is 50% busy or more (always when the load is over 8 x cores and the processor is under 35%), and a command that last passed within 10 s goes first. Empty = 0, load alone. Both decisions are logged either way (heavy-run --load-report). HEAVY_RUN_BUSY_LOAD_RULE wins.
   heavy_run_min_free_pct:
     type: int:0-90
     default: ""

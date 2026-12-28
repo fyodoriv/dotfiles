@@ -66,6 +66,10 @@
 {{- if hasKey . "heavy_run_max_load" -}}
 {{-   $heavyRunMaxLoad = .heavy_run_max_load -}}
 {{- end -}}
+{{- $heavyRunBusyLoad := "" -}}
+{{- if hasKey . "heavy_run_busy_load_rule" -}}
+{{-   $heavyRunBusyLoad = .heavy_run_busy_load_rule -}}
+{{- end -}}
 {{- $heavyRunLoadFloor := "" -}}
 {{- if hasKey . "heavy_run_load_floor" -}}
 {{-   $heavyRunLoadFloor = .heavy_run_load_floor -}}
@@ -386,6 +390,9 @@ data:
 {{- end }}
 {{- if ne (toString $heavyRunLoadFloor) "" }}
   heavy_run_load_floor: {{ $heavyRunLoadFloor }}
+{{- end }}
+{{- if ne (toString $heavyRunBusyLoad) "" }}
+  heavy_run_busy_load_rule: {{ $heavyRunBusyLoad }}
 {{- end }}
 {{- if ne (toString $heavyRunShort) "" }}
   heavy_run_short_seconds: {{ $heavyRunShort }}

@@ -2951,3 +2951,248 @@ paused_run() {
   [[ "$output" == *"load from heavy-run runs: unknown (ps is not allowed here; 1 running; "* ]]
   [[ "$output" != *"about 0.0 cores"* ]]
 }
+
+# dotfiles#1700: a load rule that also reads the processor, off by default.
+# One run holds a slot, the load is 62 over a cap of 40, and the floor is 1.
+load_rule_case() {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MAX_LOAD=40 HEAVY_RUN_LOAD_FLOOR=1 HEAVY_RUN_CORES=10
+  export HEAVY_RUN_LOAD_PROBE="echo ${1:-62}" HEAVY_RUN_CPU_PROBE="echo ${2:-20}"
+}
+
+# Is $1 there within 5 s?
+appears() {
+  local i
+  for i in $(seq 50); do
+    [ -e "$1" ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+# The last row of the load rule log: load1 recent cpu cap busy waiting old new crash.
+load_rule_row() {
+  tail -n 1 "$HEAVY_RUN_DIR/load-rule.tsv" | cut -f 2- | tr '\t' ' '
+}
+
+@test "heavy-run: load rule off: a free processor changes no start, and both decisions are logged" {
+  load_rule_case 62 20
+  start_holder
+  wait_held 1
+  "$SCRIPT" true &
+  wait_queued 1 "load 62 above 40"
+  for i in $(seq 50); do [ -s "$HEAVY_RUN_DIR/load-rule.tsv" ] && break; sleep 0.1; done
+  sleep 2
+  run "$SCRIPT" --status
+  release_all
+  [[ "$output" == *"(waiting: load 62 above 40)"* ]]
+  [ "$(load_rule_row)" = "62 - 20 40 1 1 hold start 0" ]
+  [ "$(ls -l "$HEAVY_RUN_DIR/load-rule.tsv" | cut -c1-10)" = "-rw-------" ]
+  ! grep -q true "$HEAVY_RUN_DIR/load-rule.tsv"
+  grep -Eq ' would=[1-9][0-9]*,0,0,[1-9][0-9]*$' "$HEAVY_RUN_DIR/waits.log"
+}
+
+@test "heavy-run: load rule off: a low recent load changes no start" {
+  load_rule_case 70 90
+  mkdir -p "$HEAVY_RUN_DIR"
+  printf '%s 100 \n' "$(($(date +%s) - 30))" >"$HEAVY_RUN_DIR/load-prev"
+  start_holder
+  wait_held 1
+  "$SCRIPT" true &
+  wait_queued 1 "load 70 above 40"
+  sleep 1
+  run "$SCRIPT" --status
+  release_all
+  [[ "$output" == *"(waiting: load 70 above 40)"* ]]
+}
+
+@test "heavy-run: load rule on: a high load with a free processor starts the next run" {
+  load_rule_case 62 20
+  export HEAVY_RUN_BUSY_LOAD_RULE=1
+  start_holder
+  wait_held 1
+  "$SCRIPT" touch "$BATS_TEST_TMPDIR/second" &
+  appears "$BATS_TEST_TMPDIR/second" && started=yes || started=no
+  release_all
+  [ "$started" = yes ]
+}
+
+@test "heavy-run: load rule on: a high load with a busy processor still holds" {
+  load_rule_case 62 70
+  export HEAVY_RUN_BUSY_LOAD_RULE=1
+  start_holder
+  wait_held 1
+  "$SCRIPT" true &
+  wait_queued 1 "load 62 above 40"
+  release_all
+}
+
+@test "heavy-run: load rule on: load over 8 x cores with a free processor still holds" {
+  load_rule_case 90 20
+  export HEAVY_RUN_BUSY_LOAD_RULE=1
+  start_holder
+  wait_held 1
+  "$SCRIPT" true &
+  wait_queued 1 "load 90 above 40"
+  for i in $(seq 50); do [ -s "$HEAVY_RUN_DIR/load-rule.tsv" ] && break; sleep 0.1; done
+  release_all
+  [ "$(load_rule_row)" = "90 - 20 40 1 1 hold hold 1" ]
+}
+
+@test "heavy-run: load rule on: two readings show that the load is already gone" {
+  load_rule_case 70 90
+  export HEAVY_RUN_BUSY_LOAD_RULE=1
+  mkdir -p "$HEAVY_RUN_DIR"
+  # 100 thirty seconds ago and 70 now: the last seconds were near 24.
+  printf '%s 100 \n' "$(($(date +%s) - 30))" >"$HEAVY_RUN_DIR/load-prev"
+  start_holder
+  wait_held 1
+  "$SCRIPT" touch "$BATS_TEST_TMPDIR/second" &
+  appears "$BATS_TEST_TMPDIR/second" && started=yes || started=no
+  release_all
+  [ "$started" = yes ]
+}
+
+# A run of a command that took under a second before, behind a held run.
+short_behind_held_run() {
+  local marker="$BATS_TEST_TMPDIR/short"
+  "$SCRIPT" touch "$marker"
+  rm "$marker"
+  load_rule_case 62 70
+  start_holder
+  wait_held 1
+  "$SCRIPT" true &
+  wait_queued 1 "load 62 above 40"
+  "$SCRIPT" touch "$marker" &
+}
+
+@test "heavy-run: load rule off: a short run waits behind a run held by load" {
+  short_behind_held_run
+  # Short runs already go first in order; the load cap still holds them.
+  wait_queued 1 "behind queue 2"
+  sleep 1
+  [ ! -e "$BATS_TEST_TMPDIR/short" ]
+  release_all
+}
+
+@test "heavy-run: load rule on: a run known to take 10 s or less does not wait for load" {
+  export HEAVY_RUN_BUSY_LOAD_RULE=1
+  short_behind_held_run
+  appears "$BATS_TEST_TMPDIR/short" && started=yes || started=no
+  run "$SCRIPT" --status
+  release_all
+  [ "$started" = yes ]
+  [[ "$output" == *"(waiting: load 62 above 40)"* ]]
+}
+
+@test "heavy-run: rejects a bad HEAVY_RUN_BUSY_LOAD_RULE" {
+  HEAVY_RUN_BUSY_LOAD_RULE=yes run "$SCRIPT" true
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"HEAVY_RUN_BUSY_LOAD_RULE must be 0 or 1"* ]]
+}
+
+@test "heavy-run: --load-report sums the last 7 days" {
+  mkdir -p "$HEAVY_RUN_DIR"
+  local now old
+  now=$(date +%Y-%m-%dT%H:%M:%S)
+  old=2000-01-01T00:00:00
+  {
+    # A line of an older heavy-run has no would= and is left out.
+    echo "$now waited=999 pid=1 slot=1 kind=tests why=load:999"
+    echo "$old waited=500 pid=2 slot=1 kind=tests why=load:500 would=500,500,500,500"
+    echo "$now waited=100 pid=3 slot=1 kind=tests why=load:100 would=60,30,0,70"
+    echo "$now waited=40 pid=4 slot=1 kind=lint why=load:40 would=0,0,40,40"
+    echo "$now waited=10 pid=5 slot=1 kind=lint would=0,0,0,0"
+  } >"$HEAVY_RUN_DIR/waits.log"
+  {
+    printf 'time\tload1\trecent\tcpu\tcap\tbusy\twaiting\told\tnew\tcrash\n'
+    printf '%s\t62\t-\t20\t40\t2\t3\thold\tstart\t0\n' "$now"
+    printf '%s\t90\t-\t20\t40\t2\t3\thold\thold\t1\n' "$now"
+    printf '%s\t90\t-\t20\t40\t2\t3\thold\tstart\t1\n' "$old"
+  } >"$HEAVY_RUN_DIR/load-rule.tsv"
+  run "$SCRIPT" --load-report
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runs: 3"* ]]
+  [[ "$output" == *"waiting: 150s; saved by processor 60s, recent load 30s, short lane 40s, all three 110s"* ]]
+  [[ "$output" == *"95 of 100 runs waited at most: 100s before, 30s after"* ]]
+  [[ "$output" == *"held minutes: 2; the new rule starts in 1"* ]]
+  [[ "$output" == *"crash pattern: 1 held minutes; the new rule starts in 0"* ]]
+}
+
+# Queue one run, check what it shows as its reason, and take it away again.
+waiter_shows() {
+  "$SCRIPT" true &
+  local pid=$! rc=0
+  wait_queued 1 "$1" || rc=1
+  kill "$pid"
+  wait "$pid" || true
+  return "$rc"
+}
+
+@test "heavy-run: a waiter does not read the processor or write the load files" {
+  load_rule_case 62 20
+  export HEAVY_RUN_CPU_PROBE="touch $BATS_TEST_TMPDIR/probed"
+  start_holder
+  local holder=$! ok=yes
+  wait_held 1
+  # A running run stays the scheduler. Paused, only the waiter itself can look.
+  # Nothing may fail before CONT, or the paused run would hang the test.
+  kill -STOP "$holder"
+  waiter_shows "load 62 above 40" || ok=no
+  export HEAVY_RUN_BUSY_LOAD_RULE=1
+  waiter_shows "waiting for the scheduler" || ok=no
+  # A saved answer of the scheduler is shown: hold, not the crash pattern.
+  echo "0 0 0 0 1 0 -" >"$HEAVY_RUN_DIR/load-verdict"
+  waiter_shows "load 62 above 40" || ok=no
+  [ ! -e "$BATS_TEST_TMPDIR/probed" ] && [ ! -e "$HEAVY_RUN_DIR/load-prev" ] || ok=no
+  kill -CONT "$holder"
+  release_all
+  [ "$ok" = yes ]
+}
+
+@test "heavy-run: load rule off: the logged new decision knows the short lane" {
+  local marker="$BATS_TEST_TMPDIR/short"
+  "$SCRIPT" touch "$marker"
+  load_rule_case 62 70
+  start_holder
+  wait_held 1
+  "$SCRIPT" touch "$marker" &
+  wait_queued 1 "load 62 above 40"
+  appears "$HEAVY_RUN_DIR/load-rule.tsv"
+  release_all
+  [ "$(load_rule_row)" = "62 - 70 40 1 1 hold start 0" ]
+}
+
+@test "heavy-run: load rule on: a refused ps leaves the load cap as it was" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/bash\ncase " $* " in *" vm.loadavg "*) echo "{ 62 62 62 }"; exit 0 ;; esac\nexit 1\n' \
+    >"$BATS_TEST_TMPDIR/bin/sysctl"
+  printf '#!/bin/bash\ncase " $* " in *" pcpu= "*) echo "ps: operation not permitted" >&2; exit 1 ;; esac\nexec /bin/ps "$@"\n' \
+    >"$BATS_TEST_TMPDIR/bin/ps"
+  chmod +x "$BATS_TEST_TMPDIR/bin/sysctl" "$BATS_TEST_TMPDIR/bin/ps"
+  load_rule_case
+  unset HEAVY_RUN_LOAD_PROBE HEAVY_RUN_CPU_PROBE
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH" HEAVY_RUN_BUSY_LOAD_RULE=1
+  start_holder
+  wait_held 1
+  "$SCRIPT" true &
+  wait_queued 1 "load 62 above 40"
+  appears "$HEAVY_RUN_DIR/load-rule.tsv"
+  release_all
+  [ "$(load_rule_row)" = "62 - -1 40 1 1 hold hold 0" ]
+}
+
+@test "heavy-run: load rule on: a state folder that cannot be written does not stop a start" {
+  load_rule_case 62 70
+  echo 70 >"$BATS_TEST_TMPDIR/cpu"
+  export HEAVY_RUN_CPU_PROBE="cat $BATS_TEST_TMPDIR/cpu" HEAVY_RUN_BUSY_LOAD_RULE=1
+  start_holder
+  wait_held 1
+  "$SCRIPT" touch "$BATS_TEST_TMPDIR/second" &
+  wait_queued 1 "load 62 above 40"
+  chmod 500 "$HEAVY_RUN_DIR"
+  echo 20 >"$BATS_TEST_TMPDIR/cpu"
+  appears "$BATS_TEST_TMPDIR/second" && started=yes || started=no
+  chmod 700 "$HEAVY_RUN_DIR"
+  release_all
+  [ "$started" = yes ]
+}

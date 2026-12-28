@@ -16,6 +16,9 @@ setup() {
   printf '%s\n' '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.4.287</string></dict></plist>' > "$DOTFILES_ORCA_APP/Contents/Info.plist"
   printf '#!/bin/sh\ntouch "$HOME/executed"\n' > "$HOME/bin/orca"
   chmod +x "$HOME/bin/orca"
+  # Doctor also runs chezmoi doctor for a single module. Keep the host out.
+  printf '#!/bin/sh\ncase "$1" in doctor) exit 0 ;; *) exit 1 ;; esac\n' > "$HOME/bin/chezmoi"
+  chmod +x "$HOME/bin/chezmoi"
   ln -s "$(command -v jq)" "$HOME/bin/jq"
   ln -s "$(command -v python3)" "$HOME/bin/python3"
   export PATH="$HOME/bin:/usr/bin:/bin"
@@ -104,7 +107,7 @@ repair() {
 @test "Orca detects a worktree without trust even when the root is trusted" {
   printf '[projects."%s"]\ntrust_level = "trusted"\n' "$HOME/orca/workspaces" > "$HOME/.codex/config.toml"
   repair trust "Codex"
-  jq -e 'any(.[]; .id == "orca.trust" and (.message | contains("1 workspace lacks"))) ' <<< "$output"
+  jq -e 'any(.[]; .id == "orca.trust" and (.message | contains("1 workspace lacks")))' <<< "$output"
 }
 
 @test "Orca ignores leftover folders alongside trusted checkouts" {

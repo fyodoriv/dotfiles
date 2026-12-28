@@ -903,6 +903,20 @@ Its output omits the crash probe added in [#1013](https://github.com/fyodoriv/do
 
 ## PATH hook output
 
+The Bash dispatcher calls one rewriter. The inventory test checks
+`Agentfile.yaml` and `agent-hooks/` for update fields. The matrix sends
+four refused and four allowed strings to each guard as data only.
+
+| Host | Version | Case | Observed |
+| --- | --- | --- | --- |
+| `agent-hooks/prepend-endpoint-path.sh` via `bash-hooks.sh` | [Linux fixture](https://github.com/fyodoriv/dotfiles/actions/runs/52355474754) | PATH prefix | All 32 guard verdicts matched |
+| Claude Code | 2.1.312 | Deny and rewrite one echo | Not qualified yet |
+| Codex | 0.167.0 | Deny and rewrite one echo | Not qualified yet |
+
+The host check uses disposable settings and loopback only. It requires both
+before-tool receipts, the refusal reason and no execution marker or successful
+post-tool event. It covers Linux only.
+
 `prepend-endpoint-path.sh` recognizes Codex hook input by its nonempty
 `turn_id`. Native Codex `PreToolUse` calls for shell execution use `Bash` and
 `tool_input.command`. The hook returns `hookSpecificOutput` with

@@ -1082,6 +1082,63 @@ SH
   [ "$output" = 2 ]
 }
 
+@test "heavy-run: 15 short runs fit before an exclusive start and admission closes at 600s" {
+  export HEAVY_RUN_SLOTS=20 HEAVY_RUN_PROJECT_SLOTS=20 HEAVY_RUN_SHORT_SECONDS=60
+  export CLOCK_FILE="$BATS_TEST_TMPDIR/clock" EVENTS="$BATS_TEST_TMPDIR/events"
+  local epoch history="$HEAVY_RUN_DIR/durations.tsv" i ticket
+  epoch=$(( $(date +%s) + 120 ))
+  advance() {
+    echo "$((epoch + $1))" > "$CLOCK_FILE.new"
+    mv "$CLOCK_FILE.new" "$CLOCK_FILE"
+  }
+  advance 0
+  # Keep real monotonic time for alarms. Only scheduler wall time advances.
+  cat > "$BATS_TEST_TMPDIR/QueueClock.pm" <<'PERL'
+use Time::HiRes ();
+sub now { open my $f, "<", $ENV{CLOCK_FILE} or die $!; return 0 + <$f> }
+*CORE::GLOBAL::time = sub () { now() };
+*Time::HiRes::time = sub { now() };
+1;
+PERL
+  export PERL5OPT="-I$BATS_TEST_TMPDIR -MQueueClock"
+  local short='echo short >> "$EVENTS"' long='echo long >> "$EVENTS"'
+  : > "$BATS_TEST_TMPDIR/release-holder"
+  start_fifo_holder
+  wait "$!"
+  rm "$FIFO_RELEASE"
+  "$SCRIPT" sh -c "$short"
+  "$SCRIPT" sh -c "$long"
+  awk 'BEGIN {FS=OFS="\t"} {$2 = NR == 1 ? 700 : NR == 2 ? 3 : 800; print}' "$history" > "$history.new"
+  mv "$history.new" "$history"
+  : > "$EVENTS"
+  : > "$HEAVY_RUN_DIR/waits.log"
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" --exclusive sh -c 'echo exclusive >> "$EVENTS"' &
+  wait_queued 1
+  for ticket in "$HEAVY_RUN_DIR"/queue/*-[0-9]*; do
+    [[ "$ticket" =~ /[0-9]+-[0-9]+$ ]] || continue
+    perl -e 'utime $ARGV[0], $ARGV[0], $ARGV[1] or die' "$epoch" "$ticket"
+  done
+  "$SCRIPT" sh -c "$long" &
+  "$SCRIPT" sh -c 'echo unknown >> "$EVENTS"' &
+  wait_queued 3
+  for i in $(seq 15); do "$SCRIPT" sh -c "$short" & done
+  all_short() { [ "${#lines[@]}" -eq 15 ] && [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]; }
+  ask_until all_short cat "$EVENTS"
+  wait_queued 3 "exclusive: no duration history"
+  grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)"
+  [ "$(grep -c ' waited=0 ' "$HEAVY_RUN_DIR/waits.log")" -eq 16 ]
+  advance 600
+  "$SCRIPT" sh -c "$short" &
+  wait_queued 4 "exclusive: admission closed after 600s"
+  advance 700
+  release_fifo_holder
+  wait
+  [ "$(sed -n '16p' "$EVENTS")" = exclusive ]
+  grep -q ' waited=700 .* slot=exclusive ' "$HEAVY_RUN_DIR/waits.log"
+}
+
 @test "heavy-run: slots: --exclusive waits for running runs, then blocks later runs" {
   export HEAVY_RUN_SLOTS=4
   log="$BATS_TEST_TMPDIR/order"

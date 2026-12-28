@@ -1314,7 +1314,7 @@ This repo is designed for team adoption. Fork it, then run through the setup:
    chezmoi init --source ~/apps/dotfiles --apply
    ```
 
-3. **Set up personal git config:** Copy the example and fill in your name/email:
+3. **Set up personal git config:** The first apply asks for your name and email when the file is missing or still holds the example values, and writes it after your answers. To do it by hand, copy the example and fill them in:
    ```bash
    cp ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
    # Edit ~/.gitconfig.local with your details

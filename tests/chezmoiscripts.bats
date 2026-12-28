@@ -117,6 +117,49 @@ MOCK
   [[ "$output" == *"Bootstrap complete"* ]]
 }
 
+# Stubs for the tools bootstrap needs before it reaches the git identity.
+stub_bootstrap_tools() {
+  printf '#!/bin/bash\necho /Library/Developer/CommandLineTools\n' > "$MOCK_BIN/xcode-select"
+  printf '#!/bin/bash\necho "Homebrew 4.3.0"\n' > "$MOCK_BIN/brew"
+  printf '#!/bin/bash\ntrue\n' > "$MOCK_BIN/chezmoi"
+  chmod +x "$MOCK_BIN/xcode-select" "$MOCK_BIN/brew" "$MOCK_BIN/chezmoi"
+  unset DOTFILES_GIT_NAME DOTFILES_GIT_EMAIL
+}
+
+@test "bootstrap: a stop at the name question writes no git identity (#1676)" {
+  stub_bootstrap_tools
+  # A real terminal: end of input at the first question.
+  python3 - "$TEST_DOTFILES/.chezmoiscripts/run_once_bootstrap.sh" <<'PY'
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", sys.argv[1]])
+seen = b""
+while b"Your name (required)" not in seen:
+    seen += os.read(fd, 1024)
+os.write(fd, b"\x04")
+try:
+    while os.read(fd, 1024):
+        pass
+except OSError:
+    pass
+os.waitpid(pid, 0)
+PY
+  [ ! -e "$HOME/.gitconfig.local" ] || { cat "$HOME/.gitconfig.local"; return 1; }
+  [ -z "$(ls -A "$HOME")" ] || { ls -A "$HOME"; return 1; }
+}
+
+@test "bootstrap: the example name and email count as not set (#1676)" {
+  stub_bootstrap_tools
+  printf '[user]\n\tname = Your Name\n\temail = your@email.com\n[core]\n\teditor = vi\n' > "$HOME/.gitconfig.local"
+  DOTFILES_GIT_NAME="Ada Example" DOTFILES_GIT_EMAIL="ada@example.com" \
+    run bash "$TEST_DOTFILES/.chezmoiscripts/run_once_bootstrap.sh"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(git config -f "$HOME/.gitconfig.local" user.name)" = "Ada Example" ]
+  [ "$(git config -f "$HOME/.gitconfig.local" user.email)" = "ada@example.com" ]
+  [ "$(git config -f "$HOME/.gitconfig.local" core.editor)" = "vi" ]
+}
+
 @test "bootstrap: skips git config setup when gitconfig.local exists" {
   cat > "$MOCK_BIN/xcode-select" << 'MOCK'
 #!/bin/bash

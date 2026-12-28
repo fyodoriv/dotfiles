@@ -53,7 +53,9 @@
 # beyond the oldest HEAVY_RUN_REALTIME_SLOTS paused ($dir/slots/s<n>.paused).
 # The default is 0. Under memory pressure (memory guard on), it also marks
 # every memory-guarded run but one: under "warn" the run with the least known
-# time left, else the oldest. Each run stops (SIGSTOP) its own process
+# time left, else the oldest. That one is picked among the runs the real-time
+# rule lets go on. So with active runs, no exclusive run in the slot and a
+# real-time allowance of 1 or more, at least one run is never paused. Each run stops (SIGSTOP) its own process
 # tree while its mark exists and goes on (SIGCONT) when it is gone.
 #
 # Older heavy-run waiters (tickets without "kind=v2") keep their place: every
@@ -1277,7 +1279,7 @@ exec perl -e "$common_code"'
       $pause{$_->{mark}} = $rt_reason for grep { $_->{mark} } @oldest[$rt_limit .. $#oldest];
     }
     if ($guard && ($rt_reason eq "" || $rt_limit)) {
-      my @mem = sort { $a->{start} <=> $b->{start} || $a->{id} cmp $b->{id} } grep { !$_->{excl} && !$_->{nopause} } @runs;
+      my @mem = sort { $a->{start} <=> $b->{start} || $a->{id} cmp $b->{id} } grep { !$_->{excl} && !$_->{nopause} && !($_->{mark} && $pause{$_->{mark}}) } @runs;
       if (@mem > 1 && (my $pr = memo("pressure", \&pressure)) ne "") {
         # Under warn the run that ends first goes on, so a long old run does not
         # stall the rest. No history counts as longest; ties go to the oldest.
@@ -1287,7 +1289,8 @@ exec perl -e "$common_code"'
           my %left = map { $_->{id} => $_->{mark} ? time_left($_, $known, $now) // 9e9 : -1 } @mem;
           @mem = sort { $left{$a->{id}} <=> $left{$b->{id}} } @mem;
         }
-        $pause{$_->{mark}} //= "$pr (older runs go first)" for grep { $_->{mark} } @mem[1 .. $#mem];
+        my $rule = $pr eq "memory pressure warn" ? "the run with the least time left goes first" : "older runs go first";
+        $pause{$_->{mark}} //= "$pr ($rule)" for grep { $_->{mark} } @mem[1 .. $#mem];
       }
     }
     for my $m (keys %pause) {
@@ -1299,7 +1302,7 @@ exec perl -e "$common_code"'
     if (opendir(my $sd, $slotdir)) { push @marks, map { "$slotdir/$_" } grep { /^s\d+\.paused$/ } readdir $sd; }
     for my $m (@marks) { next if $pause{$m}; unlink $m if -e $m; }
 
-    my ($held) = map { /^(memory pressure[^(]*?)(?: \(older runs go first\))?\z/ ? $1 : () } values %why, values %pause;
+    my ($held) = map { /^(memory pressure[^(]*?)(?: \([^)]*first\))?\z/ ? $1 : () } values %why, values %pause;
     free_models($held) if defined $held;
   }
 

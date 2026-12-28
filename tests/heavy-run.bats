@@ -64,6 +64,21 @@ wait_held() {
   return 1
 }
 
+@test "heavy-run: ask_until asks again until the text is there" {
+  asked="$BATS_TEST_TMPDIR/asked"
+  late() { echo . >>"$asked"; [ "$(wc -l <"$asked")" -ge 3 ] && echo ready || echo starting; }
+  is_ready() { [ "$output" = ready ]; }
+  ask_until is_ready late
+  [ "$(wc -l <"$asked")" -eq 3 ]
+}
+
+@test "heavy-run: ask_until prints the last output when the text never comes" {
+  is_ready() { [ "$output" = ready ]; }
+  ASK_SECONDS=1 run ask_until is_ready echo "queue 1: starting"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is_ready not met in 1 s"*"queue 1: starting"* ]]
+}
+
 @test "heavy-run: runs the command and returns its exit status" {
   run --separate-stderr "$SCRIPT" sh -c 'echo hi; exit 3'
   [ "$status" -eq 3 ]

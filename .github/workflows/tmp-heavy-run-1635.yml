@@ -1,0 +1,27 @@
+name: tmp-heavy-run-1635
+
+on:
+  push:
+    branches: [test/heavy-run-status-wait]
+
+permissions:
+  contents: read
+
+jobs:
+  three-runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Linux test dependencies
+        run: |
+          bash .github/scripts/ubuntu-apt.sh install expect fd-find jq libxml2-utils ripgrep shellcheck strace vim zsh
+          git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats"
+          git -C "$RUNNER_TEMP/bats" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+          sudo "$RUNNER_TEMP/bats/install.sh" /usr/local
+          bash .github/scripts/linux-test-tools.sh
+      - name: Run the helper tests
+        run: ./bin/heavy-run bats -f ask_until tests/heavy-run.bats

@@ -86,9 +86,7 @@ disable = [
   "helm",
 
   # `pnpm update -g` exits 1 with ERR_PNPM_NO_PKG_MANIFEST when no global pnpm
-  # package was ever installed, which failed every upgrade. The custom step
-  # below (bin/dotfiles-pnpm-global-update) updates only when the global
-  # package.json exists.
+  # package was ever installed. The command below checks the manifest first.
   "pnpm",
 
   # Cursor support was removed on purpose (dotfiles #189). Never let topgrade
@@ -145,9 +143,20 @@ poetry_force_self_update = false
 # then checks `<bin> --version`.
 "npm global CLIs with install scripts" = "{{ .chezmoi.sourceDir }}/bin/dotfiles-npm-global-scripts"
 
-# Replaces the built-in pnpm step (disabled above): skips cleanly when there
-# are no global pnpm packages instead of failing the run.
-"pnpm globals (skips when none)" = "{{ .chezmoi.sourceDir }}/bin/dotfiles-pnpm-global-update"
+# A failed lookup can still print a path. Discard it before checking the manifest.
+"pnpm globals (skips when none)" = '''
+pnpm_bin="${DOTFILES_PNPM_BIN:-pnpm}"
+if ! command -v "$pnpm_bin" >/dev/null 2>&1 && [ ! -x "$pnpm_bin" ]; then
+  echo "○ pnpm not found; nothing to do"
+  exit 0
+fi
+global_root="$("$pnpm_bin" root -g 2>/dev/null)" || global_root=""
+if [ -z "$global_root" ] || [ ! -f "${global_root%/node_modules}/package.json" ]; then
+  echo "○ pnpm: no global packages; nothing to update"
+  exit 0
+fi
+"$pnpm_bin" update -g
+'''
 
 # ── Post-upgrade fixups ─────────────────────────────────────────────
 # These run AFTER every successful topgrade run, regardless of how

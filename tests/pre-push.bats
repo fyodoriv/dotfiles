@@ -1113,6 +1113,88 @@ SH
   [ "$status" -eq 0 ]
 }
 
+_marker_destination() {
+  repo="$TEST_DIR/repo"
+  dest="$TEST_DIR/dest.git"
+  zero=0000000000000000000000000000000000000000
+  _make_repo "$repo" public@example.test
+  base="$(git -C "$repo" rev-parse HEAD)"
+  _commit_file "$repo" .oss-readiness-allow 'tests/*leak*.bats'
+  allowed="$(git -C "$repo" rev-parse HEAD)"
+  _destination_has "$repo"
+  _pattern_env 'zz-fixture-never-matches'
+}
+
+_add_fixture_marker() {
+  mkdir -p "$repo/tests"
+  local marker
+  printf -v marker 'git@%s:repo.git' synthetic-host
+  _commit_file "$repo" tests/fake-leak.bats "$marker"
+  tip="$(git -C "$repo" rev-parse HEAD)"
+}
+
+_expect_marker_block() {
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"ssh host"* ]]
+}
+
+@test "pre-push does not borrow default exemptions for an unfetched branch tip" {
+  local missing
+  _marker_destination
+  missing="$(git -C "$dest" -c user.name=Test -c user.email=public@example.test commit-tree "$base^{tree}" -p "$base" -m topic)"
+  git -C "$dest" update-ref refs/heads/topic "$missing"
+  _add_fixture_marker
+  _push_range "$repo" origin "$tip" "$missing"
+  _expect_marker_block
+}
+
+@test "pre-push does not borrow exemptions from a remote named like a relative URL" {
+  _marker_destination
+  git init --quiet --bare --initial-branch=main "$repo/target"
+  git -C "$repo" push --quiet ./target "$base:refs/heads/main"
+  git -C "$repo" remote add origin target
+  git -C "$repo" remote add target "$dest"
+  mkdir -p "$repo/lib"
+  touch "$repo/lib/oss-readiness.sh"
+  _add_fixture_marker
+  run bash -c 'cd "$1" && "$2" origin target <<< "refs/heads/topic $3 refs/heads/topic $4"' _ "$repo" "$HOOK" "$tip" "$zero"
+  _expect_marker_block
+}
+
+@test "pre-push ignores a local replacement that adds fixture exemptions" {
+  _marker_destination
+  git -C "$dest" update-ref refs/heads/topic "$base"
+  git -C "$repo" switch --quiet -c topic "$base"
+  _add_fixture_marker
+  local replacement
+  replacement="$(git -C "$repo" commit-tree "$allowed^{tree}" -m replacement)"
+  git -C "$repo" replace "$base" "$replacement"
+  _push_range "$repo" origin "$tip" "$base"
+  _expect_marker_block
+}
+
+@test "pre-push ignores exemptions from a moved annotated tag" {
+  local old new
+  _marker_destination
+  git -C "$repo" tag -a release -m original
+  old="$(git -C "$repo" rev-parse refs/tags/release)"
+  git -C "$repo" push --quiet "$dest" refs/tags/release
+  _add_fixture_marker
+  git -C "$repo" tag -fa release -m moved
+  new="$(git -C "$repo" rev-parse refs/tags/release)"
+  run bash -c 'cd "$1" && "$2" origin "$3" <<< "refs/tags/release $4 refs/tags/release $5"' _ "$repo" "$HOOK" "$GIT_CONFIG_VALUE_0" "$new" "$old"
+  _expect_marker_block
+}
+
+@test "pre-push grants no fixture exemption when the destination is unreachable" {
+  _marker_destination
+  git -C "$repo" update-ref refs/remotes/origin/main "$allowed"
+  mv "$dest" "$TEST_DIR/offline.git"
+  _add_fixture_marker
+  _push_range "$repo" origin "$tip" "$zero"
+  _expect_marker_block
+}
+
 @test "pre-push blocks a commit that adds a private reference a later commit removed" {
   local repo="$TEST_DIR/repo" base
   _make_repo "$repo" "public@example.test"

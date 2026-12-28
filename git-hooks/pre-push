@@ -213,11 +213,24 @@ new_ref_unbounded=0
 remote_tip=""
 default_tip=""
 remote_heads=()
+# ls-remote treats a relative path that names a remote as that remote.
+# Its heads cannot establish what the push destination already holds.
+ambiguous_url=0
+case "$remote_url" in
+  /* | *:*) ;;
+  *)
+    if ! remotes="$(git -C "$CURRENT_REPO" remote)" ||
+      [[ $'\n'"$remotes"$'\n' == *$'\n'"$remote_url"$'\n'* ]]; then
+      ambiguous_url=1
+    fi
+    ;;
+esac
 ask_destination() {
   local out value name type head="" head_ref="" branch_tip=""
   local -a ids=()
   [ "$destination_asked" -eq 0 ] || return 0
   destination_asked=1
+  [ "$ambiguous_url" -eq 0 ] || return 0
   out="$(GIT_TERMINAL_PROMPT=0 run_with_timeout 5 \
     git -C "$CURRENT_REPO" ls-remote --symref -- "$remote_url" HEAD 'refs/heads/*' < /dev/null)" || return 0
   destination_answered=1
@@ -400,19 +413,25 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # heads when the default tip is known (#1607). New or unfetched branches
   # use the advertised heads alone. No answer means no extra exclusions.
   zero_sha=0000000000000000000000000000000000000000
+  allow_base=""
   if [ "$remote_sha" = "$zero_sha" ] ||
     ! git -C "$CURRENT_REPO" cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     ask_destination
     range_args=("$local_sha" --not "${remote_heads[@]}")
     trusted_tips="${remote_heads[*]}"
-    allow_base="$remote_tip"
+    # Only a new branch can borrow the advertised default branch's list.
+    if [[ "$remote_ref" == refs/heads/* && "$remote_sha" == "$zero_sha" ]]; then
+      allow_base="$default_tip"
+    fi
     if [ "$destination_answered" -eq 0 ] || [ "$heads_missing" -eq 1 ]; then
       new_ref_unbounded=1
     fi
   else
     range_args=("$local_sha" --not "$remote_sha")
     trusted_tips="$remote_sha"
-    allow_base="$remote_sha"
+    if [[ "$remote_ref" == refs/heads/* && "$ambiguous_url" -eq 0 ]]; then
+      allow_base="$remote_sha"
+    fi
     merges="$(git -C "$CURRENT_REPO" rev-list --merges --max-count=1 "${range_args[@]}" 2>/dev/null)" || private_scan_error
     if [ -n "$merges" ]; then
       ask_destination

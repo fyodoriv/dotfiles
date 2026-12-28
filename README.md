@@ -219,7 +219,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `heavy_run_exclusive_wait_seconds` | 900 | Seconds an exclusive run waits before returning retry status 75. The `HEAVY_RUN_EXCLUSIVE_WAIT` env var wins. |
 | *(not prompted)* | `heavy_run_max_load` | off | 1-minute load average above which `heavy-run` starts no extra run once `heavy_run_load_floor` runs go (memory pressure always applies). `auto` lets heavy-run set and tune the cap ([how](docs/agent-hooks.md#auto-load-cap)). The `HEAVY_RUN_MAX_LOAD` env var wins. |
 | *(not prompted)* | `heavy_run_load_floor` | 2 | While fewer `heavy-run` runs than this go, the load cap does not hold the next run, so load from agent sessions cannot stall the queue ([why](docs/agent-hooks.md#load-floor)). Memory checks still apply. 0 or 1 = the cap holds every extra run. The `HEAVY_RUN_LOAD_FLOOR` env var wins. |
-| *(not prompted)* | `heavy_run_short_seconds` | 60 | Commands within this limit go shortest first by last successful duration. No extra run starts ([how](docs/agent-hooks.md#short-runs-first-and-wait-reasons)). 0 = arrival order only. The `HEAVY_RUN_SHORT_SECONDS` env var wins. |
+| *(not prompted)* | `heavy_run_short_seconds` | 60 | Commands within this limit go shortest first by last successful duration. While an exclusive run waits, a known command can start if it fits before both the last expected finish and the end of the first 600 seconds of waiting ([how](docs/agent-hooks.md#short-runs-first-and-wait-reasons)). 0 = arrival order only. The `HEAVY_RUN_SHORT_SECONDS` env var wins. |
 | *(not prompted)* | `heavy_run_min_free_pct` | 25 | Free memory, in percent of RAM, below which `heavy-run` starts no extra run while others run; the first run always starts. 0 = off. The `HEAVY_RUN_MIN_FREE_PCT` env var wins. |
 | *(not prompted)* | `heavy_run_min_free_disk_gb` | 15 | Free disk, in GB on the volume of `$HOME`, below which `heavy-run` starts no run, the first one too: a full disk fails every run. The wait reason is `free disk <n> GB below <floor> GB`. 0 = off; the default is 0 when `CI=true`. The `HEAVY_RUN_MIN_FREE_DISK_GB` env var wins. |
 | *(not prompted)* | `heavy_run_project_slots` | `3` | Most `heavy-run` slots one project (a repo and all its worktrees) holds at once; its next run waits and lets other projects go first. The `HEAVY_RUN_PROJECT_SLOTS` env var wins. |
@@ -1689,6 +1689,7 @@ Wait for the lock owner to finish, then retry. The upgrade logs the skip so
 `dotfiles-lock-checked --log` ignores earlier Summary sections.
 
 The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
+Topgrade updates pnpm globals only when a global manifest exists. Run `dotfiles apply` after pulling to replace the old helper path in the [managed config](dot_config/topgrade.toml.tmpl).
 If Topgrade or a plugin update fails, the stats log records `"ok":false` and the last successful upgrade date stays unchanged. Dry runs update neither record.
 
 
@@ -1787,7 +1788,6 @@ scratch work.
 | `dotfiles-python-tls-relax` | Opt one Python venv (`<venv>`, `--remove` to undo) into clearing only OpenSSL `VERIFY_X509_STRICT`, for a TLS-inspection proxy whose root CA marks basicConstraints non-critical (Python 3.13 rejects it). Chain, hostname, and expiry checks stay on; it also patches urllib3 and points httplib2 at `SSL_CERT_FILE` |
 | `dotfiles-mcp-launch` | Start an MCP server with secrets read by reference (`--secret NAME=keychain:<item>`), an optional CA bundle and minimal PATH; refuses `@latest` and unpinned `npx -y`. Secrets never go into shell profiles |
 | `dotfiles-mas-upgrade` | Upgrade App Store apps one at a time and skip Xcode. If `mas outdated` fails, report the error and stop before upgrading any app. |
-| `dotfiles-pnpm-global-update` | Update global pnpm packages; skip cleanly when none are installed (topgrade custom step) |
 | `dotfiles-install-codex` | Install the npm Codex CLI and restore `~/.local/bin/codex`; `--upgrade` updates it. ChatGPT.app keeps its separate bundled CLI. See [Codex health checks](docs/module-reference.md#codex) |
 | `dotfiles-node-upgrade` | Switch Node (latest LTS or a version) in one step: fnm default, `~/.node-version`, `~/.local/bin/{node,npm,npx,codex}`, and the `com.agentbrew.*` plists. Reinstalls the managed Codex CLI on the new Node. Old versions stay installed. Also `dotfiles upgrade --node [VERSION]` |
 

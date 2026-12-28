@@ -1080,6 +1080,11 @@ run_module_doctor_inner() {
   local doctor_file="$module_dir/doctor.sh"
   [ ! -f "$doctor_file" ] && return
 
+  # Hide the optional app's heading as well as its checks.
+  if [ "$module_name" = orca ] && ! $LIST_MODE && [ ! -d "${DOTFILES_ORCA_APP:-/Applications/Orca.app}" ]; then
+    return 0
+  fi
+
   # Augment is deprecated and frozen (AGENTS.md § Deprecated agents): its
   # checks stay in the tree but never ask for fixes.
   case "$module_name" in

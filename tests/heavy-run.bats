@@ -3196,3 +3196,57 @@ waiter_shows() {
   release_all
   [ "$started" = yes ]
 }
+
+# A slot that is locked but has no owner file: a run in its first moment (before
+# the file) or its last (after the file was emptied). The test keeps it so.
+hold_slot_without_owner() {
+  mkdir -p "$HEAVY_RUN_DIR/slots"
+  RELEASE_ALL="$BATS_TEST_TMPDIR/release"
+  perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 60;
+    open(my $d, ">>", "$ARGV[0]/lock") or die; flock($d, LOCK_SH) or die;
+    open(my $s, ">>", "$ARGV[0]/slots/s1") or die; flock($s, LOCK_EX) or die;
+    open(my $r, ">", $ARGV[1]); close $r;
+    select(undef, undef, undef, 0.05) until -e $ARGV[2]' \
+    "$HEAVY_RUN_DIR" "$BATS_TEST_TMPDIR/held" "$RELEASE_ALL" &
+  appears "$BATS_TEST_TMPDIR/held"
+}
+
+@test "heavy-run: a slot with no owner file yet lets no long run pass an exclusive waiter" {
+  export HEAVY_RUN_SLOTS=4
+  hold_slot_without_owner
+  "$SCRIPT" --exclusive true &
+  wait_queued 1 "exclusive: waiting for 1 running run(s) to end"
+  "$SCRIPT" touch "$BATS_TEST_TMPDIR/passed" &
+  wait_queued 2
+  sleep 1
+  [ -e "$BATS_TEST_TMPDIR/passed" ] && passed=yes || passed=no
+  run "$SCRIPT" --status
+  release_all
+  [ "$passed" = no ]
+  [[ "$output" == *"(waiting: exclusive: waiting for 1 running run(s) to end (a run is starting or ending))"* ]]
+}
+
+@test "heavy-run: the grant record says how long a run without an owner file takes" {
+  export HEAVY_RUN_SLOTS=4
+  local key ticket
+  key=$(printf 'a%.0s' $(seq 64))
+  hold_slot_without_owner
+  printf '%s\t30\n' "$key" >"$HEAVY_RUN_DIR/durations.tsv"
+  # The ticket of that run: granted slot 1, not yet retired.
+  mkdir -p "$HEAVY_RUN_DIR/queue"
+  ticket="$HEAVY_RUN_DIR/queue/0000000001-999999"
+  printf 'pid=999999 cwd=/x cmd=granted\nwait=\nproject=/x\nkind=v2\nexclusive=0\nbrowser=0\nkey=%s\n' "$key" >"$ticket"
+  echo s1 >"$ticket.grant"
+  perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 60;
+    open(my $t, "<", $ARGV[0]) or die; flock($t, LOCK_EX) or die;
+    select(undef, undef, undef, 0.05) until -e $ARGV[1]' "$ticket" "$RELEASE_ALL" &
+  sleep 0.5
+  "$SCRIPT" --exclusive true &
+  for i in $(seq 50); do
+    run "$SCRIPT" --status
+    [[ "$output" == *"(ends soon)"* ]] && break
+    sleep 0.1
+  done
+  release_all
+  [[ "$output" == *"waiting for 1 running run(s) to end (ends soon)"* ]]
+}

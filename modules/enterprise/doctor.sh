@@ -15,7 +15,7 @@ for tool in aws kubectl gradle java node docker gh jq; do
     # macOS ships a `java` placeholder, so `command -v` proves nothing. The
     # openjdk formula is keg-only; the cask registers a runtime but needs a password.
     check "enterprise.java" "java installed" "java -version" "" \
-      "java installed — run: brew install --cask temurin@21 (it asks for your password)"
+      "no Java runtime — run: brew install --cask temurin@21 (it asks for your password)"
     continue
   fi
   check "enterprise.$tool" "$tool installed" "command -v $tool" "$fix_cmd"

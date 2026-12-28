@@ -537,11 +537,18 @@ check_advisory "agentbrew.launchagent_node_pinned" "LaunchAgents and ~/.local/bi
 _claude_npm_leftover() {
   # The package folder, not bin/claude: a Homebrew install also puts a `claude`
   # there, and `npm uninstall` cannot remove that one.
-  [ ! -d "$(npm prefix -g 2>/dev/null)/lib/node_modules/@anthropic-ai/claude-code" ]
+  [ ! -d "$_claude_npm_prefix/lib/node_modules/@anthropic-ai/claude-code" ]
 }
-check "agentbrew.claude_no_npm_leftover" "no stale npm global claude-code install" \
-  "_claude_npm_leftover" \
-  "npm -g uninstall @anthropic-ai/claude-code"
+_claude_npm_prefix=""
+[ "${LIST_MODE:-false}" = true ] || _claude_npm_prefix="$(npm prefix -g 2>/dev/null)" || _claude_npm_prefix=""
+if [ "${LIST_MODE:-false}" = true ] || [ -n "$_claude_npm_prefix" ]; then
+  check "agentbrew.claude_no_npm_leftover" "no stale npm global claude-code install" \
+    "_claude_npm_leftover" \
+    "npm -g uninstall @anthropic-ai/claude-code"
+else
+  check_not_checked "agentbrew.claude_no_npm_leftover" \
+    "npm global claude-code not checked (npm gave no global folder)"
+fi
 
 # ── Hook enforcement observation — deployed hooks still catch violations ──
 # Reuses agentbrew's Phase-1 observation gate (scripts/hook-observation.sh)

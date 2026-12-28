@@ -71,21 +71,26 @@ if [ -d "$HOME/.ssh" ]; then
 
   # SSH agent forwarding safety
   if [ -f "$HOME/.ssh/config" ]; then
-    # Global means: before the first Host or Match line, under `Host *`, or
-    # under `Match all`. ssh reads keywords in any case, with a space or `=`.
-    _ssh_forward_agent_not_global() {
-      awk 'BEGIN { global = 1 }
-        {
-          line = tolower($0); gsub(/[="]/, " ", line); n = split(line, w, " ")
-          if (w[1] == "host") { global = 0; for (i = 2; i <= n; i++) if (w[i] == "*") global = 1 }
-          else if (w[1] == "match") global = (w[2] == "all")
-          else if (global && w[1] == "forwardagent" && w[2] == "yes") bad = 1
-        }
-        END { exit bad }' "$HOME/.ssh/config"
+    # `ssh -G` reads all included files and connects to nothing. It prints the
+    # settings for a host without its own block. Some OpenSSH builds do not
+    # know the macOS UseKeychain option.
+    _ssh_effective_config() {
+      ssh -G -o IgnoreUnknown=UseKeychain -F "$HOME/.ssh/config" \
+        agent-forwarding-check.invalid </dev/null 2>/dev/null
     }
-    check_advisory "security.ssh_agent_forwarding" "SSH agent forwarding not global" \
-      "_ssh_forward_agent_not_global" \
-      "move ForwardAgent yes from Host * to explicit hosts, or set ForwardAgent no globally"
+    _ssh_forward_agent_not_global() {
+      local settings
+      settings="$(_ssh_effective_config)" || return 1
+      ! grep -qx 'forwardagent yes' <<<"$settings"
+    }
+    if [ "${LIST_MODE:-false}" = true ] || _ssh_effective_config >/dev/null; then
+      check_advisory "security.ssh_agent_forwarding" "SSH agent forwarding not global" \
+        "_ssh_forward_agent_not_global" \
+        "move ForwardAgent yes from Host * to explicit hosts, or set ForwardAgent no globally"
+    else
+      check_not_checked "security.ssh_agent_forwarding" \
+        "SSH agent forwarding not checked: ssh cannot read the SSH config (run: ssh -G -F ~/.ssh/config example.invalid)"
+    fi
   fi
 else
   check_advisory "security.ssh_dir_exists" ".ssh directory exists" "[ -d \"\$HOME/.ssh\" ]" \

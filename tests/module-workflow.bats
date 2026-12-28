@@ -85,6 +85,46 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
+@test "workflow: one advisory lists oversized managed stdout and stderr logs once" {
+  export DOTFILES_LAUNCH_DAEMONS="$TEST_DIR/LaunchDaemons"
+  python3 - <<'PY'
+import os
+import plistlib
+from pathlib import Path
+
+agents = Path.home() / "Library/LaunchAgents"
+daemons = Path(os.environ["DOTFILES_LAUNCH_DAEMONS"])
+daemons.mkdir()
+def log(name, size):
+    path = Path.home() / name
+    with path.open("wb") as f:
+        f.truncate(size)
+    return str(path)
+
+def job(root, name, out, err):
+    with (root / (name + ".plist")).open("wb") as f:
+        plistlib.dump(dict(Label=name, StandardOutPath=out, StandardErrorPath=err), f, fmt=plistlib.FMT_BINARY)
+
+shared = log("shared.log", 122_000_000)
+job(daemons, "com.dotfiles.netdata", shared, shared)
+job(agents, "com.dotfiles.example", log("first log.txt", 111_000_000), log("second.log", 123_000_000))
+job(agents, "com.dotfiles.small", log("boundary.log", 100_000_000), shared)
+job(agents, "org.example.other", log("unmanaged.log", 125_000_000), shared)
+PY
+  check_advisory() {
+    if [ "$1" = launchagents.log_sizes ]; then
+      printf '%s\n' "$2" >> "$ADVISORY_LOG"
+      if eval "$3"; then echo unexpected-pass >> "$ADVISORY_LOG"; fi
+    fi
+  }
+  source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  grep -Eq 'first log.txt.*111 MB' "$ADVISORY_LOG"
+  grep -Eq 'second.log.*123 MB' "$ADVISORY_LOG"
+  grep -Eq 'shared.log.*122 MB' "$ADVISORY_LOG"
+  [ "$(grep -o 'shared.log' "$ADVISORY_LOG" | wc -l)" -eq 1 ]
+  ! grep -Eq 'boundary.log|unmanaged.log|unexpected-pass' "$ADVISORY_LOG"
+}
+
 @test "workflow: iterates over launchagent plist files" {
   # Agent is not loaded (launchctl won't find it), so it should fail
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"

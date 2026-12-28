@@ -436,6 +436,9 @@ case "$mode" in
       exit 1
     fi
     ensure_dirs
+    # shellcheck source=../lib/stats.sh
+    source "$DOTFILES_DIR/lib/stats.sh"
+    trim_netdata_log || echo "Could not trim the Netdata launchd log" >&2
     render_scalars "" "$DOTFILES_DIR/dot_config/netdata/netdata.conf.tmpl" > "$CONFIG_FILE.tmp"
     if [ ! -f "$CONFIG_FILE" ] || ! cmp -s "$CONFIG_FILE.tmp" "$CONFIG_FILE"; then
       chmod 644 "$CONFIG_FILE.tmp"

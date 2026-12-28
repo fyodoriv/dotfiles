@@ -104,6 +104,16 @@ teardown() {
   grep -q 'set -euo pipefail' "$SYNC_CMD"
 }
 
+@test "periodic sync bounds the Netdata log even when no apply is needed" {
+  local log="$XDG_STATE_HOME/netdata/log/launchd.log"
+  mkdir -p "$(dirname "$log")"
+  python3 -c 'import sys; open(sys.argv[1], "wb").truncate(55000000)' "$log"
+  "$TEST_DOTFILES/bin/dotfiles-sync" --dry-run
+  [ "$(wc -c < "$log")" -eq 55000000 ]
+  "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$(wc -c < "$log")" -le 50000000 ]
+}
+
 @test "sync sources stats.sh" {
   grep -q 'source.*lib/stats.sh' "$SYNC_CMD"
 }

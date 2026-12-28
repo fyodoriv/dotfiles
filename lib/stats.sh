@@ -10,14 +10,32 @@ fi
 
 # launchd opens stdout and stderr before the job starts. Replacing the file
 # would send this run's output to the unlinked copy. Keep the same inode.
+# Jobs normally keep 500 lines. A long-running job can pass a path and
+# byte count so even a single long line cannot defeat its limit.
 trim_job_log() {
   local log="$HOME/.local/share/dotfiles/logs/$1.log" tmp
-  [ -f "$log" ] || return 0
+  local tail_args=(-n 500)
+  if [ -n "${2:-}" ]; then
+    log="$1"
+    tail_args=(-c "$2")
+  fi
+  [ -f "$log" ] && [ ! -L "$log" ] || return 0
   tmp="$(mktemp "$log.XXXXXX")" || return 0
-  if tail -n 500 "$log" > "$tmp"; then
+  if tail "${tail_args[@]}" "$log" > "$tmp"; then
     cat "$tmp" > "$log" || { rm -f "$tmp"; return 1; }
   fi
   rm -f "$tmp"
+}
+
+# Leave headroom for writes between syncs. Do not read a large log into RAM.
+trim_netdata_log() {
+  # The launchd plist uses a fixed path even when XDG_STATE_HOME differs.
+  local state="${DOTFILES_NETDATA_STATE_HOME:-$HOME/.local/state/netdata}"
+  local log="$state/log/launchd.log" bytes
+  [ -f "$log" ] && [ ! -L "$log" ] || return 0
+  bytes="$(wc -c < "$log")" || return 1
+  [ "$bytes" -gt 40000000 ] || return 0
+  trim_job_log "$log" 5000000
 }
 
 # ── Time-saved tracking ─────────────────────────────────────────

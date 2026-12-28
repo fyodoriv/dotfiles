@@ -31,6 +31,11 @@ snapshot only when you ask for one.
 
 ## Logs
 
+For a full apply, read the `chezmoi apply` seconds on the final
+`Apply timing` line separately from the doctor time. Compare two full
+runs from the same checkout with no edits between runs. Omit
+`--if-changed` so the second run exercises the lifecycle scripts.
+
 | Log | Written by | What one entry holds | Read it with |
 |---|---|---|---|
 | `~/.dotfiles-stats.jsonl` | `lib/stats.sh` `log_run`, and the doctor | One JSON line per automation run: `task`, `timestamp`, `seconds_saved`, `units`, `ok` (true or false), `duration_ms`; doctor runs add `pass`, `fail`, `fixed`, `warn`, `skip` counts. `bin/dotfiles-install run` adds one `install` line per real run, with the heal doctor's `fail` count. An interactive zsh adds one `shell-start` line a day (`duration_ms` from `~/.zshrc` start to the first prompt). No paths or messages. | `dotfiles stats`, `dotfiles doctor --trends`, [metrics.md](metrics.md) |

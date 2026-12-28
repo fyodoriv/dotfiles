@@ -196,7 +196,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Agent history days | `agent_history_days` | `7` on owner Macs, otherwise `0` | Weekly [packing](docs/observability.md#session-history-retention) starts at this age in days (7–365). For an old owner zero, decline the upgrade prompt or run `dotfiles config set agent_history_days 0` before unattended init to stay off. |
 | Agent history choice saved | `agent_history_configured` | `true` | Init and the config command record the weekly packing choice so a later upgrade keeps an explicit zero off. |
 | Snapshot time zone | `agent_history_owner_timezone` | Empty | Use the Mac’s system time zone for the owner’s Sunday boundary. Set an IANA zone to keep that boundary fixed when traveling. |
-| Local model prune days | `local_models_prune_days` | `14` | Days after download before `com.dotfiles.agent-scratch-prune` removes an unreserved Ollama model outside managed families; unreserved old family members go once the current model passes a prompt check ([local AI models](#local-ai-models)). `0` turns it off (0-365). |
+| Local model prune days | `local_models_prune_days` | `14` | Days after download before `com.dotfiles.agent-scratch-prune` removes an unreserved extra size or a model outside managed families. Older versions go once the current model passes a prompt check ([local AI models](#local-ai-models)). `0` turns it off (0-365). |
 | *(not prompted)* | `morning_schedule` | `false` | Opt in to a daily briefing on the full profile. Run `morning` by hand at any time. |
 | Morning briefing time | `morning_hour` / `morning_minute` | `8` / `30` | When the `morning` LaunchAgent runs. Set these values in the config. |
 | Dotfiles directory | `dotfiles_dir` | `apps/dotfiles` | Path relative to `$HOME` where this repo lives. Leave as default unless you cloned elsewhere. |
@@ -511,7 +511,7 @@ That list is a reservation. `local-models ensure` installs Ollama and pulls miss
 
 Only official chat aliases join a managed family (`qwen`, `qwen3`, `qwen3.6`, `qwen3-coder`, `qwq`, `llama`, `llama3.1`, `codellama`). Other names stay in their own families. This includes embedding, vision (`qwen2.5vl`, `qwen3-vl`, `llama3.2-vision`), guard, community fine-tunes (`llama2-uncensored`), and namespaced tags (`myorg/qwen3`). You can reserve and pull each by name. Reservation matching ignores case.
 
-Apps can reserve `qwen3:4b` and `qwen3:14b` together without installing the default `qwen3:32b`. Each reserved size must be present. An older version such as `qwen2.5:14b` still counts as stale. Unreserved sizes remain visible in the inventory.
+Apps can reserve `qwen3:4b` and `qwen3:14b` together without installing the default `qwen3:32b`. Each reserved size must be present. An older version such as `qwen2.5:14b` still counts as stale. With the default installed, an unreserved size of that version gets a note until it reaches `local_models_prune_days` (14 by default). At the deadline, or if its age is unknown, the family check flags the conflict. Cleanup keeps sizes of unknown age.
 
 Run `local-models status` to list conflicting versions, missing current models, and the paths of configs that pin older tags. The command reads app reservations (including worktrees under `~/apps`), OpenCode model settings, and your extra reservations in `~/.config/dotfiles/local-models.reserved`.
 
@@ -530,7 +530,7 @@ still protect all reservations.
 3. Scheduled cleanup removes idle, unreserved old family members automatically after the current model answers a test prompt. Run `local-models migrate` to preview old tags, or `local-models migrate --yes` to pull a missing replacement, verify it with a prompt, and remove its idle, unreferenced predecessors right away. `migrate` exits 1 while a reservation still pins an old tag; update that file (including a stale worktree's `.agents/local-models`, or run `git worktree remove <path>`) and re-run.
 4. Run `local-models status` and check that it reports no duplicate families or missing reservations.
 
-Scheduled cleanup runs during weekly work-session maintenance and when the six-hour scratch-prune job detects low disk space. It first removes unloaded, unreserved models outside managed families after `local_models_prune_days` (14). A `local-models prune` without `--min-age-days` uses the same setting; `0` keeps those models. A model whose age cannot be read is always kept. The weekly cleanup stops itself after 14 minutes. When model cleanup reaches its time limit, the report says how many models it did not look at, and the next run starts again from the full list. Then it retires idle, unreserved old family members whose installed current model answers a test prompt. A family's current model stays on disk. If the current model is missing, run `local-models ensure` to pull it or `local-models migrate --yes` to pull it and check it before removing old models. Both cleanup commands re-read reservations before each removal and keep loaded models. They stop if they cannot check which models are loaded. A failed test prompt stops manual migration and keeps that family's old models during scheduled cleanup.
+Scheduled cleanup runs during weekly work-session maintenance and when the six-hour scratch-prune job detects low disk space. It first removes unloaded, unreserved models outside managed families after `local_models_prune_days` (14). A `local-models prune` without `--min-age-days` uses the same setting; `0` keeps those models. A model whose age cannot be read is always kept. The weekly cleanup stops itself after 14 minutes. When model cleanup reaches its time limit, the report says how many models it did not look at, and the next run starts again from the full list. Then it retires idle, unreserved older versions and extra sizes whose waiting period has ended. The installed default must answer a test prompt first. A family's current model stays on disk. If the current model is missing, run `local-models ensure` to pull it or `local-models migrate --yes` to pull it and check it before removing old models. Both cleanup commands re-read reservations before each removal and keep loaded models. They stop if they cannot check which models are loaded. A failed test prompt stops manual migration and keeps that family's old models during scheduled cleanup.
 
 ### 4. Enterprise secrets
 
@@ -1584,6 +1584,15 @@ before any start, so even a manual start never opens a public listener or
 sends anonymous statistics. It backs up a changed Homebrew config first.
 Netdata reads its config only at start, so apply also restarts a boot daemon
 that is older than its config.
+The unprivileged daemon skips the four `powermetrics` probes.
+The separate macOS sensors and GPU collectors stay on.
+
+Setup and the 30-minute `dotfiles-sync` job check the Netdata launchd log.
+Above 40 MB they keep the newest 5 MB in the same file. The open writer
+can keep appending without a restart. The log can grow between checks.
+If sync is off, only setup trims it. Run `dotfiles doctor --module workflow`
+to see managed launchd logs over 100 MB.
+
 Boot start runs as your unprivileged user (never
 root) through `/Library/LaunchDaemons/com.dotfiles.netdata.plist`; run
 `dotfiles-netdata-setup --boot-steps` for the numbered one-time `sudo` steps,

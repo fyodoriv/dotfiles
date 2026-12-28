@@ -851,17 +851,76 @@ stub_ps() {
   chmod +x "$TEST_DIR/stub/ps"
 }
 
+# Linux reads the calling worker's environment. macOS gets synthetic ps output.
+stub_fnm_ps() {
+  stub_ps 'case "$*" in
+    *pid=*) echo "$PPID"; echo 99999999; echo hit >> "$HOME/calls" ;;
+    *-axEww*) echo "program PATH=$PATH" ;;
+    *) echo idle ;;
+  esac'
+}
+
+@test "fnm keeps an inherited PATH and links named by both snapshot formats" {
+  local dir="$STATE/fnm_multishells"
+  mkdir -p "$dir" "$HOME/.claude/shell-snapshots" "$HOME/.codex/shell_snapshots"
+  for pid in 71 72 73 74; do ln -s missing "$dir/${pid}_1000"; done
+  touch -h -t 202001010000 "$dir"/*
+  printf 'export PATH="%s/bin"\n' "$dir/72_1000" > "$HOME/.claude/shell-snapshots/a file"
+  printf 'export FNM_MULTISHELL_PATH=%s\n' "$dir/73_1000" > "$HOME/.codex/shell_snapshots/b"
+  stub_fnm_ps
+  PATH="$PATH:$dir/71_1000/bin:private-marker" run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *private-marker* ]]
+  [ -L "$dir/71_1000" ]
+  [ -L "$dir/72_1000" ]
+  [ -L "$dir/73_1000" ]
+  [ ! -L "$dir/74_1000" ]
+}
+
+@test "fnm keeps all links when environments lack PATH or a snapshot cannot be read" {
+  local dir="$STATE/fnm_multishells"
+  mkdir -p "$dir"
+  ln -s missing "$dir/71_1000"
+  touch -h -t 202001010000 "$dir/71_1000"
+  stub_ps 'case "$*" in *pid=*) echo 99999999 ;; *) echo MYPATH=private-marker ;; esac'
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$dir/71_1000" ]
+  [[ "$output" != *private-marker* ]]
+  stub_fnm_ps
+  mkdir -p "$HOME/.codex/shell_snapshots"
+  ln -s missing "$HOME/.codex/shell_snapshots/unreadable"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$dir/71_1000" ]
+}
+
+@test "fnm keeps links younger than 72 hours" {
+  local dir="$STATE/fnm_multishells"
+  mkdir -p "$dir"
+  ln -s missing "$dir/71_1000"
+  python3 - "$dir/71_1000" <<'PY'
+import os, sys, time
+stamp = time.time() - 48 * 3600
+os.utime(sys.argv[1], (stamp, stamp), follow_symlinks=False)
+PY
+  stub_fnm_ps
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$dir/71_1000" ]
+}
+
 @test "fnm dry run and cleanup keep live or reused PIDs, fresh links and other entries" {
   local dir="$STATE/fnm_multishells" odd=$'73_1000\n'
   mkdir -p "$dir/74_1000"
   touch "$dir/75_1000" "$HOME/target"
   ln -s "$HOME/target" "$dir/71_1000"
-  ln -s missing "$dir/72_1000"
+  ln -s missing "$dir/99999999_1000"
   ln -s missing "$dir/$odd"
   ln -s missing "$dir/76_1000.extra"
   touch -h -t 202001010000 "$dir"/*
   ln -s missing "$dir/77_1000"
-  stub_ps 'case "$*" in *pid=*) echo 72 ;; *) echo idle ;; esac'
+  stub_fnm_ps
   run "$SCRIPT" --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"[dry-run] would remove 1 fnm"* ]]
@@ -870,7 +929,7 @@ stub_ps() {
   [ "$status" -eq 0 ]
   [ ! -L "$dir/71_1000" ]
   [ -f "$HOME/target" ]
-  [ -L "$dir/72_1000" ]
+  [ -L "$dir/99999999_1000" ]
   [ -L "$dir/$odd" ]
   [ -d "$dir/74_1000" ]
   [ -f "$dir/75_1000" ]
@@ -893,7 +952,7 @@ stub_ps() {
   run "$SCRIPT" --low-space
   [ "$status" -eq 0 ]
   [ -L "$HOME/other/fnm_multishells/71_1000" ]
-  stub_ps 'echo 42'
+  stub_fnm_ps
   run "$SCRIPT" --low-space
   [ "$status" -eq 0 ]
   for root in "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$HOME/other"; do
@@ -927,7 +986,7 @@ PY
 
 @test "fnm resumes after the caller stops between batches" {
   make_fnm_links 10000
-  stub_ps 'echo 42'
+  stub_fnm_ps
   python3 - "$SCRIPT" "$STATE/fnm_multishells" <<'PY'
 import os, subprocess, sys, time
 with subprocess.Popen([sys.argv[1], "--weekly"]) as job:
@@ -947,12 +1006,12 @@ PY
 
 @test "fnm streams 50000 links with one PID snapshot in under 60 seconds" {
   make_fnm_links 50000
-  stub_ps 'case "$*" in *pid=*) echo 42 >> "$HOME/calls"; echo 42 ;; *) echo idle ;; esac'
+  stub_fnm_ps
   local start=$SECONDS
   run "$SCRIPT" --weekly
   [ "$status" -eq 0 ]
   [[ "$output" == *"removed 50000 fnm"* ]]
-  [ "$(cat "$HOME/calls")" = 42 ]
+  [ "$(cat "$HOME/calls")" = hit ]
   rmdir "$STATE/fnm_multishells"
   [ "$((SECONDS - start))" -lt 60 ]
 }

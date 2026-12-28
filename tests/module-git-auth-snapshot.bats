@@ -320,8 +320,11 @@ gui_token_fixture() {
   gh() { [ "$*" != 'auth status -h github.com' ]; }
   check() {
     [ "$1" = git.gh_launchctl_token ] || return 0
+    CHECKED="$1"
     eval "$3" || eval "$4"
   }
+  CHECKED=
   source "$MODULE"
+  [ "$CHECKED" = git.gh_launchctl_token ] || return 1
   [ -f "$GUI_TOKEN" ]
 }

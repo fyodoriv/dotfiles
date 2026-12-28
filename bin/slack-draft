@@ -214,7 +214,7 @@ const hits = () => {
   // A mounted view can precede its rows. A visible subset proves nothing.
   if (!all.length) {
     if (total !== null && !matches(total)) return null;
-    if (!matches(total) && !document.querySelector('[data-qa="drafts_empty_state"], [data-qa="drafts_list_empty"]')) return null;
+    if (!document.querySelector('[data-qa="drafts_empty_state"], [data-qa="drafts_list_empty"]')) return null;
   } else if ((total === null ? !sizes.every(matches) : !matches(total)) ||
              sizes.some(size => size !== null && size !== undefined && !matches(size))) {
     throw Error("Unknown draft count");
@@ -332,12 +332,22 @@ show_rows() { jq -r --argjson w "${2:-1000}" '.[:$w][] | "  - to \(.to): \(.body
 delete_one() {
   tab_eval_until "$4" "$1" "(async () => {
 $(page_prelude "$TO" "$2")
-  const until = $4 * 1000;
+  const until = Math.min($4 * 1000, Date.now() + 9000);
   if (Date.now() >= until) return JSON.stringify({ status: \"unknown\" });
   const conf = $3;
   const eq = (c, r) => c.id !== undefined ? c.id === r.id && c.text === r.text :
     c.to === r.rawTo && c.body === r.rawBody;
-  const h = hits(), left = conf.slice();
+  // Retry only the read. A busy view must never trigger another delete.
+  const readyHits = async () => {
+    let current = hits();
+    while (current === null && Date.now() < until) {
+      await sleep(100);
+      current = hits();
+    }
+    return current;
+  };
+  const h = await readyHits(), left = conf.slice();
+  if (h === null || Date.now() >= until) return JSON.stringify({ status: \"unknown\" });
   let same = h.length === conf.length;
   for (const r of h) {
     const k = left.findIndex((c) => eq(c, r));
@@ -345,8 +355,12 @@ $(page_prelude "$TO" "$2")
     left.splice(k, 1);
   }
   if (!same) return JSON.stringify({ status: \"changed\" });
-  const count = () => hits().filter((r) => eq(conf[0], r)).length;
-  const before = count();
+  const count = rows => rows.filter((r) => eq(conf[0], r)).length;
+  const before = count(h);
+  const removed = async () => {
+    const current = await readyHits();
+    return current !== null && Date.now() < until && count(current) < before && !fresh();
+  };
   const target = h.find((r) => eq(conf[0], r));
   const b = target.el.querySelector(DEL);
   if (!b || (txt(b).trim() && !/^delete( draft)?$/i.test(txt(b).trim()))) return JSON.stringify({ status: \"unknown\" });
@@ -360,11 +374,11 @@ $(page_prelude "$TO" "$2")
     const d = fresh();
     const ok = d && (d.querySelector(OK) || [...(d.querySelectorAll?.('button') || [])].find((b) => /^\s*delete(?:\s+draft)?\s*$/i.test(txt(b))));
     if (ok && /^(delete( draft)?|confirm)$/i.test(txt(ok).trim()) && !ok.disabled && Date.now() < until) ok.click();
-    gone = count() < before && !fresh();
+    gone = await removed();
   }
   if (gone) {
     await sleep(300);
-    gone = count() < before && !fresh();
+    gone = await removed();
   }
   return JSON.stringify({ status: gone ? \"removed\" : \"unknown\" });
 })()"

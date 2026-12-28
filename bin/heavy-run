@@ -1015,6 +1015,17 @@ exec perl -e "$common_code"'
     return $left <= -60 ? undef : $left > 0 ? $left : 0;
   }
 
+  # The ramp lets a new run show its load first. A run that ended, or one known
+  # to take 10s or less, shows none. An older heavy-run leaves the file empty.
+  sub ramp_needed {
+    my ($s) = @_;
+    my ($slot, $k) = split / /, read1($last_start);
+    return 1 unless defined $slot && $slot =~ /^s(\d+)$/;
+    return 0 unless $s->{used}{$1};
+    my $secs = defined $k ? durations()->{$k} : undef;
+    return !(defined $secs && $secs <= 10);
+  }
+
   # Grant a slot, wait (hold the queue), skip (let later tickets go first),
   # or drain (only consider tickets that fit before the exclusive start).
   sub decide {
@@ -1053,7 +1064,7 @@ exec perl -e "$common_code"'
     if ($s->{busy} > 0) {
       my $m = (stat $last_start)[9];
       my $age = defined $m ? time - $m : 1e9;
-      return ("wait", sprintf("ramp: last run started %ds ago, next after %ds", $age, $ramp)) if $age < $ramp;
+      return ("wait", sprintf("ramp: last run started %ds ago, next after %ds", $age, $ramp)) if $age < $ramp && ramp_needed($s);
       ($maxload) = auto_cap($dir) if $maxload eq "auto";
       # The load floor: on 2026-12-14 about 22 agent sessions held the load at
       # 45-62 (cap 40) for 30+ min with 1 run going, and no queued run started.
@@ -1227,7 +1238,7 @@ exec perl -e "$common_code"'
       if ($what eq "grant") {
         if (put("$queue/$t->{name}.grant", "$arg\n", "$queue/$t->{name}")) {
           took($s, $t, $arg);
-          if (open(my $ls, ">", $last_start)) { close $ls; }
+          if (open(my $ls, ">", $last_start)) { print $ls "$arg $t->{key}\n"; close $ls; }
         }
         next;
       }
@@ -1447,7 +1458,7 @@ exec perl -e "$common_code"'
   }
   # Both paths leave the loop with a lock. The wait deadline no longer applies.
   for my $sig (@handled) { $SIG{$sig} = "DEFAULT"; }
-  if (open(my $ls, ">", $last_start)) { close $ls; }
+  if (open(my $ls, ">", $last_start)) { print $ls $slot eq "exclusive" ? $slot : "s$slot", " $key\n"; close $ls; }
   $nopause_run = 1 if $exclusive && $slot ne "exclusive";
   my $slotfile = $slot eq "exclusive" ? $lock : "$slotdir/s$slot";
   my $ownerfile = $slot eq "exclusive" ? $owner : "$slotdir/s$slot.owner";

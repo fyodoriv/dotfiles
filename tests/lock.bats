@@ -266,6 +266,47 @@ EOF
   [ "$status" -eq 0 ]
 }
 
+@test "a command that judged the old lock stale cannot remove the new one" {
+  source "$LOCK_LIB"
+  sleep 60 3>&- &
+  local winner=$!
+  printf '%s\n%s\n' "99999" "dead-caller" > "$DOTFILES_LOCK"
+  # Between this command's judgement and its removal, another command takes
+  # the old lock over.
+  eval "real$(declare -f _lock_owner_alive)"
+  _lock_owner_alive() {
+    if [ ! -e "$TEST_DIR/taken" ]; then
+      : > "$TEST_DIR/taken"
+      printf '%s\n%s\n' "$winner" "winner" > "$DOTFILES_LOCK.new"
+      mv "$DOTFILES_LOCK.new" "$DOTFILES_LOCK"
+      return 1
+    fi
+    real_lock_owner_alive "$@"
+  }
+  run acquire_lock "late"
+  kill "$winner" 2>/dev/null; wait "$winner" 2>/dev/null || true
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [ "$(head -1 "$DOTFILES_LOCK")" = "$winner" ]
+}
+
+@test "doctor takes the lock when --fix is any of the arguments" {
+  sleep 60 3>&- &
+  local owner=$!
+  printf '%s\n%s\n' "$owner" "sync" > "$DOTFILES_LOCK"
+  local doctor="$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" args bad=""
+  for args in "--module editor --fix" "--json --fix --module editor" "--severity critical --fix-all --module editor"; do
+    # shellcheck disable=SC2086 # each word is one argument
+    run bash "$doctor" $args
+    [ "$status" -eq 75 ] || bad="$bad [$args: $status]"
+  done
+  # Without --fix a filtered run only reads, so it needs no lock.
+  run bash "$doctor" --module editor
+  kill "$owner" 2>/dev/null; wait "$owner" 2>/dev/null || true
+  [ -z "$bad" ] || { echo "ran under a held lock:$bad"; return 1; }
+  [ "$status" -ne 75 ]
+}
+
 @test "release_lock is safe when no lock file exists" {
   source "$LOCK_LIB"
   [ ! -f "$DOTFILES_LOCK" ]

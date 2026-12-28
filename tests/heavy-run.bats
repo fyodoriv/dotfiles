@@ -3132,22 +3132,21 @@ waiter_shows() {
   load_rule_case 62 20
   export HEAVY_RUN_CPU_PROBE="touch $BATS_TEST_TMPDIR/probed"
   start_holder
+  local holder=$! ok=yes
   wait_held 1
-  # With the scheduler lock held, only the waiter itself can look.
-  perl -MFcntl=:flock -e 'open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die;
-    open(my $r, ">", $ARGV[1]); close $r; alarm 60;
-    select(undef, undef, undef, 0.05) until -e $ARGV[2]' \
-    "$HEAVY_RUN_DIR/sched.lock" "$BATS_TEST_TMPDIR/locked" "$RELEASE_ALL" &
-  appears "$BATS_TEST_TMPDIR/locked"
-  waiter_shows "load 62 above 40"
+  # A running run stays the scheduler. Paused, only the waiter itself can look.
+  # Nothing may fail before CONT, or the paused run would hang the test.
+  kill -STOP "$holder"
+  waiter_shows "load 62 above 40" || ok=no
   export HEAVY_RUN_BUSY_LOAD_RULE=1
-  waiter_shows "waiting for the scheduler"
+  waiter_shows "waiting for the scheduler" || ok=no
   # A saved answer of the scheduler is shown: hold, not the crash pattern.
   echo "0 0 0 0 1 0 -" >"$HEAVY_RUN_DIR/load-verdict"
-  waiter_shows "load 62 above 40"
-  [ ! -e "$BATS_TEST_TMPDIR/probed" ] && [ ! -e "$HEAVY_RUN_DIR/load-prev" ] && clean=yes || clean=no
+  waiter_shows "load 62 above 40" || ok=no
+  [ ! -e "$BATS_TEST_TMPDIR/probed" ] && [ ! -e "$HEAVY_RUN_DIR/load-prev" ] || ok=no
+  kill -CONT "$holder"
   release_all
-  [ "$clean" = yes ]
+  [ "$ok" = yes ]
 }
 
 @test "heavy-run: load rule off: the logged new decision knows the short lane" {

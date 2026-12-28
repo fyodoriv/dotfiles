@@ -1683,7 +1683,7 @@ If another command holds the lock, `dotfiles upgrade` and `dotfiles doctor` exit
 Wait for the lock owner to finish, then retry. The upgrade logs the skip so
 `dotfiles-lock-checked --log` ignores earlier Summary sections.
 
-The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`.
+The weekly upgrade skips Topgrade’s major-release prompt and writes the release notes link to `~/.local/share/dotfiles/logs/dotfiles-upgrade.log`. After every real run, a failed one too, it signs the bottles and the uv Pythons and links the jq shim; the exit status stays the upgrade’s.
 Topgrade updates pnpm globals only when a global manifest exists. Run `dotfiles apply` after pulling to replace the old helper path in the [managed config](dot_config/topgrade.toml.tmpl).
 If Topgrade or a plugin update fails, the stats log records `"ok":false` and the last successful upgrade date stays unchanged. Dry runs update neither record.
 

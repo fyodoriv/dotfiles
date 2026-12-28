@@ -186,7 +186,7 @@ In `.chezmoiscripts/`, scripts run automatically during `chezmoi apply`. Chezmoi
 | Script | What it does | Notes |
 |--------|-------------|-------|
 | `run_after_agentbrew-sync.sh` | Runs `agentbrew sync` if Agentfile.yaml exists | Non-fatal (uses `set -uo pipefail`, not `-euo`) |
-| `run_after_cache-inits.sh` | Caches `fzf`, `zoxide`, `starship`, `fnm` init output to `~/.cache/zsh/` | Enables fast shell startup |
+| `run_after_cache-inits.sh` | Caches `fzf`, `zoxide`, `starship` init output to `~/.cache/zsh/` | Enables fast shell startup |
 
 #### Skipping or forcing re-execution
 

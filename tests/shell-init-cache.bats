@@ -167,6 +167,7 @@ interactive_fnm() {
   sed -n '/^# ── fnm:/,/^# ── PATH /p' "$REPO_ROOT/home/zshrc" >"$T/zshrc"
   cp "$CACHE_LIB" "$T/shell-init-cache.zsh"
   env -i HOME="$H" PATH="$T/bin:/usr/bin:/bin" "$@" /bin/zsh -dfic '
+    CPUTYPE=${FAKE_CPU:-aarch64}
     [[ -z $WITH_ENV ]] || source "$1"
     source "$2"
     print -r -- "$FNM_MULTISHELL_PATH"
@@ -183,7 +184,7 @@ interactive_fnm() {
   [ "$(readlink "$one")" = "$T/fnm/aliases/default" ]
   [ "$(readlink "$two")" = "$T/fnm/aliases/default" ]
   [ "$(fnm_calls)" -eq 1 ]
-  grep -q -- '--use-on-cd --corepack-enabled --version-file-strategy=recursive --shell zsh' "$CALLS"
+  grep -q -- '--arch aarch64 --use-on-cd --corepack-enabled --version-file-strategy=recursive --shell zsh' "$CALLS"
 
   echo '# upgraded' >>"$T/bin/fnm"
   interactive_fnm >/dev/null
@@ -272,8 +273,7 @@ interactive_fnm() {
   [[ "$code" != *'| grep '* ]]
   [[ "$code" != *'readlink '* ]]
   [[ "$code" != *'$(dirname'* ]]
-  # The zshrc fnm fallback runs only without ~/.cache/zsh/fnm.zsh (#1626).
-  [[ "$(grep -v '^ *#' "$ZSHENV")" != *'$(fnm env'* ]]
+  [[ "$code" != *'$(fnm env'* ]]
   [[ "$code" != *'brew shellenv)'* ]]
 }
 

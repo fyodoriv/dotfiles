@@ -1381,6 +1381,15 @@ See [docs/onboarding.md](docs/onboarding.md) for the full onboarding guide.
 
 ## How it works
 
+### Node versions in zsh
+
+Each full interactive shell gets its own fnm link. Running `fnm use` in
+one terminal leaves other terminals alone. Changing directories still
+selects the project version. Zsh caches the setup script separately from
+the early startup script and refreshes it when fnm changes. It ignores
+the old `~/.cache/zsh/fnm.zsh` and leaves existing links alone because
+other processes may still use them.
+
 ### MCP credentials
 
 Every zsh reads `~/.zshenv.secrets`. Its exports reach unrelated child processes.

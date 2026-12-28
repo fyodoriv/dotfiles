@@ -490,7 +490,7 @@ Standalone runs without that variable keep their existing search paths.
 | `run_onchange_launchagents.sh.tmpl` | When plist files, shared PATH or job settings change | Deploy and load enabled LaunchAgents and remove retired ones. |
 | `run_before_30-vim-config.sh.tmpl` | Every apply | Save or bring back your own `~/.vimrc`, by the `vim_config` setting |
 | `run_after_vim-plugins.sh` | Every apply where `~/.vimrc` is the dotfiles one | Install six vim plugins, each at a pinned commit (non-fatal) |
-| `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship, fnm init scripts to `~/.cache/zsh/` |
+| `run_after_cache-inits.sh` | Every apply | Cache fzf, zoxide, starship init scripts to `~/.cache/zsh/` |
 | `run_after_endpoint-security.sh` | Every apply where `endpoint_hardening` is true (default: `owner_machine`) or `DOTFILES_MANAGED_ENDPOINT=1` | Re-sign Homebrew bottles, uv pythons, and dotfiles endpoint shims (managed-endpoint drift) |
 | `run_after_aws-gcloud.sh.tmpl` | Every apply (enterprise only) | Install AWS CLI v2 and the Google Cloud SDK into user dirs with `bin/dotfiles-install-aws-gcloud`; skips tools already installed |
 | `run_after_agentbrew-sync.sh` | Every apply | Sync agent config from `Agentfile.yaml` (non-fatal) |

@@ -23,5 +23,21 @@ jobs:
           git -C "$RUNNER_TEMP/bats" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
           sudo "$RUNNER_TEMP/bats/install.sh" /usr/local
           bash .github/scripts/linux-test-tools.sh
-      - name: Run the helper tests
-        run: ./bin/heavy-run bats -f ask_until tests/heavy-run.bats
+      - name: Time the file three times, before and after
+        run: |
+          git show origin/feat/chezmoi:tests/heavy-run.bats > tests/heavy-run-base.bats
+          jobs=""
+          if command -v parallel >/dev/null; then jobs="--jobs $(nproc)"; fi
+          echo "bats jobs: ${jobs:-serial}"
+          failed=0
+          for round in 1 2 3; do
+            for file in heavy-run-base heavy-run; do
+              start=$(date +%s)
+              code=0
+              ./bin/heavy-run bats $jobs --timing "tests/$file.bats" > "$RUNNER_TEMP/$file-$round.log" 2>&1 || code=$?
+              echo "RESULT round=$round file=$file seconds=$(($(date +%s) - start)) exit=$code ok=$(grep -c '^ok ' "$RUNNER_TEMP/$file-$round.log") notok=$(grep -c '^not ok ' "$RUNNER_TEMP/$file-$round.log")"
+              grep -A12 '^not ok ' "$RUNNER_TEMP/$file-$round.log" | head -40
+              [ "$code" -eq 0 ] || [ "$file" != heavy-run ] || failed=1
+            done
+          done
+          exit "$failed"

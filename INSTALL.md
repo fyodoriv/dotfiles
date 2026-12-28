@@ -160,6 +160,8 @@ Full restore also puts back the personal Vim, tmux, IdeaVim and Ghostty
 files saved by that install. If you wrote a new config, restore keeps it
 and prints both its path and the saved file's path. If you had no file,
 restore removes the installed link or unchanged Ghostty copy.
+If a tool's config fails to restore, the installer names the tool,
+continues restoring the other files and settings, then exits with an error.
 Older backups lack this record. Check for a `.before-dotfiles` file
 beside each config before restoring these settings by hand.
 

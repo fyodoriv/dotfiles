@@ -408,7 +408,7 @@ restore_chezmoi_config() {
 
 do_restore() {
   local id="${1:-$(latest_backup)}" dir rel plist archived label
-  local tool saved kept_configs=()
+  local tool saved kept_configs=() config_failed=0
   [ -n "$id" ] || { say "No backup found in $BACKUP_ROOT"; return 1; }
   dir="$BACKUP_ROOT/$id"
   [ -f "$dir/files.tar.gz" ] || { say "Backup $id not found in $BACKUP_ROOT"; return 1; }
@@ -424,7 +424,10 @@ do_restore() {
   fi
   if [ -f "$dir/configs.txt" ]; then
     while read -r tool rel saved; do
-      bash "$REPO_DIR/lib/vim-config.sh" restore "$saved" "$tool" || return 1
+      if ! bash "$REPO_DIR/lib/vim-config.sh" restore "$saved" "$tool"; then
+        say "  ✗ Could not restore $tool config at ~/$rel"
+        config_failed=1
+      fi
       if [ -e "$HOME/$rel" ] || [ -L "$HOME/$rel" ]; then kept_configs+=("$rel"); fi
     done < "$dir/configs.txt"
   fi
@@ -456,8 +459,11 @@ do_restore() {
   done < "$dir/launchagents.txt"
   python3 -B "$REPO_DIR/lib/install_defaults.py" restore "$dir" || return 1
   killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
-  say "  ✓ Restored files, LaunchAgents, chezmoi config, and macOS settings from backup $id"
+  if [ "$config_failed" -eq 0 ]; then
+    say "  ✓ Restored files, LaunchAgents, chezmoi config, and macOS settings from backup $id"
+  fi
   report_leftovers "$dir"
+  return "$config_failed"
 }
 
 # restore --group <name> (#1208): put back one group from a backup and leave

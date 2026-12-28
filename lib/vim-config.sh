@@ -163,7 +163,9 @@ restore_config() {
   if is_link || [ "$copy" != none ]; then rm -f "$path" || return 1; fi
   [ -n "$back" ] || return 0
   if exists "$path"; then
-    echo "  ! $tool: kept ~${path#"$HOME"} and ~${back#"$HOME"}"
+    if [ -n "$1" ]; then
+      echo "  ! $tool: kept ~${path#"$HOME"} and ~${back#"$HOME"}"
+    fi
     return 0
   fi
   # In mine mode, restoring only comments could mask settings elsewhere.

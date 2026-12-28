@@ -116,7 +116,9 @@ should_skip_agent() {
       return 0 ;;
     sleepwatcher)
       [ "${KEEP_AWAKE_TOOLS:-false}" != "true" ] && return 0
-      ! command -v sleepwatcher &>/dev/null && return 0 ;;
+      # Homebrew puts it in sbin, which the launchd PATH lacks on Intel.
+      ! command -v sleepwatcher &>/dev/null && [ ! -x /opt/homebrew/sbin/sleepwatcher ] &&
+        [ ! -x /usr/local/sbin/sleepwatcher ] && return 0 ;;
     mac-dashboard|agent-board-web)
       [ "${DASHBOARDS:-false}" != "true" ] && return 0 ;;
     agentsview)

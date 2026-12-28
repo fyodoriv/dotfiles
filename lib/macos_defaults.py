@@ -15,6 +15,8 @@ HOME = Path.home()
 DATA = Path(__file__).resolve().parents[1] / "data/macos-defaults.json"
 STATE = HOME / ".local/state/dotfiles/macos-defaults"
 DOCK = ("com.apple.dock", "persistent-others", False)
+# macOS refuses writes here to a program without Full Disk Access.
+PROTECTED = "com.apple.universalaccess"
 FLAGS = {"boolean": "bool", "integer": "int", "float": "float", "string": "string"}
 
 
@@ -63,7 +65,8 @@ def defaults(key, operation, *args):
     if result.returncode:
         if operation in ("read", "delete") and "does not exist" in result.stderr:
             return None
-        raise ValueError(f"cannot {operation} {domain} {name}")
+        reason = " ".join(result.stderr.split())
+        raise ValueError(f"cannot {operation} {domain} {name}" + (f" ({reason})" if reason else ""))
     return result.stdout.removesuffix("\n")
 
 
@@ -164,17 +167,27 @@ def upgrade(args, skip):
     else:
         snapshot = record
     save(undo, {"major": major, "record": snapshot})
-    apply_defaults(rows)
+    refused = apply_defaults(rows)
     if dock:
         add_missing_folders(record[-1][2])
+    # A protected row stays refused, so only another refusal is worth a retry.
+    if any(key[0] != PROTECTED for key in refused):
+        raise ValueError("upgrade incomplete; it runs again at the next apply")
     save(marker, major)
 
 
 def apply_defaults(rows):
+    """Write every row. Warn for each refused one and return their keys."""
+    refused = []
     for key, kind, value in rows:
         if key[1] == "TrackpadThreeFingerDrag" and os.getenv("DOTFILES_TRACKPAD_SWIPE_FINGERS") == "3":
             value = "false"
-        defaults(key, "write", "-" + kind, value)
+        try:
+            defaults(key, "write", "-" + kind, value)
+        except ValueError as error:
+            print(f"macOS defaults: {error}; skipped this setting", file=sys.stderr)
+            refused.append(key)
+    return refused
 
 
 def main():

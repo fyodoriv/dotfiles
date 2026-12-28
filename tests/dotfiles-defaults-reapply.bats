@@ -110,3 +110,14 @@ version() {
   grep -q KeyRepeat "$LOG"
   ! grep -q AppleShowScrollBars "$LOG"
 }
+
+# No program without Full Disk Access can write com.apple.universalaccess, so a
+# retry would fail each later apply.
+@test "a refused protected row does not stop or repeat the major upgrade (#1697)" {
+  version 15
+  run env VERSION=26 FAIL=reduceTransparency "$cmd"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"com.apple.universalaccess reduceTransparency"* ]]
+  version 26
+  [ ! -s "$LOG" ]
+}

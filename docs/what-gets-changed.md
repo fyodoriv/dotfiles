@@ -483,6 +483,10 @@ A folder in use stays:
   time. A folder unpacked or moved in today therefore stays.
   `AGENT_SCRATCH_CTIME_IDLE_DAYS` changes the change-time limit; `0` turns
   it off.
+- A refused macOS setting gives a warning that names it. The apply writes all
+  other settings and goes on. After a macOS major upgrade, a refused setting
+  outside `com.apple.universalaccess` makes the upgrade step run again at the
+  next apply.
 - `cleanup` removes a `node_modules` folder in `/tmp` only through
   `agent-scratch-prune --tmp-node-modules`, with the same checks. Just before
   the removal it must still be the same folder (device and inode) and idle.

@@ -89,9 +89,9 @@ stub_cmd() {
   printf '%s\nsync\n' "$$" > "$DOTFILES_LOCK"
   stub_cmd topgrade 'exit 0'
 
-  run env PATH="$STUB_DIR:/usr/bin:/bin" "$BATS_TEST_DIRNAME/../bin/dotfiles-upgrade" --yes
+  run env DOTFILES_UPGRADE_LOCK_WAIT=0 PATH="$STUB_DIR:/usr/bin:/bin" "$BATS_TEST_DIRNAME/../bin/dotfiles-upgrade" --yes < /dev/null
   [ "$status" -eq 75 ]
-  [[ "$output" == *"[lock] Skipping"* ]]
+  [[ "$output" == *"[lock] Timed out"* ]]
   [ ! -s "$COUNT" ]
   grep -Fq '[lock] Skipping' "$log"
   run "$SCRIPT" --log "$log"
@@ -120,4 +120,20 @@ stub_cmd() {
     [ "$status" -eq 75 ]
     [[ "$output" == *"[lock] Skipping"* ]]
   done
+}
+
+@test "a weekly upgrade without a terminal waits for the sync to free the lock (#1697)" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export DOTFILES_LOCK="$HOME/.dotfiles.lock"
+  export DOTFILES_BREW_BOTTLE_AUDIT_PREFIXES="$HOME/Cellar"
+  mkdir -p "$HOME"
+  printf '%s\nsync\n' "$$" > "$DOTFILES_LOCK"
+  stub_cmd topgrade 'exit 0'
+  # The "sync" frees the lock after a moment.
+  (sleep 3; rm -f "$DOTFILES_LOCK") 3>&- &
+
+  run env PATH="$STUB_DIR:/usr/bin:/bin" "$BATS_TEST_DIRNAME/../bin/dotfiles-upgrade" --yes < /dev/null
+
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -s "$COUNT" ]
 }

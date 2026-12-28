@@ -1254,7 +1254,7 @@ clears any pending retry, and reports the job as disabled without starting it.
 | `com.dotfiles.atuin-daemon` | Shell history sync daemon |
 | `com.dotfiles.sleepwatcher` | Run scripts on sleep/wake events |
 | `com.dotfiles.chrome-dock-guard` | Event-driven: when a hidden agent Chrome takes the front (Dock click, Cmd-Tab), raise or start your own Chrome (`logs/chrome-dock-guard.log`). If Swift is unavailable or a rebuild fails, the launcher runs the last cached guard and retries the build at the next start. Off with core option `chrome.dock_guard: false` and a headed purpose Chrome |
-| `com.dotfiles.pmset-drift-watch` | Records power-settings changes and running processes in `logs/pmset-drift.log`. The drift check verifies its tools before repair. |
+| `com.dotfiles.pmset-drift-watch` | Records power-settings changes and the names of running programs (no arguments) in `logs/pmset-drift.log`, which only you can read. The drift check verifies its tools before repair. |
 | `com.dotfiles.load-sampler` | Read-only: append load, memory, swap, and top CPU processes every 30s (`~/.local/state/dotfiles/load-samples.tsv`) |
 
 **Login-time (run once at login)**

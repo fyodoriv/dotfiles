@@ -1152,6 +1152,39 @@ SH
   [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
 }
 
+# A cp that fails when the chezmoi config is the source (1) or the target (2).
+fail_config_copy() {
+  stub cp "[ \"\${$1:-}\" != \"\$HOME/.config/chezmoi/chezmoi.yaml\" ] || exit 1
+exec /bin/cp \"\$@\""
+}
+
+@test "a config that cannot be copied stops the run and stays (#1676)" {
+  fail_config_copy 1
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = "old-config" ] || { echo "$output"; return 1; }
+  [ -z "$(ls -A "$XDG_STATE_HOME/dotfiles/install-backups")" ]
+}
+
+@test "a config that cannot be put back keeps the backup folder (#1676)" {
+  fail_config_copy 2
+  run env FAIL_INIT=1 bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [ -e "$HOME/.config/chezmoi/chezmoi.yaml" ] || { echo "$output"; return 1; }
+  [ "$(cat "$XDG_STATE_HOME"/dotfiles/install-backups/*/chezmoi.yaml)" = "old-config" ]
+}
+
+@test "a second install in the same second stops and leaves the first folder (#1676)" {
+  stub date '[ "$*" != "+%Y%m%d-%H%M%S" ] || { echo 20260101-000000; exit 0; }
+exec /bin/date "$@"'
+  local first="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  mkdir -p "$first"; echo mine > "$first/present.txt"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"another install may have started"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$first/present.txt")" = mine ]
+}
+
 @test "a run that stops before the backup is complete leaves no backup folder (#1676)" {
   local root="$XDG_STATE_HOME/dotfiles/install-backups" stop
   for stop in FAIL_INIT STOP_AT_MANAGED; do

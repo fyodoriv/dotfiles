@@ -527,10 +527,16 @@ clone_readonly() {
 }
 
 # A stop before the backup is complete (#1676): apply has not run, so put back
-# the chezmoi config that init wrote and drop the folder.
+# the chezmoi config that init wrote and drop the folder. The config goes only
+# when there was none at the start. A failed copy back keeps the folder.
 drop_partial_backup() {
-  local dir="$1"
-  if [ -f "$dir/chezmoi.yaml" ]; then cp "$dir/chezmoi.yaml" "$CHEZMOI_CONFIG"; else rm -f "$CHEZMOI_CONFIG"; fi
+  local dir="$1" config="${CHEZMOI_CONFIG#"$HOME"/}"
+  if [ -f "$dir/config-was-absent" ]; then
+    remove_path "$dir" "$config"
+  elif [ -f "$dir/chezmoi.yaml" ] && ! cp "$dir/chezmoi.yaml" "$CHEZMOI_CONFIG"; then
+    say "✗ Could not put back ~/$config. Your copy is in $dir/chezmoi.yaml."
+    return 1
+  fi
   remove_created_dirs "$dir"
   rm -rf "${dir:?}"
 }
@@ -570,9 +576,10 @@ backup_failed() {
   else receipt_finish false "the macOS settings backup"; fi
   install_event error
   trap - EXIT
-  drop_partial_backup "$dir"
+  local left="Nothing was changed."
+  drop_partial_backup "$dir" || left="Your chezmoi config was not put back."
   say ""
-  say "✗ Could not back up your $what. Nothing was changed."
+  say "✗ Could not back up your $what. $left"
   if [ "$what" = files ]; then
     say "  Make sure you can read every file named above (a file owned by root, for"
     say "  example after 'sudo npm login': sudo chown \"\$USER\" ~/<file>), then run again."
@@ -652,12 +659,24 @@ cmd_run() {
   step "2/6 Back up current settings"
   BACKUP_ID="$(date +%Y%m%d-%H%M%S)"
   dir="$BACKUP_ROOT/$BACKUP_ID"
-  (umask 077; mkdir -p "$dir") || { say "Cannot create $dir. Nothing was changed."; exit 1; }
+  # No -p for the last folder: a second install in the same second must not
+  # share it.
+  (umask 077; mkdir -p "$BACKUP_ROOT" && mkdir "$dir") || {
+    say "Cannot create $dir (another install may have started in this second). Nothing was changed. Run the install again."
+    exit 1
+  }
   # chezmoi init below creates ~/.config/chezmoi; restore removes it if it is new.
   : > "$dir/absent-dirs.txt"
   for rel in .config .config/chezmoi; do [ -e "$HOME/$rel" ] || printf '%s\n' "$rel" >> "$dir/absent-dirs.txt"; done
   home_paths > "$dir/home-before.txt"
-  [ -f "$CHEZMOI_CONFIG" ] && cp "$CHEZMOI_CONFIG" "$dir/chezmoi.yaml"
+  if [ ! -e "$CHEZMOI_CONFIG" ] && [ ! -L "$CHEZMOI_CONFIG" ]; then
+    : > "$dir/config-was-absent"
+  elif [ -f "$CHEZMOI_CONFIG" ] && ! cp "$CHEZMOI_CONFIG" "$dir/chezmoi.yaml"; then
+    # Stop before the trap: it must never act without a full copy.
+    rm -rf "${dir:?}"
+    say "✗ Could not copy $CHEZMOI_CONFIG. Nothing was changed."
+    exit 1
+  fi
   # Any stop until the backup is complete, Ctrl-C included, removes it.
   trap 'drop_partial_backup "$BACKUP_ROOT/$BACKUP_ID"' EXIT
   # Explicit flags take precedence over saved prompt*Once answers only for this init.

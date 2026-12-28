@@ -83,7 +83,7 @@ Every module declares one of four severity tiers in `modules/<name>/severity`. T
 | **critical** | Security & safety — failures need immediate attention | `security`, `ssh`, `workflow` |
 | **important** | Core developer config — should be correct for daily work | `agent-browser`, `agentbrew`, `chezmoi`, `chrome`, `editor`, `git`, `local-bin`, `memory`, `mise`, `personal-machine`, `resilience`, `shell`, `sync`, `upgrade` |
 | **performance** | System performance — nice to have, not blocking | `macos`, `tools` |
-| **cosmetic** | Personal preference — ok to skip | `claude`, `codex`, `enterprise`, `extras`, `jetbrains`, `local-llm`, `prompt`, `terminal`; no `severity` file (defaults to cosmetic): `home-theater`, `local-ai`, `obsidian`, `orca`, `vscode`, `workspace` |
+| **cosmetic** | Personal preference — ok to skip | `claude`, `codex`, `enterprise`, `extras`, `home-theater`, `jetbrains`, `local-ai`, `local-llm`, `obsidian`, `orca`, `prompt`, `terminal`, `vscode`, `workspace` |
 
 Filter usage:
 

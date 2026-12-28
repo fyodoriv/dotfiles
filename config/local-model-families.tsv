@@ -1,3 +1,3 @@
-# Family and current Ollama tag. Keep one tag per family.
+# Family and current Ollama tag. Apps can reserve other sizes of this version.
 qwen	qwen3:32b
 llama	llama3.1:8b

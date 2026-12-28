@@ -507,11 +507,13 @@ Ollama is the supported local text model engine. Each app lists the Ollama model
 qwen3:32b   # current Qwen model
 ```
 
-That list is a reservation. `local-models ensure` installs Ollama and pulls missing models that apps need. It uses the current tag for each managed family. The declared tags live in [config/local-model-families.tsv](config/local-model-families.tsv). This repo uses `qwen3:32b` for Qwen and keeps `llama3.1:8b` as a separate family.
+That list is a reservation. `local-models ensure` installs Ollama and pulls missing models that apps need. It uses the family default for stale versions and keeps requested sizes of the current version. The declared tags live in [config/local-model-families.tsv](config/local-model-families.tsv). This repo uses `qwen3:32b` for Qwen and keeps `llama3.1:8b` as a separate family.
 
 Only official chat aliases join a managed family (`qwen`, `qwen3`, `qwen3.6`, `qwen3-coder`, `qwq`, `llama`, `llama3.1`, `codellama`). Other names stay in their own families. This includes embedding, vision (`qwen2.5vl`, `qwen3-vl`, `llama3.2-vision`), guard, community fine-tunes (`llama2-uncensored`), and namespaced tags (`myorg/qwen3`). You can reserve and pull each by name. Reservation matching ignores case.
 
-Run `local-models status` to list duplicate families, missing current models, and the paths of configs that pin older tags. The command reads app reservations (including worktrees under `~/apps`), OpenCode model settings, and your extra reservations in `~/.config/dotfiles/local-models.reserved`.
+Apps can reserve `qwen3:4b` and `qwen3:14b` together without installing the default `qwen3:32b`. Each reserved size must be present. An older version such as `qwen2.5:14b` still counts as stale. Unreserved sizes remain visible in the inventory.
+
+Run `local-models status` to list conflicting versions, missing current models, and the paths of configs that pin older tags. The command reads app reservations (including worktrees under `~/apps`), OpenCode model settings, and your extra reservations in `~/.config/dotfiles/local-models.reserved`.
 
 When several files reserve a missing model, `local-models status` shows the shortest source path.
 

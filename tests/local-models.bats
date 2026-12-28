@@ -275,6 +275,19 @@ size_fixture() {
   [ ! -f "$FAKE_LOG" ]
 }
 
+@test "three reserved sizes need no migration or installation" {
+  size_fixture
+  echo 'qwen3:32b default 20 GB now' >> "$FAKE_STATE"
+  reserve large qwen3:32b
+  run "$SCRIPT" status
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" migrate
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" ensure
+  [ "$status" -eq 0 ]
+  [ ! -f "$FAKE_LOG" ]
+}
+
 @test "an older version of the same size still fails both audits" {
   size_fixture
   echo 'qwen2.5:14b old 9 GB now' >> "$FAKE_STATE"
@@ -285,7 +298,7 @@ size_fixture() {
   [[ "$output" != *"stale config: qwen3:"* ]]
   run "$SCRIPT" status
   [ "$status" -eq 1 ]
-  [[ "$output" == *"ERROR: qwen has"* ]]
+  [[ "$output" == *"ERROR: qwen has 3 installed models"* ]]
   [ ! -f "$FAKE_LOG" ]
 }
 
@@ -630,21 +643,21 @@ size_fixture() {
 
 @test "a stale worktree reservation names its file and how to clear it" {
   printf 'qwen qwen3:32b\n' > "$LOCAL_MODELS_CURRENT"
-  printf '%s\n' 'qwen3:32b new 20 GB now' 'qwen3:14b old 9 GB now' > "$FAKE_STATE"
+  printf '%s\n' 'qwen3:32b new 20 GB now' 'qwen2.5:14b old 9 GB now' > "$FAKE_STATE"
   : > "$FAKE_STATE.loaded"
   reserve qwen-app qwen3:32b
-  reserve tooling/wt/stale-pr qwen3:14b
+  reserve tooling/wt/stale-pr qwen2.5:14b
   stale="$HOME/apps/tooling/wt/stale-pr/.agents/local-models"
 
   run "$SCRIPT" status
   [ "$status" -eq 1 ]
-  [[ "$output" == *"stale config: qwen3:14b -> qwen3:32b ($stale)"* ]]
+  [[ "$output" == *"stale config: qwen2.5:14b -> qwen3:32b ($stale)"* ]]
   [[ "$output" == *"next step: update each file above"* ]]
   [[ "$output" == *"git worktree remove"* ]]
 
   run "$SCRIPT" migrate --yes
   [ "$status" -eq 1 ]
-  [[ "$output" == *"kept referenced model: qwen3:14b (reserved by $stale)"* ]]
+  [[ "$output" == *"kept referenced model: qwen2.5:14b (reserved by $stale)"* ]]
   [[ "$output" == *"next step: update that reservation to qwen3:32b"* ]]
   [ "$(cat "$FAKE_LOG")" = "run qwen3:32b" ]
 
@@ -652,7 +665,7 @@ size_fixture() {
   : > "$FAKE_LOG"
   run "$SCRIPT" migrate --yes
   [ "$status" -eq 0 ]
-  [ "$(cat "$FAKE_LOG")" = $'run qwen3:32b\nrm qwen3:14b' ]
+  [ "$(cat "$FAKE_LOG")" = $'run qwen3:32b\nrm qwen2.5:14b' ]
 }
 
 @test "status names the installed member when the configured current model is absent" {

@@ -66,8 +66,9 @@ short version every contributor needs:
    A file that cannot be read blocks the push.
 
    For a file with either UTF-16 byte order mark, the private-reference
-   scan checks both raw bytes and decoded text. A decoding error blocks the push.
-   A stray NUL does not hide a log entry.
+   scan checks both raw bytes and decoded text. If the bytes are invalid
+   UTF-16, the hook discards the partial decoding and scans the original
+   bytes. A stray NUL does not hide a log entry.
 
    For PNG, JPEG, WebP and GIF files up to 20 MB, the hook checks the
    signature and walks the container to its end. It skips framed image data
@@ -84,6 +85,9 @@ short version every contributor needs:
    and a copy without NULs. That fallback cannot unpack compressed text.
    Temporary views are shared by object ID within one ref and removed on
    exit. Refusals identify pictures and hide matching paths.
+   A reader error reports a fixed reason and the object ID when known.
+   The reader skips submodule commit IDs when a push adds or updates
+   a submodule. The usual path checks still apply.
 
    For the pushed commits, the history, marker and secret scans first read
    what all commits with one parent add as one Git stream each (#1596). They

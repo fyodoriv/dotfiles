@@ -280,13 +280,23 @@ if [ -z "${OSS_READINESS_INTERNAL_PATTERN:-}" ] || [ ! -r "$picture_reader" ] ||
 fi
 
 picture_stream() {
+  local cause oid failure="$OSS_READINESS_PLAN_DIR/failure"
   if [ -z "$picture_reader" ]; then
     cat
   else
-    rm -f "$OSS_READINESS_PLAN_DIR/complete" || return 1
+    rm -f "$OSS_READINESS_PLAN_DIR/complete" "$failure" || return 1
     if ! python3 -I -B "$picture_reader" "$OSS_READINESS_PLAN_DIR" "$@" 2>/dev/null ||
       [ ! -f "$OSS_READINESS_PLAN_DIR/complete" ]; then
-      echo "Push blocked: picture or encoded text scan failed." >&2
+      if [ -f "$failure" ] && read -r cause oid < "$failure" &&
+        [[ "$oid" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+        case "$cause" in
+          text) cause="unreadable picture text" ;;
+          *) cause="object read or scan failed" ;;
+        esac
+        printf 'Push blocked: %s in object %s.\n' "$cause" "$oid" >&2
+      else
+        echo "Push blocked: picture reader did not complete." >&2
+      fi
       return 1
     fi
   fi

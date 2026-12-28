@@ -13,6 +13,7 @@ from picture_scan import LIMIT, metadata
 
 cache = Path(sys.argv[1])
 output = sys.stdout.buffer
+current_oid = None
 
 
 def saved(oid):
@@ -38,12 +39,20 @@ def classify(stream, size, oid, tip=False):
             while True:
                 if tip:
                     output.write(chunk)
-                dest.write(decoder.decode(chunk, final=not remaining).encode())
+                if decoder is not None:
+                    try:
+                        dest.write(decoder.decode(chunk, final=not remaining).encode())
+                    except UnicodeDecodeError:
+                        # An arbitrary binary can start with a BOM. Finish
+                        # consuming the object and keep the original bytes.
+                        decoder = None
                 if not remaining:
                     break
                 chunk = read(stream, min(remaining, 65536))
                 remaining -= len(chunk)
-        if tip:
+        if decoder is None:
+            saved(oid).unlink()
+        elif tip:
             output.write(b"\n")
     elif size <= LIMIT and head.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")):
         data = head + read(stream, remaining)
@@ -69,16 +78,18 @@ def classify(stream, size, oid, tip=False):
 
 
 def tip():
+    global current_oid
     with open(sys.argv[2], "rb") as ids, open(sys.argv[3], "rb") as sizes:
         stream = sys.stdin.buffer
         for line in ids:
-            oid = line.strip()
+            current_oid = oid = line.strip()
             key, kind, length = sizes.readline().split()
             if key != oid or kind != b"blob" or stream.readline() != line:
                 raise ValueError("invalid batch")
             output.write(line)
             classify(stream, int(length), oid, True)
             output.write(b"\n")
+            current_oid = None
         if stream.read(1) or sizes.read(1):
             raise ValueError("unexpected object")
     shutil.copyfile(sys.argv[2], cache / "tip-ids")
@@ -93,9 +104,11 @@ def emit(path):
 
 
 def history():
+    global current_oid
     # A full index line precedes each Git hunk. Names and commit messages
     # travel separately. Only pictures replace additions. UTF-16 augments them.
     skip = False
+    mode = None
     tip_ids = cache / "tip-ids"
     seen = set(tip_ids.read_bytes().splitlines()) if tip_ids.exists() else set()
     with subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE,
@@ -106,15 +119,22 @@ def history():
         while line := sys.stdin.buffer.readline(65536):
             header = start
             start = line.endswith(b"\n")
-            if not header or not line.startswith((b"diff --git", b"index ")):
+            if not header or not line.startswith((b"diff --git", b"index ", b"new ")):
                 if not skip:
                     output.write(line)
                 continue
             if line.startswith(b"diff --git"):
                 skip = False
+                mode = None
+                current_oid = None
+            # An addition puts the mode on its own line. An update
+            # normally puts it after the two object IDs.
+            new_mode = re.fullmatch(rb"new (?:file )?mode ([0-7]{6})\n", line)
+            if new_mode:
+                mode = new_mode[1]
             match = re.fullmatch(rb"index [0-9a-f]+\.\.([0-9a-f]{40}|[0-9a-f]{64})(?: (\d+))?\n", line)
-            if match and match[2] != b"160000" and match[1].strip(b"0"):
-                oid = match[1]
+            if match and (match[2] or mode) != b"160000" and match[1].strip(b"0"):
+                current_oid = oid = match[1]
                 path = saved(oid)
                 if oid not in seen and not path.exists():
                     git.stdin.write(oid + b"\n")
@@ -136,9 +156,16 @@ def history():
             raise ValueError("batch failed")
 
 
-if len(sys.argv) == 4:
-    tip()
-else:
-    history()
-output.flush()
-(cache / "complete").touch()
+try:
+    if len(sys.argv) == 4:
+        tip()
+    else:
+        history()
+    output.flush()
+    (cache / "complete").touch()
+except Exception as error:
+    # Exception messages and tracebacks can contain bytes from the push.
+    if current_oid and re.fullmatch(rb"[0-9a-f]{40}|[0-9a-f]{64}", current_oid):
+        cause = b"text" if isinstance(error, RuntimeError) else b"object"
+        (cache / "failure").write_bytes(cause + b" " + current_oid + b"\n")
+    sys.exit(1)

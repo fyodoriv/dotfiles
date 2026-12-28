@@ -1082,13 +1082,14 @@ SH
   [ "$output" = 2 ]
 }
 
-@test "heavy-run: 15 short runs fit before an exclusive start and admission closes at 600s" {
-  export HEAVY_RUN_SLOTS=20 HEAVY_RUN_PROJECT_SLOTS=20 HEAVY_RUN_SHORT_SECONDS=60
+queue_exclusive_gap() {
+  export HEAVY_RUN_SLOTS=20 HEAVY_RUN_PROJECT_SLOTS=20 HEAVY_RUN_SHORT_SECONDS="$1"
   export CLOCK_FILE="$BATS_TEST_TMPDIR/clock" EVENTS="$BATS_TEST_TMPDIR/events"
-  local epoch history="$HEAVY_RUN_DIR/durations.tsv" i ticket
-  epoch=$(( $(date +%s) + 120 ))
+  local history="$HEAVY_RUN_DIR/durations.tsv" i ticket
+  # Stay ahead of real file mtimes so a zero ramp never sees a negative age.
+  QUEUE_EPOCH=$(( $(date +%s) + 120 ))
   advance() {
-    echo "$((epoch + $1))" > "$CLOCK_FILE.new"
+    echo "$((QUEUE_EPOCH + $1))" > "$CLOCK_FILE.new"
     mv "$CLOCK_FILE.new" "$CLOCK_FILE"
   }
   advance 0
@@ -1097,7 +1098,7 @@ SH
 use Time::HiRes ();
 sub now { open my $f, "<", $ENV{CLOCK_FILE} or die $!; return 0 + <$f> }
 *CORE::GLOBAL::time = sub () { now() };
-*Time::HiRes::time = sub { now() };
+*Time::HiRes::time = sub () { now() };
 1;
 PERL
   export PERL5OPT="-I$BATS_TEST_TMPDIR -MQueueClock"
@@ -1118,19 +1119,36 @@ PERL
   wait_queued 1
   for ticket in "$HEAVY_RUN_DIR"/queue/*-[0-9]*; do
     [[ "$ticket" =~ /[0-9]+-[0-9]+$ ]] || continue
-    perl -e 'utime $ARGV[0], $ARGV[0], $ARGV[1] or die' "$epoch" "$ticket"
+    grep -q '^exclusive=1$' "$ticket" || continue
+    perl -e 'utime $ARGV[0], $ARGV[0], $ARGV[1] or die' "$QUEUE_EPOCH" "$ticket"
   done
   "$SCRIPT" sh -c "$long" &
   "$SCRIPT" sh -c 'echo unknown >> "$EVENTS"' &
   wait_queued 3
   for i in $(seq 15); do "$SCRIPT" sh -c "$short" & done
+}
+
+@test "heavy-run: strict arrival order costs 700s per short command" {
+  queue_exclusive_gap 0
+  wait_queued 18
+  [ ! -s "$EVENTS" ]
+  advance 700
+  release_fifo_holder
+  wait
+  [ "$(head -1 "$EVENTS")" = exclusive ]
+  [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]
+  [ "$(grep -c ' waited=700 ' "$HEAVY_RUN_DIR/waits.log")" -eq 18 ]
+}
+
+@test "heavy-run: 15 short runs fit before an exclusive start and admission closes at 600s" {
+  queue_exclusive_gap 60
   all_short() { [ "${#lines[@]}" -eq 15 ] && [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]; }
   ask_until all_short cat "$EVENTS"
   wait_queued 3 "exclusive: no duration history"
   grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)"
   [ "$(grep -c ' waited=0 ' "$HEAVY_RUN_DIR/waits.log")" -eq 16 ]
   advance 600
-  "$SCRIPT" sh -c "$short" &
+  "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
   wait_queued 4 "exclusive: admission closed after 600s"
   advance 700
   release_fifo_holder

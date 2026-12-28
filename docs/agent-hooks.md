@@ -1071,15 +1071,26 @@ less, and runs over 5 minutes used 78% of the run time.
   Duration sorting stops at an exclusive ticket or a ticket that has waited
   5 times the limit (300 seconds by default). The scheduler can still skip
   an aged ticket when its project or browser has reached its cap.
-- Only the order changes. Slots, the project cap, the load cap and the memory
-  checks stay the same.
+- While an exclusive ticket waits for running commands, the scheduler adds
+  each running command’s last successful duration to its start time. The
+  latest known finish sets the deadline. A later command can start only
+  if its last successful duration puts its finish strictly before that
+  deadline. A command without history cannot pass or extend the deadline.
+- At 600 seconds from the exclusive ticket’s arrival, the scheduler stops
+  admitting later commands. An active exclusive command always runs alone.
+  Estimates can be wrong, so a command that overruns can delay the start.
+  The exclusive wait timeout still applies.
+- `heavy-run --status` shows when a duration is missing, a command does
+  not fit or the 600-second window has closed. Slot, project, browser,
+  ramp, load and memory checks still apply.
 - Only a run that exits 0 counts. A failed or killed run changes nothing.
 - While an older `heavy-run` waits in the queue, the arrival order applies.
 - `heavy-run` keeps the seconds of each command in
   `~/.local/state/heavy-run/durations.tsv`. The command is stored as an HMAC
   with a random key of this machine (`hmac-key`, mode 600). Without the key
   file, `heavy-run` makes a new key and starts an empty history.
-- `0` turns it off.
+- Set `heavy_run_short_seconds` to `0` to disable both duration sorting
+  and starts ahead of an exclusive ticket.
 
 Each start records a best estimate of the run kind. Recognized tools and
 tasks map to `build`, `lint` or `tests`. Exclusive runs and `hyperfine` count

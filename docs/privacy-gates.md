@@ -64,6 +64,27 @@ short version every contributor needs:
    binary files. The hook reads each such file with `git cat-file` and matches
    it with `grep -aiE`, as the history scan does, not with `git grep` (#1594).
    A file that cannot be read blocks the push.
+
+   The private-reference scan checks both the bytes and decoded text of
+   UTF-16 files with either byte order mark. A decoding error blocks the push.
+   A stray NUL does not hide a log entry.
+
+   For PNG, JPEG, WebP and GIF files up to 20 MB, the hook checks the
+   signature and walks the container to its end. It skips framed image data
+   and checks names, comments, application segments, EXIF, XMP, unknown
+   blocks and all bytes after the picture. It unpacks PNG zTXt and compressed
+   iTXt. A word split across chunks can evade detection. The reader checks
+   framing and PNG compression. It does not decode every pixel or read
+   text shown in the picture.
+
+   Larger files, other formats and malformed containers keep the full
+   byte scan. The hook retains any text already unpacked. Unreadable
+   compressed text or a reader failure blocks the push. If Python 3 or
+   its standard zlib module is missing, the hook scans the original bytes
+   and a copy without NULs. That fallback cannot unpack compressed text.
+   Temporary views are shared by object ID within one ref and removed on
+   exit. Refusals identify pictures and hide matching paths.
+
    For the pushed commits, the history, marker and secret scans first read
    what all commits with one parent add as one Git stream each (#1596). They
    read commits one by one only when that stream matches, which names the

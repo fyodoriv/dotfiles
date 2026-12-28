@@ -590,7 +590,8 @@ oss_readiness_merge_new() {
 }
 
 # Prints what commit "$2" of repo "$1" adds: "+++ b/<path>" and "+<line>"
-# rows, or the file names it adds when "$3" is "names". A merge adds only what
+# rows, or the file names it adds when "$3" is "names". The "pictures"
+# caller also needs the merge result blob id. A merge adds only what
 # none of its known parents holds (oss_readiness_merge_plan).
 # Returns 2 when git failed.
 oss_readiness_commit_adds() {
@@ -604,7 +605,7 @@ oss_readiness_commit_adds() {
       git -C "$repo" -c core.quotePath=false show --root --format= --name-only --diff-filter=ACR "$commit" 2>/dev/null || return 2
     else
       git -C "$repo" -c core.quotePath=false show --root --format= --no-color --no-ext-diff --no-textconv --text \
-        --unified=0 --src-prefix=a/ --dst-prefix=b/ "$commit" 2>/dev/null || return 2
+        --full-index --unified=0 --src-prefix=a/ --dst-prefix=b/ "$commit" 2>/dev/null || return 2
     fi
     return 0
   fi
@@ -623,7 +624,15 @@ oss_readiness_commit_adds() {
     case "$mode" in 100* | 120000) ;; *) continue ;; esac # no file content
     oss_readiness_merge_new "$repo" "$plan.$i" "$sha" "$bases" || { status=2; break; }
     # Use the same file and hunk boundaries as the regular commit diff.
-    printf 'diff --git\n+++ b/%s\n@@\n' "$path"
+    printf 'diff --git\n'
+    if [ "$want" = pictures ]; then
+      # Names have a separate stream. A newline in a name must never
+      # introduce another index header into the picture stream.
+      printf 'index 0..%s\n' "$sha"
+    else
+      printf '+++ b/%s\n' "$path"
+    fi
+    printf '@@\n'
     LC_ALL=C sed 's/^/+/' "$plan.$i" || status=2
   done < "$plan"
   rm -rf "$tmp"
@@ -767,7 +776,7 @@ oss_readiness_plain_streams() {
   # "--encoding": i18n.logOutputEncoding would re-encode even the "%H" lines.
   [ -s "$dir/plain" ] || return 0
   git -C "$repo" -c core.quotePath=false log --no-walk=unsorted --stdin --root --encoding=UTF-8 --format=%H -p \
-    --no-color --no-ext-diff --no-textconv --text --unified=0 --src-prefix=a/ --dst-prefix=b/ \
+    --no-color --no-ext-diff --no-textconv --text --full-index --unified=0 --src-prefix=a/ --dst-prefix=b/ \
     < "$dir/plain" > "$dir/diff" 2>/dev/null || return 2
   git -C "$repo" -c core.quotePath=false log --no-walk=unsorted --stdin --root --encoding=UTF-8 --format=%H --name-status \
     < "$dir/plain" > "$dir/status" 2>/dev/null || return 2

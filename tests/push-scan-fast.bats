@@ -389,10 +389,16 @@ if mode == "text":
     png += chunk(b"tEXt", b"Title\0" + marker)
 if mode == "compressed":
     png += chunk(b"zTXt", b"Title\0\0" + zlib.compress(marker))
-pixels = marker if mode in ("pixels", "broken") else bytes(len(marker))
+if mode == "corrupt":
+    png += chunk(b"zTXt", b"Title\0\0bad stream")
+if mode == "large":
+    png += chunk(b"raNd", bytes(20_000_000))
+pixels = marker if mode in ("pixels", "broken", "large") else bytes(len(marker))
 png += chunk(b"IDAT", zlib.compress(b"\0" + pixels, 0))
 if mode != "broken":
     png += chunk(b"IEND", b"")
+if mode == "tail":
+    png += marker
 open(sys.argv[1], "wb").write(png)
 PY
   _commit "test: picture"
@@ -408,6 +414,27 @@ PY
   _hook "$REPO_ROOT"
   [ "$status" -ne 0 ]
   [[ "$output" == *picture*image* ]]
+  [[ "$output" != *zz-fixture-private* ]]
+}
+
+@test "a picture over 20 MB keeps the full scan" {
+  _picture large
+  _hook "$REPO_ROOT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *picture*image* ]]
+}
+
+@test "text behind a picture blocks the push" {
+  _picture tail
+  _same_as_slow 1
+  [[ "$output" == *picture*image* ]]
+}
+
+@test "unreadable compressed picture text blocks the push" {
+  _picture corrupt
+  _hook "$REPO_ROOT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *picture* ]]
 }
 
 @test "compressed picture text stops a push even after removal" {
@@ -530,5 +557,8 @@ assert word not in metadata(png(split))
 hidden = chunk(b"zTXt", b"Title\0\0"+zlib.compress(b"hidden-text"))
 assert b"hidden-text" in metadata(png(hidden)[:-1])
 assert word in metadata(png(chunk(b"PLTE", word)))
+for header in (b"\xff\xc0\0\x0b", b"\xff\xda\0\x08"):
+    damaged = jpeg(b"").replace(header, header[:-1] + bytes([header[-1]+1]))
+    assert word in metadata(damaged)
 PY
 }

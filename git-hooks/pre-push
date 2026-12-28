@@ -186,6 +186,10 @@ private_scan_error() {
 private_pattern_match() {
   local rc=0
   { cat -- "$1" && printf '\n' && LC_ALL=C tr '\000' '\n' < "$1"; } > "$marker_dir/match" 2>/dev/null || private_scan_error
+  if [ -z "${picture_reader:-}" ]; then
+    # Also catch ASCII terms in UTF-16 when the decoder is unavailable.
+    { printf '\n' && LC_ALL=C tr -d '\000' < "$1"; } >> "$marker_dir/match" || private_scan_error
+  fi
   oss_readiness_with_pattern "$OSS_READINESS_INTERNAL_PATTERN" \
     grep -aiE -f /dev/fd/3 -- "$marker_dir/match" >/dev/null 2>&1 || rc=$?
   case "$rc" in
@@ -267,10 +271,31 @@ stored_emails() {
       print substr($0, RSTART + 1, RLENGTH - 2) "\t" id }'
 }
 
+# Use the full byte scan when the optional reader is unavailable. Once
+# started, a failed reader must stop the push, even after partial output.
+picture_reader="$DOTFILES_DIR/lib/push-pictures.py"
+if [ -z "${OSS_READINESS_INTERNAL_PATTERN:-}" ] || [ ! -r "$picture_reader" ] ||
+  [ ! -r "$DOTFILES_DIR/lib/picture_scan.py" ] || ! python3 -I -B -c 'import zlib' 2>/dev/null; then
+  picture_reader=""
+fi
+
+picture_stream() {
+  if [ -z "$picture_reader" ]; then
+    cat
+  else
+    rm -f "$OSS_READINESS_PLAN_DIR/complete" || return 1
+    if ! python3 -I -B "$picture_reader" "$OSS_READINESS_PLAN_DIR" "$@" 2>/dev/null ||
+      [ ! -f "$OSS_READINESS_PLAN_DIR/complete" ]; then
+      echo "Push blocked: picture or encoded text scan failed." >&2
+      return 1
+    fi
+  fi
+}
+
 # The lines that a diff on stdin adds, with their "+". Some awk versions cut a
 # line at a NUL byte, so NUL passes through awk as another byte.
 added_lines() {
-  LC_ALL=C tr '\000' '\001' |
+  picture_stream | LC_ALL=C tr '\000' '\001' |
     LC_ALL=C awk '/^diff --git( |$)/ { hunk = 0 }
          /^@@( |$)/ { hunk = 1; next }
          hunk && /^\+/ { print }' |
@@ -470,14 +495,24 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       [ "$complete" -eq 1 ] || private_scan_error
       # All files in one stream first. Only a match there reads them one by one.
       if [ "${#files[@]}" -gt 0 ]; then
-        oss_readiness_blob_stream "$CURRENT_REPO" "$marker_dir/blobs" "$marker_dir/content" || private_scan_error
+        oss_readiness_blob_stream "$CURRENT_REPO" "$marker_dir/blobs" "$marker_dir/raw" || private_scan_error
+        git -C "$CURRENT_REPO" cat-file --batch-check < "$marker_dir/blobs" > "$marker_dir/sizes" 2>/dev/null || private_scan_error
+        picture_stream "$marker_dir/blobs" "$marker_dir/sizes" < "$marker_dir/raw" > "$marker_dir/content" || private_scan_error
         private_pattern_match "$marker_dir/content" || files=()
       fi
       # "git grep" can read the pattern in another way and is far slower with
       # some patterns (#1594), so each file goes to the same grep as 1b.
       for i in "${!files[@]}"; do
         f="${files[i]}"
-        git -C "$CURRENT_REPO" cat-file blob "${ids[i]}" > "$marker_dir/tip" 2>/dev/null || private_scan_error
+        view="$OSS_READINESS_PLAN_DIR/scan-${ids[i]}"
+        if [ -f "$view.picture" ]; then
+          cp "$view" "$marker_dir/tip" || private_scan_error
+        else
+          git -C "$CURRENT_REPO" cat-file blob "${ids[i]}" > "$marker_dir/tip" 2>/dev/null || private_scan_error
+          if [ -f "$view" ]; then
+            { printf '\n' && cat "$view"; } >> "$marker_dir/tip" || private_scan_error
+          fi
+        fi
         private_pattern_match "$marker_dir/tip" || continue
         # A line that the same file holds on the destination is public already.
         if [ "$scan_whole_tree" -eq 0 ] && [ "${#public[@]}" -gt 0 ]; then
@@ -487,6 +522,13 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         fi
         # A name with control characters is printed quoted, never raw.
         [[ "$f" != *[[:cntrl:]]* ]] || printf -v f '%q' "$f"
+        printf '%s\n' "${files[i]}" > "$marker_dir/name" || private_scan_error
+        if private_pattern_match "$marker_dir/name"; then
+          f="[redacted path]"
+        fi
+        if [ -f "$view.picture" ] || LC_ALL=C grep -aEq $'^\x89PNG\r|^\xff\xd8\xff|^GIF8[79]a|^RIFF....WEBP' "$marker_dir/tip"; then
+          f="picture: $f"
+        fi
         private_hits+=("$f")
       done
     fi
@@ -516,13 +558,16 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     private_pattern_match "$marker_dir/fast" || history_list="$marker_dir/merges"
     while IFS= read -r commit; do
       [ -n "$commit" ] || continue
+      rm -f "$OSS_READINESS_PLAN_DIR/has-picture"
       {
-        oss_readiness_commit_adds "$CURRENT_REPO" "$commit" | added_lines &&
+        oss_readiness_commit_adds "$CURRENT_REPO" "$commit" pictures | added_lines &&
           oss_readiness_commit_adds "$CURRENT_REPO" "$commit" names &&
           commit_message "$commit"
       } > "$marker_dir/one" || private_scan_error
       if private_pattern_match "$marker_dir/one"; then
-        history_hits+=("$(git -C "$CURRENT_REPO" rev-parse --short "$commit")")
+        label="$(git -C "$CURRENT_REPO" rev-parse --short "$commit")"
+        [ ! -f "$OSS_READINESS_PLAN_DIR/has-picture" ] || label="$label (includes picture)"
+        history_hits+=("$label")
         [ "${#history_hits[@]}" -ge 20 ] && break
       fi
     done < "$history_list"

@@ -573,6 +573,46 @@ SH
   unset HEAVY_RUN_HELD MANAGED_COMPARE_FAILURE MANAGED_COMPARE_WARNING MANAGED_SKIP_STOCK_DOCTOR
 }
 
+@test "npmrc warns only by local key and never applies over local settings" {
+  setup_managed_comparison_doctor
+  local target="$TEST_HOME/.npmrc" modifier="$TEST_DOTFILES/modify_private_dot_npmrc"
+  mkdir -p "$TEST_DOTFILES/modules/editor"
+  grep '^check_managed "managed.npmrc"' "$BATS_TEST_DIRNAME/../modules/editor/doctor.sh" \
+    > "$TEST_DOTFILES/modules/editor/doctor.sh"
+  cp "$BATS_TEST_DIRNAME/../modify_private_dot_npmrc" "$modifier"
+  export DOTFILES_NPM_ALLOW_SCRIPTS_DATA="$TEST_DIR/packages.json"
+  printf '{"package":"example"}\n' > "$DOTFILES_NPM_ALLOW_SCRIPTS_DATA"
+  sh "$modifier" </dev/null > "$target"
+  chmod 600 "$target"
+  local -a doctor=(/bin/bash "$MANAGED_DOCTOR" --module editor --fix)
+  run "${doctor[@]}" --json
+  [ "$status" -eq 0 ]
+  jq -e '.[] | select(.id == "managed.npmrc" and .status == "pass")' <<< "$output" >/dev/null
+
+  printf '//registry.example.com/:_authToken=${NPM_FIXTURE}\ncolor = synthetic-marker==\n' >> "$target"
+  run "${doctor[@]}" --json
+  [ "$status" -eq 0 ]
+  [[ "$output" != *synthetic-marker* && "$output" != *NPM_FIXTURE* && "$output" != *registry.example.com* ]]
+  jq -e '.[] | select(.id == "managed.npmrc" and .status == "warn"
+    and (.message | contains("_authToken") and contains("color")) and (.fix // "") == "")' <<< "$output" >/dev/null
+  run "${doctor[@]}"
+  [[ "$output" == *"_authToken"* && "$output" != *synthetic-marker* && "$output" != *NPM_FIXTURE* && "$output" != *"chezmoi apply"* ]]
+
+  printf 'save-exact=synthetic-marker\n' >> "$target"
+  run "${doctor[@]}" --json
+  [ "$status" -eq 1 ]
+  [[ "$output" != *synthetic-marker* && "$output" != *NPM_FIXTURE* ]]
+  jq -e '.[] | select(.id == "managed.npmrc" and .status == "fail")' <<< "$output" >/dev/null
+
+  sh "$modifier" </dev/null | sed '/^save-exact=/d' > "$target"
+  printf 'color=synthetic-marker\n' >> "$target"
+  run "${doctor[@]}" --json
+  [ "$status" -eq 1 ]
+  [[ "$output" != *synthetic-marker* ]]
+  jq -e '.[] | select(.id == "managed.npmrc" and .status == "fail")' <<< "$output" >/dev/null
+  [ ! -e "$MANAGED_APPLY_LOG" ]
+}
+
 @test "managed file checks keep the same result under the queue caller mask" {
   bats_require_minimum_version 1.5.0
   setup_managed_comparison_doctor

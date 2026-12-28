@@ -124,6 +124,20 @@ issue() {
   ! grep -qx chezmoi "$XDG_STATE_HOME/dotfiles/upstream-holds"
 }
 
+@test "a failed check without a version still holds" {
+  issue 'github-actions[bot]' 'Failed formula: chezmoi unknown'
+  sync_holds
+  [ "$(cat "$PINS")" = chezmoi ]
+}
+
+@test "a full page without the report frees nothing" {
+  issue 'github-actions[bot]' 'Failed formula: chezmoi 2.75.0'
+  sync_holds
+  jq -n '[range(100) | {title: "other", user: {login: "github-actions[bot]"}, body: ""}]' > "$ISSUES"
+  sync_holds
+  [ "$(cat "$PINS")" = chezmoi ]
+}
+
 @test "the upgrade holds before Topgrade runs and a dry run holds nothing" {
   issue 'github-actions[bot]' 'Failed formula: chezmoi 2.75.0'
   cat > "$STUB/topgrade" <<'TOPGRADE'

@@ -615,12 +615,14 @@ SH
   [[ "$output" == *"Failed formula: chezmoi 9.9.9"* ]]
   [[ "$output" == *"Failed formula: topgrade 9.9.9"* ]]
   [[ "$output" != *"Failed formula: mise"* ]]
-  # A version that cannot be read gives no line at all.
-  brew() { return 1; }
+  # Mixed result: a failed check whose version cannot be read keeps its line,
+  # or the new report would release the Mac's hold.
+  brew() { [ "$3" = chezmoi ] && return 1; echo "$3 9.9.9"; }
   export -f brew
   run bash -eo pipefail "$RUNNER_TEMP/report.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" != *"Failed formula:"* ]]
+  [[ "$output" == *"Failed formula: chezmoi unknown"* ]]
+  [[ "$output" == *"Failed formula: topgrade 9.9.9"* ]]
 }
 
 @test "weekly report edits only an open bot issue and handles missing probe output" {

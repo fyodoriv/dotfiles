@@ -130,6 +130,56 @@ teardown() {
   [ "$fail_count" -ge 1 ]
 }
 
+# date(1) of macOS on every OS: -j -f reads the time as local time unless -u
+# says it is UTC. GNU date has no -j, so CI needs this to see the difference.
+bsd_date() {
+  date() {
+    local zone="${TZ:-UTC0}" ts
+    case "$*" in
+      "-j -u -f "*) zone=UTC0 ts="$5" ;;
+      "-jf "*) ts="$3" ;;
+      *) command date "$@"; return ;;
+    esac
+    ts="${ts%Z}"
+    ts="${ts/T/ }"
+    TZ="$zone" command date -d "$ts" +%s 2>/dev/null ||
+      TZ="$zone" command date -j -f '%Y-%m-%d %H:%M:%S' "$ts" +%s
+  }
+}
+
+# A sync record written $1 seconds ago, in UTC as dotfiles-sync writes it.
+sync_record_aged() {
+  local at ts
+  at=$(($(command date +%s) - $1))
+  ts=$(command date -u -d "@$at" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null ||
+    command date -u -r "$at" '+%Y-%m-%dT%H:%M:%SZ')
+  printf '{"task":"sync","timestamp":"%s"}\n' "$ts" > "$DOTFILES_STATS_FILE"
+}
+
+@test "sync: recent check reads the timestamp as UTC in New York and Tokyo" {
+  bsd_date
+  source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  local zone
+  for zone in America/New_York Asia/Tokyo; do
+    export TZ="$zone"
+    sync_record_aged 19800
+    run _last_sync_recent
+    [ "$status" -eq 1 ] || { echo "$zone: a sync 5.5 hours old passed"; return 1; }
+    sync_record_aged 600
+    run _last_sync_recent
+    [ "$status" -eq 0 ] || { echo "$zone: a sync 10 minutes old failed"; return 1; }
+  done
+}
+
+@test "sync: clean check fails when git fails" {
+  mkdir -p "$TEST_DIR/not-a-repo"
+  DOTFILES_LINK_DIR="$TEST_DIR/not-a-repo"
+  printf 'sync.launchagent\nsync.recent\n' >> "$OVERRIDES_FILE"
+  source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  [ "$fail_count" -eq 1 ]
+  [ "$pass_count" -eq 0 ]
+}
+
 @test "sync: overrides skip checks" {
   echo "sync.launchagent" >> "$OVERRIDES_FILE"
   echo "sync.recent" >> "$OVERRIDES_FILE"

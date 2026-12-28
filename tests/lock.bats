@@ -437,6 +437,28 @@ EOS
   [[ "$output" != *Waiting* ]]
 }
 
+@test "wait_for_lock tries again when the holder let go after the failed try (#1697)" {
+  source "$LOCK_LIB"
+  eval "real_$(declare -f acquire_lock)"
+  # The first try fails and leaves no lock file.
+  calls=0
+  acquire_lock() { calls=$((calls + 1)); [ "$calls" -gt 1 ] && real_acquire_lock "$@"; }
+  run wait_for_lock "upgrade" 5
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "acquire_lock gives up when the lock folder is not writable (#1697)" {
+  [ "$(id -u)" -ne 0 ] || skip "root writes to any folder"
+  source "$BATS_TEST_DIRNAME/../lib/run-with-timeout.sh"
+  mkdir "$TEST_DIR/readonly"
+  chmod 500 "$TEST_DIR/readonly"
+  export DOTFILES_LOCK="$TEST_DIR/readonly/.dotfiles.lock"
+  run run_with_timeout 20 bash -c 'source "$1"; acquire_lock apply' _ "$LOCK_LIB"
+  chmod 700 "$TEST_DIR/readonly"
+  [ "$status" -eq 1 ] || { echo "status=$status"; return 1; }
+  [[ "$output" == *"Cannot create lock"* ]]
+}
+
 @test "a folder at the lock path is never acquired (ln would link inside it)" {
   source "$LOCK_LIB"
   mkdir -p "$DOTFILES_LOCK"

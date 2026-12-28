@@ -581,6 +581,7 @@ MOCK
 
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"cannot write com.apple.universalaccess Refused"* ]]
+  [[ "$output" == *"Could not write domain"* ]]
   grep -q 'write NSGlobalDomain Before -bool true' "$MOCK_LOG"
   grep -q 'write NSGlobalDomain After -bool true' "$MOCK_LOG"
 }

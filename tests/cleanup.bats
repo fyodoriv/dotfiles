@@ -429,3 +429,14 @@ _idle_gradle_caches() {
   [ ! -e "$caches/8.2" ]
   [[ "$output" == *"Cleaned 1 Gradle cache"* ]]
 }
+
+# A full disk can fail a here-string. The check must not need one.
+@test "the Gradle build check does not depend on grep" {
+  _idle_gradle_caches 8.1
+  _stub_process_list "echo 'java org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.1'"
+  grep() { return 2; }
+  run clean_gradle_caches
+  unset -f grep
+  [ "$status" -eq 0 ]
+  [ -f "$caches/8.1/old.jar" ]
+}

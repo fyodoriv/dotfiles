@@ -148,7 +148,13 @@ _gradle_running() {
   local procs
   procs="$(ps -axww -o command= 2>/dev/null)" || return 0
   [ -n "$procs" ] || return 0
-  grep -qE 'GradleDaemon|GradleWrapperMain|GradleWorkerMain|GradleMain|Gradle Worker Daemon|gradle-daemon-main|gradle-wrapper\.jar|org\.gradle\.appname=' <<<"$procs"
+  # A shell match only: a here-string can fail on a full disk.
+  case "$procs" in
+    *GradleDaemon* | *GradleWrapperMain* | *GradleWorkerMain* | *GradleMain* | \
+      *'Gradle Worker Daemon'* | *gradle-daemon-main* | *gradle-wrapper.jar* | \
+      *org.gradle.appname=*) return 0 ;;
+  esac
+  return 1
 }
 clean_gradle_caches() {
   local days=30 entry recent old=()

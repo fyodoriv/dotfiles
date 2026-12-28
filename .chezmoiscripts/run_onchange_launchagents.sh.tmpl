@@ -168,7 +168,7 @@ if ! command -v launchctl &>/dev/null; then
   exit 0
 fi
 
-launchagent_read_disabled
+launchagent_read_disabled_once
 mkdir -p "$HOME/Library/LaunchAgents"
 mkdir -p "$HOME/.local/share/dotfiles/logs"
 

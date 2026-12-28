@@ -1242,6 +1242,8 @@ Explicit and deferred reloads and changed plugin jobs use the same wait
 and bootstrap retries. A timeout leaves the installed plist in place.
 Failed reloads return an error. Deferred jobs keep their marker for another
 attempt, and plugins retry failed loads even if the plist has not changed.
+For a plugin job disabled with `launchctl disable`, apply updates the plist,
+clears any pending retry, and reports the job as disabled without starting it.
 
 **Persistent daemons (always running)**
 

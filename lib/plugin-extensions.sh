@@ -122,6 +122,19 @@ plugin_launchagents_render() {
     dest="$(plugin_launchagents_dir)/$label.plist"
     printf '%s\n' "$label" >> "$state.new" || { rm -f "$rendered"; return 1; }
     pending="$state.$label.pending"
+    launchagent_read_disabled_once
+    if launchagent_disabled "$label"; then
+      # Keep the installed definition current without trying to start the job.
+      if [ -f "$dest" ] && cmp -s "$rendered" "$dest"; then
+        rm -f "$rendered"
+      elif ! mkdir -p "$(plugin_launchagents_dir)" || ! mv "$rendered" "$dest"; then
+        rm -f "$rendered"
+        return 1
+      fi
+      rm -f "$pending" || return 1
+      echo "⊘ Skipping $label (disabled in launchd)"
+      continue
+    fi
     if [ ! -e "$pending" ] && [ -f "$dest" ] && cmp -s "$rendered" "$dest"; then
       rm -f "$rendered"; continue
     fi

@@ -16,7 +16,7 @@ setup() {
   mkdir -p "$HOME" "$TEST_DIR/stub"
   printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/stub/chezmoi"
   printf '#!/bin/sh\necho "brew $*" >> "%s"\n[ -z "${BREW_FAIL:-}" ]\n' "$MARKER" > "$TEST_DIR/stub/brew"
-  printf '#!/bin/sh\necho "launchctl $*" >> "%s"\n[ "$1" != print ]\n' "$MARKER" > "$TEST_DIR/stub/launchctl"
+  printf '#!/bin/sh\n[ "$1" != print-disabled ] || exit 0\necho "launchctl $*" >> "%s"\n[ "$1" != print ]\n' "$MARKER" > "$TEST_DIR/stub/launchctl"
   export DOTFILES_LAUNCHAGENTS_DIR="$TEST_DIR/LaunchAgents" XDG_STATE_HOME="$HOME/.local/state"
   chmod +x "$TEST_DIR/stub/"*
   export PATH="$TEST_DIR/stub:$PATH"
@@ -119,7 +119,7 @@ PLIST
   [ "$status" -eq 0 ]
   [ -e "$HOME/loaded" ]
   [ ! -e "$HOME/early-replacement" ]
-  [ "$(paste -sd, "$HOME/calls")" = bootout,print,print,bootstrap,bootstrap ]
+  [ "$(paste -sd, "$HOME/calls")" = print-disabled,bootout,print,print,bootstrap,bootstrap ]
 }
 
 @test "6b: a disabled plugin stays off across two successful applies" {

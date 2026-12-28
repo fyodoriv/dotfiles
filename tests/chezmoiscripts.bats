@@ -1224,28 +1224,25 @@ MOCK
   grep -q "zoxide init" "$HOME/.cache/zsh/zoxide.zsh"
 }
 
-@test "cache-inits: caches fnm init when fnm available" {
+@test "cache-inits: leaves per-shell fnm setup to zsh" {
   cat > "$MOCK_BIN/fnm" << 'MOCK'
 #!/bin/bash
-if [ "${1:-}" = "env" ]; then echo "# fnm env"; fi
+touch "$HOME/fnm-called"
+echo "# fnm env"
 MOCK
   chmod +x "$MOCK_BIN/fnm"
 
-  cat > "$MOCK_BIN/uname" << 'MOCK'
-#!/bin/bash
-echo "arm64"
-MOCK
-  chmod +x "$MOCK_BIN/uname"
-
   run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_cache-inits.sh"
-  [ -f "$HOME/.cache/zsh/fnm.zsh" ]
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/fnm-called" ]
+  [ ! -e "$HOME/.cache/zsh/fnm.zsh" ]
 }
 
 @test "cache-inits: guards each tool with command -v check" {
   # Verify each tool init is gated behind a command -v check
   # This ensures missing tools don't crash the script
   local script="$TEST_DOTFILES/.chezmoiscripts/run_after_cache-inits.sh"
-  for tool in fzf zoxide starship fnm; do
+  for tool in fzf zoxide starship; do
     grep -q "command -v $tool" "$script" || {
       echo "Missing command -v guard for $tool"
       return 1
@@ -1330,30 +1327,6 @@ MOCK
   [ "$status" -eq 0 ]
   [ ! -s "$HOME/.cache/zsh/zoxide.zsh" ]
   [[ "$output" != *"Cached zoxide"* ]]
-}
-
-@test "cache-inits: fnm receives passthrough arch on non-x86_64 hardware" {
-  # The sed substitution only rewrites `x86_64` → `x64`. Anything else
-  # (arm64, aarch64, the empty string from a broken `uname`) must be
-  # forwarded unchanged so fnm can still resolve a sensible default
-  # instead of being handed the raw substitution attempt.
-  cat > "$MOCK_BIN/uname" << 'MOCK'
-#!/bin/bash
-echo "aarch64"
-MOCK
-  chmod +x "$MOCK_BIN/uname"
-
-  cat > "$MOCK_BIN/fnm" << 'MOCK'
-#!/bin/bash
-printf '%s\n' "$@" > "$HOME/fnm-args"
-echo "# fnm env"
-MOCK
-  chmod +x "$MOCK_BIN/fnm"
-
-  run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_cache-inits.sh"
-
-  [ "$status" -eq 0 ]
-  grep -Fxq 'aarch64' <(awk 'p {print; p=0} /^--arch$/ {p=1}' "$HOME/fnm-args")
 }
 
 @test "cache-inits: fails clearly when the cache directory cannot be created" {

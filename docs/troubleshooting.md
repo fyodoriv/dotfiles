@@ -16,7 +16,8 @@ Tool init caches are missing or stale. The shell re-evaluates fnm, fzf, or zoxid
 dotfiles doctor --fix --module shell
 ```
 
-This regenerates caches at `~/.cache/zsh/{fnm,fzf,zoxide}.zsh`. Verify with:
+Zsh refreshes the fnm script under `${XDG_CACHE_HOME:-~/.cache}/dotfiles/shell-init/`
+on startup. The fzf and zoxide scripts live in `~/.cache/zsh/`. Check startup time with
 
 ```bash
 time zsh -i -c exit
@@ -59,13 +60,13 @@ fnm (Fast Node Manager) is not initialized or cached.
 **Fix:**
 
 ```bash
-# Regenerate fnm cache
-dotfiles doctor --fix --module shell
-
-# Or manually
-fnm env --shell zsh > ~/.cache/zsh/fnm.zsh
-source ~/.zshrc
+command -v fnm
+fnm list
 ```
+
+If fnm lists an installed version, select it with `fnm use <version>`.
+Open a new terminal after upgrading fnm. Zsh ignores the old shared
+`~/.cache/zsh/fnm.zsh` file.
 
 If fnm itself is missing: `brew install fnm && fnm install --lts`.
 

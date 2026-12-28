@@ -45,10 +45,3 @@ fi
 if command -v starship &>/dev/null; then
   cache_init starship "$HOME/.cache/zsh/starship.zsh" starship init zsh || true
 fi
-
-if command -v fnm &>/dev/null; then
-  fnm_arch="$(uname -m | sed 's/x86_64/x64/')"
-  cache_init fnm "$HOME/.cache/zsh/fnm.zsh" \
-    fnm env --arch "$fnm_arch" --use-on-cd --corepack-enabled --version-file-strategy=recursive --shell zsh \
-    || true
-fi

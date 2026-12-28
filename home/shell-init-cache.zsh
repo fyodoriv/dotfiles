@@ -114,6 +114,9 @@ _dotfiles_fnm_env() {
         mask+=0
       fi
     done
+    # In a nested shell both startup files inherit the same variables.
+    # Keep the chpwd script separate from the plain zshenv script.
+    [[ " $* " == *' --use-on-cd '* ]] && mask+="-cd"
     file="$_dotfiles_init_dir/fnm-$mask"
   fi
 

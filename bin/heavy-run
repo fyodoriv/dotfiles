@@ -23,7 +23,8 @@
 # Rules, in order: a real-time app limits runs to its slot allowance. An exclusive run
 # holds the rest once active. While it waits, it holds the queue only when the
 # running runs end within 60s. Before that, a run may start if it ends first.
-# A running run with no known end, or one past the exclusive deadline, holds nobody.
+# A run that ends after the exclusive deadline holds nobody. A running run with no
+# known end holds the queue only in the last 120s of the exclusive wait.
 # A capped project yields;
 # then a free slot, and, while other runs are going, the ramp
 # (HEAVY_RUN_RAMP seconds since the last start; none after a run that ended or
@@ -180,6 +181,7 @@ export HEAVY_RUN_PAUSE_APPS="${HEAVY_RUN_PAUSE_APPS-GeForceNOW}"
 usage() {
   echo "Usage: heavy-run [--exclusive] [--no-pause] [--browser] <command...> | heavy-run status (or --status)"
   echo "Flags can appear in any order before the command. Repeating a flag has no effect."
+  echo "While a running command has no known end, a waiting --exclusive run holds the queue only in the last 120s of its wait."
 }
 
 # Settings: env first, then the chezmoi data, then the default. A trailing
@@ -1228,17 +1230,18 @@ exec perl -e "$common_code"'
           $known = durations();
           my $now = Time::HiRes::time();
           my @left = map { time_left($_, $known, $now) } @{$s->{runs}};
+          my $remaining = $t->{wait_started} + ($t->{wait_limit} // 900) - monotonic();
           if (grep { !defined } @left) {
-            $what = "skip";
+            # The end is unknown. Hold only for the last part of the wait, so
+            # the queue stands still at most that long, once per waiter.
+            if ($remaining <= 120) { $arg .= " (last 120s of its wait)"; }
+            else { $what = "skip"; }
           } else {
             my ($left) = sort { $b <=> $a } @left;
-            if ($left <= 60) {
-              $arg .= " (ends soon)";
-            } else {
-              # Past the exclusive deadline, the wait cannot help: hold nothing.
-              $what = "skip";
-              $finish = $now + $left if $left <= $t->{wait_started} + ($t->{wait_limit} // 900) - monotonic();
-            }
+            # Past the exclusive deadline, the wait cannot help: hold nothing.
+            if ($left > $remaining) { $what = "skip"; }
+            elsif ($left <= 60) { $arg .= " (ends soon)"; }
+            else { $what = "skip"; $finish = $now + $left; }
           }
         }
       }

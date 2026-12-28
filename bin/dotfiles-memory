@@ -10,7 +10,7 @@
 #   dotfiles memory verify-backup [path]
 #   dotfiles memory dashboard
 #   dotfiles memory stop-dashboard
-#   dotfiles memory maintain [--deep]
+#   dotfiles memory maintain
 #   dotfiles memory pack list|install|update|verify|uninstall
 
 set -euo pipefail

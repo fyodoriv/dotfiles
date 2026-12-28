@@ -120,6 +120,15 @@ AGENTFILE="$ROOT/Agentfile.yaml"
   grep -q 'not applied' "$SKILL"
 }
 
+@test "update-tooling report specifies both viewer schemes and readable status text" {
+  local report
+  report="$(sed -n '/^## 6\. Report$/,/^```markdown$/p' "$SKILL")"
+  [[ "$report" == *'<meta name="color-scheme" content="light dark">'* ]]
+  [[ "$report" == *'CSS variables'* ]]
+  [[ "$report" == *'prefers-color-scheme: dark'* ]]
+  [[ "$report" == *'4.5:1'* ]]
+}
+
 @test "update-tooling ends with a published Artifact and asks next work from it" {
   grep -q "End with a published Artifact, not chat text and not a loose HTML file" "$BATS_TEST_DIRNAME/../skills/update-tooling/SKILL.md"
   ! grep -q "End with one self-contained HTML page" "$BATS_TEST_DIRNAME/../skills/update-tooling/SKILL.md"

@@ -9,7 +9,7 @@
 # Usage:
 #   slack-draft open --owner <id> [--lease <s>]       # prints the tab id
 #   slack-draft attach --owner <id> <tab> <file> [--channel <id> [--thread <thread_ts>]]
-#   slack-draft read   --owner <id> <tab> [--channel] <channel> [thread_ts]
+#   slack-draft read   --owner <id> <tab> [--channel] <channel> [thread_ts] [--show-text]
 #   slack-draft clear  --owner <id> <tab> [--channel] <channel> [thread_ts] [--yes]
 #   slack-draft count  --owner <id> <tab> <text> --to <name>
 #   slack-draft delete --owner <id> <tab> <text> --to <name> [--all] [--yes]
@@ -27,7 +27,8 @@
 # still there, the delete dialog is still open, or agent-tab failed), it says
 # "unknown" and exits 1.
 #
-# read prints a JSON array of {id,text}. clear confirms the same rows,
+# read prints a JSON array of {id,text}. Outside a terminal it requires
+# --show-text. clear previews text only on a terminal, confirms the rows,
 # deletes them and verifies the destination again. No timestamp means
 # top-level drafts only. attach defaults to the main composer.
 #
@@ -37,7 +38,7 @@
 #      (0 to 29; default 29, with one second reserved for cleanup).
 #
 # Exit codes: 0 ok, 1 error or no match, 2 usage, 3 busy (from agent-tab),
-#             4 refused (several matches without --all, or no confirmation).
+#             4 refused (ambiguous matches, no confirmation or private output).
 set -euo pipefail
 
 SCRIPT_PATH="$(env -u PERL5LIB -u PERL5OPT perl -MCwd=abs_path -e 'print abs_path(shift)' "${BASH_SOURCE[0]}")"
@@ -65,7 +66,7 @@ die() { echo "slack-draft: $1" >&2; exit "${2:-1}"; }
 blank() { [[ -z "${1//[[:space:]]/}" ]]; }
 
 parse() {
-  OWNER="${AGENT_TAB_OWNER:-}" TO="" ALL="" YES="" LEASE="" POS=() CHANNEL="" THREAD=""
+  OWNER="${AGENT_TAB_OWNER:-}" TO="" ALL="" YES="" LEASE="" POS=() CHANNEL="" THREAD="" SHOW_TEXT=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --owner) OWNER="${2:-}"; shift 2 || shift ;;
@@ -79,6 +80,9 @@ parse() {
       --lease) LEASE="${2:-}"; shift 2 || shift ;;
       --all) ALL=1; shift ;;
       --yes) YES=1; shift ;;
+      --show-text)
+        [ "$COMMAND" = read ] || die "--show-text is only for read" 2
+        SHOW_TEXT=1; shift ;;
       -h|--help) usage; exit 0 ;;
       -?*) usage >&2; die "unknown option: $1" 2 ;;
       *) POS+=("$1"); shift ;;
@@ -399,6 +403,9 @@ cmd_place() {
   [ -n "$tab" ] && [ "${#POS[@]}" -eq "$index" ] && [ -z "$TO$ALL$LEASE" ] ||
     die "use $COMMAND <tab> <channel> [thread_ts]" 2
   validate_place
+  if [ "$COMMAND" = read ] && [ ! -t 1 ] && [ -z "$SHOW_TEXT" ]; then
+    die "read needs a terminal or --show-text to output private draft text" 4
+  fi
   deadline="$(command_deadline)"
   ensure_drafts "$tab" "$deadline"
   rem="$(place_rows "$tab" "$deadline")" || die "unknown: Check the Drafts view and retry when all rows are loaded"
@@ -407,8 +414,10 @@ cmd_place() {
     return
   fi
   if [ "$rem" != '[]' ]; then
-    echo "slack-draft: drafts to clear in $CHANNEL${THREAD:+ thread $THREAD}:"
-    printf '%s\n' "$rem"
+    echo "slack-draft: $(jq 'length' <<< "$rem") draft(s) to clear in $CHANNEL${THREAD:+ thread $THREAD}"
+    if [ -t 1 ]; then
+      printf '%s\n' "$rem"
+    fi
     remove_rows "$tab" "" "$rem" "$CHANNEL${THREAD:+ thread $THREAD}"
   fi
   rem="$(place_rows "$tab" "$deadline")" || die "unknown: Check Drafts. Could not verify removal"

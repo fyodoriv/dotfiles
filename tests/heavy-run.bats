@@ -3281,6 +3281,45 @@ short_known_runs() {
   release_all
 }
 
+@test "heavy-run: under memory warn no short run goes past an exclusive waiter" {
+  short_known_runs
+  export HEAVY_RUN_SHORT_SECONDS=0
+  local t="$BATS_TEST_TMPDIR"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  "$SCRIPT" touch "$t/unknown" &
+  wait_queued 1
+  "$SCRIPT" --exclusive touch "$t/excl" &
+  wait_queued 2
+  "$SCRIPT" "$t/short_a" &
+  wait_queued 3 "behind queue 2"
+  sleep 1
+  [ ! -e "$t/a" ]
+  rm "$t/pressure" "$t/hold"
+  appears "$t/a"
+  release_all
+}
+
+@test "heavy-run: under memory warn no run starts beside when its record cannot be written" {
+  short_known_runs
+  local t="$BATS_TEST_TMPDIR"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  # A folder in its place makes the write fail.
+  rm -f "$HEAVY_RUN_DIR/beside"
+  mkdir "$HEAVY_RUN_DIR/beside"
+  "$SCRIPT" "$t/short_a" &
+  wait_queued 1
+  sleep 1
+  [ ! -e "$t/a" ]
+  rmdir "$HEAVY_RUN_DIR/beside"
+  appears "$t/a"
+  rm "$t/pressure" "$t/hold"
+  release_all
+}
+
 # A slot that is locked but has no owner file: a run in its first moment (before
 # the file) or its last (after the file was emptied). The test keeps it so.
 hold_slot_without_owner() {

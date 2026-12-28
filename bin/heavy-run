@@ -1382,7 +1382,8 @@ exec perl -e "$common_code"'
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
       if ($t->{kind} eq "unknown") { $blocked = 1; next; }
       # A wait for memory "warn" still lets one short run go beside (#1708).
-      if ($blocked && !($warned && beside_fits($s, $t))) { $why{$t->{name}} = "behind"; next; }
+      # Nothing behind an exclusive ticket goes beside: it waits its turn first.
+      if ($blocked && !($warned && beside_fits($s, $t))) { $warned = 0 if $t->{exclusive}; $why{$t->{name}} = "behind"; next; }
       my ($what, $arg) = decide($s, $t, \@set);
       if ($blocked && $what ne "grant") { $why{$t->{name}} = "behind"; next; }
       # Check the time after load and memory probes, which can block.
@@ -1437,16 +1438,22 @@ exec perl -e "$common_code"'
         ($what, $arg) = ("skip", "older heavy-run: waiting for the one before it to start");
       }
       if ($what eq "grant") {
+        # The record comes first: a run beside must never go unnamed.
+        if ($t->{beside} && !put("$dir/beside", "$arg $t->{key} " . time . "\n")) {
+          $why{$t->{name}} = "memory pressure warn";
+          next;
+        }
         if (put("$queue/$t->{name}.grant", "$arg\n", "$queue/$t->{name}")) {
-          if ($t->{beside}) { put("$dir/beside", "$arg $t->{key} " . time . "\n"); }
-          elsif (index(read1("$dir/beside"), "$arg ") == 0) { unlink "$dir/beside"; }
+          if (!$t->{beside} && index(read1("$dir/beside"), "$arg ") == 0) { unlink "$dir/beside"; }
           took($s, $t, $arg);
           if (open(my $ls, ">", $last_start)) { print $ls "$arg $t->{key}\n"; close $ls; }
+        } elsif ($t->{beside}) {
+          unlink "$dir/beside";
         }
         next;
       }
       $why{$t->{name}} = $arg;
-      if ($what eq "wait") { $blocked = 1; $first = $t->{key}; $warned = $arg eq "memory pressure warn"; }
+      if ($what eq "wait") { $blocked = 1; $first = $t->{key}; $warned = $arg eq "memory pressure warn" && !$t->{exclusive}; }
     }
     log_load_rule($s, scalar keys %why, $first);
     for my $t (keys %why) {

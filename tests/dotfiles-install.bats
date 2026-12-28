@@ -34,6 +34,11 @@ case "$1" in
     mkdir -p "$HOME/.config/chezmoi"; printf "new-config\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
   managed) case "$*" in *dirs*) printf ".agent-browser\n" ;; *) printf ".zshrc\n.gitconfig\n.agent-browser/config.json\n" ;; esac ;;
   apply)
+    if [ -n "${CONFIG_HELPER:-}" ]; then
+      for tool in vim tmux ideavim ghostty; do
+        bash "$CONFIG_HELPER" prepare auto "$tool" || exit 1
+      done
+    fi
     echo "# dotfiles zshrc" > "$HOME/.zshrc"; echo "[user]" > "$HOME/.gitconfig"
     mkdir -p "$HOME/.agent-browser"; echo "{}" > "$HOME/.agent-browser/config.json"
     [ -z "${SCRIPT_CACHE:-}" ] || { mkdir -p "$HOME/.cache/e2e-tool"; echo x > "$HOME/.cache/e2e-tool/data"; }
@@ -317,6 +322,65 @@ fi'
   [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
   [ ! -e "$STORE/com.apple.finder" ]
   [ ! -e "$STORE/host" ]
+}
+
+install_configs() {
+  export CONFIG_HELPER="$REPO/lib/vim-config.sh" XDG_CONFIG_HOME="$HOME/.config"
+  configs=(.vimrc .tmux.conf .ideavimrc .config/ghostty/config)
+  local rel
+  mkdir -p "$HOME/.config/ghostty"
+  if [ "$1" = own ]; then
+    for rel in "${configs[@]}"; do
+      case "$rel" in
+        .vimrc|.ideavimrc) printf '" personal %s\n\n' "$rel" ;;
+        *) printf '# personal %s\n\n' "$rel" ;;
+      esac > "$HOME/$rel"
+      cp "$HOME/$rel" "$TEST_DIR/${rel##*/}.original"
+    done
+  fi
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --profile full
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  for rel in "${configs[@]}"; do
+    if [ "$rel" = .config/ghostty/config ]; then
+      cmp "$REPO/dot_config/ghostty/config" "$HOME/$rel"
+    else
+      [ -L "$HOME/$rel" ]
+    fi
+  done
+}
+
+@test "restore returns all four personal configs byte for byte (#1502)" {
+  install_configs own
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ]
+  for rel in "${configs[@]}"; do
+    cmp "$TEST_DIR/${rel##*/}.original" "$HOME/$rel"
+    [ ! -L "$HOME/$rel" ]
+  done
+}
+
+@test "restore keeps and identifies both personal versions (#1502)" {
+  install_configs own
+  for rel in "${configs[@]}"; do
+    rm "$HOME/$rel"
+    printf 'new settings\n' > "$HOME/$rel"
+  done
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ]
+  for rel in "${configs[@]}"; do
+    [ "$(cat "$HOME/$rel")" = "new settings" ]
+    cmp "$TEST_DIR/${rel##*/}.original" "$HOME/$rel.before-dotfiles"
+    [[ "$output" == *"~/$rel "*"~/$rel.before-dotfiles"* ]]
+  done
+}
+
+@test "restore removes all four fresh configs including dangling links (#1502)" {
+  install_configs empty
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ]
+  for rel in "${configs[@]}"; do
+    [ ! -e "$HOME/$rel" ] && [ ! -L "$HOME/$rel" ] || return 1
+  done
 }
 
 @test "manual restore removes added keys from populated and empty domains (#1125)" {

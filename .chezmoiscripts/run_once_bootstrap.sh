@@ -70,35 +70,61 @@ if [ -z "$DOTFILES_DIR" ]; then
 fi
 GITCONFIG_LOCAL="$HOME/.gitconfig.local"
 GITCONFIG_EXAMPLE="$DOTFILES_DIR/gitconfig.local.example"
-if [ ! -f "$GITCONFIG_LOCAL" ] && [ -f "$GITCONFIG_EXAMPLE" ]; then
+# The example's name and email are no identity (#1676), so a file that still
+# holds one of them gets the question again.
+_name_unset='^\([[:space:]]*name = \)Your Name[[:space:]]*$'
+_email_unset='^\([[:space:]]*email = \)your@email\.com[[:space:]]*$'
+identity_source=""
+if [ ! -f "$GITCONFIG_LOCAL" ]; then
+  [ ! -f "$GITCONFIG_EXAMPLE" ] || identity_source="$GITCONFIG_EXAMPLE"
+elif grep -q -e "$_name_unset" -e "$_email_unset" "$GITCONFIG_LOCAL"; then
+  identity_source="$GITCONFIG_LOCAL"
+fi
+if [ -n "$identity_source" ]; then
   echo ""
   echo "→ Setting up git identity (~/.gitconfig.local)..."
-  cp "$GITCONFIG_EXAMPLE" "$GITCONFIG_LOCAL"
   # bin/dotfiles-install passes the answers it already collected; without a
   # terminal there is nobody to ask, so leave the placeholders for later.
   git_name="${DOTFILES_GIT_NAME:-}"
   git_email="${DOTFILES_GIT_EMAIL:-}"
+  # Ask first and write afterwards: a stop at a question changes no file.
   if [ -t 0 ]; then
-    while [ -z "$git_name" ]; do
+    while [ -z "$git_name" ] && grep -q "$_name_unset" "$identity_source"; do
       printf "  Your name (required): "
       read -r git_name
     done
-    while [ -z "$git_email" ]; do
+    while [ -z "$git_email" ] && grep -q "$_email_unset" "$identity_source"; do
       printf "  Your email (required): "
       read -r git_email
     done
   elif [ -z "$git_name" ] || [ -z "$git_email" ]; then
     echo "  ○ No terminal: edit ~/.gitconfig.local to set your git name and email."
   fi
+  # Read the file again: it can have changed while a question was open. Only
+  # the unset name and email change in the file as it is now.
+  [ ! -f "$GITCONFIG_LOCAL" ] || identity_source="$GITCONFIG_LOCAL"
   # Escape special characters for sed replacement (handles / \ & |)
   _sed_escape() { printf '%s' "$1" | sed 's/[\\&|]/\\&/g'; }
+  # A linked file stays a link: write to what it points at.
+  target="$GITCONFIG_LOCAL"
+  while [ -L "$target" ]; do
+    link="$(readlink "$target")"
+    case "$link" in /*) target="$link" ;; *) target="$(dirname "$target")/$link" ;; esac
+  done
+  # Build the whole file beside the target, then move it into place.
+  tmp="$(mktemp "$target.XXXXXX")"
+  cp -p "$identity_source" "$tmp"
   if [ -n "$git_name" ]; then
-    sed -i.bak "s|Your Name|$(_sed_escape "$git_name")|" "$GITCONFIG_LOCAL" && rm -f "$GITCONFIG_LOCAL.bak"
+    sed -i.bak "s|$_name_unset|\1$(_sed_escape "$git_name")|" "$tmp" && rm -f "$tmp.bak"
   fi
   if [ -n "$git_email" ]; then
-    sed -i.bak "s|your@email.com|$(_sed_escape "$git_email")|" "$GITCONFIG_LOCAL" && rm -f "$GITCONFIG_LOCAL.bak"
+    sed -i.bak "s|$_email_unset|\1$(_sed_escape "$git_email")|" "$tmp" && rm -f "$tmp.bak"
   fi
-  echo "✓ Created ~/.gitconfig.local"
+  # A file made while a question was open can lack the name or email line.
+  [ -z "$git_name" ] || git config -f "$tmp" user.name >/dev/null || git config -f "$tmp" user.name "$git_name"
+  [ -z "$git_email" ] || git config -f "$tmp" user.email >/dev/null || git config -f "$tmp" user.email "$git_email"
+  mv "$tmp" "$target"
+  echo "✓ Wrote ~/.gitconfig.local"
 fi
 
 echo "✓ Bootstrap complete"

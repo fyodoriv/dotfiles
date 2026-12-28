@@ -1215,7 +1215,7 @@ jobs by name, then exits with status 1.
 | `com.dotfiles.agent-scratch-prune` | `agent-scratch-prune` | Every 6 hours | Check free space and prune scratch only below 150 decimal GB: idle build output (2 days; in linked worktrees, Orca ones too, only when clean, pushed, unlocked and unused), package caches once a week (`cleanup --caches`, which clears the whole uv cache unless a running `uv` or `uvx` process locks it), clean pushed agent worktrees (7 days, includes worktrees registered by repos under `~/apps` or `~/apps/tooling` except Orca workspaces under `~/orca/workspaces/` or the configured `DOTFILES_ORCA_WORKSPACES_DIR`; ignored files keep the worktree unless they are in ignored `node_modules/`, `target/`, or `.venv/` directories, and any git clone inside them is finished too), build output in Claude session scratchpads (`/private/tmp/claude-<uid>`), old scratch folders (`agent_scratch_idle_days`, 30), and temp-folder entries (3 days, by content and change time). A folder that a program uses or works in stays ([limits](docs/what-gets-changed.md#temp-cleanup-limits)). The model age rule and [fnm link cleanup](docs/what-gets-changed.md#fnm-shell-links) run independently of free space (`logs/agent-scratch-prune.log`). The [work-session pass](docs/what-gets-changed.md#work-session-maintenance) also prunes idle scratch |
 | `com.dotfiles.dotfiles-upgrade` | `dotfiles-upgrade` | Sunday 9:00 AM | Topgrade: Homebrew, casks, tools; company plugins to their newest signed release (opt-in: `auto_upgrade: true`) |
 
-**Git repository maintenance uses Git's own scheduler.** `bin/dotfiles-git-maintenance` registers primary checkouts under `repos_dir` and `repos_dir/tooling` (skipping worktrees) with `git maintenance register` (the list is kept in `~/.gitconfig.local`, so `dotfiles apply` does not drop it) and runs `git maintenance start`, which installs and loads `org.git-scm.git.hourly.plist` (plus daily and weekly jobs). The old `com.dotfiles.git-maintain` agent and `bin/git-maintain` were retired in favor of Git's built-in `prefetch`, `commit-graph`, `loose-objects`, and `incremental-repack` tasks; `dotfiles apply` unloads and deletes the old plist as an orphan. Set `git_maintenance: false` and apply to stop the scheduler and keep the registered repos.
+**Git repository maintenance uses Git's own scheduler.** `bin/dotfiles-git-maintenance` registers primary checkouts under `repos_dir` and `repos_dir/tooling` (skipping worktrees, and warning about a `.git` folder Git cannot read) with `git maintenance register` (the list is kept in `~/.gitconfig.local`, so `dotfiles apply` does not drop it) and runs `git maintenance start`, which installs and loads `org.git-scm.git.hourly.plist` (plus daily and weekly jobs). The old `com.dotfiles.git-maintain` agent and `bin/git-maintain` were retired in favor of Git's built-in `prefetch`, `commit-graph`, `loose-objects`, and `incremental-repack` tasks; `dotfiles apply` unloads and deletes the old plist as an orphan. Set `git_maintenance: false` and apply to stop the scheduler and keep the registered repos.
 
 **One LaunchAgent per job.** `dotfiles apply` unloads and deletes:
 
@@ -1254,7 +1254,7 @@ clears any pending retry, and reports the job as disabled without starting it.
 | `com.dotfiles.atuin-daemon` | Shell history sync daemon |
 | `com.dotfiles.sleepwatcher` | Run scripts on sleep/wake events |
 | `com.dotfiles.chrome-dock-guard` | Event-driven: when a hidden agent Chrome takes the front (Dock click, Cmd-Tab), raise or start your own Chrome (`logs/chrome-dock-guard.log`). If Swift is unavailable or a rebuild fails, the launcher runs the last cached guard and retries the build at the next start. Off with core option `chrome.dock_guard: false` and a headed purpose Chrome |
-| `com.dotfiles.pmset-drift-watch` | Records power-settings changes and running processes in `logs/pmset-drift.log`. The drift check verifies its tools before repair. |
+| `com.dotfiles.pmset-drift-watch` | Records power-settings changes and the names of running programs (no arguments) in `logs/pmset-drift.log`, which only you can read. The drift check verifies its tools before repair. |
 | `com.dotfiles.load-sampler` | Read-only: append load, memory, swap, and top CPU processes every 30s (`~/.local/state/dotfiles/load-samples.tsv`) |
 
 **Login-time (run once at login)**
@@ -1314,7 +1314,7 @@ This repo is designed for team adoption. Fork it, then run through the setup:
    chezmoi init --source ~/apps/dotfiles --apply
    ```
 
-3. **Set up personal git config:** Copy the example and fill in your name/email:
+3. **Set up personal git config:** The first apply asks for your name and email when the file is missing or still holds the example values, and writes it after your answers. To do it by hand, copy the example and fill them in:
    ```bash
    cp ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
    # Edit ~/.gitconfig.local with your details

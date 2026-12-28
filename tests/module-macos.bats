@@ -33,6 +33,7 @@ setup() {
   fail()    { fail_count=$((fail_count + 1)); }
   fixed()   { fix_count=$((fix_count + 1)); }
   skipped() { skip_count=$((skip_count + 1)); }
+  check_not_checked() { echo "$1|$2" >> "$TEST_DIR/not_checked.log"; skipped "$2"; }
 
   is_overridden() { grep -qx "$1" "$OVERRIDES_FILE" 2>/dev/null; }
 
@@ -290,4 +291,15 @@ teardown() {
   source "$BATS_TEST_DIRNAME/../modules/macos/doctor.sh"
   [ "$(cat "$MOCK_DEFAULTS/com.apple.dock/workspaces-auto-swoosh")" = "0" ]
   [ ! -e "$MOCK_DEFAULTS/com.apple.dock/wvous-br-corner" ]
+}
+
+@test "macos: a Mac without a battery does not check the battery power settings (#1676)" {
+  pmset() { printf 'AC Power:\n displaysleep 10\n sleep 1\n disksleep 10\n'; }
+  source "$BATS_TEST_DIRNAME/../modules/macos/doctor.sh"
+  local id
+  for id in pmset_display_sleep_15 pmset_battery_sleep_15 pmset_battery_disk_sleep_15; do
+    grep -q "^macos.$id|.*no battery" "$TEST_DIR/not_checked.log" || { echo "not reported: $id"; return 1; }
+    ! grep -Fxq "macos.$id" "$CHECK_LOG" || { echo "still checked: $id"; return 1; }
+  done
+  grep -Fxq "macos.pmset_ac_sleep_1" "$CHECK_LOG"
 }

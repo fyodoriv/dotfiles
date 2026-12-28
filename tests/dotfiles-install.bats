@@ -27,12 +27,14 @@ case "$1" in
       *) echo core ;;
     esac ;;
   init)
+    [ -z "${FAIL_INIT:-}" ] || exit 1
     echo "answers: $DOTFILES_INSTALL_PROFILE $DOTFILES_INSTALL_NAME $DOTFILES_INSTALL_EMAIL" >> "$LOG"
     # Models .chezmoi.yaml.tmpl: the installer env wins, then the saved choice, then off.
     prefs="${DOTFILES_MACOS_PREFERENCES:-}"
     [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
     mkdir -p "$HOME/.config/chezmoi"; printf "new-config\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
   managed)
+    [ -z "${STOP_AT_MANAGED:-}" ] || { kill -TERM "$PPID"; exit 0; }
     case "$*" in
       *dirs*) printf ".agent-browser\n"; [ -z "${FRESH_TARGETS:-}" ] || echo .config/ghostty
          [ -z "${SSH_TARGETS:-}" ] || printf ".config\n.ssh\n" ;;
@@ -90,6 +92,14 @@ case "$1" in
 esac'
   for tool in launchctl brew killall xcode-select; do stub "$tool" "echo \"$tool \$*\" >> \"\$LOG\""; done
   stub zsh 'exit 0'
+  # Real installs never start twice in one second, and the install refuses to
+  # share a backup folder. So each backup stamp here waits for a new second.
+  stub date 'if [ "$*" = "+%Y%m%d-%H%M%S" ]; then
+  last="${0%/*}/last-stamp"; now="$(/bin/date "$@")"
+  while [ "$now" = "$(cat "$last" 2>/dev/null)" ]; do sleep 0.1; now="$(/bin/date "$@")"; done
+  echo "$now" | tee "$last"; exit 0
+fi
+exec /bin/date "$@"'
   stub doctor 'echo "doctor $*" >> "$LOG"'
   # Homebrew jq lives under the brew prefix; the endpoint scripts need it.
   mkdir -p "$TEST_DIR/brew/bin"; printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/brew/bin/jq"; chmod +x "$TEST_DIR/brew/bin/jq"
@@ -1139,4 +1149,59 @@ SH
   run bash "$REPO/bin/dotfiles-install" restore --group power --yes
   [ "$status" -eq 2 ]
   [[ "$output" == *"Groups you can restore alone: macos-defaults"* ]]
+}
+
+@test "restore without an id skips a backup without files (#1676)" {
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mkdir -p "$XDG_STATE_HOME/dotfiles/install-backups/99999999-999999"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
+}
+
+# A cp that fails when the chezmoi config is the source (1) or the target (2).
+fail_config_copy() {
+  stub cp "[ \"\${$1:-}\" != \"\$HOME/.config/chezmoi/chezmoi.yaml\" ] || exit 1
+exec /bin/cp \"\$@\""
+}
+
+@test "a config that cannot be copied stops the run and stays (#1676)" {
+  fail_config_copy 1
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = "old-config" ] || { echo "$output"; return 1; }
+  [ -z "$(ls -A "$XDG_STATE_HOME/dotfiles/install-backups")" ]
+}
+
+@test "a config that cannot be put back keeps the backup folder (#1676)" {
+  fail_config_copy 2
+  run env FAIL_INIT=1 bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [ -e "$HOME/.config/chezmoi/chezmoi.yaml" ] || { echo "$output"; return 1; }
+  [ "$(cat "$XDG_STATE_HOME"/dotfiles/install-backups/*/chezmoi.yaml)" = "old-config" ]
+}
+
+@test "a second install in the same second stops and leaves the first folder (#1676)" {
+  stub date '[ "$*" != "+%Y%m%d-%H%M%S" ] || { echo 20260101-000000; exit 0; }
+exec /bin/date "$@"'
+  local first="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  mkdir -p "$first"; echo mine > "$first/present.txt"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"another install may have started"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$first/present.txt")" = mine ]
+}
+
+@test "a run that stops before the backup is complete leaves no backup folder (#1676)" {
+  local root="$XDG_STATE_HOME/dotfiles/install-backups" stop
+  for stop in FAIL_INIT STOP_AT_MANAGED; do
+    run env "$stop=1" bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+    [ "$status" -ne 0 ] || { echo "$stop: $output"; return 1; }
+    [ -z "$(ls -A "$root" 2>/dev/null)" ] || { echo "$stop left: $(ls "$root")"; return 1; }
+    [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = "old-config" ] || { echo "$stop changed the config"; return 1; }
+    [[ "$output" != *"Automatic restore failed"* ]] || { echo "$output"; return 1; }
+  done
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }

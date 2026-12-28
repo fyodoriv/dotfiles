@@ -517,3 +517,14 @@ STUB
   [ -e "$HOME/Library/LaunchAgents/org.git-scm.git.hourly.plist" ]
   assert_no_scheduler_writes
 }
+
+@test "a broken .git folder gives a warning and the next repo is still registered (#1676)" {
+  mkdir -p "$DOTFILES_REPOS_DIR/aaa-broken/.git"
+  init_repo "$DOTFILES_REPOS_DIR/zzz-good"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Skipped $DOTFILES_REPOS_DIR/aaa-broken"* ]] || { echo "$output"; return 1; }
+  registrations | grep -q 'zzz-good'
+  run bash "$SCRIPT" --check
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}

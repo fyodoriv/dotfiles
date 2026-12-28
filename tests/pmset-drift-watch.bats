@@ -71,3 +71,43 @@ STUB
   grep -q '<string>/Library/Preferences/com.apple.PowerManagement.plist</string>' "$plist"
   grep -q 'bin/dotfiles-pmset-drift-watch' "$plist"
 }
+
+# ps and pgrep that print a secret argument whenever they are asked for one.
+stub_processes() {
+  mkdir -p "$TEST_DIR/bin"
+  cat > "$TEST_DIR/bin/ps" << 'STUB'
+#!/bin/bash
+case "$2" in
+  pid=,ppid=,user=,etime=,command=) echo "42 1 root 00:05 /opt/vendor/My Agent --token=SECRET-VALUE" ;;
+  pid=,ppid=,user=,etime=,comm=) echo "42 1 root 00:05 /opt/vendor/My Agent" ;;
+  pid=,user=,command=) echo "43 root /opt/vendor/Root Agent --token=SECRET-VALUE" ;;
+  pid=,user=,comm=) echo "43 root /opt/vendor/Root Agent" ;;
+esac
+STUB
+  cat > "$TEST_DIR/bin/pgrep" << 'STUB'
+#!/bin/bash
+case "$1" in
+  -lf) echo "7 /usr/bin/pmset --token=SECRET-VALUE" ;;
+  -l) echo "7 pmset" ;;
+esac
+STUB
+  chmod +x "$TEST_DIR/bin/ps" "$TEST_DIR/bin/pgrep"
+  export PATH="$TEST_DIR/bin:$PATH"
+}
+
+@test "the log holds program names only, and only the owner can read it (#1676)" {
+  stub_processes
+  mkdir -p "$(dirname "$LOG")"
+  : > "$LOG"
+  chmod 644 "$LOG"
+  stub_pmset 10
+  bash "$WATCH_CMD"
+  stub_pmset 0
+  run bash "$WATCH_CMD"
+  [ "$status" -eq 0 ]
+  ! grep -qE 'SECRET-VALUE|/opt/vendor' "$LOG" || { cat "$LOG"; return 1; }
+  grep -qx '42 1 root 00:05 My Agent' "$LOG" || { cat "$LOG"; return 1; }
+  grep -qx '43 root Root Agent' "$LOG" || { cat "$LOG"; return 1; }
+  grep -qx '7 pmset' "$LOG" || { cat "$LOG"; return 1; }
+  [ -n "$(find "$LOG" -perm 600)" ] || { ls -l "$LOG"; return 1; }
+}

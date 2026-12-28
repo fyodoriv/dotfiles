@@ -101,15 +101,24 @@ check_defaults "macos.password_after_sleep" "Password after sleep"       com.app
 check_defaults "macos.password_after_sleep_delay" "Password delay = 0"   com.apple.screensaver askForPasswordDelay "0" int
 check_defaults "macos.screensaver_idle_time" "Screen saver starts at 15 min" com.apple.screensaver idleTime        "900" int
 
-check "macos.pmset_display_sleep_15" "Display sleep = 15 min on AC and battery" \
-  "! command -v pmset >/dev/null || { pmset_custom_value_is 'AC Power' displaysleep 15 && pmset_custom_value_is 'Battery Power' displaysleep 15; }" \
-  "sudo -n pmset -a displaysleep 15"
-check "macos.pmset_battery_sleep_15" "Battery system sleep = 15 min" \
-  "! command -v pmset >/dev/null || pmset_custom_value_is 'Battery Power' sleep 15" \
-  "sudo -n pmset -b sleep 15"
-check "macos.pmset_battery_disk_sleep_15" "Battery disk sleep = 15 min" \
-  "! command -v pmset >/dev/null || pmset_custom_value_is 'Battery Power' disksleep 15" \
-  "sudo -n pmset -b disksleep 15"
+# A Mac without a battery has no "Battery Power" settings, so these three would
+# always be red (#1676). No pmset output at all keeps the checks.
+_pmset_custom="$(! command -v pmset >/dev/null || pmset -g custom 2>/dev/null || true)"
+if ! $LIST_MODE && grep -q '^AC Power:' <<<"$_pmset_custom" && ! grep -q '^Battery Power:' <<<"$_pmset_custom"; then
+  check_not_checked "macos.pmset_display_sleep_15" "Display sleep not checked (this Mac has no battery)"
+  check_not_checked "macos.pmset_battery_sleep_15" "Battery system sleep not checked (this Mac has no battery)"
+  check_not_checked "macos.pmset_battery_disk_sleep_15" "Battery disk sleep not checked (this Mac has no battery)"
+else
+  check "macos.pmset_display_sleep_15" "Display sleep = 15 min on AC and battery" \
+    "! command -v pmset >/dev/null || { pmset_custom_value_is 'AC Power' displaysleep 15 && pmset_custom_value_is 'Battery Power' displaysleep 15; }" \
+    "sudo -n pmset -a displaysleep 15"
+  check "macos.pmset_battery_sleep_15" "Battery system sleep = 15 min" \
+    "! command -v pmset >/dev/null || pmset_custom_value_is 'Battery Power' sleep 15" \
+    "sudo -n pmset -b sleep 15"
+  check "macos.pmset_battery_disk_sleep_15" "Battery disk sleep = 15 min" \
+    "! command -v pmset >/dev/null || pmset_custom_value_is 'Battery Power' disksleep 15" \
+    "sudo -n pmset -b disksleep 15"
+fi
 # The ID keeps its old name, so saved overrides stay valid.
 # shellcheck source=../../lib/ac-sleep.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/ac-sleep.sh"

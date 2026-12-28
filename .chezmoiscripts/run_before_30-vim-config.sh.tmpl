@@ -1,6 +1,11 @@
 #!/bin/bash
-# Before ~/.vimrc is linked: save a person's own file, or bring it back.
-# The rules are in lib/vim-config.sh; the setting is vim_config.
+# Save or restore personal settings before chezmoi writes any target.
 set -euo pipefail
 
-bash "${CHEZMOI_SOURCE_DIR:-{{ .chezmoi.sourceDir }}}/lib/vim-config.sh" prepare {{ dig "vim_config" "auto" . | quote }}
+helper="${CHEZMOI_SOURCE_DIR:-{{ .chezmoi.sourceDir }}}/lib/vim-config.sh"
+bash "$helper" prepare {{ dig "vim_config" "auto" . | quote }}
+{{ if eq .profile "full" -}}
+bash "$helper" prepare {{ dig "tmux_config" "auto" . | quote }} tmux
+bash "$helper" prepare {{ dig "ideavim_config" "auto" . | quote }} ideavim
+bash "$helper" prepare {{ dig "ghostty_config" "auto" . | quote }} ghostty
+{{ end -}}

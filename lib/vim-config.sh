@@ -1,69 +1,118 @@
 #!/bin/bash
-# Decides who owns the vim config on this Mac: dotfiles or the person.
-# Usage: vim-config.sh decide <auto|dotfiles|mine>    may chezmoi write ~/.vimrc? "link" or "keep"
-#        vim-config.sh prepare <auto|dotfiles|mine>   save or restore ~/.vimrc
-#
-#   auto      a person's own vim config wins; dotfiles links ~/.vimrc only on
-#             factory settings (no config, or one with only comments)
-#   dotfiles  dotfiles links ~/.vimrc; the person's own is saved first
-#   mine      dotfiles stays out; a saved ~/.vimrc comes back
-#
-# .chezmoiignore calls decide; run_before_30-vim-config.sh.tmpl calls prepare.
-# Bash 3.2 safe.
+# Usage: vim-config.sh decide|prepare auto|dotfiles|mine [vim|tmux|ideavim|ghostty]
+# Keep the original entry point and state names for existing vim installs.
 set -uo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-vimrc="$HOME/.vimrc"
-saved="$HOME/.vimrc.before-dotfiles"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+xdg="${XDG_CONFIG_HOME:-$HOME/.config}"
+tool="${3:-vim}"
+comment='"'
+alternates=()
+case "$tool" in
+  vim)
+    path="$HOME/.vimrc"
+    src="$repo/home/vimrc"
+    alternates=("$HOME/.vim/vimrc" "$xdg/vim/vimrc" "$HOME/.exrc")
+    ;;
+  tmux)
+    path="$HOME/.tmux.conf"
+    src="$repo/home/tmux.conf"
+    comment='#'
+    alternates=("$xdg/tmux/tmux.conf")
+    ;;
+  ideavim)
+    path="$HOME/.ideavimrc"
+    src="$repo/home/ideavimrc"
+    alternates=("$xdg/ideavim/ideavimrc")
+    ;;
+  ghostty)
+    path="$HOME/.config/ghostty/config"
+    src="$repo/dot_config/ghostty/config"
+    comment='#'
+    mac="$HOME/Library/Application Support/com.mitchellh.ghostty"
+    alternates=("$xdg/ghostty/config.ghostty" "$mac/config" "$mac/config.ghostty")
+    if [ "$xdg/ghostty/config" != "$path" ]; then alternates+=("$xdg/ghostty/config"); fi
+    ;;
+  *) exit 2 ;;
+esac
+saved="$path.before-dotfiles"
+record="$state/$tool-link"
 
-# The link that dotfiles made, also when this checkout has moved since: only a
-# path that link_ours wrote down counts, so a look-alike stays the person's.
-is_dotfiles_link() {
+exists() { [ -e "$1" ] || [ -L "$1" ]; }
+
+# A similar-looking link in another checkout is personal unless recorded.
+is_link() {
   local target
-  [ -L "$vimrc" ] || return 1
-  target="$(readlink "$vimrc")"
-  [ "$target" = "$repo/home/vimrc" ] || [ "$target" = "$(cat "$state/vim-link" 2>/dev/null)" ]
+  [ "$tool" != ghostty ] && [ -L "$path" ] || return 1
+  target="$(readlink "$path")" || return 1
+  [ "$target" = "$src" ] || [ "$target" = "$(cat "$record" 2>/dev/null)" ]
 }
 
-link_ours() {
-  mkdir -p "$state" 2>/dev/null && echo "$repo/home/vimrc" >"$state/vim-link"
-  ln -sfn "$repo/home/vimrc" "$vimrc"
+# Ghostty has always been a copy. Accept only exact shipped bytes, including
+# the previous public version (53630a18) and the last copy we installed.
+copy=none
+if [ "$tool" = ghostty ] && [ ! -L "$path" ] && [ -f "$path" ] && [ -r "$path" ]; then
+  if cmp -s "$path" "$src"; then
+    copy=current
+  elif digest="$(shasum -a 256 < "$path")"; then
+    case "${digest%% *}" in
+      5aade76ca82f457e4210d5fb443d0f5eced5da58941514cb8428a55e22aa80b0|"$(cat "$state/$tool-copy" 2>/dev/null)") copy=previous ;;
+    esac
+  fi
+fi
+
+# Adopt existing installs before returning, so the next move or update
+# still recognizes them. Leave both the target and a correct record alone.
+install_config() {
+  local value="$src" digest
+  mkdir -p "$state" "${path%/*}" || return 1
+  if [ "$tool" = ghostty ]; then
+    digest="$(shasum -a 256 < "$src")" || return 1
+    record="$state/$tool-copy"
+    value="${digest%% *}"
+  fi
+  if [ "$(cat "$record" 2>/dev/null)" != "$value" ]; then
+    printf '%s\n' "$value" > "$record" || return 1
+  fi
+  if [ "$tool" = ghostty ]; then
+    if [ "$copy" = current ]; then return 0; fi
+    if [ "$copy" = previous ]; then rm -f "$path" || return 1; fi
+    cp -n "$src" "$path"
+  else
+    if [ -L "$path" ] && [ "$(readlink "$path")" = "$src" ]; then return 0; fi
+    ln -sfn "$src" "$path"
+  fi
 }
 
-# The file saved last: names with a date come after the plain name.
 last_saved() {
   local file last=""
   for file in "$saved" "$saved"-*; do
-    if [ -e "$file" ] || [ -L "$file" ]; then last="$file"; fi
+    if exists "$file"; then last="$file"; fi
   done
   echo "$last"
 }
 
-# True when the file has a line that is not blank and not a vim comment. A file
-# that cannot be read counts, and so does a folder: neither is factory settings.
+# Only a successful scan with no settings (grep exit 1) means factory.
 has_settings() {
-  [ -e "$1" ] || return 1
-  [ -f "$1" ] && [ -r "$1" ] || return 0
-  grep -Eqv '^[[:space:]]*("|$)' "$1"
+  exists "$1" || return 1
+  [ ! -L "$1" ] && [ -f "$1" ] && [ -r "$1" ] || return 0
+  local result=0
+  grep -Eqv "^[[:space:]]*($comment|$)" "$1" || result=$?
+  [ "$result" -ne 1 ]
 }
 
-# Print the person's own vim config, or nothing on factory settings.
 own_config() {
-  if [ -L "$vimrc" ] && ! is_dotfiles_link; then
-    echo "$vimrc"
-  elif [ ! -L "$vimrc" ] && has_settings "$vimrc"; then
-    echo "$vimrc"
-  elif has_settings "$HOME/.vim/vimrc"; then
-    echo "$HOME/.vim/vimrc"
-  elif has_settings "${XDG_CONFIG_HOME:-$HOME/.config}/vim/vimrc"; then
-    echo "${XDG_CONFIG_HOME:-$HOME/.config}/vim/vimrc"
-  elif has_settings "$HOME/.exrc"; then
-    echo "$HOME/.exrc"
+  local other
+  if ! is_link && [ "$copy" = none ] && has_settings "$path"; then
+    echo "$path"
+    return
   fi
+  for other in "${alternates[@]}"; do
+    if has_settings "$other"; then echo "$other"; return; fi
+  done
 }
 
-# Whose config should vim read: "link" for dotfiles, "keep" for the person.
 wanted() {
   case "$1" in
     mine) echo keep ;;
@@ -72,64 +121,63 @@ wanted() {
   esac
 }
 
-# chezmoi may write ~/.vimrc only when no file of the person is there. prepare
-# saves such a file and links by itself, so an apply that skips the scripts, or
-# names only ~/.vimrc, never overwrites it.
+# A script-free or targeted apply must never bypass the backup.
 decide() {
-  if [ "$(wanted "$1")" = link ] && { is_dotfiles_link || { [ ! -e "$vimrc" ] && [ ! -L "$vimrc" ]; }; }; then
+  if [ "$(wanted "$1")" = link ] && { is_link || ! exists "$path" || [ "$copy" != none ]; }; then
     echo link
   else
     echo keep
   fi
 }
 
-# Tell a person with their own config about this one, once.
 suggest() {
-  local note="$state/vim-suggested"
+  local note="$state/$tool-suggested"
   [ -e "$note" ] && return 0
-  echo "○ vim: kept your own config ($(own_config))."
-  echo "  dotfiles also has one for learning vim. Try it, nothing changes: vim -u $repo/home/vimrc"
-  echo "  Switch: dotfiles config set vim_config dotfiles, then dotfiles apply. Yours is saved."
-  mkdir -p "$state" 2>/dev/null && : >"$note"
+  echo "○ $tool: kept your own config ($(own_config))."
+  if [ "$tool" = vim ]; then
+    echo "  Try the beginner setup without changing your config: vim -u $src"
+  fi
+  echo "  Switch: dotfiles config set ${tool}_config dotfiles, then dotfiles apply. Yours is saved."
+  mkdir -p "$state" 2>/dev/null && : > "$note"
   return 0
 }
 
 prepare() {
   local back to
   if [ "$(wanted "$1")" = keep ]; then
-    # Our link would hide a config the person added later, so it goes first.
-    if is_dotfiles_link; then rm -f "$vimrc"; fi
+    if is_link || [ "$copy" != none ]; then rm -f "$path" || return 1; fi
     if [ "$1" != mine ]; then
       suggest
       return 0
     fi
     back="$(last_saved)"
-    # A saved file with only comments would hide another config of the person.
-    if [ -n "$back" ] && [ ! -L "$back" ] && ! has_settings "$back" && [ -n "$(own_config)" ]; then return 0; fi
-    if [ ! -e "$vimrc" ] && [ ! -L "$vimrc" ] && [ -n "$back" ]; then
-      mv "$back" "$vimrc" && echo "✓ vim: your own ~/.vimrc is back"
+    # Restoring only comments could mask settings in another file.
+    if [ -n "$back" ] && ! exists "$path"; then
+      if ! has_settings "$back" && [ -n "$(own_config)" ]; then return 0; fi
+      mv -n "$back" "$path" || return 1
+      echo "✓ $tool: your own ~${path#"$HOME"} is back"
     fi
     return 0
   fi
-  # Link here, so chezmoi finds what it wants and does not stop to ask.
-  if is_dotfiles_link || { [ ! -e "$vimrc" ] && [ ! -L "$vimrc" ]; }; then
-    link_ours
-    return 0
+  if is_link || [ "$copy" != none ] || ! exists "$path"; then
+    install_config
+    return $?
   fi
-  # Never write over an older saved file.
+  # Save even comments. Never overwrite an older backup.
   to="$saved"
   if [ -n "$(last_saved)" ]; then to="$saved-$(date +%Y%m%d%H%M%S)"; fi
-  if [ -e "$to" ] || [ -L "$to" ] || ! mv "$vimrc" "$to"; then
-    echo "✗ vim: could not save your ~/.vimrc, so nothing was changed" >&2
+  if [ -d "$path" ] && [ ! -L "$path" ]; then return 1; fi
+  if exists "$to" || ! mv -n "$path" "$to" || exists "$path"; then
+    echo "✗ $tool: could not save your config" >&2
     return 1
   fi
-  link_ours
-  echo "✓ vim: using the dotfiles config. Yours is saved as ~${to#"$HOME"}"
-  echo "  Go back: dotfiles config set vim_config mine, then dotfiles apply"
+  install_config || return 1
+  echo "✓ $tool: using the dotfiles config. Yours is saved as ~${to#"$HOME"}"
+  echo "  Go back: dotfiles config set ${tool}_config mine, then dotfiles apply"
 }
 
 case "${1:-}" in
   decide) decide "${2:-auto}" ;;
   prepare) prepare "${2:-auto}" ;;
-  *) sed -n '2,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
+  *) head -2 "$0" | tail -1 >&2; exit 2 ;;
 esac

@@ -73,15 +73,18 @@ vscode
 .config/fastfetch
 {{- end }}
 
-# Yours first: a person's own vim config wins unless vim_config says otherwise
-# (target path; the rules are in lib/vim-config.sh)
-{{- $vimConfig := joinPath .chezmoi.sourceDir "lib/vim-config.sh" }}
-{{- $vimOwner := "keep" }}
-{{- if stat $vimConfig }}
-{{- $vimOwner = output "bash" $vimConfig "decide" (dig "vim_config" "auto" .) | trim }}
+# Yours first. Ignore personal targets even when scripts are skipped.
+{{- $helper := joinPath .chezmoi.sourceDir "lib/vim-config.sh" }}
+{{- $targets := dict "vim" (list ".vimrc" (dig "vim_config" "auto" .)) }}
+{{- if eq .profile "full" }}
+{{- $_ := set $targets "tmux" (list ".tmux.conf" (dig "tmux_config" "auto" .)) }}
+{{- $_ := set $targets "ideavim" (list ".ideavimrc" (dig "ideavim_config" "auto" .)) }}
+{{- $_ := set $targets "ghostty" (list ".config/ghostty/config" (dig "ghostty_config" "auto" .)) }}
 {{- end }}
-{{- if ne $vimOwner "link" }}
-.vimrc
+{{- range $tool, $target := $targets }}
+{{- if or (not (stat $helper)) (ne (output "bash" $helper "decide" (index $target 1) $tool | trim) "link") }}
+{{ index $target 0 }}
+{{- end }}
 {{- end }}
 
 # AI tooling (opt-in)

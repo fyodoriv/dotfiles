@@ -568,6 +568,8 @@ On every profile, an IDE settings folder counts only when its app is in `/Applic
 ### terminal
 
 On `profile: core`, the tmux and Ghostty checks are skipped (core installs neither).
+On full, Doctor skips personal tmux, IdeaVim and Ghostty targets under
+[Yours first](what-gets-changed.md#yours-first). Apply handles backups before switching.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|

@@ -12,6 +12,8 @@
 #   - Logging to ~/.local/share/dotfiles/logs/dotfiles-upgrade.log
 #   - macOS notification on completion
 #   - Last successful upgrade timestamp for `dotfiles doctor`
+#   - Upstream holds: `brew pin` for a formula that failed the weekly upstream
+#     check, until its issue closes (lib/upstream-holds.sh)
 #   - Company plugins: each pinned plugin moves to its newest stable signed
 #     tag (`dotfiles plugin update --unattended`, docs/plugins.md)
 #
@@ -214,6 +216,13 @@ if [ ! -t 0 ]; then
     # The scheduled job uses the system interpreter.
     _runner=(/usr/bin/python3 -B "$DOTFILES_DIR/lib/topgrade-watchdog.py" topgrade)
   fi
+fi
+
+# A release that failed the weekly upstream check stays off this Mac (#958).
+if ! $DRY_RUN; then
+  # shellcheck source=../lib/upstream-holds.sh
+  source "$DOTFILES_DIR/lib/upstream-holds.sh"
+  upstream_holds_sync 2>&1 | tee -a "$UPGRADE_LOG" || true
 fi
 
 # Versions before the run, so the updates-landed record names what moved.

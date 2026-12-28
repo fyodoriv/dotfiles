@@ -262,7 +262,16 @@ cmd_save_once() {
     rm -f "$tmp"
     return 0
   fi
-  mv "$tmp" "$SAVED_PREFS" && ok "your old Amphetamine preferences are saved in $SAVED_PREFS"
+  # ln never replaces a copy, so the first one stays when two runs overlap.
+  if ln "$tmp" "$SAVED_PREFS" 2>/dev/null; then
+    rm -f "$tmp"
+    ok "your old Amphetamine preferences are saved in $SAVED_PREFS"
+    return 0
+  fi
+  rm -f "$tmp"
+  [ -e "$SAVED_PREFS" ] && return 0
+  err "could not save your Amphetamine preferences, so nothing was changed"
+  return 1
 }
 
 cmd_apply() {

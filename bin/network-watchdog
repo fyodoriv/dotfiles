@@ -186,7 +186,8 @@ check_connectivity() {
       ok_count=$((ok_count + 1))
     fi
   done
-  if [ $ok_count -ge 2 ]; then
+  # One answer is enough, as in --check-only: a network may block the others.
+  if [ $ok_count -ge 1 ]; then
     log "$(ok "Internet connectivity verified ($ok_count/${#TARGETS[@]} endpoints)")"
     return 0
   fi

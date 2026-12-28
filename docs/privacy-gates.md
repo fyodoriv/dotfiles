@@ -173,14 +173,17 @@ short version every contributor needs:
    files or `-` for standard input. For agent pull request bodies, the
    wrapper also checks streams passed as `/dev/stdin` or process substitutions.
    The wrapper reads the contents of release assets too. Upload a UTF-8 text
-   file of at most 10 MiB. For any other asset, such as an archive or an
-   image, the wrapper refuses the upload and a person must check the file.
-   The push hook sets no size limit, so 10 MiB is the wrapper's own limit.
+   file of at most 10 MiB, and name each file. For any other asset, such as
+   an archive or an image, the wrapper refuses the upload and a person must
+   check the file. It also refuses a glob pattern and a file or folder it
+   cannot read. The push hook sets no size limit, so 10 MiB is the wrapper's
+   own limit.
    `gh project` writes and `gh workflow run` inputs are checked like other
-   public writes. The wrapper also checks a `gh` alias as the command it
-   stands for. It refuses a shell alias (`!...`) that can write to GitHub,
-   and an unknown command when it cannot read the alias list. Run the `gh`
-   command directly instead.
+   public writes: every value and operand except numbers, `true`, `false` and
+   ids. Flags may stand before the command word.
+   A `gh` alias runs only when it names a read-only command. For a write, a
+   shell alias (`!...`), quotes, placeholders, or an alias list it cannot
+   read, the wrapper says to write the full `gh` command.
    A matcher or generic marker scan error stops the push without printing
    the expression. The staged and pushed secret scanners also stop on matcher
    errors. If a selected pattern file is unreadable or invalid, hooks and

@@ -45,7 +45,8 @@
 #   skip it. Read-only calls return at once. A write-shaped call (pr,
 #   issue, release, gist, repo, and label writes, and gh api writes) has
 #   its raw text scanned before the strip pass. Release asset contents,
-#   project writes, workflow run inputs and gh aliases are covered too.
+#   project writes and workflow run inputs are covered too. Flags may stand
+#   before the command word. A gh alias runs only when it names a read.
 #   When the target is a
 #   PUBLIC github.com repo, gist, or API endpoint, the call fails closed
 #   on the private patterns from lib/oss-readiness.sh, home paths,
@@ -99,6 +100,34 @@ else
     exit 127
   fi
 fi
+
+# Sets _gh_argv to argv with the command and subcommand first, as gh reads
+# it: flags may stand before them, and a value flag takes the next word.
+# -R, --repo and --hostname also become two words.
+_gh_command_first() {
+  local words=() flags=() arg val
+  while [ "$#" -gt 0 ] && [ "${#words[@]}" -lt 2 ]; do
+    arg="$1"
+    shift
+    case "$arg" in
+      --) flags+=("$arg"); break ;;
+      --help|--version|-h) flags+=("$arg") ;;
+      --repo=*|--hostname=*) flags+=("${arg%%=*}" "${arg#*=}") ;;
+      -R?*) val="${arg#-R}"; flags+=(-R "${val#=}") ;;
+      --*=*|-[!-]?*) flags+=("$arg") ;;
+      -?*)
+        flags+=("$arg")
+        if [ "$#" -gt 0 ]; then flags+=("$1"); shift; fi
+        ;;
+      *)
+        words+=("$arg")
+        # These commands have no subcommand.
+        case "${words[0]}" in api|browse|status|completion) break ;; esac
+        ;;
+    esac
+  done
+  _gh_argv=(${words[@]+"${words[@]}"} ${flags[@]+"${flags[@]}"} "$@")
+}
 
 # True when argv may name a gh alias: it is not a command that gh has itself
 # (gh does not let an alias replace one). No process starts, so built-in reads
@@ -215,7 +244,11 @@ self_dir=""
 strip_loaded=false
 _ghpl_defer_agent_pr_body=0
 
-# An alias can name a write. Check the command that it names.
+typed=("$@")
+_gh_command_first "$@"
+set -- ${_gh_argv[@]+"${_gh_argv[@]}"}
+
+# An alias can name a write, so only an alias for a read runs.
 if _gh_may_be_alias "$@"; then
   self_dir="$(cd "$(dirname "$0")" && pwd)"
   if [ ! -f "$self_dir/../lib/gh-public-leak.sh" ]; then
@@ -224,31 +257,14 @@ if _gh_may_be_alias "$@"; then
   fi
   # shellcheck source=lib/gh-public-leak.sh
   . "$self_dir/../lib/gh-public-leak.sh"
-  gh_alias_resolve "$@"
-  case "$_ghpl_alias" in
-    expanded)
-      # A read keeps the argv as typed; a write gets every check below.
-      ! _gh_is_write_shaped "${_ghpl_argv[@]}" || set -- "${_ghpl_argv[@]}"
-      ;;
-    shell-write|unknown)
-      _ghpl_load_hosts
-      if [ "$_ghpl_dh" = github.com ] || _ghpl_auth_has github.com; then
-        if [ "$_ghpl_alias" = unknown ]; then
-          echo "gh wrapper: blocked a command: could not read the gh aliases. Check 'gh alias list', then rerun." >&2
-          exit 1
-        fi
-        # shellcheck source=lib/leak-allow.sh
-        . "$self_dir/../lib/leak-allow.sh"
-        if ! leak_allow_consume any; then
-          echo "gh wrapper: blocked a shell alias that can write to GitHub: the guard cannot read what it posts." >&2
-          echo "Run each gh command directly, or a person runs 'dotfiles leak allow --once' in a terminal, then rerun." >&2
-          exit 1
-        fi
-        echo "gh wrapper: used the one-time bypass a person granted." >&2
-      fi
-      ;;
-  esac
+  if ! gh_alias_check "$@"; then
+    echo "gh wrapper: $_ghpl_alias_why." >&2
+    exit 1
+  fi
 fi
+
+# A read runs exactly as typed.
+_gh_is_write_shaped "$@" || set -- ${typed[@]+"${typed[@]}"}
 
 if _gh_is_write_shaped "$@"; then
   self_dir="$(cd "$(dirname "$0")" && pwd)"

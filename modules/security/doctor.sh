@@ -71,9 +71,26 @@ if [ -d "$HOME/.ssh" ]; then
 
   # SSH agent forwarding safety
   if [ -f "$HOME/.ssh/config" ]; then
-    check_advisory "security.ssh_agent_forwarding" "SSH agent forwarding not global" \
-      "! grep -qi 'ForwardAgent yes' \"\$HOME/.ssh/config\" 2>/dev/null || ! awk '/^Host \\*/{found=1} found && /ForwardAgent yes/{print; exit}' \"\$HOME/.ssh/config\" | grep -q 'ForwardAgent'" \
-      "move ForwardAgent yes from Host * to explicit hosts, or set ForwardAgent no globally"
+    # `ssh -G` reads all included files and connects to nothing. It prints the
+    # settings for a host without its own block. Some OpenSSH builds do not
+    # know the macOS UseKeychain option.
+    _ssh_effective_config() {
+      ssh -G -o IgnoreUnknown=UseKeychain -F "$HOME/.ssh/config" \
+        agent-forwarding-check.invalid </dev/null 2>/dev/null
+    }
+    _ssh_forward_agent_not_global() {
+      local settings
+      settings="$(_ssh_effective_config)" || return 1
+      ! grep -qx 'forwardagent yes' <<<"$settings"
+    }
+    if [ "${LIST_MODE:-false}" = true ] || _ssh_effective_config >/dev/null; then
+      check_advisory "security.ssh_agent_forwarding" "SSH agent forwarding not global" \
+        "_ssh_forward_agent_not_global" \
+        "move ForwardAgent yes from Host * to explicit hosts, or set ForwardAgent no globally"
+    else
+      check_not_checked "security.ssh_agent_forwarding" \
+        "SSH agent forwarding not checked: ssh cannot read the SSH config (run: ssh -G -F ~/.ssh/config example.invalid)"
+    fi
   fi
 else
   check_advisory "security.ssh_dir_exists" ".ssh directory exists" "[ -d \"\$HOME/.ssh\" ]" \
@@ -333,19 +350,23 @@ check "security.curl_not_system" "curl does not resolve to /usr/bin/curl (endpoi
 
 check "security.network_watchdog_no_curl" "Recurring network watchdog uses signed Apple nc, not unsigned curl" \
   "! grep -vE '^[[:space:]]*#' '$DOTFILES_DIR/bin/network-watchdog' | grep -qE '(^|[[:space:]])curl([[:space:]]|$)'" \
-  "upgrade dotfiles and chezmoi apply  # network-watchdog must use /usr/bin/nc"
+  "" \
+  "network-watchdog uses curl — upgrade dotfiles, then run chezmoi apply"
 
 check "security.local_ai_warmup_no_curl" "Manual local-AI probe uses publisher-signed clients, not unsigned curl" \
   "! grep -vE '^[[:space:]]*#' '$DOTFILES_DIR/bin/local-ai-warmup' | grep -qE '(^|[[:space:]])curl([[:space:]]|$)'" \
-  "upgrade dotfiles  # use /usr/bin/nc HTTP helper"
+  "" \
+  "local-ai-warmup uses curl — upgrade dotfiles"
 
 check "security.local_ai_no_model_spawn" "Manual local-AI health check never spawns blocked model publishers" \
   "! grep -vE '^[[:space:]]*#' '$DOTFILES_DIR/bin/local-ai-warmup' | grep -qE 'api/generate|chat/completions|ollama (run|serve)|lms (load|server start)'" \
-  "upgrade dotfiles  # health checks must remain GET-only"
+  "" \
+  "local-ai-warmup can start a model — upgrade dotfiles"
 
 check "security.ollama_no_duplicate_supervisor" "Dotfiles does not install an Ollama supervisor or warmup" \
   "[ ! -e '$DOTFILES_DIR/launchagents/com.dotfiles.ollama.plist.tmpl' ] && [ ! -e '$DOTFILES_DIR/launchagents/com.dotfiles.local-ai-warmup.plist.tmpl' ]" \
-  "upgrade dotfiles and run dotfiles apply"
+  "" \
+  "Dotfiles still installs an Ollama supervisor — upgrade dotfiles, then run dotfiles apply"
 
 check "security.jq_shim" "jq shim in dotfiles/bin (symlink to adhoc-signed Homebrew jq)" \
   "[ -L '$DOTFILES_DIR/bin/jq' ] && [ -x '$DOTFILES_DIR/bin/jq' ]" \
@@ -455,7 +476,8 @@ fi
 
 check "security.recurring_automation_no_blocked_node" "Recurring apply and doctor avoid blocked Node.js Foundation execution" \
   "[ -x '$DOTFILES_DIR/bin/dotfiles-disable-blocked-node-automation' ] && grep -q 'endpoint-node-publisher-blocked' '$DOTFILES_DIR/.chezmoiscripts/run_after_agentbrew-sync.sh' && grep -q 'endpoint-node-publisher-blocked' '$DOTFILES_DIR/bin/dotfiles-upgrade' && grep -q 'DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER' '$DOTFILES_DIR/bin/dotfiles-doctor'" \
-  "upgrade dotfiles; agentbrew sync, weekly topgrade, and Node-dependent doctors must remain endpoint-policy gated"
+  "" \
+  "Recurring jobs can run blocked Node.js — upgrade dotfiles"
 
 _blocked_node_jobs_unloaded() {
   local plist label agent_node=""
@@ -519,7 +541,8 @@ fi
 
 check "security.ollama_publisher_safe_mode" "Ollama supervisor never starts the blocked publisher without exception opt-in" \
   "grep -q 'DOTFILES_ALLOW_BLOCKED_OLLAMA_PUBLISHER' '$DOTFILES_DIR/bin/ollama-launchagent' && grep -q 'TeamIdentifier=.*BLOCKED_TEAM_ID' '$DOTFILES_DIR/bin/ollama-launchagent'" \
-  "upgrade dotfiles; keep Ollama startup publisher-gated until its machine-scoped exception is approved"
+  "" \
+  "Ollama can start without the publisher gate — upgrade dotfiles"
 
 # ── Python shims: python3 / python3.13 ───────────────────────────
 # uv ships python-build-standalone without publisher authority. Ad-hoc signing
@@ -566,7 +589,8 @@ fi
 
 check "security.recurring_automation_no_publisher_na_python" "Recurring apply and doctor avoid unsigned Python execution" \
   "grep -q 'AGENTBREW_MCPM_BIN=/nonexistent/' '$DOTFILES_DIR/.chezmoiscripts/run_after_agentbrew-sync.sh' && grep -q 'endpoint-policy safe mode' '$DOTFILES_DIR/.chezmoiscripts/run_after_install_local_llm.sh.tmpl' && grep -q 'DOTFILES_ALLOW_PUBLISHER_NA_PYTHON' '$DOTFILES_DIR/.chezmoiscripts/run_after_uv-tools.sh' && grep -q 'local-llm' '$DOTFILES_DIR/bin/dotfiles-doctor' && grep -q 'DOTFILES_ALLOW_PUBLISHER_NA_PYTHON' '$DOTFILES_DIR/bin/dotfiles-doctor'" \
-  "upgrade dotfiles; recurring JSON edits must use /usr/bin/plutil and Python-dependent doctors must stay gated"
+  "" \
+  "Recurring jobs can run unsigned Python — upgrade dotfiles"
 
 _security_agent_git_guard_ready() {
   local dir="$HOME/.config/dotfiles/hooks" config hook
@@ -600,7 +624,8 @@ check_advisory "security.agent_git_guard_parser" "a recognized managed Git guard
 
 check "security.agent_hooks_no_publisher_na_python" "High-frequency agent hooks parse JSON with Apple plutil, not unsigned Python" \
   "grep -q '/usr/bin/plutil' '$DOTFILES_DIR/agent-hooks/prepend-endpoint-path.sh' && grep -q '/usr/bin/plutil' '$DOTFILES_DIR/agent-hooks/block-dangerous-git.sh' && ! grep -vE '^[[:space:]]*#' '$DOTFILES_DIR/agent-hooks/prepend-endpoint-path.sh' '$DOTFILES_DIR/agent-hooks/block-dangerous-git.sh' | grep -qE '(^|[[:space:]])python3([[:space:]]|$)'" \
-  "upgrade dotfiles; pre-tool hooks must not execute Python before every agent command"
+  "" \
+  "Agent hooks can run unsigned Python — upgrade dotfiles"
 
 check "security.python3_not_system" "python3 does not resolve to /usr/bin/python3 (endpoint agent blocks system python)" \
   "! command -v python3 >/dev/null 2>&1 || [ \"\$(command -v python3)\" != '/usr/bin/python3' ]" \
@@ -733,7 +758,8 @@ if [ -d "$DOTFILES_DIR/launchagents" ]; then
   done < <(find "$DOTFILES_DIR/launchagents" -maxdepth 1 \( -name '*.plist.tmpl' -o -name '*.plist' \) 2>/dev/null)
   check "security.launchagent_path_shims" "LaunchAgent PATH keys use launchagent-path template or dotfiles bin" \
     "[ $_la_path_bad -eq 0 ]" \
-    "Use {{ template \"launchagent-path\" . }} in launchagents/*.plist.tmpl — see .chezmoitemplates/launchagent-path"
+    "" \
+  "LaunchAgent PATH keys skip the template — use .chezmoitemplates/launchagent-path in launchagents/*.plist.tmpl"
 fi
 
 check "security.grep_shim" "grep shim in dotfiles/bin (symlink to adhoc-signed Homebrew ggrep)" \
@@ -1236,7 +1262,8 @@ for _hooks_scan_dir in \
     check "security.hooks_use_bootstrap.${_hook_rel//\//_}" \
       "Hook $_hook_rel invokes endpoint tools without bootstrap-endpoint-path" \
       "false" \
-      "Wrap with with-endpoint-path.sh or source bootstrap-endpoint-path.sh"
+      "" \
+      "Hook $_hook_rel invokes endpoint tools without bootstrap-endpoint-path — wrap it with with-endpoint-path.sh or source bootstrap-endpoint-path.sh"
   done < <("$_DOTFILES_FIND" "$_hooks_scan_dir" -maxdepth 1 -type f \( -name '*.sh' -o -perm -111 \) 2>/dev/null)
 done
 if [ "$_hooks_bootstrap_bad" -eq 0 ]; then
@@ -1415,7 +1442,8 @@ while IFS= read -r _la_env_plist; do
     [ "$_la_env_rel" = "$_la_env_plist" ] && _la_env_rel="${_la_env_plist#"$HOME"/}"
     check "security.launchagent_no_env.${_la_env_rel//\//_}" "LaunchAgent $_la_env_rel must not use /usr/bin/env in ProgramArguments" \
       "false" \
-      "Replace /usr/bin/env with /bin/bash + a run-*.sh wrapper; then launchctl bootstrap gui/\$(id -u) '$_la_env_plist'"
+      "" \
+      "LaunchAgent $_la_env_rel uses /usr/bin/env — use /bin/bash and a run-*.sh wrapper, then launchctl bootstrap gui/\$(id -u) '$_la_env_plist'"
   fi
 done < <({
   "$_DOTFILES_FIND" "$DOTFILES_DIR/launchagents" -maxdepth 1 \( -name '*.plist.tmpl' -o -name '*.plist' \) 2>/dev/null

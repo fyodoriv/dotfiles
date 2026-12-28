@@ -229,3 +229,19 @@ SH
   source "$TEST_DOTFILES/modules/local-ai/doctor.sh"
   [ "$seen" = yes ]
 }
+
+@test "local-ai: guidance is shown as advice, never run as a repair" {
+  _ollama_installed() { return 0; }
+  _ollama_up() { return 1; }
+  local seen=0 bad=""
+  check_advisory() { :; }
+  check() {
+    case "$1" in local-ai.oc_alias|local-ai.opencode_tools_enabled)
+      seen=$((seen + 1))
+      [ -z "$4" ] && [ -n "${5:-}" ] || bad="$bad $1" ;;
+    esac
+  }
+  source "$TEST_DOTFILES/modules/local-ai/doctor.sh"
+  [ "$seen" -eq 2 ]
+  [ -z "$bad" ]
+}

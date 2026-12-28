@@ -304,10 +304,11 @@ if [ -f "$_JB_RECOMMENDED" ] && [ -n "$(_jb_find_ides)" ]; then
     # the only IDE is open, the script logs the close-and-retry hint and
     # exits 0; the check stays red until the operator closes the IDE and
     # the fixer runs again. FIX_TIMEOUT lengthened because plugin downloads
-    # over a slow corp link can exceed the 30s default.
-    check "plugins.recommended.$_slug" \
+    # over a slow corp link can exceed the 30s default. The doctor reads it
+    # around the repair, so it is set on the `check` call, not in the repair.
+    FIX_TIMEOUT=180 check "plugins.recommended.$_slug" \
       "$_plugin_id installed in some JetBrains IDE" \
       "_jb_recommended_installed '$_plugin_id'" \
-      "FIX_TIMEOUT=180 '$DOTFILES_DIR/bin/jetbrains-install-plugins'"
+      "'$DOTFILES_DIR/bin/jetbrains-install-plugins'"
   done < "$_JB_RECOMMENDED"
 fi

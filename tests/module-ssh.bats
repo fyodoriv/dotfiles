@@ -131,3 +131,24 @@ teardown() {
   source "$doctor"
   [ "$pass_count" -eq 1 ]
 }
+
+@test "ssh: permissions follow a linked config, also in a home with a space" {
+  export HOME="$TEST_DIR/my home"
+  mkdir -p "$HOME/.ssh"
+  echo "Host *" > "$TEST_DIR/linked-config"
+  chmod 600 "$TEST_DIR/linked-config"
+  ln -s "$TEST_DIR/linked-config" "$HOME/.ssh/config"
+  echo "managed.ssh" >> "$OVERRIDES_FILE"
+  echo "ssh.sockets_dir" >> "$OVERRIDES_FILE"
+  local doctor="$BATS_TEST_DIRNAME/../modules/ssh/doctor.sh"
+  source "$doctor"
+  [ "$pass_count" -eq 1 ]
+  [ "$fail_count" -eq 0 ]
+  chmod 644 "$TEST_DIR/linked-config"
+  FIX_MODE=true
+  source "$doctor"
+  [ "$fix_count" -eq 1 ]
+  FIX_MODE=false
+  source "$doctor"
+  [ "$pass_count" -eq 2 ]
+}

@@ -2,18 +2,26 @@ name: Brew Audit
 on:
   schedule:
     - cron: '37 9 1 * *' # First day of each month at 09:37 UTC
-  workflow_dispatch: # Allow manual trigger
+    - cron: '53 9 * * 0'
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: Choose the monthly audit or a weekly probe
+        type: choice
+        options: [audit, current, broken]
+        default: audit
 
 permissions:
   contents: read
   issues: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}
   cancel-in-progress: true
 
 jobs:
   audit-manifest:
+    if: github.event.schedule == '37 9 1 * *' || inputs.upstream == 'audit'
     runs-on: macos-latest
     concurrency:
       group: dotfiles-macos-2
@@ -70,3 +78,95 @@ jobs:
         run: |
           echo "## Brew Audit Results" >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' "$AUDIT_SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+
+  upstream:
+    if: github.event.schedule == '53 9 * * 0' || inputs.upstream == 'current' || inputs.upstream == 'broken'
+    runs-on: macos-15-intel
+    timeout-minutes: 7
+    concurrency:
+      group: dotfiles-macos-2
+      queue: max
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.report.outputs.body }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      DOTFILES_CI: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create a disposable home
+        run: |
+          echo "HOME=$(mktemp -d "$RUNNER_TEMP/upstream.XXXXXX")" >> "$GITHUB_ENV"
+      - name: Refresh Homebrew and record versions
+        run: |
+          brew update
+          brew install bash bats-core chezmoi topgrade mise
+          for tool in chezmoi topgrade mise; do
+            "$(brew --prefix "$tool")/bin/$tool" --version >> "$RUNNER_TEMP/versions"
+            echo "$(brew --prefix "$tool")/bin" >> "$GITHUB_PATH"
+          done
+          cat "$RUNNER_TEMP/versions"
+      - name: Plant a render failure in the disposable checkout
+        if: inputs.upstream == 'broken'
+        run: echo '{{ invalidUpstreamFunction }}' >> dot_config/topgrade.toml.tmpl
+      - name: Check the shadow preset, render, scratch apply and headless upgrade
+        id: checks
+        shell: bash
+        env:
+          DOTFILES_INSTALL_PROFILE: full
+        run: |
+          mkdir -p "$HOME/.config"
+          ln -s "$PWD/mise" "$HOME/.config/mise"
+          bin/dotfiles-mise plan
+          chezmoi init --source "$PWD" --no-tty --promptDefaults
+          chezmoi apply --dry-run --no-tty
+          bats --filter 'chezmoi apply succeeds on clean HOME' tests/chezmoi.bats
+          bats tests/topgrade-config.bats
+      - name: Print the failure report
+        id: report
+        if: failure() && steps.checks.outcome == 'failure'
+        run: |
+          {
+            echo 'The weekly upstream compatibility check failed.'
+            echo
+            cat "$RUNNER_TEMP/versions"
+            echo
+            echo "[Failed checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo
+            echo '---'
+            echo '_🤖 Written by an agent, not Fyodor. Ping me if this looks off._'
+          } | tee "$RUNNER_TEMP/report.md"
+          {
+            echo 'body<<END_REPORT'
+            cat "$RUNNER_TEMP/report.md"
+            echo 'END_REPORT'
+          } >> "$GITHUB_OUTPUT"
+
+  report-upstream:
+    needs: upstream
+    if: failure() && needs.upstream.outputs.report != '' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      issues: write
+    steps:
+      - name: Update the open report or create one
+        env:
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.upstream.outputs.report }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "$REPORT" > "$RUNNER_TEMP/report.md"
+          title='Weekly upstream compatibility failure'
+          number=$(gh issue list --state open --author 'github-actions[bot]' --search "in:title \"$title\"" \
+            --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/report.md"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/report.md"
+          fi

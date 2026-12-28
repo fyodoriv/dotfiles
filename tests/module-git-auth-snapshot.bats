@@ -47,6 +47,7 @@ setup() {
     esac
   }
   chezmoi() { printf 'false\n'; }
+  launchctl() { :; }
   check_managed() { :; }
   check_symlink() { :; }
   check_advisory() { :; }
@@ -55,10 +56,22 @@ setup() {
     $LIST_MODE && return 0
     $OVERRIDE_AUTH_CHECKS && return 0
     case "$id" in git.gh_auth|git.gh_scope.*) ;; *) return 0 ;; esac
+    printf '%s %s\n' "$id" "${5:-}" >> "$TEST_DIR/help"
     if [ "$id" = git.gh_auth ] && $OVERRIDE_AUTH_ONLY; then return 0; fi
     if eval "$test_cmd" >/dev/null 2>&1; then result=0; else result=$?; fi
     printf '%s:%s\n' "$id" "$result" >> "$CHECK_RESULTS"
   }
+}
+
+@test "doctor requests only scopes used by PRs and optional workflow pushes" {
+  GH_ADMIN_SCOPES=true
+  GH_AUTH_FIXTURE_OUTPUT='Token scopes: repo, workflow'
+  source "$MODULE"
+  [ "$(grep '^git.gh_scope' "$CHECK_RESULTS")" = $'git.gh_scope.repo:0\ngit.gh_scope.workflow:0' ]
+  grep -q 'git.gh_auth .*You:.*gh auth login -h github.com' "$TEST_DIR/help"
+  for scope in repo workflow; do
+    grep -q "git.gh_scope.$scope .*You:.*gh auth refresh -h github.com -s $scope" "$TEST_DIR/help"
+  done
 }
 
 @test "git auth snapshot probes once while retaining normal auth and scope checks" {

@@ -110,9 +110,12 @@ PY
 
 @test "resilience-setup: unattended missing app never installs or opens a store" {
   setup_unattended_wizard
+  printf '#!/bin/sh\necho tmux >> "$CALL_LOG"\n' > "$STUB_BIN/tmux"
   run "$TEST_PYTHON" "$TEST_DIR/wizard-runner.py" no-tty "$BATS_TEST_DIRNAME/../bin/dotfiles-resilience-setup"
   [ "$status" -eq 0 ]
   local wizard_output="$output"
+  [ ! -s "$CALL_LOG" ]
+  [[ "$wizard_output" == *"You:"*"dotfiles-resilience-setup"* ]]
   run grep -E '^(mas install|brew install|open )' "$CALL_LOG"
   [ "$status" -eq 1 ]
   [[ "$wizard_output" == *"App Store"* ]]

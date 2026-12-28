@@ -15,6 +15,7 @@ SCRIPT="$BATS_TEST_DIRNAME/../bin/agent-scratch-prune"
 setup() {
   TEST_DIR="$(mktemp -d)"
   export HOME="$TEST_DIR/home"
+  unset XDG_STATE_HOME XDG_RUNTIME_DIR FNM_MULTISHELL_PATH
   mkdir -p "$HOME"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
@@ -848,6 +849,76 @@ make_clone_in_venv() {
 stub_ps() {
   printf '#!/bin/bash\n%s\n' "$1" > "$TEST_DIR/stub/ps"
   chmod +x "$TEST_DIR/stub/ps"
+}
+
+@test "fnm dry run and cleanup keep live or reused PIDs, fresh links and other entries" {
+  local dir="$STATE/fnm_multishells" odd=$'73_1000\n'
+  mkdir -p "$dir/74_1000"
+  touch "$dir/75_1000" "$HOME/target"
+  ln -s "$HOME/target" "$dir/71_1000"
+  ln -s missing "$dir/72_1000"
+  ln -s missing "$dir/$odd"
+  ln -s missing "$dir/76_1000.extra"
+  touch -h -t 202001010000 "$dir"/*
+  ln -s missing "$dir/77_1000"
+  stub_ps 'case "$*" in *pid=*) echo 72 ;; *) echo idle ;; esac'
+  run "$SCRIPT" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] would remove 1 fnm"* ]]
+  [ -L "$dir/71_1000" ]
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -L "$dir/71_1000" ]
+  [ -f "$HOME/target" ]
+  [ -L "$dir/72_1000" ]
+  [ -L "$dir/$odd" ]
+  [ -d "$dir/74_1000" ]
+  [ -f "$dir/75_1000" ]
+  [ -L "$dir/76_1000.extra" ]
+  [ -L "$dir/77_1000" ]
+}
+
+@test "fnm uses alternate roots even above the disk threshold and skips unsafe snapshots" {
+  export XDG_STATE_HOME="$HOME/custom state" XDG_RUNTIME_DIR="$HOME/run"
+  export FNM_MULTISHELL_PATH="$HOME/other/fnm_multishells/42_1000"
+  local root
+  for root in "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$HOME/other"; do
+    mkdir -p "$root/fnm_multishells"
+    ln -s missing "$root/fnm_multishells/71_1000"
+    touch -h -t 202001010000 "$root/fnm_multishells/71_1000"
+  done
+  printf '#!/bin/bash\necho header\necho "vol 0 0 200000000 0%% /"\n' > "$TEST_DIR/stub/df"
+  chmod +x "$TEST_DIR/stub/df"
+  stub_ps 'echo 42; echo broken'
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/other/fnm_multishells/71_1000" ]
+  stub_ps 'echo 42'
+  run "$SCRIPT" --low-space
+  [ "$status" -eq 0 ]
+  for root in "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$HOME/other"; do
+    [ ! -L "$root/fnm_multishells/71_1000" ]
+  done
+}
+
+@test "fnm streams 50000 links with one PID snapshot in under 60 seconds" {
+  python3 - "$STATE/fnm_multishells" <<'PY'
+import os, sys
+os.mkdir(sys.argv[1])
+os.chdir(sys.argv[1])
+for i in range(50000):
+    name = f"71_{1000000000000 + i}"
+    os.symlink("missing", name)
+    os.utime(name, (1, 1), follow_symlinks=False)
+PY
+  stub_ps 'case "$*" in *pid=*) echo 42 >> "$HOME/calls"; echo 42 ;; *) echo idle ;; esac'
+  local start=$SECONDS
+  run "$SCRIPT" --weekly
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"removed 50000 fnm"* ]]
+  [ "$(cat "$HOME/calls")" = 42 ]
+  rmdir "$STATE/fnm_multishells"
+  [ "$((SECONDS - start))" -lt 60 ]
 }
 
 @test "deletes no scratch when ps fails" {

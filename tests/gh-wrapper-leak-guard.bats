@@ -820,3 +820,17 @@ Actions: ${{ github.event.pull_request.number }} and github.event.repository.nam
     "$GH_WRAPPER" pr comment 8 -R fyodoriv/careerbrew --body "plain text"
   assert_blocked "pattern file"
 }
+
+@test "public request rejects a quoted private mailbox" {
+  echo "OSS_READINESS_PRIVATE_EMAIL_PATTERN='@private[.]example$'" >> "$PATTERN_FILE"
+  run "$GH_WRAPPER" issue comment 3 --repo octo/tool --body 'Contact "hidden user"@private.example.'
+  assert_blocked "body: private email"
+  [[ "$output" != *private.example* ]]
+}
+
+@test "private request accepts a quoted private mailbox" {
+  echo "OSS_READINESS_PRIVATE_EMAIL_PATTERN='@private[.]example$'" >> "$PATTERN_FILE"
+  export STUB_VISIBILITY=private
+  run "$GH_WRAPPER" issue comment 3 --repo octo/tool --body 'Contact "hidden user"@private.example.'
+  assert_posted
+}

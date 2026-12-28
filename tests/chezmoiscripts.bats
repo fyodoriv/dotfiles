@@ -149,6 +149,37 @@ PY
   [ -z "$(ls -A "$HOME")" ] || { ls -A "$HOME"; return 1; }
 }
 
+@test "bootstrap: a key added while a question is open stays (#1676)" {
+  stub_bootstrap_tools
+  # No file at the start: it appears while the question is open.
+  python3 - "$TEST_DOTFILES/.chezmoiscripts/run_once_bootstrap.sh" <<'PY'
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", sys.argv[1]])
+seen = b""
+def wait_for(text):
+    global seen
+    while text not in seen:
+        seen += os.read(fd, 1024)
+wait_for(b"Your name (required)")
+with open(os.path.join(os.environ["HOME"], ".gitconfig.local"), "a") as f:
+    f.write("[issue]\n\tkept = yes\n")
+os.write(fd, b"Ada Example\n")
+wait_for(b"Your email (required)")
+os.write(fd, b"ada@example.com\n")
+try:
+    while os.read(fd, 1024):
+        pass
+except OSError:
+    pass
+os.waitpid(pid, 0)
+PY
+  [ "$(git config -f "$HOME/.gitconfig.local" user.name)" = "Ada Example" ]
+  [ "$(git config -f "$HOME/.gitconfig.local" user.email)" = "ada@example.com" ]
+  [ "$(git config -f "$HOME/.gitconfig.local" issue.kept)" = "yes" ]
+}
+
 @test "bootstrap: the example name and email count as not set (#1676)" {
   stub_bootstrap_tools
   printf '[user]\n\tname = Your Name\n\temail = your@email.com\n[core]\n\teditor = vi\n' > "$HOME/.gitconfig.local"

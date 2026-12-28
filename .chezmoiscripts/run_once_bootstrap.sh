@@ -100,6 +100,9 @@ if [ -n "$identity_source" ]; then
   elif [ -z "$git_name" ] || [ -z "$git_email" ]; then
     echo "  ○ No terminal: edit ~/.gitconfig.local to set your git name and email."
   fi
+  # Read the file again: it can have changed while a question was open. Only
+  # the unset name and email change in the file as it is now.
+  [ ! -f "$GITCONFIG_LOCAL" ] || identity_source="$GITCONFIG_LOCAL"
   # Escape special characters for sed replacement (handles / \ & |)
   _sed_escape() { printf '%s' "$1" | sed 's/[\\&|]/\\&/g'; }
   # A linked file stays a link: write to what it points at.
@@ -117,6 +120,9 @@ if [ -n "$identity_source" ]; then
   if [ -n "$git_email" ]; then
     sed -i.bak "s|$_email_unset|\1$(_sed_escape "$git_email")|" "$tmp" && rm -f "$tmp.bak"
   fi
+  # A file made while a question was open can lack the name or email line.
+  [ -z "$git_name" ] || git config -f "$tmp" user.name >/dev/null || git config -f "$tmp" user.name "$git_name"
+  [ -z "$git_email" ] || git config -f "$tmp" user.email >/dev/null || git config -f "$tmp" user.email "$git_email"
   mv "$tmp" "$target"
   echo "✓ Wrote ~/.gitconfig.local"
 fi

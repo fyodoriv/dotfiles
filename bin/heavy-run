@@ -988,7 +988,8 @@ exec perl -e "$common_code"'
       elsif (%f) { $s{invalid_project} = 1; }
       else { $s{unowned}{$k} = 1; }
       push @{$s{runs}}, { id => "s$k", start => $f{start} // 9e9, key => $f{key},
-        mark => "$slotdir/s$k.paused", nopause => ($f{nopause} // 0) };
+        mark => "$slotdir/s$k.paused", nopause => ($f{nopause} // 0),
+        paused => $f{paused}, paused_since => $f{paused_since} };
     }
     for my $k (slot_files($slotdir)) {
       next unless held("$slotdir/$k");
@@ -1011,7 +1012,8 @@ exec perl -e "$common_code"'
     my ($run, $known, $now) = @_;
     my $secs = defined $run->{key} ? $known->{$run->{key}} : undef;
     return undef unless defined $secs && $run->{start} <= $now;
-    my $left = $secs - ($now - $run->{start});
+    my $paused = ($run->{paused} // 0) + ($run->{paused_since} ? $now - $run->{paused_since} : 0);
+    my $left = $secs - ($now - $run->{start} - $paused);
     return $left <= -60 ? undef : $left > 0 ? $left : 0;
   }
 
@@ -1264,6 +1266,14 @@ exec perl -e "$common_code"'
     if ($guard && ($rt_reason eq "" || $rt_limit)) {
       my @mem = sort { $a->{start} <=> $b->{start} || $a->{id} cmp $b->{id} } grep { !$_->{excl} && !$_->{nopause} } @runs;
       if (@mem > 1 && (my $pr = memo("pressure", \&pressure)) ne "") {
+        # Under warn the run that ends first goes on, so a long old run does not
+        # stall the rest. No history counts as longest; ties go to the oldest.
+        # A run with no mark cannot stop, so it stays the one that goes on.
+        if ($pr eq "memory pressure warn") {
+          my ($known, $now) = (durations(), Time::HiRes::time());
+          my %left = map { $_->{id} => $_->{mark} ? time_left($_, $known, $now) // 9e9 : -1 } @mem;
+          @mem = sort { $left{$a->{id}} <=> $left{$b->{id}} } @mem;
+        }
         $pause{$_->{mark}} //= "$pr (older runs go first)" for grep { $_->{mark} } @mem[1 .. $#mem];
       }
     }
@@ -1524,12 +1534,16 @@ exec perl -e "$common_code"'
   my ($load0, $peak, $peak_at, $busy0) = (load1(), 0, 0, snapshot()->{busy});
   $peak = $load0;
   my ($stopped, $stopped_at, $stopped_for) = (0, 0, 0);
+  my $stop_why = "";
   # Every STOP and CONT goes through here, so the stopped time adds up.
   my $set_stopped = sub {
     my ($on) = @_;
     return if $on == $stopped;
     if ($on) { $stopped_at = monotonic(); } else { $stopped_for += monotonic() - $stopped_at; }
     $stopped = $on;
+    # A run the watchdog stops keeps its "stopped=" line.
+    put($ownerfile, $record . sprintf("paused=%d\n", $stopped_for)
+      . ($on ? sprintf("paused_since=%.3f\n", Time::HiRes::time()) : "")) if $stop_why eq "";
   };
   for my $sig (@handled) {
     $SIG{$sig} = sub {
@@ -1570,7 +1584,7 @@ exec perl -e "$common_code"'
   my $clock = sub { return Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) };
   my ($last_loop, $ran, $used, $idle_from, $used_from, $looked, $reported, %cpu_seen) = ($clock->(), 0, 0);
   $idle_from = $used_from = $looked = $last_loop;
-  my ($stop_why, $kill_at, $scanned, %victims) = ("", 0, 0);
+  my ($kill_at, $scanned, %victims) = (0, 0);
   # "[dd-]hh:mm:ss" (Linux) or "m:ss.cc" (macOS).
   sub cpu_seconds {
     my ($t) = @_;

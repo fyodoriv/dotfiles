@@ -7,6 +7,11 @@
 # unpins only what it pinned: ~/.local/state/dotfiles/upstream-holds lists them.
 # No network or an unreadable answer changes nothing. It never fails the caller.
 
+# _upstream_holds_save <file> <names>: replace the record in one step.
+_upstream_holds_save() {
+  mkdir -p "${1%/*}" 2>/dev/null && printf '%s\n' "$2" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+
 upstream_holds_sync() {
   [ "${DOTFILES_UPSTREAM_HOLDS:-1}" = 1 ] || return 0
   local tool
@@ -22,6 +27,7 @@ upstream_holds_sync() {
     "https://api.github.com/repos/$repo/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
     2>/dev/null)" || return 0
   [ -n "$answer" ] || return 0
+  # Only the bot and the repo owner can edit the bot's issue, so trust its lines.
   # The repo is public: anyone can open an issue with this title, so the author
   # must be the bot, and only the checked formulas are read.
   failed="$(printf '%s' "$answer" | jq -r '
@@ -43,17 +49,27 @@ upstream_holds_sync() {
     fi
   done
 
+  # Accepted loss: a hand pin that replaces an automatic one is freed with it.
   while read -r formula version; do
     [ -n "$formula" ] || continue
     # A pin that is already there stays as it is, whoever made it.
     grep -qx "$formula" <<< "$pinned" && continue
     # Not a Homebrew formula on this Mac: nothing to hold.
     brew list --versions "$formula" >/dev/null 2>&1 || continue
-    brew pin "$formula" >/dev/null 2>&1 || continue
+    # Record first: a stop after the pin must leave a pin that gets released.
     grep -qx "$formula" <<< "$held" || held="$held${held:+$'\n'}$formula"
+    if ! _upstream_holds_save "$state" "$held"; then
+      echo "○ Not holding $formula: cannot write $state."
+      held="$(grep -vx "$formula" <<< "$held" || true)"
+      continue
+    fi
+    if ! brew pin "$formula" >/dev/null 2>&1; then
+      held="$(grep -vx "$formula" <<< "$held" || true)"
+      continue
+    fi
     echo "○ Held $formula: the weekly upstream check failed on $version. It is freed when that issue closes."
   done <<< "$failed"
 
-  mkdir -p "${state%/*}" && printf '%s\n' "$held" > "$state"
+  _upstream_holds_save "$state" "$held" || true
   return 0
 }

@@ -162,7 +162,11 @@ jobs:
             # The Mac reads these lines and pins the formula (lib/upstream-holds.sh).
             for check in "mise:$MISE" "chezmoi:$CHEZMOI" "topgrade:$TOPGRADE"; do
               if [ "${check#*:}" = failure ]; then
-                echo "Failed formula: $(brew list --versions "${check%%:*}")"
+                line=$(brew list --versions "${check%%:*}") || line=""
+                read -r name version _ <<< "$line"
+                if [ -n "$name" ] && [ -n "$version" ]; then
+                  echo "Failed formula: $name $version"
+                fi
               fi
             done
             echo
@@ -209,7 +213,7 @@ jobs:
           title='Weekly upstream compatibility failure'
           number=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" |
             jq -sr --arg title "$title" '[.[][] | select(.user.login == "github-actions[bot]" and .title == $title and .pull_request == null)][0].number // empty')
-          if [ -n "$number" ] && ! grep -q '^Failed formula: ' "$RUNNER_TEMP/report.md"; then
+          if [ -n "$number" ] && ! grep -qE '^Failed formula: [^ ]+ [^ ]+' "$RUNNER_TEMP/report.md"; then
             # Keep the open holds: this run could not say which formula fails.
             gh issue comment "$number" --body-file "$RUNNER_TEMP/report.md"
           elif [ -n "$number" ]; then

@@ -567,3 +567,55 @@ SH
   [ "$status" -eq 100 ]
   [[ "$output" == *"Unable to locate package"* ]]
 }
+
+@test "weekly upstream checks isolate manual probes from issue writes" {
+  ruby -ryaml -e '
+    jobs = YAML.safe_load(File.read(ARGV.first), aliases: true).fetch("jobs")
+    probe = jobs.fetch("upstream")
+    reporter = jobs.fetch("report-upstream")
+    abort unless probe.fetch("timeout-minutes") + reporter.fetch("timeout-minutes") < 10
+    abort unless probe.fetch("if").include?("53 9 * * 0")
+    abort unless probe.fetch("permissions") == {"contents" => "read"}
+    authenticated = probe.fetch("steps").select { |step| step.dig("env", "GITHUB_TOKEN") }
+    abort unless authenticated.map { |step| step["id"] } == ["shadow"]
+    setup = probe.fetch("steps").map { |step| step["run"] }.compact.join("\n")
+    %w[HOME CFFIXED_USER_HOME].each do |key|
+      abort unless setup.include?(%Q{echo "#{key}=$scratch" >> "$GITHUB_ENV"})
+    end
+    abort unless reporter.fetch("permissions") == {"issues" => "write"}
+    abort unless reporter.fetch("needs") == "upstream"
+    guard = reporter.fetch("if")
+    abort unless guard.include?("always()") && guard.include?("needs.upstream.result")
+    abort if guard.include?("outputs.report")
+    abort unless probe.fetch("steps").last.fetch("if") == "failure()"
+    abort unless guard.end_with?("&& github.event_name == \x27schedule\x27") && !guard.include?("||")
+    abort unless jobs.fetch("audit-manifest").fetch("if").include?("inputs.upstream == \x27audit\x27")
+  ' "$REPO_ROOT/.github/workflows/brew-audit.yml"
+}
+
+@test "weekly report edits only an open bot issue and handles missing probe output" {
+  export RUNNER_TEMP="$BATS_TEST_TMPDIR" GITHUB_REPOSITORY=example/dotfiles
+  export GITHUB_SERVER_URL=https://github.example.com GITHUB_RUN_ID=123 REPORT=""
+  ruby -ryaml -e '
+    puts YAML.safe_load(File.read(ARGV.first)).dig("jobs", "report-upstream", "steps", 0, "run")
+  ' "$REPO_ROOT/.github/workflows/brew-audit.yml" > "$RUNNER_TEMP/report.sh"
+  gh() {
+    if [ "$1" = api ]; then
+      [[ "$*" == *--paginate* && "$*" == *"state=open"* && "$*" != *creator=* ]] || return 1
+      printf '%s\n' '[{"number":1,"title":"Weekly upstream compatibility failure","user":{"login":"example"}}]'
+      printf '%s\n' "$PAGE_TWO"
+    else
+      echo "$1 $2 $3"
+    fi
+  }
+  export -f gh
+  export PAGE_TWO='[{"number":2,"title":"Weekly upstream compatibility failure","user":{"login":"github-actions[bot]"}}]'
+  run bash -eo pipefail "$RUNNER_TEMP/report.sh"
+  [ "$status" -eq 0 ]
+  [ "$output" = "issue edit 2" ]
+  grep -Fq 'actions/runs/123' "$RUNNER_TEMP/report.md"
+  export PAGE_TWO='[]'
+  run bash -eo pipefail "$RUNNER_TEMP/report.sh"
+  [ "$status" -eq 0 ]
+  [ "$output" = "issue create --title" ]
+}

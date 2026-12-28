@@ -2,18 +2,26 @@ name: Brew Audit
 on:
   schedule:
     - cron: '37 9 1 * *' # First day of each month at 09:37 UTC
-  workflow_dispatch: # Allow manual trigger
+    - cron: '53 9 * * 0'
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: Choose the monthly audit or a weekly probe
+        type: choice
+        options: [audit, current, broken]
+        default: audit
 
 permissions:
   contents: read
   issues: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}
   cancel-in-progress: true
 
 jobs:
   audit-manifest:
+    if: github.event.schedule == '37 9 1 * *' || inputs.upstream == 'audit'
     runs-on: macos-latest
     concurrency:
       group: dotfiles-macos-2
@@ -70,3 +78,119 @@ jobs:
         run: |
           echo "## Brew Audit Results" >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' "$AUDIT_SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+
+  upstream:
+    if: github.event.schedule == '53 9 * * 0' || inputs.upstream == 'current' || inputs.upstream == 'broken'
+    # Intel Homebrew builds these tools from source and exceeds the budget.
+    runs-on: macos-latest
+    timeout-minutes: 7
+    concurrency:
+      group: dotfiles-macos-2
+      queue: max
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.report.outputs.body }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      DOTFILES_CI: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create a disposable home
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/upstream.XXXXXX")
+          # Core Foundation resolves preferences independently of HOME.
+          echo "HOME=$scratch" >> "$GITHUB_ENV"
+          echo "CFFIXED_USER_HOME=$scratch" >> "$GITHUB_ENV"
+          mkdir -p "$scratch/Library/Containers/com.apple."{TextEdit,Safari}/Data/Library/Preferences
+      - name: Refresh Homebrew and record versions
+        run: |
+          brew update
+          brew install --force-bottle bash bats-core chezmoi topgrade mise
+          for tool in chezmoi topgrade mise; do
+            printf '%s: ' "$tool" >> "$RUNNER_TEMP/versions"
+            "$(brew --prefix "$tool")/bin/$tool" --version >> "$RUNNER_TEMP/versions"
+            echo "$(brew --prefix "$tool")/bin" >> "$GITHUB_PATH"
+          done
+          cat "$RUNNER_TEMP/versions"
+      - name: Plant a render failure in the disposable checkout
+        if: inputs.upstream == 'broken'
+        run: echo '{{ invalidUpstreamFunction }}' >> dot_config/topgrade.toml.tmpl
+      - name: Preview the mise preset
+        id: shadow
+        env:
+          # Tap resolution otherwise shares the runner's anonymous API quota.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$HOME/.config"
+          ln -s "$PWD/mise" "$HOME/.config/mise"
+          bin/dotfiles-mise plan
+      - name: Render, apply in a clean home and check headless upgrades
+        id: checks
+        shell: bash
+        env:
+          DOTFILES_INSTALL_PROFILE: full
+        run: |
+          chezmoi init --source "$PWD" --no-tty --promptDefaults
+          chezmoi apply --dry-run --no-tty
+          bats --filter 'chezmoi apply succeeds on clean HOME' tests/chezmoi.bats
+          bats tests/topgrade-config.bats
+      - name: Print the failure report
+        id: report
+        if: failure()
+        run: |
+          {
+            echo 'The weekly upstream compatibility check failed.'
+            echo
+            if [ -s "$RUNNER_TEMP/versions" ]; then
+              cat "$RUNNER_TEMP/versions"
+            else
+              echo 'Setup failed before tool versions were available.'
+            fi
+            echo
+            echo "[Failed checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo
+            echo '---'
+            echo '_🤖 Written by an agent, not Fyodor. Ping me if this looks off._'
+          } | tee "$RUNNER_TEMP/report.md"
+          {
+            echo 'body<<END_REPORT'
+            cat "$RUNNER_TEMP/report.md"
+            echo 'END_REPORT'
+          } >> "$GITHUB_OUTPUT"
+
+  report-upstream:
+    needs: upstream
+    # A timeout can stop the Mac before it emits the report.
+    if: always() && needs.upstream.result != 'success' && needs.upstream.result != 'skipped' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      issues: write
+    steps:
+      - name: Update the open report or create one
+        env:
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.upstream.outputs.report }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if [ -z "$REPORT" ]; then
+            REPORT=$(printf '%s\n\n%s\n\n%s\n%s' \
+              'The weekly probe stopped before it could report versions.' \
+              "[Check the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" \
+              '---' '_🤖 Written by an agent, not Fyodor. Ping me if this looks off._')
+          fi
+          printf '%s\n' "$REPORT" > "$RUNNER_TEMP/report.md"
+          title='Weekly upstream compatibility failure'
+          number=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" |
+            jq -sr --arg title "$title" '[.[][] | select(.user.login == "github-actions[bot]" and .title == $title and .pull_request == null)][0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/report.md"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/report.md"
+          fi

@@ -139,3 +139,20 @@ EOF
   [ "$status" -eq 0 ]
   [ "$output" = "1.0.1" ]
 }
+
+@test "npmrc renders with macOS awk restrictions on multiline assignments" {
+  # Reject multiline -v values on Linux too. Use the system awk for the render.
+  cat > "$FIXTURE/awk" <<'SH'
+#!/bin/bash
+prev=
+for arg do
+  if [[ "$prev" == -v && "$arg" == *$'\n'* ]]; then exit 2; fi
+  prev=$arg
+done
+command -p awk "$@"
+SH
+  chmod +x "$FIXTURE/awk"
+  run env PATH="$FIXTURE:$PATH" sh "$MODIFY" <<<'strict-ssl=true'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"loglevel=warn"* && "$output" == *"strict-ssl=true"* ]]
+}

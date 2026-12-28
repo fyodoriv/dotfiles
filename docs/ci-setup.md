@@ -304,7 +304,7 @@ previous commit. It uses the fastest run and the paired median to filter noise.
 - **No secrets.** No workflow reads a secret. A pull request from a fork gets a read-only token.
 - **Leak gates stay local.** The private-pattern file lives only on the owner's machine and is never uploaded. A hosted runner cannot run that gate, so the pre-commit hook, the pre-push hook, and `bin/gh` stay the authority ([privacy-gates.md](privacy-gates.md)). No step prints the environment.
 - **Actions and cloned code are pinned.** Every `uses:` names a full commit SHA, and only GitHub-owned actions are used. A workflow that runs `git clone` must also check out a full commit SHA. The coverage job uses the Homebrew Bats, not a clone. `tests/github-workflows.bats` enforces all of this. Dependabot proposes the SHA updates.
-- **Also armed when Actions is on**: `brew-audit.yml` runs on the 1st of each month and may open a public issue. [Release on need](../README.md#releases) publishes eligible changes after green push CI. `release.yml` handles manual `v*` tags.
+- **Also armed when Actions is on**: `brew-audit.yml` runs weekly and on the 1st of each month and may open a public issue. [Release on need](../README.md#releases) publishes eligible changes after green push CI. `release.yml` handles manual `v*` tags.
 - **Bot commits to `feat/chezmoi`**: `inventory-ledger-refresh.yml` runs daily (and by hand: `gh workflow run inventory-ledger-refresh.yml`). It runs `scripts/inventory-ledger-refresh.sh`, which regenerates the Rust inventory ledgers once. The job commits and pushes only when they change. It refuses to commit any file other than the three generated ledgers and the five hand-kept boundary reviews, and it has no pull request trigger, so fork code never gets its write token. Branch protection is off and Actions cannot open pull requests here, so this is the one exception to the PR-only rule.
 - **Local only**: the leak gates above, and anything that needs `sudo` or a login session.
 - **Turn it off**: `gh api -X PUT repos/fyodoriv/dotfiles/actions/permissions -F enabled=false`. Tests then run nowhere unless a human sets `DOTFILES_ALLOW_LOCAL_TESTS=1` and runs `make check` by hand.
@@ -472,6 +472,28 @@ The script reads from environment-variable stubs in tests
 verified without the network — see `tests/tasks-lint.bats`.
 
 ---
+
+## Weekly upstream check
+
+At 09:53 UTC on Sunday, Brew Audit gives the latest Homebrew
+chezmoi, Topgrade and mise seven minutes in a disposable home.
+Both `HOME` and `CFFIXED_USER_HOME` point to the scratch directory.
+Empty Safari and TextEdit containers let mise preview sandboxed settings.
+Only the mise preview uses the read-only GitHub token to resolve taps.
+A separate Linux job has two minutes to report failures. The Mac previews
+the mise preset and full chezmoi profile, applies files without lifecycle
+scripts in a clean home and tests headless Topgrade. A failed check, install error or timeout creates
+or updates one open bot issue with a run link and any available versions.
+The render uses system awk. The npm modifier passes its multiline header
+through the environment because macOS awk rejects newlines in `-v` values.
+
+Run one probe at a time. Manual runs only log the report. The second
+command plants an invalid template and should fail.
+
+```sh
+gh workflow run brew-audit.yml -f upstream=current
+gh workflow run brew-audit.yml -f upstream=broken
+```
 
 ## Enabling CI on a fork
 

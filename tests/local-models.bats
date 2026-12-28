@@ -250,6 +250,7 @@ reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/ap
 }
 
 family_fixture() {
+  model_age qwen3:14b 20
   printf 'qwen qwen3:32b\n' > "$LOCAL_MODELS_CURRENT"
   printf '%s\n' 'qwen3:32b new 20 GB now' 'qwen3:14b loaded 9 GB now' \
     'qwen3-coder:30b pinned 18 GB now' 'qwen3.6:27b idle 17 GB now' > "$FAKE_STATE"
@@ -375,6 +376,10 @@ cleanup_fixture() {
   run "$SCRIPT" status --active-checkouts
   [ "$status" -eq 1 ]
   [[ "$output" == *"age unknown"*"ERROR: qwen has"* ]]
+  run "$SCRIPT" prune
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kept model of unknown age: qwen3:4b"* ]]
+  [[ "$output" != *"would remove"* ]]
   [ ! -f "$FAKE_LOG" ]
 }
 
@@ -668,6 +673,7 @@ cleanup_fixture() {
     'qwen2.5vl:32b vis2 19 GB now' \
     'llama3.2-vision:11b lvis 8 GB now' \
     'llama-guard3:8b grd 5 GB now' > "$FAKE_STATE"
+  model_age qwen3:14b 20
   model_age qwen3-embedding:0.6b 1
   model_age qwen3-vl:8b 2
   model_age qwen2.5vl:32b 2

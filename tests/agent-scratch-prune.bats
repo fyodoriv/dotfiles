@@ -370,7 +370,7 @@ make_worktree() {
   printf '# Family and current Ollama tag.\nqwen\tqwen3:32b\n' > "$TEST_DIR/current"
   printf '#!/bin/bash\ncase "$1" in\n' > "$TEST_DIR/ollama"
   cat >> "$TEST_DIR/ollama" <<'SH'
-  list) printf "NAME ID SIZE MOD\nqwen3:32b a 20 GB x\nqwen3:14b b 9 GB x\n" ;;
+  list) printf "NAME ID SIZE MOD\nqwen3:32b a 20 GB x\nqwen2.5:14b b 9 GB x\n" ;;
   ps) echo "NAME ID SIZE PROCESSOR UNTIL" ;;
   run) echo "run $2" >> "$FAKE_OLLAMA_LOG"; echo OK ;;
   rm) echo "rm $2" >> "$FAKE_OLLAMA_LOG" ;;
@@ -386,7 +386,7 @@ SH
   [ ! -f "$FAKE_OLLAMA_LOG" ]
   LOCAL_MODELS_PRUNE_DAYS=14 run "$SCRIPT"
   [ "$status" -eq 0 ]
-  [ "$(cat "$FAKE_OLLAMA_LOG")" = $'run qwen3:32b\nrm qwen3:14b' ]
+  [ "$(cat "$FAKE_OLLAMA_LOG")" = $'run qwen3:32b\nrm qwen2.5:14b' ]
 }
 
 # A repo at $TEST_DIR/apps/app with a bare remote and a worktree at $1.

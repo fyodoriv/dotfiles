@@ -752,6 +752,45 @@ _replaced_repo() {
   git -C "$1" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m new
 }
 
+@test "#1619 each call checks its own literal repository including fallback refs" {
+  local good="$BATS_TEST_TMPDIR/good" other="$BATS_TEST_TMPDIR/other repo" text
+  _guard_repo "$good"
+  _replaced_repo "$other"
+  for text in "git push && git --git-dir='$other/.git' push" \
+    "git -C .. -C 'other repo' push" \
+    "git -C .. --git-dir 'other repo/.git' pull" \
+    "git --git-dir='$other/.git' merge main"; do
+    _guard_in "$good" "$text"
+    [ "$status" -eq 2 ] && [[ "$output" == *"replaced history"* ]] || { echo "$text: $output"; return 1; }
+  done
+}
+
+@test "#1619 unknown push context has one recovery step" {
+  local repo="$BATS_TEST_TMPDIR/shared" text
+  _guard_repo "$repo"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  for text in 'git -C "$folder" push' 'cd "$folder" && git push' \
+    'GIT_DIR="$folder" git push' 'git --config-env=core.worktree=DIR push' \
+    'git -c core.worktree=elsewhere push' 'git switch topic && git push' \
+    'git fetch && git push' 'git rebase topic && git push' \
+    'git push && git reset HEAD~1 && git push'; do
+    _guard_in "$repo" "$text"
+    [ "$status" -eq 2 ] && [[ "$output" == *"Run git push separately"* ]] || { echo "$text: $output"; return 1; }
+  done
+}
+
+@test "#1619 ordinary pushes keep their history check" {
+  local repo="$BATS_TEST_TMPDIR/shared" text
+  _guard_repo "$repo"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  git -C "$repo" worktree add -q -b topic ../linked
+  for text in 'git push' 'git -C ../shared push' 'git commit -m update && git push' \
+    'git status && git push' 'git -c user.name=Example push' 'git push && git push'; do
+    _guard_in "$BATS_TEST_TMPDIR/linked" "$text"
+    [ "$status" -eq 0 ] || { echo "$text: $output"; return 1; }
+  done
+}
+
 @test "#2869 a history lookup with no definite answer is asked again" {
   local repo="$BATS_TEST_TMPDIR/replaced" case_
   _replaced_repo "$repo"

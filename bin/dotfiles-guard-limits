@@ -222,7 +222,7 @@ OSA
 _lock() {
   local file="$HOME/.local/state/dotfiles/limits-save.lock"
   mkdir -p "$(dirname "$file")" && exec 9>>"$file" &&
-    perl -MFcntl=:flock -e 'alarm 60; open(my $f, ">&=", 9) or exit 1; flock($f, LOCK_EX) or exit 1'
+    perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 60; open(my $f, ">&=", 9) or exit 1; flock($f, LOCK_EX) or exit 1'
 }
 
 # _save: reads the file again (another approval may have saved while the

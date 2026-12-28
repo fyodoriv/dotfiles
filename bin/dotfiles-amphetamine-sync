@@ -26,6 +26,9 @@
 #   dotfiles-amphetamine-sync diff     Show drift between local and dotfiles
 #                                      (exit 1: drift or a failed read,
 #                                      exit 3: container blocked or timed out)
+#   dotfiles-amphetamine-sync save-once
+#                                      Copy your preferences before the first
+#                                      change (apply and the doctor repair do this)
 #   dotfiles-amphetamine-sync status   Print summary (default)
 #   dotfiles-amphetamine-sync --help   Show this message
 #
@@ -55,6 +58,9 @@ else
 fi
 # Reads of the app domain can hang on the macOS privacy prompt (issue #359).
 DEFAULTS_TIMEOUT_SEC="${AMPHETAMINE_DEFAULTS_TIMEOUT_SEC:-5}"
+
+# Your preferences as they were before dotfiles first changed them.
+SAVED_PREFS="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/backups/amphetamine-prefs.before-dotfiles.plist"
 
 # The exact keys to sync. Ordering matters for stable diffs.
 # Grouped by Amphetamine Preferences tab so it's obvious which checkbox
@@ -241,6 +247,24 @@ cmd_export() {
   hint "commit to share across machines: cd '$DOTFILES_DIR' && dotfiles sync"
 }
 
+# Copy the whole domain once, before the first change. An empty domain holds
+# nothing of yours, so a later run can still save it.
+cmd_save_once() {
+  [ ! -e "$SAVED_PREFS" ] || return 0
+  local tmp
+  mkdir -p "${SAVED_PREFS%/*}" && tmp=$(mktemp "${SAVED_PREFS%/*}/.amphetamine.XXXXXX") || return 1
+  if ! run_with_timeout "$DEFAULTS_TIMEOUT_SEC" defaults export "$DOMAIN" - >"$tmp"; then
+    rm -f "$tmp"
+    err "could not save your Amphetamine preferences, so nothing was changed"
+    return 1
+  fi
+  if ! grep -q '<key>' "$tmp"; then
+    rm -f "$tmp"
+    return 0
+  fi
+  mv "$tmp" "$SAVED_PREFS" && ok "your old Amphetamine preferences are saved in $SAVED_PREFS"
+}
+
 cmd_apply() {
   amphetamine_installed || { warn "Amphetamine.app not installed — skipping apply"; return 0; }
   command -v jq >/dev/null || { err "jq missing — brew install jq"; return 1; }
@@ -258,6 +282,9 @@ cmd_apply() {
     report_container_blocked
     return 1
   fi
+
+  # Save a copy only when this run would change something.
+  cmd_diff >/dev/null 2>&1 || cmd_save_once || return 1
 
   echo "Applying Amphetamine prefs: $PREFS_FILE → local"
   for key in "${SYNCED_KEYS[@]}"; do
@@ -359,6 +386,7 @@ cmd_status() {
 case "${1:-status}" in
   export)  cmd_export ;;
   apply)   cmd_apply ;;
+  save-once) cmd_save_once ;;
   diff)    cmd_diff ;;
   status)  cmd_status ;;
   *) err "unknown subcommand: $1 (try --help)"; exit 1 ;;

@@ -122,6 +122,8 @@ else
 fi
 SH
   chmod +x "$VERIFY_REPO/bin/defaults"
+  printf '#!/bin/sh\nexit 0\n' > "$VERIFY_REPO/bin/dotfiles-amphetamine-sync"
+  chmod +x "$VERIFY_REPO/bin/dotfiles-amphetamine-sync"
   cat > "$VERIFY_REPO/modules/probe/doctor.sh" <<'SH'
 source "$DOTFILES_DIR/lib/run-with-timeout.sh"
 source "$VERIFY_MODULE_FUNCTIONS"

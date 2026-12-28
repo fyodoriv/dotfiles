@@ -93,7 +93,8 @@ case "$1" in
     printf '%s %s\n' "$saved" "$3" >> "$WRITES" ;;
 esac
 STUB
-  printf '#!/bin/bash\nexit 0\n' > "$BATS_TEST_TMPDIR/stubs/plutil"
+  # Read stdin only when plutil gets `-` as input, so no writer sees a closed pipe.
+  printf '#!/bin/bash\ncase "$*" in *" -") cat >/dev/null ;; esac\n' > "$BATS_TEST_TMPDIR/stubs/plutil"
   chmod +x "$BATS_TEST_TMPDIR/stubs/"*
   export PATH="$BATS_TEST_TMPDIR/stubs:$PATH"
 }

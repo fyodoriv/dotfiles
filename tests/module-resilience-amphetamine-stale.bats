@@ -27,6 +27,7 @@ setup() {
   PMSET_STUB_OUTPUT_FILE="$TEST_DIR/pmset-assertions.txt"
   mkdir -p "$STUB_BIN" "$FAKE_APP"
   export DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
+  export XDG_STATE_HOME="$TEST_DIR/state"
 
   # Stub pmset that prints whatever PMSET_STUB_OUTPUT_FILE points at when
   # invoked with `-g assertions` (and exits cleanly for any other args).

@@ -65,7 +65,9 @@
 # every memory-guarded run but one: under "warn" the run with the least known
 # time left, else the oldest. That one is picked among the runs the real-time
 # rule lets go on. So with active runs, no exclusive run in the slot and a
-# real-time allowance of 1 or more, at least one run is never paused. Each run stops (SIGSTOP) its own process
+# real-time allowance of 1 or more, at least one run is never paused. Under
+# "warn" one run with a measured time of 10s or less may also start beside the
+# one that goes; neither pauses the other ($dir/beside names it). Each run stops (SIGSTOP) its own process
 # tree while its mark exists and goes on (SIGCONT) when it is gone.
 #
 # Older heavy-run waiters (tickets without "kind=v2") keep their place: every
@@ -1109,6 +1111,21 @@ exec perl -e "$common_code"'
   # --- The load rule (#1700). With the setting off it decides nothing.
   sub new_rule { return setting("HEAVY_RUN_BUSY_LOAD_RULE", "heavy_run_busy_load_rule", 0, $is_bit); }
   sub lane { my $secs = durations()->{$_[0] // ""}; return defined $secs && $secs <= 10; }
+  # Under "warn" one short run may go beside the one that goes (#1708). The
+  # record ($dir/beside: slot, key, grant time) names it for every scheduler.
+  sub beside_slot {
+    my ($s) = @_;
+    my ($slot, $k, $at) = split / /, read1("$dir/beside");
+    return "" unless defined $at && $slot =~ /^s(\d+)$/ && $s->{used}{$1};
+    my ($r) = grep { $_->{id} eq $slot } @{$s->{runs}};
+    # No entry or no key yet: the run is still starting.
+    return $slot if !$r || !defined $r->{key} || ($r->{key} eq $k && $r->{start} >= $at);
+    return "";
+  }
+  sub beside_fits {
+    my ($s, $t) = @_;
+    return ($t->{kind} // "") eq "v2" && !$t->{exclusive} && !$t->{browser} && lane($t->{key}) && beside_slot($s) eq "";
+  }
   # Busy share of all cores in percent, -1 when unknown.
   sub cpu_busy {
     if (($ENV{HEAVY_RUN_CPU_PROBE} // "") ne "") {
@@ -1242,7 +1259,10 @@ exec perl -e "$common_code"'
           return ("wait", "load $shown above $maxload");
         }
       }
-      if ((my $pr = memo("pressure", \&pressure)) ne "") { return ("wait", $pr); }
+      if ((my $pr = memo("pressure", \&pressure)) ne "") {
+        return ("wait", $pr) unless $pr eq "memory pressure warn" && beside_fits($s, $t);
+        $t->{beside} = 1;
+      }
       if ($minfree) {
         my $fp = memo("free", \&free_pct);
         return ("wait", "free memory $fp% below $minfree%") if $fp >= 0 && $fp < $minfree;
@@ -1348,14 +1368,16 @@ exec perl -e "$common_code"'
       }
       took($s, $t, $g) if $g ne "";
     }
-    my ($blocked, %why) = (0);
+    my ($blocked, $warned, %why) = (0, 0);
     my ($known, $finish, $first);
     for my $t (short_first(@tickets)) {
       next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
       if ($t->{kind} eq "unknown") { $blocked = 1; next; }
-      if ($blocked) { $why{$t->{name}} = "behind"; next; }
+      # A wait for memory "warn" still lets one short run go beside (#1708).
+      if ($blocked && !($warned && beside_fits($s, $t))) { $why{$t->{name}} = "behind"; next; }
       my ($what, $arg) = decide($s, $t, \@set);
+      if ($blocked && $what ne "grant") { $why{$t->{name}} = "behind"; next; }
       # Check the time after load and memory probes, which can block.
       if (defined $finish) {
         if ($t->{exclusive}) {
@@ -1406,13 +1428,15 @@ exec perl -e "$common_code"'
       }
       if ($what eq "grant") {
         if (put("$queue/$t->{name}.grant", "$arg\n", "$queue/$t->{name}")) {
+          if ($t->{beside}) { put("$dir/beside", "$arg $t->{key} " . time . "\n"); }
+          elsif (index(read1("$dir/beside"), "$arg ") == 0) { unlink "$dir/beside"; }
           took($s, $t, $arg);
           if (open(my $ls, ">", $last_start)) { print $ls "$arg $t->{key}\n"; close $ls; }
         }
         next;
       }
       $why{$t->{name}} = $arg;
-      if ($what eq "wait") { $blocked = 1; $first = $t->{key}; }
+      if ($what eq "wait") { $blocked = 1; $first = $t->{key}; $warned = $arg eq "memory pressure warn"; }
     }
     log_load_rule($s, scalar keys %why, $first);
     for my $t (keys %why) {
@@ -1438,6 +1462,9 @@ exec perl -e "$common_code"'
         # stall the rest. No history counts as longest; ties go to the oldest.
         # A run with no mark cannot stop, so it stays the one that goes on.
         if ($pr eq "memory pressure warn") {
+          # The short run beside is not part of the choice.
+          my $beside = beside_slot($s);
+          @mem = grep { $_->{id} ne $beside } @mem;
           my ($known, $now) = (durations(), Time::HiRes::time());
           my %left = map { $_->{id} => $_->{mark} ? time_left($_, $known, $now) // 9e9 : -1 } @mem;
           @mem = sort { $left{$a->{id}} <=> $left{$b->{id}} } @mem;

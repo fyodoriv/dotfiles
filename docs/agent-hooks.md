@@ -968,6 +968,11 @@ The rest go on when pressure clears.
 - Under `warn`, the run with the least known time left goes on. A run without
   history counts as the longest. Ties go to the oldest.
 - Under `critical` (or a custom probe), the oldest run goes on.
+- Under `warn`, one run with a measured time of 10 seconds or less may start
+  beside the one that goes, also past a longer run that waits for memory. At
+  most one at a time. Neither of the two pauses the other. An exclusive or
+  browser run, or a run with no measured time, waits. Under `critical` none
+  starts, and a short run already beside follows the rule above.
 - The run that goes on is picked among the runs the real-time rule lets go on.
   So with active runs, no exclusive run in the slot and a real-time allowance of
   1 or more, at least one run is never paused. With an allowance of 0 (the

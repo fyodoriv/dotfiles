@@ -30,7 +30,7 @@ _run_hook() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"Kimi goal mode drops follow-ups in Orca chats"* ]]
   [[ "$output" == *"normal turns"* ]]
-  [[ "$output" == *"kimi-goal"* ]]
+  [[ "$output" == *"terminal"* ]]
 }
 
 @test "blocks CreateGoal when ORCA_AGENT_SESSION_ID is set" {

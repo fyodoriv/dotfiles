@@ -82,7 +82,6 @@ modules/
 ├── starship/doctor.sh         # config present + valid TOML
 ├── ghostty/doctor.sh          # config + Mac-permission grants
 ├── ai-tools/doctor.sh         # agent CLIs installed (opt-in)
-├── local-llm/doctor.sh        # Agent and legacy stack checks
 ├── memory/doctor.sh           # shared MCP, maintenance, backup integrity
 ├── security/doctor.sh         # endpoint-policy compliance: no Python.framework pipx
 └── … (12 more)

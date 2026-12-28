@@ -162,14 +162,14 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Enterprise mode | `is_enterprise` | `false` | Adds generic enterprise tools (AWS CLI, K8s, Gradle, Java 21, enterprise SSH). Organization-specific tools belong in the org overlay repo, not the base repo. |
 | AI tooling | `use_ai_tools` | `false` | Deploys `~/.zshrc.ai-tools` (tmux agent launchers, agent-browser tuning) — see [`AGENTS.md` § Model Configuration](AGENTS.md#model-configuration) for the default-model policy |
 | OpenCode Desktop | `opencode_desktop` | `false` | Installs the optional desktop cask; a failed optional install does not stop apply |
-| Local AI | `use_local_ai` | `false` | Enables the Ollama agent stack and installs `aider-chat`. Local health checks never spawn models. The Ollama app owns startup. |
+| Local AI | `use_local_ai` | `false` | Enables the local Ollama agent setup. Local health checks never spawn models. The Ollama app owns startup. |
 | *(not prompted)* | `auto_sync` | `false` | Opt in to dotfiles sync every 30 minutes and tooling sync hourly. The applied checkout fast-forwards and reapplies. Public pushes require a person. Set `true` or `false` in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `podman_idle_machine` | empty (off) | Local Podman machine eligible for an idle stop. See [idle container VMs](docs/what-gets-changed.md#idle-container-vms). |
 | *(not prompted)* | `podman_idle_minutes` | 30 | Minimum idle time for an opted-in Podman machine. |
 | *(not prompted)* | `owner_machine` | `true` only for the repo owner's git email | Turns on owner-only parts: the `personal-machine` doctor module, the owner-only agent rules (`config/agentfile-owner-rules.yaml`). Derived from your git identity, so a new user gets `false`. Override it in `~/.config/chezmoi/chezmoi.yaml`. |
 | *(not prompted)* | `endpoint_hardening` | `owner_machine` | Runs the endpoint-hardening scripts (`run_after_endpoint-security.sh`, `run_at_login_endpoint-bootstrap.sh`) and the `com.dotfiles.endpoint-bootstrap` and `com.dotfiles.adhoc-sign-bottles` LaunchAgents. Turning the setting off removes both jobs on the next apply. They ad-hoc sign Homebrew bottles and link shims into the Homebrew prefix for an endpoint-security agent. Off on a new user's Mac, so the install writes nothing outside `$HOME`. `DOTFILES_MANAGED_ENDPOINT=1` (endpoint-policy safe mode) turns the scripts on too. Set `true` in `~/.config/chezmoi/chezmoi.yaml` and run `chezmoi init` then `dotfiles apply` on a Mac with such an agent. With it off, the security doctor skips the endpoint-only bash PATH, Homebrew-sandbox and python publisher checks. Common zsh PATH checks still run. |
 | *(not prompted)* | `uv_python_downloads_never` | `false` | Keep unattended uv operations on installed Python versions. See [the uv download policy](docs/what-gets-changed.md#python-downloads-with-uv). |
-| *(not prompted)* | `shell_mlx_autostart` | `false` | Legacy unsupported MLX text server and bootstrap. See [shell startup](docs/local-llm.md#shell-startup). |
+| *(not prompted)* | `shell_mlx_autostart` | `false` | Legacy unsupported MLX text server. See [shell startup](docs/local-llm.md#shell-startup). |
 | *(not prompted)* | `macos_preferences` | `owner_machine` | Lets `dotfiles apply` run `macos.sh` (and `macos-visual.sh`, `macos-apps.sh` on full, plus `macos-trackpad.sh`), and lets `dotfiles doctor --fix` repair the `macos` checks. Off on a new user's Mac: an install changes no `defaults` key, Dock item, login item, or `pmset` value. Opt in with `dotfiles-install run --with-preferences`, or `dotfiles config set macos_preferences true`, then `dotfiles apply`. Preview each key first: `dotfiles defaults-preview --changed`. |
 | *(not prompted)* | `macos_groups_off` | *(none)* | macOS preference groups to leave alone while `macos_preferences` is on (`defaults-core`, `power`, `defaults-visual`, `defaults-apps`, `login-items`, `trackpad`). The install checklist saves it; `dotfiles config set macos_groups_off power,trackpad`, then `dotfiles apply`. Items and their "you lose" lines: `data/install-choices.json`. |
 | *(not prompted)* | `launchagents_off` | *(none)* | Optional `com.dotfiles.*` LaunchAgents to leave off, by short name (`load-sampler`, `agent-scratch-prune`, `pmset-drift-watch`, `chrome-dock-guard`, `agent-browser-chrome`, `atuin-daemon`, `rancher-desktop`). The install checklist saves it, and a fresh install on a new Mac starts with all of them off (`--with-launchagents` keeps them on). `apply` unloads a listed job; `dotfiles doctor` and `launchagent-drift` skip it. |
@@ -180,7 +180,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `keep_awake_tools` | `profile` is `full` | Loads the `com.dotfiles.sleepwatcher` LaunchAgent (`~/.sleep` + `~/.wakeup` → one quiet network recovery run per wake) and makes the doctor check it and Amphetamine. When `false`, neither apply nor the doctor changes your Amphetamine preferences. When `true`, dotfiles first saves them once in `~/.local/state/dotfiles/backups/amphetamine-prefs.before-dotfiles.plist`. Set `true` on a core Mac to opt in, then run `chezmoi init` and `dotfiles apply`. |
 | *(not prompted)* | `trackpad_swipe_fingers` | `4` | Fingers for trackpad swipes between desktops and Mission Control (`macos-trackpad.sh`, every profile). `3` turns three-finger drag off and moves them to 3 fingers (4 still works), since macOS cannot use 3 fingers for both. `4` changes nothing. Set it in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`. |
 | *(not prompted)* | `dashboards` | `false` | Starts the local Mac workload page and agentsview at login, and the agent message board page while the board is on and agentbrew has installed its page files. All listen on this Mac only; agentsview can download model price lists from GitHub. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
-| *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. On personal owner machines it also [sets up Kimi, OpenHands and aider](docs/local-llm.md#agent-clis) without downloading models. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
+| *(not prompted)* | `local_ai_agents` | `use_local_ai` or `owner_machine` | Runs the `local-ai` doctor module. On personal owner machines it also [sets up Kimi and OpenHands](docs/local-llm.md#agent-clis) without downloading models. OpenCode 1 uses the legacy local server; OpenCode 2 manages its own shared service. Off on a new user's Mac with `use_local_ai` off; `false` removes the legacy OpenCode job on the next apply. Set it in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `global_git_hooks` | `true` | Sets `core.hooksPath` to this repo's `git-hooks/` for every repo (leak gates fire only in repos that ship `lib/oss-readiness.sh`). Set `false` to keep each repo's own hooks. |
 | *(not prompted)* | `claude_remote_control` | `false` | Legacy setting. Start a remote session by running `claude remote-control` yourself. The wrapper uses the default permission mode. |
 | *(not prompted)* | `weekly_metrics` | `false` | Each full `dotfiles-doctor` run writes a weekly numbers-only file to `~/.local/share/dotfiles/metrics/` in the agentbrew metrics provider format. It stays local; `agentbrew metrics share` (also opt-in) owns the exit. See [security-model.md](docs/security-model.md#weekly-metrics-file-opt-in). |
@@ -230,7 +230,6 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `heavy_run_memory_guard` | `1` | While memory pressure is high, `heavy-run` stops (SIGSTOP) every run but the oldest, then lets them go on when it clears. `0` turns it off. The `HEAVY_RUN_MEMORY_GUARD` env var wins. |
 | *(not prompted)* | `heavy_run_free_model` | `1` | While memory pressure holds a run, `heavy-run` unloads models of a local Ollama server that nobody used for 60 seconds (`ollama stop`); a pinned model stays ([how](docs/agent-hooks.md#idle-model-unload)). `0` turns it off. The `HEAVY_RUN_FREE_MODEL` env var wins. |
 | *(env only)* | `HEAVY_RUN_KEEP_ORPHAN` | `0` | `1` keeps a waiting `heavy-run` in the queue after its caller dies. By default an orphaned waiter leaves the queue (exit 129) unless its output goes to a file or it runs under `nohup`. |
-| *(not prompted)* | `obsidian` | `false` | Install Obsidian (full profile) and run the `obsidian` doctor checks. Opt-in. |
 | *(not prompted)* | `home_theater` | `false` | Install Plex Media Server, VLC and `duti` (full profile) and run the `home-theater` checks for 4K movies from the Mac on a TV. Opt-in. See [home-theater.md](docs/home-theater.md). |
 | *(not prompted)* | `samsung_tv_host` | _(empty)_ | Samsung TV IP or hostname. The `home-theater` doctor checks the TV is on wired Ethernet. |
 | *(not prompted)* | `ac_sleep_minutes` | `0` with `home_theater`, else `1` | Minutes before system sleep on the power adapter (`0` = never). One owner for `macos.sh` and the doctor checks; `dotfiles config ac_sleep_minutes` shows the value and why. Battery timers do not change. |
@@ -297,7 +296,6 @@ reference](docs/module-reference.md) and run `dotfiles doctor --list` for this M
 | enterprise | full | AWS CLI, kubectl, Gradle, Java, enterprise SSH |
 | extras | full | Fastfetch config, misc tools |
 | jetbrains | full | IdeaVim config; IDE checks require an app executable |
-| local-llm | full | Aider and pipx checks, plus legacy MLX checks when explicitly enabled |
 | memory | full | Shared MCP daemon, maintenance job, schema/embedding health, and backup freshness/integrity |
 | prompt | full | Starship config symlink and theme |
 | shell | full | zshrc/zshenv symlinks, PATH, tool caches, history, default completion path audit |
@@ -479,7 +477,6 @@ Teammates who want MCP servers, shared skills, and generated agent config should
 Keep the Ollama app login item (`com.ollama.ollama`) enabled on Macs that
 use it. Check the API with `curl -fsS -o /dev/null http://127.0.0.1:11434/api/tags`.
 Dotfiles no longer schedules a warmup or starts an Ollama server.
-Run `local-ai-warmup` for a manual health check.
 
 On the next `dotfiles apply`, each installed `com.dotfiles.ollama` and
 `com.dotfiles.local-ai-warmup` plist gets its own backup folder under
@@ -497,8 +494,7 @@ cp -p "$plist" "$HOME/Library/LaunchAgents/$plist"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$plist"
 ```
 
-Use the warmup filename instead to recover the scheduled probe. The next
-LaunchAgent migration retires restored jobs again.
+The next LaunchAgent migration retires restored jobs again.
 
 Ollama is the supported local text model engine. Each app lists the Ollama models it needs in `.agents/local-models`, one tag per line:
 
@@ -517,8 +513,7 @@ Run `local-models status` to list conflicting versions, missing current models, 
 
 When several files reserve a missing model, `local-models status` shows the shortest source path.
 
-Run `bin/local-ai-readiness-check` from the dotfiles checkout to check
-readiness before rebooting. It and doctor pass `--active-checkouts` to
+Doctor passes `--active-checkouts` to
 `local-models status` and `check`. This includes the current linked worktree
 and reports how many other linked reservations it skips. Cleanup commands
 still protect all reservations.
@@ -1775,7 +1770,6 @@ scratch work.
 
 | Script | Description |
 |--------|-------------|
-| `kimi-goal` | Run a goal headless in OpenCode on the Kimi Code plan (`--check`, `--dry-run`, `--rounds N`, `--auto`); see [model-configuration.md](docs/model-configuration.md#kimi-code-plan-in-opencode) |
 | `kimi-usage` | Show remaining Kimi subscription quota and an optional 5-hour exhaustion forecast; see [model-configuration.md](docs/model-configuration.md#kimi-code-plan-in-opencode) |
 | `dotfiles-lock-checked` | Run a dotfiles command; treat a `[lock] Skipping`/`Timed out` run as not applied, wait, re-run, exit 75 if still locked. `--log FILE` checks a `dotfiles-upgrade` log (lock skip or no Summary = did not run) |
 | `cheat` | Quick cheatsheet for all custom commands and shortcuts; the `dotfiles` commands come from `dotfiles actions` |

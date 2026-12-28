@@ -55,10 +55,6 @@ settings:
     type: list
     default: Ghostty
     description: Single-word app names in /Applications that dotfiles apply adds as login items, comma-separated. Use letters, digits, or @._+ in each name. One leading - removes an app (dotfiles config set login_apps -Ghostty, or -- -Ghostty). Empty = none.
-  obsidian:
-    type: bool
-    default: false
-    description: Install Obsidian (full profile) and run the obsidian doctor checks.
   vim_config:
     type: enum:auto,dotfiles,mine
     default: auto
@@ -161,7 +157,7 @@ settings:
   use_local_ai:
     type: bool
     default: false
-    description: Enable the Ollama agent stack and install aider.
+    description: Enable the local Ollama agent setup.
   dashboards:
     type: bool
     default: false
@@ -173,7 +169,7 @@ settings:
   shell_mlx_autostart:
     type: bool
     default: false
-    description: Legacy unsupported MLX text server and bootstrap opt-in.
+    description: Legacy unsupported MLX text server opt-in.
   gh_admin_scopes:
     type: bool
     default: false

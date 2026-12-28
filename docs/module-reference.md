@@ -83,7 +83,7 @@ Every module declares one of four severity tiers in `modules/<name>/severity`. T
 | **critical** | Security & safety — failures need immediate attention | `security`, `ssh`, `workflow` |
 | **important** | Core developer config — should be correct for daily work | `agent-browser`, `agentbrew`, `chezmoi`, `chrome`, `editor`, `git`, `local-bin`, `memory`, `mise`, `personal-machine`, `resilience`, `shell`, `sync`, `upgrade` |
 | **performance** | System performance — nice to have, not blocking | `macos`, `tools` |
-| **cosmetic** | Personal preference — ok to skip | `claude`, `codex`, `enterprise`, `extras`, `home-theater`, `jetbrains`, `local-ai`, `local-llm`, `obsidian`, `orca`, `prompt`, `terminal`, `vscode`, `workspace` |
+| **cosmetic** | Personal preference — ok to skip | `claude`, `codex`, `enterprise`, `extras`, `home-theater`, `jetbrains`, `local-ai`, `orca`, `prompt`, `terminal`, `vscode`, `workspace` |
 
 Filter usage:
 
@@ -748,33 +748,6 @@ launchd permit it. [OpenCode service docs](https://www.open-code.ai/en/errors)
 | `local-ai.opencode_tools_enabled` | `opencode.json` has an Ollama model with `tools: true` | None (hint: edit `~/.config/opencode/opencode.json`) |
 | `local-ai.opencode_mcp_format` | `opencode.json` MCP entries use the type + command-array schema | None (agentbrew owns `~/.config/opencode/`) |
 | `local-ai.kimi_orca_goal_guard` | Kimi `PreToolUse` goal-mode guard wired in `~/.kimi-code/config.toml` for Orca chats | `run_after_agent-hooks.sh` + `run_after_kimi-orca-goal-guard.sh` |
-
-### local-llm
-
-Checks pipx and aider when `use_local_ai` is on. The remaining checks belong to the legacy MLX text server. That path is off by default and unsupported. See [docs/local-llm.md](local-llm.md).
-
-| ID | What it checks | Auto-fix |
-|----|---------------|----------|
-| `local-llm.arch.arm64_native` | advisory — shell runs native arm64 (Apple Silicon only) | — |
-| `local-llm.pipx` | pipx installed | `brew install pipx` |
-| `local-llm.aider` | aider installed (pipx `aider-chat`) | `dotfiles apply` |
-| `local-llm.huggingface_cli` | Hugging Face CLI installed (`hf` or `huggingface-cli`) | `dotfiles apply` |
-| `local-llm.mlx_lm` | `mlx_lm.server` on PATH (Apple Silicon only) | `brew install mlx-lm` |
-| `local-llm.server.reachable` | advisory — `mlx_lm.server` reachable | — (hint: start `mlx_lm.server`) |
-| `local-llm.bootstrap.sentinel` | advisory — operator opted into the model download (sentinel file) | — |
-| `local-llm.model.weights_cached` | advisory — model weights cached under `~/.cache/huggingface/hub` | — |
-
-### obsidian — full-only, opt-in
-
-Runs only when chezmoi data has `obsidian: true`. Skipped when `brew_skip` or the `brew.skip` core option lists `obsidian`. Any `tool.<name>` check is skipped when `brew_skip` lists `<name>`.
-
-| ID | What it checks | Auto-fix |
-|----|---------------|----------|
-| `tool.obsidian` | Obsidian installed | None (hint: `brew install --cask obsidian`) |
-| `obsidian.vault_exists` | Vault has a `.obsidian/` dir | `mkdir -p` |
-| `obsidian.vim_mode` | Vim mode enabled in the vault | None |
-| `obsidian.daily_folder` | `daily/` folder exists | `mkdir -p` |
-| `obsidian.templates_folder` | `templates/` folder exists | `mkdir -p` |
 
 ### home-theater — full-only, opt-in
 

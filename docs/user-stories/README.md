@@ -18,7 +18,6 @@ See [../README.md](../../README.md) for installation and CLI reference.
 | 6 | [Stay safe from damage](06-stay-safe-from-damage.md) | Deletion protection, git-safe, secret scanning | `dotfiles audit` |
 | 7 | [Git workflow helpers](07-git-workflow-helpers.md) | PR, hotfix, review scripts | `pr`, `hotfix`, `review` |
 | 8 | [Time saved by automation](08-time-saved-by-automation.md) | Runs, time saved, streak | `dotfiles stats` |
-| 9 | [Run AI coding agents on a local model](09-run-local-models-fast.md) | Local LLM fallback for agent loops | `dotfiles doctor --module local-llm` |
 | 10 | [Add your company's config without forking](10-fork-for-your-company.md) | Signed, pinned company plugin (`dotfiles plugin add`) | `dotfiles apply` |
 
 ## Metric and Tests lines
@@ -30,8 +29,8 @@ Each story names how we know it works:
   count may follow only after `Guard:`.
 - **`**Tests:**`** names the test files. Each story with a hermetic e2e has a
   test named `USNN e2e: …` in `tests/e2e/` (happy and error case); `make e2e`
-  runs them in a sandboxed scratch HOME. US07 and US09 use unit bats only:
-  their commands need GitHub or a local model.
+  runs them in a sandboxed scratch HOME. US07 uses unit bats only:
+  its commands need GitHub.
 
 `tests/user-stories.bats` fails when a Metric line names no metrics row, when
 a Tests line names a missing file, or when an e2e test has no story ID.

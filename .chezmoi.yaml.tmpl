@@ -12,16 +12,12 @@
 {{- if hasKey . "opencode_desktop" -}}
 {{-   $opencodeDesktop = .opencode_desktop -}}
 {{- end -}}
-{{- $useLocalAi := promptBoolOnce . "use_local_ai" "Enable local Ollama agents and install aider" false -}}
+{{- $useLocalAi := promptBoolOnce . "use_local_ai" "Enable local Ollama agents" false -}}
 {{- $dotfilesDir := promptStringOnce . "dotfiles_dir" "Dotfiles directory relative to home (e.g. apps/dotfiles, dotfiles)" "apps/dotfiles" -}}
 {{- $reposDir := promptStringOnce . "repos_dir" "Repos directory relative to home (e.g. apps, repos, src)" "apps" -}}
 {{- $brewSkip := list -}}
 {{- if hasKey . "brew_skip" -}}
 {{-   $brewSkip = .brew_skip -}}
-{{- end -}}
-{{- $obsidian := false -}}
-{{- if hasKey . "obsidian" -}}
-{{-   $obsidian = .obsidian -}}
 {{- end -}}
 {{- $homeTheater := false -}}
 {{- if hasKey . "home_theater" -}}
@@ -299,7 +295,6 @@ data:
 {{- else }}
     []
 {{- end }}
-  obsidian: {{ $obsidian }}
   vim_config: {{ dig "vim_config" "auto" . | quote }}
   tmux_config: {{ dig "tmux_config" "auto" . | quote }}
   ideavim_config: {{ dig "ideavim_config" "auto" . | quote }}

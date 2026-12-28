@@ -2,7 +2,7 @@
 
 @test "doctor gates Python-dependent modules behind explicit exception opt-in" {
   grep -q 'DOTFILES_ALLOW_PUBLISHER_NA_PYTHON' bin/dotfiles-doctor
-  grep -q 'claude-\*|local-ai|local-llm|mcp-orchestrator|vscode' bin/dotfiles-doctor
+  grep -q 'claude-\*|local-ai|mcp-orchestrator|vscode' bin/dotfiles-doctor
   grep -q 'python3 has no publisher authority' bin/dotfiles-doctor
 }
 
@@ -44,7 +44,6 @@ EOF
 
 @test "apply-time Python tool installers honor endpoint safe mode" {
   grep -q 'AGENTBREW_MCPM_BIN=/nonexistent/' .chezmoiscripts/run_after_agentbrew-sync.sh
-  grep -q 'endpoint-policy safe mode' .chezmoiscripts/run_after_install_local_llm.sh.tmpl
   grep -q 'DOTFILES_ALLOW_PUBLISHER_NA_PYTHON' .chezmoiscripts/run_after_uv-tools.sh
 }
 

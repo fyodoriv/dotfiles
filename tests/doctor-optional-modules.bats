@@ -8,11 +8,10 @@ setup() {
   export HOME="$TEST_DIR/home" OPTIONAL_REPO="$TEST_DIR/repo"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export DOTFILES_USE_LOCAL_AI=false
-  mkdir -p "$HOME" "$OPTIONAL_REPO/bin" "$OPTIONAL_REPO/modules/local-llm" "$TEST_DIR/bin"
+  mkdir -p "$HOME" "$OPTIONAL_REPO/bin" "$TEST_DIR/bin"
   cp -R "$BATS_TEST_DIRNAME/../lib" "$OPTIONAL_REPO/lib"
   cp -R "$BATS_TEST_DIRNAME/../config" "$OPTIONAL_REPO/config"
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$OPTIONAL_REPO/bin/dotfiles-doctor"
-  cp "$BATS_TEST_DIRNAME/../modules/local-llm/doctor.sh" "$OPTIONAL_REPO/modules/local-llm/doctor.sh"
   mkdir -p "$OPTIONAL_REPO/modules/local-ai"
   cp "$BATS_TEST_DIRNAME/../modules/local-ai/doctor.sh" "$OPTIONAL_REPO/modules/local-ai/doctor.sh"
   printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/bin/chezmoi"
@@ -21,19 +20,6 @@ setup() {
 }
 
 teardown() { rm -rf "$TEST_DIR"; }
-
-@test "validation recognizes opted-out local AI check IDs" {
-  printf 'local-llm.huggingface_cli\n' > "$OPTIONAL_REPO/.overrides"
-  run bash "$OPTIONAL_REPO/bin/dotfiles-doctor" --validate-overrides
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"All overrides are valid"* ]]
-}
-
-@test "skip accepts opted-out local AI check IDs" {
-  run bash "$OPTIONAL_REPO/bin/dotfiles-doctor" --skip local-llm.huggingface_cli
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Added override"* ]]
-}
 
 install_optional_plugin() {
   local name="$1" root="$TEST_DIR/$1"

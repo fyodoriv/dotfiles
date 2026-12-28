@@ -5,8 +5,8 @@
 # Allowed on purpose (defensive, not support):
 # - lib/strip-agent-attribution.sh strips Cursor attribution trailers.
 # - CURSOR_AGENT detection in the gh/git wrappers and shell guards.
-# - lib/local-ai-agent.py and the tooling-checkup audit treat ~/.cursor as a
-#   protected or generated path; they never write there.
+# - The tooling-checkup audit treats ~/.cursor as a protected or generated
+#   path; it never writes there.
 
 REPO="$BATS_TEST_DIRNAME/.."
 
@@ -31,7 +31,7 @@ _code_paths() {
 @test "no ~/.cursor write path comes back" {
   run grep -rIn -E '(~|\$HOME|\$\{HOME\}|homeDir \}\})/\.cursor' $(_code_paths) \
     --exclude=strip-agent-attribution.sh \
-    --exclude=local-ai-agent.py --exclude=audit_agent_config.py
+    --exclude=audit_agent_config.py
   [ "$status" -ne 0 ] || { echo "~/.cursor path found: $output"; return 1; }
 }
 

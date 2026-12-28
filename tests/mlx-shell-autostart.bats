@@ -247,20 +247,3 @@ source_interactive_startup() {
   [[ "$output" == *"DOTFILES_SHELL_MLX_AUTOSTART=1"* ]]
   [[ "$output" == *"DOTFILES_SHELL_MLX_ENDPOINT_HARDENING=1"* ]]
 }
-
-@test "MLX Doctor reports one advisory for an incomplete installed package" {
-  install_mlx_entry_point stale
-  run env USE_LOCAL_AI=true bash -c '
-    check() { if [ "$1" = local-llm.mlx_lm ]; then echo required; fi; }
-    check_advisory() {
-      if [ "$1" = local-llm.mlx_lm ]; then
-        if eval "$3"; then echo ready; else echo warning; fi
-      fi
-    }
-    source "$DOTFILES_DIR/lib/dotfiles-endpoint-paths.sh"
-    source "$DOTFILES_DIR/modules/local-llm/doctor.sh"
-  '
-  [ "$status" -eq 0 ]
-  [ "$output" = warning ]
-  [ ! -s "$MLX_FIXTURE_CALLS" ]
-}

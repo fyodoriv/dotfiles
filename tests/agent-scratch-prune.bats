@@ -1703,3 +1703,28 @@ PY
   [ -d "$used/node_modules/x" ]
   [ ! -e "$other/node_modules" ]
 }
+
+@test "keeps what a session entered after the run started" {
+  local scratch="$STATE/run.Ab3xYz" wt="$TEST_DIR/apps/app/.claude/worktrees/late"
+  make_worktree late
+  make_repo_worktree "$wt"
+  mkdir -p "$scratch" "$STATE/free.Ab3xYz"
+  touch "$scratch/f" "$STATE/free.Ab3xYz/f"
+  age "$STATE" 40
+  age "$WT_ROOT" 10
+  age "$TEST_DIR/main" 10
+  age "$TEST_DIR/apps/app" 10
+  # Free at the first read; in use at every later one.
+  stub_lsof "if [ -e \"\$HOME/seen\" ]; then
+    printf 'n%s\\n' '$(cd "$scratch" && pwd -P)' '$(cd "$wt" && pwd -P)' '$(cd "$WT_ROOT/late/repo" && pwd -P)'
+  else
+    touch \"\$HOME/seen\"
+    echo n/nonexistent
+  fi"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$scratch/f" ]
+  [ -f "$wt/f" ]
+  [ -f "$WT_ROOT/late/repo/f" ]
+  [ ! -e "$STATE/free.Ab3xYz" ]
+}

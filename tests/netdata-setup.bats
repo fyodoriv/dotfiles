@@ -167,6 +167,57 @@ PY
   [ "$status" -eq 1 ]
 }
 
+@test "Netdata keeps macOS collectors enabled without starting the privileged powermetrics probe loop" {
+  python3 - "$HOME/.config/netdata/netdata.conf" <<'PY'
+from configparser import ConfigParser
+import sys
+
+config = ConfigParser(interpolation=None)
+config.read(sys.argv[1])
+assert config.getboolean("plugins", "macos")
+assert not config.getboolean("plugin:macos", "powermetrics", fallback=True)
+# Netdata 2.13 enables these independent macos.plugin collectors by default.
+for collector in ("sensors", "gpu"):
+    assert config.getboolean("plugin:macos", collector, fallback=True), collector
+assert set(config["plugin:macos"]) == {"powermetrics"}
+PY
+}
+
+@test "Netdata setup trims a large log while its writer keeps the same descriptor" {
+  export DOTFILES_NETDATA_STATE_HOME="$TEST_DIR/state"
+  python3 - "$SETUP" <<'PY'
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+log = Path(os.environ["DOTFILES_NETDATA_STATE_HOME"]) / "log/launchd.log"
+log.parent.mkdir(parents=True)
+with log.open("ab", buffering=0) as writer:
+    writer.truncate(55_000_000)
+    writer.write(b"recent line\n")
+    subprocess.run(["bash", sys.argv[1]], check=True, stdout=subprocess.DEVNULL)
+    assert os.path.samestat(log.stat(), os.fstat(writer.fileno()))
+    writer.write(b"still running\n")
+    assert log.stat().st_size <= 50_000_000, log.stat().st_size
+    with log.open("rb") as reader:
+        reader.seek(-len(b"recent line\nstill running\n"), 2)
+        assert reader.read() == b"recent line\nstill running\n"
+PY
+}
+
+@test "Netdata setup leaves a small launchd log untouched" {
+  export DOTFILES_NETDATA_STATE_HOME="$TEST_DIR/state"
+  local log="$DOTFILES_NETDATA_STATE_HOME/log/launchd.log"
+  mkdir -p "$(dirname "$log")"
+  seq 1 1000 > "$log"
+  cp "$log" "$TEST_DIR/original"
+  touch -t 202001010000 "$log"
+  bash "$SETUP"
+  cmp "$log" "$TEST_DIR/original"
+  [ "$log" -ot "$TEST_DIR/original" ]
+}
+
 @test "--apply writes fallback loopback config before any start and prints numbered boot steps" {
   run bash "$SETUP"
   [ "$status" -eq 0 ]

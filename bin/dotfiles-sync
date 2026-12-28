@@ -24,6 +24,7 @@ DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$DOTFILES_DIR/lib/stats.sh"
 if ! $DRY_RUN; then
   trim_job_log dotfiles-sync
+  trim_netdata_log || echo "Could not trim the Netdata launchd log" >&2
 fi
 
 # shellcheck source=../lib/errors-log.sh

@@ -142,6 +142,14 @@ prune_old_dirs() {
 
 # Gradle reads a dependency cache for months without touching its top folder,
 # so look at the newest time inside. A folder that cannot be read stays.
+# A running build can hold an old file open, so no cache goes while one runs.
+# A failed or empty process list counts as running.
+_gradle_running() {
+  local procs
+  procs="$(ps -axww -o command= 2>/dev/null)" || return 0
+  [ -n "$procs" ] || return 0
+  grep -qE 'GradleDaemon|GradleWrapperMain|GradleWorkerMain|GradleMain|Gradle Worker Daemon|gradle-daemon-main|gradle-wrapper\.jar|org\.gradle\.appname=' <<<"$procs"
+}
 clean_gradle_caches() {
   local days=30 entry recent old=()
   for entry in "$HOME/.gradle/caches"/*; do
@@ -150,14 +158,22 @@ clean_gradle_caches() {
     [ -n "$recent" ] || old+=("$entry")
   done
   [ "${#old[@]}" -gt 0 ] || return 0
+  if _gradle_running; then
+    echo "Kept Gradle caches: a Gradle build or daemon runs, or the process check failed"
+    return 0
+  fi
   if $DRY_RUN; then
     echo -e "${YELLOW}[dry-run]${NC} Would clean ${#old[@]} Gradle cache(s) idle ${days}d: ${old[*]##*/}"
     return 0
   fi
+  local gone=0
   for entry in "${old[@]}"; do
-    if is_safe_path "$entry"; then rm -rf "$entry" 2>/dev/null || true; fi
+    is_safe_path "$entry" || continue
+    rm -rf "$entry" 2>/dev/null || true
+    [ -e "$entry" ] || gone=$((gone + 1))
   done
-  echo -e "${GREEN}✓${NC} Cleaned ${#old[@]} Gradle cache(s) idle ${days}d"
+  [ "$gone" -gt 0 ] || return 0
+  echo -e "${GREEN}✓${NC} Cleaned $gone Gradle cache(s) idle ${days}d"
   cleaned_count=$((${cleaned_count:-0} + 1))
 }
 

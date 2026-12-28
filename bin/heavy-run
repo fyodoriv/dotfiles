@@ -1300,8 +1300,8 @@ exec perl -e "$common_code"'
 
   # Log the end of each run to $dir/runs.tsv, then tune the auto cap from it.
   sub outcome {
-    my ($code, $secs, $load0, $peak, $busy0, $by_watchdog) = @_;
-    record_duration($secs) if $code == 0;
+    my ($code, $secs, $load0, $peak, $busy0, $by_watchdog, $ran) = @_;
+    record_duration($ran) if $code == 0;
     (my $pn = $proj) =~ s{.*/}{};
     my $ml = setting("HEAVY_RUN_MAX_LOAD", "heavy_run_max_load", 0, sub { $_[0] eq "auto" || $is_num->($_[0]) });
     my ($cap) = $ml eq "auto" ? auto_cap($dir) : ($ml);
@@ -1686,7 +1686,10 @@ exec perl -e "$common_code"'
     : POSIX::WIFSIGNALED($st) ? 128 + POSIX::WTERMSIG($st) : POSIX::WEXITSTATUS($st);
   truncate($ownerfile, 0);
   unlink $mark;
-  outcome($code, time - $t_run, $load0, $peak, $busy0, $stop_why ne "");
+  # The history keeps the run time: without stopped time and sleep.
+  my $gap = $clock->() - $last_loop;
+  $ran += $gap unless $stopped || $gap > 30;
+  outcome($code, time - $t_run, $load0, $peak, $busy0, $stop_why ne "", int($ran + 0.5));
   ungate() if $ticket;
   exit($code);
 ' "$lock" "$owner" "$level" "$queue" "$dir/seq" "$waitlog" "$priority_code" "$dir" "$exclusive" "$command_umask" "$@"

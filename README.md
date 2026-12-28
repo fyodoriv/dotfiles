@@ -943,7 +943,7 @@ default shell.
 
 ## Proof
 
-Each claim above is measured below. Run `scripts/proof.sh` to refresh the numbers; `tests/proof.bats` fails when this section and the generator differ.
+Each claim above is measured below. Run `scripts/proof.sh` to refresh the numbers; `tests/proof.bats` fails when this section and the generator differ. The one-command setup row says `not measured yet` until a real install ends with a clean doctor; that install records itself, and the next `scripts/proof.sh` run on that Mac fills the row.
 
 <!-- proof:start -->
 Every number below comes from `docs/proof/metrics.json`. `scripts/proof.sh` writes that file and this section.

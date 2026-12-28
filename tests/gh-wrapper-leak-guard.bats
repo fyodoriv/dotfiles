@@ -44,6 +44,7 @@ YML
   export GH_BODY="$TEST_DIR/gh-body.txt"
   cat > "$GH_STUB" <<'STUB'
 #!/bin/bash
+if [ "$*" = "issue list" ]; then echo fixture; exit 0; fi
 printf '%s\n' "$*" >> "$GH_CALLS"
 # Visibility lookups answer from the STUB_* variables.
 if [ "$1" = "api" ] && [ "$2" = "--hostname" ] && [[ "$*" == *"--jq .visibility"* ]]; then
@@ -74,6 +75,8 @@ STUB
   unset AGENT_PUBLIC_WRITE_GUARD DEVIN_MODEL DEVIN_SESSION_ID \
     CLAUDE_CODE_SSE_PORT CURSOR_AGENT WINDSURF_AGENT CODEX_AGENT
   cd "$TEST_DIR"
+  [ -x "$DOTFILES_REAL_GH" ]
+  [ "$("$GH_WRAPPER" issue list)" = fixture ]
 }
 
 teardown() {
@@ -1066,4 +1069,76 @@ YML
   export STUB_VISIBILITY=private
   run "$GH_WRAPPER" issue comment 3 --repo octo/tool --body 'Contact "hidden user"@private.example.'
   assert_posted
+}
+
+@test "typed agent body retains its stdin reference and bytes" {
+  export CODEX_AGENT=1
+  printf 'hello\n\n' > expected
+  run "$GH_WRAPPER" api repos/octo/tool/issues -F body=@- < expected
+  assert_posted
+  grep -q 'body=@-$' "$GH_POSTED"
+  cmp expected "$GH_STDIN"
+}
+
+@test "repository creation follows the JSON body" {
+  printf '{"private":false,"description":"zzwidgetcorp"}' > data
+  run "$GH_WRAPPER" api user/repos -F private=true --input data
+  assert_blocked 'private-pattern match'
+  printf '{"private":true,"description":"zzwidgetcorp"}' > data
+  run "$GH_WRAPPER" api user/repos --input data
+  assert_posted
+}
+
+@test "owner expansion preserves the selected repository" {
+  export GH_REPO=octo/base STUB_PRIVATE_SLUGS=octo/base
+  run "$GH_WRAPPER" api 'repos/{owner}/tool/issues' -f title=zzwidgetcorp
+  assert_blocked 'private-pattern match'
+}
+
+@test "repository publication checks the new visibility" {
+  export STUB_VISIBILITY=private
+  run "$GH_WRAPPER" api -X PATCH repos/octo/tool -F private=false -f description=zzwidgetcorp
+  assert_blocked 'private-pattern match'
+  printf '{"visibility":"public","description":"zzwidgetcorp"}' > data
+  run "$GH_WRAPPER" api -X PATCH repos/octo/tool --input data
+  assert_blocked 'private-pattern match'
+}
+
+@test "typed fields require explicit values when expansion is unknown" {
+  run "$GH_WRAPPER" api repos/octo/tool/issues -F 'title={branch}'
+  assert_blocked 'literal'
+  run "$GH_WRAPPER" api -X GET repos/octo/tool/issues -F 'title={branch}'
+  assert_posted
+}
+
+@test "redirected input retains its bytes" {
+  printf '{"body":"hello"}\n\n' > expected
+  run "$GH_WRAPPER" api repos/octo/tool/issues --input /dev/stdin < expected
+  assert_posted
+  cmp expected "$GH_STDIN"
+}
+
+@test "GraphQL reads retain typed stdin and accept field aliases" {
+  printf '{ viewer { login } }\n' > expected
+  run "$GH_WRAPPER" api graphql -F query=@- -f note=zzwidgetcorp < expected
+  assert_posted
+  cmp expected "$GH_STDIN"
+  run "$GH_WRAPPER" api graphql -f 'query={ mutation: viewer { login } }' -f note=zzwidgetcorp
+  assert_posted
+}
+
+@test "only the final input is read and a leading dash is literal" {
+  printf '{"title":"hello"}\n' > ./-data
+  run "$GH_WRAPPER" api repos/octo/tool/issues --input missing --input=-data
+  assert_posted
+  [[ "$(cat "$GH_POSTED")" != *missing* ]]
+  cmp ./-data "$GH_STDIN"
+}
+
+@test "inline filtering cleans up temporary payloads" {
+  export TMPDIR="$TEST_DIR/tmp"
+  mkdir "$TMPDIR"
+  run "$GH_WRAPPER" issue comment 1 -R octo/tool --body hello
+  assert_posted
+  ! compgen -G "$TMPDIR/gh-wrapper-*"
 }

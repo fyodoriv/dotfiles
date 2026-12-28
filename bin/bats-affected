@@ -444,9 +444,9 @@ for file in "${changed_files[@]}"; do
       if [[ "$file" == home/* || "$file" == symlink_dot_* || "$file" == dot_* || "$file" == private_dot_* ]]; then
         affected+=("$TESTS_DIR/chezmoi.bats")
       fi
-      # module changes affect doctor tests
+      # module changes affect doctor tests; modules.bats checks each folder
       if [[ "$file" == modules/* ]]; then
-        affected+=("$TESTS_DIR/doctor.bats")
+        affected+=("$TESTS_DIR/doctor.bats" "$TESTS_DIR/modules.bats")
       fi
       break
     fi

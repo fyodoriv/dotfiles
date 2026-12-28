@@ -39,7 +39,7 @@ setup_file() {
               defaults-preview quickstart dotfiles-upgrade dotfiles-new-module \
               dotfiles-brew-add dotfiles-defaults-add dotfiles-profile \
               cached-run git-maintain gh-wrapper git-wrapper output chezmoi \
-              pre-commit commit-msg commit-msg-chain git-hook-chain brew-audit coverage tasks-lint verify-counts makefile-bats-jobs perl-alarm \
+              pre-commit commit-msg commit-msg-chain git-hook-chain modules brew-audit coverage tasks-lint verify-counts makefile-bats-jobs perl-alarm \
               agent-artifact-coverage update-tooling-skill tooling-checkup-skill user-stories \
               hook-fixture-verdict github-workflows release; do
     echo "# $name tests" > "$TEST_REPO/tests/$name.bats"
@@ -362,9 +362,10 @@ assert_affected_includes() {
 
 # ── modules/, home/, macos, git-hooks ────────────────────────────────
 
-@test "modules/ change triggers doctor.bats and smoke.bats" {
+@test "modules/ change triggers doctor.bats, modules.bats and smoke.bats" {
   result=$(affected_for "modules/git/doctor.sh")
   echo "$result" | basenames | grep -q "doctor"
+  echo "$result" | basenames | grep -q "modules"
   echo "$result" | basenames | grep -q "smoke"
 }
 

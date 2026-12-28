@@ -43,7 +43,7 @@ _check_sync_worktree() {
     check_fn=check_advisory
   fi
   "$check_fn" "sync.clean" "no uncommitted dotfiles changes" \
-    "[ -z \"\$(git -C '${DOTFILES_LINK_DIR:-$DOTFILES_DIR}' status --porcelain 2>/dev/null)\" ]" \
+    "_sync_dirty=\$(git -C '${DOTFILES_LINK_DIR:-$DOTFILES_DIR}' status --porcelain 2>/dev/null) && [ -z \"\$_sync_dirty\" ]" \
     ""
 }
 _check_sync_worktree

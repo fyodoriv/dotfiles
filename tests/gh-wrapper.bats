@@ -55,7 +55,12 @@ while [ "$#" -gt 0 ]; do
           ;;
         body=@*)
           printf '%s' "$1" > "$GH_API_REF"
-          cat "${1#body=@}" > "$GH_API_BODY"
+          # A raw field keeps the @ text, which names no file.
+          if [ -f "${1#body=@}" ]; then
+            cat "${1#body=@}" > "$GH_API_BODY"
+          else
+            printf '%s' "${1#body=}" > "$GH_API_BODY"
+          fi
           ;;
         body=*)
           # Capture every `body=…` field value the wrapper emitted so

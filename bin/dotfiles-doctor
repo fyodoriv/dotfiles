@@ -221,10 +221,20 @@ is_known_check_id() {
 }
 
 # Acquire lock to prevent concurrent sync/doctor runs (including --quiet)
-case "${1:-}" in
-  --list|--skip|--module|--validate-overrides|--severity|--json|--watch) ;; # no lock needed for read-only/filtered operations
-  *) acquire_lock "doctor" || exit 75 ;;
+# --fix anywhere changes files. --watch only starts inner runs, which lock.
+case " $* " in
+  *" --watch "*) _doctor_needs_lock=false ;;
+  *" --fix "* | *" --fix-all "*) _doctor_needs_lock=true ;;
+  *)
+    case "${1:-}" in
+      --list|--skip|--module|--validate-overrides|--severity|--json) _doctor_needs_lock=false ;; # read-only/filtered
+      *) _doctor_needs_lock=true ;;
+    esac
+    ;;
 esac
+if $_doctor_needs_lock; then
+  acquire_lock "doctor" || exit 75
+fi
 
 FIX_MODE=false
 LIST_MODE=false

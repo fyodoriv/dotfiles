@@ -1684,7 +1684,7 @@ Use only letters, digits, hyphens and underscores. For example, run
 `dotfiles browser-connect my-build`. A name like `my.build` exits with
 status 2 before the first browser probe.
 
-If another command holds the lock, `dotfiles upgrade` and `dotfiles doctor` exit 75.
+If another command holds the lock, `dotfiles upgrade` and `dotfiles doctor` exit 75. `doctor` takes the lock whenever `--fix` is among its arguments. One command at a time takes over a stale lock, through `~/.dotfiles.lock.guard`.
 Wait for the lock owner to finish, then retry. The upgrade logs the skip so
 `dotfiles-lock-checked --log` ignores earlier Summary sections.
 

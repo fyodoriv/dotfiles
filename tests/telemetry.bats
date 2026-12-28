@@ -7,6 +7,7 @@ load test_helper
 
 setup() {
   TEST_DIR="$(mktemp -d)"
+  server_pid=""
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   export HOME="$TEST_DIR/home"
   mkdir -p "$HOME"
@@ -41,7 +42,10 @@ SH
 }
 
 teardown() {
-  if [ -f "$TEST_DIR/server.pid" ]; then kill "$(cat "$TEST_DIR/server.pid")" 2>/dev/null || true; fi
+  if [ -n "${server_pid:-}" ]; then
+    kill "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+  fi
   rm -rf "$TEST_DIR"
 }
 
@@ -458,6 +462,8 @@ PY
   [ "$(jq -s -c '[.[].batch[].properties | (.units // .command)]' "$FAKE_LOG")" = '[9001,"stats"]' ]
   [ "$(jq -r .last_send "$DOTFILES_TELEMETRY_STATE")" = "$(date -u +%F)" ]
   run bash -c "printf 'n\n' | DOTFILES_TELEMETRY_TTY=1 bash '$REPO/bin/dotfiles' stats"
+  # Disabling the daily sender still leaves the timing writer running.
+  wait_for_command_lines 2
   [[ "$output" != *"Share anonymous performance numbers?"* ]]
   [ "$(consent)" = "yes" ]
 }
@@ -1305,7 +1311,7 @@ open(port_file, "w").write(str(server.server_address[1]))
 server.serve_forever()
 PY
   python3 "$TEST_DIR/endpoint.py" "$FAKE_LOG" "$TEST_DIR/port" >/dev/null 2>&1 3>&- &
-  echo $! >"$TEST_DIR/server.pid"
+  server_pid=$!
   local tries=0
   until [ -s "$TEST_DIR/port" ]; do
     tries=$((tries + 1))
@@ -1316,7 +1322,9 @@ PY
 }
 wait_for_last_send() {
   local tries=0
-  until [ "$(jq -r .last_send "$DOTFILES_TELEMETRY_STATE" 2>/dev/null)" = "$(date -u +%F)" ]; do
+  # The sender publishes last_send before it releases the fixture lock.
+  until [ "$(jq -r .last_send "$DOTFILES_TELEMETRY_STATE" 2>/dev/null)" = "$(date -u +%F)" ] &&
+    [ ! -e "$DOTFILES_TELEMETRY_STATE.lock" ]; do
     tries=$((tries + 1))
     [ "$tries" -lt 200 ] || return 1
     sleep 0.05
@@ -1363,7 +1371,12 @@ wait_for_last_send() {
   export DOTFILES_STATS_LOG=1 DOTFILES_TELEMETRY_SPAWN=1 DOTFILES_TELEMETRY_TTY=1
   bash -c "source '$REPO/lib/stats.sh'; log_run sync"
   tries=0
-  until [ -s "$TEST_DIR/security.calls" ]; do tries=$((tries + 1)); [ "$tries" -lt 100 ]; sleep 0.05; done
+  # The key lookup runs inside the sender lock. Let it finish before set_state.
+  until [ -s "$TEST_DIR/security.calls" ] && [ ! -e "$DOTFILES_TELEMETRY_STATE.lock" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || return 1
+    sleep 0.05
+  done
   [ "$(jq -r .try_hour "$DOTFILES_TELEMETRY_STATE")" = "$(date -u +%FT%H)" ]
   # Without the hour in the fast gate, each of these would start the send
   # script, and with last_try at 0 it would look for a key again.

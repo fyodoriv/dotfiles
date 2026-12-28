@@ -1099,11 +1099,16 @@ YML
   export STUB_VISIBILITY=private
   run "$GH_WRAPPER" api -X PATCH repos/octo/tool -F private=false -f description=zzwidgetcorp
   assert_blocked 'private-pattern match'
+  printf '{"visibility":"public","description":"zzwidgetcorp"}' > data
+  run "$GH_WRAPPER" api -X PATCH repos/octo/tool --input data
+  assert_blocked 'private-pattern match'
 }
 
 @test "typed fields require explicit values when expansion is unknown" {
   run "$GH_WRAPPER" api repos/octo/tool/issues -F 'title={branch}'
   assert_blocked 'literal'
+  run "$GH_WRAPPER" api -X GET repos/octo/tool/issues -F 'title={branch}'
+  assert_posted
 }
 
 @test "redirected input retains its bytes" {
@@ -1126,6 +1131,7 @@ YML
   printf '{"title":"hello"}\n' > ./-data
   run "$GH_WRAPPER" api repos/octo/tool/issues --input missing --input=-data
   assert_posted
+  [[ "$(cat "$GH_POSTED")" != *missing* ]]
   cmp ./-data "$GH_STDIN"
 }
 

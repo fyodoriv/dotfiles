@@ -69,8 +69,13 @@ A queued run counts too.
 - Do not send `worker_done` yet. It completes the Task, and a coordinator
   can merge on it.
 - Send one `--type status` message with the PR, the head SHA and the run id.
-- Keep one bounded watcher, or use the one the coordinator named. End the
-  turn with the last line `WAIT <repo> <run id>`.
+- Know who wakes you before you end the turn.
+  A Claude Code background watcher wakes the same chat.
+  Any other agent, such as Codex, ends the turn
+  only when the coordinator's order names who wakes you.
+  With no waker, keep the fail-fast watcher in the foreground.
+- To end the turn, make `WAIT <repo> <run id>` the last line.
+  A WAIT turn needs no "Needed from you" line: WAIT is its last line.
 - When the run ends, read the result, then send `worker_done`.
 
 A coordinator that merges a worker's PR first runs or asks for

@@ -469,10 +469,10 @@ passes its gate. Each step is one PR.
    adapter. Gate: the F2 tests, including the crash case, pass in CI. The
    `heavy-run --status` output keeps its fields. Rollback: an environment
    switch sends runs to the old queue for 30 days.
-4. **osquery for the doctor.** Add an osquery runner next to the shell
-   checks. Run both for two weeks and compare results by check ID. Gate:
-   identical pass and fail sets on this Mac. Then delete the shell checks
-   module by module.
+4. **osquery for the doctor. Stop here.** Only 92 of 326 checks (28.2%)
+   have candidate SQL. Keep the shell checks and close [#952](https://github.com/fyodoriv/dotfiles/issues/952).
+   The [coverage sample](#osquery-coverage-sample) fell below the 50% stop
+   threshold, so skip the runner and the 14-day comparison.
 5. **Glove80.** Swap to keymap-drawer and blueutil, and keep the slot glue.
 6. **Company overlay.** Build the second chezmoi source with signed tags in
    a fork, as in F5. Gate: a company fixture applies packages, hosts, and
@@ -486,6 +486,52 @@ passes its gate. Each step is one PR.
 Retirement gate for each old path: 30 days without a rollback. Then delete
 the files, keep a pointer in the CHANGELOG, and remove their tests and plan
 docs.
+
+### osquery coverage sample
+
+The 2026-12-28 sample missed the 70% target. Preferences account for 52
+of the 92 candidates. The largest module, security, often checks which
+command a shell selects under a specific PATH. File metadata cannot answer
+that question. Likewise, a launchd plist on disk does not prove that a job
+is loaded. The earlier estimate of 1,060 removable security lines no
+longer holds.
+
+| Module | SQL candidates | Pass/fail sites | Share |
+|---|---:|---:|---:|
+| security | 31 | 184 | 16.8% |
+| macos | 52 | 59 | 88.1% |
+| resilience | 2 | 27 | 7.4% |
+| git | 5 | 43 | 11.6% |
+| workflow | 2 | 13 | 15.4% |
+| **Total** | **92** | **326** | **28.2%** |
+
+Run `python3 docs/upstream-consolidation/osquery-coverage.py` from the
+repository root. The [inventory](upstream-consolidation/osquery.tsv) has
+three tab-separated fields per row — module, ID template and SQL or reason.
+Rows follow each module's `doctor.sh` in source order. Count each call to
+`check`, `check_advisory`, `check_defaults`, `check_managed` or
+`check_symlink` once. Count loop bodies once regardless of installed tools.
+Keep separate branches, including opposite three-finger drag settings.
+Exclude `check_not_checked` because it reports a skip. For literal
+pass/fail reports, evaluate the condition that led to the report.
+
+This measures candidate coverage on osquery 5.24.1. It does not establish
+live parity. Keep the doctor's eligibility checks. Bind named parameters
+to the corresponding shell operands (paths, link target, Homebrew prefix,
+mount point and policy flags) before evaluating SQL. Assume an unprivileged
+user, readable metadata and scalar preferences of the declared type in the
+any-host domain. Numeric comparison assumes a float preference, so a
+string such as `03` is outside this sample. Map NSGlobalDomain to
+`.GlobalPreferences`. F1 shows why
+boolean rules accept `true` and `false` as well as `1` and `0`.
+Each query returns one `pass` value. An expected false preference must
+return **1** when it matches. A zero result or no row fails.
+
+Hosted Linux runs `--verify` against synthetic SQLite tables. It checks
+the absent-item result for every query and exercises matching, wrong and missing
+values for every `check_defaults` call. See the pinned upstream
+[table definitions](https://github.com/osquery/osquery/tree/5.24.1/specs)
+and [preference conversion](https://github.com/osquery/osquery/blob/5.24.1/osquery/tables/system/darwin/preferences.cpp).
 
 ## Scheduled updates
 

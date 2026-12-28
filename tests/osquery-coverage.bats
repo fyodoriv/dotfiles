@@ -8,7 +8,7 @@ setup() {
   run python3 osquery-coverage.py --verify
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"/326 "* ]]
+  [[ "$output" == *"total: 92/326 (28.2%)" ]]
 }
 
 @test "osquery coverage rejects a missing row instead of shrinking the denominator" {

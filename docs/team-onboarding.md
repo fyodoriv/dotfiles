@@ -293,14 +293,19 @@ git merge upstream/main
 
 ### Resolving conflicts
 
-The most common conflict is in `.chezmoi.yaml.tmpl` where you've changed defaults for your org. When a conflict occurs:
+When `.chezmoi.yaml.tmpl` conflicts, edit it by hand. Keep your team's
+defaults and incorporate the upstream changes. Remove the conflict markers.
+During a rebase, `--ours` selects the upstream side and `--theirs` selects
+the fork commit being replayed. During a merge from upstream, `--ours`
+selects the fork. Taking either whole file can discard changes.
 
 ```bash
-# Keep YOUR version of .chezmoi.yaml.tmpl (your org's defaults matter)
-git checkout --ours .chezmoi.yaml.tmpl
 git add .chezmoi.yaml.tmpl
-git rebase --continue
+git diff --cached -- .chezmoi.yaml.tmpl
 ```
+
+Check the staged result before continuing. Once all conflicts are resolved,
+run `git rebase --continue` for a rebase or `git merge --continue` for a merge.
 
 For conflicts in `Brewfile.core` and `Brewfile.full`, manually merge to keep both upstream packages and your team's additions.
 

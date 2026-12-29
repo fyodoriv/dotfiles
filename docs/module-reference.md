@@ -549,6 +549,10 @@ Parallel agent work needs one CPU budget. Idle hardware wastes money. A gridlock
 
 Runs only when the `macos_preferences` setting is on (default `owner_machine`), so `dotfiles doctor --fix` never changes a preference a new user did not opt into. `--list` still records its check IDs.
 
+Doctor respects `macos_groups_off`. It matches each defaults key to the core,
+visual or app group in `data/macos-defaults.json`. It also skips the corresponding
+power, Dock folder and trackpad checks when their groups are off.
+
 The macOS doctor checks `macos.dock_auto_swoosh` on every profile to keep background activation on the current Space. The full profile also checks `macos.dock_bottom_right_corner`, which keeps the bottom-right hot corner inactive.
 
 | Category | Check IDs | Count | What it verifies |

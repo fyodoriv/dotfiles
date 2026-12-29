@@ -261,17 +261,23 @@ backup_files() {
 }
 
 # Folders above a backed-up path that are links already, with where each one
-# points. Restore leaves these links in use (#1762).
-record_links() { # <backup dir>
-  local rel
+# points. Restore leaves these links in use (#1762). A path is below $HOME, or
+# absolute when XDG_CONFIG_HOME puts the chezmoi config outside it.
+link_lines() { # paths on stdin
+  local rel full
   while IFS= read -r rel; do
-    while [[ "$rel" == */* ]]; do
+    while [[ "$rel" == ?*/* ]]; do
       rel="${rel%/*}"
-      [ ! -L "$HOME/$rel" ] || printf '%s\t%s\n' "$rel" "$(readlink "$HOME/$rel")"
+      full="$rel"
+      [[ "$full" == /* ]] || full="$HOME/$full"
+      [ ! -L "$full" ] || printf '%s\t%s\n' "$rel" "$(readlink "$full")"
     done
-  done < <(cat "$1/targets.txt" "$1/launchagents.txt"
-    [[ "$CHEZMOI_CONFIG" != "$HOME"/* ]] || printf '%s\n' "${CHEZMOI_CONFIG#"$HOME"/}") |
-    LC_ALL=C sort -u > "$1/links.txt"
+  done
+}
+
+record_links() { # <backup dir>
+  cat "$1/targets.txt" "$1/launchagents.txt" <(printf '%s\n' "${CHEZMOI_CONFIG#"$HOME"/}") |
+    link_lines | LC_ALL=C sort -u > "$1/links.txt"
 }
 
 # Preserve the whole file, including repeated keys, comments and relative
@@ -362,11 +368,13 @@ behind_new_link() { # <backup dir> <path below HOME>
 # place, after the backup (#1762). The files behind it belong to the person.
 # A backup without links.txt cannot tell, so every folder link counts.
 changed_folder() { # <backup dir> <path below HOME>
-  local folder="$2"
-  while [[ "$folder" == */* ]]; do
+  local folder="$2" full
+  while [[ "$folder" == ?*/* ]]; do
     folder="${folder%/*}"
-    [ -L "$HOME/$folder" ] || continue
-    grep -qxF -- "$folder"$'\t'"$(readlink "$HOME/$folder")" "$1/links.txt" 2>/dev/null && continue
+    full="$folder"
+    [[ "$full" == /* ]] || full="$HOME/$full"
+    [ -L "$full" ] || continue
+    grep -qxF -- "$folder"$'\t'"$(readlink "$full")" "$1/links.txt" 2>/dev/null && continue
     printf '%s' "$folder"
     return 0
   done
@@ -375,19 +383,26 @@ changed_folder() { # <backup dir> <path below HOME>
 
 # Paths that a restore left alone because a parent folder changed.
 KEPT_PATHS=()
-keep_changed() { # <path below HOME> <changed folder> <backup dir>
+keep_changed() { # <path> <changed folder> <backup dir>
+  local path="$1" folder="$2"
+  # shellcheck disable=SC2088 # text to show, not a path to open
+  [[ "$path" == /* ]] || { path="~/$path"; folder="~/$folder"; }
   if [ -f "$3/links.txt" ]; then
-    say "  ! Kept ~/$1 because its parent folder changed: ~/$2 is a link now."
+    say "  ! Kept $path because its parent folder changed: $folder is a link now."
   else
-    say "  ! Kept ~/$1: ~/$2 is a link, and this older backup does not say if it was one then."
+    say "  ! Kept $path: $folder is a link, and this older backup does not say if it was one then."
   fi
   KEPT_PATHS+=("$1")
+}
+is_kept() { # <path>
+  [ "${#KEPT_PATHS[@]}" -gt 0 ] && printf '%s\n' "${KEPT_PATHS[@]}" | grep -xF -- "$1" >/dev/null
 }
 
 # Remove a file or link. A folder goes only when it is empty (#1676): it can
 # hold keys and settings that the person made after the install.
-remove_path() { # <backup dir> <path below HOME>
-  local full="${HOME:?}/$2" folder
+remove_path() { # <backup dir> <path below HOME, or absolute>
+  local full="$2" folder
+  [[ "$full" == /* ]] || full="${HOME:?}/$full"
   if behind_new_link "$1" "$2"; then
     say "  ! kept ~/$2: its folder is a link now"
   elif folder="$(changed_folder "$1" "$2")"; then
@@ -399,10 +414,7 @@ remove_path() { # <backup dir> <path below HOME>
 
 # Remove the chezmoi config. XDG_CONFIG_HOME can put it outside $HOME.
 remove_config() { # <backup dir>
-  case "$CHEZMOI_CONFIG" in
-    "$HOME"/*) remove_path "$1" "${CHEZMOI_CONFIG#"$HOME"/}" ;;
-    *) rm -f "$CHEZMOI_CONFIG" ;;
-  esac
+  remove_path "$1" "${CHEZMOI_CONFIG#"$HOME"/}"
 }
 
 # Remove the folders that did not exist before the run and are empty now,
@@ -549,6 +561,8 @@ do_restore() {
   remove_created_dirs "$dir"
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
+    # A kept plist is the person's file: do not remove or start it.
+    is_kept "$rel" && continue
     label="${rel##*/}"
     label="${label%.plist}"
     if launchagent_preference_off "$label"; then
@@ -766,6 +780,7 @@ cmd_run() {
     rel="${rel%/*}"
   done
   printf '%s\n' "$CHEZMOI_CONFIG" > "$dir/config-path"
+  printf '%s\n' "${CHEZMOI_CONFIG#"$HOME"/}" | link_lines > "$dir/links.txt"
   home_paths > "$dir/home-before.txt"
   if [ ! -e "$CHEZMOI_CONFIG" ] && [ ! -L "$CHEZMOI_CONFIG" ]; then
     : > "$dir/config-was-absent"

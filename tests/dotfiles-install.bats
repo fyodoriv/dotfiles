@@ -264,6 +264,43 @@ fi'
   [[ "$output" != *"✓ Restored files"* ]] || { echo "$output"; return 1; }
 }
 
+@test "restore does not remove or start a kept LaunchAgent (#1762)" {
+  local agent=com.dotfiles.dotfiles-sync.plist
+  mkdir -p "$HOME/Library/LaunchAgents"
+  echo before > "$HOME/Library/LaunchAgents/$agent"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mv "$HOME/Library/LaunchAgents" "$HOME/my-agents"
+  echo mine > "$HOME/my-agents/$agent"
+  ln -s "$HOME/my-agents" "$HOME/Library/LaunchAgents"
+  # Sync is off in this setup. The second pass is a backup without links.txt.
+  for pass in links no-links; do
+    [ "$pass" = links ] || rm "$XDG_STATE_HOME"/dotfiles/install-backups/*/links.txt
+    : > "$LOG"
+    run bash "$REPO/bin/dotfiles-install" restore --yes
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [ "$(cat "$HOME/my-agents/$agent")" = mine ] || { echo "$output"; return 1; }
+    [[ "$output" == *"Kept ~/Library/LaunchAgents/$agent"* ]] || { echo "$output"; return 1; }
+    if grep -q "launchctl bootstrap.*$agent" "$LOG"; then cat "$LOG"; return 1; fi
+  done
+}
+
+@test "restore keeps a chezmoi config outside HOME behind a new folder link (#1762)" {
+  export XDG_CONFIG_HOME="$TEST_DIR/xdg"
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  echo xdg-config > "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mv "$XDG_CONFIG_HOME/chezmoi" "$TEST_DIR/my-chezmoi"
+  echo mine > "$TEST_DIR/my-chezmoi/chezmoi.yaml"
+  ln -s "$TEST_DIR/my-chezmoi" "$XDG_CONFIG_HOME/chezmoi"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$TEST_DIR/my-chezmoi/chezmoi.yaml")" = mine ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Kept $XDG_CONFIG_HOME/chezmoi/chezmoi.yaml because its parent folder changed"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"The backed-up config is in "* ]] || { echo "$output"; return 1; }
+}
+
 @test "restore writes through a folder that was already a link at install (#1762)" {
   mkdir "$HOME/linked-browser"
   echo before > "$HOME/linked-browser/config.json"

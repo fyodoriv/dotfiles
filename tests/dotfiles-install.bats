@@ -10,6 +10,7 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   export HOME="$TEST_DIR/home" XDG_STATE_HOME="$TEST_DIR/home/.local/state"
   STUBS="$TEST_DIR/stubs"; LOG="$TEST_DIR/calls.log"; STORE="$TEST_DIR/defaults"
+  unset XDG_CONFIG_HOME
   mkdir -p "$HOME/.config/chezmoi" "$STUBS" "$STORE"
   printf '# my zshrc\n' > "$HOME/.zshrc"
   printf 'old-config\n' > "$HOME/.config/chezmoi/chezmoi.yaml"
@@ -17,6 +18,7 @@ setup() {
 
   stub() { printf '#!/bin/bash\n%s\n' "$2" > "$STUBS/$1"; chmod +x "$STUBS/$1"; }
   stub chezmoi 'echo "chezmoi $*" >> "$LOG"
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi"
 if [ -n "${REAL_CHEZMOI:-}" ]; then
   case "$1" in init|execute-template) exec "$REAL_CHEZMOI" "$@" ;; esac
 fi
@@ -31,8 +33,8 @@ case "$1" in
     echo "answers: $DOTFILES_INSTALL_PROFILE $DOTFILES_INSTALL_NAME $DOTFILES_INSTALL_EMAIL" >> "$LOG"
     # Models .chezmoi.yaml.tmpl: the installer env wins, then the saved choice, then off.
     prefs="${DOTFILES_MACOS_PREFERENCES:-}"
-    [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
-    mkdir -p "$HOME/.config/chezmoi"; printf "data: {}\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
+    [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$cfg/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
+    mkdir -p "$cfg"; printf "data: {}\nmacos_preferences: %s\n" "$prefs" > "$cfg/chezmoi.yaml" ;;
   managed)
     [ -z "${STOP_AT_MANAGED:-}" ] || { kill -TERM "$PPID"; exit 0; }
     case "$*" in
@@ -53,7 +55,7 @@ case "$1" in
     [ -z "${SSH_TARGETS:-}" ] || { mkdir -p "$HOME/.ssh"; echo "Host *" > "$HOME/.ssh/config"; }
     [ -z "${SCRIPT_CACHE:-}" ] || { mkdir -p "$HOME/.cache/e2e-tool"; echo x > "$HOME/.cache/e2e-tool/data"; }
     mkdir -p "$HOME/Library/LaunchAgents"; echo plist > "$HOME/Library/LaunchAgents/com.dotfiles.sync.plist"
-    if grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" && [ "${DOTFILES_SKIP_MACOS_DEFAULTS:-}" != 1 ]; then
+    if grep -q "macos_preferences: true" "$cfg/chezmoi.yaml" && [ "${DOTFILES_SKIP_MACOS_DEFAULTS:-}" != 1 ]; then
       defaults write com.apple.dock autohide -bool true; defaults write com.apple.finder X -bool true
       defaults write com.apple.Spotlight orderedItems -array item
       defaults -currentHost write com.apple.controlcenter AirplayReceiver -int 0
@@ -212,6 +214,106 @@ fi'
   [ -f "$HOME/my-ssh/config" ] || { echo "$output"; return 1; }
 }
 
+@test "restore keeps a personal file behind a folder that became a link after the install (#1762)" {
+  export FRESH_TARGETS=1
+  mkdir -p "$HOME/.config/ghostty"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  rm -rf "$HOME/.config/ghostty"
+  mkdir "$HOME/my-ghostty"
+  echo mine > "$HOME/my-ghostty/config"
+  ln -s "$HOME/my-ghostty" "$HOME/.config/ghostty"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/my-ghostty/config")" = mine ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Kept ~/.config/ghostty/config because its parent folder changed"* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *"✓ Restored files"* ]] || { echo "$output"; return 1; }
+  # The path did not exist at install, so the archive has no copy to name.
+  [[ "$output" != *"The backed-up files are in"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore does not overwrite a backed-up path behind a folder that changed to a link (#1762)" {
+  mkdir "$HOME/.agent-browser"
+  echo before > "$HOME/.agent-browser/config.json"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mv "$HOME/.agent-browser" "$HOME/my-browser"
+  echo mine > "$HOME/my-browser/config.json"
+  ln -s "$HOME/my-browser" "$HOME/.agent-browser"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/my-browser/config.json")" = mine ] || { echo "$output"; return 1; }
+  # The rest of the backup still comes back.
+  [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ] || { echo "$output"; return 1; }
+  [[ "$output" == *"The backed-up files are in"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore of a backup without links.txt keeps every path behind a folder link (#1762)" {
+  mkdir "$HOME/.agent-browser"
+  echo before > "$HOME/.agent-browser/config.json"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  rm "$XDG_STATE_HOME"/dotfiles/install-backups/*/links.txt
+  mv "$HOME/.agent-browser" "$HOME/my-browser"
+  echo mine > "$HOME/my-browser/config.json"
+  ln -s "$HOME/my-browser" "$HOME/.agent-browser"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/my-browser/config.json")" = mine ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Kept ~/.agent-browser/config.json: ~/.agent-browser is a link"* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *"✓ Restored files"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore does not remove or start a kept LaunchAgent (#1762)" {
+  local agent=com.dotfiles.dotfiles-sync.plist
+  mkdir -p "$HOME/Library/LaunchAgents"
+  echo before > "$HOME/Library/LaunchAgents/$agent"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mv "$HOME/Library/LaunchAgents" "$HOME/my-agents"
+  echo mine > "$HOME/my-agents/$agent"
+  ln -s "$HOME/my-agents" "$HOME/Library/LaunchAgents"
+  # Sync is off in this setup. The second pass is a backup without links.txt.
+  for pass in links no-links; do
+    [ "$pass" = links ] || rm "$XDG_STATE_HOME"/dotfiles/install-backups/*/links.txt
+    : > "$LOG"
+    run bash "$REPO/bin/dotfiles-install" restore --yes
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [ "$(cat "$HOME/my-agents/$agent")" = mine ] || { echo "$output"; return 1; }
+    [[ "$output" == *"Kept ~/Library/LaunchAgents/$agent"* ]] || { echo "$output"; return 1; }
+    if grep -q "launchctl bootstrap.*$agent" "$LOG"; then cat "$LOG"; return 1; fi
+  done
+}
+
+@test "restore keeps a chezmoi config outside HOME behind a new folder link (#1762)" {
+  export XDG_CONFIG_HOME="$TEST_DIR/xdg"
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  echo xdg-config > "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mv "$XDG_CONFIG_HOME/chezmoi" "$TEST_DIR/my-chezmoi"
+  echo mine > "$TEST_DIR/my-chezmoi/chezmoi.yaml"
+  ln -s "$TEST_DIR/my-chezmoi" "$XDG_CONFIG_HOME/chezmoi"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$TEST_DIR/my-chezmoi/chezmoi.yaml")" = mine ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Kept $XDG_CONFIG_HOME/chezmoi/chezmoi.yaml because its parent folder changed"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"The backed-up config is in "* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore writes through a folder that was already a link at install (#1762)" {
+  mkdir "$HOME/linked-browser"
+  echo before > "$HOME/linked-browser/config.json"
+  ln -s "$HOME/linked-browser" "$HOME/.agent-browser"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$HOME/.agent-browser" ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/linked-browser/config.json")" = before ] || { echo "$output"; return 1; }
+  [[ "$output" == *"✓ Restored files"* ]] || { echo "$output"; return 1; }
+}
+
 @test "a failed run removes a chezmoi config folder it created and lists script leftovers it keeps" {
   rm -rf "$HOME/.config"
   SCRIPT_CACHE=1 FAIL_APPLY=1 run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
@@ -331,6 +433,23 @@ fi'
   local backup; backup="$(ls "$XDG_STATE_HOME/dotfiles/install-backups")"
   [ -f "$XDG_STATE_HOME/dotfiles/install-backups/$backup/defaults/com.apple.dock.plist" ]
   [ "$(cat "$XDG_STATE_HOME/dotfiles/install-backups/$backup/chezmoi.yaml")" = "old-config" ]
+}
+
+@test "install backs up and restores the chezmoi config below XDG_CONFIG_HOME (#1762)" {
+  export XDG_CONFIG_HOME="$HOME/My Settings"
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  echo xdg-config > "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *"New Mac"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"Existing chezmoi config at $XDG_CONFIG_HOME/chezmoi/chezmoi.yaml backed up."* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$XDG_STATE_HOME"/dotfiles/install-backups/*/chezmoi.yaml)" = xdg-config ]
+  # The restore uses the recorded place, also from a shell without the variable.
+  unset XDG_CONFIG_HOME
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/My Settings/chezmoi/chezmoi.yaml")" = xdg-config ]
+  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = old-config ]
 }
 
 @test "empty installer answers fail before changing saved settings" {

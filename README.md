@@ -805,6 +805,10 @@ The structural deletion guard remains active for `bin/`, `tests/`, `lib/`,
 
 `dotfiles-sync --dry-run` preserves the live sync log. A regular sync trims older entries before adding new output.
 
+Sync copies a saved WebStorm keymap into `jetbrains/keymap.xml`. It keeps both
+files when the repo file has local edits, or when the WebStorm copy matches an
+older version. It then prints the command that uses the WebStorm copy.
+
 Without a terminal, `dotfiles-sync` pushes only to [approved private
 repos](SECURITY.md#approved-private-repos). List each private destination in
 `~/.config/oss-readiness/private-push-remotes.txt`, one `github.com/owner/repo`
@@ -1038,7 +1042,7 @@ Profile selection happens at `chezmoi init` time. Each module provides health ch
 
 | Module | What it does |
 |--------|-------------|
-| **git** | delta diffs (with fallback), rerere, histogram algorithm, auto-rebase, auto-prune, aliases, Git's maintenance scheduler |
+| **git** | delta diffs (with fallback), rerere, histogram algorithm, auto-rebase, auto-prune of deleted remote branches (tags are kept), aliases, Git's maintenance scheduler |
 | **macos** | Fastest key repeat, no autocorrect/smart quotes, Finder improvements, Spotlight pruning/exclusions, 15-minute idle lock, analytics off |
 | **ssh** | macOS Keychain agent, connection multiplexing, keep-alive |
 | **tools** | bat, eza, fd, ripgrep, jq, btop, gum, fastfetch, htop, tealdeer, tree, coreutils (`gtimeout`) |

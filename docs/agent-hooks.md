@@ -4,6 +4,10 @@ This text moved here from `AGENTS.md` so the always-loaded file stays short. `AG
 
 ## Hook-based enforcement (post-2026-05-27)
 
+`dotfiles apply` links the hooks into `~/.config/dotfiles/hooks/`. A file or
+folder there that is not a link is your own. The installer first moves it into
+a new `saved.*` folder next to the hooks and prints that path.
+
 `dotfiles hook-native install` builds the status shortcut offline and enables
 it for the dangerous-Git guard. `dotfiles hook-native rollback` restores the
 shell guard. The guard checks the binary digest before use and blocks if a

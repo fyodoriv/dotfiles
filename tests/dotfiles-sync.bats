@@ -479,6 +479,45 @@ PROTECT
   [ "$status" -eq 0 ]
 }
 
+# ── WebStorm keymap ──────────────────────────────────────────────
+
+# A committed jetbrains/keymap.xml and a regular WebStorm file with $1.
+setup_keymap() {
+  mkdir -p "$TEST_DOTFILES/jetbrains"
+  echo previous > "$TEST_DOTFILES/jetbrains/keymap.xml"
+  git -C "$TEST_DOTFILES" add jetbrains/keymap.xml
+  git -C "$TEST_DOTFILES" commit --no-verify -qm "chore: keymap"
+  git -C "$TEST_DOTFILES" push -q
+  local keymaps="$HOME/Library/Application Support/JetBrains/WebStorm2026.1/keymaps"
+  mkdir -p "$keymaps"
+  WS_KEYMAP="$keymaps/Mac OS X 10_5_ copy.xml"
+  echo "$1" > "$WS_KEYMAP"
+}
+
+@test "sync keeps both keymaps when the repo keymap has local edits (#1762)" {
+  setup_keymap previous
+  echo edited > "$TEST_DOTFILES/jetbrains/keymap.xml"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$TEST_DOTFILES/jetbrains/keymap.xml")" = edited ] || { echo "$output"; return 1; }
+  [ "$(cat "$WS_KEYMAP")" = previous ]
+  [[ "$output" == *"Keymap has local edits. Both copies were kept."* ]] || { echo "$output"; return 1; }
+  # The next run sees a committed edit. The old WebStorm copy must not undo it.
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$TEST_DOTFILES/jetbrains/keymap.xml")" = edited ] || { echo "$output"; return 1; }
+  [[ "$output" == *"older version. Both copies were kept."* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"To use the WebStorm copy: cp "* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"To use the repo copy in WebStorm: cp "* ]] || { echo "$output"; return 1; }
+}
+
+@test "sync still copies a new WebStorm keymap edit into the repo (#1762)" {
+  setup_keymap changed-in-webstorm
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(git -C "$TEST_DOTFILES" show HEAD:jetbrains/keymap.xml)" = changed-in-webstorm ] || { echo "$output"; return 1; }
+}
+
 # ── Dry-run mode ─────────────────────────────────────────────────
 
 @test "sync runs chezmoi apply after successful pull" {

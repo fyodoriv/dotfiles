@@ -39,6 +39,12 @@ for hook in refuse.sh bash-hooks.sh block-dangerous-git.sh block-local-tests.sh 
     echo "⚠ Missing agent hook source: $src" >&2
     continue
   fi
+  # A file or folder here that is not a link is the user's own: save it (#1762).
+  if [ -e "$dest" ] && [ ! -L "$dest" ]; then
+    saved="$(mktemp -d "$HOOKS_DIR/saved.XXXXXX")"
+    mv "$dest" "$saved/$hook"
+    echo "! Existing $hook saved before linking: $saved/$hook. Compare it with $src."
+  fi
   ln -sf "$src" "$dest"
   case "$hook" in *.sh) chmod +x "$src" 2>/dev/null || true ;; esac
 done

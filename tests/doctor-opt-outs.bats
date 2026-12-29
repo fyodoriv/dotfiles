@@ -27,3 +27,11 @@ doctor_status() {
   [ "$(doctor_status git.hooks_path)" = skip ]
   [ "$(doctor_status git.hooks_path_no_local_override)" = skip ]
 }
+
+@test "declining macOS preferences skips all three Chrome defaults" {
+  export DOTFILES_MACOS_PREFERENCES=false
+  run "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --module chrome --json
+  [ "$(doctor_status chrome.devtools)" = skip ]
+  [ "$(doctor_status chrome.full_urls)" = skip ]
+  [ "$(doctor_status chrome.swipe_nav)" = skip ]
+}

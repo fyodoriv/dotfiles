@@ -354,6 +354,13 @@ note under a quoted directory variable. A shell reading the note as code,
 a substitution in an expanding note, or a parse failure keeps the strict
 check. The guard scans the remaining command again before allowing it.
 
+For a quoted document that `cat` writes beside other commands, backticks
+around a word can resemble a shell substitution. The branch check keeps
+the document when it sees possible destructive flags or ref operations.
+For `update-ref` with a literal namespace outside heads and remotes, the
+parser can set aside the subcommand alone. A second command, a protected
+ref or an input stream still gets the normal check.
+
 The Git-guard suite keeps multiline command samples in fixture files. Hosted CI
 also runs the suite as a standalone Bats invocation so its parser and complete
 test count are checked independently of the affected-test runner.

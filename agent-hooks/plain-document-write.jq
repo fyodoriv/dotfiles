@@ -145,9 +145,48 @@ def search_pattern_spans:
       (quoted_issue_word and (.Parts[0].Value // "" | test("^![a-zA-Z0-9_./*-]+$")))))
   | [.[2].Pos.Offset, .[2].End.Offset, "argument"];
 
+# Backticks in a quoted document can look like a command followed by a
+# flag from another line. Keep any document with a possible destructive
+# option or computed argument, even if cat writes it to an ordinary file.
+def prose_spans:
+  .Stmts[] | select(.Cmd.Type == "CallExpr" and [.Cmd.Args[]? | plain_word] == ["cat"])
+  | .Redirs | select(length == 2 and any(.[]; .Op == ">" or .Op == ">>"))
+  | .[] | select(.Op == "<<" and (.Word | quoted_issue_word) and .Hdoc != null and
+      all(.Hdoc.Parts[]; .Type == "Lit"))
+  | ([.Hdoc.Parts[].Value] | join("") | gsub("[\\\\\"']"; "")) as $text
+  | select($text | contains("branch"))
+  | select($text | test("(?<![A-Za-z0-9_-])-[a-zA-Z]*[DfM]|--(forc|del)|update-ref|refs/") | not)
+  | select($text | test("branch[^\\n]*[$]|branch[[:space:]]+\u0060|git[[:space:]]+push"; "i") | not)
+  | [.Hdoc.Pos.Offset, .Hdoc.End.Offset, "argument"];
+
+# A literal namespace fixes the target even when a loop supplies the
+# suffix. Remove just the subcommand. Nested calls still need inspection.
+def other_ref_spans:
+  [.Stmts[] | select(.Cmd.Type == "CallExpr" and (.Cmd.Args | length) == 0)
+    | .Cmd.Assigns[]? | select(.Append != true and .Index == null and
+        (.Value | plain_word // "" | test("^/[A-Za-z0-9_./-]+$")))] as $dirs
+  | .. | objects | select(.Type == "CallExpr" and (.Args[0] | plain_word) == "git")
+  | .Pos.Offset as $start
+  | .Args
+  | if (.[1] | plain_word) == "-C" and
+       ((.[2] | static_operand) or (.[2].Parts | .[0].Type == "ParamExp" and .[0].Short and
+         (.[0].Param.Value | IN($dirs[] | select(.End.Offset < $start) | .Name.Value)) and
+         all(.[1:][]; .Type == "Lit" and (.Value | test("^/[A-Za-z0-9_./-]+$")))))
+    then .[3:] else .[1:] end
+  | select((.[0] | plain_word) == "update-ref" and length == 3)
+  | select((.[2].Parts[0].Value // "") | startswith("-") | not)
+  | (if (.[1] | plain_word) == "-d" then .[2] else .[1] end) as $ref
+  | select($ref.Parts[0].Type == "Lit" and
+      ($ref.Parts[0].Value | test("^refs/(?!(heads|remotes)/)[A-Za-z0-9_.-]+/")) and
+      all($ref.Parts[]; .Type == "Lit" or .Type == "ParamExp"))
+  | select(all(.[2].Parts[]; .Type == "Lit" or .Type == "ParamExp"))
+  | [.[0].Pos.Offset, .[0].End.Offset, "argument"];
+
 def inert_branch_spans:
   [literal_argument_spans, repo_branch_comparison_spans,
-   current_branch_spans, directory_note_span, search_pattern_spans]
+   current_branch_spans, directory_note_span, search_pattern_spans,
+   prose_spans, other_ref_spans]
+  | unique
   | sort_by(.[0]) | reverse | .[] | @tsv;
 
 # Note bodies: a here-document with a quoted opener whose reader only keeps

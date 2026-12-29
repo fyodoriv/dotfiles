@@ -798,7 +798,7 @@ without_inert_branch_text() {
   local LC_ALL=C spans start end kind replacement suffix stripped="$command" search=no
   local semicolon='^[[:blank:]]*;'
   case "$command" in
-    *echo*|*printf*|*--arg*|*--show-current*|*'<<'*|*'rg -n '*) ;;
+    *echo*|*printf*|*--arg*|*--show-current*|*'<<'*|*'rg -n '*|*update-ref*) ;;
     *) return 1 ;;
   esac
   if [[ "$command" == *'rg -n '* ]] && trusted_search; then search=yes; fi

@@ -42,7 +42,7 @@ doctor_status() {
   chmod +x "$HOME/bin/defaults"
   run "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --module macos --json
   [ "$(doctor_status macos.key_repeat)" = skip ]
-  [[ "$(doctor_status macos.pmset_display_sleep_15)" =~ ^(pass|fail)$ ]]
+  [[ "$(doctor_status macos.pmset_ac_sleep_1)" =~ ^(pass|fail)$ ]]
 }
 
 @test "saved preference groups skip only their own doctor checks" {
@@ -52,7 +52,7 @@ doctor_status() {
   run "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --module chrome --json
   [ "$(doctor_status chrome.swipe_nav)" = skip ]
   run "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --module macos --json
-  [ "$(doctor_status macos.pmset_display_sleep_15)" = skip ]
+  [ "$(doctor_status macos.pmset_ac_sleep_1)" = skip ]
   [ "$(doctor_status macos.dock_no_static_only)" = skip ]
   [ "$(doctor_status macos.three_finger_drag)" = skip ]
   [[ "$(doctor_status macos.key_repeat)" =~ ^(pass|fail)$ ]]

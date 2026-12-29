@@ -136,7 +136,7 @@ jq -e . "$TMP" >/dev/null 2>&1 || {
   exit 1
 }
 if [ -e "$TARGET" ]; then
-  chmod "$(stat -f '%Lp' "$TARGET" 2>/dev/null || stat -c '%a' "$TARGET")" "$TMP"
+  chmod "$(stat -c '%a' "$TARGET" 2>/dev/null || stat -f '%Lp' "$TARGET")" "$TMP"
 else
   chmod 600 "$TMP"
 fi

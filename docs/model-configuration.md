@@ -13,6 +13,9 @@ Each agent keeps its own default model. Do not infer a cross-agent model change 
 | **Gemini CLI** | _carve-out_ | n/a — Gemini CLI uses Gemini-family models only, not Anthropic | `~/.gemini/settings.json` | **operator** (carve-out — different model family entirely; "Opus 5.6 XHigh" doesn't translate) |
 | **OpenCode** (CLI + Desktop) | per run | ordinary local default is `ollama/qwen3:32b`; goal runs pick `kimi-code-plan-global/k3.1-pro-highspeed` with `-m` or the Desktop model picker | `~/.config/opencode/opencode.json` | **agentbrew** owns the file; dotfiles never writes it. Goal runs pass the model per run |
 
+The plugin, environment and shadowed skill updates preserve the existing
+settings file mode with either GNU or macOS `stat` first on `PATH`.
+
 If `~/.claude/settings.json` is a symlink, the model pin and MCP grant sync
 update its target and leave the link in place. Both preserve the existing
 file mode. A new settings file starts with mode `600`.

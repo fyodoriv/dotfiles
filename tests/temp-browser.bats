@@ -371,6 +371,13 @@ STUB
   [ ! -e "$ONEPASSWORD_CALLS" ]
 }
 
+@test "a new empty lock allows the acquirer to write its PID" {
+  mkdir -p "$TEMP_BROWSER_STATE_DIR/lock"
+  run "$SCRIPT" acquire --owner b --reason second
+  [ "$status" -eq 3 ]
+  [ ! -e "$TEMP_BROWSER_STATE_DIR/lock/owner" ]
+}
+
 @test "an empty lock left by an interrupted mkdir becomes recoverable" {
   mkdir -p "$TEMP_BROWSER_STATE_DIR/lock"
   touch -t 200101010000 "$TEMP_BROWSER_STATE_DIR/lock"

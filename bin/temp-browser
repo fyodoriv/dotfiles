@@ -72,6 +72,16 @@ pid_alive() {
   return 0
 }
 
+# Leave time for the mkdir winner to write acquirer. Only rmdir can retire
+# this empty lock, so a concurrent first write prevents removal.
+recover_empty_lock() {
+  local modified
+  [ ! -e "$LOCK/acquirer" ] && [ ! -e "$LOCK/pid" ] || return 1
+  modified="$(stat -c %Y "$LOCK" 2>/dev/null || stat -f %m "$LOCK" 2>/dev/null)" || return 1
+  [[ "$modified" =~ ^[0-9]+$ ]] && [ "$(( $(date +%s) - modified ))" -ge 10 ] || return 1
+  rmdir "$LOCK" 2>/dev/null
+}
+
 lock_stale() {
   local pid expires acquirer
   pid="$(field pid)"
@@ -239,6 +249,7 @@ cmd_acquire() {
   mkdir -p "$STATE_DIR"
   local deadline=$(( $(date +%s) + wait_timeout )) reported=0
   while ! mkdir "$LOCK" 2>/dev/null; do
+    if recover_empty_lock; then continue; fi
     if [ "$(field owner)" = "$OWNER" ] && ! lock_stale; then
       if [ "$HEADED" = 1 ] && [ "$(field headed)" != 1 ]; then
         echo "temp-browser: existing browser has no verified window; release --owner $OWNER, then acquire --headed" >&2

@@ -375,7 +375,7 @@ See [docs/forking-guide.md](docs/forking-guide.md) for the full variable referen
 
 ### Uninstalling
 
-If you decide dotfiles isn't for you, you can cleanly remove everything:
+To disconnect this checkout and keep your personal files:
 
 ```bash
 dotfiles uninstall --dry-run   # preview what will be removed (no changes made)
@@ -385,17 +385,20 @@ dotfiles uninstall             # remove for real
 **What it does:**
 1. **Unloads LaunchAgents** — stops and removes all `com.dotfiles.*` scheduled tasks
 2. **Removes symlinks** — deletes only symlinks that point back into the dotfiles repo (e.g., `~/.zshrc`, `~/.gitconfig`, `~/.zshenv`)
+3. **Cleans up Git settings** — removes this checkout’s hooks path from a regular `~/.gitconfig` and clears the matching editor setting when it removes the managed `~/.git-editor` link.
 
 **What it preserves (never touched):**
 - `~/.zshrc.local` — your personal shell customizations
 - `~/.gitconfig.local` — your name, email, and signing key
 - `~/.zshenv.secrets` — API keys and tokens
 
-**To fully remove the repo after uninstalling:**
-
-```bash
-rm -rf ~/apps/dotfiles
-```
+Before deleting the checkout, save uncommitted and unpushed work. Check
+`git config --global --includes --show-origin --get-regexp '^core\.(editor|hookspath)$'`.
+Remove any remaining references to the checkout or the removed editor
+from personal overrides. No output with exit status 1 and no error means
+Git found neither key in the global file it read or its active includes
+(such as `~/.gitconfig.local`). This check excludes system and repository
+settings and any conditional includes inactive in this directory.
 
 After uninstalling, macOS defaults (key repeat speed, Dock behavior, etc.) remain as-is — they don't revert automatically. Reset them manually in System Settings if needed.
 
@@ -618,7 +621,13 @@ dotfiles doctor --trends     # show pass/fail/fix trend over time
 `dotfiles doctor --list` first to copy the exact ID. See
 [override storage](docs/faq.md#how-do-i-permanently-skip-a-check).
 
-**What `--fix` does (and doesn't do):** creates missing symlinks, loads LaunchAgents, sets git config defaults, and installs missing Homebrew packages. It **never** deletes files, overwrites personal config (`~/.zshrc.local`, `~/.gitconfig.local`), or runs destructive commands. Safe to run repeatedly.
+**Before `dotfiles doctor --fix` or `dotfiles apply`**, commit or back up
+edits to tracked files in `git-hooks/` in the applied checkout. Git repair
+restores changed hooks from `HEAD`. This discards staged and unstaged edits.
+
+Repair also creates missing symlinks, loads LaunchAgents, sets Git defaults
+and installs missing Homebrew packages. Keep personal settings in
+`~/.zshrc.local` and `~/.gitconfig.local`.
 
 The AC timer repair uses cached sudo credentials when available and returns
 without a password prompt otherwise. If quiet output lists
@@ -1317,9 +1326,9 @@ This repo is designed for team adoption. Fork it, then run through the setup:
    chezmoi init --source ~/apps/dotfiles --apply
    ```
 
-3. **Set up personal git config:** The first apply asks for your name and email when the file is missing or still holds the example values, and writes it after your answers. To do it by hand, copy the example and fill them in:
+3. **Set up personal git config:** The first apply asks for your name and email when the file is missing or still holds the example values, and writes it after your answers. For manual setup, copy the example only if the file is missing. Then edit your details in place.
    ```bash
-   cp ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
+   cp -n ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
    # Edit ~/.gitconfig.local with your details
    ```
 
@@ -1339,9 +1348,9 @@ This repo is designed for team adoption. Fork it, then run through the setup:
 **Add a Homebrew package:**
 
 ```bash
-dotfiles brew-add ripgrep                  # CLI tool
+dotfiles brew-add broot                    # CLI tool
 dotfiles brew-add firefox --cask           # GUI app
-dotfiles brew-add gradle --full-only       # only in full profile
+dotfiles brew-add maven --full-only        # only in full profile
 ```
 
 This updates both profile Brewfiles by default. Use `--full-only` for full extras or `--enterprise` for the enterprise block in the installer. Run `dotfiles apply` to install.
@@ -1755,7 +1764,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `hotfix` | Branch from the default branch, stash current work, prep a quick hotfix |
 | `land` | Human-only: push feature branches of github.com checkouts whose push URL is `DISABLED`, and open their PRs |
 | `pr` | Commit tracked/staged changes, push, and open a draft GitHub PR |
-| `review` | Checkout a PR, show diff, optionally run tests |
+| `review` | Check out a PR, list changed files, optionally run tests |
 
 `dotfiles sync` and `pr` never auto-stage untracked files. Stage a new file
 explicitly with `git add <path>` when you want those helpers to include it;

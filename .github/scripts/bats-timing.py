@@ -29,7 +29,9 @@ def record(name, seconds):
 def run(args):
     first = next(i for i, arg in enumerate(args) if arg.endswith(".bats"))
     flags, files = args[:first], args[first:]
-    if len(files) == 1 or "--jobs" not in flags:
+    # With one job Bats never calls GNU Parallel to create a job log.
+    jobs = flags[flags.index("--jobs") + 1] if "--jobs" in flags else "1"
+    if len(files) == 1 or jobs == "1":
         # Doctor runs alone. The affected runner also passes one file per call.
         result = 0
         for name in files:

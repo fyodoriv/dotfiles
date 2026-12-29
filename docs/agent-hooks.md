@@ -1025,7 +1025,8 @@ it then only waits. To let more browser runs go at once, raise
 To check that overload comes from outside the queue, run
 `skills/tooling-checkup/scripts/machine_metrics.py --hours 24`. The
 `load_overload_rows_unheld` line counts load samples over 2 x CPUs that had no
-`heavy-run` holder. The load sampler records the holder count in each sample.
+`heavy-run` holder. The load sampler counts owner records with a locked slot
+or an exclusive queue lock. A leftover PID after restart cannot count as a run.
 
 A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the same day
 (WindowServer watchdog panic). By default, `heavy-run` pauses active runs and queues new runs
@@ -1126,8 +1127,9 @@ less, and runs over 5 minutes used 78% of the run time.
   5 times the limit (300 seconds by default). The scheduler can still skip
   an aged ticket when its project or browser has reached its cap.
 - While an exclusive ticket waits for running commands, the scheduler takes
-  each running command’s last passed time, less the time it has run. Paused
-  time does not count as run time.
+  each running command’s last passed time, less the time it has run. The
+  estimate excludes both system sleep and queue pauses. Commands started
+  by an older version still use wall time until they finish.
   - An end after the exclusive deadline (`heavy_run_exclusive_wait_seconds`):
     the exclusive command holds nobody.
   - 60 seconds or less left: the queue holds, so the exclusive command starts.

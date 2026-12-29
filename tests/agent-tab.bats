@@ -61,6 +61,13 @@ print(unquote(urlsplit(sys.argv[1]).query.split("&", 1)[0]))
   done
 }
 
+@test "open and renew work after a restart left the old lock directory (#1712)" {
+  mkdir -p "$AGENT_TAB_STATE_DIR/lock"
+  run open_tab agent-a review
+  [ "$status" -eq 0 ]
+  "$SCRIPT" renew --owner agent-a --lease 1800 "$output"
+}
+
 @test "open requires owner and reason" {
   run "$SCRIPT" open --owner a https://example.com
   [ "$status" -eq 2 ]

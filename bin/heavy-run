@@ -466,19 +466,26 @@ case "${1:-}" in
         while (<$f>) {
           next unless /^(\S+) waited=(\d+) / && $1 ge $from;
           # Seconds by reason: head, behind, no place (an older heavy-run).
-          my ($total, $rest) = ($2, $2);
+          my ($total, $rest, $sum, @parts) = ($2, $2, 0);
           $all += $total;
           my @fields = / (head|behind)=(\S+)/g;
           @fields = ("none", $1) if !@fields && / why=(\S+)/;
           while (my ($place, $list) = splice(@fields, 0, 2)) {
             for (split /,/, $list) {
               my ($reason, $s) = /^([^:]+):(\d+)$/ or next;
-              $by{$reason}{$place} += $s; $rest -= $s;
-              # A memory wait needs its level too.
-              $placed += $s if $place ne "none" && $reason ne "memory";
+              push @parts, [$place, $reason, $s]; $sum += $s;
             }
           }
-          $by{"no reason"}{none} += $rest if $rest > 0;
+          # Each part is rounded alone: together they can pass waited=. Scale them.
+          my $scale = $sum > $total ? $total / $sum : 1;
+          for (@parts) {
+            my ($place, $reason, $s) = @$_;
+            $s *= $scale;
+            $by{$reason}{$place} += $s; $rest -= $s;
+            # A memory wait needs its level too.
+            $placed += $s if $place ne "none" && $reason ne "memory";
+          }
+          $by{"no reason"}{none} += $rest if $rest >= 0.5;
           # Only lines that carry would=: an older heavy-run measured nothing.
           next unless / would=(\d+),(\d+),(\d+),(\d+)(?: |$)/;
           my ($w, $cpu, $recent, $short, $new) = ($total, $1, $2, $3, $4);
@@ -514,9 +521,8 @@ case "${1:-}" in
         if ($reason ne "total") { my $i = 0; $col{$_} += $h[$i++] for qw(head behind none); }
         printf "%-16s %8.2f %8.2f %8.2f\n", $reason, map { $_ / 3600 } @h;
       }
-      # Rounded parts can add up to a second more than waited=.
       my $share = $all ? 100 * ($placed // 0) / $all : 0;
-      printf "with a level and a place: %.0f%% of %d waiting seconds\n", $share > 100 ? 100 : $share, $all // 0;
+      printf "with a level and a place: %.0f%% of %d waiting seconds\n", $share, $all // 0;
     ' "$waitlog" "$dir/load-rule.tsv" "$days"
     ;;
   --status)
@@ -915,15 +921,9 @@ exec perl -e "$common_code"'
     for my $c (@categories) { return $c->[0] if $why =~ $c->[1]; }
     return "other";
   }
-  # A run that is "behind" waits for what holds the blocking ticket.
-  sub blocker {
-    opendir(my $qd, $queue) or return "";
-    for my $t (sort grep { /^\d+-\d+$/ && $_ ne $GATE } readdir $qd) {
-      my $why = read1("$queue/$t.why");
-      return $why unless $why =~ /^(|behind|project cap.*|browser limit.*|older heavy-run.*)$/;
-    }
-    return "";
-  }
+  # A run that is "behind" waits for what holds the ticket the scheduler stopped
+  # at. tick() writes that reason: a skipped ticket has one too, and holds nothing.
+  sub blocker { return read1("$dir/blocker"); }
 
   # --- Live settings: env first, then chezmoi.yaml (reread each second), then the default.
   my ($cfg_at, %cfg) = (-1);
@@ -1424,10 +1424,12 @@ exec perl -e "$common_code"'
     }
     my ($blocked, $warned, %why) = (0, 0);
     my ($known, $finish, $first);
+    # The reason that stopped the queue in this pass, and that of an open window.
+    my ($stop, $window);
     for my $t (short_first(@tickets)) {
       next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
-      if ($t->{kind} eq "unknown") { $blocked = 1; next; }
+      if ($t->{kind} eq "unknown") { $blocked = 1; $stop //= ""; next; }
       # A wait for memory "warn" still lets one short run go beside (#1708).
       # Nor does one go beside past an exclusive ticket that holds the queue.
       if ($blocked && !($warned && beside_fits($s, $t))) { $warned = 0 if $t->{exclusive}; $why{$t->{name}} = "behind"; next; }
@@ -1437,6 +1439,7 @@ exec perl -e "$common_code"'
       if (defined $finish) {
         if ($t->{exclusive}) {
           $blocked = 1;
+          $stop //= $window;
           $why{$t->{name}} = "behind";
           next;
         }
@@ -1475,7 +1478,7 @@ exec perl -e "$common_code"'
             # Past the exclusive deadline, the wait cannot help: hold nothing.
             if ($left > $remaining) { $what = "skip"; }
             elsif ($left <= 60) { $arg .= " (ends soon)"; }
-            else { $what = "skip"; $finish = $now + $left; }
+            else { $what = "skip"; $finish = $now + $left; $window = $arg; }
           }
         }
       }
@@ -1500,9 +1503,12 @@ exec perl -e "$common_code"'
         next;
       }
       $why{$t->{name}} = $arg;
-      if ($what eq "wait") { $blocked = 1; $first = $t->{key}; $warned = $arg eq "memory pressure warn" && !$t->{exclusive}; }
+      if ($what eq "wait") { $blocked = 1; $stop //= $arg; $first = $t->{key}; $warned = $arg eq "memory pressure warn" && !$t->{exclusive}; }
     }
     log_load_rule($s, scalar keys %why, $first);
+    # Before the .why files: a waiter that reads "behind" then finds this pass.
+    $stop //= "";
+    put("$dir/blocker", "$stop\n") if read1("$dir/blocker") ne $stop;
     for my $t (keys %why) {
       # Compare with the file, not memory: a waiter may have written its first reason.
       next if read1("$queue/$t.why") eq $why{$t};

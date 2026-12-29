@@ -1181,6 +1181,7 @@ The last two fields split the same seconds by place in the queue (#1726):
   no level, so it stays `memory`.
 - A line without the two fields comes from an older `heavy-run`, or from a run
   that did not wait.
+  A wait shorter than half a second for each place has no place field.
 
 `waited=` ends when the run starts. A run that was paused later adds a second
 line when it ends, with the seconds it stood stopped:

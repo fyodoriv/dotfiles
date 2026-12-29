@@ -373,8 +373,8 @@ case "$cmd" in
     #      --quiet means it only prints when something actually changed.
     #   --if-changed skips steps 2 and 3 when lib/apply-state.sh shows that
     #   the source, chezmoi config, plugins, and local Agentfile are unchanged since the last
-    #   full apply and `chezmoi status` shows no drift. Drift is printed, then
-    #   the full apply runs.
+    #   full apply and `chezmoi status` shows no drift. Failed repairs retry
+    #   independently of the file pass.
     shift
     _do_pull=0
     _do_fix=1
@@ -424,14 +424,22 @@ case "$cmd" in
     fi
     # shellcheck source=../lib/apply-state.sh
     source "$DOTFILES_DIR/lib/apply-state.sh"
+    # Per-user marker, cleared only after a successful repair pass.
+    _repairs_pending="$(apply_state_file).repairs-pending"
+    _repair_only=0
     if [ "$_if_changed" -eq 1 ]; then
       if apply_state_current "$DOTFILES_DIR"; then
         _drift_rc=0
         _drift="$(apply_state_drift "$DOTFILES_DIR")" || _drift_rc=$?
         case "$_drift_rc" in
           1)
-            echo "✓ Nothing changed since the last apply ($(git -C "$DOTFILES_DIR" rev-parse --short HEAD)) and chezmoi status shows no drift: skipped chezmoi apply and doctor. Run \`dotfiles apply\` for a full apply."
-            exit 0
+            if [ "$_do_fix" -eq 1 ] && [ -f "$_repairs_pending" ]; then
+              echo "→ Files unchanged. Retrying repairs."
+              _repair_only=1
+            else
+              echo "✓ Nothing changed since the last apply ($(git -C "$DOTFILES_DIR" rev-parse --short HEAD)) and chezmoi status shows no drift: skipped chezmoi apply and doctor. Run \`dotfiles apply\` for a full apply."
+              exit 0
+            fi
             ;;
           0)
             echo "→ Drift since the last apply (chezmoi status):"
@@ -444,34 +452,40 @@ case "$cmd" in
         echo "→ Source, chezmoi config, plugins, or the local Agentfile changed since the last apply (or no record yet); running the full apply."
       fi
     fi
-    _t=$SECONDS
-    if [ "${#_chezmoi_args[@]}" -gt 0 ]; then
-      chezmoi apply --source "$DOTFILES_DIR" "${_chezmoi_args[@]}"
-    else
-      # Only a full apply (no target or flag passthrough) updates the record;
-      # a failed one leaves none, so the next --if-changed run applies again.
-      apply_state_clear
-      _apply_before="$(apply_state_fingerprint "$DOTFILES_DIR")" || _apply_before=""
-      chezmoi apply --source "$DOTFILES_DIR"
-      apply_state_record "$DOTFILES_DIR" "$_apply_before"
+    if [ "$_repair_only" -eq 0 ]; then
+      _t=$SECONDS
+      if [ "${#_chezmoi_args[@]}" -gt 0 ]; then
+        chezmoi apply --source "$DOTFILES_DIR" "${_chezmoi_args[@]}"
+      else
+        # Only a full apply (no target or flag passthrough) updates the record;
+        # a failed one leaves none, so the next --if-changed run applies again.
+        apply_state_clear
+        _apply_before="$(apply_state_fingerprint "$DOTFILES_DIR")" || _apply_before=""
+        chezmoi apply --source "$DOTFILES_DIR"
+        apply_state_record "$DOTFILES_DIR" "$_apply_before"
+      fi
+      _apply_time "chezmoi apply" "$_t"
     fi
-    _apply_rc=$?
-    _apply_time "chezmoi apply" "$_t"
     if [ -z "$_apply_parent_lock" ]; then
       release_lock
       trap - EXIT
     fi
-    if [ "$_apply_rc" -ne 0 ]; then
-      _apply_timing_print
-      exit "$_apply_rc"
-    fi
+    _apply_rc=0
     if [ "$_do_fix" -eq 1 ] && [ -x "$DOTFILES_DIR/bin/dotfiles-doctor" ]; then
       _t=$SECONDS
-      DOTFILES_LOCK_HOLDER="$_apply_parent_lock" bash "$DOTFILES_DIR/bin/dotfiles-doctor" --fix --quiet || true
+      DOTFILES_LOCK_HOLDER="$_apply_parent_lock" bash "$DOTFILES_DIR/bin/dotfiles-doctor" --fix --quiet || _apply_rc=$?
       _apply_time doctor "$_t"
+      if [ "$_apply_rc" -ne 0 ]; then
+        echo "Files applied, but repairs failed. Run dotfiles doctor --fix." >&2
+        if ! (mkdir -p "$(dirname "$_repairs_pending")" && touch "$_repairs_pending"); then
+          echo "Could not record pending repairs. Check the dotfiles state directory." >&2
+        fi
+      else
+        rm -f "$_repairs_pending"
+      fi
     fi
     _apply_timing_print
-    exit 0
+    exit "$_apply_rc"
     ;;
 
   init)

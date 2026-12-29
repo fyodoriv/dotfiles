@@ -598,6 +598,12 @@ uncommitted change, and `chezmoi status --exclude=always` prints nothing.
 Otherwise it prints the reason or the drift lines and runs the full apply.
 Delete the file to force a full apply.
 
+If files apply but repairs fail, apply exits with an error. Run
+`dotfiles doctor --fix` to inspect and repair the problem. Apply keeps a
+per-user `last-apply.repairs-pending` marker beside the file record until
+its own repair pass succeeds. With unchanged files and no drift, the next
+`dotfiles apply --if-changed` retries only repairs. `--no-fix` leaves them pending.
+
 ---
 
 ## 9. What is NEVER Touched

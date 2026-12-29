@@ -37,10 +37,13 @@ Inserts the package in the right section of the brew lifecycle script. Prints `N
 ## Add a macOS Default
 
 ```bash
-dotfiles defaults-add com.apple.finder ShowPathbar 1 bool
+dotfiles defaults-add com.apple.finder ShowMountedServersOnDesktop 1 bool
 ```
 
-Adds both the `defaults write` line to the appropriate script and a doctor health check in one step.
+This adds a setting to `data/macos-defaults.json` and a matching doctor
+check. For `bool`, use `1` or `true` to enable the setting and `0` or
+`false` to disable it. The JSON stores a Boolean. The check expects the
+number that `defaults read` returns.
 
 ## Add a Health Check Module
 

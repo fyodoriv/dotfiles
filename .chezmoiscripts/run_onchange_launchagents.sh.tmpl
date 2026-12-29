@@ -475,16 +475,14 @@ if [ -f "$SOURCE_DIR/lib/plugin-extensions.sh" ] && command -v yq >/dev/null 2>&
   source "$SOURCE_DIR/lib/plugin-capabilities.sh"
   # shellcheck source=/dev/null
   source "$SOURCE_DIR/lib/plugin-extensions.sh"
-  if ! plugin_launchagents_pass; then
-    echo "⚠ Some plugin LaunchAgents did not load (see above). Retry on the next apply." >&2
-    plugin_failed=true
-  fi
+  plugin_launchagents_pass || plugin_failed=true
 fi
 
 if [ "$failed" -ne 0 ]; then
   echo "⚠ $failed LaunchAgent(s) need manual follow-up: ${failed_names[*]}" >&2
   exit 1
 fi
-[ "$plugin_failed" = false ] || exit 1
-echo "✓ All LaunchAgents active"
+if [ "$plugin_failed" = false ]; then
+  echo "✓ All LaunchAgents active"
+fi
 

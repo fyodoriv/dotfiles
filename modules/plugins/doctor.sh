@@ -26,6 +26,19 @@ if command -v yq >/dev/null 2>&1; then
         "plugin $_plugin_name exports no secrets and pins every package (fix: see dotfiles plugin lint $_plugin_name)" \
         "plugin_lint \"\$(plugin_lock_get '$_plugin_name' path)\" >/dev/null" \
         ""
+      # Read the per-plugin retry markers without creating state during doctor.
+      _plugin_pending=""
+      _plugin_prefix="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/plugins/$_plugin_name.launchagents."
+      for _plugin_marker in "$_plugin_prefix"*.pending; do
+        [ -f "$_plugin_marker" ] || continue
+        _plugin_label="${_plugin_marker#"$_plugin_prefix"}"
+        _plugin_pending="${_plugin_pending:+$_plugin_pending, }${_plugin_label%.pending}"
+      done
+      check "plugins.$_plugin_name.launchagents" \
+        "plugin $_plugin_name has no pending LaunchAgents" \
+        '[ -z "$_plugin_pending" ]' "" \
+        "plugin $_plugin_name has pending jobs: $_plugin_pending. Update the plugin and run dotfiles apply."
+      unset _plugin_pending _plugin_prefix _plugin_marker _plugin_label
     fi
     # Blocked software listed by the plugin (data only; the core scans).
     _plugin_root="$(plugin_lock_get "$_plugin_name" path)"

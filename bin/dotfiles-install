@@ -500,6 +500,12 @@ restore_chezmoi_config() {
     say "    The backed-up config is in $backup."
     return 0
   fi
+  # A write through a link would change the file that the link points to.
+  if [ -L "$CHEZMOI_CONFIG" ]; then
+    say "  ! Kept $CHEZMOI_CONFIG: it is a link, and restore does not write through a link."
+    say "    The backed-up config is in $backup."
+    return 0
+  fi
   dir="$(dirname "$CHEZMOI_CONFIG")"
   mkdir -p "$dir" || return 1
   if [ -z "$RESTORE_CHEZMOI_UPDATE" ]; then

@@ -1409,3 +1409,26 @@ exec /bin/date "$@"'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(yq '.data.auto_sync' "$config")" = false ] || { echo "$output"; cat "$config"; return 1; }
 }
+
+@test "restore does not write through a config that is a link to a personal file (#1766)" {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  local config="$HOME/.config/chezmoi/chezmoi.yaml" other="$TEST_DIR/other-config"
+  mkdir -p "$dir" "$other/chezmoi"
+  printf 'data:\n  auto_sync: true\n# mine\n' > "$TEST_DIR/personal.yaml"
+  rm -f "$config"; ln -s "$TEST_DIR/personal.yaml" "$config"
+  printf 'data:\n  auto_sync: false\n' > "$other/chezmoi/chezmoi.yaml"
+  printf 'data:\n  auto_sync: true\n' > "$dir/chezmoi.yaml"
+  printf '%s\n' "$config" > "$dir/config-path"
+  stub chezmoi 'cfg="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
+    [ "${2:-}" != --config ] || cfg="$3"
+    if grep -q "auto_sync: true" "$cfg"; then echo "true false false core true"
+    else echo "false false false core true"; fi'
+  : > "$dir/present.txt"; : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
+  tar -czf "$dir/files.tar.gz" -T /dev/null
+
+  XDG_CONFIG_HOME="$other" run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$config" ] || { echo "$output"; return 1; }
+  [ "$(cat "$TEST_DIR/personal.yaml")" = "$(printf 'data:\n  auto_sync: true\n# mine')" ] || { cat "$TEST_DIR/personal.yaml"; return 1; }
+  [[ "$output" == *"restore does not write through a link"* ]] || { echo "$output"; return 1; }
+}

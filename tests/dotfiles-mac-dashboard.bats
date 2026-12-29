@@ -625,7 +625,13 @@ const latest = page(rows, '');
 assert.equal(latest.items.length, 15);
 assert.equal(latest.items.at(-1).id, '2001');
 const middle = page(rows, latest.older);
-assert.deepEqual(page(rows, middle.newer).items, latest.items);
+assert.deepEqual(page(rows, '', middle.newer).items, latest.items);
+const burst = [...rows, {id:'2003'}];
+const refreshed = page(burst, latest.items.at(-1).id);
+const extra = page(burst, '', refreshed.newer);
+assert.deepEqual(extra.items, [{id:'2003'}]);
+assert.deepEqual(page(burst, extra.older).items, latest.items);
+assert.ok(refreshed.nav('3').includes('?from=2003'));
 assert.deepEqual(page([...rows, {id:'2003'}], latest.older).items, middle.items);
 let result = [], current = latest;
 while (current.items.length) {
@@ -644,4 +650,60 @@ assert.equal(middle.canMark({entries:rows}, 2001), false);
 assert.equal(latest.canMark({entries:[...rows, {id:'2003'}]}, 1999), false);
 assert.ok(middle.nav('3').includes('#/thread/3?e=' + middle.older));
 JS
+}
+
+@test "the local viewer serves a paged client from verified bytes and a cold read-only database" {
+  _fake_board
+  cat - >> "$BATS_TEST_TMPDIR/fake_board.py" <<'PY'
+import http.client, socket, sqlite3, subprocess, threading
+db = tmp / "cold.db"
+writer = sqlite3.connect(db)
+writer.execute("PRAGMA journal_mode=WAL")
+writer.execute("CREATE TABLE posts AS SELECT 31 AS n")
+writer.commit()
+writer.close()
+# Only the renderer markers come from the pinned contract.
+client = tmp / "app.js"
+client.write_text("""
+const location = {hash:'#/thread/3'};
+function renderThread(entries) {
+    const thread = {id:'3', entries}, r = {}, seen = 0;
+    const redirect = [];
+    let html = `</header><div class="entries">`;
+    for (const entry of entries) html += '<article>';
+    markSeen(thread);
+    return html;
+}
+""")
+m.BOARD_WEB_SHA["app.js"] = sha("app.js")
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+module, _ = m.board_server(str(tmp), port)
+class Handler(module.Page):
+    def do_GET(self):
+        self.reply(200, client.read_bytes(), "text/javascript")
+    def reply(self, status, payload, content_type):
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(payload)
+server = module.HTTPServer(("127.0.0.1", port), Handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+def fetch():
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn.request("GET", "/assets/app.js")
+    resp = conn.getresponse()
+    return resp.status, resp.read()
+with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as reader:
+    n = reader.execute("SELECT n FROM posts").fetchone()[0]
+status, script = fetch()
+assert status == 200
+script += f"console.log(renderThread(Array.from({{length:{n}}}, (_,i) => ({{id:String(i+1)}}))));".encode()
+html = subprocess.check_output(["node"], input=script)
+assert html.count(b"<article>") == 15 and b"?e=16" in html
+client.write_text("changed")
+assert fetch()[0] == 503
+server.shutdown()
+PY
+  "$REPO_ROOT/launchagents/bin/dotfiles-agent-board-web" "$BATS_TEST_TMPDIR/fake_board.py" "$BIN" "$BATS_TEST_TMPDIR"
 }

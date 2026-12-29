@@ -38,3 +38,12 @@ status_of() {
   run "$REPO_ROOT/bin/dotfiles-doctor" --module brewskipmod --json
   [ "$(status_of tool.fakecask)" = fail ]
 }
+
+@test "brew-skip: formula exclusions cover tools with different command names" {
+  export DOTFILES_BREW_SKIP="ripgrep git-delta coreutils" DOTFILES_CI=false
+  run "$REPO_ROOT/bin/dotfiles-doctor" --module tools --json
+  [ "$(status_of tool.rg)" = skip ]
+  [ "$(status_of tool.delta)" = skip ]
+  [ "$(status_of tool.gtimeout)" = skip ]
+  [[ "$(status_of tool.jq)" = pass ]]
+}

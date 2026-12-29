@@ -92,7 +92,6 @@ ENDPOINT_HARDENING="${DOTFILES_ENDPOINT_HARDENING:-$(chezmoi execute-template '{
 # keep_awake_tools: same default as run_onchange_launchagents.sh.tmpl.
 KEEP_AWAKE_TOOLS="${DOTFILES_KEEP_AWAKE_TOOLS:-$(chezmoi execute-template '{{ dig "keep_awake_tools" (eq .profile "full") . }}' 2>/dev/null || echo "true")}"
 
-# shellcheck disable=SC2034  # used by sourced doctor modules
 # macos_preferences: same default as run_onchange_macos.sh.tmpl. Off skips the
 # macos module, so `doctor --fix` never writes a defaults key, Dock item, or
 # pmset value the person did not opt into (#922).
@@ -129,7 +128,7 @@ if [ -f "$DOTFILES_DIR/lib/plugin-extensions.sh" ] && command -v yq >/dev/null 2
   _plugins_v2=true
 fi
 # brew_skip: chezmoi brew_skip plus the brew.skip core option (#236). A
-# tool.<name> check is skipped when <name> is listed. Space-separated.
+# tool.<name> check accepts the command or formula name. Space-separated.
 # shellcheck disable=SC2034  # used by sourced doctor modules
 if [ -n "${DOTFILES_BREW_SKIP+x}" ]; then
   BREW_SKIP="$DOTFILES_BREW_SKIP"
@@ -148,10 +147,10 @@ DOTFILES_AC_SLEEP_SETTING="${DOTFILES_AC_SLEEP_SETTING-$(chezmoi execute-templat
 # shellcheck disable=SC2034  # used by sourced doctor modules
 SAMSUNG_TV_HOST="${SAMSUNG_TV_HOST:-$(chezmoi execute-template '{{ dig "samsung_tv_host" "" . }}' 2>/dev/null || true)}"
 
-# brew_skipped <check-id>: true for tool.<name> when <name> is in BREW_SKIP.
+# brew_skipped <check-id> [formula]: keep command-name exclusions working.
 brew_skipped() {
   case "$1" in tool.*) ;; *) return 1 ;; esac
-  case " $BREW_SKIP " in *" ${1#tool.} "*) return 0 ;; esac
+  case " $BREW_SKIP " in *" ${1#tool.} "*|*" ${2:-${1#tool.}} "*) return 0 ;; esac
   return 1
 }
 
@@ -504,6 +503,18 @@ if $VALIDATE_OVERRIDES_MODE; then
 fi
 
 # This input snapshot lasts for one doctor process; watch children reload it.
+_global_git_hooks="$(chezmoi execute-template '{{ dig "global_git_hooks" true . }}' 2>/dev/null || echo true)"
+_macos_off="${DOTFILES_MACOS_GROUPS_OFF-$(chezmoi execute-template '{{ join "," (dig "macos_groups_off" (list) .) }}' 2>/dev/null || true)}"
+# Reuse the apply tiers once per doctor process, before any defaults writes.
+_defaults_off=""
+if [[ ",$_macos_off," == *,defaults-* ]]; then
+  _defaults_off="$(jq -r --arg off ",$_macos_off," '
+    .[] | .script as $tier | select($off | contains(",defaults-" + $tier + ","))
+    | .domain + "/" + .key' "$DOTFILES_DIR/data/macos-defaults.json")" || {
+    echo "Cannot read excluded macOS defaults. Check jq and data/macos-defaults.json." >&2
+    exit 1
+  }
+fi
 _doctor_override_ids=()
 for _doctor_override_file in "$OVERRIDES_FILE" "$LOCAL_OVERRIDES_FILE"; do
   [ -r "$_doctor_override_file" ] || continue
@@ -518,9 +529,15 @@ is_overridden() {
   for override_id in "${_doctor_override_ids[@]}"; do
     [ "$override_id" = "$1" ] && return 0
   done
-  # The installer runs doctor --fix after apply. Never relink a personal
-  # target or bypass the backup that only the before script can make.
   case "$1" in
+    git.hooks_path|git.hooks_path_no_local_override|git.lefthook_local_hookspath.*)
+      [ "$_global_git_hooks" = false ]
+      return ;;
+    macos.pmset_*) [[ ",$_macos_off," == *,power,* ]]; return ;;
+    macos.dock_no_static_only|macos.dock_applications|macos.dock_downloads)
+      [[ ",$_macos_off," == *,defaults-visual,* ]]; return ;;
+    macos.three_finger_*) [[ ",$_macos_off," == *,trackpad,* ]]; return ;;
+    # Never relink a personal target or bypass the before script's backup.
     symlink.tmux) tool=tmux ;;
     symlink.ideavimrc) tool=ideavim ;;
     managed.ghostty) tool=ghostty ;;
@@ -690,7 +707,7 @@ _fix() {
   fi
 }
 
-# An optional fifth argument supplies guidance only when the check fails.
+# Optional arguments: failure guidance, then the formula for a tool check.
 check() {
   local id="$1" desc="$2" test_cmd="$3" fix_cmd="$4"
   local fail_desc="${5:-$desc}"
@@ -706,7 +723,7 @@ check() {
     return
   fi
 
-  if is_overridden "$id" || brew_skipped "$id"; then
+  if is_overridden "$id" || brew_skipped "$id" "${6:-}"; then
     $JSON_MODE && _json_add "$id" "skip" "$desc"
     skipped "$desc"
     return
@@ -1016,7 +1033,8 @@ check_defaults() {
     return
   fi
 
-  if is_overridden "$id" || brew_skipped "$id"; then
+  if [ "$MACOS_PREFERENCES" = false ] || is_overridden "$id" ||
+    [[ $'\n'"$_defaults_off"$'\n' == *$'\n'"$domain/$key"$'\n'* ]]; then
     $JSON_MODE && _json_add "$id" "skip" "$desc"
     skipped "$desc"
     return

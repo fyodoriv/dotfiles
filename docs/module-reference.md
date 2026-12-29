@@ -248,7 +248,7 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 | `git.mergiraf` | Mergiraf driver, name, and recursive mode are available in global Git config | Registers the driver in `~/.gitconfig.local` when Mergiraf is installed. Shows an install hint when it is missing. |
 | `git.safe_aliases` | Git aliases avoid `git add -A` / `git add .` all-path staging | None |
 | `git.safe_guard` | `git-safe` script is executable | `chmod +x` |
-| `git.hooks_path` | `core.hooksPath` points to dotfiles | `git config --global` |
+| `git.hooks_path` | `core.hooksPath` points to dotfiles | Sets the path in the local include. With `global_git_hooks: false`, doctor leaves shared and per-repository hook paths alone. |
 | `git.worktree_fsmon.*` | Per-repo fsmonitor off (repos with worktrees) | `git config` per repo |
 | `git.gh_protocol` | `gh` uses SSH protocol (if `gh` installed) | `gh config set` |
 | `git.gh_env_token` | Shell `GITHUB_TOKEN` is unset or valid; fails when it gets HTTP 401 while the `gh` keyring login works | Manual: remove the export from `~/.zshenv.secrets` and use `gh auth login` |
@@ -276,6 +276,9 @@ to verify `PATH`, `NODE_OPTIONS`, the open-file limit or `HOMEBREW_NO_AUTO_UPDAT
 | `managed.npmrc` | Missing or changed required settings fail. Extra local settings warn by key only. | Review required settings manually. Doctor leaves the file untouched even with `--fix`. |
 
 ### tools
+
+`brew_skip` and `brew.skip` accept the formula name or the command name.
+For example, excluding `ripgrep` skips `tool.rg`, so doctor leaves it uninstalled.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
@@ -549,6 +552,10 @@ Parallel agent work needs one CPU budget. Idle hardware wastes money. A gridlock
 
 Runs only when the `macos_preferences` setting is on (default `owner_machine`), so `dotfiles doctor --fix` never changes a preference a new user did not opt into. `--list` still records its check IDs.
 
+Doctor respects `macos_groups_off`. It matches each defaults key to the core,
+visual or app group in `data/macos-defaults.json`. It also skips the corresponding
+power, Dock folder and trackpad checks when their groups are off.
+
 The macOS doctor checks `macos.dock_auto_swoosh` on every profile to keep background activation on the current Space. The full profile also checks `macos.dock_bottom_right_corner`, which keeps the bottom-right hot corner inactive.
 
 | Category | Check IDs | Count | What it verifies |
@@ -622,7 +629,8 @@ reasserted hourly by `com.dotfiles.chrome-profile` via `bin/chrome-heal`
 `dotfiles apply` installs that LaunchAgent only on an enterprise Mac
 (`is_enterprise`). Enterprise-only for the Work-profile checks — they need the configured
 `work_email_domain` to detect which profile dir is Work. The three `defaults`
-checks apply to any user with Chrome.
+checks skip Chrome preferences when `macos_preferences` is off. This setting
+leaves profile routing unchanged.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|

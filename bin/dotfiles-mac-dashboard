@@ -213,6 +213,12 @@ def board_asset(payload, digest):
                                b"const page = boardPage(entries, r.entry, from); const redirect ="),
         (b'</header><div class="entries">', b'${page.nav(thread.id)}</header><div class="entries">'),
         (b"for (const entry of entries)", b"for (const entry of page.items)"),
+        (b"Number(a.id) - Number(b.id)", b"Number(b.id) - Number(a.id)"),
+        # Keep the scroll position on refresh. Start at the top on navigation.
+        (b"function render(navigated = false) {",
+         b"function render(navigated = false) { if (navigated) $('#panel').scrollTop = 0;"),
+        (b"else if (dividerShown) panel.querySelector('.new-divider').scrollIntoView({ block: 'start' });\n"
+         b"    else panel.scrollTop = panel.scrollHeight;", b"else panel.scrollTop = 0;"),
         (b"    markSeen(thread);", b"    if (page.canMark(thread, seen)) markSeen({id: thread.id, entries: page.items});"),
     ):
         if payload.count(marker) != 1:

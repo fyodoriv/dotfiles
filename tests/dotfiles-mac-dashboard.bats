@@ -630,11 +630,12 @@ const page = require(process.argv[2]);
 const rows = Array.from({length: 1001}, (_, i) => ({id: String(2*i+1)}));
 const latest = page(rows, '');
 assert.equal(latest.items.length, 15);
-assert.equal(latest.items.at(-1).id, '2001');
+assert.equal(latest.items[0].id, '2001');
+assert.ok(latest.nav('3').includes('1–15 of 1001'));
 const middle = page(rows, latest.older);
 assert.deepEqual(page(rows, '', middle.newer).items, latest.items);
 const burst = [...rows, {id:'2003'}];
-const refreshed = page(burst, latest.items.at(-1).id);
+const refreshed = page(burst, latest.items[0].id);
 const extra = page(burst, '', refreshed.newer);
 assert.deepEqual(extra.items, [{id:'2003'}]);
 assert.deepEqual(page(burst, extra.older).items, latest.items);
@@ -643,12 +644,13 @@ assert.deepEqual(page([...rows, {id:'2003'}], latest.older).items, middle.items)
 let result = [], current = latest;
 while (current.items.length) {
   assert.ok(current.items.length <= 15 && result.length < rows.length);
-  result.unshift(...current.items);
+  result.push(...current.items);
   if (!current.older) break;
   current = page(rows, current.older);
 }
-assert.deepEqual(result, rows);
-assert.equal(page(rows, '35').items.at(-1).id, '35');
+assert.deepEqual(result, [...rows].reverse());
+assert.equal(rows[0].id, '1');
+assert.equal(page(rows, '35').items[0].id, '35');
 assert.deepEqual(page(rows, 'missing').items, latest.items);
 assert.deepEqual(page([], '').items, []);
 assert.equal(latest.canMark({entries:rows}, 0), false);
@@ -673,11 +675,22 @@ writer.close()
 client = tmp / "app.js"
 client.write_text("""
 const location = {hash:'#/thread/3'};
+const panel = {scrollTop:42, scrollHeight:1500};
+const $ = () => panel;
+function render(navigated = false) {
+    return openAcks().filter(filtersMatch).sort((a, b) => Number(a.id) - Number(b.id));
+}
+const openAcks = () => [{id:'9'}, {id:'12'}, {id:'1'}];
+const filtersMatch = () => true;
 function renderThread(entries) {
     const thread = {id:'3', entries}, r = {}, seen = 0;
     const redirect = [];
     let html = `</header><div class="entries">`;
-    for (const entry of entries) html += '<article>';
+    const keepScroll = false, dividerShown = false;
+    for (const entry of entries) html += '<article>' + entry.id + '</article>';
+    if (keepScroll) panel.scrollTop = 42;
+    else if (dividerShown) panel.querySelector('.new-divider').scrollIntoView({ block: 'start' });
+    else panel.scrollTop = panel.scrollHeight;
     markSeen(thread);
     return html;
 }
@@ -709,8 +722,19 @@ n = int(count)
 status, script = fetch()
 assert status == 200
 script += f"console.log(renderThread(Array.from({{length:{n}}}, (_,i) => ({{id:String(i+1)}}))));".encode()
+script += b"""
+const assert = require("node:assert/strict");
+assert.equal(panel.scrollTop, 0);
+panel.scrollTop = 42;
+assert.deepEqual(render(false).map(e => e.id), ['12','9','1']);
+assert.equal(panel.scrollTop, 42);
+render(true);
+assert.equal(panel.scrollTop, 0);
+"""
 html = subprocess.check_output(["node"], input=script)
-assert html.count(b"<article>") == 15 and b"?e=16" in html
+assert b"?e=16" in html
+assert html.split(b'<div class="entries">')[1].strip() == b"".join(
+    f"<article>{i}</article>".encode() for i in range(31, 16, -1))
 client.write_text("changed")
 assert fetch()[0] == 503
 server.shutdown()

@@ -18,7 +18,8 @@ load spaced_home
   ln -s /usr/bin/true "$tools/fastfetch"
   run_in_spaced_home "$BATS_TEST_TMPDIR" env PATH="$tools" DOTFILES_STATS_LOG=0 "$STATUS_CMD"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Modules:"*"Git (current dir)"*"Agents"*"Ports in use"* ]]
+  [[ "$output" =~ Modules:[[:space:]]+[1-9][0-9]*[[:space:]]available ]]
+  [[ "$output" == *"Git (current dir)"*"Agents"*"Ports in use"* ]]
 }
 
 @test "status script exists and is executable" {

@@ -1781,7 +1781,7 @@ scratch work.
 | `cheat` | Quick cheatsheet for all custom commands and shortcuts; the `dotfiles` commands come from `dotfiles actions` |
 | `orca-hook-check` | Check Orca hooks in `settings.json` under `CLAUDE_CONFIG_DIR` (default `~/.claude`) and `hooks.json` under `CODEX_HOME` (default `~/.codex`). Allow at most one Orca hook per event. Each must fail open within 2 s by default, even when Orca quits or crashes. The check repeats both cases with the root set for commands that read `ORCA_AGENT_HOOK_ROOT`. Use `--budget` to change the timeout or `--no-probe` to skip execution. See [agent-hooks.md](docs/agent-hooks.md#orca-hooks-in-the-shared-hook-files) |
 | `note` | Append timestamped notes to a daily markdown file |
-| `status` | System dashboard: fastfetch, dotfiles version, agent status |
+| `status` | Show system info, dotfiles version and agent status. Bash counts modules when `fd` is unavailable. |
 | `timer` | Pomodoro-style countdown timer with macOS notification |
 | `graceful-restart` | Wait for active processes to finish, then restart macOS |
 | `dotfiles-install-aws-gcloud` | Install AWS CLI v2 (`~/.local/aws-cli`) and the Google Cloud SDK (`~/google-cloud-sdk`) as user-dir installs linked into `~/.local/bin`, without brew Python. Runs on every apply on enterprise machines; skips tools already installed. `--aws`, `--gcloud`, `--dry-run` |

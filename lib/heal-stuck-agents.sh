@@ -63,8 +63,9 @@ dotfiles_heal_ghe_ssh_host() {
   fi
   if command -v chezmoi >/dev/null 2>&1; then
     local host
-    host="$(chezmoi execute-template '{{ dig "ghe_ssh_host" "" . }}' 2>/dev/null || true)"
-    if [ -n "$host" ]; then
+    # Setup also saves a placeholder on personal installs. Ignore it there.
+    host="$(chezmoi execute-template '{{ or (dig "ghe_ssh_host" "" .) (and (dig "is_enterprise" false .) (dig "github_enterprise_host" "" .)) "" }}' 2>/dev/null || true)"
+    if [[ "$host" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]]; then
       printf '%s' "$host"
       return 0
     fi

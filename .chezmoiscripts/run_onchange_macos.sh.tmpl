@@ -43,6 +43,9 @@ echo "→ Applying macOS defaults..."
 bash "{{ .chezmoi.sourceDir }}/macos.sh"
 
 {{ if eq .profile "full" -}}
+{{ if not (has "login-items" $off) -}}
+# login_apps hash: {{ dig "login_apps" (list "Ghostty") . | toJson | sha256sum }}
+{{ end -}}
 {{ if not (has "defaults-visual" $off) -}}
 echo "→ Applying visual preferences..."
 DOTFILES_CAPSLOCK_CONTROL="{{ dig "capslock_control" (dig "owner_machine" false .) . }}" bash "{{ .chezmoi.sourceDir }}/macos-visual.sh"

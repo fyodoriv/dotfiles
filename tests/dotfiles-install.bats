@@ -354,7 +354,13 @@ fi'
   "${installer[@]}" --profile core --name Alice --email alice@example.com
   "$REAL_CHEZMOI" data --source "$REPO" | jq -e '.profile == "core" and .git_work_name == "Alice" and .git_work_email == "alice@example.com"'
 
-  "${installer[@]}" --profile full --name "Bob Example" --email bob@example.com
+  git config -f "$HOME/.gitconfig.local" user.name Alice
+  git config -f "$HOME/.gitconfig.local" user.email alice@example.com
+  run "${installer[@]}" --profile full --name "Bob Example" --email bob@example.com
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Keeping the existing Git identity"* ]]
+  [ "$(git config -f "$HOME/.gitconfig.local" user.name)" = Alice ]
+  [ "$(git config -f "$HOME/.gitconfig.local" user.email)" = alice@example.com ]
   "$REAL_CHEZMOI" data --source "$REPO" | jq -e '.profile == "full" and .git_work_name == "Bob Example" and .git_work_email == "bob@example.com"'
   jq -e '.profile == "full"' "$receipt"
 

@@ -69,6 +69,8 @@ cat >> "$tmp" <<'EOF'
 # it degrades to single-segment matching and misses org/repo paths.
 [includeIf "hasconfig:remote.*.url:https://github.com/*/*"]
 	path = ~/.gitconfig.personal
+[includeIf "hasconfig:remote.*.url:https://github.com:443/*/*"]
+	path = ~/.gitconfig.personal
 [includeIf "hasconfig:remote.*.url:git@github.com:*/*"]
 	path = ~/.gitconfig.personal
 [includeIf "hasconfig:remote.*.url:ssh://git@github.com/*/*"]

@@ -134,8 +134,10 @@ dotfiles doctor --fix                            # verify and auto-repair
 ```
 
 The installer uses `core` on a new Mac without asking. Add `--profile full` for more apps.
-On a rerun, `--profile`, `--name`, and `--email` update the saved profile and Git identity.
+On a rerun, `--profile`, `--name`, and `--email` update the saved setup answers.
 Omit a flag to keep its saved value.
+The installer warns when an existing Git name or email differs from your explicit answer.
+To change the commit author, edit `user.name` and `user.email` in `~/.gitconfig.local` or its included files.
 
 Plain chezmoi works too (`chezmoi init --source ~/apps/dotfiles --apply`), without the backup. Chezmoi deploys all config files, installs Homebrew packages, applies macOS defaults, loads LaunchAgents, and syncs agent config via agentbrew — all from a single command. The doctor step verifies everything installed correctly and auto-fixes any issues.
 
@@ -202,12 +204,12 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Dotfiles directory | `dotfiles_dir` | `apps/dotfiles` | Path relative to `$HOME` where this repo lives. Leave as default unless you cloned elsewhere. |
 | Repos directory | `repos_dir` | `apps` | Path relative to `$HOME` where your code repos live. Used by `dotfiles-git-maintenance` and doctor. |
 | Git maintenance | `git_maintenance` | `true` | Register repos under `repos_dir` (and `repos_dir/tooling`) for `git maintenance` and start Git's own `org.git-scm.git.*` scheduler. Set `false` to opt out without unregistering existing repos. |
-| Git work name | `git_work_name` | _(empty)_ | Commit author name for your work/default identity |
-| Git work email | `git_work_email` | `your.username@<work_email_domain>` (enterprise) | Commit email for your work/default identity |
-| Split git identity | `git_personal_enabled` | `false` | Enable a separate personal identity for any `github.com` remote. Work identity stays default for enterprise remotes. |
+| Git work name | `git_work_name` | _(empty)_ | Initial work author name. An existing local Git name takes precedence. |
+| Git work email | `git_work_email` | `your.username@<work_email_domain>` (enterprise) | Initial work email. An existing local Git email takes precedence. |
+| Split git identity | `git_personal_enabled` | `false` | Use a personal identity for GitHub HTTPS remotes with or without `:443`, and for `git@github.com` SSH remotes. Enterprise remotes keep the work identity. |
 | Git personal name | `git_personal_name` | _(empty, only if split enabled)_ | Commit author name used for `github.com` remotes |
 | Git personal email | `git_personal_email` | _(empty, only if split enabled)_ | Commit email for `github.com` remotes — consider `<username>@users.noreply.github.com` for privacy |
-| *(not prompted)* | `login_apps` | `Ghostty` | Single-word app names in `/Applications` (no spaces) that `macos-apps.sh` (full profile) adds as login items: `dotfiles config set login_apps Ghostty,Claude`. A leading `-` removes an app from login items: `dotfiles config set login_apps -Ghostty,Claude` (or `-- -Ghostty,Claude`). Other login items stay untouched. Empty = manage none. The `DOTFILES_LOGIN_APPS` env var (comma list) wins. |
+| *(not prompted)* | `login_apps` | `Ghostty` | On the full profile with macOS preferences and login items enabled, changing this list triggers the next `dotfiles apply` to update login items. Use single-word app names from `/Applications`. Run `dotfiles config set login_apps Ghostty,Claude` to add both or `dotfiles config set login_apps -Ghostty,Claude` to remove Ghostty and add Claude. An empty list manages none. `DOTFILES_LOGIN_APPS` (comma list) takes precedence. |
 | *(not prompted)* | `brew_skip` | `[]` | List of Homebrew package names to skip during install: `dotfiles config set brew_skip watchman,rancher`, or edit the file (example below). |
 | *(not prompted)* | `browser_connect_port` | `9223` | Local debug port that the browser helper reads when it connects. |
 | *(not prompted)* | `browser_connect_attempts` | `3` | Maximum readiness probes for a browser connection. |

@@ -18,6 +18,17 @@ Include config.enterprise*
 # ── Local overrides ─────────────────────────────────────────────────
 Include ~/.ssh/config.local
 
+# ── GitHub Enterprise (optional — set chezmoi `ghe_ssh_host` to override the setup hostname) ─
+# The installer recognizes the heading above even on personal installs.
+# OpenSSH uses the first matching interval. Keep local overrides first.
+{{ if .is_enterprise -}}
+{{ $host := or (dig "ghe_ssh_host" "" .) (dig "github_enterprise_host" "" .) -}}
+{{ if regexMatch "^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$" $host -}}
+Host {{ $host }}
+    ServerAliveInterval 30
+{{ end -}}
+{{ end -}}
+
 # ── Defaults ─────────────────────────────────────────────────────────
 Host *
     AddKeysToAgent yes
@@ -36,12 +47,3 @@ Host github.com
     HostName github.com
     IdentityFile ~/.ssh/id_ed25519
     IdentityFile ~/.ssh/id_rsa
-
-# ── GitHub Enterprise (optional — set chezmoi `ghe_ssh_host` or DOTFILES_GHE_SSH_HOST) ─
-{{ if and .is_enterprise (dig "ghe_ssh_host" "" .) -}}
-Host {{ dig "ghe_ssh_host" "" . }}
-    ConnectTimeout 15
-    ServerAliveInterval 30
-    ServerAliveCountMax 3
-    ControlPersist 300
-{{ end -}}

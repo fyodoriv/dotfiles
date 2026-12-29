@@ -852,6 +852,18 @@ MOCK
 
 # ── run_onchange_after_git-personal-includeif.sh.tmpl ─────────────
 
+@test "git personal includeIf: Git selects the personal email on explicit HTTPS port 443" {
+  export GIT_CONFIG_GLOBAL="$HOME/.gitconfig.local" GIT_CONFIG_NOSYSTEM=1
+  git config --global user.email work@example.com
+  git config -f "$HOME/.gitconfig.personal" user.email personal@example.com
+  bash "$(render_git_personal_includeif_script enabled)"
+  git init -q "$TEST_DIR/project"
+  git -C "$TEST_DIR/project" remote add origin https://github.com:443/example/project.git
+  [ "$(git -C "$TEST_DIR/project" config user.email)" = personal@example.com ]
+  git -C "$TEST_DIR/project" remote set-url origin https://github.example.com:443/example/project.git
+  [ "$(git -C "$TEST_DIR/project" config user.email)" = work@example.com ]
+}
+
 @test "git personal includeIf: injects managed block and preserves existing content" {
   script="$(render_git_personal_includeif_script enabled)"
   cat > "$HOME/.gitconfig.local" <<'CONFIG'
@@ -1003,6 +1015,17 @@ CONFIG
 
 # ── run_onchange_macos.sh.tmpl ───────────────────────────────────
 
+@test "login app removal alone changes the macOS onchange script" {
+  local template="$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl"
+  local app
+  for app in Ghostty -Ghostty; do
+    chezmoi execute-template --source "$TEST_DOTFILES" \
+      --override-data "{\"profile\":\"full\",\"macos_preferences\":true,\"login_apps\":[\"$app\"]}" \
+      < "$template" > "$TEST_DIR/$app"
+  done
+  ! cmp -s "$TEST_DIR/Ghostty" "$TEST_DIR/-Ghostty"
+}
+
 @test "macos template: uses strict mode" {
   grep -q 'set -euo pipefail' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl"
 }
@@ -1018,11 +1041,10 @@ CONFIG
 }
 
 @test "macos template: includes sha256sum hashes for change detection" {
-  grep -q 'sha256sum' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl"
   local hash_count
-  hash_count=$(grep -c 'sha256sum' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl")
-  # 4 macos scripts, the defaults data, and lib/ac-sleep.sh. The "ac sleep
-  # inputs" line under them holds plain values, so a settings change re-runs too.
+  # Count only included files (four scripts, defaults data and lib/ac-sleep.sh).
+  # The login list is a setting and has a separate rendering test.
+  hash_count=$(grep -c 'include .*sha256sum' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl")
   [ "$hash_count" -eq 6 ]
 }
 

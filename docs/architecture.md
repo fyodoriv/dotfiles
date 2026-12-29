@@ -331,7 +331,7 @@ All variables are defined in `.chezmoi.yaml.tmpl` and stored in `~/.config/chezm
 | `profile` | string | `"full"` | `.chezmoiignore`, brew template, launchagents template |
 | `is_enterprise` | bool | `false` | `.chezmoiignore`, enterprise module gate, chrome/claude modules |
 | `work_email_domain` | string | `"example.com"` (enterprise: `"company.example"`) | Chrome module (work profile detection) |
-| `github_enterprise_host` | string | `"github.example.com"` (enterprise: `"github.company.example"`) | Claude module (GHE repo checks) |
+| `github_enterprise_host` | string | `"github.example.com"` | Enterprise SSH keepalives, stuck connection recovery and repository checks |
 | `dotfiles_dir` | string | `"apps/dotfiles"` | All LaunchAgent plist templates |
 | `auto_upgrade` | bool | `false` | Launchagents template (upgrade agent) |
 | `use_ai_tools` | bool | `false` | `.chezmoiignore` (zshrc.ai-tools) |
@@ -345,6 +345,8 @@ All variables are defined in `.chezmoi.yaml.tmpl` and stored in `~/.config/chezm
 Enterprise-only variables (`work_email_domain`, `github_enterprise_host`) are only prompted when `is_enterprise: true`. Non-enterprise installs use the generic defaults shown above.
 
 ### Split git identity
+
+Git matches remote URLs as written. The managed block covers both `https://github.com/owner/repo.git` and `https://github.com:443/owner/repo.git` alongside the SSH forms.
 
 When `git_personal_enabled: true`, chezmoi writes `~/.gitconfig.personal` from `git_personal_name` + `git_personal_email` and runs `.chezmoiscripts/run_onchange_after_git-personal-includeif.sh.tmpl` to inject a `# BEGIN/END git-personal-includeif` block into `~/.gitconfig.local`. The block uses `[includeIf "hasconfig:remote.*.url:..."]` to load the personal identity whenever the current repo has any `github.com` remote. Enterprise remotes (`github.company.example` or custom `github_enterprise_host`) keep the default `git_work_*` identity. Flip the prompt to `false` and re-apply to remove the block cleanly.
 

@@ -67,6 +67,16 @@ echo "  123  1.0  2.0 /usr/bin/test-process"
 STUB
   chmod +x "$STUB_DIR/ps"
 
+  # Stub both notification tools: a test never shows a real notification.
+  export NOTICES="$TEST_DIR/notices"
+  : > "$NOTICES"
+  local tool
+  for tool in terminal-notifier osascript; do
+    printf '#!/bin/bash\necho "$*" >> "$NOTICES"\n' > "$STUB_DIR/$tool"
+    chmod +x "$STUB_DIR/$tool"
+  done
+  unset DOTFILES_MORNING_SCHEDULED
+
   # Put stubs first in PATH (but keep real git, etc.)
   export PATH="$STUB_DIR:$PATH"
 
@@ -369,3 +379,39 @@ create_test_repo() {
 @test "morning output reaches the log after trimming" {
   check_log_trim morning "Good morning!" "$MORNING_CMD"
 }
+
+# Run morning the way the LaunchAgent does, through its wrapper.
+scheduled() { run "$BATS_TEST_DIRNAME/../launchagents/bin/dotfiles-morning" bash "$MORNING_CMD"; }
+
+@test "the scheduled morning job shows one notification for a failed health check (#1771)" {
+  printf '#!/bin/bash\nexit 2\n' > "$STUB_DIR/dotfiles-doctor"
+  scheduled
+  [ "$status" -eq 2 ]
+  [ "$(wc -l < "$NOTICES")" -eq 1 ]
+  grep -q 'health check failed. Next: dotfiles doctor' "$NOTICES"
+}
+
+@test "the scheduled morning job shows nothing when there is no problem (#1771)" {
+  create_test_repo "quiet"
+  scheduled
+  [ "$status" -eq 0 ]
+  [ ! -s "$NOTICES" ]
+}
+
+@test "the scheduled morning job names a repo that did not update and low disk once (#1771)" {
+  create_test_repo "gone"
+  git -C "$TEST_REPOS/gone" remote set-url origin "$TEST_DIR/no-such.git"
+  printf '#!/bin/bash\necho header\necho "/dev/disk1 100 90 5 95%% /"\n' > "$STUB_DIR/df"
+  scheduled
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$NOTICES")" -eq 1 ]
+  grep -q 'repos not updated: 1, low disk: 5GB free. Next: tail -40 ' "$NOTICES"
+}
+
+@test "morning in a terminal shows no notification (#1771)" {
+  printf '#!/bin/bash\nexit 2\n' > "$STUB_DIR/dotfiles-doctor"
+  run bash "$MORNING_CMD"
+  [ "$status" -eq 2 ]
+  [ ! -s "$NOTICES" ]
+}
+

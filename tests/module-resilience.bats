@@ -172,6 +172,7 @@ SH
   chmod +x "$TEST_DOTFILES/bin/"{chezmoi,sudo,pmset}
   ln -s "$(command -v jq)" "$TEST_DOTFILES/bin/jq"
   export AC_TIMER_FIXTURE="$TEST_DIR"
+  export DOTFILES_MACOS_PREFERENCES=true DOTFILES_MACOS_GROUPS_OFF=""
   export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_CACHE_HOME="$TEST_HOME/.cache" XDG_STATE_HOME="$TEST_HOME/.local/state"
   export DOTFILES_BREW_PREFIX="$TEST_DIR/no-brew" DOTFILES_DOCTOR_NOTIFY=0
   export PATH="$TEST_DOTFILES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -193,6 +194,12 @@ SH
   touch "$TEST_DIR/allow"
   # An excluded power group must prevent even a passwordless repair (#1724).
   DOTFILES_MACOS_GROUPS_OFF=power run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience </dev/null
+  [ "$status" -eq 0 ]
+  jq -e 'any(.[]; .id == "resilience.ac_idle_timers_normal" and .status == "skip")' <<< "$output"
+  [ ! -s "$TEST_DIR/attempts" ]
+  [ ! -e "$TEST_DIR/wrote" ]
+
+  DOTFILES_MACOS_PREFERENCES=false run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience </dev/null
   [ "$status" -eq 0 ]
   jq -e 'any(.[]; .id == "resilience.ac_idle_timers_normal" and .status == "skip")' <<< "$output"
   [ ! -s "$TEST_DIR/attempts" ]

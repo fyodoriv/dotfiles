@@ -540,7 +540,7 @@ is_overridden() {
       [ "$_global_git_hooks" = false ]
       return ;;
     macos.pmset_*|resilience.ac_idle_timers_normal|resilience.pmset_tcpkeepalive)
-      [[ ",$_macos_off," == *,power,* ]]; return ;;
+      [[ "$MACOS_PREFERENCES" = false || ",$_macos_off," == *,power,* ]]; return ;;
     macos.dock_no_static_only|macos.dock_applications|macos.dock_downloads)
       [[ ",$_macos_off," == *,defaults-visual,* ]]; return ;;
     macos.three_finger_*) [[ ",$_macos_off," == *,trackpad,* ]]; return ;;

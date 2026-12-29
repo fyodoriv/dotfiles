@@ -329,7 +329,8 @@ names_branch_delete() {
   n=${#w[@]}
   # Shell-rewrite spellings: the words below cannot be read, so fail closed.
   case "$command" in
-    *\$\'*|*\$\"*|*\$\{*|*\$\(*|*\`*|*'$'*' branch '*) dyn=1 ;;
+    *\$\'*|*\$\"*|*\$\{*|*\$\(*|*\`*) dyn=1 ;;
+    *'$'*' branch '*) dyn=2 ;;
   esac
   for word in "${rw[@]}"; do
     base="${word##*/}"
@@ -340,7 +341,7 @@ names_branch_delete() {
       \$\'*|\$\{*|\`*) rwflag=1 ;;
     esac
   done
-  if [ "$dyn" -eq 1 ]; then
+  if [ "$dyn" -ne 0 ]; then
     # Scan one invocation at a time (split at ; && || | &). In each, the
     # subcommand must follow a git word (or a rewritten word, which could be
     # git) and global options; a delete-like flag counts only after it. Words
@@ -370,11 +371,14 @@ names_branch_delete() {
           -?*) case "$opt" in *[DdfMm]*) flagish=1 ;; esac ;;
         esac
         [ "$dynw" -eq 1 ] && rwflag=1
-      elif [ "$g" -eq 1 ]; then
+      elif [ "$g" -ne 0 ]; then
         if [ "$skip" -eq 1 ]; then
           skip=0
         elif is_branch_word "$bare" || [ "$bare" = update-ref ]; then
-          sub=1
+          # A plain variable only warrants the extra scan if it could
+          # supply the executable. A -C operand is skipped above. For
+          # literal Git, check_git_commands checks variable options.
+          if [ "$dyn" -eq 1 ] || [ "$g" -eq 2 ]; then sub=1; fi
         else
           case "$opt" in
             -C|--git-dir|--work-tree|--namespace|-c|--config-env) skip=1 ;;
@@ -386,7 +390,7 @@ names_branch_delete() {
         fi
       else
         case "${bare##*/}" in *[gG][iI][tT]*|*[\?\*\[]*) g=1 ;; esac
-        [ "$dynw" -eq 1 ] && g=1
+        [ "$dynw" -eq 1 ] && g=2
       fi
     done
   fi
@@ -487,18 +491,27 @@ target_ok() {
   branch_is_merged "$1"
 }
 
-# Only a move can use this proof. A symbolic ref to the branch moves with
-# it, so require an independent ref that still reaches the original commit.
+# Keep nocasematch local to the comparison. On a case-insensitive volume
+# two spellings can name the same loose branch. Symbolic refs follow it.
+has_independent_ref() (
+  local other symbolic
+  shopt -s nocasematch
+  while read -r other symbolic; do
+    if [[ -n "$other" && "$other" != "$1" && -z "$symbolic" ]]; then return 0; fi
+  done
+  return 1
+)
+
+# Only a move can use this proof. A fetch can prune a remote-tracking
+# ref, so only a local branch or tag can preserve an unmerged tip.
 move_target_ok() {
-  local ref="refs/heads/$1" tip refs other symbolic
+  local ref="refs/heads/$1" tip refs
   git rev-parse --git-dir >/dev/null 2>&1 || return 1
   if git symbolic-ref -q "$ref" >/dev/null; then return 1; fi
   git show-ref --verify --quiet "$ref" || { [ "$?" -eq 1 ]; return; }
   tip=$(git rev-parse --verify "$ref^{commit}") || return 1
-  refs=$(git for-each-ref --contains="$tip" --format='%(refname) %(symref)' refs/heads refs/remotes refs/tags) || return 1
-  while read -r other symbolic; do
-    if [ -n "$other" ] && [ "$other" != "$ref" ] && [ -z "$symbolic" ]; then return 0; fi
-  done <<< "$refs"
+  refs=$(git for-each-ref --contains="$tip" --format='%(refname) %(symref)' refs/heads refs/tags) || return 1
+  has_independent_ref "$ref" <<< "$refs" && return 0
   branch_is_merged "$1"
 }
 

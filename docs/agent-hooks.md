@@ -389,6 +389,8 @@ each with a fix hint:
 | `git worktree add` | in a repo under `~/apps/tooling`, a path outside `~/apps/tooling/wt/` or `~/orca/workspaces/` | literal path under `wt/` |
 
 The variable check applies to each Git call, even after a branch comparison.
+A variable that supplies the folder for `cd` or `git -C` does not turn
+a rename or a lowercase delete into a forced operation.
 It allows a single branch name (`git branch "$name"`) and read-only queries
 such as `git branch --list "$pattern"`. To create a branch from a start point,
 use `git branch -- "$name" HEAD`.
@@ -512,8 +514,9 @@ lose and passes):
 - `git branch -M <x> <b>` (or `-m` with `-f`): the old tip of `<b>`, the last
   name, must be proven merged.
 - For a forced branch move, the first name is the destination. Its old tip
-  must be merged or still reachable from another branch, remote-tracking ref
-  or tag. A symbolic ref that follows the move does not count. This extra
+  must be merged or still reachable from another local branch or tag.
+  A case-only spelling of the same branch, a symbolic ref and a
+  remote-tracking ref do not count as backups. This extra
   proof applies only to moves. If the guard cannot verify the move, create
   a new branch at the desired commit instead.
 

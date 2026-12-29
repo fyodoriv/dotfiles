@@ -1782,6 +1782,30 @@ _check_in_folder() {
 }
 
 # shellcheck disable=SC2016
+@test "#1754 rename with a variable Git directory passes" {
+  _check_command_text 'git -C "$repo" branch -m old new'
+  [ "$status" -eq 0 ]
+}
+
+# shellcheck disable=SC2016
+@test "#1754 safe delete with a variable Git directory passes" {
+  _check_command_text 'git -C "$repo" branch -d spare'
+  [ "$status" -eq 0 ]
+}
+
+# shellcheck disable=SC2016
+@test "#1754 rename after changing to a variable directory passes" {
+  _check_command_text 'cd "$repo" && git branch -m old new'
+  [ "$status" -eq 0 ]
+}
+
+# shellcheck disable=SC2016
+@test "#1754 safe delete after changing to a variable directory passes" {
+  _check_command_text 'cd "$repo" && git branch -d spare'
+  [ "$status" -eq 0 ]
+}
+
+# shellcheck disable=SC2016
 @test "#1754 executable branch deletes stay blocked across command boundaries" {
   local text
   for text in \
@@ -1791,6 +1815,8 @@ _check_in_folder() {
     'env LC_ALL=C git branch -D spare' \
     'flag=-D; git branch "$flag" spare' \
     'tool=git; "$tool" branch -D spare' \
+    'tool=git; "$tool" -C "$repo" branch -D spare' \
+    'git -C "$repo" branch "$flag" spare' \
     '(git branch -D spare)' \
     'echo spare | xargs git branch -D' \
     'eval "git branch -D spare"' \

@@ -28,6 +28,8 @@ teardown() { rm -rf "$SCRATCH"; }
   [ -d "$home/.ssh/sockets" ]
   [ "$(stat -f %Lp "$home/.ssh/sockets")" = 700 ]
   # Real chezmoi output: the shell config is now the dotfiles one.
+  [ -f "$home/.zshrc" ]
+  [ "$home/.zshrc" -ef "$home/apps/dotfiles/home/zshrc" ]
   ! grep -q 'e2e original zshrc' "$home/.zshrc" || false
   git config --file "$home/.gitconfig" --bool dotfiles.agentPolicy | grep -qx false
   # The new shell starts cleanly in the new HOME.

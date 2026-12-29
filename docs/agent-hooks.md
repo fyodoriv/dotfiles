@@ -968,7 +968,7 @@ The rest go on when pressure clears.
 - Under `warn`, the run with the least known time left goes on. A run without
   history counts as the longest. Ties go to the oldest.
 - Under `critical` (or a custom probe), the oldest run goes on.
-- Under `warn`, one run with a measured time of 10 seconds or less may start
+- Under `warn`, one run with a measured time of 30 seconds or less may start
   beside the one that goes, also past a longer run that waits for memory. At
   most one at a time. Neither of the two pauses the other. An exclusive or
   browser run, a run with no measured time, or a run behind an exclusive waiter

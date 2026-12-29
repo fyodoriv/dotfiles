@@ -3282,6 +3282,26 @@ short_known_runs() {
   release_all
 }
 
+@test "heavy-run: under memory warn a known 30s run goes beside, a 31s run waits" {
+  short_known_runs
+  export HEAVY_RUN_SHORT_SECONDS=0
+  local t="$BATS_TEST_TMPDIR" keys
+  # The history has one line per pass: key, tab, seconds. The last line counts.
+  keys="$(cut -f1 "$HEAVY_RUN_DIR/durations.tsv")"
+  printf '%s\t30\n%s\t31\n' "$(head -1 <<<"$keys")" "$(tail -1 <<<"$keys")" >>"$HEAVY_RUN_DIR/durations.tsv"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  "$SCRIPT" "$t/short_b" &
+  wait_queued 1
+  "$SCRIPT" "$t/short_a" &
+  appears "$t/a"
+  [ ! -e "$t/b" ]
+  rm "$t/pressure" "$t/hold"
+  appears "$t/b"
+  release_all
+}
+
 @test "heavy-run: under memory critical no short run starts, and one beside is paused" {
   short_known_runs
   local t="$BATS_TEST_TMPDIR" i

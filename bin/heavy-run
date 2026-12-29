@@ -66,7 +66,7 @@
 # time left, else the oldest. That one is picked among the runs the real-time
 # rule lets go on. So with active runs, no exclusive run in the slot and a
 # real-time allowance of 1 or more, at least one run is never paused. Under
-# "warn" one run with a measured time of 10s or less may also start beside the
+# "warn" one run with a measured time of 30s or less may also start beside the
 # one that goes; neither pauses the other ($dir/beside names it). Each run stops (SIGSTOP) its own process
 # tree while its mark exists and goes on (SIGCONT) when it is gone.
 #
@@ -1157,9 +1157,12 @@ exec perl -e "$common_code"'
     return $slot if !$r || !defined $r->{key} || ($r->{key} eq $k && $r->{start} >= $at);
     return "";
   }
+  # Its limit is 30s, not the 10s of lane: a scan that takes 3s alone takes 12
+  # to 15s on a busy Mac, and one such pass shut it out behind a browser run.
   sub beside_fits {
     my ($s, $t) = @_;
-    return ($t->{kind} // "") eq "v2" && !$t->{exclusive} && !$t->{browser} && lane($t->{key}) && beside_slot($s) eq "";
+    my $secs = durations()->{$t->{key} // ""};
+    return ($t->{kind} // "") eq "v2" && !$t->{exclusive} && !$t->{browser} && defined $secs && $secs <= 30 && beside_slot($s) eq "";
   }
   # Busy share of all cores in percent, -1 when unknown.
   sub cpu_busy {

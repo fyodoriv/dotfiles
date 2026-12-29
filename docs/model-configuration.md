@@ -41,7 +41,9 @@ the grant merge. The model pin still runs. Existing grants and the damaged
 file stay intact. Repair the file before the next apply to resume grant sync.
 The model pin and the grant merge each validate and merge one snapshot.
 Before replacing the file, each compares it with its snapshot. If the file
-changed, the script stops. Finish editing and retry `dotfiles apply`.
+changed, the script retries once with a fresh snapshot. If the file changes
+again, the script warns, keeps the latest file and lets apply continue.
+Finish editing and retry `dotfiles apply`.
 The grant merge takes a fresh snapshot. If that read finds an empty,
 truncated or multi-object file, the merge stops without replacing it. Restore
 one JSON object in `settings.json` and retry.

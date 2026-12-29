@@ -118,7 +118,7 @@ _read_settings() {
   if [ -e "$SETTINGS" ]; then
     HAD_SETTINGS=true
     if [ ! -f "$SETTINGS" ] || ! cat "$SETTINGS" > "$SNAPSHOT" 2>/dev/null; then
-      _skip_settings "Cannot read $SETTINGS" "Restore a readable settings file"
+      _skip_settings "Cannot copy $SETTINGS to a snapshot" "Check read permission and free space"
     fi
   else
     HAD_SETTINGS=false

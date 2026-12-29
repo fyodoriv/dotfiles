@@ -477,6 +477,26 @@ _render_config() {
   [ "$(jq -r '.env.AGENT_GUARD_DEPTH_MAX' "$TEST_HOME/.claude/settings.json")" = "2" ]
 }
 
+@test "claude pin: a failed snapshot write keeps readable settings and warns about disk space" {
+  echo '{"editor":"keep"}' > "$HOME/.claude/settings.json"
+  cp "$HOME/.claude/settings.json" "$HOME/before"
+  cat > "$HOME/bin/cat" <<'SH'
+#!/bin/bash
+if [ "$1" = "$HOME/.claude/settings.json" ]; then
+  printf '{"editor":'
+  echo "cat: write error: No space left on device" >&2
+  exit 1
+fi
+exec /bin/cat "$@"
+SH
+  chmod +x "$HOME/bin/cat"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"⚠"*"settings.json"*"read permission"*"free space"*"retry dotfiles apply"* ]]
+  cmp "$HOME/before" "$HOME/.claude/settings.json"
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+}
+
 @test "claude pin: an unreadable settings path does not stop apply" {
   mkdir "$HOME/.claude/settings.json"
   touch "$HOME/.claude/settings.json/keep"

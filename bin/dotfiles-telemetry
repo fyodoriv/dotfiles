@@ -1563,7 +1563,7 @@ cmd_daily() {
 }
 
 # record_consent yes|no: one locked read, change, and write. A new yes covers
-# only later events: both cursors move to the end of the logs, so nothing
+# only later events: all log cursors move to the end of the logs, so nothing
 # recorded before the yes is ever sent. Then the LaunchAgent is made to match
 # the answer. Returns 1 when the answer could not be saved; an unsaved "no"
 # leaves the off marker, so nothing is sent after it. Also 1 when a yes cannot
@@ -1581,6 +1581,8 @@ record_consent() {
     # An off that was not saved makes this yes a new one.
     if [ "$1" = "yes" ] && { [ "$S_CONSENT" != "yes" ] || off_unsaved; }; then
       S_SENT="$(line_count "$STATS")" S_SENT_COMMANDS="$(line_count "$COMMANDS")"
+      # The same sink can enable error logs later without changing its fingerprint.
+      if is_org_sink; then S_ERR_CURSORS="$(err_cursors_at_end)"; fi
     fi
     S_CONSENT="$1" S_CONSENT_AT="$(today)" S_CONSENT_TIME="$(date -u +%FT%TZ)"
     if state_owned; then

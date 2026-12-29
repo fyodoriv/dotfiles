@@ -506,7 +506,8 @@ token source. `dotfiles telemetry send --dry-run` prints the exact request
 ### Turn it off
 
 - `dotfiles telemetry off` records no. `dotfiles telemetry on` records yes
-  and prints the example and the promise again.
+  and prints the example and the promise again. A fresh yes skips earlier
+  error lines even when the org sink stays the same.
 - At install, each of these records no and prints one line that says so:
   `bin/dotfiles-install run --yes --no-telemetry`, `DOTFILES_TELEMETRY=0`,
   `DO_NOT_TRACK=1`.

@@ -294,6 +294,14 @@ _is_applied_checkout() {
   [ "$source_dir" = "$(pwd -P)" ]
 }
 
+# Git can print either the physical checkout path or its symlink spelling.
+_sync_git_error() {
+  local message="$1" home_label='~'
+  message=${message//"$_git_top"/.}
+  message=${message//"$DOTFILES_DIR"/.}
+  printf '%s\n' "${message//"$HOME"/$home_label}" >&2
+}
+
 if _is_applied_checkout; then
   APPLIED_UPSTREAM="$PULL_REMOTE/$CANONICAL_BRANCH"
   _move_zshrc_appends
@@ -315,9 +323,24 @@ if _is_applied_checkout; then
     exit 1
   fi
   _head_before="$(git rev-parse HEAD)"
-  if ! git merge --ff-only --quiet "$APPLIED_UPSTREAM" 2>/dev/null; then
-    warn "[sync] Applied checkout '$CURRENT_BRANCH' has diverged from $APPLIED_UPSTREAM. Review the local commits before syncing."
-    log_error US05 sync local_commits
+  if ! _merge_err=$(LC_ALL=C git merge --ff-only --quiet "$APPLIED_UPSTREAM" 2>&1); then
+    if [[ "$_merge_err" == *"untracked working tree files"* ]]; then
+      _sync_git_error "$_merge_err"
+      warn "[sync] Move the listed untracked files outside the checkout and retry dotfiles sync."
+      log_error US05 sync untracked_files
+    else
+      _ancestor_rc=0
+      _ancestor_err=$(git merge-base --is-ancestor HEAD "$APPLIED_UPSTREAM" 2>&1) || _ancestor_rc=$?
+      if [ -n "$_ancestor_err" ]; then _sync_git_error "$_ancestor_err"; fi
+      if [ "$_ancestor_rc" -eq 1 ]; then
+        warn "[sync] Applied checkout '$CURRENT_BRANCH' has diverged from $APPLIED_UPSTREAM. Review the local commits before syncing."
+        log_error US05 sync local_commits
+      else
+        _sync_git_error "$_merge_err"
+        warn "[sync] Cannot fast-forward to $APPLIED_UPSTREAM. Resolve the Git error and retry dotfiles sync."
+        log_error US05 sync pull_failed
+      fi
+    fi
     log_run sync 1 error
     exit 1
   fi
@@ -458,12 +481,33 @@ fi
 # follows. The symlink case is the happy path: any UI-driven edit lands
 # directly in `$DOTFILES_DIR/jetbrains/keymap.xml`, so there is nothing
 # to copy back.
+# A copy also needs the repo file to be safe to replace (#1762). Print why it
+# is not, or return 1. A WebStorm file equal to an earlier committed version is
+# an old copy, not a new edit.
+_keymap_keep_reason() { # <WebStorm file> <repo path>
+  local blob
+  [ -f "$2" ] || return 1
+  if ! git diff --quiet HEAD -- "$2" 2>/dev/null; then
+    printf 'Keymap has local edits'
+    return 0
+  fi
+  blob="$(git hash-object --path="$2" "$1")" || return 1
+  grep -qF " $blob " <(git log --format= --raw --no-abbrev HEAD -- "$2") || return 1
+  printf 'The WebStorm keymap is an older version'
+}
+
 ws_dir=$(ls -d "$HOME/Library/Application Support/JetBrains/WebStorm"* 2>/dev/null | sort -V | tail -1 || true)
 if [ -n "$ws_dir" ] && [ -f "$ws_dir/keymaps/Mac OS X 10_5_ copy.xml" ]; then
   src="$ws_dir/keymaps/Mac OS X 10_5_ copy.xml"
   dst="$DOTFILES_DIR/jetbrains/keymap.xml"
   if [ -L "$src" ] && [ "$(readlink "$src")" = "$dst" ]; then
     : # symlink already points at the repo file — nothing to sync back
+  elif cmp -s "$src" "$dst"; then
+    : # same content — nothing to sync back
+  elif _keep="$(_keymap_keep_reason "$src" jetbrains/keymap.xml)"; then
+    warn "[sync] $_keep. Both copies were kept."
+    warn "[sync] To use the WebStorm copy: cp '$src' '$dst'"
+    warn "[sync] To use the repo copy in WebStorm: cp '$dst' '$src'"
   elif $DRY_RUN; then
     info "[sync] [dry-run] Would copy WebStorm keymap to jetbrains/keymap.xml"
   else

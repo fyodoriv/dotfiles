@@ -40,7 +40,9 @@ set -uo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 BACKUP_ROOT="$STATE_DIR/install-backups"
-CHEZMOI_CONFIG="$HOME/.config/chezmoi/chezmoi.yaml"
+# chezmoi reads its config below XDG_CONFIG_HOME when that is set (#1762).
+HOME_CHEZMOI_CONFIG="$HOME/.config/chezmoi/chezmoi.yaml"
+CHEZMOI_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
 DOCTOR="${DOTFILES_INSTALL_DOCTOR:-$REPO_DIR/bin/dotfiles-doctor}"
 CONFIG_BIN="${DOTFILES_INSTALL_CONFIG:-$REPO_DIR/bin/dotfiles-config}"
@@ -247,6 +249,7 @@ backup_files() {
     : > "$dir/launchagents.txt"
   fi
   printf '%s\n' "${existing[@]+"${existing[@]}"}" > "$dir/present.txt"
+  record_links "$dir" || return 1
   # Written under another name, so a stop never leaves half an archive.
   if [ "${#existing[@]}" -gt 0 ]; then
     (cd "$HOME" && tar -czf "$dir/files.tar.gz.part" "${existing[@]}") || return 1
@@ -255,6 +258,26 @@ backup_files() {
   fi
   mv "$dir/files.tar.gz.part" "$dir/files.tar.gz" || return 1
   say "  ✓ ${#existing[@]} file(s) and LaunchAgent(s)"
+}
+
+# Folders above a backed-up path that are links already, with where each one
+# points. Restore leaves these links in use (#1762). A path is below $HOME, or
+# absolute when XDG_CONFIG_HOME puts the chezmoi config outside it.
+link_lines() { # paths on stdin
+  local rel full
+  while IFS= read -r rel; do
+    while [[ "$rel" == ?*/* ]]; do
+      rel="${rel%/*}"
+      full="$rel"
+      [[ "$full" == /* ]] || full="$HOME/$full"
+      [ ! -L "$full" ] || printf '%s\t%s\n' "$rel" "$(readlink "$full")"
+    done
+  done
+}
+
+record_links() { # <backup dir>
+  cat "$1/targets.txt" "$1/launchagents.txt" <(printf '%s\n' "${CHEZMOI_CONFIG#"$HOME"/}") |
+    link_lines | LC_ALL=C sort -u > "$1/links.txt"
 }
 
 # Preserve the whole file, including repeated keys, comments and relative
@@ -341,24 +364,70 @@ behind_new_link() { # <backup dir> <path below HOME>
   done
 }
 
+# Print the first folder above a path that became a link, or a link to another
+# place, after the backup (#1762). The files behind it belong to the person.
+# A backup without links.txt cannot tell, so every folder link counts.
+changed_folder() { # <backup dir> <path below HOME>
+  local folder="$2" full
+  while [[ "$folder" == ?*/* ]]; do
+    folder="${folder%/*}"
+    full="$folder"
+    [[ "$full" == /* ]] || full="$HOME/$full"
+    [ -L "$full" ] || continue
+    grep -qxF -- "$folder"$'\t'"$(readlink "$full")" "$1/links.txt" 2>/dev/null && continue
+    printf '%s' "$folder"
+    return 0
+  done
+  return 1
+}
+
+# Paths that a restore left alone because a parent folder changed.
+KEPT_PATHS=()
+KEPT_LINK=''
+keep_changed() { # <path> <changed folder> <backup dir>
+  local path="$1" folder="$2"
+  # shellcheck disable=SC2088 # text to show, not a path to open
+  [[ "$path" == /* ]] || { path="~/$path"; folder="~/$folder"; }
+  if [ -f "$3/links.txt" ]; then
+    say "  ! Kept $path because its parent folder changed: $folder is a link now."
+  else
+    say "  ! Kept $path: $folder is a link, and this older backup does not say if it was one then."
+  fi
+  KEPT_PATHS+=("$1")
+}
+is_kept() { # <path>
+  [ "${#KEPT_PATHS[@]}" -gt 0 ] && printf '%s\n' "${KEPT_PATHS[@]}" | grep -xF -- "$1" >/dev/null
+}
+
 # Remove a file or link. A folder goes only when it is empty (#1676): it can
 # hold keys and settings that the person made after the install.
-remove_path() { # <backup dir> <path below HOME>
-  local full="${HOME:?}/$2"
+remove_path() { # <backup dir> <path below HOME, or absolute>
+  local full="$2" folder
+  [[ "$full" == /* ]] || full="${HOME:?}/$full"
+  [ "$2" != "$KEPT_LINK" ] || return 0
   if behind_new_link "$1" "$2"; then
     say "  ! kept ~/$2: its folder is a link now"
+  elif folder="$(changed_folder "$1" "$2")"; then
+    keep_changed "$2" "$folder" "$1"
   elif [ -d "$full" ] && [ ! -L "$full" ]; then rmdir "$full" 2>/dev/null || true
   else rm -f "$full"
   fi
 }
 
+# Remove the chezmoi config. XDG_CONFIG_HOME can put it outside $HOME.
+remove_config() { # <backup dir>
+  remove_path "$1" "${CHEZMOI_CONFIG#"$HOME"/}"
+}
+
 # Remove the folders that did not exist before the run and are empty now,
 # children first. Backups made before absent-dirs.txt skip this.
 remove_created_dirs() {
-  local rel
+  local rel state="${CHEZMOI_CONFIG%/*}"
   [ -f "$1/absent-dirs.txt" ] || return 0
   # chezmoi's own state file, in a folder that the run created.
-  ! grep -qxF .config/chezmoi "$1/absent-dirs.txt" || remove_path "$1" .config/chezmoi/chezmoistate.boltdb
+  if [[ "$state" == "$HOME"/* ]] && grep -qxF -- "${state#"$HOME"/}" "$1/absent-dirs.txt"; then
+    remove_path "$1" "${state#"$HOME"/}/chezmoistate.boltdb"
+  fi
   while IFS= read -r rel; do
     if [ -n "$rel" ] && [ -d "$HOME/$rel" ]; then remove_path "$1" "$rel"; fi
   done < <(LC_ALL=C sort -ru "$1/absent-dirs.txt")
@@ -374,7 +443,16 @@ plan_chezmoi_config_restore() {
   local old_sync old_upgrade old_morning old_git
   RESTORE_CHEZMOI_UPDATE=""
 
-  if ! launchagent_read_preferences; then
+  # Read the opt-outs of the config that restore replaces. Under another
+  # XDG_CONFIG_HOME, chezmoi reads a different file by default.
+  local current=() env_config="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
+  if [ "$CHEZMOI_CONFIG" != "$env_config" ] && [ -f "$CHEZMOI_CONFIG" ]; then
+    current=(--config "$CHEZMOI_CONFIG")
+  fi
+  if [ "$CHEZMOI_CONFIG" != "$env_config" ] && [ ! -f "$CHEZMOI_CONFIG" ]; then
+    # No config to replace: use the same defaults as a missing config.
+    AUTO_SYNC=false AUTO_UPGRADE=false MORNING_SCHEDULE=false LAUNCHAGENT_GIT_MAINTENANCE=true
+  elif ! launchagent_read_preferences ${current[@]+"${current[@]}"}; then
     say "✗ Current chezmoi config could not be read. Nothing was changed. Run chezmoi doctor before retrying restore."
     return 1
   fi
@@ -413,10 +491,23 @@ plan_chezmoi_config_restore() {
   return 0
 }
 
+# A config link is the person's own when the backup did not see it, or saw it
+# point elsewhere. A write through it would change a file of their choice.
+changed_config_link() { # <backup dir>
+  [ -L "$CHEZMOI_CONFIG" ] || return 1
+  [ ! -f "$1/config-link" ] || [ "$(readlink "$CHEZMOI_CONFIG")" != "$(cat "$1/config-link")" ]
+}
+
 restore_chezmoi_config() {
-  local backup="$1" dir tmp
+  local backup="$1" dir tmp folder
+  [ -z "$KEPT_LINK" ] || return 0
   if [ ! -f "$backup" ]; then
-    remove_path "$(dirname "$backup")" "${CHEZMOI_CONFIG#"$HOME"/}"
+    remove_config "$(dirname "$backup")"
+    return 0
+  fi
+  if folder="$(changed_folder "$(dirname "$backup")" "${CHEZMOI_CONFIG#"$HOME"/}")"; then
+    keep_changed "${CHEZMOI_CONFIG#"$HOME"/}" "$folder" "$(dirname "$backup")"
+    say "    The backed-up config is in $backup."
     return 0
   fi
   dir="$(dirname "$CHEZMOI_CONFIG")"
@@ -426,8 +517,13 @@ restore_chezmoi_config() {
     return $?
   fi
   tmp="$(mktemp "$dir/.restore.XXXXXX")" || return 1
-  if yq ".$RESTORE_CHEZMOI_UPDATE" "$backup" > "$tmp" && mv "$tmp" "$CHEZMOI_CONFIG"; then
-    return 0
+  if yq ".$RESTORE_CHEZMOI_UPDATE" "$backup" > "$tmp"; then
+    # A move would put a file in place of a link and leave its target as it is.
+    if [ -L "$CHEZMOI_CONFIG" ]; then
+      cat "$tmp" > "$CHEZMOI_CONFIG" && rm -f "$tmp" && return 0
+    else
+      mv "$tmp" "$CHEZMOI_CONFIG" && return 0
+    fi
   fi
   rm -f "$tmp"
   say "Could not restore chezmoi config while preserving the current schedule opt-outs."
@@ -436,11 +532,24 @@ restore_chezmoi_config() {
 
 do_restore() {
   local id="${1:-$(latest_backup)}" dir rel plist archived label
-  local tool saved kept_configs=() config_failed=0
+  local tool saved kept_configs=() config_failed=0 wanted
+  KEPT_PATHS=()
+  KEPT_LINK=''
   [ -n "$id" ] || { say "No backup found in $BACKUP_ROOT"; return 1; }
   dir="$BACKUP_ROOT/$id"
   [ -f "$dir/files.tar.gz" ] || { say "Backup $id not found in $BACKUP_ROOT"; return 1; }
+  # Restore the config where this backup found it. A backup without
+  # config-path used the place below $HOME.
+  CHEZMOI_CONFIG="$HOME_CHEZMOI_CONFIG"
+  if [ -f "$dir/config-path" ]; then CHEZMOI_CONFIG="$(cat "$dir/config-path")" || return 1; fi
   plan_chezmoi_config_restore "$dir/chezmoi.yaml" "$id" || return 1
+  rel="${CHEZMOI_CONFIG#"$HOME"/}"
+  if ! changed_folder "$dir" "$rel" >/dev/null && changed_config_link "$dir"; then
+    KEPT_LINK="$rel"
+    KEPT_PATHS+=("$rel")
+    say "  ! Kept $CHEZMOI_CONFIG: it is a new or changed link, and restore does not write through it."
+    [ ! -f "$dir/chezmoi.yaml" ] || say "    The backed-up config is in $dir/chezmoi.yaml."
+  fi
   launchagent_read_disabled
   if [ -d "$LAUNCH_AGENTS_DIR" ]; then
     for plist in "$LAUNCH_AGENTS_DIR"/com.dotfiles.*.plist; do
@@ -472,11 +581,20 @@ do_restore() {
     if grep -qxF -e "$rel" -e "$rel/" <<<"$archived"; then remove_path "$dir" "$rel"
     else say "  ! kept ~/$rel: the backup does not hold it"; fi
   done < "$dir/present.txt"
-  (cd "$HOME" && tar -xzf "$dir/files.tar.gz") || return 1
+  # -P: a folder that was a link at install stays a link. Without it, macOS tar
+  # refuses to write through the link and the removed files stay removed.
+  if [ "${#KEPT_PATHS[@]}" -eq 0 ]; then
+    (cd "$HOME" && tar -xzPf "$dir/files.tar.gz") || return 1
+  else
+    wanted="$(grep -vxF -f <(printf '%s\n' "${KEPT_PATHS[@]}") <<<"$archived" || true)"
+    [ -z "$wanted" ] || (cd "$HOME" && tar -xzPf "$dir/files.tar.gz" -T <(printf '%s\n' "$wanted")) || return 1
+  fi
   restore_chezmoi_config "$dir/chezmoi.yaml" || return 1
   remove_created_dirs "$dir"
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
+    # A kept plist is the person's file: do not remove or start it.
+    is_kept "$rel" && continue
     label="${rel##*/}"
     label="${label%.plist}"
     if launchagent_preference_off "$label"; then
@@ -487,7 +605,19 @@ do_restore() {
   done < "$dir/launchagents.txt"
   python3 -B "$REPO_DIR/lib/install_defaults.py" restore "$dir" || return 1
   killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
-  if [ "$config_failed" -eq 0 ]; then
+  local behind="${#KEPT_PATHS[@]}" # the config link is not a folder link
+  [ -z "$KEPT_LINK" ] || behind=$((behind - 1))
+  if [ "$behind" -gt 0 ]; then
+    # Only a backup with links.txt can tell that a link changed.
+    local link="folder link"
+    [ ! -f "$dir/links.txt" ] || link="changed folder link"
+    say "  ! Kept $behind path(s) behind a $link. Restore did not change them."
+    # A path that did not exist at install has no copy in the archive.
+    if grep -qxF -f <(printf '%s\n' "${KEPT_PATHS[@]}") <<<"$archived"; then
+      say "    The backed-up files are in $dir/files.tar.gz."
+    fi
+  fi
+  if [ "$config_failed" -eq 0 ] && [ "${#KEPT_PATHS[@]}" -eq 0 ]; then
     say "  ✓ Restored files, LaunchAgents, chezmoi config, and macOS settings from backup $id"
   fi
   report_leftovers "$dir"
@@ -533,11 +663,13 @@ clone_readonly() {
 # the chezmoi config that init wrote and drop the folder. The config goes only
 # when there was none at the start. A failed copy back keeps the folder.
 drop_partial_backup() {
-  local dir="$1" config="${CHEZMOI_CONFIG#"$HOME"/}"
+  local dir="$1" shown="$CHEZMOI_CONFIG"
+  # shellcheck disable=SC2088 # text to show, not a path to open
+  [[ "$shown" != "$HOME"/* ]] || shown="~/${shown#"$HOME"/}"
   if [ -f "$dir/config-was-absent" ]; then
-    remove_path "$dir" "$config"
+    remove_config "$dir"
   elif [ -f "$dir/chezmoi.yaml" ] && ! cp "$dir/chezmoi.yaml" "$CHEZMOI_CONFIG"; then
-    say "✗ Could not put back ~/$config. Your copy is in $dir/chezmoi.yaml."
+    say "✗ Could not put back $shown. Your copy is in $dir/chezmoi.yaml."
     return 1
   fi
   remove_created_dirs "$dir"
@@ -557,7 +689,9 @@ critical() {
   fi
   say "✗ Critical error during $1. Restoring your previous setup..."
   if do_restore "$BACKUP_ID"; then
-    if [ "${LEFTOVER_COUNT:-0}" -gt 0 ]; then
+    if [ "${#KEPT_PATHS[@]}" -gt 0 ]; then
+      say "Restore put back everything except the kept path(s) listed above (Homebrew packages stay installed)."
+    elif [ "${LEFTOVER_COUNT:-0}" -gt 0 ]; then
       say "Your managed files and settings are back to how they were, apart from the new path(s) listed above (Homebrew packages stay installed)."
     else
       say "Your Mac is back to how it was before (Homebrew packages stay installed)."
@@ -674,9 +808,17 @@ cmd_run() {
     say "Cannot create $dir (another install may have started in this second). Nothing was changed. Run the install again."
     exit 1
   }
-  # chezmoi init below creates ~/.config/chezmoi; restore removes it if it is new.
+  # chezmoi init below creates its config folder; restore removes it if it is new.
   : > "$dir/absent-dirs.txt"
   for rel in .config .config/chezmoi; do [ -e "$HOME/$rel" ] || printf '%s\n' "$rel" >> "$dir/absent-dirs.txt"; done
+  rel="${CHEZMOI_CONFIG%/*}"
+  while [[ "$rel" == "$HOME"/* ]]; do
+    [ -e "$rel" ] || printf '%s\n' "${rel#"$HOME"/}" >> "$dir/absent-dirs.txt"
+    rel="${rel%/*}"
+  done
+  printf '%s\n' "$CHEZMOI_CONFIG" > "$dir/config-path"
+  [ ! -L "$CHEZMOI_CONFIG" ] || readlink "$CHEZMOI_CONFIG" > "$dir/config-link"
+  printf '%s\n' "${CHEZMOI_CONFIG#"$HOME"/}" | link_lines > "$dir/links.txt"
   home_paths > "$dir/home-before.txt"
   if [ ! -e "$CHEZMOI_CONFIG" ] && [ ! -L "$CHEZMOI_CONFIG" ]; then
     : > "$dir/config-was-absent"
@@ -685,6 +827,9 @@ cmd_run() {
     rm -rf "${dir:?}"
     say "✗ Could not copy $CHEZMOI_CONFIG. Nothing was changed."
     exit 1
+  fi
+  if [ -f "$dir/chezmoi.yaml" ] && [ "$CHEZMOI_CONFIG" != "$HOME_CHEZMOI_CONFIG" ]; then
+    say "  Existing chezmoi config at $CHEZMOI_CONFIG backed up. Saved choices stay unless a flag or the checklist changes them."
   fi
   # Any stop until the backup is complete, Ctrl-C included, removes it.
   trap 'drop_partial_backup "$BACKUP_ROOT/$BACKUP_ID"' EXIT

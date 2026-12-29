@@ -270,7 +270,6 @@ pull.rebase = true
 push.autoSetupRemote = true
 push.default = "current"
 fetch.prune = true
-fetch.pruneTags = true
 fetch.parallel = 0
 pack.threads = 0
 checkout.workers = 0

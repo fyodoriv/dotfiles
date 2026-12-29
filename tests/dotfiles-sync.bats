@@ -479,6 +479,45 @@ PROTECT
   [ "$status" -eq 0 ]
 }
 
+# ── WebStorm keymap ──────────────────────────────────────────────
+
+# A committed jetbrains/keymap.xml and a regular WebStorm file with $1.
+setup_keymap() {
+  mkdir -p "$TEST_DOTFILES/jetbrains"
+  echo previous > "$TEST_DOTFILES/jetbrains/keymap.xml"
+  git -C "$TEST_DOTFILES" add jetbrains/keymap.xml
+  git -C "$TEST_DOTFILES" commit --no-verify -qm "chore: keymap"
+  git -C "$TEST_DOTFILES" push -q
+  local keymaps="$HOME/Library/Application Support/JetBrains/WebStorm2026.1/keymaps"
+  mkdir -p "$keymaps"
+  WS_KEYMAP="$keymaps/Mac OS X 10_5_ copy.xml"
+  echo "$1" > "$WS_KEYMAP"
+}
+
+@test "sync keeps both keymaps when the repo keymap has local edits (#1762)" {
+  setup_keymap previous
+  echo edited > "$TEST_DOTFILES/jetbrains/keymap.xml"
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$TEST_DOTFILES/jetbrains/keymap.xml")" = edited ] || { echo "$output"; return 1; }
+  [ "$(cat "$WS_KEYMAP")" = previous ]
+  [[ "$output" == *"Keymap has local edits. Both copies were kept."* ]] || { echo "$output"; return 1; }
+  # The next run sees a committed edit. The old WebStorm copy must not undo it.
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$TEST_DOTFILES/jetbrains/keymap.xml")" = edited ] || { echo "$output"; return 1; }
+  [[ "$output" == *"older version. Both copies were kept."* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"To use the WebStorm copy: cp "* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"To use the repo copy in WebStorm: cp "* ]] || { echo "$output"; return 1; }
+}
+
+@test "sync still copies a new WebStorm keymap edit into the repo (#1762)" {
+  setup_keymap changed-in-webstorm
+  run "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(git -C "$TEST_DOTFILES" show HEAD:jetbrains/keymap.xml)" = changed-in-webstorm ] || { echo "$output"; return 1; }
+}
+
 # ── Dry-run mode ─────────────────────────────────────────────────
 
 @test "sync runs chezmoi apply after successful pull" {
@@ -1280,6 +1319,54 @@ push_conflicting_remote_edit() {
   grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
 }
 
+@test "sync names an untracked file blocking the applied fast-forward" {
+  setup_applied_worktree
+  push_remote_commit
+  echo "local only" > "$APPLIED/remote.conf"
+  run "$APPLIED/bin/dotfiles-sync"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"remote.conf"* ]]
+  [[ "$output" == *[Mm]ove* ]]
+  [[ "$output" != *"diverged"* ]]
+  [ "$(cat "$APPLIED/remote.conf")" = "local only" ]
+  [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
+}
+
+@test "sync keeps the index.lock error without logging the applied checkout or home path" {
+  local checkout="$HOME/applied" canon
+  git clone --quiet "$REMOTE_REPO" "$checkout"
+  canon="$(git -C "$checkout" branch --show-current)"
+  git -C "$checkout" branch -m "applied/$canon"
+  write_fake_chezmoi "$checkout"
+  push_remote_commit
+  touch "$checkout/.git/index.lock"
+  run "$checkout/bin/dotfiles-sync"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"./.git/index.lock"*"File exists"* ]]
+  [[ "$output" != *"$HOME"* && "$output" != *"~/applied/"* ]]
+  [ -f "$checkout/.git/index.lock" ]
+}
+
+@test "sync reports an ancestry check error without claiming divergence" {
+  setup_applied_worktree
+  export REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/fakebin/git" <<'SH'
+#!/bin/bash
+case "$1" in
+  merge) echo "cannot merge fixture" >&2; exit 128 ;;
+  merge-base) echo "cannot read fixture commit $HOME/cache from $PWD/refs" >&2; exit 128 ;;
+esac
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$TEST_DIR/fakebin/git"
+  run "$APPLIED/bin/dotfiles-sync"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot merge fixture"* && "$output" == *"cannot read fixture commit ~/cache from ./refs"* ]]
+  [[ "$output" != *"$HOME"* && "$output" != *"$APPLIED"* ]]
+  [[ "$output" != *"diverged"* ]]
+  grep -q '"source":"sync","code":"pull_failed"' "$DOTFILES_ERRORS_FILE"
+}
+
 @test "sync leaves a diverged applied checkout untouched" {
   setup_applied_worktree
   echo "local only" > "$APPLIED/local.conf"
@@ -1392,4 +1479,30 @@ push_conflicting_remote_edit() {
   [ "$status" -eq 0 ]
   [ "$(git -C "$TEST_DIR/private.git" rev-parse HEAD)" = "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" ]
   [ ! -e "$XDG_STATE_HOME/dotfiles/sync-needs-review" ]
+}
+
+@test "a git error that sync reports shows no local path (#1766)" {
+  source "$BATS_TEST_DIRNAME/../lib/push-error-classify.sh"
+  run _classify_push_error "fatal: '$HOME/remote.git' does not appear to be a git repository"
+  [ "$output" = "fatal: '~/remote.git' does not appear to be a git repository" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: '/Volumes/My Disk/remote.git' does not appear to be a git repository"
+  [ "$output" = "fatal: '<path>' does not appear to be a git repository" ] || { echo "$output"; return 1; }
+  run _classify_push_error "error: cannot lock ref /srv/repo/refs/x in https://example.com/a/b.git"
+  [ "$output" = "error: cannot lock ref <path> in https://example.com/a/b.git" ] || { echo "$output"; return 1; }
+}
+
+@test "a path without quotes does not take the cause of the error with it (#1766)" {
+  source "$BATS_TEST_DIRNAME/../lib/push-error-classify.sh"
+  run _classify_push_error "/etc/ssh/ssh_config line 5: Bad configuration option"
+  [ "$output" = "<path> line 5: Bad configuration option" ] || { echo "$output"; return 1; }
+  run _classify_push_error "error: object file /Volumes/x/cd is empty"
+  [ "$output" = "error: object file <path> is empty" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: loose object (stored in /Volumes/x) is corrupt"
+  [ "$output" = "fatal: loose object (stored in <path>) is corrupt" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: bad line in /srv/repo/config:12"
+  [ "$output" = "fatal: bad line in <path>:12" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: cannot read /srv/v:2/Users/bob/x"
+  [ "$output" = "fatal: cannot read <path>" ] || { echo "$output"; return 1; }
+  run _classify_push_error "error: could not open '/Volumes/Work Disk/repo': Input/output error"
+  [ "$output" = "error: could not open '<path>': Input/output error" ] || { echo "$output"; return 1; }
 }

@@ -490,6 +490,77 @@ _render_config() {
   [ "$(jq -r '.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW' "$TEST_HOME/.claude/settings.json")" = "200000" ]
 }
 
+@test "claude pin: a failed snapshot write keeps readable settings and warns about disk space" {
+  echo '{"editor":"keep"}' > "$HOME/.claude/settings.json"
+  cp "$HOME/.claude/settings.json" "$HOME/before"
+  cat > "$HOME/bin/cat" <<'SH'
+#!/bin/bash
+if [ "$1" = "$HOME/.claude/settings.json" ]; then
+  printf '{"editor":'
+  echo "cat: write error: No space left on device" >&2
+  exit 1
+fi
+exec /bin/cat "$@"
+SH
+  chmod +x "$HOME/bin/cat"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"⚠"*"settings.json"*"read permission"*"free space"*"retry dotfiles apply"* ]]
+  cmp "$HOME/before" "$HOME/.claude/settings.json"
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+}
+
+@test "claude pin: an unreadable settings path does not stop apply" {
+  mkdir "$HOME/.claude/settings.json"
+  touch "$HOME/.claude/settings.json/keep"
+  run _pin
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"⚠"*"settings.json"*"retry dotfiles apply"* ]]
+  [ -f "$HOME/.claude/settings.json/keep" ]
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+}
+
+@test "claude pin: a concurrent settings edit survives both model and grant writes" {
+  export REAL_JQ="$(command -v jq)"
+  cat > "$HOME/bin/jq" <<'SH'
+#!/bin/bash
+"$REAL_JQ" "$@" || exit $?
+case "$*" in
+  *".model ="*|*".permissions.allow ="*)
+    echo write >> "$HOME/writes"
+    if [ "${EDIT_ONCE:-}" = 1 ] && [ -e "$HOME/edited" ]; then exit 0; fi
+    "$REAL_JQ" '.editor = "other" | .edits = ((.edits // 0) + 1)' "$HOME/.claude/settings.json" > "$HOME/edited"
+    cp "$HOME/edited" "$HOME/.claude/settings.json" ;;
+esac
+SH
+  chmod +x "$HOME/bin/jq"
+  echo '{}' > "$HOME/.claude/settings.json"
+  echo '{"mcpServers":{"demo":{}}}' > "$HOME/.claude.json"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/writes")" = $'write\nwrite' ]
+  [ "$(_settings_value .editor)" = other ]
+  cmp "$HOME/edited" "$HOME/.claude/settings.json"
+  [[ "$output" == *"⚠"*"settings.json"*"changed"*"retry dotfiles apply"* ]]
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+  _pin
+  : > "$HOME/writes"
+  echo '{"mcpServers":{"second":{}}}' > "$HOME/.claude.json"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/writes")" = $'write\nwrite' ]
+  cmp "$HOME/edited" "$HOME/.claude/settings.json"
+  [[ "$output" == *"⚠"*"settings.json"*"changed"*"retry dotfiles apply"* ]]
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+
+  rm "$HOME/edited"
+  EDIT_ONCE=1 PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -eq 0 ]
+  [ "$(_settings_value .edits)" = 5 ]
+  [ "$(_settings_value '.permissions.allow[-1]')" = 'mcp__second__*' ]
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+}
+
 @test "claude pin: refuse a second settings object added just before grant merge" {
   _pin
   echo '{"mcpServers":{"demo":{}}}' > "$HOME/.claude.json"
@@ -507,4 +578,28 @@ SH
   [ "$status" -ne 0 ]
   [[ "$output" == *"Restore one JSON object"* ]]
   cmp "$HOME/before" "$HOME/.claude/settings.json"
+}
+
+@test "claude pin: an unreadable settings file stays and apply goes on (#1766)" {
+  [ "$(id -u)" -ne 0 ] || skip "root ignores chmod 000"
+  printf '{"keep":1}\n' > "$HOME/.claude/settings.json"
+  chmod 000 "$HOME/.claude/settings.json"
+
+  run bash "$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-model.sh"
+  chmod 600 "$HOME/.claude/settings.json"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Cannot copy"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.claude/settings.json")" = '{"keep":1}' ]
+  [ "$(ls -A "$HOME/.claude")" = settings.json ]
+}
+
+@test "claude pin: a failed mktemp leaves settings unchanged (#1766)" {
+  printf '{"keep":1}\n' > "$HOME/.claude/settings.json"
+  printf '#!/bin/bash\nexit 1\n' > "$HOME/bin/mktemp"
+  chmod +x "$HOME/bin/mktemp"
+
+  PATH="$HOME/bin:$PATH" run bash "$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-model.sh"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Cannot create a snapshot"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.claude/settings.json")" = '{"keep":1}' ]
 }

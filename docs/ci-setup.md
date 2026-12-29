@@ -142,14 +142,19 @@ Migration inventory uses the same path filter for PRs and pushes to
 `feat/chezmoi`. The filter names the ledger tool and the sources that the
 hand-kept reviews in `tests/fixtures/migration-receipts/` pin. Both inventory
 jobs run `scripts/inventory-ledger-refresh.sh` in their own checkout before
-the tests, and push nothing. You do not refresh the ledgers in your PR. The
+the tests, and push nothing. The Linux CI job does the same when
+`scripts/rust-affected.sh` selects the migration inventory crate. It builds
+the scanner first. Local runs leave the checkout alone.
+You do not refresh the ledgers in your PR. The
 daily [ledger refresh](../.github/workflows/inventory-ledger-refresh.yml)
 updates the committed copy.
 
 A hand-kept pin moves by itself only when the whole source lines of the
 program are unchanged and the shell scanner reports a program at exactly the
 new place. Else the refresh prints the path and the job fails: review the
-program, then edit its `source_object`, `start` and `end`.
+program, then edit its `source_object`, `start` and `end`. The cold review
+check lists each stale entry in the failing receipt with its source path,
+byte range and both Git object IDs.
 
 Because the jobs refresh first, they do not fail for a new file without a
 ledger row, a deleted path with no hand-kept pin, a stale generated pin or a

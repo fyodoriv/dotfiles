@@ -4,13 +4,34 @@
 # after the machine-scoped exception is approved. With an approved agent Node
 # (DOTFILES_AGENT_NODE_BIN), it also enables the agentbrew jobs that run only
 # that Node, whether or not safe mode is on.
+#
+# --dry-run changes nothing: it prints what a run would do and exits 3 when
+# safe mode would disable jobs.
 
 set -uo pipefail
+
+DRY_RUN=false
+[ "${1:-}" = "--dry-run" ] && DRY_RUN=true
+PREVIEW=""
+
+# Stop one job, or note it for the preview.
+stop_job() {
+  if $DRY_RUN; then
+    launchagent_read_disabled_once
+    ! launchagent_disabled "$1" || return 0
+    PREVIEW="$PREVIEW  $1"$'\n'
+    return 0
+  fi
+  launchctl disable "gui/$(id -u)/$1" 2>/dev/null || true
+  launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
+}
 
 # shellcheck source=/dev/null
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/dotfiles-endpoint-paths.sh"
 # shellcheck source=../lib/dotfiles-agent-node.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/dotfiles-agent-node.sh"
+# shellcheck source=../lib/launchagent-preferences.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/launchagent-preferences.sh"
 
 BLOCKED_TEAM_ID="HX7739G8FX"
 STATE_DIR="$HOME/.local/state/dotfiles"
@@ -23,13 +44,17 @@ fi
 # A job that runs only that Node and that safe mode disabled earlier is enabled
 # again here, before the safe-mode exits below, so it comes back after safe
 # mode is turned off too.
-dotfiles_enable_agent_node_jobs
+if $DRY_RUN; then
+  dotfiles_agent_node_disabled_jobs | sed 's/^/Preview only. Would re-enable: /'
+else
+  dotfiles_enable_agent_node_jobs
+fi
 if ! dotfiles_managed_endpoint; then
   exit 0
 fi
 
 if [ "${DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER:-0}" = "1" ]; then
-  rm -f "$SENTINEL"
+  $DRY_RUN || rm -f "$SENTINEL"
   echo "○ Node publisher exception opt-in enabled; leaving automation unchanged"
   exit 0
 fi
@@ -42,9 +67,11 @@ if ! grep -q "TeamIdentifier=$BLOCKED_TEAM_ID" <<<"$signature"; then
   exit 0
 fi
 
-mkdir -p "$STATE_DIR"
-printf 'path=%s\nteam_id=%s\ndetected_at=%s\n' \
-  "$node_path" "$BLOCKED_TEAM_ID" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >"$SENTINEL"
+if ! $DRY_RUN; then
+  mkdir -p "$STATE_DIR"
+  printf 'path=%s\nteam_id=%s\ndetected_at=%s\n' \
+    "$node_path" "$BLOCKED_TEAM_ID" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >"$SENTINEL"
+fi
 
 # Jobs that already run only the approved agent Node stay on (enabled above);
 # the rest stay off until agentbrew sync rewrites them.
@@ -63,12 +90,11 @@ for plist in "$HOME"/Library/LaunchAgents/com.agentbrew.*.plist; do
   if [ -n "$agent_node" ] && ! dotfiles_launchagent_runs_blocked_node "$plist"; then
     continue
   fi
-  launchctl disable "gui/$(id -u)/$label" 2>/dev/null || true
-  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  stop_job "$label"
   disabled=$((disabled + 1))
 done
 
-echo "✓ Disabled $disabled unattended agentbrew job(s): Node.js Foundation publisher is blocked"
+$DRY_RUN || echo "✓ Disabled $disabled unattended agentbrew job(s): Node.js Foundation publisher is blocked"
 
 # Topgrade auto-detects Node/npm/fnm plus other publisher-sensitive runtimes.
 # Keep the weekly unattended upgrade off while Node itself is blocked; the
@@ -77,9 +103,18 @@ upgrade_disabled=0
 label="com.dotfiles.dotfiles-upgrade"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 if [ -f "$plist" ]; then
-  launchctl disable "gui/$(id -u)/$label" 2>/dev/null || true
-  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  stop_job "$label"
   upgrade_disabled=1
+fi
+
+if $DRY_RUN; then
+  if [ -n "$PREVIEW" ]; then
+    echo "Preview only. These jobs would be disabled. Nothing changed."
+    printf '%s' "$PREVIEW"
+  else
+    echo "Preview only. No jobs to disable. Nothing changed."
+  fi
+  exit 3
 fi
 
 echo "✓ Disabled $upgrade_disabled unattended publisher-sensitive upgrade job(s)"

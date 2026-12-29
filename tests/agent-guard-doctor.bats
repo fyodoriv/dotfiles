@@ -54,6 +54,21 @@ guard_status() {
   guard_status $'cat <<\x27NOTE\x27\ngit branch -D prose\nNOTE\n'
 }
 
+@test "the installer saves a user's own file before it links a hook (#1762)" {
+  rm "$HOOK"
+  echo 'my own hook' > "$HOOK"
+  run bash "$REPO/.chezmoiscripts/run_after_agent-hooks.sh"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$HOOK" ]
+  local saved=("$HOME"/.config/dotfiles/hooks/saved.*/block-dangerous-git.sh)
+  [ "$(cat "${saved[0]}")" = 'my own hook' ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Existing block-dangerous-git.sh saved before linking: ${saved[0]}."* ]] || { echo "$output"; return 1; }
+  # A second run sees the link and saves nothing more.
+  run bash "$REPO/.chezmoiscripts/run_after_agent-hooks.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"saved before linking"* ]]
+}
+
 @test "doctor detects a broken deployed guard link" {
   rm "$HOOK"
   ln -s "$TEST_DIR/missing-guard" "$HOOK"

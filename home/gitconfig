@@ -34,7 +34,6 @@
 
 [fetch]
 	prune = true
-	pruneTags = true
 	parallel = 0
 
 [pack]

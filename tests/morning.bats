@@ -346,6 +346,17 @@ create_test_repo() {
   [[ "$output" == *"No notes yet today"* ]]
 }
 
+@test "morning keeps a local git tag with the shipped fetch settings (#1762)" {
+  create_test_repo "delta"
+  awk '/^\[fetch\]/{f=1} /^\[pack\]/{f=0} f' "$BATS_TEST_DIRNAME/../dot_gitconfig.tmpl" >> "$HOME/.gitconfig"
+  [ "$(git config --global fetch.prune)" = true ]
+  git -C "$TEST_REPOS/delta" tag checkpoint
+
+  run bash "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$TEST_REPOS/delta" tag -l checkpoint)" = checkpoint ] || { echo "$output"; return 1; }
+}
+
 @test "morning logs run to stats file" {
   create_test_repo "gamma"
 

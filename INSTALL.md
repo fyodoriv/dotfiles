@@ -150,6 +150,10 @@ When the installer needs to save choices, it installs missing `yq` with
 Homebrew first. If saving fails, the installer stops before apply and puts
 back the previous chezmoi configuration.
 
+The chezmoi configuration is `chezmoi/chezmoi.yaml` below `XDG_CONFIG_HOME`,
+or below `~/.config` when that variable is not set. The backup records the
+place, and restore writes there.
+
 The script backs up, runs `chezmoi apply`, heals with `dotfiles doctor
 --fix`, verifies with `chezmoi verify` and that zsh runs (errors zsh prints
 while starting are a warning), and then runs
@@ -164,6 +168,12 @@ file's owner and run again. A run that stops before the backup is complete
 newest backup that holds files. A restore deletes only the files its backup holds. It stops before changing
 files or LaunchAgents if chezmoi cannot read the current or backed-up schedule
 settings.
+
+A restore keeps files behind a folder that became a link after the install. It
+also keeps them if the link now points elsewhere. It names each path and says
+where the backup holds copies of them. A folder that was a link at install is
+restored through the link. An older backup does not record its links, so restore
+keeps every file behind a folder link.
 
 Full restore also puts back the personal Vim, tmux, IdeaVim and Ghostty
 files saved by that install. If you wrote a new config, restore keeps it

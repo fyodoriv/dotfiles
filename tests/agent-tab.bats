@@ -465,8 +465,10 @@ upload_ws_setup() {
   cdp_setup
   id="$(open_tab agent-a r)"; chrome_has "$id" https://example.com/
   export HOME="$TEST_DIR/home"
-  mkdir -p "$HOME/.ssh" "$HOME/.gnupg" "$HOME/Library/Keychains" "$TEST_DIR/x"
-  for f in "$HOME/.ssh/id_ed25519" "$HOME/.gnupg/pubring.kbx" "$HOME/Library/Keychains/login.keychain-db" "$TEST_DIR/x/cert.pem"; do
+  mkdir -p "$HOME/.ssh" "$HOME/.gnupg" "$HOME/Library/Keychains" "$HOME/Downloads" "$TEST_DIR/x"
+  # Exercise the directory and extension rules independently.
+  for f in "$HOME/.ssh/id_ed25519" "$HOME/.gnupg/pubring.kbx" "$HOME/Library/Keychains/backup" \
+           "$HOME/Downloads/login.keychain-db" "$TEST_DIR/x/cert.pem"; do
     echo secret > "$f"
     run "$SCRIPT" upload --owner agent-a "$id" "$f"
     [ "$status" -eq 2 ]

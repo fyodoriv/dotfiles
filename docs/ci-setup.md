@@ -61,6 +61,13 @@ A push or manual run uses `make test-force e2e`, with no file exclusions or
 restored passes. Tests that require Apple frameworks, code signing, launchd
 or Seatbelt report the reason in Bats. Doctor and macOS-only suites run nightly.
 
+Linux runs the real hook sync from `tests/agentfile.bats` on pushes, manual
+runs and PRs that change the Agentfile, its test, the checkout locator or
+`ci.yml`. The step installs a pinned Agentbrew checkout outside the repository
+and syncs into an isolated test directory. A missing or skipped test fails
+the step. The ordinary Bats suite can still skip this integration when it
+has no checkout.
+
 The native macOS suite installs Topgrade for `tests/topgrade-config.bats`.
 The test writes `16.0.0` to `$XDG_DATA_HOME/topgrade_keep` before each dry run.
 With stdin closed, the first run must prompt and fail. The second must succeed

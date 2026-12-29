@@ -247,7 +247,21 @@ _ghpl_body_args=()
 # A body snapshot needs the wrapper's EXIT trap even on pass-through calls.
 _gh_passthrough() {
   if [ "${#_ghpl_body_args[@]}" -gt 0 ]; then
-    "$REAL_GH" "$@"
+    local child='' pending=''
+    _gh_stop() {
+      if [ -z "$child" ]; then pending=$1; return; fi
+      trap '' TERM INT HUP
+      kill -"$1" "$child" 2>/dev/null || :
+      wait "$child"; exit $?
+    }
+    trap '_gh_stop TERM' TERM
+    trap '_gh_stop INT' INT
+    trap '_gh_stop HUP' HUP
+    # Undo Bash's background defaults for signals and stdin.
+    (trap - INT QUIT; exec "$REAL_GH" "$@") <&0 &
+    child=$!
+    [ -z "$pending" ] || _gh_stop "$pending"
+    wait "$child"
     exit $?
   fi
   exec "$REAL_GH" "$@"

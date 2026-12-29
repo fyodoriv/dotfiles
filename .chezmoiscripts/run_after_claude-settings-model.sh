@@ -116,7 +116,7 @@ _new_settings_tmp() {
 # Read current state, defaulting to {} if file missing/empty.
 if [ -s "$SETTINGS" ]; then
   jq -se 'length == 1 and (.[0] | type == "object")' "$SETTINGS" >/dev/null 2>&1 || {
-    echo "⚠ $SETTINGS is not a single JSON object — refusing to overwrite it" >&2
+    echo "⚠ $SETTINGS is not a single JSON object — refusing to overwrite it. Restore one JSON object and retry." >&2
     exit 0
   }
   CURRENT="$(cat "$SETTINGS")"
@@ -138,13 +138,19 @@ _sync_claude_mcp_permissions() {
   fi
   _new_settings_tmp
   # A prefix cannot tell us who added a grant. Append only missing wildcards.
-  jq -n '
-    input as $desired | input |
+  # Read the grant array and the entire settings file before writing.
+  if ! jq -s '
+    if length == 2 and (.[1] | type == "object") then .
+    else error("expected one settings object") end |
+    .[0] as $desired | .[1] |
     (.permissions.allow // []) as $current |
     ($desired - $current) as $missing |
     select($missing != []) |
     .permissions.allow = ($current + $missing)
-  ' - "$SETTINGS" <<< "$grants" > "$TMP"
+  ' - "$SETTINGS" <<< "$grants" > "$TMP" 2>/dev/null; then
+    echo "✗ Cannot merge MCP grants into $SETTINGS. Restore one JSON object with a valid permissions list and retry." >&2
+    exit 1
+  fi
   [ -s "$TMP" ] || return 0
   jq -e . "$TMP" >/dev/null 2>&1 || {
     echo "✗ jq produced invalid JSON — refusing to merge MCP permissions into $SETTINGS"

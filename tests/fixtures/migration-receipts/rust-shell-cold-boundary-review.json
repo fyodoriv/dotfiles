@@ -136,10 +136,10 @@
     },
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
-      "source_object": "0e74d88a40288275fe0f73e10fa523f671a9d2e4",
+      "source_object": "62b9dfb758d4927069d5c02431cf647a09ce341d",
       "language": "jq",
-      "start": 5803,
-      "end": 6001,
+      "start": 5914,
+      "end": 6219,
       "owner": "dotfiles",
       "caller": "chezmoi lifecycle",
       "state": "exception",

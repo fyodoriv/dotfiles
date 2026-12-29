@@ -667,6 +667,8 @@ SH
   [ "$status" -eq 0 ]
   [ "$(find . -name 'batch.*' | wc -l)" -eq 16 ]
   awk 'FNR > 4 { exit 1 }' batch.*
+  # Bash 3.2 drops leading zeros in brace ranges. Compare in lexical order.
+  sort -o expected expected
   sort batch.* > actual
   diff -u expected actual
   run env FAIL_FILE=script23 make lint-full FULLPOWER= "SCRIPTS=$scripts"

@@ -245,7 +245,7 @@ fi
 STUB
   CI_BATS_TIMING=1 run _scheduler_make test-force
   [ "$status" -ne 0 ]
-  grep -q 'tests/plugin/z-peer.bats tests/a-peer.bats$' "$RUNNER_TEMP/timed"
+  grep -q 'tests/plugin/z-peer.bats tests/a-peer.bats$' "$RUNNER_TEMP/timed" || return 1
   [ "$(tail -1 "$RUNNER_TEMP/timed")" = "--print-output-on-failure tests/doctor.bats" ]
   for n in {1..22}; do printf '0.1\ttests/example%s.bats\n' "$n"; done >> "$RUNNER_TEMP/bats-times.tsv"
   python3 "$REPO_ROOT/.github/scripts/bats-timing.py" summary > "$GITHUB_STEP_SUMMARY"
@@ -260,7 +260,7 @@ STUB
   printf '12\ttests/plugin/z-peer.bats\n' > "$SCHED_REPO/.github/scripts/bats-seed.tsv"
   CI_BATS_TIMING=1 run _scheduler_make test-force
   [ "$status" -ne 0 ]
-  grep -q 'tests/plugin/z-peer.bats tests/a-peer.bats$' "$RUNNER_TEMP/timed"
+  grep -q 'tests/plugin/z-peer.bats tests/a-peer.bats$' "$RUNNER_TEMP/timed" || return 1
 }
 
 @test "actual make recipes finish peers before running doctor exactly once" {
@@ -373,4 +373,31 @@ STUB
     fi
     _scheduler_exact_coverage
   done
+}
+
+@test "timing explicit --jobs 1 records both files without a parallel log" {
+  _scheduler_fixture test-force peers
+  export RUNNER_TEMP="$SCHED_STATE"
+  printf '#!/bin/bash\necho "$*" >> "$RUNNER_TEMP/timed"\n' > "$FAKE_BIN/bats"
+  chmod +x "$FAKE_BIN/bats"
+  PATH="$FAKE_BIN:$PATH" run python3 "$REPO_ROOT/.github/scripts/bats-timing.py" \
+    --jobs 1 a.bats b.bats
+  [ "$status" -eq 0 ]
+  [ "$(cat "$RUNNER_TEMP/timed")" = $'--jobs 1 a.bats\n--jobs 1 b.bats' ]
+  [ "$(cut -f2 "$RUNNER_TEMP/bats-times.tsv")" = $'a.bats\nb.bats' ]
+}
+
+@test "timing fails when Bats succeeds but the log omits one selected file" {
+  export RUNNER_TEMP="$BATS_TEST_TMPDIR"
+  cat > "$FAKE_BIN/bats" <<'STUB'
+#!/bin/bash
+printf 'Seq\tJobRuntime\n1\t0.2\n' > "$BATS_JOBLOG"
+exit 0
+STUB
+  chmod +x "$FAKE_BIN/bats"
+  PATH="$FAKE_BIN:$PATH" run python3 "$REPO_ROOT/.github/scripts/bats-timing.py" \
+    --jobs 2 a.bats b.bats
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Incomplete Bats file timings"* ]]
+  [ "$(cut -f2 "$RUNNER_TEMP/bats-times.tsv")" = a.bats ]
 }

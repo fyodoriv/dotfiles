@@ -39,6 +39,9 @@ read take effect on the next apply.
 If that file is truncated or its server list is invalid, apply warns and skips
 the grant merge. The model pin still runs. Existing grants and the damaged
 file stay intact. Repair the file before the next apply to resume grant sync.
+The merge reads the entire settings file again. If that read finds an empty,
+truncated or multi-object file, the merge stops without replacing it. Restore
+one JSON object in `settings.json` and retry.
 It keeps existing entries in order, including plugin, connector, project and single-tool grants.
 If you remove a server, remove its grant separately if you no longer want it.
 With `claude_permissions: keep`, the pin leaves permissions alone.

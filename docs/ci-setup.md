@@ -76,9 +76,11 @@ without it, Python supervises the stub without a separate sleeping process.
 The fast-reply case checks that both wrappers close the output pipe promptly.
 
 The Linux test job summary lists up to 20 slowest Bats files, longest first.
-For full runs, GNU Parallel records each file's elapsed time. Its input
+The summary excludes `tests/e2e/dotfiles-install-e2e.bats` and
+`tests/e2e/stories-e2e.bats`. The `e2e` target runs them directly through Bats.
+For parallel full runs, GNU Parallel records each file's elapsed time. Its input
 number identifies the file even when results arrive out of order. The
-runner times individual PR files and the separate `tests/doctor.bats`
+runner times serial files (including `--jobs 1`), individual PR files and the separate `tests/doctor.bats`
 process directly. Doctor still runs alone after the other files.
 
 Full runs cache file names and durations in `bats-history.tsv` for scheduling

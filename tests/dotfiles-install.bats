@@ -1410,6 +1410,46 @@ exec /bin/date "$@"'
   [ "$(yq '.data.auto_sync' "$config")" = false ] || { echo "$output"; cat "$config"; return 1; }
 }
 
+# The config is a link to personal.yaml. $1 is the target the backup recorded:
+# empty for a config that was not a link then.
+restore_linked_config() {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  local config="$HOME/.config/chezmoi/chezmoi.yaml"
+  mkdir -p "$dir"
+  printf 'new-config\n' > "$TEST_DIR/personal.yaml"
+  rm -f "$config"; ln -s "$TEST_DIR/personal.yaml" "$config"
+  [ -z "$1" ] || printf '%s\n' "$1" > "$dir/config-link"
+  printf 'old-config\n' > "$dir/chezmoi.yaml"
+  printf '%s\n' "$config" > "$dir/config-path"
+  printf '.config/chezmoi/chezmoi.yaml\n' > "$dir/present.txt"
+  : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
+  (cd "$HOME" && tar -czf "$dir/files.tar.gz" .config/chezmoi/chezmoi.yaml)
+
+  run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(readlink "$config")" = "$TEST_DIR/personal.yaml" ] || { echo "$output"; return 1; }
+}
+
+@test "restore writes through a config link that did not change (#1766)" {
+  restore_linked_config "$TEST_DIR/personal.yaml"
+  [ "$(cat "$TEST_DIR/personal.yaml")" = old-config ] || { echo "$output"; return 1; }
+  [[ "${lines[${#lines[@]}-1]}" == *"Restored files"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore keeps a config link made after the backup (#1766)" {
+  restore_linked_config ""
+  [ "$(cat "$TEST_DIR/personal.yaml")" = new-config ] || { echo "$output"; return 1; }
+  [[ "${lines[${#lines[@]}-1]}" != *"Restored files"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"new or changed link"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore keeps a config link that now has another target (#1766)" {
+  restore_linked_config "$TEST_DIR/first.yaml"
+  [ "$(cat "$TEST_DIR/personal.yaml")" = new-config ] || { echo "$output"; return 1; }
+  [[ "${lines[${#lines[@]}-1]}" != *"Restored files"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"new or changed link"* ]] || { echo "$output"; return 1; }
+}
+
 @test "restore does not write through a config that is a link to a personal file (#1766)" {
   local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
   local config="$HOME/.config/chezmoi/chezmoi.yaml" other="$TEST_DIR/other-config"
@@ -1430,5 +1470,5 @@ exec /bin/date "$@"'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -L "$config" ] || { echo "$output"; return 1; }
   [ "$(cat "$TEST_DIR/personal.yaml")" = "$(printf 'data:\n  auto_sync: true\n# mine')" ] || { cat "$TEST_DIR/personal.yaml"; return 1; }
-  [[ "$output" == *"restore does not write through a link"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"restore does not write through it"* ]] || { echo "$output"; return 1; }
 }

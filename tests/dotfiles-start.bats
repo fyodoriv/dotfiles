@@ -349,41 +349,108 @@ published() {
   installed
   NOTE="$HOME/.local/state/dotfiles/sync-needs-review"
   mkdir -p "${NOTE%/*}"
-  echo "old note" > "$NOTE"
 }
 
 sync_commit() {
-  git -C "$REPO" commit --quiet --allow-empty -m "sync: auto-update"
+  echo "${1:-edit}" >> "$REPO/sync-${1:-edit}.conf"
+  git -C "$REPO" add "sync-${1:-edit}.conf"
+  git -C "$REPO" commit --quiet -m "sync: auto-update"
+  SHA="$(git -C "$REPO" rev-parse --short HEAD)"
 }
+
+# The line that dotfiles-sync writes for a skipped push of the last commit.
+noted() { echo "2026-01-01T00:00:00Z ${1:-origin} $SHA" >> "$NOTE"; }
+
+push_main() { git -C "$REPO" push --quiet origin main 2>/dev/null; }
+
+leave_branch() { git -C "$REPO" reset --quiet --keep HEAD~1; }
 
 @test "a sync commit that was not pushed is named, with the show and push commands (#1771)" {
   published
   sync_commit
+  noted
   start
   [[ "$output" == *"Unpushed: 1 commit(s) are not on the remote. See them: git -C "*" log --oneline @{u}.."* ]]
   [[ "$output" == *"Push the 1 commit(s) after you see them: git -C "*" push origin main"* ]]
-  [[ "$output" != *"Nothing needs you"* ]]
+  [[ "$output" != *"Nothing needs you"* && "$output" != *"older sync commit"* ]]
   [ "$(grep -c 'Unpushed:' <<< "$output")" -eq 1 ]
-  [ -f "$NOTE" ]
+  grep -q "$SHA" "$NOTE"
 }
 
 @test "an old review note whose commit is on the remote is removed without a finding (#1771)" {
   published
   sync_commit
-  git -C "$REPO" push --quiet origin main 2>/dev/null
+  noted
+  push_main
   start
   [ "$status" -eq 0 ]
-  [[ "$output" != *"Unpushed"* ]]
+  [[ "$output" != *"Unpushed"* && "$output" != *"older sync commit"* ]]
   [ ! -e "$NOTE" ]
+}
+
+@test "a sync commit that left the branch without a push stays named (#1771)" {
+  published
+  sync_commit
+  noted
+  leave_branch
+  start
+  [[ "$output" == *"1 older sync commit(s) never reached the remote (after a look: rm "*"sync-needs-review): git -C "*" show $SHA"* ]]
+  [ "$(grep -c 'older sync commit' <<< "$output")" -eq 1 ]
+  [[ "$output" != *"Nothing needs you"* ]]
+  grep -q "$SHA" "$NOTE"
+}
+
+@test "a noted commit that was pushed under another id is closed (#1771)" {
+  published
+  sync_commit
+  noted
+  leave_branch
+  sync_commit other
+  git -C "$REPO" cherry-pick "$(awk '{print $3}' "$NOTE")" > /dev/null
+  push_main
+  start
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"older sync commit"* ]]
+  [ ! -e "$NOTE" ]
+}
+
+@test "damaged and closed lines go, and only the open line stays (#1771)" {
+  published
+  sync_commit pushed
+  noted
+  push_main
+  printf '%s\n' "damaged" "2026-01-01T00:00:00Z origin not-a-commit" "2026-01-01T00:00:00Z origin 0123abc" >> "$NOTE"
+  sync_commit lost
+  noted
+  leave_branch
+  start
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 older sync commit(s)"*" show $SHA"* ]]
+  [ "$(cat "$NOTE")" = "2026-01-01T00:00:00Z origin $SHA" ]
+}
+
+@test "a commit that a second remote does not have stays named (#1771)" {
+  published
+  git init --quiet --bare "$TEST_DIR/second.git"
+  git -C "$REPO" remote add second "$TEST_DIR/second.git"
+  git -C "$REPO" push --quiet second main 2>/dev/null
+  sync_commit
+  noted second
+  push_main
+  start
+  [[ "$output" == *"1 older sync commit(s)"*" show $SHA"* ]]
+  [[ "$output" != *"Unpushed"* ]]
+  grep -q " second $SHA" "$NOTE"
 }
 
 @test "no upstream or another branch gives no unpushed finding (#1771)" {
   published
   git -C "$REPO" checkout --quiet -b feat/x
   sync_commit
+  noted
   start
   [ "$status" -eq 0 ]
-  [[ "$output" != *"Unpushed"* ]]
+  [[ "$output" != *"Unpushed"* && "$output" != *"older sync commit"* ]]
   git -C "$REPO" push --quiet -u origin feat/x 2>/dev/null
   sync_commit
   start

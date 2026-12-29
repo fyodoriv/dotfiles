@@ -250,3 +250,22 @@ publish_checkout() {
   run source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
   [[ "$output" != *"warn:sync.pushed"* ]]
 }
+
+@test "sync: doctor warns once about noted commits that never reached the remote (#1771)" {
+  check_advisory() { eval "$3" || printf 'warn:%s %s | %s\n' "$1" "$2" "${4:-}"; }
+  publish_checkout
+  unset XDG_STATE_HOME
+  local note="$HOME/.local/state/dotfiles/sync-needs-review" sha
+  mkdir -p "${note%/*}"
+  echo edit > "$TEST_DOTFILES/sync.conf"
+  git -C "$TEST_DOTFILES" add sync.conf
+  git -C "$TEST_DOTFILES" commit -q --no-gpg-sign -m "sync: auto-update"
+  sha="$(git -C "$TEST_DOTFILES" rev-parse --short HEAD)"
+  echo "2026-01-01T00:00:00Z origin $sha" > "$note"
+  git -C "$TEST_DOTFILES" reset -q --keep HEAD~1
+  run source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  [[ "$output" == *"warn:sync.older_commits 1 older sync commit(s) never reached the remote; see them: git -C "*" show $sha | rm "*"sync-needs-review"* ]]
+  [ "$(grep -c 'warn:sync.older_commits' <<< "$output")" -eq 1 ]
+  [[ "$output" != *"warn:sync.pushed"* ]]
+}
+

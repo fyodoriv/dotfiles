@@ -817,7 +817,9 @@ If any push URL is public or unlisted, sync skips that remote and records the
 remote name and commit in `~/.local/state/dotfiles/sync-needs-review`.
 Review the commit with `git show <commit>` before running `git push <remote>`.
 `dotfiles start` and `dotfiles doctor` name the commits that are not on the
-remote, with the commands to see and push them, and remove the note after that.
+remote, with the commands to see and push them. They remove a note line when
+its remote has that commit or the same change. A noted commit that left the
+branch without a push stays named until you remove the note.
 Every push passes the same pre-push gate.
 Reporting a leak and the full design live in [SECURITY.md](SECURITY.md).
 

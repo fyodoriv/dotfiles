@@ -247,12 +247,21 @@ fi
 # from the applied one.
 checkouts=("$STATE_DIR")
 [ "$DOTFILES_DIR" = "$STATE_DIR" ] || checkouts+=("$DOTFILES_DIR")
+older_named=0
 for checkout in "${checkouts[@]}"; do
-  open_commits="$(unpushed_commits "$checkout")"
-  [ -n "$open_commits" ] || continue
-  IFS='|' read -r count show_cmd push_cmd <<< "$open_commits"
-  echo -e "${YELLOW}!${NC} Unpushed: $count commit(s) are not on the remote. See them: $show_cmd"
-  need "Push the $count commit(s) after you see them" "$push_cmd"
+  while IFS='|' read -r kind count show_cmd end_cmd; do
+    case "$kind" in
+      push)
+        echo -e "${YELLOW}!${NC} Unpushed: $count commit(s) are not on the remote. See them: $show_cmd"
+        need "Push the $count commit(s) after you see them" "$end_cmd"
+        ;;
+      old)
+        [ "$older_named" -eq 0 ] || continue
+        older_named=1
+        need "$count older sync commit(s) never reached the remote (after a look: $end_cmd)" "$show_cmd"
+        ;;
+    esac
+  done < <(unpushed_commits "$checkout")
 done
 dirty="$(git -C "$STATE_DIR" status --porcelain 2>/dev/null | grep -c .)"
 if [ "${dirty:-0}" -gt 0 ]; then

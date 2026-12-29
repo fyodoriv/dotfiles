@@ -14,7 +14,7 @@
 #   dotfiles-doctor --json       Output JSON array of check results (for scripts)
 #   dotfiles-doctor --report     Output markdown report (for sharing)
 #   dotfiles-doctor --watch      Re-run checks every 5s with clear screen (Ctrl-C to stop)
-#   dotfiles-doctor --module X   Run only the named module
+#   dotfiles-doctor --module X   Run the named module (repeat for more)
 #   dotfiles-doctor --trends     Show pass/fail/fix trend over time
 #
 # macOS end-of-run banners are opt-in (default off). Set DOTFILES_DOCTOR_NOTIFY=1
@@ -251,11 +251,12 @@ JSON_MODE=false
 WATCH_MODE=false
 VALIDATE_OVERRIDES_MODE=false
 SEVERITY_FILTER=""
-MODULE_FILTER=""
-MODULE_FILTER_PATH=""
-# A selected plugin belongs to this doctor process and never runs in its shell.
-PLUGIN_FILTER_NAME=""
-PLUGIN_FILTER_ROOT=""
+# Keep each resolved selection at the same index for this doctor invocation.
+selected_modules=()
+selected_paths=()
+selected_plugins=()
+selected_roots=()
+agentbrew_selected=false
 
 # Track failing check IDs so the end-of-run notification can name them.
 # Populated by check() and check_advisory() on the FAIL branch.
@@ -330,6 +331,11 @@ while [ $# -gt 0 ]; do
         echo "Available: ${_avail[*]}"
         exit 1
       fi
+      selected_modules+=("$MODULE_FILTER")
+      selected_paths+=("$MODULE_FILTER_PATH")
+      selected_plugins+=("$PLUGIN_FILTER_NAME")
+      selected_roots+=("$PLUGIN_FILTER_ROOT")
+      [ "$MODULE_FILTER" != agentbrew ] || agentbrew_selected=true
       shift
       ;;
     --skip)
@@ -390,10 +396,10 @@ if $WATCH_MODE; then
   _watch_max="${WATCH_MAX_ITERATIONS:-0}"
   _watch_count=0
   trap 'printf "\n"; echo "Watch stopped."; exit 0' INT TERM
-  # Forward --module to the inner doctor call so `--watch --module foo` only
-  # rechecks one module each iteration (used by tests for speed).
   _watch_inner_args=()
-  [ -n "$MODULE_FILTER" ] && _watch_inner_args+=(--module "$MODULE_FILTER")
+  for selection in "${selected_modules[@]}"; do
+    _watch_inner_args+=(--module "$selection")
+  done
   $DOTFILES_DOCTOR_FULL && _watch_inner_args+=(--full)
   while true; do
     clear
@@ -1242,17 +1248,19 @@ if $FIX_MODE && ! $LIST_MODE && ! $JSON_MODE && [ -x "$DOTFILES_DIR/bin/dotfiles
 fi
 
 # ── Auto-discover module checks ──────────────────────────────────────
-if [ -n "$MODULE_FILTER" ]; then
-  # Single-module mode: run just the requested module (resolved from MODULE_DIRS
-  # in the --module arg parser above).
-  if [ -n "$PLUGIN_FILTER_NAME" ]; then
-    _json_current_module="$PLUGIN_FILTER_NAME/$(basename "$MODULE_FILTER_PATH")"
-    _plugin_mode=run
-    $LIST_MODE && _plugin_mode=list
-    plugin_doctor_run "$PLUGIN_FILTER_NAME" "$PLUGIN_FILTER_ROOT" "$MODULE_FILTER_PATH" "$_plugin_mode"
-  else
-    run_module_doctor "$MODULE_FILTER_PATH"
-  fi
+if [ "${#selected_modules[@]}" -gt 0 ]; then
+  for selection in "${!selected_modules[@]}"; do
+    MODULE_FILTER_PATH="${selected_paths[selection]}"
+    PLUGIN_FILTER_NAME="${selected_plugins[selection]}"
+    if [ -n "$PLUGIN_FILTER_NAME" ]; then
+      _json_current_module="$PLUGIN_FILTER_NAME/$(basename "$MODULE_FILTER_PATH")"
+      _plugin_mode=run
+      $LIST_MODE && _plugin_mode=list
+      plugin_doctor_run "$PLUGIN_FILTER_NAME" "${selected_roots[selection]}" "$MODULE_FILTER_PATH" "$_plugin_mode"
+    else
+      run_module_doctor "$MODULE_FILTER_PATH"
+    fi
+  done
 elif $LIST_MODE; then
   echo "All check IDs (auto-discovered from modules/):"
   echo ""
@@ -1359,7 +1367,7 @@ if $_agentbrew_runtime_allowed \
     && command -v agentbrew &>/dev/null \
     && ! $LIST_MODE \
     && ! $CI_MODE \
-    && { [ -z "$MODULE_FILTER" ] || [ "$MODULE_FILTER" = "agentbrew" ]; }; then
+    && { [ "${#selected_modules[@]}" -eq 0 ] || $agentbrew_selected; }; then
   _json_current_module="agentbrew"
   if $QUIET_MODE; then :
   elif $REPORT_MODE; then echo ""; echo "### 🤖 AgentBrew"

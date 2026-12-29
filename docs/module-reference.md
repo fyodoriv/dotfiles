@@ -25,7 +25,9 @@ New to this repo? These checks deliver the highest value for team onboarding:
 | `git.delta_pager` | git | `delta` as git pager — syntax-highlighted, side-by-side diffs |
 | `macos.spotlight_exclusions` | macos | Stops Spotlight from indexing `node_modules`, `.git`, caches |
 
-Run just these: `dotfiles doctor --module git --module macos --module ssh --module tools --module workflow`
+Repeat `--module` to run the selected modules in order. The same selection applies to `--fix` and each `--watch` pass.
+
+`dotfiles doctor --module git --module macos --module ssh --module tools --module workflow`
 
 ## How checks work
 

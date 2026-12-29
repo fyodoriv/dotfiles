@@ -16,7 +16,12 @@ status_without_fd() {
     ln -s "$(command -v "$tool")" "$tools/$tool"
   done
   ln -s /usr/bin/true "$tools/fastfetch"
-  if [ "$1" = with-lsof ]; then ln -s /usr/bin/true "$tools/lsof"; fi
+  case "$1" in
+    with-lsof) ln -s /usr/bin/false "$tools/lsof" ;;
+    failed-lsof)
+      printf '#!/bin/sh\necho "lsof: permission denied" >&2\nexit 1\n' > "$tools/lsof"
+      chmod +x "$tools/lsof" ;;
+  esac
   run_in_spaced_home "$BATS_TEST_TMPDIR" env PATH="$tools" DOTFILES_STATS_LOG=0 "$STATUS_CMD"
 }
 
@@ -27,7 +32,13 @@ status_without_fd() {
   [ "$status" -ne 0 ]
 }
 
-@test "status reaches ports when fd is missing" {
+@test "status treats a diagnostic from lsof as failure even with exit 1 (#1756)" {
+  status_without_fd failed-lsof
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Listening ports unknown"* && "$output" != *"No listening ports"* ]]
+}
+
+@test "status accepts lsof exit 1 without matches when fd is missing (#1756)" {
   status_without_fd with-lsof
   [ "$status" -eq 0 ]
   [[ "$output" == *"No listening ports"* ]]
@@ -207,7 +218,7 @@ status_without_fd() {
   mkdir -p "$stub" "$BATS_TEST_TMPDIR/home/Library/LaunchAgents"
   printf '#!/bin/sh\nexit 1\n' > "$stub/launchctl"
   printf '#!/bin/sh\nexit 0\n' > "$stub/fastfetch"
-  printf '#!/bin/sh\nexit 0\n' > "$stub/lsof"
+  printf '#!/bin/sh\nexit 1\n' > "$stub/lsof"
   chmod +x "$stub"/*
   touch "$BATS_TEST_TMPDIR/home/Library/LaunchAgents/com.dotfiles.agentsview.plist"
   HOME="$BATS_TEST_TMPDIR/home" PATH="$stub:$PATH" run /bin/bash "$STATUS_CMD"

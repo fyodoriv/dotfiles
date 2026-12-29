@@ -133,6 +133,25 @@ create_test_repo() {
   [ "$status" -ne 0 ]
 }
 
+@test "morning accepts a successful empty doctor report (#1756)" {
+  printf '#!/bin/bash\nexit 0\n' > "$STUB_DIR/dotfiles-doctor"
+  run "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Ready to code!"* && "$output" != *"returned no report"* ]]
+}
+
+@test "morning keeps partial results and names a failed health check (#1756)" {
+  printf '#!/bin/bash\necho "Disk passed"\nexit 2\n' > "$STUB_DIR/dotfiles-doctor"
+  run "$MORNING_CMD"
+  [[ "$output" == *"Disk passed"*"Health check failed"*"Run dotfiles doctor"*"Disk: 50GB free"* ]]
+  [[ "$output" != *"Ready to code!"* ]]
+  [ "$status" -eq 2 ]
+  printf '#!/bin/bash\nexit 1\n' > "$STUB_DIR/dotfiles-doctor"
+  run "$MORNING_CMD"
+  [[ "$output" == *"Health check failed"*"Run dotfiles doctor"* ]]
+  [ "$status" -eq 1 ]
+}
+
 @test "morning script runs doctor" {
   grep -q 'dotfiles-doctor' "$MORNING_CMD"
 }

@@ -344,8 +344,24 @@ looser proofs. The first freed most text-only commands, but real deletes passed
 it. The strict allow list that followed freed too few to meet the limit set in
 #1514. Neither shipped. Tests pin the common shapes that already pass (a
 note, a `grep` search, a loop that reads the current branch) and their
-real-delete twins. An `rg` search for the delete passes only as one lone
-command.
+real-delete twins.
+
+For branch checks, the shell parser can set aside the exact current-branch
+query inside a quoted print or GitHub CLI argument. A loop can build a
+folder from a fixed path and literal names, check it and print the query.
+Other substitutions in the same word still count. The parser also
+recognizes a literal pattern in a trusted
+`rg -n` search piped to `head`, and a standalone `cat` writing a literal
+note under a quoted directory variable. A shell reading the note as code,
+a substitution in an expanding note, or a parse failure keeps the strict
+check. The guard scans the remaining command again before allowing it.
+
+For a quoted document that `cat` writes beside other commands, backticks
+around a word can resemble a shell substitution. The branch check keeps
+the document when it sees possible destructive flags or ref operations.
+For `update-ref` with a literal namespace outside heads and remotes, the
+parser can set aside the subcommand alone. A second command, a protected
+ref or an input stream still gets the normal check.
 
 The Git-guard suite keeps multiline command samples in fixture files. Hosted CI
 also runs the suite as a standalone Bats invocation so its parser and complete
@@ -373,6 +389,8 @@ each with a fix hint:
 | `git worktree add` | in a repo under `~/apps/tooling`, a path outside `~/apps/tooling/wt/` or `~/orca/workspaces/` | literal path under `wt/` |
 
 The variable check applies to each Git call, even after a branch comparison.
+A variable that supplies the folder for `cd` or `git -C` does not turn
+a rename or a lowercase delete into a forced operation.
 It allows a single branch name (`git branch "$name"`) and read-only queries
 such as `git branch --list "$pattern"`. To create a branch from a start point,
 use `git branch -- "$name" HEAD`.
@@ -494,8 +512,13 @@ lose and passes):
   other refspec to `.` (such as `<src>:<b>`) blocks. A push to a remote is not
   looked at.
 - `git branch -M <x> <b>` (or `-m` with `-f`): the old tip of `<b>`, the last
-  name, must be proven merged. `git branch -f <b> <x>` (or `--force`): the old
-  tip of `<b>`, the first name, must be proven merged.
+  name, must be proven merged.
+- For a forced branch move, the first name is the destination. Its old tip
+  must be merged or still reachable from another local branch or tag.
+  A case-only spelling of the same branch, a symbolic ref and a
+  remote-tracking ref do not count as backups. This extra
+  proof applies only to moves. If the guard cannot verify the move, create
+  a new branch at the desired commit instead.
 
 A command the shell rewrites before git runs (`$'git'`, `$'-D'`, `${x:--D}`,
 `$(echo git)`, backticks, or a glob in the path such as `/usr/bin/gi?`) that

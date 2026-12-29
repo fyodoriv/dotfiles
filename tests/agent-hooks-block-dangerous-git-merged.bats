@@ -673,3 +673,32 @@ run_hook_in() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"git -C <absolute repo path> branch -D <branch>"* ]]
 }
+
+@test "#1754 moving a unique tip needs a new branch or another retaining ref" {
+  merged_and_unmerged
+  run_hook 'git branch -f feat/u main'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"new branch"* ]]
+  git update-ref refs/remotes/origin/spare feat/u
+  run_hook 'git branch -f feat/u main'
+  [ "$status" -eq 2 ]
+  git branch backup feat/u
+  run_hook 'git branch --force feat/u main'
+  [ "$status" -eq 0 ]
+  run_hook 'git branch -D feat/u'
+  [ "$status" -eq 2 ]
+}
+
+@test "#1754 a tag can retain the old tip but a case variant cannot" {
+  merged_and_unmerged
+  # On a case-insensitive volume the existing loose ref already answers
+  # to both spellings. On Linux create both so CI checks the same rule.
+  if ! git show-ref --verify --quiet refs/heads/feat/U; then
+    git branch feat/U feat/u
+  fi
+  run_hook 'git branch -f feat/U main'
+  [ "$status" -eq 2 ]
+  git tag saved-tip feat/u
+  run_hook 'git branch -f feat/U main'
+  [ "$status" -eq 0 ]
+}

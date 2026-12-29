@@ -682,6 +682,8 @@ function render(navigated = false) {
 }
 const openAcks = () => [{id:'9'}, {id:'12'}, {id:'1'}];
 const filtersMatch = () => true;
+const marks = [];
+const markSeen = thread => marks.push(thread.entries.map(entry => entry.id));
 let highlighted;
 const document = {getElementById: id => ({classList:{add: () => {highlighted = id;}}})};
 function renderThread(entries, r = {}, seen = 0) {
@@ -739,6 +741,7 @@ render(true);
 const linked = renderThread([{id:'1'}, {id:'2'}, {id:'3'}, {id:'4'}], {entry:'3'}, 1);
 assert.equal(panel.scrollTop, 0);
 assert.equal(highlighted, 'e3');
+assert.deepEqual(marks, [['3','2','1']]);
 assert.ok(linked.endsWith('<article>3</article><article>2</article><div class="new-divider">Previously seen</div><article>1</article>'));
 """
 html = subprocess.check_output(["node"], input=script)

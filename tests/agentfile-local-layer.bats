@@ -99,6 +99,7 @@ catalog_layer() {
 
 @test "doctor keeps a catalog skill with a spaced checkout path" {
   catalog_layer "$TEST_DIR/shared accounts/apps/agentbrew"
+  export AGENTBREW_CALLS="$TEST_DIR/calls"
   printf '#!/bin/bash\nexec "$@"\n' > "$TEST_DIR/bin/node"
   chmod +x "$TEST_DIR/bin/node"
   run_in_spaced_home "$TEST_DIR" env PATH="$TEST_DIR/bin:/usr/bin:/bin" bash -c '
@@ -107,6 +108,7 @@ catalog_layer() {
     [ "$_agentbrew_plugin_kept" = "$TEST_DIR/plugin.yaml" ]
   ' _ "$REPO_ROOT"
   [ "$status" -eq 0 ]
+  grep -Fq "agentfile merge $DOTFILES_DIR/Agentfile.yaml $TEST_DIR/plugin.yaml --output" "$AGENTBREW_CALLS"
 }
 
 @test "sync uses a local CLI under a spaced home for merge and sync" {

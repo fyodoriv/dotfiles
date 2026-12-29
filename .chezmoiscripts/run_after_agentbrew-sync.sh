@@ -100,7 +100,10 @@ AGENTBREW_REPO="$(agentbrew_locate || true)"
 # Prefer the built CLI (dist/cli.js — what package.json declares as `bin`) so the
 # script works on machines that haven't run `npm install` yet; fall back to tsx
 # + src/cli.ts for dev iteration on uncompiled checkouts.
+layer_cli=_agentbrew_cli
 if command -v agentbrew &>/dev/null; then
+  # The filter follows the executable symlink to find the package catalog.
+  layer_cli=agentbrew
   AGENTBREW_CMD=(agentbrew)
 elif [ -n "$AGENTBREW_REPO" ] && [ -x "$AGENTBREW_REPO/dist/cli.js" ]; then
   AGENTBREW_CMD=(node "$AGENTBREW_REPO/dist/cli.js")
@@ -152,7 +155,7 @@ if [ -f "$DOTFILES_DIR/lib/plugin-extensions.sh" ] && command -v yq >/dev/null 2
   _plugin_guard_mode=""
   [ ! -s "$PLUGIN_AGENTFILE_RECEIPT" ] || _plugin_guard_mode=required
   if ! _plugin_kept="$(printf '%s\n' "$_plugin_pairs" |
-      AGENTFILE_AGENTBREW_CMD=_agentbrew_cli agentfile_plugin_layers "$AGENTFILE" "$_plugin_guard_mode")"; then
+      AGENTFILE_AGENTBREW_CMD="$layer_cli" agentfile_plugin_layers "$AGENTFILE" "$_plugin_guard_mode")"; then
     echo "Could not check the plugin Agentfiles. The current global Agentfile was kept." >&2
     exit 1
   fi
@@ -194,7 +197,7 @@ AGENTFILE_PATHS+=(${PLUGIN_AGENTFILES[@]+"${PLUGIN_AGENTFILES[@]}"})
 source "$DOTFILES_DIR/lib/agentfile-layers.sh"
 while IFS= read -r _layer; do
   [ -n "$_layer" ] && AGENTFILE_PATHS+=("$_layer")
-done < <(AGENTFILE_AGENTBREW_CMD=_agentbrew_cli agentfile_optional_layers "$DOTFILES_DIR")
+done < <(AGENTFILE_AGENTBREW_CMD="$layer_cli" agentfile_optional_layers "$DOTFILES_DIR")
 
 # This Mac's Claude model/effort, merged last (lib/claude-model-layer.sh).
 # shellcheck source=../lib/claude-model-layer.sh

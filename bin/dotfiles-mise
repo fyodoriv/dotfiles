@@ -89,6 +89,26 @@ case "$cmd" in
   *) echo "dotfiles-mise: unknown command: $cmd" >&2; usage >&2; exit 2 ;;
 esac
 
+# mise adds and changes Git settings but never removes one. A preset that set
+# fetch.pruneTags left it behind, and it deletes local-only tags (#1762).
+remove_old_prune_tags() {
+  local file shown home_label='~'
+  local files=("$HOME/.gitconfig" "${XDG_CONFIG_HOME:-$HOME/.config}/git/config")
+  [ -z "${GIT_CONFIG_GLOBAL:-}" ] || files=("$GIT_CONFIG_GLOBAL")
+  for file in "${files[@]}"; do
+    [ -f "$file" ] || continue
+    git config -f "$file" --get-all fetch.pruneTags 2>/dev/null | grep -qx true || continue
+    shown="${file/#"$HOME"/$home_label}"
+    if [ "$dry_run" -eq 1 ]; then
+      echo "Would remove fetch.pruneTags = true from $shown"
+    elif git config -f "$file" --unset-all fetch.pruneTags '^true$'; then
+      echo "✓ Removed fetch.pruneTags = true from $shown"
+    else
+      echo "dotfiles-mise: could not remove fetch.pruneTags from $shown" >&2
+    fi
+  done
+}
+
 case "$cmd" in
   adopt)
     checkout="$(chezmoi source-path 2>/dev/null || echo "$DOTFILES_DIR")"
@@ -120,6 +140,7 @@ case "$cmd" in
     if [ "$dry_run" -eq 0 ]; then
       DOTFILES_MISE_BIN="$DOTFILES_MISE_BIN" bash "$DOTFILES_DIR/mise/hooks/track-targets.sh"
     fi
+    remove_old_prune_tags
     label="dotfiles-mise $cmd"
     run_mise ${env_args[@]+"${env_args[@]}"} dot capture --label "$label" -- \
       "$DOTFILES_MISE_BIN" ${env_args[@]+"${env_args[@]}"} bootstrap --yes --force-dotfiles ${extra_args[@]+"${extra_args[@]}"}

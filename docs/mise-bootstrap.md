@@ -102,6 +102,10 @@ Pass `-E full` (or `MISE_ENV=full`) to include the full layer. `dotfiles
 doctor --module mise` checks preset ownership and, once adopted, runs
 `dotfiles-mise status`; `--fix` runs `dotfiles-mise apply`.
 
+`apply` and `heal` also remove `fetch.pruneTags = true` from your global Git
+config, because an earlier preset set it and it deletes local-only tags.
+`--dry-run` only names the file. Other lines stay.
+
 ## Why four hooks and workarounds exist
 
 All 148 rows in `data/macos-defaults.json` parse as mise defaults. 140 are

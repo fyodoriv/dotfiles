@@ -135,7 +135,10 @@ plugin_launchagents_render() {
       echo "⊘ Skipping $label (disabled in launchd)"
       continue
     fi
-    if [ ! -e "$pending" ] && [ -f "$dest" ] && cmp -s "$rendered" "$dest"; then
+    # Older installs could leave a matching plist after a failed bootstrap
+    # without recording a pending load. Confirm registration before skipping.
+    if [ ! -e "$pending" ] && [ -f "$dest" ] && cmp -s "$rendered" "$dest" &&
+      launchctl print "$domain/$label" >/dev/null 2>&1; then
       rm -f "$rendered"; continue
     fi
     mkdir -p "$(plugin_launchagents_dir)" || { rm -f "$rendered"; return 1; }

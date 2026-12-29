@@ -332,9 +332,10 @@ wait_queued() {
     fi
     sleep 0.1
   done
-  printf '%s\n' "$s" >&2
+  redact <<<"$s" >&2
   return 1
 }
+redact() { sed -E 's/ cwd=.*( \((waiting|running))/\1/; s/ cwd=.*//'; }
 
 # The 60-second alarm only bounds an abandoned fixture, not queue acceptance.
 start_fifo_holder() {
@@ -1137,7 +1138,7 @@ PERL
 
 # For a failed wait: what waits, and what started when.
 dump_queue() {
-  "$SCRIPT" --status >&2
+  "$SCRIPT" --status | redact >&2
   cat "$HEAVY_RUN_DIR/waits.log" "$HOME/.local/state/dotfiles/heavy-run-waits.log" >&2
   return 1
 }
@@ -1226,7 +1227,7 @@ queue_short_batch() {
   all_short() { [ "${#lines[@]}" -eq 15 ] && [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]; }
   ask_until all_short cat "$EVENTS"
   wait_queued 3 "exclusive: no duration history"
-  grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)"
+  grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)" || dump_queue
   [ "$(grep -c ' waited=0 ' "$HEAVY_RUN_DIR/waits.log")" -eq 16 ]
   # A run is still ending after its echo. Move the clock only after its slot is
   # free: 600s over its history, its end reads as unknown and holds nothing.
@@ -3040,7 +3041,7 @@ load_rule_row() {
   [ "$(load_rule_row)" = "62 - 20 40 1 1 hold start 0" ]
   [ "$(ls -l "$HEAVY_RUN_DIR/load-rule.tsv" | cut -c1-10)" = "-rw-------" ]
   ! grep -q true "$HEAVY_RUN_DIR/load-rule.tsv" || false
-  grep -Eq ' would=[1-9][0-9]*,0,0,[1-9][0-9]*$' "$HEAVY_RUN_DIR/waits.log"
+  grep -Eq ' would=[1-9][0-9]*,0,0,[1-9][0-9]*( |$)' "$HEAVY_RUN_DIR/waits.log"
 }
 
 @test "heavy-run: load rule off: a low recent load changes no start" {
@@ -3454,3 +3455,125 @@ hold_slot_without_owner() {
   release_all
   [[ "$output" == *"waiting for 1 running run(s) to end (ends soon)"* ]]
 }
+
+# The head of the queue and the run behind it wait under warn, then critical.
+@test "heavy-run: the wait log names the memory level and the place in the queue" {
+  local pressure="$BATS_TEST_TMPDIR/pressure" log="$HEAVY_RUN_DIR/waits.log"
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MIN_FREE_PCT=0 HEAVY_RUN_PROBE="cat '$pressure' 2>/dev/null || true"
+  start_fifo_holder
+  wait_held
+  echo "memory pressure warn" >"$pressure"
+  "$SCRIPT" true &
+  wait_queued 1 "memory pressure warn"
+  "$SCRIPT" true &
+  wait_queued 2
+  sleep 2
+  echo "memory pressure critical" >"$pressure"
+  wait_queued 2 "memory pressure critical"
+  sleep 2
+  rm "$pressure"
+  release_fifo_holder
+  wait
+  # The head has its own reason; the other run only stands behind it.
+  grep -Eq ' why=memory:[0-9]+ would=[0-9,]+ head=memory\.critical:[1-9][0-9]*,memory\.warn:[1-9][0-9]*' "$log"
+  grep -Eq ' why=memory:[0-9]+ would=[0-9,]+( head=[^ ]+)? behind=memory\.critical:[1-9][0-9]*,memory\.warn:[1-9][0-9]*$' "$log"
+  # A run that did not wait has neither field.
+  [ "$(grep -Ec ' (head|behind)=' "$log")" -eq 2 ]
+}
+
+@test "heavy-run: --load-report prints waiting hours by reason and place" {
+  mkdir -p "$HEAVY_RUN_DIR"
+  local now old
+  now=$(date +%Y-%m-%dT%H:%M:%S)
+  old=2000-01-01T00:00:00
+  {
+    # An old line has no place.
+    echo "$now waited=3600 pid=1 slot=1 kind=tests why=memory:3600 would=0,0,0,0"
+    echo "$now waited=7200 pid=2 slot=1 kind=tests why=memory:7200 would=0,0,0,0 head=memory.warn:1800 behind=memory.critical:5400"
+    echo "$now waited=3600 pid=3 slot=1 kind=lint would=0,0,0,0 behind=slots:3600"
+    echo "$now waited=360 pid=4 slot=1 kind=lint"
+    echo "$now paused=3600 pid=4 slot=1"
+    echo "$old waited=3600 pid=5 slot=1 kind=tests why=load:3600 would=0,0,0,0 head=load:3600"
+  } >"$HEAVY_RUN_DIR/waits.log"
+  run "$SCRIPT" --load-report
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runs: 3"* ]]
+  [[ "$output" =~ memory\ +0\.00\ +0\.00\ +1\.00 ]]
+  [[ "$output" =~ memory\.critical\ +0\.00\ +1\.50\ +0\.00 ]]
+  [[ "$output" =~ memory\.warn\ +0\.50\ +0\.00\ +0\.00 ]]
+  [[ "$output" =~ slots\ +0\.00\ +1\.00\ +0\.00 ]]
+  [[ "$output" =~ "no reason"\ +0\.00\ +0\.00\ +0\.10 ]]
+  [[ "$output" =~ total\ +0\.50\ +2\.50\ +1\.10 ]]
+  [[ "$output" != *$'\n'"load "* ]]
+  [[ "$output" == *"with a level and a place: 73% of 14760 waiting seconds"* ]]
+}
+
+@test "heavy-run: --load-report takes a number of days" {
+  mkdir -p "$HEAVY_RUN_DIR"
+  echo "2000-01-01T00:00:00 waited=3600 pid=1 slot=1 kind=tests would=0,0,0,0 head=load:3600" >"$HEAVY_RUN_DIR/waits.log"
+  run "$SCRIPT" --load-report 36500
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"last 36500 days"* ]]
+  [[ "$output" =~ load\ +1\.00\ +0\.00\ +0\.00 ]]
+  run "$SCRIPT" --load-report week
+  [ "$status" -eq 2 ]
+}
+
+# An exclusive run that holds nothing must not name the wait of the runs after it.
+# $1 is the script of the run that schedules.
+skipped_exclusive() {
+  local pressure="$BATS_TEST_TMPDIR/pressure" log="$HEAVY_RUN_DIR/waits.log"
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MIN_FREE_PCT=0 HEAVY_RUN_PROBE="cat '$pressure' 2>/dev/null || true"
+  SCRIPT="$1" start_fifo_holder
+  wait_held
+  "$SCRIPT" --exclusive true &
+  wait_queued 1 "exclusive: waiting for 1 running run(s) to end"
+  echo "memory pressure critical" >"$pressure"
+  "$SCRIPT" true &
+  wait_queued 2 "memory pressure critical"
+  "$SCRIPT" true &
+  wait_queued 3 "behind queue 2"
+  sleep 2
+  rm "$pressure"
+  release_fifo_holder
+  wait
+  [ "$(grep -c ' behind=memory\.critical:[1-9]' "$log")" -eq 1 ]
+  [ "$(grep -c 'behind=[^ ]*exclusive' "$log")" -eq 0 ]
+}
+@test "heavy-run: a run behind a memory hold is not counted behind a skipped exclusive run" { skipped_exclusive "$SCRIPT"; }
+@test "heavy-run: nor behind a skipped exclusive run of an older scheduler" { old_scheduler; skipped_exclusive "$OLD_SCRIPT"; }
+
+# 0.6 s at the head and 0.6 s behind round to 1 and 1, with waited=1.
+@test "heavy-run: --load-report never counts more than a run waited" {
+  mkdir -p "$HEAVY_RUN_DIR"
+  echo "$(date +%Y-%m-%dT%H:%M:%S) waited=3600 pid=1 slot=1 kind=tests why=slots:7200 would=0,0,0,0 head=slots:3600 behind=slots:3600" >"$HEAVY_RUN_DIR/waits.log"
+  run "$SCRIPT" --load-report
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ slots\ +0\.50\ +0\.50\ +0\.00 ]]
+  [[ "$output" =~ total\ +0\.50\ +0\.50\ +0\.00 ]]
+  [[ "$output" == *"with a level and a place: 100% of 3600 waiting seconds"* ]]
+}
+
+# A scheduler of the version before writes "behind" and no blocker record.
+old_scheduler() {
+  OLD_SCRIPT="$BATS_TEST_TMPDIR/old-heavy-run"
+  sed '/put("\$dir\/blocker"/d' "$SCRIPT" >"$OLD_SCRIPT" && chmod +x "$OLD_SCRIPT"
+}
+mixed_versions() {
+  export HEAVY_RUN_SLOTS=1 HEAVY_RUN_MIN_FREE_PCT=0 HEAVY_RUN_PROBE=true
+  mkdir -p "$HEAVY_RUN_DIR"
+  [ -z "$1" ] || echo "$1" >"$HEAVY_RUN_DIR/blocker"
+  old_scheduler
+  SCRIPT="$OLD_SCRIPT" start_fifo_holder
+  wait_held
+  "$SCRIPT" true & wait_queued 1 "no free slot (1/1 busy)"
+  "$SCRIPT" true & wait_queued 2 "behind queue 1"
+  sleep 2
+  release_fifo_holder
+  wait
+  [ "$(grep -c ' behind=slots:[1-9]' "$HEAVY_RUN_DIR/waits.log")" -eq 1 ]
+  [ "$(grep -c ' waited=' "$HEAVY_RUN_DIR/waits.log")" -eq 3 ]
+}
+
+@test "heavy-run: behind an older scheduler the wait keeps its reason" { mixed_versions ""; }
+@test "heavy-run: a record of a scheduler that is gone is not used" { mixed_versions "999999999 exclusive: stale"; }

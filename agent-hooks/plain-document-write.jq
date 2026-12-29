@@ -98,8 +98,56 @@ def repo_branch_comparison_spans:
       ((.[1] | repo_branch_query) != null))
   | [.Pos.Offset, .Cmd.Args[-1].End.Offset, "comparison"];
 
+# Remove only the words of an exact query. Keep every other substitution,
+# including ones in the same quoted argument, in the guard's input.
+def current_branch_spans:
+  (.Stmts[], (.. | objects | select(.Type == "CallExpr")
+    | .Args | select((.[0] | plain_word) | IN("echo", "printf", "gh"))
+    | .[1:][] | .Parts[] | select(.Type == "DblQuoted" and .Dollar != true)
+    | .Parts[]? | select(.Type == "CmdSubst" and .Backquotes != true)
+    | .Stmts | select(length == 1) | .[0]))
+  | simple_call | .Cmd.Args
+  | select([.[] | plain_word] == ["git", "branch", "--show-current"])
+  | [.[0].Pos.Offset, .[-1].End.Offset, "argument"];
+
+# A single cat writing a named note under a quoted directory variable.
+# An expanding delimiter is safe only when the entire body is literal.
+def directory_note_span:
+  standalone_call | .Stmts[0]
+  | select([.Cmd.Args[] | plain_word] == ["cat"])
+  | .Redirs | select(length == 2 and all(.[]; .N == null))
+  | select(any(.[]; (.Op == ">" or .Op == ">>") and
+      (.Word.Parts | length == 1 and .[0].Type == "DblQuoted" and .[0].Dollar != true and
+        (.[0].Parts | length == 2 and .[0].Type == "ParamExp" and .[0].Short and
+          (.[0].Param.Value | test("^[a-zA-Z_][a-zA-Z0-9_]*$")) and
+          .[1].Type == "Lit" and (.[1].Value | test("^/[a-zA-Z0-9_.-]+\\.(txt|md)\\z"))))))
+  | .[] | select(.Op == "<<" and .Hdoc != null and
+      ((.Word | quoted_issue_word) or (.Word | plain_word) != null) and
+      all(.Hdoc.Parts[]; .Type == "Lit"))
+  | [.Hdoc.Pos.Offset, .Hdoc.End.Offset, "argument"];
+
+# Only the pattern of a direct search feeding head is data. Never remove a
+# pipeline stage or a shell option. Leave the rest for the text check.
+def search_pattern_spans:
+  select($ARGS.named.search == "yes")
+  | select(all(.. | objects; .Type != "FuncDecl" and
+      ((.Name.Value? // "") | IN("RIPGREP_CONFIG_PATH", "PATH") | not)))
+  | select(all(.. | objects | select(.Type == "CallExpr" and (.Args | length) > 0);
+      (.Args[0] | plain_word) as $name | $name != null and
+      ($name | IN("alias", "eval", "source", ".", "builtin", "enable", "hash", "export") | not)))
+  | .Stmts[] | select(.Cmd.Type == "BinaryCmd" and .Cmd.Op == "|")
+  | select([.Cmd.Y | simple_call | .Cmd.Args[] | plain_word] as $end
+      | $end[0] == "head" and ($end | length) <= 2 and (($end[1] // "-1") | test("^-[0-9]+$")))
+  | .Cmd.X | simple_call | .Cmd.Args
+  | select((.[0] | plain_word) == "rg" and (.[1] | plain_word) == "-n" and
+      (.[2] | quoted_issue_word) and ((.[2].Parts[0].Value // .[2].Parts[0].Parts[0].Value) | startswith("-") | not))
+  | select(all(.[3:][]; (plain_word // "" | test("^([a-zA-Z0-9_./][a-zA-Z0-9_./-]*|--glob)$")) or
+      (quoted_issue_word and (.Parts[0].Value // "" | test("^![a-zA-Z0-9_./*-]+$")))))
+  | [.[2].Pos.Offset, .[2].End.Offset, "argument"];
+
 def inert_branch_spans:
-  [literal_argument_spans, repo_branch_comparison_spans]
+  [literal_argument_spans, repo_branch_comparison_spans,
+   current_branch_spans, directory_note_span, search_pattern_spans]
   | sort_by(.[0]) | reverse | .[] | @tsv;
 
 # Note bodies: a here-document with a quoted opener whose reader only keeps

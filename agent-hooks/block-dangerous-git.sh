@@ -656,7 +656,7 @@ branch_delete_allowed() {
 # to identify it: an unknown executable or spoofed version is not evidence.
 # Inherited config and every option outside the small read-only allowlist keep
 # the conservative text match below.
-literal_search_only() {
+trusted_search() {
   [ -z "${RIPGREP_CONFIG_PATH+x}" ] || return 1
   local rg_path
   rg_path=$(type -P rg) || return 1
@@ -665,6 +665,9 @@ literal_search_only() {
     *) return 1 ;;
   esac
   [ -x "$rg_path" ] && [ "$(command -v rg)" = "$rg_path" ] || return 1
+}
+literal_search_only() {
+  trusted_search || return 1
   case "$command" in
     "rg "*) ;;
     *) return 1 ;;
@@ -792,14 +795,15 @@ without_literal_issue_body() {
 }
 
 without_inert_branch_text() {
-  local LC_ALL=C spans start end kind replacement suffix stripped="$command"
+  local LC_ALL=C spans start end kind replacement suffix stripped="$command" search=no
   local semicolon='^[[:blank:]]*;'
   case "$command" in
-    *echo*|*printf*|*--arg*|*-C*--show-current*) ;;
+    *echo*|*printf*|*--arg*|*--show-current*|*'<<'*|*'rg -n '*) ;;
     *) return 1 ;;
   esac
+  if [[ "$command" == *'rg -n '* ]] && trusted_search; then search=yes; fi
   spans=$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
-    "$_boundary_jq" -er --arg mode branch-inert -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
+    "$_boundary_jq" -er --arg mode branch-inert --arg search "$search" -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
   while IFS=$'\t' read -r start end kind; do
     [[ "$start" =~ ^[0-9]+$ && "$end" =~ ^[0-9]+$ ]] || return 1
     [ "$start" -lt "$end" ] && [ "$end" -le "${#stripped}" ] || return 1

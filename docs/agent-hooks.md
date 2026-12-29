@@ -344,8 +344,15 @@ looser proofs. The first freed most text-only commands, but real deletes passed
 it. The strict allow list that followed freed too few to meet the limit set in
 #1514. Neither shipped. Tests pin the common shapes that already pass (a
 note, a `grep` search, a loop that reads the current branch) and their
-real-delete twins. An `rg` search for the delete passes only as one lone
-command.
+real-delete twins.
+
+For branch checks, the shell parser can set aside the exact current-branch
+query inside a quoted print or GitHub CLI argument. Other substitutions in
+the same word still count. It also recognizes a literal pattern in a trusted
+`rg -n` search piped to `head`, and a standalone `cat` writing a literal
+note under a quoted directory variable. A shell reading the note as code,
+a substitution in an expanding note, or a parse failure keeps the strict
+check. The guard scans the remaining command again before allowing it.
 
 The Git-guard suite keeps multiline command samples in fixture files. Hosted CI
 also runs the suite as a standalone Bats invocation so its parser and complete

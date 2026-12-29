@@ -121,6 +121,8 @@ poetry_force_self_update = false
 
 # ── Custom steps (run during the main sequence) ─────────────────────
 [commands]
+{{- /* Escape apostrophes for shell single quotes, then encode each command for TOML. */}}
+{{- $source := .chezmoi.sourceDir | replace "'" "'\\''" }}
 
 {{- if dig "uv_python_downloads_never" false . }}
 "uv tools (installed Python only)" = "command -v uv >/dev/null 2>&1 || exit 0; UV_PYTHON_DOWNLOADS=never uv tool upgrade --all"
@@ -132,7 +134,7 @@ poetry_force_self_update = false
 # fail the whole run. It also skips ids in DOTFILES_MAS_SKIP_IDS (default:
 # 310633997, WhatsApp) and reports any app whose upgrade needs sudo as
 # skipped. See bin/dotfiles-mas-upgrade.
-"App Store (mas, Xcode-tolerant)" = "{{ .chezmoi.sourceDir }}/bin/dotfiles-mas-upgrade"
+"App Store (mas, Xcode-tolerant)" = {{ printf "'%s/bin/dotfiles-mas-upgrade'" $source | toJson }}
 
 # Global npm CLIs that need install scripts (list: data/npm-global-allow-scripts.json).
 # topgrade's npm step runs `npm update --location=global`. npm 11+ blocks install
@@ -141,7 +143,7 @@ poetry_force_self_update = false
 # npm step itself keeps them working. This custom step is the backstop: it
 # reinstalls with --allow-scripts when a declared CLI is outdated or broken,
 # then checks `<bin> --version`.
-"npm global CLIs with install scripts" = "{{ .chezmoi.sourceDir }}/bin/dotfiles-npm-global-scripts"
+"npm global CLIs with install scripts" = {{ printf "'%s/bin/dotfiles-npm-global-scripts'" $source | toJson }}
 
 # A failed lookup can still print a path. Discard it before checking the manifest.
 "pnpm globals (skips when none)" = '''
@@ -171,7 +173,7 @@ fi
 # unsigned; endpoint agent fires the policy dialog on every spawn of an
 # unsigned binary. The helper is idempotent — re-signing an already-
 # ad-hoc-signed binary is a no-op. See AGENTS.md rule #10.
-"Re-sign new Homebrew bottles (endpoint agent)" = "{{ .chezmoi.sourceDir }}/bin/dotfiles-adhoc-sign-bottles"
+"Re-sign new Homebrew bottles (endpoint agent)" = {{ printf "'%s/bin/dotfiles-adhoc-sign-bottles'" $source | toJson }}
 
 # Re-sign uv-managed pythons for endpoint agent. The `uv` step runs
 # `uv python upgrade`, which re-extracts python-build-standalone binaries
@@ -180,12 +182,12 @@ fi
 # the weekly upgrade silently re-introduces the dialog storm AGENTS.md rule
 # #10 removed (run_after_uv-python-setup.sh only re-signs on `dotfiles apply`,
 # not on `dotfiles upgrade`). Same idempotent helper run_after sources.
-"Re-sign uv-managed pythons (endpoint agent)" = "{{ .chezmoi.sourceDir }}/bin/dotfiles-adhoc-sign-uv-pythons"
+"Re-sign uv-managed pythons (endpoint agent)" = {{ printf "'%s/bin/dotfiles-adhoc-sign-uv-pythons'" $source | toJson }}
 
 # Refresh endpoint shims + LaunchAgent PATH after brew upgrades (grep/curl/jq/sed/awk
 # symlinks can point at stale cellar paths until chezmoi apply). Same script as
 # run_after_endpoint-security.sh — idempotent link + adhoc-sign + LA PATH repair.
-"Refresh endpoint shims + LaunchAgent PATH" = "{{ .chezmoi.sourceDir }}/.chezmoiscripts/run_after_endpoint-security.sh"
+"Refresh endpoint shims + LaunchAgent PATH" = {{ printf "'%s/.chezmoiscripts/run_after_endpoint-security.sh'" $source | toJson }}
 
 # Dev-cache cleanup after the upgrade has downloaded new artifacts. Owns ALL
 # cache pruning (brew, npm, yarn, uv) plus the dotfiles-specific cleanups
@@ -195,4 +197,4 @@ fi
 # servers and fails the run; doing every prune here is lock-tolerant.
 # Safelist-protected via the script's is_safe_path guard. Replaces the
 # standalone com.dotfiles.cleanup LaunchAgent (deleted PR #128).
-"Dev cache cleanup (gradle, tmp/node_modules, Library/Caches)" = "{{ .chezmoi.sourceDir }}/bin/cleanup"
+"Dev cache cleanup (gradle, tmp/node_modules, Library/Caches)" = {{ printf "'%s/bin/cleanup'" $source | toJson }}

@@ -570,6 +570,9 @@ INT, HUP or ALRM, it writes the completed times and the elapsed time of the
 current phase to stderr, then exits. The final doctor check warns if the
 checkout has uncommitted changes. Other failures keep their exit code.
 
+Topgrade quotes the paths to the checkout’s upgrade and cleanup scripts.
+A space in the checkout path does not split the command.
+
 An update without a terminal (an agent, or a scheduled job) never
 waits for a sudo password. When `sudo -n true` fails, the package upgrade
 sets Homebrew's `HOMEBREW_NO_SUDO=1`. A cask that needs sudo then keeps its

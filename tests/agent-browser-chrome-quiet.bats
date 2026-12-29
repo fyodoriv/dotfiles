@@ -130,8 +130,8 @@ STUB
   run run_install
   [ "$status" -eq 0 ]
   [[ "$output" == *"loaded and unchanged"* ]]
-  ! grep -q 'bootout' "$TEST_DIR/launchctl.log"
-  ! grep -q 'bootstrap' "$TEST_DIR/launchctl.log"
+  ! grep -q 'bootout' "$TEST_DIR/launchctl.log" || false
+  ! grep -q 'bootstrap' "$TEST_DIR/launchctl.log" || false
   [ ! -e "$plist.tmp" ]
 }
 

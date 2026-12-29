@@ -272,7 +272,7 @@ chrome_has() {
   run "$SCRIPT" health --fix
   grep -q 'dead1 Page.reload' "$CDP_CALLS"
   grep -q '/json/close/dead1' "$CDP_LOG"
-  ! grep -q '/json/close/dead2' "$CDP_LOG"
+  ! grep -q '/json/close/dead2' "$CDP_LOG" || false
   [[ "$output" == *"dead2"*"agent-a"* ]]
 }
 
@@ -784,7 +784,7 @@ gdoc_verified_receipt() {
   run "$SCRIPT" close-verified --owner agent-a "$owned"
   gdoc_verified_receipt V02 strict "$owned"
   [ "$status" -eq 0 ]
-  ! gdoc_registry_has "$owned"
+  ! gdoc_registry_has "$owned" || false
   gdoc_registry_has "$other"
   [ "$(jq -cS . "$VERIFIED_STATE")" = "$(jq -cS . "$TEST_DIR/expected")" ]
   [ "$(cat "$CDP_LOG")" = "$(printf 'http://127.0.0.1:0/json/close/%s\nhttp://127.0.0.1:0/json/list' "$owned")" ]

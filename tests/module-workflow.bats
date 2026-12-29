@@ -275,7 +275,7 @@ PLIST
   DOTFILES_CHROME_DOCK_GUARD=false DOTFILES_CHROME_PURPOSE_HEADED=true \
     source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   cat "$CHECKED"
-  ! grep -qx 'agent.chrome-dock-guard' "$CHECKED"
+  ! grep -qx 'agent.chrome-dock-guard' "$CHECKED" || false
   grep -q 'SKIP chrome-dock-guard agent off on purpose' "$CHECKED"
   grep -qx 'agent.test-agent' "$CHECKED"
 }
@@ -395,7 +395,7 @@ fake_df() {
   }
   FIX_MODE=true
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
-  ! grep -Eq '^(load|bootstrap|kickstart) ' "$TEST_DIR/launchctl.log"
+  ! grep -Eq '^(load|bootstrap|kickstart) ' "$TEST_DIR/launchctl.log" || false
   for job in app-priority cursor-priority dotfiles-doctor memory-sync-projects claude-remote-control; do
     [ ! -e "$HOME/Library/LaunchAgents/com.dotfiles.$job.plist" ]
   done
@@ -534,7 +534,7 @@ STUB
   grep -q '^bootout gui/.*/com.dotfiles.app-priority$' "$LAUNCHCTL_STUB_LOG"
   [ "$(cat "$plist")" = "retired fixture" ]
   [ "$(cat "$HOME/Library/LaunchAgents/com.dotfiles.telemetry.plist")" = "telemetry fixture" ]
-  ! grep -q 'com.dotfiles.telemetry' "$LAUNCHCTL_STUB_LOG"
+  ! grep -q 'com.dotfiles.telemetry' "$LAUNCHCTL_STUB_LOG" || false
 
   : > "$LAUNCHCTL_STUB_LOG"
   export DOTFILES_RELOAD_MARKER_DIR="$TEST_DIR/pending"

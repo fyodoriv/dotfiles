@@ -194,7 +194,7 @@ STUB
   run "$SCRIPT" release --owner agent-a
   [ "$status" -eq 0 ]
   sleep 0.2
-  ! kill -0 "$pid" 2>/dev/null
+  ! kill -0 "$pid" 2>/dev/null || false
   [ ! -e "$profile" ]
   [ ! -e "$TEMP_BROWSER_STATE_DIR/lock" ]
   run "$SCRIPT" acquire --owner agent-b --reason r
@@ -292,7 +292,7 @@ STUB
   wait "$releaser"
   [ "$status" -eq 0 ]
   [ ! -e "$TEMP_BROWSER_STATE_DIR/overlap" ]
-  ! kill -0 "$(cat "$OLD_BROWSER_PID_FILE")" 2>/dev/null
+  ! kill -0 "$(cat "$OLD_BROWSER_PID_FILE")" 2>/dev/null || false
   kill -9 "$(cat "$TEMP_BROWSER_STATE_DIR/lock/pid")" 2>/dev/null || true
 }
 
@@ -498,7 +498,7 @@ STUB
   args="$TEMP_BROWSER_STATE_DIR/open-args"
   grep -qx -- '-g' "$args"
   grep -qx -- '-n' "$args"
-  ! grep -q -- '--headless' "$args"
+  ! grep -q -- '--headless' "$args" || false
   assert_keychain_isolation_flags "$args"
   grep -qx -- '--remote-debugging-port=9399' "$args"
   profile="$(cat "$TEMP_BROWSER_STATE_DIR/lock/profile")"
@@ -507,6 +507,6 @@ STUB
 }
 
 @test "headed launch never activates or raises" {
-  ! grep -qE 'osascript|activate|open -a|open -n -a' "$SCRIPT"
+  ! grep -qE 'osascript|activate|open -a|open -n -a' "$SCRIPT" || false
   grep -q -- '-g -n -a' "$SCRIPT"
 }

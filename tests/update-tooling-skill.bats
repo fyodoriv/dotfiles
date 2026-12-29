@@ -75,7 +75,7 @@ AGENTFILE="$ROOT/Agentfile.yaml"
   grep -F -q 'env -u DOTFILES_DIR agentbrew sync --only skills --no-recommended --agentfile "$HOME/.config/agentbrew/Agentfile.yaml"' "$SKILL"
   grep -F -q 'missing from `skills:`' "$SKILL"
   grep -F -q 'skipped AgentBrew runtime checks' "$SKILL"
-  ! grep -F -q 'export DOTFILES_DIR="$TOOLING_ROOT/dotfiles"' "$SKILL"
+  ! grep -F -q 'export DOTFILES_DIR="$TOOLING_ROOT/dotfiles"' "$SKILL" || false
   run jq -e '
     .evals
     | map(select(.id == 6 or .id == 7))

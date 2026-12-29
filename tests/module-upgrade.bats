@@ -105,8 +105,8 @@ teardown() {
   checked_ids=()
   check() { checked_ids+=("$1"); }
   source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
-  ! printf '%s\n' "${checked_ids[@]}" | grep -qx "upgrade.launchagent"
-  ! printf '%s\n' "${checked_ids[@]}" | grep -qx "upgrade.recent"
+  ! printf '%s\n' "${checked_ids[@]}" | grep -qx "upgrade.launchagent" || false
+  ! printf '%s\n' "${checked_ids[@]}" | grep -qx "upgrade.recent" || false
   printf '%s\n' "${checked_ids[@]}" | grep -qx "upgrade.brew"
 }
 
@@ -244,7 +244,7 @@ _broken_official_poetry() {
   checked_ids=()
   check() { checked_ids+=("$1"); }
   source "$BATS_TEST_DIRNAME/../modules/upgrade/doctor.sh"
-  ! printf '%s\n' "${checked_ids[@]}" | grep -qx "upgrade.poetry_runs"
+  ! printf '%s\n' "${checked_ids[@]}" | grep -qx "upgrade.poetry_runs" || false
   [ "$before" = "$(ls -A "$TEST_HOME/.local/bin" "$TEST_HOME/Library/Application Support/pypoetry")" ]
 }
 

@@ -60,7 +60,7 @@ version() {
   [ "$(grep -c -- '-array-add' "$LOG")" -eq 2 ]
   grep -Fq "$HOME/apps" "$LOG"
   grep -Fq "$HOME/Downloads" "$LOG"
-  ! grep -q 'persistent-apps' "$LOG"
+  ! grep -q 'persistent-apps' "$LOG" || false
   version 26.1
   [ ! -s "$LOG" ]
 }
@@ -70,13 +70,13 @@ version() {
   run env VERSION=26 DENY=1 "$cmd"
   [ "$status" -ne 0 ]
   [[ "$output" == *KeyRepeat* ]]
-  ! grep -q write "$LOG"
+  ! grep -q write "$LOG" || false
   run env VERSION=26 FAIL=KeyRepeat "$cmd"
   [ "$status" -ne 0 ]
   [[ "$output" == *KeyRepeat* ]]
   version 26 --profile core
   grep -q KeyRepeat "$LOG"
-  ! grep -q AppleShowScrollBars "$LOG"
+  ! grep -q AppleShowScrollBars "$LOG" || false
   ! grep -q persistent-others "$LOG"
 }
 

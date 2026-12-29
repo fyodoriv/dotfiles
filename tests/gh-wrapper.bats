@@ -556,7 +556,7 @@ ALLOW
 
   [ "$status" -eq 0 ]
   [ -f "$GH_COMMENT" ]
-  ! grep -q "Written by an agent, not the-owner" "$GH_COMMENT"
+  ! grep -q "Written by an agent, not the-owner" "$GH_COMMENT" || false
   local footer_count
   footer_count=$(grep -c "Written by an agent, not Fyodor" "$GH_COMMENT")
   [ "$footer_count" = "1" ]
@@ -571,8 +571,8 @@ ALLOW
 
   [ "$status" -eq 0 ]
   [ -f "$GH_COMMENT" ]
-  ! grep -q "Generated with \[Devin\]" "$GH_COMMENT"
-  ! grep -qi "Co-Authored-By: Devin" "$GH_COMMENT"
+  ! grep -q "Generated with \[Devin\]" "$GH_COMMENT" || false
+  ! grep -qi "Co-Authored-By: Devin" "$GH_COMMENT" || false
   grep -q "Written by an agent, not Fyodor" "$GH_COMMENT"
 }
 
@@ -619,7 +619,7 @@ ALLOW
 
   [ "$status" -eq 0 ]
   [ -f "$GH_COMMENT" ]
-  ! grep -q "Written by an agent" "$GH_COMMENT"
+  ! grep -q "Written by an agent" "$GH_COMMENT" || false
   grep -q "Thanks for the contribution" "$GH_COMMENT"
 }
 
@@ -651,7 +651,7 @@ ALLOW
 
   [ "$status" -eq 0 ]
   [ -f "$GH_BODY" ]
-  ! grep -q "Written by an agent" "$GH_BODY"
+  ! grep -q "Written by an agent" "$GH_BODY" || false
   grep -q "Thanks!" "$GH_BODY"
 }
 
@@ -771,8 +771,8 @@ ALLOW
   [ "$status" -eq 0 ]
   [ -f "$GH_API_BODY" ]
   grep -q "Useful context here." "$GH_API_BODY"
-  ! grep -q "Generated with \[Devin\]" "$GH_API_BODY"
-  ! grep -q "Co-Authored-By: Devin" "$GH_API_BODY"
+  ! grep -q "Generated with \[Devin\]" "$GH_API_BODY" || false
+  ! grep -q "Co-Authored-By: Devin" "$GH_API_BODY" || false
   grep -q "Written by an agent, not Fyodor" "$GH_API_BODY"
 }
 
@@ -902,8 +902,8 @@ JSON
   [ "$status" -eq 0 ]
   [ -f "$GH_API_INPUT" ]
   grep -q "Useful context here." "$GH_API_INPUT"
-  ! grep -q "devin@example.com" "$GH_API_INPUT"
-  ! grep -q "Generated with \[Devin\]" "$GH_API_INPUT"
+  ! grep -q "devin@example.com" "$GH_API_INPUT" || false
+  ! grep -q "Generated with \[Devin\]" "$GH_API_INPUT" || false
   grep -q "Written by an agent, not Fyodor" "$GH_API_INPUT"
 }
 
@@ -934,7 +934,7 @@ JSON
   # Object shape preserved; no body, no footer injected.
   grep -q '"title"' "$GH_API_INPUT"
   grep -q '"draft"' "$GH_API_INPUT"
-  ! grep -q "body" "$GH_API_INPUT"
+  ! grep -q "body" "$GH_API_INPUT" || false
   ! grep -q "Written by an agent, not Fyodor" "$GH_API_INPUT"
 }
 

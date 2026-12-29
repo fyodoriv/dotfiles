@@ -115,9 +115,12 @@ BREWFILE
 }
 
 @test "brew audit workflow no longer gates checks on installed runner packages" {
-  ! grep -q 'brew list' "$BREW_AUDIT_WORKFLOW"
-  ! grep -q 'brew outdated' "$BREW_AUDIT_WORKFLOW"
-  ! grep -q 'not installed on runner' "$BREW_AUDIT_WORKFLOW"
+  # The separate upstream job reports installed versions on failure.
+  local job
+  job=$(awk '/^  [^ ]/ { audit = ($1 == "audit-manifest:") } audit' "$BREW_AUDIT_WORKFLOW")
+  [[ "$job" == *"brew-audit-manifest.sh"* ]]
+  run grep -E 'brew (list|outdated)|not installed on runner' - "$BREW_AUDIT_SCRIPT" <<< "$job"
+  [ "$status" -eq 1 ]
 }
 
 @test "brew audit workflow grants issue write permission for actionable findings" {

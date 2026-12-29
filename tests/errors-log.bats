@@ -21,7 +21,7 @@ teardown() { rm -rf "$TEST_DIR"; }
   run env DOTFILES_ERRORS_LOG=1 bash -c "source '$REPO_ROOT/lib/errors-log.sh'; log_error 'my story' 'curl evil' 'path /Users/me/secret' 'id with spaces'"
   [ "$status" -eq 0 ]
   jq -e '.story == "invalid" and .source == "invalid" and .code == "invalid" and .check == "invalid"' "$DOTFILES_ERRORS_FILE"
-  ! grep -q 'secret\|evil\|spaces' "$DOTFILES_ERRORS_FILE"
+  ! grep -q 'secret\|evil\|spaces' "$DOTFILES_ERRORS_FILE" || false
   [ "$(jq -r 'keys | join(",")' "$DOTFILES_ERRORS_FILE")" = "check,code,source,story,ts" ]
 }
 
@@ -43,7 +43,7 @@ teardown() { rm -rf "$TEST_DIR"; }
   run env DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$f" bash -c "source '$REPO_ROOT/lib/stats.sh'; log_run 'sync; rm -rf /Users/me' 'lots'"
   [ "$status" -eq 0 ]
   jq -e '.task == "invalid" and .units == 1' "$f"
-  ! grep -q 'rm -rf' "$f"
+  ! grep -q 'rm -rf' "$f" || false
   rm -f "$f"
   run env DOTFILES_STATS_LOG=0 DOTFILES_STATS_FILE="$f" bash -c "source '$REPO_ROOT/lib/stats.sh'; log_run sync"
   [ ! -e "$f" ]

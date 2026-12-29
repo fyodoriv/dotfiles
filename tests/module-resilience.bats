@@ -106,7 +106,7 @@ teardown() { rm -rf "$TEST_DIR"; }
   awk -v first="$TEST_DIR/first-sleepwatcher" -v second="$TEST_DIR/second-sleepwatcher" \
     '{ gsub("/opt/homebrew/sbin/sleepwatcher", first); gsub("/usr/local/sbin/sleepwatcher", second); print }' \
     "$TEST_DIR/original-check" > "$TEST_DOTFILES/modules/resilience/doctor.sh"
-  ! grep -qE '/opt/homebrew/sbin/sleepwatcher|/usr/local/sbin/sleepwatcher' "$TEST_DOTFILES/modules/resilience/doctor.sh"
+  ! grep -qE '/opt/homebrew/sbin/sleepwatcher|/usr/local/sbin/sleepwatcher' "$TEST_DOTFILES/modules/resilience/doctor.sh" || false
   grep -Fq "$TEST_DIR/first-sleepwatcher" "$TEST_DOTFILES/modules/resilience/doctor.sh"
   grep -Fq "$TEST_DIR/second-sleepwatcher" "$TEST_DOTFILES/modules/resilience/doctor.sh"
   [ ! -e "$TEST_DIR/first-sleepwatcher" ] && [ ! -e "$TEST_DIR/second-sleepwatcher" ]
@@ -271,7 +271,7 @@ SH
   export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_CACHE_HOME="$TEST_HOME/.cache" XDG_STATE_HOME="$TEST_HOME/.local/state"
   export DOTFILES_BREW_PREFIX="$TEST_DIR/no-brew"
   export PATH="$TEST_DOTFILES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-  ! command -v mas >/dev/null
+  ! command -v mas >/dev/null || false
   for name in brew open dotfiles-resilience-setup; do
     [ -x "$TEST_DOTFILES/bin/$name" ]
     [ "$(command -v "$name")" = "$TEST_DOTFILES/bin/$name" ]
@@ -504,7 +504,7 @@ EOF
   export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_CACHE_HOME="$TEST_HOME/.cache" XDG_STATE_HOME="$TEST_HOME/.local/state"
   export DOTFILES_BREW_PREFIX="$TEST_DIR/no-brew" DOTFILES_DOCTOR_NOTIFY=0
   export PATH="$TEST_DOTFILES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-  ! command -v tmux >/dev/null
+  ! command -v tmux >/dev/null || false
   for name in brew dotfiles; do [ "$(command -v "$name")" = "$TEST_DOTFILES/bin/$name" ]; done
   run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience
   [ "$status" -eq 1 ]

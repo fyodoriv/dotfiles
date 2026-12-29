@@ -506,7 +506,7 @@ exec /bin/mv "$@"'
   FAIL_EXPORT=com.apple.dock run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
   [ "$status" -eq 1 ]
   [[ "$output" == *"com.apple.dock"* ]]
-  ! grep -q "^chezmoi apply" "$LOG"
+  ! grep -q "^chezmoi apply" "$LOG" || false
   [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
 }
 
@@ -519,7 +519,7 @@ exec /bin/mv "$@"'
   run bash "$REPO/bin/dotfiles-install" restore --yes
   [ "$status" -eq 1 ]
   [[ "$output" == *"com.apple.dock"* && "$output" != *"✓ Restored"* ]]
-  ! grep -q "^defaults delete com.apple.dock" "$LOG"
+  ! grep -q "^defaults delete com.apple.dock" "$LOG" || false
   [ "$(cat "$STORE/com.apple.dock")" = original-dock ]
 }
 
@@ -544,7 +544,7 @@ exec /bin/mv "$@"'
   [[ "$output" != *"Restored"* && "$output" != *"back to how it was before"* ]] || { echo "$output"; return 1; }
   [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
   [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = "old-config" ]
-  ! grep -q '^chezmoi apply' "$LOG"
+  ! grep -q '^chezmoi apply' "$LOG" || false
   jq -e '.run.ok == false and .run.failed_step == "the file backup"' "$XDG_STATE_HOME/dotfiles/install-receipt.json"
   # The partial backup is gone, so a later "restore" never picks it.
   [ -z "$(ls -A "$XDG_STATE_HOME/dotfiles/install-backups" 2>/dev/null)" ]
@@ -973,7 +973,7 @@ SH
   ln -s aliases "$HOME/.gitconfig.local"
   run bash "$REPO/bin/dotfiles-install" run --yes --profile core --no-agentbrew
   [ "$status" -eq 1 ]
-  ! grep -q '^chezmoi apply' "$LOG"
+  ! grep -q '^chezmoi apply' "$LOG" || false
   [ "$(readlink "$HOME/.gitconfig.local")" = aliases ]
   [ "$(cat "$HOME/aliases")" = $'[alias]\n demo = status' ]
   git config -f "$HOME/.gitconfig" --bool commit.gpgsign | grep -qx true

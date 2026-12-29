@@ -536,7 +536,7 @@ print(os.read(master, 1024).decode().strip())
 @test "draft helper permits only attachment, delete and delete confirmation clicks, never send" {
   run grep -Eo '[[:alnum:]_]+\.click\(' "$SCRIPT"
   [ "$output" = $'b.click(\nb.click(\nok.click(' ]
-  ! grep -Ei 'send|submit|KeyboardEvent|dispatchEvent|\.press\(|\.keyDown\(' "$SCRIPT"
+  ! grep -Ei 'send|submit|KeyboardEvent|dispatchEvent|\.press\(|\.keyDown\(' "$SCRIPT" || false
   ! grep -E '"\$AGENT_TAB" (key|press|click|type) ' "$SCRIPT"
 }
 

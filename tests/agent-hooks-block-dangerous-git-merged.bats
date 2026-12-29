@@ -89,7 +89,7 @@ run_hook() {
   git push -q origin main
   unset STUB_GH_OUT
   # Not an ancestor: only the patch-id check can prove it.
-  ! git merge-base --is-ancestor feat/squashed main
+  ! git merge-base --is-ancestor feat/squashed main || false
   run_hook "git branch -D feat/squashed"
   [ "$status" -eq 0 ]
 }

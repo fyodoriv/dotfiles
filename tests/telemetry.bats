@@ -1276,6 +1276,26 @@ SH
   [ ! -e "$DOTFILES_TELEMETRY_STATE.wlock" ]
 }
 
+@test "a sender paused at the state rename cannot undo a successful off (#1723)" {
+  say_yes
+  # Run off synchronously inside the first rename, after the ownership check.
+  export ORIGINAL_PATH="$PATH" TEST_TEL="$TEL" OFF_DONE="$TEST_DIR/off-done"
+  mkdir "$TEST_DIR/shim"
+  cat >"$TEST_DIR/shim/mv" <<'SH'
+#!/bin/bash
+if [ "${*: -1}" = "$DOTFILES_TELEMETRY_STATE" ] && [ ! -e "$OFF_DONE" ]; then
+  PATH="$ORIGINAL_PATH" bash "$TEST_TEL" off >/dev/null || exit 1
+  jq -r .consent "$DOTFILES_TELEMETRY_STATE" >"$OFF_DONE"
+fi
+exec /bin/mv "$@"
+SH
+  chmod +x "$TEST_DIR/shim/mv"
+  PATH="$TEST_DIR/shim:$PATH" bash "$TEL" send >/dev/null
+  [ "$(cat "$OFF_DONE")" = no ]
+  [ "$(consent)" = no ]
+  [ "$(requests)" -eq 0 ]
+}
+
 @test "only one send runs at a time; a stale lock is cleared" {
   say_yes
   mkdir "$DOTFILES_TELEMETRY_STATE.lock"

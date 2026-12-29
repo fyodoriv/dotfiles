@@ -16,19 +16,31 @@
 # Usage: gitconfig_user_migrate [gitconfig] [gitconfig_local]
 # Exit: 0 migrated or nothing to do, 1 git failure, 2 backup failure.
 
-gitconfig_has_user_section() {
+# A successful empty list means there is nothing to migrate. A failed
+# read must discard even a partial list. Named subsections have extra dots.
+_gitconfig_user_keys() (
   local gitconfig="${1:-$HOME/.gitconfig}"
-  [ -f "$gitconfig" ] || return 1
-  git config -f "$gitconfig" --get-regexp '^user\.' >/dev/null 2>&1
+  [ -e "$gitconfig" ] || [ -L "$gitconfig" ] || return 0
+  [ -f "$gitconfig" ] && [ -r "$gitconfig" ] || return 1
+  set -o pipefail
+  git config -f "$gitconfig" --name-only --list 2>/dev/null |
+    sed -n '/^user\.[^.][^.]*$/p' | sort -u
+)
+
+gitconfig_no_user_section() {
+  local keys
+  keys="$(_gitconfig_user_keys "$@")" || return 1
+  [ -z "$keys" ]
 }
 
 gitconfig_user_migrate() {
   local gitconfig="${1:-$HOME/.gitconfig}"
   local local_cfg="${2:-$HOME/.gitconfig.local}"
   local backup="${gitconfig}.user-backup"
-  local key value existing conflict=0
+  local keys key value existing conflict=0
 
-  gitconfig_has_user_section "$gitconfig" || return 0
+  keys="$(_gitconfig_user_keys "$gitconfig")" || return 1
+  [ -n "$keys" ] || return 0
 
   # Own the staged writes: a failed copy leaves the managed file untouched.
   while IFS= read -r key; do
@@ -41,7 +53,7 @@ gitconfig_user_migrate() {
       continue
     fi
     git config -f "$local_cfg" "$key" "$value" || return 1
-  done < <(git config -f "$gitconfig" --name-only --get-regexp '^user\.' | sort -u)
+  done <<< "$keys"
 
   git config -f "$gitconfig" --remove-section user || return 1
   if [ "$conflict" -eq 1 ]; then

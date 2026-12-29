@@ -116,6 +116,37 @@ headless_apply() {
   [[ "$output" != *"secret-token"* ]]
 }
 
+@test "forced apply preserves an identity in a damaged Git config" {
+  run headless_apply
+  [ "$status" -eq 0 ]
+  printf '[user]\n\temail = old@example.com\n[broken\n' >> "$HOME/.gitconfig"
+  cp "$HOME/.gitconfig" "$TEST_DIR/original"
+  run headless_apply --force
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"cannot migrate [user]"* ]]
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig"
+  [ ! -e "$HOME/.gitconfig.local" ]
+}
+
+@test "an unreadable Git config path fails migration" {
+  source "$REPO/lib/gitconfig-user-migrate.sh"
+  ln -s missing-config "$HOME/.gitconfig"
+  run gitconfig_user_migrate
+  [ "$status" -eq 1 ]
+  [ -L "$HOME/.gitconfig" ]
+  [ ! -e "$HOME/.gitconfig.local" ]
+}
+
+@test "migration ignores a named user subsection without a plain user section" {
+  source "$REPO/lib/gitconfig-user-migrate.sh"
+  printf '[user "example"]\n\temail = named@example.com\n' > "$HOME/.gitconfig"
+  cp "$HOME/.gitconfig" "$TEST_DIR/original"
+  run gitconfig_user_migrate
+  [ "$status" -eq 0 ]
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig"
+  [ ! -e "$HOME/.gitconfig.local" ]
+}
+
 @test "migration is a no-op when the managed file has no [user]" {
   source "$REPO/lib/gitconfig-user-migrate.sh"
   printf '[pull]\n\trebase = true\n' > "$HOME/.gitconfig"

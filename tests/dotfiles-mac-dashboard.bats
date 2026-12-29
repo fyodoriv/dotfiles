@@ -638,5 +638,10 @@ assert.deepEqual(result, rows);
 assert.equal(page(rows, '35').items.at(-1).id, '35');
 assert.deepEqual(page(rows, 'missing').items, latest.items);
 assert.deepEqual(page([], '').items, []);
+assert.equal(latest.canMark({entries:rows}, 0), false);
+assert.equal(middle.canMark({entries:rows}, Number(middle.older)), true);
+assert.equal(middle.canMark({entries:rows}, 2001), false);
+assert.equal(latest.canMark({entries:[...rows, {id:'2003'}]}, 1999), false);
+assert.ok(middle.nav('3').includes('#/thread/3?e=' + middle.older));
 JS
 }

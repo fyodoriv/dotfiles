@@ -384,7 +384,7 @@ dotfiles uninstall             # remove for real
 
 **What it does:**
 1. **Unloads LaunchAgents** — stops and removes all `com.dotfiles.*` scheduled tasks
-2. **Removes symlinks** — deletes only symlinks that point back into the dotfiles repo (e.g., `~/.zshrc`, `~/.gitconfig`, `~/.zshenv`)
+2. **Removes symlinks** — checks each managed link against its expected file in the CLI checkout or the source reported by `chezmoi source-path`. For example, `~/.zshrc` must point to `home/zshrc` in one of those checkouts.
 3. **Cleans up Git settings** — removes this checkout’s hooks path from a regular `~/.gitconfig` and clears the matching editor setting when it removes the managed `~/.git-editor` link.
 
 **What it preserves (never touched):**

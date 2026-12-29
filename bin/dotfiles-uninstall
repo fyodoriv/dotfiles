@@ -100,18 +100,14 @@ while IFS= read -r target; do
   # Only remove symlinks that point into the dotfiles repo
   if [ -L "$full" ]; then
     link_target=$(readlink "$full" 2>/dev/null || true)
+    link_path="$link_target"
+    if [[ "$link_path" != /* ]]; then
+      link_path="${full%/*}/$link_path"
+    fi
+    # The symlink templates map .name to home/name in the source checkout.
+    matches_checkout "$link_path" "home/${target#.}" || continue
     if [ "$target" = .git-editor ]; then
-      editor_path="$link_target"
-      if [[ "$editor_path" != /* ]]; then
-        editor_path="${full%/*}/$editor_path"
-      fi
-      matches_checkout "$editor_path" home/git-editor || continue
       remove_git_value core.editor \~/.git-editor
-    else
-      case "$link_target" in
-        "$DOTFILES_DIR"/*|*/apps/dotfiles/*) ;;
-        *) continue ;;
-      esac
     fi
     echo "  rm $full -> $link_target"
     run rm "$full"

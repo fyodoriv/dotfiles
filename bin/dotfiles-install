@@ -11,8 +11,8 @@
 #
 # Flags for `run` (the answers to the INSTALL.md questions):
 #   --profile core|full     core = essentials (new install default); full = everything, incl. visual settings and apps
-#   --name NAME             git commit name
-#   --email EMAIL           git commit email
+#   --name NAME             saved Git name (existing local identity wins)
+#   --email EMAIL           saved Git email (existing local identity wins)
 #   --with-preferences      Also change macOS preferences (defaults keys, Dock, power
 #                           with sudo, login items, trackpad); off by default
 #   --no-macos-defaults     Keep macOS settings as they are (saves the choice; the default)
@@ -721,6 +721,17 @@ cmd_run() {
     fi
   done < "$dir/imports.txt"
   DOTFILES_INSTALL_CONFIG_LOG="$dir/configs.txt" chezmoi apply --source "$REPO_DIR" --force || critical "chezmoi apply"
+
+  # Compare only explicit answers. Keep local overrides and their values private.
+  local key requested current
+  for key in name email; do
+    if [ "$key" = name ]; then requested="$name"; else requested="$email"; fi
+    [ -n "$requested" ] || continue
+    current="$(git config -f "$HOME/.gitconfig.local" --includes "user.$key" 2>/dev/null)" || continue
+    if [ "$current" != "$requested" ]; then
+      say "  Keeping the existing Git identity. To change the commit author, edit user.$key in ~/.gitconfig.local or its included files."
+    fi
+  done
 
   step "4/6 Heal"
   local stats_lines=0 heal_fail=""

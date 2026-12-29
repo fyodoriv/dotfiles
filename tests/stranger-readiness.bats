@@ -162,7 +162,9 @@ _owner_rules_export() {
   cmp -s "$REPO/dot_config/agentbrew/owner-rules/workflow.md" "$deployed" \
     || { echo "deployed owner rules differ from source: $deployed"; return 1; }
   printf '%s\n' "$merged"
-  cat "$deployed"
+  cmp -s "$REPO/dot_config/agentbrew/owner-rules/status-lines.md" "${deployed%/*}/status-lines.md" \
+    || { echo "owner status checklist missing or changed"; return 1; }
+  cat "$deployed" "${deployed%/*}/status-lines.md"
 }
 
 @test "pending footer C2 owner selection exports the ordered footer contract" {

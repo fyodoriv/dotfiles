@@ -14,7 +14,7 @@ setup() {
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$OPTIONAL_REPO/bin/dotfiles-doctor"
   mkdir -p "$OPTIONAL_REPO/modules/local-ai"
   cp "$BATS_TEST_DIRNAME/../modules/local-ai/doctor.sh" "$OPTIONAL_REPO/modules/local-ai/doctor.sh"
-  printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/bin/chezmoi"
+  printf '#!/bin/sh\n[ "$1" = doctor ] || exit 1\necho "ok version fixture"\n' > "$TEST_DIR/bin/chezmoi"
   chmod +x "$TEST_DIR/bin/chezmoi"
   export PATH="$TEST_DIR/bin:$PATH"
 }

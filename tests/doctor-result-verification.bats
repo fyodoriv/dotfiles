@@ -9,7 +9,7 @@ setup() {
   mkdir -p "$HOME" "$VERIFY_REPO/bin" "$VERIFY_REPO/modules/probe" "$TEST_DIR/bin"
   cp -R "$BATS_TEST_DIRNAME/../lib" "$VERIFY_REPO/lib"
   cp "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" "$VERIFY_REPO/bin/dotfiles-doctor"
-  printf '#!/bin/sh\ncase "$1" in source-path) printf "%%s\\n" "$VERIFY_REPO";; *) exit 1;; esac\n' > "$TEST_DIR/bin/chezmoi"
+  printf '#!/bin/sh\ncase "$1" in source-path) printf "%%s\\n" "$VERIFY_REPO";; doctor) echo "ok version fixture";; *) exit 1;; esac\n' > "$TEST_DIR/bin/chezmoi"
   chmod +x "$TEST_DIR/bin/chezmoi"
   export PATH="$TEST_DIR/bin:$PATH" DOTFILES_DOCTOR_NOTIFY=0
 }
@@ -64,6 +64,7 @@ managed_fixture() {
 #!/bin/sh
 case "$1" in
   source-path) printf '%s\n' "$VERIFY_REPO";;
+  doctor) echo "ok version fixture";;
   diff)
     [ -z "${VERIFY_DIFF_ERROR:-}" ] || exit 1
     diff "$VERIFY_SOURCE" "$2" || {

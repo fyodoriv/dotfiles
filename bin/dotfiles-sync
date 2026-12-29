@@ -294,6 +294,14 @@ _is_applied_checkout() {
   [ "$source_dir" = "$(pwd -P)" ]
 }
 
+# Git can print either the physical checkout path or its symlink spelling.
+_sync_git_error() {
+  local message="$1" home_label='~'
+  message=${message//"$_git_top"/.}
+  message=${message//"$DOTFILES_DIR"/.}
+  printf '%s\n' "${message//"$HOME"/$home_label}" >&2
+}
+
 if _is_applied_checkout; then
   APPLIED_UPSTREAM="$PULL_REMOTE/$CANONICAL_BRANCH"
   _move_zshrc_appends
@@ -315,9 +323,24 @@ if _is_applied_checkout; then
     exit 1
   fi
   _head_before="$(git rev-parse HEAD)"
-  if ! git merge --ff-only --quiet "$APPLIED_UPSTREAM" 2>/dev/null; then
-    warn "[sync] Applied checkout '$CURRENT_BRANCH' has diverged from $APPLIED_UPSTREAM. Review the local commits before syncing."
-    log_error US05 sync local_commits
+  if ! _merge_err=$(LC_ALL=C git merge --ff-only --quiet "$APPLIED_UPSTREAM" 2>&1); then
+    if [[ "$_merge_err" == *"untracked working tree files"* ]]; then
+      _sync_git_error "$_merge_err"
+      warn "[sync] Move the listed untracked files outside the checkout and retry dotfiles sync."
+      log_error US05 sync untracked_files
+    else
+      _ancestor_rc=0
+      _ancestor_err=$(git merge-base --is-ancestor HEAD "$APPLIED_UPSTREAM" 2>&1) || _ancestor_rc=$?
+      if [ -n "$_ancestor_err" ]; then _sync_git_error "$_ancestor_err"; fi
+      if [ "$_ancestor_rc" -eq 1 ]; then
+        warn "[sync] Applied checkout '$CURRENT_BRANCH' has diverged from $APPLIED_UPSTREAM. Review the local commits before syncing."
+        log_error US05 sync local_commits
+      else
+        _sync_git_error "$_merge_err"
+        warn "[sync] Cannot fast-forward to $APPLIED_UPSTREAM. Resolve the Git error and retry dotfiles sync."
+        log_error US05 sync pull_failed
+      fi
+    fi
     log_run sync 1 error
     exit 1
   fi

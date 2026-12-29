@@ -39,7 +39,12 @@ read take effect on the next apply.
 If that file is truncated or its server list is invalid, apply warns and skips
 the grant merge. The model pin still runs. Existing grants and the damaged
 file stay intact. Repair the file before the next apply to resume grant sync.
-The merge reads the entire settings file again. If that read finds an empty,
+The model pin and the grant merge each validate and merge one snapshot.
+Before replacing the file, each compares it with its snapshot. If the file
+changed, the script retries once with a fresh snapshot. If the file changes
+again, the script warns, keeps the latest file and lets apply continue.
+Finish editing and retry `dotfiles apply`.
+The grant merge takes a fresh snapshot. If that read finds an empty,
 truncated or multi-object file, the merge stops without replacing it. Restore
 one JSON object in `settings.json` and retry.
 It keeps existing entries in order, including plugin, connector, project and single-tool grants.

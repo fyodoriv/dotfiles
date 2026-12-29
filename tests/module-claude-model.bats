@@ -477,6 +477,77 @@ _render_config() {
   [ "$(jq -r '.env.AGENT_GUARD_DEPTH_MAX' "$TEST_HOME/.claude/settings.json")" = "2" ]
 }
 
+@test "claude pin: a failed snapshot write keeps readable settings and warns about disk space" {
+  echo '{"editor":"keep"}' > "$HOME/.claude/settings.json"
+  cp "$HOME/.claude/settings.json" "$HOME/before"
+  cat > "$HOME/bin/cat" <<'SH'
+#!/bin/bash
+if [ "$1" = "$HOME/.claude/settings.json" ]; then
+  printf '{"editor":'
+  echo "cat: write error: No space left on device" >&2
+  exit 1
+fi
+exec /bin/cat "$@"
+SH
+  chmod +x "$HOME/bin/cat"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"⚠"*"settings.json"*"read permission"*"free space"*"retry dotfiles apply"* ]]
+  cmp "$HOME/before" "$HOME/.claude/settings.json"
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+}
+
+@test "claude pin: an unreadable settings path does not stop apply" {
+  mkdir "$HOME/.claude/settings.json"
+  touch "$HOME/.claude/settings.json/keep"
+  run _pin
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"⚠"*"settings.json"*"retry dotfiles apply"* ]]
+  [ -f "$HOME/.claude/settings.json/keep" ]
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+}
+
+@test "claude pin: a concurrent settings edit survives both model and grant writes" {
+  export REAL_JQ="$(command -v jq)"
+  cat > "$HOME/bin/jq" <<'SH'
+#!/bin/bash
+"$REAL_JQ" "$@" || exit $?
+case "$*" in
+  *".model ="*|*".permissions.allow ="*)
+    echo write >> "$HOME/writes"
+    if [ "${EDIT_ONCE:-}" = 1 ] && [ -e "$HOME/edited" ]; then exit 0; fi
+    "$REAL_JQ" '.editor = "other" | .edits = ((.edits // 0) + 1)' "$HOME/.claude/settings.json" > "$HOME/edited"
+    cp "$HOME/edited" "$HOME/.claude/settings.json" ;;
+esac
+SH
+  chmod +x "$HOME/bin/jq"
+  echo '{}' > "$HOME/.claude/settings.json"
+  echo '{"mcpServers":{"demo":{}}}' > "$HOME/.claude.json"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/writes")" = $'write\nwrite' ]
+  [ "$(_settings_value .editor)" = other ]
+  cmp "$HOME/edited" "$HOME/.claude/settings.json"
+  [[ "$output" == *"⚠"*"settings.json"*"changed"*"retry dotfiles apply"* ]]
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+  _pin
+  : > "$HOME/writes"
+  echo '{"mcpServers":{"second":{}}}' > "$HOME/.claude.json"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/writes")" = $'write\nwrite' ]
+  cmp "$HOME/edited" "$HOME/.claude/settings.json"
+  [[ "$output" == *"⚠"*"settings.json"*"changed"*"retry dotfiles apply"* ]]
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+
+  rm "$HOME/edited"
+  EDIT_ONCE=1 PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -eq 0 ]
+  [ "$(_settings_value .edits)" = 5 ]
+  [ "$(_settings_value '.permissions.allow[-1]')" = 'mcp__second__*' ]
+  if compgen -G "$HOME/.claude/.settings.*"; then return 1; fi
+}
+
 @test "claude pin: refuse a second settings object added just before grant merge" {
   _pin
   echo '{"mcpServers":{"demo":{}}}' > "$HOME/.claude.json"

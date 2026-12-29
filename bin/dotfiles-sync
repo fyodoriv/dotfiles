@@ -497,9 +497,11 @@ if [ -n "$(git status --porcelain)" ]; then
   fi
 
   # Never auto-commit file deletions — unstage them and warn
-  deleted=$(git diff --cached --diff-filter=D --name-only 2>/dev/null || true)
+  deleted=$(git diff --cached --diff-filter=D --name-only)
   if [ -n "$deleted" ]; then
-    echo "$deleted" | xargs git reset HEAD --quiet -- 2>/dev/null || true
+    # The display list can contain Git quoting. Pass literal paths to reset.
+    git diff --cached --diff-filter=D --name-only -z |
+      git --literal-pathspecs reset --quiet --pathspec-from-file=- --pathspec-file-nul HEAD
     deleted_count=$(echo "$deleted" | wc -l | tr -d ' ')
     warn "[sync] Unstaged $deleted_count deletion(s) — deletions require manual commit:"
     echo "$deleted" | head -10 | sed 's/^/         /'

@@ -15,6 +15,7 @@ Follow the [agent workflow acceptance](README.md#agent-workflow-acceptance) befo
 ### Auto-sync never commits deletions
 
 `dotfiles-sync` (runs every 30 min) detects staged deletions after `git add -u` and unstages them automatically. Deletions require an explicit manual commit.
+Sync passes filenames literally, including spaces. If Git cannot list or unstage deletions, sync stops before committing.
 
 ### Pre-commit blocks protected directory deletions
 

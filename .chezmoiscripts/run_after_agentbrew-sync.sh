@@ -101,15 +101,18 @@ AGENTBREW_REPO="$(agentbrew_locate || true)"
 # script works on machines that haven't run `npm install` yet; fall back to tsx
 # + src/cli.ts for dev iteration on uncompiled checkouts.
 if command -v agentbrew &>/dev/null; then
-  AGENTBREW_CMD="agentbrew"
+  AGENTBREW_CMD=(agentbrew)
 elif [ -n "$AGENTBREW_REPO" ] && [ -x "$AGENTBREW_REPO/dist/cli.js" ]; then
-  AGENTBREW_CMD="node $AGENTBREW_REPO/dist/cli.js"
+  AGENTBREW_CMD=(node "$AGENTBREW_REPO/dist/cli.js")
 elif [ -n "$AGENTBREW_REPO" ] && [ -x "$AGENTBREW_REPO/node_modules/.bin/tsx" ]; then
-  AGENTBREW_CMD="$AGENTBREW_REPO/node_modules/.bin/tsx $AGENTBREW_REPO/src/cli.ts"
+  AGENTBREW_CMD=("$AGENTBREW_REPO/node_modules/.bin/tsx" "$AGENTBREW_REPO/src/cli.ts")
 else
   echo "○ agentbrew not available — skipping agent sync"
   exit 0
 fi
+
+# Layer checks take one command name. Keep its arguments in this shell.
+_agentbrew_cli() { "${AGENTBREW_CMD[@]}" "$@"; }
 
 # ── Company plugin Agentfiles ─────────────────────────────────────
 # Verified plugins in plugins.lock add Agentfile layers (docs/plugins.md).
@@ -149,7 +152,7 @@ if [ -f "$DOTFILES_DIR/lib/plugin-extensions.sh" ] && command -v yq >/dev/null 2
   _plugin_guard_mode=""
   [ ! -s "$PLUGIN_AGENTFILE_RECEIPT" ] || _plugin_guard_mode=required
   if ! _plugin_kept="$(printf '%s\n' "$_plugin_pairs" |
-      AGENTFILE_AGENTBREW_CMD="$AGENTBREW_CMD" agentfile_plugin_layers "$AGENTFILE" "$_plugin_guard_mode")"; then
+      AGENTFILE_AGENTBREW_CMD=_agentbrew_cli agentfile_plugin_layers "$AGENTFILE" "$_plugin_guard_mode")"; then
     echo "Could not check the plugin Agentfiles. The current global Agentfile was kept." >&2
     exit 1
   fi
@@ -160,7 +163,7 @@ fi
 
 _agentbrew_supports_agentfile_merge() {
   local help
-  help="$($AGENTBREW_CMD agentfile merge --help 2>&1 || true)"
+  help="$(_agentbrew_cli agentfile merge --help 2>&1 || true)"
   # A here-string, not a pipe: grep -q stops early, and under pipefail the
   # writer's SIGPIPE would turn a match into a failure.
   grep -q 'agentbrew agentfile merge' <<< "$help"
@@ -171,7 +174,7 @@ _sync_from_agentfile() {
   shift
   # agentbrew also applies ./Agentfile.yaml, after --agentfile. In this checkout
   # that is the base file, so its defaultModel replaced this Mac's (#1429).
-  if (cd "$HOME" && $AGENTBREW_CMD sync --no-recommended --agentfile "$agentfile" "$@") 2>&1; then
+  if (cd "$HOME" && _agentbrew_cli sync --no-recommended --agentfile "$agentfile" "$@") 2>&1; then
     echo "✓ agentbrew synced from Agentfile"
   else
     echo "⚠ agentbrew sync failed (non-fatal)"
@@ -191,7 +194,7 @@ AGENTFILE_PATHS+=(${PLUGIN_AGENTFILES[@]+"${PLUGIN_AGENTFILES[@]}"})
 source "$DOTFILES_DIR/lib/agentfile-layers.sh"
 while IFS= read -r _layer; do
   [ -n "$_layer" ] && AGENTFILE_PATHS+=("$_layer")
-done < <(AGENTFILE_AGENTBREW_CMD="$AGENTBREW_CMD" agentfile_optional_layers "$DOTFILES_DIR")
+done < <(AGENTFILE_AGENTBREW_CMD=_agentbrew_cli agentfile_optional_layers "$DOTFILES_DIR")
 
 # This Mac's Claude model/effort, merged last (lib/claude-model-layer.sh).
 # shellcheck source=../lib/claude-model-layer.sh
@@ -207,7 +210,7 @@ if [ "${#AGENTFILE_PATHS[@]}" -gt 0 ]; then
   GLOBAL_AGENTFILE="$HOME/.config/agentbrew/Agentfile.yaml"
   if _agentbrew_supports_agentfile_merge; then
     echo "→ Merging agentbrew Agentfiles into $GLOBAL_AGENTFILE..."
-    if $AGENTBREW_CMD agentfile merge "${AGENTFILE_PATHS[@]}" --output "$GLOBAL_AGENTFILE" 2>&1; then
+    if _agentbrew_cli agentfile merge "${AGENTFILE_PATHS[@]}" --output "$GLOBAL_AGENTFILE" 2>&1; then
       echo "✓ canonical Agentfile updated"
       echo "→ Syncing agentbrew from canonical Agentfile..."
       _sync_from_agentfile "$GLOBAL_AGENTFILE"

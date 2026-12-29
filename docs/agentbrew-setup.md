@@ -219,6 +219,9 @@ Rules for what goes where:
    `--no-prune`. Merge or sync failure is non-fatal so shell and git setup can
    still finish.
 
+   If the command is missing from `PATH`, the script uses the local checkout.
+   Layer checks, merge and sync accept spaces in the Node or tsx script path.
+
 5. **Verify health.**
 
    ```bash

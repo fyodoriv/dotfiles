@@ -306,3 +306,126 @@ COMMAND
   [ "$status" -eq 0 ]
   printf '%s' "$output" | jq -e --arg c "$command" '.updated_input.command | endswith("; " + $c)'
 }
+
+# In these cases "@" stands for a system path that the hook must change to the
+# shim. A system path that is written in full is data and must stay. Only the
+# hook reads the strings; nothing runs them.
+assert_program_starts() {
+  local template command expected payload
+  mkdir -p "$TEST_DOTFILES/bin"
+  for template in "$@"; do
+    command="${template//@//usr/bin/}"
+    expected="${template//@/$TEST_DOTFILES/bin/}"
+    payload="$(jq -cn --arg c "$command" '{tool_name:"Bash",tool_input:{command:$c}}')"
+    run env -u BASH_ENV -u ENV DOTFILES_DIR="$TEST_DOTFILES" HOME="$TEST_HOME" \
+      ./agent-hooks/prepend-endpoint-path.sh <<<"$payload"
+    [ "$status" -eq 0 ]
+    # "x" keeps the final newlines through the command substitution.
+    printf '%s' "$output" | jq -e --arg c "$expected" '.updated_input.command | endswith("; " + $c)' >/dev/null || {
+      printf 'command: %s\nwant: %s\ngot: %s\n' "$command" "$expected" "$output"
+      return 1
+    }
+  done
+}
+
+@test "prepend-endpoint-path: leaves a heredoc body that writes a file" {
+  assert_program_starts \
+    $'cat > run.sh <<\'END\'\n#!/bin/sh\n/usr/bin/perl -v\nEND\n@sed -n p run.sh' \
+    $'cat <<END >a.txt\nuse /usr/bin/jq; /usr/bin/awk\nEND' \
+    $'cat <<"END OF" | @grep x\n/usr/bin/find .\nEND OF\n@find .' \
+    $'cat <<A <<\\B\n/usr/bin/sed\nA\n/usr/bin/awk\nB\n@awk 1'
+}
+
+@test "prepend-endpoint-path: leaves a <<- body with tabs" {
+  assert_program_starts $'cat <<-END\n\t/usr/bin/curl -V\n\tEND\n@curl -V'
+}
+
+@test "prepend-endpoint-path: leaves quoted search text" {
+  assert_program_starts \
+    "@grep -n '/usr/bin/sed' a.sh" \
+    'rg "; /usr/bin/sed" . && echo "a | /usr/bin/awk"' \
+    $'echo \'first\n/usr/bin/jq\nlast\'' \
+    $'git commit -m "fix\n\n/usr/bin/perl stays"' \
+    "printf \$'it\\'s; /usr/bin/sed'" \
+    'echo "`date` then /usr/bin/sed"' \
+    'bash -c "exec /usr/bin/sed"'
+}
+
+@test "prepend-endpoint-path: leaves a comment" {
+  assert_program_starts \
+    $'# run; /usr/bin/sed\n@sed p # then | /usr/bin/awk'
+}
+
+@test "prepend-endpoint-path: leaves arguments and redirect targets" {
+  assert_program_starts \
+    'ls -l /usr/bin/sed' \
+    'command -v /usr/bin/jq' \
+    'echo exec /usr/bin/sed then /usr/bin/awk' \
+    'echo x >/usr/bin/sed 2>&1' \
+    'echo \; /usr/bin/sed' \
+    $'ls \\\n  /usr/bin/sed' \
+    'paths=(/usr/bin/sed /usr/bin/awk)' \
+    'X=/usr/bin/sed make' \
+    '[[ -n $a && /usr/bin/jq -nt b ]]' \
+    'case $x in /usr/bin/sed) ;; esac' \
+    'for f in /usr/bin/sed; do ls; done' \
+    '/usr/bin/sedative' \
+    'echo ${#x} $((1 << 2)) /usr/bin/sed'
+}
+
+@test "prepend-endpoint-path: changes a program after each shell operator" {
+  assert_program_starts \
+    '@sed p' \
+    $'echo a\n  @sed p' \
+    'true; @sed p' \
+    'true && @sed p' \
+    'true || @sed p' \
+    'true | @sed p' \
+    'sleep 1 & @sed p' \
+    '(@sed p)' \
+    'echo $(@sed p) /usr/bin/awk' \
+    'x=$(@sed p)' \
+    'diff <(@sed p a) b' \
+    'echo `@sed p` /usr/bin/awk' \
+    '{ @sed p; }' \
+    'f() { @sed p; }' \
+    'case $x in a) @sed p ;; esac'
+}
+
+@test "prepend-endpoint-path: changes a program after shell words and assignments" {
+  assert_program_starts \
+    'if @grep -q x a; then @sed p; else @awk 1; fi' \
+    'while @grep -q x a; do @sed p; done' \
+    '! @grep -q x a' \
+    'exec @sed p' \
+    'env -i -u HOME A=1 @sed p' \
+    'command @sed p' \
+    'time -p @sed p' \
+    'ls | xargs -0 -n 1 @grep x' \
+    'ls | /usr/bin/xargs @grep x' \
+    'LC_ALL=C A="b c" @sed p' \
+    '>out @sed p' \
+    'X="$(date)" @sed p'
+}
+
+@test "prepend-endpoint-path: changes a program inside a substitution in double quotes" {
+  assert_program_starts \
+    'echo "v=$(@jq -r .v a.json) at /usr/bin/jq"' \
+    'echo "`@sed p` /usr/bin/awk"' \
+    $'git commit -m "$(cat <<\'END\'\n/usr/bin/sed\nEND\n)" && @sed p'
+}
+
+@test "prepend-endpoint-path: changes both programs in one pipe" {
+  assert_program_starts "@grep 'a|b' f | @sed 's|x|y|'"
+}
+
+@test "prepend-endpoint-path: a large command changes only the start, in under a second" {
+  local body start elapsed
+  body="$(/usr/bin/perl -e 'print "echo /usr/bin/sed \"q\" \x27s\x27 | cat\n" x 1500')"
+  mkdir -p "$TEST_DOTFILES/bin"
+  start="$(/usr/bin/perl -MTime::HiRes=time -e 'printf "%.3f", time')"
+  assert_program_starts "@grep x <<'END'"$'\n'"$body"$'\nEND'
+  elapsed="$(/usr/bin/perl -MTime::HiRes=time -e 'printf "%.3f", time - shift' "$start")"
+  echo "elapsed=$elapsed"
+  /usr/bin/perl -e 'exit($ARGV[0] < 1 ? 0 : 1)' "$elapsed"
+}

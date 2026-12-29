@@ -318,6 +318,12 @@ if _is_applied_checkout; then
     warn "[sync] Applied checkout '$CURRENT_BRANCH' has diverged from $APPLIED_UPSTREAM — not a fast-forward; leaving it untouched."
     exit 0
   fi
+  # Git also accepts an already-ahead branch as up to date.
+  if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$APPLIED_UPSTREAM")" ]; then
+    warn "[sync] Local commits found. Review them before syncing."
+    log_run sync 1 error
+    exit 1
+  fi
   _head="$(git rev-parse --short HEAD)"
   _apply_rc=0
   _chezmoi_apply_if_needed "$_head_before" || _apply_rc=$?

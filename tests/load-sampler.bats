@@ -248,9 +248,11 @@ MOCK
   # Stand in for the trimmer between tail and mv. Its snapshot is already fixed.
   exec 8>> "$DOTFILES_LOAD_SAMPLES.lock"
   perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or die; flock($f, LOCK_EX) or die'
-  run "$SAMPLER_CMD" 8>&-
+  run --separate-stderr "$SAMPLER_CMD" 8>&-
   exec 8>&-
-  [ "$status" -ne 0 ]
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [ "$stderr" = "load-sampler: could not lock sample history, skipped this sample" ]
   [ "$(wc -l < "$DOTFILES_LOAD_SAMPLES")" -eq 11 ]
   "$SAMPLER_CMD"
   [ "$(wc -l < "$DOTFILES_LOAD_SAMPLES")" -eq 10 ]

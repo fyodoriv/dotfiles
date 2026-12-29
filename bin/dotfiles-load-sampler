@@ -142,7 +142,10 @@ holders="$(perl -MFcntl=:flock -e '
 # Append and trim under one kernel lock, so a copy that runs at the same time
 # cannot add a row that the trim then drops. The kernel frees it on any exit.
 (
-  perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 10; open(my $f, ">&=", 9) or exit 1; flock($f, LOCK_EX) or exit 1' || {
+  # Keep the hard timeout and replace Bash's signal message with one diagnostic.
+  {
+    perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 10; open(my $f, ">&=", 9) or exit 1; flock($f, LOCK_EX) or exit 1'
+  } 2>/dev/null || {
     echo "load-sampler: could not lock sample history, skipped this sample" >&2
     exit 1
   }

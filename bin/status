@@ -70,10 +70,17 @@ done
 
 # ── Listening ports ──────────────────────────────────────────────────
 section "Ports in use"
-listening=$(lsof -i -P -n 2>/dev/null | grep LISTEN | awk '{print $9}' | sort -u | head -8 || true)
+# Keep partial results. Limit the display after the pipeline so head cannot
+# interrupt a successful scan on a machine with many ports.
+ports_rc=0
+listening=$(lsof -i -P -n 2>/dev/null | awk '/LISTEN/ {print $9}' | sort -u) || ports_rc=1
 if [ -n "$listening" ]; then
-  echo "$listening" | while IFS= read -r port; do echo "  $port"; done
-else
+  head -8 <<< "$listening" | while IFS= read -r port; do echo "  $port"; done
+fi
+if [ "$ports_rc" -ne 0 ]; then
+  echo "  Listening ports unknown. Check that lsof is available and retry."
+  exit 1
+elif [ -z "$listening" ]; then
   echo -e "  ${DIM}No listening ports${NC}"
 fi
 

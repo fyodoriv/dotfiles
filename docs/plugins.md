@@ -74,6 +74,9 @@ contributes:
 
 - Plugins install to `~/.local/share/dotfiles/plugins/<name>`, outside every
   tracked tree.
+- Without a name, `verify` fails if the lock exists but lacks a valid
+  plugin map. Restore the lock before retrying. An explicit `plugins: {}`
+  means there are no plugins to verify.
 - `add`, `update`, `remove`, `trust`, `list`, and `verify` hold
   `~/.dotfiles.lock`, the lock that apply, sync, doctor, and upgrade share,
   so a manual command cannot race the Sunday `dotfiles upgrade`. They wait up

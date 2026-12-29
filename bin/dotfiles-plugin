@@ -674,8 +674,11 @@ cmd_list() {
 }
 
 cmd_verify() {
-  local name failed=0
-  for name in ${1:-$(plugin_lock_names)}; do
+  local name names="${1:-}" failed=0
+  if [ -z "$names" ]; then
+    names="$(plugin_lock_names)" || return 1
+  fi
+  for name in $names; do
     plugin_verify "$name" || failed=1
   done
   return "$failed"

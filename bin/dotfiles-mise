@@ -31,6 +31,8 @@ env_args=()
 selected_envs=()
 extra_args=()
 dry_run=0
+only_parts=""
+skip_parts=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -E|--env)
@@ -43,6 +45,7 @@ while [ $# -gt 0 ]; do
     --only|--skip)
       [ $# -ge 2 ] || { echo "dotfiles-mise: $1 needs a value" >&2; exit 2; }
       extra_args+=("$1" "$2")
+      if [ "$1" = --only ]; then only_parts="$only_parts,$2"; else skip_parts="$skip_parts,$2"; fi
       shift 2 ;;
     --yes|-y) shift ;;
     --help|-h|help) usage; exit 0 ;;
@@ -109,6 +112,12 @@ remove_old_prune_tags() {
   done
 }
 
+# mise applies Git settings in its "settings" part.
+git_settings_selected() {
+  [ -z "$only_parts" ] || [[ "$only_parts," == *,settings,* ]] || return 1
+  [[ "$skip_parts," != *,settings,* ]]
+}
+
 case "$cmd" in
   adopt)
     checkout="$(chezmoi source-path 2>/dev/null || echo "$DOTFILES_DIR")"
@@ -140,7 +149,7 @@ case "$cmd" in
     if [ "$dry_run" -eq 0 ]; then
       DOTFILES_MISE_BIN="$DOTFILES_MISE_BIN" bash "$DOTFILES_DIR/mise/hooks/track-targets.sh"
     fi
-    remove_old_prune_tags
+    ! git_settings_selected || remove_old_prune_tags
     label="dotfiles-mise $cmd"
     run_mise ${env_args[@]+"${env_args[@]}"} dot capture --label "$label" -- \
       "$DOTFILES_MISE_BIN" ${env_args[@]+"${env_args[@]}"} bootstrap --yes --force-dotfiles ${extra_args[@]+"${extra_args[@]}"}

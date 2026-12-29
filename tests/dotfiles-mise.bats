@@ -250,3 +250,20 @@ SH
   [ "$(cat "$HOME/.gitconfig")" = "$(printf '# mine\n[fetch]\n\tprune = true\n[user]\n\tname = Test')" ] || { cat "$HOME/.gitconfig"; return 1; }
   [ "$(cat "$XDG_CONFIG_HOME/git/config")" = "$(printf '[fetch]\n\tparallel = 0')" ] || { cat "$XDG_CONFIG_HOME/git/config"; return 1; }
 }
+
+@test "dotfiles-mise apply keeps fetch.pruneTags when Git settings are left out (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  printf '[fetch]\n\tpruneTags = true\n' > "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply --only dotfiles
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q pruneTags "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply --skip tools,settings
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q pruneTags "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply --only dotfiles --only settings
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  ! grep -q pruneTags "$HOME/.gitconfig"
+}

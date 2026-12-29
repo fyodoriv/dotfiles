@@ -72,6 +72,25 @@ headless_apply() {
   [ "$(stat -f %Lp "$HOME/.gitconfig.user-backup" 2>/dev/null || stat -c %a "$HOME/.gitconfig.user-backup")" = "600" ]
 }
 
+@test "failed conflict backup leaves both Git identities intact" {
+  run headless_apply
+  [ "$status" -eq 0 ]
+  printf '[user]\n\temail = old@example.com\n' >> "$HOME/.gitconfig"
+  printf '[user]\n\temail = keep@example.com\n' > "$HOME/.gitconfig.local"
+  cp "$HOME/.gitconfig" "$TEST_DIR/original"
+  # A directory rejects append even when CI runs as root.
+  mkdir "$HOME/.gitconfig.user-backup"
+  run headless_apply
+  [ "$status" -ne 0 ]
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig"
+  [ "$(git config -f "$HOME/.gitconfig.local" user.email)" = keep@example.com ]
+  [[ "$output" != *"conflicting values kept"* ]]
+  rmdir "$HOME/.gitconfig.user-backup"
+  run headless_apply
+  [ "$status" -eq 0 ]
+  grep -qF old@example.com "$HOME/.gitconfig.user-backup"
+}
+
 @test "migration does not print the email" {
   run headless_apply
   printf '[user]\n\temail = secret-token@example.com\n' >> "$HOME/.gitconfig"

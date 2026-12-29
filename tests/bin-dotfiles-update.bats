@@ -24,6 +24,7 @@ copy_script_to_test_repo() {
   chmod +x "$TEST_DOTFILES/bin/dotfiles-update"
   mkdir -p "$TEST_DOTFILES/lib"
   cp "$REPO/lib/confirm.sh" "$TEST_DOTFILES/lib/confirm.sh"
+  cp "$REPO/lib/"{lock,dotfiles-agent-node}.sh "$TEST_DOTFILES/lib/"
   touch "$TEST_DOTFILES/Agentfile.yaml"
 }
 
@@ -332,14 +333,41 @@ STUB
   [ ! -e "$MERGED" ]
 }
 
-@test "a live lock stops update before packages can report success" {
+@test "blocked Node skips both agent dispatch paths and continues through doctor" {
+  local dispatch
+  mkdir -p "$HOME/.local/state/dotfiles"
+  touch "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked"
+  unset DOTFILES_AGENT_NODE_BIN
+  for dispatch in path checkout; do
+    merged_refresh_fixture "$dispatch"
+    : > "$INVOCATIONS"
+    run env PATH="$STUB_BIN:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"endpoint-policy safe mode"* ]]
+    [ ! -e "$SELECTED" ]
+    grep -qx 'dotfiles-upgrade --yes' "$INVOCATIONS"
+    grep -qx 'dotfiles-doctor --fix' "$INVOCATIONS"
+  done
+}
+
+@test "a live upgrade lock prevents even the update pull" {
+  merged_refresh_fixture path
+  export DOTFILES_LOCK="$HOME/.dotfiles.lock"
+  printf '%s\nupgrade\n' "$$" > "$DOTFILES_LOCK"
+  run env PATH="$STUB_BIN:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  [ "$status" -eq 75 ]
+  [ ! -e "$INVOCATIONS" ]
+  [ "$(head -1 "$DOTFILES_LOCK")" = "$$" ]
+}
+
+@test "a lock taken after apply stops update before packages can report success" {
   local name
   copy_script_to_test_repo
   for name in git dotfiles agentbrew topgrade dotfiles-doctor; do
     make_recording_stub "$TEST_DOTFILES/bin/$name" "$name" "$TEST_DIR/invocations"
   done
   export DOTFILES_LOCK="$TEST_HOME/.dotfiles.lock"
-  printf '%s\nsync\n' "$$" > "$DOTFILES_LOCK"
+  printf '#!/bin/bash\necho %s > "$DOTFILES_LOCK"\necho sync >> "$DOTFILES_LOCK"\n' "$$" > "$TEST_DOTFILES/bin/agentbrew"
 
   run env PATH="$TEST_DOTFILES/bin:$REPO/bin:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
   [ "$status" -eq 75 ]

@@ -60,6 +60,24 @@ _render_home() {
   git config --file "$TEST_DIR/out/.gitconfig" --bool dotfiles.agentPolicy | grep -qx false
 }
 
+@test "legacy config without owner_machine installs the workflow named by the owner layer" {
+  _init_config alex@example.com
+  sed -i.bak '/^  owner_machine:/d' "$TEST_DIR/cfg.yaml"
+  export HOME="$NEW_HOME" XDG_CONFIG_HOME="$NEW_HOME/.config"
+  unset DOTFILES_OWNER_MACHINE DOTFILES_OVERLAY_HOOKS
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  cp "$TEST_DIR/cfg.yaml" "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  source "$SRC/lib/agentfile-layers.sh"
+  run agentfile_optional_layers "$SRC"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$SRC/config/agentfile-owner-rules.yaml" ]
+  chezmoi execute-template --source "$SRC" < "$SRC/dot_config/agentbrew/hooks-overlay/modify_manifest.yaml.tmpl" > "$TEST_DIR/hooks"
+  sh "$TEST_DIR/hooks" </dev/null > "$TEST_DIR/manifest"
+  grep -q 'gh-pr-body-requires-docs' "$TEST_DIR/manifest"
+  _render_home
+  cmp "$SRC/dot_config/agentbrew/owner-rules/workflow.md" "$TEST_DIR/out/.config/agentbrew/owner-rules/workflow.md"
+}
+
 @test "rendered new-user home has no owner-rules folder" {
   _init_config alex@example.com
   _render_home

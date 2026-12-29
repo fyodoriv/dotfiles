@@ -62,7 +62,10 @@ if [ -p "$GH_POSTED.ready" ]; then
     read -r -t 30 _ <> "$GH_POSTED.hold"
     exit 1
   }
+  trap 'exit 42' INT
   trap 'hold HUP' HUP
+  read -r input || exit 2
+  printf '%s\n' "$input"
   hold "$$"
 fi
 prev=""
@@ -181,24 +184,37 @@ STUB
   printf 'Checked note.\n' > body.md
   mkfifo "$GH_POSTED.ready" "$GH_POSTED.hold"
   exec 8<> "$GH_POSTED.ready"
-  "$GH_WRAPPER" pr merge 8 -R octo/tool --body-file body.md &
-  local wrapper=$! result=0 reply
-  read -r -t 10 waiting_gh <&8
-  [ "$waiting_gh" != "$wrapper" ]
-  # A handled signal must not prevent a later stop.
-  kill -HUP "$wrapper"
-  read -r -t 10 reply <&8
-  [ "$reply" = HUP ]
+  local wrapper result reply signal expected
+  for signal in TERM INT; do
+    # Bash ignores INT for background jobs. Start an interruptible wrapper.
+    perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV or die $!' \
+      "$GH_WRAPPER" pr merge 8 -R octo/tool --body-file body.md \
+      <<< "input" > output.txt 3>&- 8>&- &
+    wrapper=$!
+    read -r -t 10 waiting_gh <&8
+    [ "$waiting_gh" != "$wrapper" ]
+    [ "$(cat output.txt)" = input ]
+    if [ "$signal" = TERM ]; then
+      # A handled signal must not prevent a later stop.
+      kill -HUP "$wrapper"
+      read -r -t 10 reply <&8
+      [ "$reply" = HUP ]
+      expected=143
+    else
+      expected=42
+    fi
+    kill -"$signal" "$wrapper"
+    result=0
+    wait "$wrapper" || result=$?
+    if kill -0 "$waiting_gh" 2>/dev/null; then
+      echo "gh survived $signal to the wrapper"
+      return 1
+    fi
+    waiting_gh=
+    [ "$result" -eq "$expected" ]
+    if compgen -G "$TMPDIR/gh-leak.*"; then return 1; fi
+  done
   exec 8>&-
-  kill -TERM "$wrapper"
-  wait "$wrapper" || result=$?
-  if kill -0 "$waiting_gh" 2>/dev/null; then
-    echo "gh survived TERM to the wrapper"
-    return 1
-  fi
-  waiting_gh=
-  [ "$result" -eq 143 ]
-  ! compgen -G "$TMPDIR/gh-leak.*"
 }
 
 @test "blocks a private term in a --body-file" {

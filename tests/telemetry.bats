@@ -1945,15 +1945,27 @@ state_mv_fails() {
   [[ "$output" != *"could not be saved"* ]]
 }
 
-@test "an off in a state folder with no write permission blocks later sends" {
+# Keep the output pipe open on fd 7 until every detached stub has finished.
+daily_starts() {
+  DOTFILES_TELEMETRY_SPAWN=1 DOTFILES_TELEMETRY_TTY=1 DOTFILES_TELEMETRY_TEST_UID=1000 \
+    bash -c 'source "$1/lib/stats.sh"; _telemetry_daily "$2"; _telemetry_daily "$2"' _ "$GATE" "$NOW" 7>&1
+}
+
+@test "an off in a state folder with no write permission blocks sends and starts (#1723)" {
   [ "$(id -u)" -ne 0 ] || skip "root can write anywhere"
   export DOTFILES_TELEMETRY_STATE="$TEST_DIR/locked/telemetry.json"
   mkdir -p "$TEST_DIR/locked"
   say_yes
+  gate_root
+  printf '%s\n' '#!/bin/bash' 'echo "$1" >&7' >"$GATE/bin/dotfiles-telemetry"
+  [ "$(daily_starts)" = $'daily\ndaily' ]
   chmod 500 "$TEST_DIR/locked"
   run bash "$TEL" off
+  starts="$(daily_starts)"
   chmod 700 "$TEST_DIR/locked"
   [ "$status" -eq 1 ]
+  [ -e "$HOME/.config/dotfiles/telemetry-off" ]
+  [ -z "$starts" ]
   run bash "$TEL" send
   [ "$(requests)" -eq 0 ]
 }

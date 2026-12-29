@@ -9,6 +9,19 @@ imports signing and credential settings into `~/.gitconfig.local` with mode 0600
 Keep that file and the install backup private. The managed Git template still
 sets the hooks path when global hooks are enabled.
 
+Migration reads only direct keys in `[user]`. It leaves named subsections
+such as `[user "example"]` alone. If Git cannot read or parse the managed
+file, repair it before retrying. The Git doctor reports the failed read.
+
+If Git cannot write a new identity to `~/.gitconfig.local`, even a forced
+apply stops before replacing `~/.gitconfig`. Check write access and wait
+for other Git writers to finish before retrying.
+
+During apply, a conflicting Git identity stays in `~/.gitconfig` until the
+migration saves it in `~/.gitconfig.user-backup`. If that write fails,
+apply stops. Check that the backup is a private, writable file and retry
+`dotfiles apply`. The identity in `~/.gitconfig.local` still wins.
+
 Uninstall checks the CLI checkout, its physical path and the source reported
 by `chezmoi source-path`. It recognizes links to the same files. It removes
 matching hooks paths from the regular `~/.gitconfig` and clears the template

@@ -128,6 +128,11 @@ _sync_claude_mcp_permissions() {
   [ "$PERMISSIONS_MODE" = "keep" ] && return 0
   local claude_json="$HOME/.claude.json"
   [ -f "$claude_json" ] || return 0
+  if ! jq -se 'length == 1 and (.[0] | type == "object") and
+      (.[0].mcpServers | type == "object" or type == "null")' "$claude_json" >/dev/null 2>&1; then
+    echo "⚠ Cannot read server settings in ~/.claude.json — skipping MCP permission sync" >&2
+    return 0
+  fi
   _new_settings_tmp
   # A prefix cannot tell us who added a grant. Append only missing wildcards.
   jq --slurpfile cj "$claude_json" '

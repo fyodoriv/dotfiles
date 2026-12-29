@@ -156,6 +156,7 @@ fixed() { :; }; skipped() { :; }; audit_warn() { :; }; notify() { :; }
 BLUE=""; GREEN=""; RED=""; YELLOW=""; DIM=""; NC=""
 EOF
   echo 'acquire_lock() { return 0; }' > "$core/lib/lock.sh"
+  echo 'lock_inherited() { return 1; }' >> "$core/lib/lock.sh"
   echo 'log_run() { :; }' > "$core/lib/stats.sh"
   echo 'check "builtin.one" "built-in" "true" ""' > "$core/modules/builtin/doctor.sh"
   DOTFILES_DIR="$core" DOTFILES_CI=true bash "$core/bin/dotfiles-doctor" --list >/dev/null 2>&1 || true

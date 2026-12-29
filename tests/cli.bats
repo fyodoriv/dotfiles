@@ -246,6 +246,7 @@ safety_fixture() {
   cp "$DOTFILES_DIR/lib/colors.sh" "$root/lib/"
   printf 'dotfiles_telemetry_ask() { touch "$HOME/asked"; }\ndotfiles_stats_log_on() { return 1; }\n' > "$root/lib/stats.sh"
   printf 'wait_for_lock() { touch "$HOME/lock"; }\nrelease_lock() { :; }\n' > "$root/lib/lock.sh"
+  echo 'lock_inherited() { return 1; }' >> "$root/lib/lock.sh"
   touch "$root/lib/apply-state.sh"
   for tool in git chezmoi dotfiles-doctor editor; do
     printf '#!/bin/bash\ntouch "$HOME/${0##*/}"\n' > "$root/bin/$tool"

@@ -398,11 +398,22 @@ case "$cmd" in
         *) _chezmoi_args+=("$1"); shift ;;
       esac
     done
+    if [ "$_do_pull" -eq 1 ] && [ "$_dry_run" -eq 1 ]; then
+      echo "Cannot combine --pull and --dry-run. Preview the current checkout without --pull." >&2
+      exit 2
+    fi
+    # Update holds the lock through apply. Only release a lock we took here.
+    # shellcheck source=../lib/lock.sh
+    source "$DOTFILES_DIR/lib/lock.sh"
+    _apply_parent_lock=
+    if lock_inherited; then
+      _apply_parent_lock="$DOTFILES_LOCK_HOLDER"
+      unset DOTFILES_LOCK_HOLDER
+    else
+      wait_for_lock "apply" 120 || exit 1
+      trap release_lock EXIT
+    fi
     if [ "$_do_pull" -eq 1 ]; then
-      if [ "$_dry_run" -eq 1 ]; then
-        echo "Cannot combine --pull and --dry-run. Preview the current checkout without --pull." >&2
-        exit 2
-      fi
       echo "→ Pulling latest…"
       _t=$SECONDS
       git -C "$DOTFILES_DIR" pull --rebase || {
@@ -411,18 +422,6 @@ case "$cmd" in
       }
       _apply_time pull "$_t"
     fi
-    # Prevent concurrent doctor/sync/upgrade from racing chezmoi (shared ~/.dotfiles.lock).
-    # shellcheck source=../lib/lock.sh
-    source "$DOTFILES_DIR/lib/lock.sh"
-    wait_for_lock "apply" 120 || exit 1
-    _apply_lock_released=0
-    _release_apply_lock() {
-      if [ "${_apply_lock_released:-0}" -eq 0 ]; then
-        release_lock
-        _apply_lock_released=1
-      fi
-    }
-    trap _release_apply_lock EXIT
     # shellcheck source=../lib/apply-state.sh
     source "$DOTFILES_DIR/lib/apply-state.sh"
     if [ "$_if_changed" -eq 1 ]; then
@@ -458,15 +457,17 @@ case "$cmd" in
     fi
     _apply_rc=$?
     _apply_time "chezmoi apply" "$_t"
-    _release_apply_lock
-    trap - EXIT
+    if [ -z "$_apply_parent_lock" ]; then
+      release_lock
+      trap - EXIT
+    fi
     if [ "$_apply_rc" -ne 0 ]; then
       _apply_timing_print
       exit "$_apply_rc"
     fi
     if [ "$_do_fix" -eq 1 ] && [ -x "$DOTFILES_DIR/bin/dotfiles-doctor" ]; then
       _t=$SECONDS
-      bash "$DOTFILES_DIR/bin/dotfiles-doctor" --fix --quiet || true
+      DOTFILES_LOCK_HOLDER="$_apply_parent_lock" bash "$DOTFILES_DIR/bin/dotfiles-doctor" --fix --quiet || true
       _apply_time doctor "$_t"
     fi
     _apply_timing_print

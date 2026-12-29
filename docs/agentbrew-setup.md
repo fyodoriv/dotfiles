@@ -25,6 +25,15 @@ For app, tool and UI work, the workflow points to the owner's existing
 not install or overwrite it. When switching to this workflow, remove the old
 app summary from the local shared rules so agents read the summary once.
 
+Configs that predate `owner_machine` keep the owner layer, hooks and the
+workflow file they reference. New guest configs set `owner_machine: false`,
+which skips all three. Set that value explicitly on an older guest Mac.
+
+When endpoint policy blocks the Node publisher, apply and the later
+`dotfiles update` refresh both skip agentbrew unless an approved Node or
+publisher exception is available. Update continues to packages and doctor.
+An approved agent Node changes the refresh PATH only for that phase.
+
 The owner-only layer points to Agentbrew shared rules for delivery and org
 routing. The shared rules name the hooks that check delivery so the owner
 layer only needs to state where its standing approval applies.

@@ -268,6 +268,24 @@ JSON
   [ "$(jq -c '.permissions.allow' "$settings")" = "$expected" ]
 }
 
+@test "claude pin: truncated MCP input skips grants on first pin and repeat" {
+  local settings="$TEST_HOME/.claude/settings.json"
+  echo '{"permissions":{"allow":["Read"]}}' > "$settings"
+  printf '{' > "$TEST_HOME/.claude.json"
+  export DOTFILES_CLAUDE_PERMISSIONS=manage
+  run _pin
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipping MCP"* ]]
+  [ "$(_settings_value .model)" = claude-opus-5-6 ]
+  cp "$settings" "$TEST_DIR/pinned"
+  run _pin
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipping MCP"* ]]
+  cmp "$settings" "$TEST_DIR/pinned"
+  [ "$(jq -c .permissions.allow "$settings")" = '["Read"]' ]
+  [ "$(cat "$TEST_HOME/.claude.json")" = '{' ]
+}
+
 @test "claude pin: model and MCP writes preserve the settings symlink and mode" {
   local target="$TEST_HOME/real/settings.json" link="$TEST_HOME/.claude/settings.json"
   mkdir -p "$TEST_HOME/real"

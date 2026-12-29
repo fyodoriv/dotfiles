@@ -234,6 +234,7 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 | `symlink.gitcommit` | `~/.gitcommit_template` symlinked | Create symlink |
 | `symlink.git_editor` | `~/.git-editor` symlinked | Create symlink |
 | `git.local_config` | `~/.gitconfig.local` exists (user name/email) | You create it without overwriting an existing file; see [onboarding](onboarding.md#step-3-set-up-personal-git-config). |
+| `git.gitconfig_no_user` | Git can read the managed config and it has no direct `[user]` keys | Move identity keys to the local config. Repair unreadable or damaged files manually. Named subsections stay in place. |
 | `git.private_patterns_compile` | grep accepts each configured private reference and email expression. Empty settings are skipped. | Correct the local `oss-readiness.env` file. |
 | `git.xcode_license` | Xcode CLT license accepted (an unaccepted one breaks git, python3, clang, make) | None (run `sudo xcodebuild -license accept` yourself) |
 | `git.pull_rebase` | `pull.rebase = true` | `git config --global` |
@@ -301,13 +302,14 @@ For example, excluding `ripgrep` skips `tool.rg`, so doctor leaves it uninstalle
 
 ### plugins
 
-One check per company plugin in `plugins.lock` (issue #145). A plugin that no
+Checks for each company plugin in `plugins.lock` (issue #145). A plugin that no
 longer matches its lock (commit, tree hash, changed files, or capabilities) is
 disabled, and this check prints the difference. Dev links print a warning.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `plugins.<name>.verified` | Checkout matches its `plugins.lock` entry | None (`dotfiles plugin update <name> <ref>` reinstalls the locked tag; a `--dev` link: remove it, then add it again) |
+| `plugins.<name>.launchagents` | No pending plugin jobs missing from launchd | None (update the plugin with a corrected plist and run `dotfiles apply`) |
 | `plugins.<name>.lint` | No exported secrets in shell fragments; no `@latest` or unpinned `npx -y` | None (`dotfiles plugin lint <name>` lists lines) |
 | `plugins.<name>.blocked_software` | No software the plugin blocks is installed | None (uninstall the listed items) |
 | `plugins.staging_clean` | No `.staging.*` folder (with an `owner.pid` of a run that is gone) is left by an add or update that died without its exit handler (SIGKILL, power cut); the description names the folder | None (`dotfiles plugin list` finishes or rolls it back, or says what to move by hand) |
@@ -487,8 +489,9 @@ Keeps agents recovering on wake and alive through network drops and terminal clo
 
 The process-scoped keep-awake manager and the periodic `network-resilience`
 LaunchAgent were removed in #1389. `bin/dotfiles-retire-keepawake` reconciles
-only the manager's own recorded `caffeinate -ims -w <pid>` children and its
-marker-owned Amphetamine session, then removes the retired plists. It never
+the manager's recorded `caffeinate -ims -w <pid>` children and removes the
+retired plists. An active Amphetamine session with a pending marker needs
+[review](troubleshooting.md). The script never
 stops a user-owned `caffeinate` or Amphetamine session, and `keep_awake_tools`
 still gates `sleepwatcher`.
 

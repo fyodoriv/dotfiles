@@ -22,6 +22,7 @@
 # telemetry consent: {{ $telemetryState := env "DOTFILES_TELEMETRY_STATE" | default (joinPath (env "XDG_STATE_HOME" | default (joinPath .chezmoi.homeDir ".local/state")) "dotfiles" "telemetry.json") }}{{ output "/bin/sh" "-c" "if grep -q '\"consent\":\"yes\"' \"$1\" 2>/dev/null; then echo yes; else echo 'not yes'; fi" "sh" $telemetryState | trim }}
 # telemetry agent wanted: {{ output "/bin/sh" "-c" "bash \"$1\" agent-wanted 2>/dev/null || echo no" "sh" (joinPath .chezmoi.sourceDir "bin" "dotfiles-telemetry") | trim }}
 # plugins.lock: {{ $lock := joinPath .chezmoi.homeDir ".config/dotfiles/plugins.lock" }}{{ if stat $lock }}{{ include $lock | sha256sum }}{{ end }}
+# launchagents pending: {{ range $marker := (joinPath (env "XDG_STATE_HOME" | default (joinPath .chezmoi.homeDir ".local/state")) "dotfiles/plugins" "*.launchagents.*.pending" | glob) }}{{ include $marker | sha256sum }};{{ end }}
 set -euo pipefail
 
 SOURCE_DIR="{{ .chezmoi.sourceDir }}"
@@ -195,7 +196,9 @@ install_plist() {
   local src="$1" dst_name="$2" name="$3" short="$4"
 
   if should_skip_agent "$short"; then
-    if [ "$short" = opencode-serve ] && [ "${LOCAL_AI_AGENTS:-false}" = true ] && [ -x "$HOME/.opencode/bin/opencode" ]; then
+    # Only automatic retirement needs proof of a supported replacement.
+    if [ "$short" = opencode-serve ] && ! launchagent_preference_off "$name" &&
+      [ "${LOCAL_AI_AGENTS:-false}" = true ] && [ -x "$HOME/.opencode/bin/opencode" ]; then
       local oc_major
       oc_major="$(opencode_major_version "$HOME/.opencode/bin/opencode" 2>/dev/null || true)"
       if [ "$oc_major" != 2 ]; then
@@ -465,6 +468,7 @@ launchagent_remove_renamed_debug_chrome "$HOME/Library/LaunchAgents"
 
 # ── Company plugin LaunchAgents (issue #145, step 6b) ─────────────
 # Render each verified plugin's templates; labels must be declared.
+plugin_failed=false
 if [ -f "$SOURCE_DIR/lib/plugin-extensions.sh" ] && command -v yq >/dev/null 2>&1; then
   # shellcheck source=/dev/null
   source "$SOURCE_DIR/lib/plugin.sh"
@@ -472,13 +476,14 @@ if [ -f "$SOURCE_DIR/lib/plugin-extensions.sh" ] && command -v yq >/dev/null 2>&
   source "$SOURCE_DIR/lib/plugin-capabilities.sh"
   # shellcheck source=/dev/null
   source "$SOURCE_DIR/lib/plugin-extensions.sh"
-  plugin_launchagents_pass || echo "⚠ Some plugin LaunchAgents did not load (see above)" >&2
+  plugin_launchagents_pass || plugin_failed=true
 fi
 
-if [ "$failed" -eq 0 ]; then
-  echo "✓ All LaunchAgents active"
-else
+if [ "$failed" -ne 0 ]; then
   echo "⚠ $failed LaunchAgent(s) need manual follow-up: ${failed_names[*]}" >&2
   exit 1
+fi
+if [ "$plugin_failed" = false ]; then
+  echo "✓ All LaunchAgents active"
 fi
 

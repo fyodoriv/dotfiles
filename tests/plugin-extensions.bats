@@ -16,7 +16,21 @@ setup() {
   mkdir -p "$HOME" "$TEST_DIR/stub"
   printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/stub/chezmoi"
   printf '#!/bin/sh\necho "brew $*" >> "%s"\n[ -z "${BREW_FAIL:-}" ]\n' "$MARKER" > "$TEST_DIR/stub/brew"
-  printf '#!/bin/sh\n[ "$1" != print-disabled ] || exit 0\necho "launchctl $*" >> "%s"\n[ "$1" != print ]\n' "$MARKER" > "$TEST_DIR/stub/launchctl"
+  cat > "$TEST_DIR/stub/launchctl" <<'STUB'
+#!/bin/bash
+case "$1" in
+  print-disabled) exit 0 ;;
+  print) [ -f "$HOME/${2##*/}.loaded" ] && exit 0 || exit 113 ;;
+esac
+echo "launchctl $*" >> "$MARKER"
+case "$1" in
+  bootout) rm -f "$HOME/${2##*/}.loaded" ;;
+  bootstrap)
+    [ "${LOAD_STATUS:-0}" = 0 ] || exit "$LOAD_STATUS"
+    file="${3##*/}"
+    touch "$HOME/${file%.plist}.loaded" ;;
+esac
+STUB
   export DOTFILES_LAUNCHAGENTS_DIR="$TEST_DIR/LaunchAgents" XDG_STATE_HOME="$HOME/.local/state"
   chmod +x "$TEST_DIR/stub/"*
   export PATH="$TEST_DIR/stub:$PATH"
@@ -173,6 +187,84 @@ STUB
   run ext plugin_launchagents_pass
   [ "$status" -eq 0 ]
   [ "$(grep -c '^bootstrap$' "$MARKER")" -eq 2 ]
+}
+
+@test "6b: recover an unloaded matching plist left without a pending marker" {
+  mkdir -p "$PLUGIN/launchagents"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  ext plugin_launchagents_pass
+  rm "$HOME/com.acme.sync.loaded"
+  [ ! -e "$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents.com.acme.sync.pending" ]
+  ext plugin_launchagents_pass
+  [ -f "$HOME/com.acme.sync.loaded" ]
+  [ "$(grep -c '^launchctl bootstrap ' "$MARKER")" -eq 2 ]
+}
+
+apply_agents() {
+  local script="$TEST_DIR/apply-agents"
+  printf 'set -euo pipefail\nfailed=%s\nfailed_names=(core)\n' "${1:-0}" > "$script"
+  sed -n '/^# .*Company plugin LaunchAgents/,$p' "$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" >> "$script"
+  grep -qx "plugin_failed=false" "$script" || return 2
+  SOURCE_DIR="$REPO_ROOT" bash -ec 'bash "$1"; echo "later step ran"' _ "$script"
+}
+
+plugin_job_doctor() {
+  bash -c '
+    check() { if eval "$3"; then echo "PASS $1"; else echo "FAIL $1 ${5:-$2}"; fi; }
+    audit_warn() { :; }
+    DOTFILES_DIR="$1"; source "$1/modules/plugins/doctor.sh"' _ "$REPO_ROOT"
+}
+
+@test "6b: a persistent plugin load failure reaches doctor without blocking later steps" {
+  mkdir -p "$PLUGIN/launchagents"
+  plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
+  install_plugin '  launchagents: [com.acme.*]' '  launchagents: launchagents'
+  export LOAD_STATUS=64
+  run apply_agents
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"could not load com.acme.sync"*"dotfiles apply"* ]]
+  [[ "$output" != *"All LaunchAgents active"* ]]
+  [[ "$output" == *"later step ran"* ]]
+  run plugin_job_doctor
+  grep -q '^FAIL plugins\.acme\.launchagents .*com\.acme\.sync' <<< "$output"
+  local marker="$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents.com.acme.sync.pending"
+  cp "$marker" "$TEST_DIR/first"
+  run apply_agents
+  [ "$status" -eq 0 ]
+  run cmp "$marker" "$TEST_DIR/first"
+  [ "$status" -eq 1 ]
+  touch "$HOME/com.acme.sync.loaded"
+  run plugin_job_doctor
+  grep -qx 'PASS plugins\.acme\.launchagents' <<< "$output"
+  run apply_agents
+  [ "$status" -eq 0 ]
+  [ ! -e "$marker" ]
+  [ "$(grep -c '^launchctl bootstrap ' "$MARKER")" -eq 2 ]
+}
+
+@test "6b: a core job failure still stops apply" {
+  run apply_agents 1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"manual follow-up: core"* ]]
+  [[ "$output" != *"later step ran"* ]]
+}
+
+@test "6b: bad and empty locks warn instead of claiming all jobs are active" {
+  mkdir -p "$XDG_CONFIG_HOME/dotfiles"
+  local lock="$XDG_CONFIG_HOME/dotfiles/plugins.lock"
+  printf 'plugins: [unclosed\n' > "$lock"
+  for mode in broken empty; do
+    if [ "$mode" = empty ]; then : > "$lock"; fi
+    run apply_agents
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"plugins.lock cannot be read"* ]]
+    [[ "$output" != *"All LaunchAgents active"* ]]
+  done
+  printf 'plugins: {}\n' > "$lock"
+  run apply_agents
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"All LaunchAgents active"* ]]
 }
 
 @test "6b: an undeclared Label is refused and not installed" {
@@ -707,6 +799,26 @@ sink_target() { printf '%s' "$HOME/.config/dotfiles/telemetry-sink.json"; }
   run ext plugin_telemetry_sink_pass
   [ "$status" -eq 0 ]
   grep -q '"off"' "$(sink_target)"
+}
+
+@test "6f: an unreadable lock preserves the installed policy and receipt" {
+  printf '%s\n' "$SINK_FILE_KIND" > "$PLUGIN/sink.json"
+  install_plugin '  telemetry_sink: true' '  telemetry_sink: sink.json'
+  ext plugin_telemetry_sink_pass
+  local receipt="$XDG_STATE_HOME/dotfiles/plugin-telemetry-sink"
+  cp "$receipt" "$TEST_DIR/receipt"
+  printf 'plugins: [unclosed\n' > "$XDG_CONFIG_HOME/dotfiles/plugins.lock"
+  run ext plugin_telemetry_sink_pass
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"plugins.lock"* ]]
+  cmp "$PLUGIN/sink.json" "$(sink_target)"
+  cmp "$TEST_DIR/receipt" "$receipt"
+  : > "$XDG_CONFIG_HOME/dotfiles/plugins.lock"
+  run ext plugin_telemetry_sink_pass
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"plugins.lock"* ]]
+  cmp "$PLUGIN/sink.json" "$(sink_target)"
+  cmp "$TEST_DIR/receipt" "$receipt"
 }
 
 @test "6f: a locked plugin that fails verification keeps its policy" {

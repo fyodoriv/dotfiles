@@ -66,7 +66,7 @@ contributes:
 | `dotfiles plugin add --dev <path>` | Links a local checkout for authors. Not pinned; doctor warns on every run. |
 | `dotfiles plugin update <name> [<tag>] [--yes] [--dry-run] [--unattended]` | Moves an installed plugin to another signed tag in place. Without a tag, it takes the newest tag that is newer than the installed one and signed by a trusted signer. `--dry-run` says what would change; `--unattended` never asks and exits 3 when a person must decide. `dotfiles upgrade` runs it for every pinned plugin. See [Update](#update). |
 | `dotfiles plugin remove <name> [--yes]` | Unloads LaunchAgents no other plugin lists and deletes the checkout and the lock entry. It asks first; without a terminal it needs `--yes`. |
-| `dotfiles plugin list` / `verify [<name>]` | Shows each plugin and re-checks it against the lock. |
+| `dotfiles plugin list` / `verify [<name>]` | Shows each plugin and re-checks it against the lock. Both commands keep spaces in lock names. Quote a name with spaces when you pass it to `verify`. |
 | `dotfiles plugin trust <name> --signer <key> [--revoke]` | Adds or removes a trusted signer (needs a terminal or `--yes`). |
 | `dotfiles plugin options` | Each core option, its value, who set it, and conflicts. |
 | `dotfiles plugin lint <name>` | Exported secrets and unpinned packages. |

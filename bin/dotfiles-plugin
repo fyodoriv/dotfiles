@@ -664,23 +664,28 @@ cmd_migrate() {
 }
 
 cmd_list() {
-  local name state
-  for name in $(plugin_lock_names); do
+  local name names state
+  names="$(plugin_lock_names)" || return 1
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
     if plugin_verify "$name" >/dev/null 2>&1; then state=ok; else state=DISABLED; fi
     [ "$(plugin_lock_get "$name" dev)" != true ] || state="$state (dev)"
     printf '%s\t%s\t%.12s\t%s\n' "$name" "$(plugin_lock_get "$name" ref)" \
       "$(plugin_lock_get "$name" commit)" "$state"
-  done
+  done < <(printf '%s\n' "$names")
 }
 
 cmd_verify() {
-  local name names="${1:-}" failed=0
-  if [ -z "$names" ]; then
-    names="$(plugin_lock_names)" || return 1
+  local name names failed=0
+  if [ -n "${1:-}" ]; then
+    plugin_verify "$1"
+    return
   fi
-  for name in $names; do
+  names="$(plugin_lock_names)" || return 1
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
     plugin_verify "$name" || failed=1
-  done
+  done < <(printf '%s\n' "$names")
   return "$failed"
 }
 

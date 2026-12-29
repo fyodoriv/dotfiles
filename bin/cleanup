@@ -257,9 +257,16 @@ cleanup_main() {
   clean "Gradle daemon logs" "$HOME/.gradle/daemon"
   clean_gradle_caches
 
+  local missing_fd=false
+  if ! command -v fd >/dev/null 2>&1 &&
+     { [ -d "$HOME/.cache/node-compile" ] || [ -d "$HOME/Library/Logs" ] || [ -d "$HOME/.dotfiles-snapshots" ]; }; then
+    warn "Skipped Node compile cache, user logs and old snapshots: fd is missing. Run brew install fd and retry cleanup."
+    missing_fd=true
+  fi
+
   # Node compile cache: one folder per Node version and arch; old versions
   # (2.8 GB for a Rosetta-era x64 Node on the owner's Mac) are never read.
-  if [ -d "$HOME/.cache/node-compile" ]; then
+  if ! $missing_fd && [ -d "$HOME/.cache/node-compile" ]; then
     # shellcheck disable=SC2016 # Expand HOME in the child shell.
     clean "Node compile cache (>14d)" "" 'fd -t d -d 1 --changed-before 14d . "$HOME/.cache/node-compile" --exec rm -rf {} 2>/dev/null'
   fi
@@ -268,7 +275,7 @@ cleanup_main() {
   clean "Xcode derived data" "$HOME/Library/Developer/Xcode/DerivedData"
 
   # macOS system logs (user-level)
-  if [ -d "$HOME/Library/Logs" ]; then
+  if ! $missing_fd && [ -d "$HOME/Library/Logs" ]; then
     # shellcheck disable=SC2016 # Expand HOME in the child shell.
     clean "User logs" "$HOME/Library/Logs" 'fd -e log --changed-before 14d . "$HOME/Library/Logs" --exec rm -f {} 2>/dev/null'
   fi
@@ -294,9 +301,15 @@ cleanup_main() {
     clean "Docker build cache older than 7 days" "" "docker builder prune -f --filter until=168h"
   fi
 
-  prune_old_dirs "snapshot(s)" "$HOME/.dotfiles-snapshots" 10
+  if ! $missing_fd; then
+    prune_old_dirs "snapshot(s)" "$HOME/.dotfiles-snapshots" 10
+  fi
 
   echo ""
+  if $missing_fd; then
+    if ! $DRY_RUN; then log_run cleanup "$cleaned_count" error; fi
+    return 1
+  fi
   if $DRY_RUN; then
     echo -e "${GREEN}Done!${NC} Run without --dry-run to actually clean."
   else

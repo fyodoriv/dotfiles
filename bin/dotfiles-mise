@@ -50,6 +50,7 @@ remove_old_prune_tags() {
       echo "✓ Removed fetch.pruneTags = true from ${file/#"$HOME"/$home_label}"
     else
       echo "dotfiles-mise: could not remove fetch.pruneTags from ${file/#"$HOME"/$home_label}" >&2
+      : > "$DOTFILES_MISE_PRUNE_FAILED"
     fi
   done < <(old_prune_tags_files)
 }
@@ -169,6 +170,7 @@ case "$cmd" in
     stamp_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-mise-stamp.XXXXXX")"
     trap 'rm -rf "$stamp_dir"' EXIT
     export DOTFILES_MISE_SNAPSHOT_STAMP="$stamp_dir/snapshot-done"
+    export DOTFILES_MISE_PRUNE_FAILED="$stamp_dir/prune-failed"
     # Track existing targets before the capture opens so even the first apply
     # has a real pre-bootstrap checkpoint for `mise dot undo`.
     if [ "$dry_run" -eq 0 ]; then
@@ -188,6 +190,8 @@ case "$cmd" in
     fi
     label="dotfiles-mise $cmd"
     run_mise ${env_args[@]+"${env_args[@]}"} dot capture --label "$label" -- "${bootstrap[@]}"
+    # The setting that stays deletes local tags at the next fetch.
+    [ ! -e "$DOTFILES_MISE_PRUNE_FAILED" ] || exit 1
     ;;
   undo)
     rc=0

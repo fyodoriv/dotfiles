@@ -281,3 +281,15 @@ SH
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(git config -f "$HOME/.gitconfig" fetch.pruneTags)" = true ] || { cat "$HOME/.gitconfig"; return 1; }
 }
+
+@test "dotfiles-mise apply fails when it cannot remove fetch.pruneTags (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  printf '[fetch]\n\tpruneTags = true\n' > "$HOME/.gitconfig"
+  : > "$HOME/.gitconfig.lock"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"could not remove fetch.pruneTags"* ]]
+  grep -q pruneTags "$HOME/.gitconfig"
+  grep -q "^bootstrap --yes" "$CALLS"
+}

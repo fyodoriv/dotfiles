@@ -618,7 +618,13 @@ dotfiles doctor --trends     # show pass/fail/fix trend over time
 `dotfiles doctor --list` first to copy the exact ID. See
 [override storage](docs/faq.md#how-do-i-permanently-skip-a-check).
 
-**What `--fix` does (and doesn't do):** creates missing symlinks, loads LaunchAgents, sets git config defaults, and installs missing Homebrew packages. It **never** deletes files, overwrites personal config (`~/.zshrc.local`, `~/.gitconfig.local`), or runs destructive commands. Safe to run repeatedly.
+**Before `dotfiles doctor --fix` or `dotfiles apply`**, commit or back up
+edits to tracked files in `git-hooks/` in the applied checkout. Git repair
+restores changed hooks from `HEAD`. This discards staged and unstaged edits.
+
+Repair also creates missing symlinks, loads LaunchAgents, sets Git defaults
+and installs missing Homebrew packages. Keep personal settings in
+`~/.zshrc.local` and `~/.gitconfig.local`.
 
 The AC timer repair uses cached sudo credentials when available and returns
 without a password prompt otherwise. If quiet output lists

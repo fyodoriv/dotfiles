@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Tests for .chezmoiscripts/run_after_claude-settings-env.sh — pins
-# AGENT_GUARD_DEPTH_MAX=2 and CLAUDE_CODE_AUTO_COMPACT_WINDOW=350000 in
+# AGENT_GUARD_DEPTH_MAX=2 and CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000 in
 # ~/.claude/settings.json env.
 
 load test_helper
@@ -31,7 +31,7 @@ teardown() { rm -rf "$TEST_DIR"; }
 }
 
 @test "is a no-op when the value is already set" {
-  echo '{"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$HOME/.claude/settings.json"
+  echo '{"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"200000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$HOME/.claude/settings.json"
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -100,13 +100,13 @@ teardown() { rm -rf "$TEST_DIR"; }
 
 @test "--print-desired prints the pinned env" {
   run bash "$SCRIPT" --print-desired
-  [ "$output" = '{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}' ]
+  [ "$output" = '{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"200000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}' ]
 }
 
 @test "writes the auto-compact window" {
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW' "$HOME/.claude/settings.json")" = "350000" ]
+  [ "$(jq -r '.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW' "$HOME/.claude/settings.json")" = "200000" ]
 }
 
 @test "turns on agent teams (owner 2026-12-03)" {
@@ -115,14 +115,30 @@ teardown() { rm -rf "$TEST_DIR"; }
   [ "$(jq -r '.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS' "$HOME/.claude/settings.json")" = "1" ]
 }
 
-@test "auto-compact runs at least 30k below the guard's tool-budget line" {
-  # The guard refuses tool calls above AGENT_GUARD_TOOL_CONTEXT (default
-  # 400000) when nobody can answer. Compaction must come first.
+@test "an apply moves an installed 350000 window to 200000" {
+  echo '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000"}}' > "$HOME/.claude/settings.json"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW' "$HOME/.claude/settings.json")" = "200000" ]
+}
+
+@test "an apply replaces a window a person set in settings.json env, not autoCompactWindow" {
+  echo '{"autoCompactWindow":600000,"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"500000"}}' > "$HOME/.claude/settings.json"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW' "$HOME/.claude/settings.json")" = "200000" ]
+  [ "$(jq -r '.autoCompactWindow' "$HOME/.claude/settings.json")" = "600000" ]
+}
+
+@test "auto-compact runs at least 30k below the guard's first warning line" {
+  # agent-usage-guard warns at AGENT_GUARD_CONTEXT_WARN (default 300000),
+  # limits tool calls at AGENT_GUARD_TOOL_CONTEXT (400000) and asks at
+  # AGENT_GUARD_CONTEXT_HARD (500000). Compaction must come before all three.
   want="$(bash "$SCRIPT" --print-desired)"
   window="$(printf '%s' "$want" | jq -r '.CLAUDE_CODE_AUTO_COMPACT_WINDOW | tonumber')"
-  guard="$(printf '%s' "$want" | jq -r '.AGENT_GUARD_TOOL_CONTEXT // "400000" | tonumber')"
+  warn="$(printf '%s' "$want" | jq -r '.AGENT_GUARD_CONTEXT_WARN // "300000" | tonumber')"
   [ "$window" -ge 100000 ]
-  [ $((guard - window)) -ge 30000 ]
+  [ $((warn - window)) -ge 30000 ]
 }
 
 @test "pins AGENT_GUARD_AGENT_MAX=10 so 10 agents can run at once (owner 2026-11-06)" {

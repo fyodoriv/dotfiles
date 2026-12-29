@@ -22,11 +22,13 @@
 # AGENT_MAX, AGENT_TOKENS_MAX, DEPTH_MAX and ROLLING_MAX limits with
 # `dotfiles guard-limits set` (2026-11-29); see GUARD_LIMITS_TABLE below.
 #
-# CLAUDE_CODE_AUTO_COMPACT_WINDOW=350000 makes Claude Code compact a
-# conversation near 350k tokens. The guard refuses tool calls above 400k
-# (AGENT_GUARD_TOOL_CONTEXT) when nobody can answer, which stopped day-long
-# /goal runs (2026-10-25). Compacting first keeps a run below that line.
-# Keep it at least 30k below the guard's line (tests/claude-settings-env.bats).
+# CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000 makes Claude Code compact a
+# conversation before it reaches 200k tokens. Every turn reads the whole
+# context again, and a trial at 200000 read 37% fewer tokens per turn
+# (2026-12-29, dotfiles#1728). Compacting also keeps a /goal run below the
+# guard's 400k tool-budget line, where nobody can answer (2026-10-25).
+# Keep it at least 30k below the guard's 300k warning line
+# (tests/claude-settings-env.bats).
 #
 # CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 turns on Claude Code agent teams
 # (https://code.claude.com/docs/en/agent-teams): a lead session can start
@@ -91,7 +93,7 @@ if [ "${1:-}" = "--print-limits" ]; then
   exit 0
 fi
 
-DESIRED_ENV="{\"AGENT_GUARD_AGENT_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_MAX)\",\"AGENT_GUARD_AGENT_TOKENS_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_TOKENS_MAX)\",\"AGENT_GUARD_DEPTH_MAX\":\"$(_guard_value AGENT_GUARD_DEPTH_MAX)\",\"AGENT_GUARD_LIMIT_ASK_PERCENT\":\"95\",\"AGENT_GUARD_LIMIT_DENY_PERCENT\":\"98\",\"AGENT_GUARD_ROLLING_MAX\":\"$(_guard_value AGENT_GUARD_ROLLING_MAX)\",\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"350000\",\"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS\":\"1\"}"
+DESIRED_ENV="{\"AGENT_GUARD_AGENT_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_MAX)\",\"AGENT_GUARD_AGENT_TOKENS_MAX\":\"$(_guard_value AGENT_GUARD_AGENT_TOKENS_MAX)\",\"AGENT_GUARD_DEPTH_MAX\":\"$(_guard_value AGENT_GUARD_DEPTH_MAX)\",\"AGENT_GUARD_LIMIT_ASK_PERCENT\":\"95\",\"AGENT_GUARD_LIMIT_DENY_PERCENT\":\"98\",\"AGENT_GUARD_ROLLING_MAX\":\"$(_guard_value AGENT_GUARD_ROLLING_MAX)\",\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"200000\",\"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS\":\"1\"}"
 
 if [ "${1:-}" = "--print-desired" ]; then
   printf '%s\n' "$DESIRED_ENV"

@@ -340,6 +340,75 @@ STUB
   [ ! -e "$TEMP_BROWSER_STATE_DIR/lock" ]
 }
 
+@test "a legacy lease stays held until release stops its matching browser" {
+  printf '#!/bin/bash\nexec -a "$*" sleep 300\n' > "$TEMP_BROWSER_CHROME"
+  "$SCRIPT" acquire --owner a --reason first >/dev/null
+  pid="$(cat "$TEMP_BROWSER_STATE_DIR/lock/pid")"
+  rm "$TEMP_BROWSER_STATE_DIR/lock/start"
+  run "$SCRIPT" acquire --owner b --reason second
+  if [ "$status" -ne 3 ]; then kill "$pid" || true; fi
+  [ "$status" -eq 3 ]
+  "$SCRIPT" release --owner a
+  ! kill -0 "$pid" 2>/dev/null
+}
+
+@test "a failed start time lookup stops the just-launched browser" {
+  printf '#!/bin/bash\necho "$2" > "$TEMP_BROWSER_STATE_DIR/launched"\nexit 1\n' > "$TEST_DIR/ps"
+  chmod +x "$TEST_DIR/ps"
+  export PATH="$TEST_DIR:$PATH"
+  run "$SCRIPT" acquire --owner a --reason first
+  [ "$status" -eq 1 ]
+  pid="$(cat "$TEMP_BROWSER_STATE_DIR/launched")"
+  if kill -0 "$pid" 2>/dev/null; then kill "$pid"; return 1; fi
+  [ ! -d "$TEMP_BROWSER_STATE_DIR/lock" ]
+}
+
+@test "an expired lease never stops a replacement with the same PID" {
+  "$SCRIPT" acquire --owner a --reason first >/dev/null
+  lock="$TEMP_BROWSER_STATE_DIR/lock"
+  replacement="$(cat "$lock/pid")"
+  echo 'Mon Jan  1 00:00:00 2001' > "$lock/start"
+  echo 1 > "$lock/expires"
+  run "$SCRIPT" acquire --owner b --reason second
+  survived=no
+  if kill -0 "$replacement" 2>/dev/null; then
+    survived=yes
+    kill "$replacement"
+  fi
+  [ "$status" -eq 0 ]
+  [ "$survived" = yes ]
+}
+
+@test "a PID-less headed lease cannot hand out an old CDP endpoint" {
+  lock="$TEMP_BROWSER_STATE_DIR/lock"
+  mkdir -p "$lock"
+  echo 1 > "$lock/expires"
+  echo 1 > "$lock/headed"
+  echo 9399 > "$lock/port"
+  printf '#!/bin/bash\necho old-browser\n' > "$TEST_DIR/curl"
+  chmod +x "$TEST_DIR/curl"
+  export PATH="$TEST_DIR:$PATH" TEMP_BROWSER_READY_TIMEOUT=1
+  run "$SCRIPT" acquire --owner b --reason second
+  [ "$status" -eq 1 ]
+  [ ! -e "$TEMP_BROWSER_STATE_DIR/launch-args" ]
+  [ ! -e "$ONEPASSWORD_CALLS" ]
+}
+
+@test "a new empty lock allows the acquirer to write its PID" {
+  mkdir -p "$TEMP_BROWSER_STATE_DIR/lock"
+  run "$SCRIPT" acquire --owner b --reason second
+  [ "$status" -eq 3 ]
+  [ ! -e "$TEMP_BROWSER_STATE_DIR/lock/owner" ]
+}
+
+@test "an empty lock left by an interrupted mkdir becomes recoverable" {
+  mkdir -p "$TEMP_BROWSER_STATE_DIR/lock"
+  touch -t 200101010000 "$TEMP_BROWSER_STATE_DIR/lock"
+  run "$SCRIPT" acquire --owner b --reason second
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TEMP_BROWSER_STATE_DIR/lock/owner")" = b ]
+}
+
 @test "an expired PID-less acquisition is recoverable" {
   "$SCRIPT" acquire --owner agent-a --reason first >/dev/null
   old_chrome_pid="$(cat "$TEMP_BROWSER_STATE_DIR/lock/pid")"

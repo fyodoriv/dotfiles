@@ -167,6 +167,47 @@ wait_for_line() { local i; for i in $(seq 50); do grep -q -- "$1" "$2" 2>/dev/nu
   kill -0 "$(cat "$TEST_DIR/chrome.pid")"
 }
 
+@test "quit skips a reused 1Password helper PID" {
+  export FIXTURE="$TEST_DIR" DOTFILES_AGENT_BROWSER_1PASSWORD="$TEST_DIR/bin/helper"
+  cat > "$TEST_DIR/bin/helper" <<'STUB'
+#!/bin/bash
+[ "$1" = enable ] || exit 0
+echo $$ > "$FIXTURE/helper.pid"
+STUB
+  # Simulate reuse after the helper exits. Record attempted signals without
+  # ever sending one to the retired PID.
+  cat > "$TEST_DIR/bin/ps" <<'STUB'
+#!/bin/bash
+if [ -f "$FIXTURE/reused" ] && [[ " $* " == *" $(cat "$FIXTURE/helper.pid") "* ]]; then
+  echo 'Mon Jan  1 00:00:00 2001'
+else
+  exec /bin/ps "$@"
+fi
+STUB
+  cat > "$TEST_DIR/signals" <<'STUB'
+kill() {
+  if [ -f "$FIXTURE/reused" ] && [ "${!#}" = "$(cat "$FIXTURE/helper.pid")" ]; then
+    [ "$1" = -0 ] || echo "$*" >> "$FIXTURE/wrong-signal"
+    return 0
+  fi
+  builtin kill "$@"
+}
+STUB
+  chmod +x "$TEST_DIR/bin/helper" "$TEST_DIR/bin/ps"
+  PATH="$TEST_DIR/bin:$PATH" BASH_ENV="$TEST_DIR/signals" \
+    "$RELAY" "$TEST_DIR/bin/fake-chrome" --remote-debugging-port=9333 "--user-data-dir=$TEST_DIR/profile" &
+  relay=$!
+  echo "$relay" > "$TEST_DIR/relay.pid"
+  wait_for "$TEST_DIR/helper.pid"
+  for _ in $(seq 50); do kill -0 "$(cat "$TEST_DIR/helper.pid")" 2>/dev/null || break; sleep 0.1; done
+  ! kill -0 "$(cat "$TEST_DIR/helper.pid")" 2>/dev/null
+  touch "$TEST_DIR/reused"
+  kill -TERM "$relay"
+  wait "$relay"
+  rm "$TEST_DIR/relay.pid"
+  [ ! -e "$TEST_DIR/wrong-signal" ]
+}
+
 @test "no 1Password helper without a profile or with port 0" {
   fake_1password_helper
   printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/bin/fake-chrome"
@@ -215,6 +256,7 @@ wait_for_line() { local i; for i in $(seq 50); do grep -q -- "$1" "$2" 2>/dev/nu
 fake_build_tree() {
   mkdir -p "$TEST_DIR/repo/bin" "$TEST_DIR/repo/lib"
   cp "$RELAY" "$TEST_DIR/repo/bin/dotfiles-quit-relay"
+  cp "$BATS_TEST_DIRNAME/../lib/process-start.sh" "$TEST_DIR/repo/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/quit-watcher.swift" "$TEST_DIR/repo/lib/"
   cat > "$TEST_DIR/bin/swiftc" <<EOF2
 #!/bin/bash

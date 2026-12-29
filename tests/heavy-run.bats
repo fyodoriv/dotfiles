@@ -3517,3 +3517,35 @@ hold_slot_without_owner() {
   run "$SCRIPT" --load-report week
   [ "$status" -eq 2 ]
 }
+
+# An exclusive run that holds nothing must not name the wait of the runs after it.
+@test "heavy-run: a run behind a memory hold is not counted behind a skipped exclusive run" {
+  local pressure="$BATS_TEST_TMPDIR/pressure" log="$HEAVY_RUN_DIR/waits.log"
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MIN_FREE_PCT=0 HEAVY_RUN_PROBE="cat '$pressure' 2>/dev/null || true"
+  start_fifo_holder
+  wait_held
+  "$SCRIPT" --exclusive true &
+  wait_queued 1 "exclusive: waiting for 1 running run(s) to end"
+  echo "memory pressure critical" >"$pressure"
+  "$SCRIPT" true &
+  wait_queued 2 "memory pressure critical"
+  "$SCRIPT" true &
+  wait_queued 3 "behind"
+  sleep 2
+  rm "$pressure"
+  release_fifo_holder
+  wait
+  [ "$(grep -c ' behind=memory\.critical:[1-9]' "$log")" -eq 1 ]
+  [ "$(grep -c 'behind=[^ ]*exclusive' "$log")" -eq 0 ]
+}
+
+# 0.6 s at the head and 0.6 s behind round to 1 and 1, with waited=1.
+@test "heavy-run: --load-report never counts more than a run waited" {
+  mkdir -p "$HEAVY_RUN_DIR"
+  echo "$(date +%Y-%m-%dT%H:%M:%S) waited=3600 pid=1 slot=1 kind=tests why=slots:7200 would=0,0,0,0 head=slots:3600 behind=slots:3600" >"$HEAVY_RUN_DIR/waits.log"
+  run "$SCRIPT" --load-report
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ slots\ +0\.50\ +0\.50\ +0\.00 ]]
+  [[ "$output" =~ total\ +0\.50\ +0\.50\ +0\.00 ]]
+  [[ "$output" == *"with a level and a place: 100% of 3600 waiting seconds"* ]]
+}

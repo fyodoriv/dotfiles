@@ -150,6 +150,10 @@ When the installer needs to save choices, it installs missing `yq` with
 Homebrew first. If saving fails, the installer stops before apply and puts
 back the previous chezmoi configuration.
 
+The chezmoi configuration is `chezmoi/chezmoi.yaml` below `XDG_CONFIG_HOME`,
+or below `~/.config` when that variable is not set. The backup records the
+place, and restore writes there.
+
 The script backs up, runs `chezmoi apply`, heals with `dotfiles doctor
 --fix`, verifies with `chezmoi verify` and that zsh runs (errors zsh prints
 while starting are a warning), and then runs

@@ -40,7 +40,9 @@ set -uo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 BACKUP_ROOT="$STATE_DIR/install-backups"
-CHEZMOI_CONFIG="$HOME/.config/chezmoi/chezmoi.yaml"
+# chezmoi reads its config below XDG_CONFIG_HOME when that is set (#1762).
+HOME_CHEZMOI_CONFIG="$HOME/.config/chezmoi/chezmoi.yaml"
+CHEZMOI_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
 DOCTOR="${DOTFILES_INSTALL_DOCTOR:-$REPO_DIR/bin/dotfiles-doctor}"
 CONFIG_BIN="${DOTFILES_INSTALL_CONFIG:-$REPO_DIR/bin/dotfiles-config}"
@@ -267,7 +269,8 @@ record_links() { # <backup dir>
       rel="${rel%/*}"
       [ ! -L "$HOME/$rel" ] || printf '%s\t%s\n' "$rel" "$(readlink "$HOME/$rel")"
     done
-  done < <(cat "$1/targets.txt" "$1/launchagents.txt" && printf '%s\n' "${CHEZMOI_CONFIG#"$HOME"/}") |
+  done < <(cat "$1/targets.txt" "$1/launchagents.txt"
+    [[ "$CHEZMOI_CONFIG" != "$HOME"/* ]] || printf '%s\n' "${CHEZMOI_CONFIG#"$HOME"/}") |
     LC_ALL=C sort -u > "$1/links.txt"
 }
 
@@ -392,13 +395,23 @@ remove_path() { # <backup dir> <path below HOME>
   fi
 }
 
+# Remove the chezmoi config. XDG_CONFIG_HOME can put it outside $HOME.
+remove_config() { # <backup dir>
+  case "$CHEZMOI_CONFIG" in
+    "$HOME"/*) remove_path "$1" "${CHEZMOI_CONFIG#"$HOME"/}" ;;
+    *) rm -f "$CHEZMOI_CONFIG" ;;
+  esac
+}
+
 # Remove the folders that did not exist before the run and are empty now,
 # children first. Backups made before absent-dirs.txt skip this.
 remove_created_dirs() {
-  local rel
+  local rel state="${CHEZMOI_CONFIG%/*}"
   [ -f "$1/absent-dirs.txt" ] || return 0
   # chezmoi's own state file, in a folder that the run created.
-  ! grep -qxF .config/chezmoi "$1/absent-dirs.txt" || remove_path "$1" .config/chezmoi/chezmoistate.boltdb
+  if [[ "$state" == "$HOME"/* ]] && grep -qxF -- "${state#"$HOME"/}" "$1/absent-dirs.txt"; then
+    remove_path "$1" "${state#"$HOME"/}/chezmoistate.boltdb"
+  fi
   while IFS= read -r rel; do
     if [ -n "$rel" ] && [ -d "$HOME/$rel" ]; then remove_path "$1" "$rel"; fi
   done < <(LC_ALL=C sort -ru "$1/absent-dirs.txt")
@@ -456,7 +469,7 @@ plan_chezmoi_config_restore() {
 restore_chezmoi_config() {
   local backup="$1" dir tmp folder
   if [ ! -f "$backup" ]; then
-    remove_path "$(dirname "$backup")" "${CHEZMOI_CONFIG#"$HOME"/}"
+    remove_config "$(dirname "$backup")"
     return 0
   fi
   if folder="$(changed_folder "$(dirname "$backup")" "${CHEZMOI_CONFIG#"$HOME"/}")"; then
@@ -486,6 +499,10 @@ do_restore() {
   [ -n "$id" ] || { say "No backup found in $BACKUP_ROOT"; return 1; }
   dir="$BACKUP_ROOT/$id"
   [ -f "$dir/files.tar.gz" ] || { say "Backup $id not found in $BACKUP_ROOT"; return 1; }
+  # Restore the config where this backup found it. A backup without
+  # config-path used the place below $HOME.
+  CHEZMOI_CONFIG="$HOME_CHEZMOI_CONFIG"
+  if [ -f "$dir/config-path" ]; then CHEZMOI_CONFIG="$(cat "$dir/config-path")" || return 1; fi
   plan_chezmoi_config_restore "$dir/chezmoi.yaml" "$id" || return 1
   launchagent_read_disabled
   if [ -d "$LAUNCH_AGENTS_DIR" ]; then
@@ -590,11 +607,13 @@ clone_readonly() {
 # the chezmoi config that init wrote and drop the folder. The config goes only
 # when there was none at the start. A failed copy back keeps the folder.
 drop_partial_backup() {
-  local dir="$1" config="${CHEZMOI_CONFIG#"$HOME"/}"
+  local dir="$1" shown="$CHEZMOI_CONFIG"
+  # shellcheck disable=SC2088 # text to show, not a path to open
+  [[ "$shown" != "$HOME"/* ]] || shown="~/${shown#"$HOME"/}"
   if [ -f "$dir/config-was-absent" ]; then
-    remove_path "$dir" "$config"
+    remove_config "$dir"
   elif [ -f "$dir/chezmoi.yaml" ] && ! cp "$dir/chezmoi.yaml" "$CHEZMOI_CONFIG"; then
-    say "✗ Could not put back ~/$config. Your copy is in $dir/chezmoi.yaml."
+    say "✗ Could not put back $shown. Your copy is in $dir/chezmoi.yaml."
     return 1
   fi
   remove_created_dirs "$dir"
@@ -733,9 +752,15 @@ cmd_run() {
     say "Cannot create $dir (another install may have started in this second). Nothing was changed. Run the install again."
     exit 1
   }
-  # chezmoi init below creates ~/.config/chezmoi; restore removes it if it is new.
+  # chezmoi init below creates its config folder; restore removes it if it is new.
   : > "$dir/absent-dirs.txt"
   for rel in .config .config/chezmoi; do [ -e "$HOME/$rel" ] || printf '%s\n' "$rel" >> "$dir/absent-dirs.txt"; done
+  rel="${CHEZMOI_CONFIG%/*}"
+  while [[ "$rel" == "$HOME"/* ]]; do
+    [ -e "$rel" ] || printf '%s\n' "${rel#"$HOME"/}" >> "$dir/absent-dirs.txt"
+    rel="${rel%/*}"
+  done
+  printf '%s\n' "$CHEZMOI_CONFIG" > "$dir/config-path"
   home_paths > "$dir/home-before.txt"
   if [ ! -e "$CHEZMOI_CONFIG" ] && [ ! -L "$CHEZMOI_CONFIG" ]; then
     : > "$dir/config-was-absent"
@@ -744,6 +769,9 @@ cmd_run() {
     rm -rf "${dir:?}"
     say "✗ Could not copy $CHEZMOI_CONFIG. Nothing was changed."
     exit 1
+  fi
+  if [ -f "$dir/chezmoi.yaml" ] && [ "$CHEZMOI_CONFIG" != "$HOME_CHEZMOI_CONFIG" ]; then
+    say "  Existing chezmoi config at $CHEZMOI_CONFIG backed up. Saved choices stay unless a flag or the checklist changes them."
   fi
   # Any stop until the backup is complete, Ctrl-C included, removes it.
   trap 'drop_partial_backup "$BACKUP_ROOT/$BACKUP_ID"' EXIT

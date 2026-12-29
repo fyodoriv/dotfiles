@@ -10,6 +10,7 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   export HOME="$TEST_DIR/home" XDG_STATE_HOME="$TEST_DIR/home/.local/state"
   STUBS="$TEST_DIR/stubs"; LOG="$TEST_DIR/calls.log"; STORE="$TEST_DIR/defaults"
+  unset XDG_CONFIG_HOME
   mkdir -p "$HOME/.config/chezmoi" "$STUBS" "$STORE"
   printf '# my zshrc\n' > "$HOME/.zshrc"
   printf 'old-config\n' > "$HOME/.config/chezmoi/chezmoi.yaml"
@@ -17,6 +18,7 @@ setup() {
 
   stub() { printf '#!/bin/bash\n%s\n' "$2" > "$STUBS/$1"; chmod +x "$STUBS/$1"; }
   stub chezmoi 'echo "chezmoi $*" >> "$LOG"
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi"
 if [ -n "${REAL_CHEZMOI:-}" ]; then
   case "$1" in init|execute-template) exec "$REAL_CHEZMOI" "$@" ;; esac
 fi
@@ -31,8 +33,8 @@ case "$1" in
     echo "answers: $DOTFILES_INSTALL_PROFILE $DOTFILES_INSTALL_NAME $DOTFILES_INSTALL_EMAIL" >> "$LOG"
     # Models .chezmoi.yaml.tmpl: the installer env wins, then the saved choice, then off.
     prefs="${DOTFILES_MACOS_PREFERENCES:-}"
-    [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
-    mkdir -p "$HOME/.config/chezmoi"; printf "data: {}\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
+    [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$cfg/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
+    mkdir -p "$cfg"; printf "data: {}\nmacos_preferences: %s\n" "$prefs" > "$cfg/chezmoi.yaml" ;;
   managed)
     [ -z "${STOP_AT_MANAGED:-}" ] || { kill -TERM "$PPID"; exit 0; }
     case "$*" in
@@ -53,7 +55,7 @@ case "$1" in
     [ -z "${SSH_TARGETS:-}" ] || { mkdir -p "$HOME/.ssh"; echo "Host *" > "$HOME/.ssh/config"; }
     [ -z "${SCRIPT_CACHE:-}" ] || { mkdir -p "$HOME/.cache/e2e-tool"; echo x > "$HOME/.cache/e2e-tool/data"; }
     mkdir -p "$HOME/Library/LaunchAgents"; echo plist > "$HOME/Library/LaunchAgents/com.dotfiles.sync.plist"
-    if grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" && [ "${DOTFILES_SKIP_MACOS_DEFAULTS:-}" != 1 ]; then
+    if grep -q "macos_preferences: true" "$cfg/chezmoi.yaml" && [ "${DOTFILES_SKIP_MACOS_DEFAULTS:-}" != 1 ]; then
       defaults write com.apple.dock autohide -bool true; defaults write com.apple.finder X -bool true
       defaults write com.apple.Spotlight orderedItems -array item
       defaults -currentHost write com.apple.controlcenter AirplayReceiver -int 0
@@ -375,6 +377,23 @@ fi'
   local backup; backup="$(ls "$XDG_STATE_HOME/dotfiles/install-backups")"
   [ -f "$XDG_STATE_HOME/dotfiles/install-backups/$backup/defaults/com.apple.dock.plist" ]
   [ "$(cat "$XDG_STATE_HOME/dotfiles/install-backups/$backup/chezmoi.yaml")" = "old-config" ]
+}
+
+@test "install backs up and restores the chezmoi config below XDG_CONFIG_HOME (#1762)" {
+  export XDG_CONFIG_HOME="$HOME/My Settings"
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  echo xdg-config > "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *"New Mac"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"Existing chezmoi config at $XDG_CONFIG_HOME/chezmoi/chezmoi.yaml backed up."* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$XDG_STATE_HOME"/dotfiles/install-backups/*/chezmoi.yaml)" = xdg-config ]
+  # The restore uses the recorded place, also from a shell without the variable.
+  unset XDG_CONFIG_HOME
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/My Settings/chezmoi/chezmoi.yaml")" = xdg-config ]
+  [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = old-config ]
 }
 
 @test "empty installer answers fail before changing saved settings" {

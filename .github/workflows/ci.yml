@@ -101,6 +101,31 @@ jobs:
           DOTFILES_REPOS_DIR="$RUNNER_TEMP" ./bin/heavy-run bats --tap --filter '^Agentfile hook targets' tests/agentfile.bats |
             tee "$RUNNER_TEMP/hook-sync.tap"
           grep -Ex 'ok 1 Agentfile hook targets [^#]+' "$RUNNER_TEMP/hook-sync.tap"
+      - name: Temporary red proof for six removed protections
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          def change(path, old, new):
+              p = Path(path)
+              data = p.read_text()
+              assert data.count(old) == 1, path
+              p.write_text(data.replace(old, new))
+          change("bin/agent-tab", "|*.keychain-db|", "|")
+          change("bin/slack-draft", "shortcuts_attach_button", "composer_send_button")
+          rust = "rust/hook-status/src/main.rs"
+          change(rust, "    file.write_all(input)?;\n", "")
+          change(rust, "    // Unlink before", "    file.write_all(input)?;\n    // Unlink before")
+          change(rust, '        || input.windows(9).filter(|w| *w == b"\\"command\\"").count() != 1\n', "")
+          worker = "lib/work-session-maintenance.py"
+          change(worker, "enterprise is not False or ", "")
+          change(worker, "def profile():", "def profile():\n    time.sleep(0.6)")
+          change("Agentfile.yaml", "session-endpoint-path.sh\"\n    agents: [claude-code]", "session-endpoint-path.sh\"")
+          PY
+          ./bin/heavy-run bats --tap --filter 'upload refuses ssh|attach clicks the attach button|enterprise profile and implicit' tests/agent-tab.bats tests/slack-draft.bats tests/maintenance.bats || echo "Check for three Bats failures"
+          (cd rust && ../bin/heavy-run cargo test --locked --offline --manifest-path hook-status/Cargo.toml) || echo "Check for two Rust failures"
+          DOTFILES_REPOS_DIR="$RUNNER_TEMP" ./bin/heavy-run bats --tap --filter '^Agentfile hook targets' tests/agentfile.bats
+          echo "Unexpected pass with legacy handler"
+          exit 1
       - name: Install dashboard browser fixtures for chart changes
         if: github.event_name == 'pull_request'
         env:

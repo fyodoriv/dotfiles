@@ -8,7 +8,7 @@
 #
 # Lifecycle scope: the tab records live on disk in
 # $AGENT_TAB_STATE_DIR/tabs.json, per user account. Close deletes a record.
-# Writes take a mkdir lock and replace the file with mv (atomic).
+# Writes hold a kernel lock and replace the file with mv (atomic).
 #
 # Usage:
 #   agent-tab open --owner <id> --reason <text> [--lease <s>] <url>  # prints tab id
@@ -39,7 +39,7 @@ set -euo pipefail
 
 STATE_DIR="${AGENT_TAB_STATE_DIR:-$HOME/.local/state/agent-tab}"
 STATE="$STATE_DIR/tabs.json"
-LOCK="$STATE_DIR/lock"
+LOCK="$STATE_DIR/tabs.lock"
 PORT="${AGENT_TAB_PORT:-9223}"
 LEASE="${AGENT_TAB_LEASE_SECONDS:-3600}"
 CDP="http://127.0.0.1:$PORT"
@@ -78,13 +78,14 @@ die() { echo "agent-tab: $1" >&2; exit "${2:-1}"; }
 
 lock() {
   mkdir -p "$STATE_DIR"
-  local i=0
-  until mkdir "$LOCK" 2>/dev/null; do
-    i=$((i + 1))
-    [ "$i" -lt 100 ] || die "state lock busy: $LOCK"
-    sleep 0.05
-  done
-  trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+  # The shell keeps fd 9 open across the read, Chrome call and state update.
+  # Never unlink the file. The kernel releases the lock on the last close.
+  exec 9>> "$LOCK"
+  perl -MFcntl=:flock -e '
+    $SIG{ALRM} = "DEFAULT"; alarm 5;
+    open(my $f, ">&=", 9) or die $!;
+    flock($f, LOCK_EX) or die $!;
+  ' || die "state lock busy: $LOCK"
   [ -f "$STATE" ] || echo '{}' > "$STATE"
 }
 
@@ -472,7 +473,11 @@ cmd_health() {
       echo "  kept $id: live lease held by $holder ($(rec "$id" reason))"
     else
       curl -sf --max-time 5 "$CDP/json/close/$id" >/dev/null || true
-      if [ -f "$STATE" ]; then lock; write_state --arg id "$id" 'del(.[$id])'; rmdir "$LOCK" 2>/dev/null || true; trap - EXIT; fi
+      if [ -f "$STATE" ]; then
+        lock
+        write_state --arg id "$id" 'del(.[$id])'
+        exec 9>&-
+      fi
       echo "  closed $id"
     fi
   done <<< "$tabs"

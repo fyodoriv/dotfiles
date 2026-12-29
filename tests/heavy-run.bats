@@ -1226,7 +1226,7 @@ queue_short_batch() {
   all_short() { [ "${#lines[@]}" -eq 15 ] && [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]; }
   ask_until all_short cat "$EVENTS"
   wait_queued 3 "exclusive: no duration history"
-  grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)"
+  grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)" || dump_queue
   [ "$(grep -c ' waited=0 ' "$HEAVY_RUN_DIR/waits.log")" -eq 16 ]
   # A run is still ending after its echo. Move the clock only after its slot is
   # free: 600s over its history, its end reads as unknown and holds nothing.
@@ -3530,7 +3530,7 @@ hold_slot_without_owner() {
   "$SCRIPT" true &
   wait_queued 2 "memory pressure critical"
   "$SCRIPT" true &
-  wait_queued 3 "behind"
+  wait_queued 3 "behind queue 2"
   sleep 2
   rm "$pressure"
   release_fifo_holder

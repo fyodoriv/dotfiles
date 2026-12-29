@@ -29,7 +29,12 @@ issue creation, edits, comments, and PR reviews. Both forms apply the
 same attribution rules. For regular body and release notes files, the
 wrapper passes the privacy scan's copy to the attribution filter or directly
 to GitHub CLI. Replacing the original file cannot change the checked input.
-The wrapper removes its copy on exit. In `gh api`, `-F` still supplies a field.
+When the wrapper passes that copy directly to GitHub CLI, it forwards
+TERM, INT and HUP to the child. It waits for the child to exit, removes
+the copy and returns the child's exit status. Calls that need no cleanup
+still replace the wrapper with GitHub CLI.
+
+In `gh api`, `-F` still supplies a field.
 A `gh api -F body=@file` value (also `@-`) of a comment, issue or pull
 request call goes through the same attribution filter. A file without an
 attribution line keeps its typed reference and bytes. Other calls stay

@@ -5,6 +5,17 @@
 # legacy "(offline?)" catch-all so LaunchAgent logs are actually useful when
 # something goes wrong. Pure function; safe to source repeatedly.
 
+# Public logs must not show where files are on this machine.
+_hide_local_paths() {
+  local text="$1" home_label='~'
+  [ -z "${HOME:-}" ] || text=${text//"$HOME"/$home_label}
+  printf '%s\n' "$text" | sed -E \
+    -e "s#'/[^']*'#'<path>'#g" \
+    -e 's#"/[^"]*"#"<path>"#g' \
+    -e "s#file://[^[:space:]'\"]+#<path>#g" \
+    -e "s#(^|[[:space:]\"=(])/[^[:space:]'\":)]+#\1<path>#g"
+}
+
 _classify_push_error() {
   local err="$1"
   case "$err" in
@@ -25,7 +36,8 @@ _classify_push_error() {
     *)
       # First non-blank line, trimmed to 160 chars, is usually the real cause.
       local first_line
-      first_line=$(printf '%s\n' "$err" | grep -v '^[[:space:]]*$' | head -1 | cut -c1-160)
+      first_line=$(printf '%s\n' "$err" | grep -v '^[[:space:]]*$' | head -1)
+      first_line=$(_hide_local_paths "$first_line" | cut -c1-160)
       echo "${first_line:-unknown error}" ;;
   esac
 }

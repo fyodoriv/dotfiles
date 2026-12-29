@@ -1480,3 +1480,13 @@ SH
   [ "$(git -C "$TEST_DIR/private.git" rev-parse HEAD)" = "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" ]
   [ ! -e "$XDG_STATE_HOME/dotfiles/sync-needs-review" ]
 }
+
+@test "a git error that sync reports shows no local path (#1766)" {
+  source "$BATS_TEST_DIRNAME/../lib/push-error-classify.sh"
+  run _classify_push_error "fatal: '$HOME/remote.git' does not appear to be a git repository"
+  [ "$output" = "fatal: '~/remote.git' does not appear to be a git repository" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: '/Volumes/My Disk/remote.git' does not appear to be a git repository"
+  [ "$output" = "fatal: '<path>' does not appear to be a git repository" ] || { echo "$output"; return 1; }
+  run _classify_push_error "error: cannot lock ref /srv/repo/refs/x in https://example.com/a/b.git"
+  [ "$output" = "error: cannot lock ref <path> in https://example.com/a/b.git" ] || { echo "$output"; return 1; }
+}

@@ -324,3 +324,11 @@ esac'
   [[ "$output" == *"Applying visual preferences"* ]]
   [[ "$output" == *"macos-trackpad.sh"* ]]
 }
+
+@test "the weekly upgrade choice names its real hour and its Topgrade need (#1766)" {
+  local label
+  label="$(jq -r '.items[] | select(.id == "auto-upgrade") | .label' "$CHOICES")"
+  grep -A1 '<key>Hour</key>' "$REPO/launchagents/com.dotfiles.dotfiles-upgrade.plist.tmpl" | grep -q '<integer>9</integer>'
+  [[ "$label" == *"Sunday 9 AM"* ]] || { echo "$label"; return 1; }
+  [[ "$label" == *"brew install topgrade"* ]] || { echo "$label"; return 1; }
+}

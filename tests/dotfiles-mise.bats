@@ -234,3 +234,19 @@ SH
   [ ! -L "$HOME/.zshrc" ]
   [ "$(cat "$HOME/.zshrc")" = "hand edit v2" ]
 }
+
+@test "dotfiles-mise apply removes the old fetch.pruneTags and keeps other git lines (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  mkdir -p "$XDG_CONFIG_HOME/git"
+  printf '# mine\n[fetch]\n\tprune = true\n\tpruneTags = true\n[user]\n\tname = Test\n' > "$HOME/.gitconfig"
+  printf '[fetch]\n\tpruneTags = true\n\tparallel = 0\n' > "$XDG_CONFIG_HOME/git/config"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply --dry-run
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q pruneTags "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.gitconfig")" = "$(printf '# mine\n[fetch]\n\tprune = true\n[user]\n\tname = Test')" ] || { cat "$HOME/.gitconfig"; return 1; }
+  [ "$(cat "$XDG_CONFIG_HOME/git/config")" = "$(printf '[fetch]\n\tparallel = 0')" ] || { cat "$XDG_CONFIG_HOME/git/config"; return 1; }
+}

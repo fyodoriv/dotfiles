@@ -493,3 +493,16 @@ PREFS
   [ ! -s "$LAUNCHD_DISABLED" ]
   ! grep -qE '^(disable|bootout|enable) ' "$LAUNCHCTL_LOG" 2>/dev/null || false
 }
+
+@test "preview lists no job that is disabled already (#1766)" {
+  write_job com.agentbrew.check "$FAKE_BIN/node" "$FAKE_BIN:/usr/bin:/bin"
+  write_job com.agentbrew.other "$FAKE_BIN/node" "$FAKE_BIN:/usr/bin:/bin"
+  echo com.agentbrew.check >"$LAUNCHD_DISABLED"
+
+  run env HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" DOTFILES_MANAGED_ENDPOINT=1 \
+    bin/dotfiles-disable-blocked-node-automation --dry-run
+
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"com.agentbrew.other"* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *"com.agentbrew.check"* ]] || { echo "$output"; return 1; }
+}

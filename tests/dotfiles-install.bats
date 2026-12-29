@@ -261,6 +261,8 @@ fi'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(cat "$HOME/my-browser/config.json")" = mine ] || { echo "$output"; return 1; }
   [[ "$output" == *"Kept ~/.agent-browser/config.json: ~/.agent-browser is a link"* ]] || { echo "$output"; return 1; }
+  # An older backup cannot say that the link is new (#1766).
+  [[ "$output" == *"path(s) behind a folder link"* ]] || { echo "$output"; return 1; }
   [[ "$output" != *"✓ Restored files"* ]] || { echo "$output"; return 1; }
 }
 
@@ -1386,4 +1388,24 @@ exec /bin/date "$@"'
   run env DOTFILES_INSTALL_CONFIG="$STUBS/config" bash "$REPO/bin/dotfiles-install" run --yes --no-checklist --no-agentbrew --no-telemetry
   [ "$status" -ne 0 ]
   if grep -q '^chezmoi apply ' "$LOG"; then return 1; fi
+}
+
+@test "restore keeps opt-outs of the config it replaces under another XDG_CONFIG_HOME (#1766)" {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  local config="$HOME/.config/chezmoi/chezmoi.yaml" other="$TEST_DIR/other-config"
+  mkdir -p "$dir" "$other/chezmoi"
+  printf 'data:\n  auto_sync: false\n' > "$config"
+  printf 'data:\n  auto_sync: true\n' > "$other/chezmoi/chezmoi.yaml"
+  printf 'data:\n  auto_sync: true\n' > "$dir/chezmoi.yaml"
+  printf '%s\n' "$config" > "$dir/config-path"
+  stub chezmoi 'cfg="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
+    [ "${2:-}" != --config ] || cfg="$3"
+    if grep -q "auto_sync: true" "$cfg"; then echo "true false false core true"
+    else echo "false false false core true"; fi'
+  : > "$dir/present.txt"; : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
+  tar -czf "$dir/files.tar.gz" -T /dev/null
+
+  XDG_CONFIG_HOME="$other" run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(yq '.data.auto_sync' "$config")" = false ] || { echo "$output"; cat "$config"; return 1; }
 }

@@ -566,3 +566,27 @@ SH
   [[ "$output" == *"Restore one JSON object"* ]]
   cmp "$HOME/before" "$HOME/.claude/settings.json"
 }
+
+@test "claude pin: an unreadable settings file stays and apply goes on (#1766)" {
+  [ "$(id -u)" -ne 0 ] || skip "root ignores chmod 000"
+  printf '{"keep":1}\n' > "$HOME/.claude/settings.json"
+  chmod 000 "$HOME/.claude/settings.json"
+
+  run bash "$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-model.sh"
+  chmod 600 "$HOME/.claude/settings.json"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Cannot copy"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.claude/settings.json")" = '{"keep":1}' ]
+  [ "$(ls -A "$HOME/.claude")" = settings.json ]
+}
+
+@test "claude pin: a failed mktemp leaves settings unchanged (#1766)" {
+  printf '{"keep":1}\n' > "$HOME/.claude/settings.json"
+  printf '#!/bin/bash\nexit 1\n' > "$HOME/bin/mktemp"
+  chmod +x "$HOME/bin/mktemp"
+
+  PATH="$HOME/bin:$PATH" run bash "$DOTFILES_DIR/.chezmoiscripts/run_after_claude-settings-model.sh"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Cannot create a snapshot"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.claude/settings.json")" = '{"keep":1}' ]
+}

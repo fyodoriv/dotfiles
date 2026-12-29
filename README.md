@@ -1395,6 +1395,9 @@ See [docs/onboarding.md](docs/onboarding.md) for the full onboarding guide.
 
 ## How it works
 
+Both the fast and full Zsh startup paths load `.sh` files from
+`/etc/profile.d` and silently skip an empty directory.
+
 ### Node versions in zsh
 
 Each full interactive shell gets its own fnm link. Running `fnm use` in

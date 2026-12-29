@@ -220,7 +220,7 @@ if (( DOTFILES_JETBRAINS_FAST_SHELL )); then
   unset _pshf
   [ -f ~/.zshrc.local ] && source ~/.zshrc.local
   if [ -d /etc/profile.d ]; then
-    for _zia_f in /etc/profile.d/*.sh; do [ -f "$_zia_f" ] && . "$_zia_f"; done
+    for _zia_f in /etc/profile.d/*.sh(N); do [ -f "$_zia_f" ] && . "$_zia_f"; done
     unset _zia_f
   fi
   return 0
@@ -525,7 +525,7 @@ fi
 
 # ZIA-CERT-STORE-MANAGED profile.d sourcing
 if [ -d /etc/profile.d ]; then
-  for _zia_f in /etc/profile.d/*.sh; do [ -f "$_zia_f" ] && . "$_zia_f"; done
+  for _zia_f in /etc/profile.d/*.sh(N); do [ -f "$_zia_f" ] && . "$_zia_f"; done
   unset _zia_f
 fi
 # ZIA-CERT-STORE-MANAGED-END

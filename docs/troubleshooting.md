@@ -824,7 +824,7 @@ dotfiles doctor --fix                 # also runs heal proactively before module
 
 **Automatic heal:** `dotfiles doctor --fix` (weekly LaunchAgent) and `dotfiles-agent-wake-recover` run `dotfiles-heal-stuck-agents --fix --quiet`. There is no separate LaunchAgent. Network recovery runs once per wake directly from `~/.wakeup` (`network-watchdog --quiet`); there is no periodic network job or extra kickstart (#1389). Logs: `~/.local/share/dotfiles/logs/heal-stuck-agents.log`.
 
-**SSH canonical fix:** `~/.ssh/config` sets `ConnectTimeout 15`, `ServerAliveInterval` / `ServerAliveCountMax`, and `ControlPersist 300` on `Host *` (plus optional per-GHE-host block when `ghe_ssh_host` is configured in chezmoi). Re-apply with `chezmoi apply` or `dotfiles doctor --module ssh --fix`. Set `DOTFILES_GHE_SSH_HOST` or chezmoi `ghe_ssh_host` so heal/mux logic targets your enterprise Git host.
+**SSH connection recovery** uses the GitHub Enterprise hostname saved during enterprise setup (`github_enterprise_host`). SSH sends keepalives every 30 seconds for that host and every 60 seconds by default. An explicit `ghe_ssh_host` overrides the saved hostname for SSH and recovery. `DOTFILES_GHE_SSH_HOST` overrides recovery alone. Run `dotfiles apply` after changing the saved host.
 
 ---
 

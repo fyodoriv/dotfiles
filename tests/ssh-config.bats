@@ -33,6 +33,16 @@ check_local_overrides() {
   grep -Fx 'serveraliveinterval 30' "$HOME/effective"
   source "$BATS_TEST_DIRNAME/../lib/heal-stuck-agents.sh"
   [ "$(dotfiles_heal_ghe_ssh_host)" = github.team.example.com ]
+
+  printf 'ghe_ssh_host = "ssh.example.com"\n' >> "$XDG_CONFIG_HOME/chezmoi/chezmoi.toml"
+  chezmoi execute-template < "$BATS_TEST_DIRNAME/../private_dot_ssh/private_config.tmpl" > "$HOME/rendered"
+  grep -Fx 'Host ssh.example.com' "$HOME/rendered"
+  [ "$(dotfiles_heal_ghe_ssh_host)" = ssh.example.com ]
+
+  printf '[data]\nis_enterprise = false\ngithub_enterprise_host = "github.example.com"\n' > "$XDG_CONFIG_HOME/chezmoi/chezmoi.toml"
+  run dotfiles_heal_ghe_ssh_host
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
 }
 
 @test "SSH local settings apply outside GitHub and precede defaults" {

@@ -331,7 +331,7 @@ All variables are defined in `.chezmoi.yaml.tmpl` and stored in `~/.config/chezm
 | `profile` | string | `"full"` | `.chezmoiignore`, brew template, launchagents template |
 | `is_enterprise` | bool | `false` | `.chezmoiignore`, enterprise module gate, chrome/claude modules |
 | `work_email_domain` | string | `"example.com"` (enterprise: `"company.example"`) | Chrome module (work profile detection) |
-| `github_enterprise_host` | string | `"github.example.com"` (enterprise: `"github.company.example"`) | Claude module (GHE repo checks) |
+| `github_enterprise_host` | string | `"github.example.com"` | Enterprise SSH keepalives, stuck connection recovery and repository checks |
 | `dotfiles_dir` | string | `"apps/dotfiles"` | All LaunchAgent plist templates |
 | `auto_upgrade` | bool | `false` | Launchagents template (upgrade agent) |
 | `use_ai_tools` | bool | `false` | `.chezmoiignore` (zshrc.ai-tools) |

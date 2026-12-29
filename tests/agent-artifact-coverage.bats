@@ -157,24 +157,75 @@ EOF
   grep -q "approved repo families" "$owner_rules"
   grep -q "never bypass-merge someone else's PR" "$owner_rules"
   grep -q "Every PR needs uncommitted visual proof" "$agentfile"
-  grep -q "as \`heavy-run <command>\`: one Mac-wide queue" "$agentfile"
-  grep -q "never raise them" "$agentfile"
-  grep -q "without the owner's explicit yes" "$agentfile"
-  grep -q "heavy-run --exclusive <command>" "$agentfile"
 }
 
-@test "queued checks preserve hosted and local evidence" {
-  local agentfile="$BATS_TEST_DIRNAME/../Agentfile.yaml"
-  grep -q 'While queued checks wait, continue independent work' "$agentfile"
-  grep -q 'required equivalent checks for the current change and' "$agentfile"
-  grep -q 'target base, and is green' "$agentfile"
-  grep -q 'Pending, failed, skipped, or missing CI is not a' "$agentfile"
-  grep -q 'local-only checks queued and finish them' "$agentfile"
-  grep -q 'not bypass the queue, required gates' "$agentfile"
+# Include source indentation and newlines. Match duties across line wraps.
+check_rule() {
+  local file="$1" start="$2" end="$3" limit="$4" rule bytes duty
+  shift 4
+  rule="$(awk -v start="$start" -v end="$end" '
+    $0 ~ end && active { found=1; exit }
+    $0 ~ start { active=1 }
+    active { print }
+    END { if (!found) exit 1; printf "." }
+  ' "$file")" || { echo "Missing rule boundaries: $start to $end"; return 1; }
+  # Remove the marker that protects trailing newlines in command substitution.
+  rule="${rule%.}"
+  bytes="$(printf '%s' "$rule" | wc -c)"
+  rule="$(printf '%s' "$rule" | awk '{$1=$1; printf "%s ", $0}')"
+  for duty in "$@"; do
+    [[ "$rule" == *"$duty"* ]] || { echo "Missing duty: $duty"; return 1; }
+  done
+  [ "$bytes" -le "$limit" ] || { echo "$start: $bytes bytes exceeds $limit"; return 1; }
+}
+
+@test "owner status summary keeps each duty within 1000 bytes" {
+  check_rule "$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md" \
+    '^## Status' '^## Orca' 1000 \
+    'End every reply with these lines in order' \
+    '**Follow-ups:**' \
+    '**Waiting on:**' \
+    '**Needed from you:**' \
+    'Check each wait live' \
+    'independent judge' \
+    'Never ask for anything covered by standing approval' \
+    'Before reporting a wait or asking for anything, read the full checklist in status-lines.md'
+}
+
+@test "heavy commands keep queue, cache and evidence duties within 700 bytes" {
+  check_rule "$(repo_root)/Agentfile.yaml" '^  During each iteration' '^  Never drive' 700 \
+    'measure delays' \
+    'Fix those in scope' \
+    'Use affected checks' \
+    'Reuse a pass only for identical inputs including external state' \
+    'without exposing values or guessable hashes' \
+    'Test cache invalidation' \
+    'Run all for unknown dependencies' \
+    'Keep the required final gate' \
+    'Use `heavy-run` for all heavy work (suites, e2e, browsers, timing)' \
+    'Use --exclusive for timing only' \
+    'Raise queue or project slots only with owner consent' \
+    'Run in background' \
+    'Log to file' \
+    'Work meanwhile' \
+    'Push a reviewable branch if approved' \
+    'Count only green hosted CI for the same checks, change and base' \
+    'Keep local-only checks queued. Claim only when done' \
+    'Never bypass gates, privacy or approvals'
+}
+
+@test "owner app summary keeps each safety duty within 400 bytes" {
+  check_rule "$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md" \
+    '^## App building' '^## Feedback' 400 \
+    'Before any work on an app, a tool or a UI, read owner-rules/app-building.md' \
+    'Browsers started by code must use `--use-mock-keychain --password-store=basic`' \
+    'stop at the sensitive step' \
+    'run a real end-to-end check' \
+    'Never print a secret'
 }
 
 @test "pending footer C1 canonical owner contract puts Follow-ups and Waiting on before Needed" {
-  local owner_rules="$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md"
+  local owner_rules="$(repo_root)/dot_config/agentbrew/owner-rules/status-lines.md"
   grep -Fq 'Right before the Needed-from-you line' "$owner_rules"
   grep -Fq '**Follow-ups:**' "$owner_rules"
   grep -Fq '**Waiting on:**' "$owner_rules"
@@ -192,7 +243,7 @@ EOF
 }
 
 @test "pending footer C8 preserves the existing ask and status judge" {
-  local owner_rules="$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md" tail_hash
+  local owner_rules="$(repo_root)/dot_config/agentbrew/owner-rules/status-lines.md" tail_hash
   grep -Fq 'Before the Needed-from-you line asks for anything, an independent judge' "$owner_rules"
   # Preserve the judge and status requirements verbatim after moving them.
   tail_hash="$(awk '/^End every message/ { capture=1 } /^$/ { capture=0 } capture' "$owner_rules" | shasum -a 256 | awk '{print $1}')"
@@ -200,7 +251,7 @@ EOF
 }
 
 @test "ask judge rejects an ask that lacks full context" {
-  local owner_rules="$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md"
+  local owner_rules="$(repo_root)/dot_config/agentbrew/owner-rules/status-lines.md"
   grep -Fq 'The judge also checks full context.' "$owner_rules"
   grep -Fq 'It rejects an ask that names' "$owner_rules"
   grep -Fq 'a term, file, flag, hook, step, or internal name without explaining it in' "$owner_rules"
@@ -261,8 +312,12 @@ EOF
   local agentfile
   agentfile="$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md"
 
-  grep -q "get_bootstrap_profile.*task_summary" "$agentfile"
-  grep -q "search ranked memory and mistake notes" "$agentfile"
+  grep -q "memory_bootstrap_profile.*task_summary" "$agentfile"
+  grep -Fq 'Use memory_search to search ranked memory and mistake notes' "$agentfile"
+  grep -Fq 'memory_commit_session once' "$agentfile"
+  grep -Fq 'Store only reusable facts' "$agentfile"
+  grep -Fq 'Only on unknown-tool errors use get_bootstrap_profile or commit_session_legacy respectively.' "$agentfile"
+  [ "$(grep -Ec 'get_bootstrap_profile|commit_session_legacy' "$agentfile")" -eq 1 ]
   grep -q "decisions as {what, why}" "$agentfile"
   grep -q "errors as {error, tool, resolution}" "$agentfile"
   grep -q "user corrections as {original, corrected_to}" "$agentfile"

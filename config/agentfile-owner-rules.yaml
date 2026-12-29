@@ -6,7 +6,7 @@
 rules: |
   At session entry, read and follow ~/.config/agentbrew/owner-rules/workflow.md
   for the shared memory lifecycle, the required status footer and its judge,
-  the daily look for an early AI usage reset,
+  the daily look for an early AI usage reset, app safety rules,
   and the upstream feedback loop for every app or tool built to share.
   Approved-family /ship-it delivery stays within approved repo families. Within those families, never bypass-merge someone else's PR. See shared-rules.md sections "Git and delivery" and "Org-overlay routing".
   Windsurf and Devin support was removed on 2026-10-08. Augment (Auggie) is deprecated and frozen: preserve its support, skip fixes and tasks, and ignore its failing checks. Hook banned-items guards supported removal and freeze cases.

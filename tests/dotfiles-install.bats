@@ -32,7 +32,7 @@ case "$1" in
     # Models .chezmoi.yaml.tmpl: the installer env wins, then the saved choice, then off.
     prefs="${DOTFILES_MACOS_PREFERENCES:-}"
     [ -n "$prefs" ] || { grep -q "macos_preferences: true" "$HOME/.config/chezmoi/chezmoi.yaml" 2>/dev/null && prefs=true || prefs=false; }
-    mkdir -p "$HOME/.config/chezmoi"; printf "new-config\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
+    mkdir -p "$HOME/.config/chezmoi"; printf "data: {}\nmacos_preferences: %s\n" "$prefs" > "$HOME/.config/chezmoi/chezmoi.yaml" ;;
   managed)
     [ -z "${STOP_AT_MANAGED:-}" ] || { kill -TERM "$PPID"; exit 0; }
     case "$*" in
@@ -1031,6 +1031,19 @@ SH
   done
 }
 
+path_without_yq() {
+  local no_yq="$1" d f
+  mkdir -p "$no_yq"
+  for d in "$STUBS" /usr/local/bin /opt/homebrew/bin /usr/bin /bin; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*; do
+      [ -x "$f" ] && [ ! -e "$no_yq/${f##*/}" ] || continue
+      [ "${f##*/}" = yq ] && continue
+      ln -s "$f" "$no_yq/${f##*/}"
+    done
+  done
+}
+
 @test "restore checks for yq before extracting any file" {
   local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
   mkdir -p "$dir"
@@ -1047,17 +1060,8 @@ SH
     else
       echo "false false false full false"
     fi'
-  local no_yq="$TEST_DIR/no-yq" d f
-  mkdir -p "$no_yq"
-  for d in "$STUBS" /usr/local/bin /opt/homebrew/bin /usr/bin /bin; do
-    [ -d "$d" ] || continue
-    for f in "$d"/*; do
-      [ -x "$f" ] && [ ! -e "$no_yq/${f##*/}" ] || continue
-      [ "${f##*/}" = yq ] && continue
-      ln -s "$f" "$no_yq/${f##*/}"
-    done
-  done
-
+  local no_yq="$TEST_DIR/no-yq"
+  path_without_yq "$no_yq"
   run env PATH="$no_yq" bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
   [ "$status" -eq 1 ]
   [[ "$output" == *"yq is required to preserve your newer schedule opt-outs during restore"* ]]
@@ -1204,4 +1208,27 @@ exec /bin/date "$@"'
   done
   run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "fresh install gets yq and saves job exclusions before applying" {
+  export XDG_CONFIG_HOME="$HOME/.config" REAL_YQ
+  REAL_YQ="$(command -v yq)"
+  rm -f "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  stub brew 'echo "brew $*" >> "$LOG"
+    if [ "$*" = "install yq" ]; then ln -s "$REAL_YQ" "$PATH/yq"; fi'
+  local tools="$TEST_DIR/tools"
+  path_without_yq "$tools"
+  run env PATH="$tools" bash "$REPO/bin/dotfiles-install" run --yes --no-checklist --no-agentbrew --no-telemetry
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'brew install yq' "$LOG"
+  yq -e '.data.launchagents_off[] | select(. == "load-sampler")' "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  grep -q '^chezmoi apply ' "$LOG"
+}
+
+@test "a failed choice save stops a fresh install before apply" {
+  rm -f "$HOME/.config/chezmoi/chezmoi.yaml"
+  stub config 'exit 1'
+  run env DOTFILES_INSTALL_CONFIG="$STUBS/config" bash "$REPO/bin/dotfiles-install" run --yes --no-checklist --no-agentbrew --no-telemetry
+  [ "$status" -ne 0 ]
+  if grep -q '^chezmoi apply ' "$LOG"; then return 1; fi
 }

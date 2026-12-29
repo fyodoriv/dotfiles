@@ -75,12 +75,10 @@ section "Ports in use"
 ports_rc=0
 scan=$(LC_ALL=C lsof -i -P -n -w 2>&1) || ports_rc=$?
 # Some lsof builds reject -w. Keep other errors and partial scans intact.
-if [ "$ports_rc" -ne 0 ]; then
-  case "$scan" in
-    *"illegal option"*|*"unknown option"*|*"invalid option"*|*"unrecognized option"*)
-      ports_rc=0
-      scan=$(lsof -i -P -n 2>&1) || ports_rc=$? ;;
-  esac
+refused_w="(illegal|unknown|invalid|unrecognized|unsupported) option:?[[:blank:]]+(--[[:blank:]]+)?['\"]?-?w(['\"[:space:]:,]|$)"
+if [ "$ports_rc" -ne 0 ] && [[ "$scan" =~ $refused_w ]]; then
+  ports_rc=0
+  scan=$(lsof -i -P -n 2>&1) || ports_rc=$?
 fi
 # lsof returns 1 without a diagnostic when no network files match.
 if [ "$ports_rc" -eq 1 ] && [ -z "$scan" ]; then ports_rc=0; fi

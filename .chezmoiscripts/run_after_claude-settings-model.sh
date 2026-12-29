@@ -102,14 +102,24 @@ if [ -L "$SETTINGS" ]; then
 fi
 
 # Validate and merge the same bytes. Each write owns a fresh snapshot.
-SNAPSHOT="$(mktemp "$(dirname "$SETTINGS")/.settings.snapshot.XXXXXX")"
+_skip_settings() {
+  echo "⚠ $1. $2 and retry dotfiles apply." >&2
+  exit 0
+}
+
+SNAPSHOT="$(mktemp "$(dirname "$SETTINGS")/.settings.snapshot.XXXXXX" 2>/dev/null)" ||
+  _skip_settings "Cannot create a snapshot of $SETTINGS" "Check directory permissions and free space"
 TMP=""
 trap 'rm -f "$SNAPSHOT" "$TMP"' EXIT
+RETRY_SETTINGS=true
+if [ "${1:-}" = --retry-settings ]; then RETRY_SETTINGS=false; fi
 
 _read_settings() {
   if [ -e "$SETTINGS" ]; then
     HAD_SETTINGS=true
-    cat "$SETTINGS" > "$SNAPSHOT"
+    if [ ! -f "$SETTINGS" ] || ! cat "$SETTINGS" > "$SNAPSHOT" 2>/dev/null; then
+      _skip_settings "Cannot read $SETTINGS" "Restore a readable settings file"
+    fi
   else
     HAD_SETTINGS=false
     : > "$SNAPSHOT"
@@ -122,15 +132,21 @@ _install_settings() {
   fi
   if { "$HAD_SETTINGS" && ! cmp -s "$SNAPSHOT" "$SETTINGS"; } ||
      { ! "$HAD_SETTINGS" && [ -e "$SETTINGS" ]; }; then
-    echo "✗ $SETTINGS changed during the merge. Finish editing and retry dotfiles apply." >&2
-    exit 1
+    if $RETRY_SETTINGS; then
+      # Restart both checks with a fresh snapshot, including on a grant-only write.
+      bash "${BASH_SOURCE[0]}" --retry-settings
+      exit 0
+    fi
+    _skip_settings "$SETTINGS changed during the merge" "Finish editing"
   fi
+  # Another writer can still save between the comparison and this rename.
   mv "$TMP" "$SETTINGS"
   TMP=""
 }
 
 _new_settings_tmp() {
-  TMP="$(mktemp "$(dirname "$SETTINGS")/.settings.json.XXXXXX")"
+  TMP="$(mktemp "$(dirname "$SETTINGS")/.settings.json.XXXXXX" 2>/dev/null)" ||
+    _skip_settings "Cannot create a temporary file for $SETTINGS" "Check directory permissions and free space"
 }
 
 # Read current state, defaulting to {} if file missing/empty.

@@ -1293,6 +1293,25 @@ push_conflicting_remote_edit() {
   [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
 }
 
+@test "sync reports an ancestry check error without claiming divergence" {
+  setup_applied_worktree
+  export REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/fakebin/git" <<'SH'
+#!/bin/bash
+case "$1" in
+  merge) echo "cannot merge fixture" >&2; exit 128 ;;
+  merge-base) echo "cannot read fixture commit" >&2; exit 128 ;;
+esac
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$TEST_DIR/fakebin/git"
+  run "$APPLIED/bin/dotfiles-sync"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot merge fixture"* && "$output" == *"cannot read fixture commit"* ]]
+  [[ "$output" != *"diverged"* ]]
+  grep -q '"source":"sync","code":"pull_failed"' "$DOTFILES_ERRORS_FILE"
+}
+
 @test "sync leaves a diverged applied checkout untouched" {
   setup_applied_worktree
   echo "local only" > "$APPLIED/local.conf"

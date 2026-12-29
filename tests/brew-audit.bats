@@ -119,8 +119,8 @@ BREWFILE
   local job
   job=$(awk '/^  [^ ]/ { audit = ($1 == "audit-manifest:") } audit' "$BREW_AUDIT_WORKFLOW")
   [[ "$job" == *"brew-audit-manifest.sh"* ]]
-  ! grep -E 'brew (list|outdated)|not installed on runner' <<< "$job" || false
-  ! grep -E 'brew (list|outdated)|not installed on runner' "$BREW_AUDIT_SCRIPT" || false
+  run grep -E 'brew (list|outdated)|not installed on runner' - "$BREW_AUDIT_SCRIPT" <<< "$job"
+  [ "$status" -eq 1 ]
 }
 
 @test "brew audit workflow grants issue write permission for actionable findings" {

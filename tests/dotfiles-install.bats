@@ -1232,6 +1232,18 @@ exec /bin/date "$@"'
   grep -q '^config set launchagents_off load-sampler,agent-scratch-prune' "$LOG"
 }
 
+@test "an empty or unreadable checklist stops before accepting answers (#1724)" {
+  export DOTFILES_INSTALL_CHOICES="$TEST_DIR/choices.json"
+  for data in '{"items":[]}' 'invalid'; do
+    printf '%s\n' "$data" > "$DOTFILES_INSTALL_CHOICES"
+    run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --no-telemetry --checklist <<< ""
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Cannot load the install checklist"* ]]
+    [[ "$output" != *"Enter to continue"* ]]
+    if grep -q '^chezmoi init' "$LOG"; then return 1; fi
+  done
+}
+
 @test "fresh install gets yq and saves job exclusions before applying" {
   export XDG_CONFIG_HOME="$HOME/.config" REAL_YQ
   REAL_YQ="$(command -v yq)"

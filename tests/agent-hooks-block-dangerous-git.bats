@@ -1826,3 +1826,25 @@ _check_in_folder() {
     [ "$status" -eq 0 ] || { echo "expected pass: $text: $output"; return 1; }
   done
 }
+
+# shellcheck disable=SC2016
+@test "#1754 separate prose and non-branch refs from later flags" {
+  local text
+  for text in \
+    $'cat > "$file" <<\'DOC\'\nSee the `blue` branch and `guide` for details.\nDOC\nbash report.sh' \
+    'cd project; git update-ref -d refs/notes/review; echo done' \
+    'for item in one two; do git update-ref refs/review/$item refs/archive/$item; done; ls -d reports'; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass: $text: $output"; return 1; }
+  done
+  for text in \
+    'git update-ref -d refs/notes/report; git update-ref -d refs/heads/spare' \
+    'cd project; git update-ref refs/remotes/origin/main HEAD' \
+    'git update-ref --stdin; echo done' \
+    $'cat > "$file" <<\'DOC\'\ngit branch -D spare\nDOC\nbash "$file"' \
+    $'cat > "$file" <<\'DOC\'\ngit branch "$flag" spare\nDOC\nbash "$file"' \
+    'rg -n "git branch -D spare" guide | head -3; git branch -D spare'; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected refusal: $text"; return 1; }
+  done
+}

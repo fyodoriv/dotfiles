@@ -1041,11 +1041,10 @@ CONFIG
 }
 
 @test "macos template: includes sha256sum hashes for change detection" {
-  grep -q 'sha256sum' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl"
   local hash_count
-  hash_count=$(grep -c 'sha256sum' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl")
-  # 4 macos scripts, the defaults data, and lib/ac-sleep.sh. The "ac sleep
-  # inputs" line under them holds plain values, so a settings change re-runs too.
+  # Count only included files (four scripts, defaults data and lib/ac-sleep.sh).
+  # The login list is a setting and has a separate rendering test.
+  hash_count=$(grep -c 'include .*sha256sum' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_macos.sh.tmpl")
   [ "$hash_count" -eq 6 ]
 }
 

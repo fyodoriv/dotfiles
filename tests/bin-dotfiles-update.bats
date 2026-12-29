@@ -153,6 +153,24 @@ PYTHON
   [ "$(cat "$invocations")" = "$expected" ]
 }
 
+@test "update finishes all phases but fails after a manual check during apply" {
+  local stub_bin="$TEST_DIR/bin" invocations="$TEST_DIR/invocations" name
+  mkdir -p "$stub_bin"
+  for name in git agentbrew dotfiles-upgrade dotfiles-doctor; do
+    make_recording_stub "$stub_bin/$name" "$name" "$invocations"
+  done
+  printf '#!/bin/bash\necho "failing: fixture.manual"\nexit 3\n' > "$stub_bin/dotfiles"
+  chmod +x "$stub_bin/dotfiles"
+  copy_script_to_test_repo
+
+  run env PATH="$stub_bin:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"failing: fixture.manual"*"Continuing update"*"Phase complete: doctor"*"dotfiles doctor"* ]]
+  grep -q '^agentbrew sync ' "$invocations"
+  grep -qx 'dotfiles-upgrade --yes' "$invocations"
+  grep -qx 'dotfiles-doctor --fix' "$invocations"
+}
+
 @test "phase failure stops later phases and reports exit code" {
   local stub_bin invocations expected
   stub_bin="$TEST_DIR/bin"

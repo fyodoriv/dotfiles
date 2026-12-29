@@ -576,6 +576,11 @@ up to 120 seconds, then exits with status 75 without changing the checkout.
 Retry after the job finishes.
 `dotfiles apply --pull` also waits for the lock before pulling.
 
+If files applied but checks still fail, `dotfiles apply` exits with status 3.
+`dotfiles update` reports the checks, continues through agent sync, package
+updates and the final doctor pass, then exits with a failure. Run
+`dotfiles doctor` for repair steps. A failed file apply still stops the update.
+
 **First update from a December 2026 checkout.** The old updater pulls before
 locking. On a clean `feat/chezmoi` checkout, run these commands once to hold
 the lock through the first pull and apply, then start the new updater.

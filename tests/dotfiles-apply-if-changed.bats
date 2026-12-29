@@ -129,14 +129,22 @@ calls() {
   [ "$(calls apply)" -eq 3 ]
 }
 
+@test "file failure cannot return the partial repair status" {
+  FAKE_APPLY_RC=3 run "$REPO/bin/dotfiles" apply
+  [ "$status" -eq 1 ]
+  [ "$(calls doctor)" -eq 0 ]
+  [ ! -e "$RECORD" ]
+}
+
 @test "a failed repair retries only doctor until it succeeds" {
   FAKE_DOCTOR_RC=1 run "$REPO/bin/dotfiles" apply --if-changed
   echo "$output"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"Files applied, but repairs failed"*"dotfiles doctor --fix"* ]]
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"Files applied, but some checks still fail"*"dotfiles doctor lists"* ]]
+  [[ "$output" != *"doctor --fix"* ]]
   [ "$(calls doctor)" -eq 1 ]
   FAKE_DOCTOR_RC=1 run "$REPO/bin/dotfiles" apply --if-changed
-  [ "$status" -ne 0 ]
+  [ "$status" -eq 3 ]
   [ "$(calls doctor)" -eq 2 ]
   run "$REPO/bin/dotfiles" apply --if-changed
   [ "$status" -eq 0 ]

@@ -195,7 +195,9 @@ install_plist() {
   local src="$1" dst_name="$2" name="$3" short="$4"
 
   if should_skip_agent "$short"; then
-    if [ "$short" = opencode-serve ] && [ "${LOCAL_AI_AGENTS:-false}" = true ] && [ -x "$HOME/.opencode/bin/opencode" ]; then
+    # Only automatic retirement needs proof of a supported replacement.
+    if [ "$short" = opencode-serve ] && ! launchagent_preference_off "$name" &&
+      [ "${LOCAL_AI_AGENTS:-false}" = true ] && [ -x "$HOME/.opencode/bin/opencode" ]; then
       local oc_major
       oc_major="$(opencode_major_version "$HOME/.opencode/bin/opencode" 2>/dev/null || true)"
       if [ "$oc_major" != 2 ]; then

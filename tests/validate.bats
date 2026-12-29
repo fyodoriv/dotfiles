@@ -346,14 +346,16 @@ MAKE
   cd "$BATS_TEST_TMPDIR"
   mkdir -p apps/dotfiles
   echo example > apps/dotfiles/gitconfig.local.example
-  echo existing > .gitconfig.local
   for guide in "$DOTFILES_DIR/README.md" "$DOTFILES_DIR/docs/multi-machine.md"; do
     line=$(grep '^[[:space:]]*cp .*gitconfig.local.example' "$guide")
     read -r -a args <<< "${line//\~\//}"
-    [ "${args[-2]}" = apps/dotfiles/gitconfig.local.example ]
-    [ "${args[-1]}" = .gitconfig.local ]
+    [ "${args[${#args[@]}-2]}" = apps/dotfiles/gitconfig.local.example ]
+    [ "${args[${#args[@]}-1]}" = .gitconfig.local ]
+    rm -f .gitconfig.local
+    cp "${args[@]:1}"
+    [ "$(cat .gitconfig.local)" = example ]
+    echo existing > .gitconfig.local
     run cp "${args[@]:1}"
-    [ "$status" -eq 0 ]
     [ "$(cat .gitconfig.local)" = existing ]
   done
 }

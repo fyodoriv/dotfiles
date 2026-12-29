@@ -63,9 +63,9 @@ Chezmoi will prompt you for configuration values. These are stored per-machine i
 These files are machine-local and not tracked in git:
 
 ```bash
-# Git identity (required)
-cp ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
-# Edit with your name and email
+# Git identity (required). Keep any file created during initialization.
+cp -n ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
+# Edit ~/.gitconfig.local in place with your name and email
 
 # Personal shell config (optional)
 (umask 077 && touch ~/.zshrc.local)

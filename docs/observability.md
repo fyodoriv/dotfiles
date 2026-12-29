@@ -948,6 +948,9 @@ prints one line per check. Every failing line ends with its fix:
 
 - `dotfiles doctor --fix` applies every automatic fix; `--module NAME` limits
   the run; `--json` gives each check's status and fix command for scripts.
+- If `chezmoi doctor` exits with an error before returning check results,
+  `dotfiles doctor` fails the `chezmoi.doctor` check even in quiet mode.
+  Run `chezmoi doctor` directly to see its error.
 - The install ends with it (README quick start), so a new Mac starts with a
   health report.
 - `tests/errors-log.bats` fails when a `fail` line in `bin/dotfiles-doctor`

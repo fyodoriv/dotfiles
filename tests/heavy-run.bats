@@ -955,7 +955,8 @@ stays_queued() {
   [ "$status" -eq 0 ]
   sleep 1.5  # the scheduler keeps a pressure reading for 1 s
   : >"$BATS_TEST_TMPDIR/pressure"
-  run timeout 14 "$SCRIPT" true
+  # Not `true` again: a command with a short history may start under "warn".
+  run timeout 14 "$SCRIPT" echo third
   [ "$status" -eq 124 ]
   [ "$(grep -c '^stop ' "$BATS_TEST_TMPDIR/ollama.log")" -eq 1 ]
   release_all
@@ -1085,6 +1086,7 @@ SH
 queue_exclusive_gap() {
   export HEAVY_RUN_SLOTS=20 HEAVY_RUN_PROJECT_SLOTS=20 HEAVY_RUN_SHORT_SECONDS="$1"
   export CLOCK_FILE="$BATS_TEST_TMPDIR/clock" EVENTS="$BATS_TEST_TMPDIR/events"
+  export KEEP_ENDING="$BATS_TEST_TMPDIR/keep-ending"
   local history="$HEAVY_RUN_DIR/durations.tsv"
   # Stay ahead of real file mtimes so a zero ramp never sees a negative age.
   QUEUE_EPOCH=$(( $(date +%s) + 120 ))
@@ -1100,6 +1102,11 @@ sub reading { open my $f, "<", $ENV{CLOCK_FILE} or die $!; return (split / /, <$
 *CORE::GLOBAL::time = sub () { reading(0) };
 *Time::HiRes::time = sub () { reading(0) };
 *Time::HiRes::clock_gettime = sub { reading(1) };
+# While KEEP_ENDING exists, a run whose command ended keeps its owner record.
+*CORE::GLOBAL::truncate = sub ($$) {
+  select(undef, undef, undef, 0.05) while !ref $_[0] && $_[0] =~ m{/slots/s\d+\.owner$} && -e $ENV{KEEP_ENDING};
+  CORE::truncate($_[0], $_[1]);
+};
 1;
 PERL
   export PERL5OPT="-I$BATS_TEST_TMPDIR -MQueueClock"
@@ -1119,6 +1126,13 @@ PERL
   "$SCRIPT" --exclusive sh -c 'echo exclusive >> "$EVENTS"' &
   wait_queued 1
   "$SCRIPT" sh -c "$long" &
+}
+
+# For a failed wait: what waits, and what started when.
+dump_queue() {
+  "$SCRIPT" --status >&2
+  cat "$HEAVY_RUN_DIR/waits.log" "$HOME/.local/state/dotfiles/heavy-run-waits.log" >&2
+  return 1
 }
 
 queue_short_batch() {
@@ -1199,13 +1213,17 @@ queue_short_batch() {
   wait_queued 3 "exclusive: no duration history"
   grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)"
   [ "$(grep -c ' waited=0 ' "$HEAVY_RUN_DIR/waits.log")" -eq 16 ]
+  # A run is still ending after its echo. Move the clock only after its slot is
+  # free: 600s over its history, its end reads as unknown and holds nothing.
+  holder_alone() { [ "$(grep -c '^slot ' <<< "$output")" -eq 1 ]; }
+  ask_until holder_alone "$SCRIPT" --status
   # Past the old 600s window: the holder ends in 100s, so a short run passes.
   advance 600
   "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
   sixteen() { [ "$(grep -c '^short$' "$EVENTS")" -eq 16 ]; }
   ask_until sixteen cat "$EVENTS"
   advance 650
-  wait_queued 3 "exclusive: waiting for 1 running run(s) to end (ends soon)"
+  wait_queued 3 "exclusive: waiting for 1 running run(s) to end (ends soon)" || dump_queue
   "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
   wait_queued 4 "behind queue 1"
   [ "$(grep -c '^short$' "$EVENTS")" -eq 16 ]
@@ -1214,6 +1232,25 @@ queue_short_batch() {
   wait
   [ "$(sed -n '17p' "$EVENTS")" = exclusive ]
   grep -q ' waited=700 .* slot=exclusive ' "$HEAVY_RUN_DIR/waits.log"
+}
+
+# Why the test above waits for the free slots: this is what CI showed (#1706).
+@test "heavy-run: exclusive: a batch run still ending 600s later holds nobody" {
+  queue_exclusive_gap 60
+  : > "$KEEP_ENDING"
+  queue_short_batch
+  all_short() { [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]; }
+  ask_until all_short cat "$EVENTS"
+  wait_queued 3 "exclusive: no duration history"
+  [ "$("$SCRIPT" --status | grep -c '^slot ')" -eq 16 ]
+  advance 600
+  # 597s over their 3s history: no known end, so the two long runs pass.
+  both_passed() { grep -qx long "$EVENTS" && grep -qx unknown "$EVENTS"; }
+  ask_until both_passed cat "$EVENTS"
+  rm "$KEEP_ENDING"
+  advance 700
+  release_fifo_holder
+  wait
 }
 
 @test "heavy-run: status explains when an older waiter disables backfilling" {
@@ -3197,6 +3234,134 @@ waiter_shows() {
   [ "$started" = yes ]
 }
 
+# Short commands with a measured time. Each holds while $BATS_TEST_TMPDIR/hold
+# exists, for 20s at most. Pressure is what the file "pressure" says.
+short_known_runs() {
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_PROBE="cat '$BATS_TEST_TMPDIR/pressure'"
+  local t="$BATS_TEST_TMPDIR" name
+  for name in a b; do
+    printf '#!/bin/sh\ntouch "%s/%s"\nfor i in $(seq 200); do [ -e "%s/hold" ] || break; sleep 0.1; done\n' \
+      "$t" "$name" "$t" >"$t/short_$name"
+    chmod +x "$t/short_$name"
+    "$SCRIPT" "$t/short_$name"
+    rm "$t/$name"
+  done
+  "$SCRIPT" --browser "$t/short_b"
+  rm "$t/b"
+  : >"$t/hold"
+}
+
+@test "heavy-run: under memory warn one short known run starts beside the one that goes" {
+  short_known_runs
+  # Arrival order, as for tickets old enough to keep their place.
+  export HEAVY_RUN_SHORT_SECONDS=0
+  local t="$BATS_TEST_TMPDIR"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  # An unknown run at the head of the queue waits, and hides no short run.
+  "$SCRIPT" touch "$t/unknown" &
+  wait_queued 1
+  "$SCRIPT" "$t/short_a" &
+  appears "$t/a"
+  # A second short run waits.
+  "$SCRIPT" "$t/short_b" &
+  wait_queued 2
+  sleep 1
+  [ ! -e "$t/b" ]
+  [ ! -e "$t/unknown" ]
+  # Neither of the two runs is paused.
+  [ ! -e "$HEAVY_RUN_DIR/slots/s1.paused" ]
+  [ ! -e "$HEAVY_RUN_DIR/slots/s2.paused" ]
+  # The first short run ends: the second one takes its place.
+  rm "$t/hold"
+  appears "$t/b"
+  [ ! -e "$t/unknown" ]
+  rm "$t/pressure"
+  appears "$t/unknown"
+  release_all
+}
+
+@test "heavy-run: under memory critical no short run starts, and one beside is paused" {
+  short_known_runs
+  local t="$BATS_TEST_TMPDIR" i
+  start_holder
+  wait_held 1
+  echo "memory pressure critical" >"$t/pressure"
+  "$SCRIPT" "$t/short_a" &
+  wait_queued 1
+  sleep 1
+  [ ! -e "$t/a" ]
+  echo "memory pressure warn" >"$t/pressure"
+  appears "$t/a"
+  echo "memory pressure critical" >"$t/pressure"
+  for i in $(seq 50); do [ -e "$HEAVY_RUN_DIR/slots/s2.paused" ] && break; sleep 0.1; done
+  [ -e "$HEAVY_RUN_DIR/slots/s2.paused" ]
+  [ ! -e "$HEAVY_RUN_DIR/slots/s1.paused" ]
+  rm "$t/pressure" "$t/hold"
+  release_all
+}
+
+@test "heavy-run: under memory warn a short browser run still waits" {
+  short_known_runs
+  local t="$BATS_TEST_TMPDIR"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  "$SCRIPT" --browser "$t/short_b" &
+  wait_queued 1
+  sleep 1
+  [ ! -e "$t/b" ]
+  rm "$t/pressure" "$t/hold"
+  appears "$t/b"
+  release_all
+}
+
+@test "heavy-run: under memory warn no short run goes past an exclusive waiter" {
+  short_known_runs
+  export HEAVY_RUN_SHORT_SECONDS=0
+  local t="$BATS_TEST_TMPDIR"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  "$SCRIPT" touch "$t/unknown" &
+  wait_queued 1
+  "$SCRIPT" --exclusive touch "$t/excl" &
+  wait_queued 2
+  "$SCRIPT" "$t/short_a" &
+  wait_queued 3 "behind queue 1"
+  sleep 1
+  # Both the exclusive waiter and the short run wait behind the first.
+  [ "$("$SCRIPT" --status | grep -c "behind queue 1")" -eq 2 ]
+  [ ! -e "$t/a" ]
+  rm "$t/pressure" "$t/hold"
+  # The exclusive waiter needs the holder gone, and the short run is behind it.
+  : >"$RELEASE_ALL"
+  appears "$t/unknown" || dump_queue
+  appears "$t/excl" || dump_queue
+  appears "$t/a" || dump_queue
+  wait
+}
+
+@test "heavy-run: under memory warn no run starts beside when its record cannot be written" {
+  short_known_runs
+  local t="$BATS_TEST_TMPDIR"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  # A folder in its place makes the write fail.
+  rm -f "$HEAVY_RUN_DIR/beside"
+  mkdir "$HEAVY_RUN_DIR/beside"
+  "$SCRIPT" "$t/short_a" &
+  wait_queued 1
+  sleep 1
+  [ ! -e "$t/a" ]
+  rmdir "$HEAVY_RUN_DIR/beside"
+  appears "$t/a"
+  rm "$t/pressure" "$t/hold"
+  release_all
+}
+
 # A slot that is locked but has no owner file: a run in its first moment (before
 # the file) or its last (after the file was emptied). The test keeps it so.
 hold_slot_without_owner() {
@@ -3241,8 +3406,10 @@ hold_slot_without_owner() {
   echo s1 >"$ticket.grant"
   perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 60;
     open(my $t, "<", $ARGV[0]) or die; flock($t, LOCK_EX) or die;
-    select(undef, undef, undef, 0.05) until -e $ARGV[1]' "$ticket" "$RELEASE_ALL" &
-  sleep 0.5
+    open(my $r, ">", $ARGV[2]); close $r;
+    select(undef, undef, undef, 0.05) until -e $ARGV[1]' \
+    "$ticket" "$RELEASE_ALL" "$BATS_TEST_TMPDIR/ticket-held" &
+  appears "$BATS_TEST_TMPDIR/ticket-held"
   "$SCRIPT" --exclusive true &
   for i in $(seq 50); do
     run "$SCRIPT" --status

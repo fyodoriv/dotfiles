@@ -289,7 +289,8 @@ SH
 
   run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
   [ "$status" -eq 1 ] || { echo "$output"; return 1; }
-  [[ "$output" == *"could not remove fetch.pruneTags"* ]]
+  [[ "$output" == *"could not remove fetch.pruneTags"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"then run this command again"* ]] || { echo "$output"; return 1; }
   grep -q pruneTags "$HOME/.gitconfig"
   grep -q "^bootstrap --yes" "$CALLS"
 }

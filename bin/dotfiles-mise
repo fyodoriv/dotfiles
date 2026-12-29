@@ -50,7 +50,8 @@ remove_old_prune_tags() {
       grep -qxF -- "$file" "$prune_record" 2>/dev/null || printf '%s\n' "$file" >> "$prune_record"
       echo "✓ Removed fetch.pruneTags = true from ${file/#"$HOME"/$home_label}"
     else
-      echo "dotfiles-mise: could not remove fetch.pruneTags from ${file/#"$HOME"/$home_label}" >&2
+      echo "dotfiles-mise: could not remove fetch.pruneTags from ${file/#"$HOME"/$home_label}." >&2
+      echo "  Check that you can write the file and that no ${file/#"$HOME"/$home_label}.lock is left, then run this command again." >&2
       : > "$DOTFILES_MISE_PRUNE_FAILED"
     fi
   done < <(old_prune_tags_files)

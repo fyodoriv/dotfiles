@@ -165,6 +165,11 @@ newest backup that holds files. A restore deletes only the files its backup hold
 files or LaunchAgents if chezmoi cannot read the current or backed-up schedule
 settings.
 
+A restore keeps files behind a folder that became a link after the install. It
+also keeps them if the link now points elsewhere. It names each path and says
+where the backed-up files are. A folder that was a link at install is restored
+through the link.
+
 Full restore also puts back the personal Vim, tmux, IdeaVim and Ghostty
 files saved by that install. If you wrote a new config, restore keeps it
 and prints both its path and the saved file's path. If you had no file,

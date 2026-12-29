@@ -212,6 +212,50 @@ fi'
   [ -f "$HOME/my-ssh/config" ] || { echo "$output"; return 1; }
 }
 
+@test "restore keeps a personal file behind a folder that became a link after the install (#1762)" {
+  export FRESH_TARGETS=1
+  mkdir -p "$HOME/.config/ghostty"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  rm -rf "$HOME/.config/ghostty"
+  mkdir "$HOME/my-ghostty"
+  echo mine > "$HOME/my-ghostty/config"
+  ln -s "$HOME/my-ghostty" "$HOME/.config/ghostty"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/my-ghostty/config")" = mine ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Kept ~/.config/ghostty/config because its parent folder changed"* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *"✓ Restored files"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore does not overwrite a backed-up path behind a folder that changed to a link (#1762)" {
+  mkdir "$HOME/.agent-browser"
+  echo before > "$HOME/.agent-browser/config.json"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mv "$HOME/.agent-browser" "$HOME/my-browser"
+  echo mine > "$HOME/my-browser/config.json"
+  ln -s "$HOME/my-browser" "$HOME/.agent-browser"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/my-browser/config.json")" = mine ] || { echo "$output"; return 1; }
+  # The rest of the backup still comes back.
+  [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ] || { echo "$output"; return 1; }
+}
+
+@test "restore writes through a folder that was already a link at install (#1762)" {
+  mkdir "$HOME/linked-browser"
+  echo before > "$HOME/linked-browser/config.json"
+  ln -s "$HOME/linked-browser" "$HOME/.agent-browser"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$HOME/.agent-browser" ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/linked-browser/config.json")" = before ] || { echo "$output"; return 1; }
+  [[ "$output" == *"✓ Restored files"* ]] || { echo "$output"; return 1; }
+}
+
 @test "a failed run removes a chezmoi config folder it created and lists script leftovers it keeps" {
   rm -rf "$HOME/.config"
   SCRIPT_CACHE=1 FAIL_APPLY=1 run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew

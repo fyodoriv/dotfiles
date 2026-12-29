@@ -247,6 +247,7 @@ backup_files() {
     : > "$dir/launchagents.txt"
   fi
   printf '%s\n' "${existing[@]+"${existing[@]}"}" > "$dir/present.txt"
+  record_links "$dir" || return 1
   # Written under another name, so a stop never leaves half an archive.
   if [ "${#existing[@]}" -gt 0 ]; then
     (cd "$HOME" && tar -czf "$dir/files.tar.gz.part" "${existing[@]}") || return 1
@@ -255,6 +256,19 @@ backup_files() {
   fi
   mv "$dir/files.tar.gz.part" "$dir/files.tar.gz" || return 1
   say "  ✓ ${#existing[@]} file(s) and LaunchAgent(s)"
+}
+
+# Folders above a backed-up path that are links already, with where each one
+# points. Restore leaves these links in use (#1762).
+record_links() { # <backup dir>
+  local rel
+  while IFS= read -r rel; do
+    while [[ "$rel" == */* ]]; do
+      rel="${rel%/*}"
+      [ ! -L "$HOME/$rel" ] || printf '%s\t%s\n' "$rel" "$(readlink "$HOME/$rel")"
+    done
+  done < <(cat "$1/targets.txt" "$1/launchagents.txt" && printf '%s\n' "${CHEZMOI_CONFIG#"$HOME"/}") |
+    LC_ALL=C sort -u > "$1/links.txt"
 }
 
 # Preserve the whole file, including repeated keys, comments and relative
@@ -341,12 +355,38 @@ behind_new_link() { # <backup dir> <path below HOME>
   done
 }
 
+# Print the first folder above a path that became a link, or a link to another
+# place, after the backup (#1762). The files behind it belong to the person.
+# A backup without links.txt cannot tell, so it keeps only a new file that a
+# removal would reach through any link.
+changed_folder() { # <backup dir> <path below HOME>
+  local folder="$2"
+  [ -f "$1/links.txt" ] || grep -qxF -- "$2" "$1/absent.txt" 2>/dev/null || return 1
+  while [[ "$folder" == */* ]]; do
+    folder="${folder%/*}"
+    [ -L "$HOME/$folder" ] || continue
+    grep -qxF -- "$folder"$'\t'"$(readlink "$HOME/$folder")" "$1/links.txt" 2>/dev/null && continue
+    printf '%s' "$folder"
+    return 0
+  done
+  return 1
+}
+
+# Paths that a restore left alone because a parent folder changed.
+KEPT_PATHS=()
+keep_changed() { # <path below HOME> <changed folder>
+  say "  ! Kept ~/$1 because its parent folder changed: ~/$2 is a link now."
+  KEPT_PATHS+=("$1")
+}
+
 # Remove a file or link. A folder goes only when it is empty (#1676): it can
 # hold keys and settings that the person made after the install.
 remove_path() { # <backup dir> <path below HOME>
-  local full="${HOME:?}/$2"
+  local full="${HOME:?}/$2" folder
   if behind_new_link "$1" "$2"; then
     say "  ! kept ~/$2: its folder is a link now"
+  elif folder="$(changed_folder "$1" "$2")"; then
+    keep_changed "$2" "$folder"
   elif [ -d "$full" ] && [ ! -L "$full" ]; then rmdir "$full" 2>/dev/null || true
   else rm -f "$full"
   fi
@@ -414,9 +454,14 @@ plan_chezmoi_config_restore() {
 }
 
 restore_chezmoi_config() {
-  local backup="$1" dir tmp
+  local backup="$1" dir tmp folder
   if [ ! -f "$backup" ]; then
     remove_path "$(dirname "$backup")" "${CHEZMOI_CONFIG#"$HOME"/}"
+    return 0
+  fi
+  if folder="$(changed_folder "$(dirname "$backup")" "${CHEZMOI_CONFIG#"$HOME"/}")"; then
+    keep_changed "${CHEZMOI_CONFIG#"$HOME"/}" "$folder"
+    say "    The backed-up config is in $backup."
     return 0
   fi
   dir="$(dirname "$CHEZMOI_CONFIG")"
@@ -436,7 +481,8 @@ restore_chezmoi_config() {
 
 do_restore() {
   local id="${1:-$(latest_backup)}" dir rel plist archived label
-  local tool saved kept_configs=() config_failed=0
+  local tool saved kept_configs=() config_failed=0 wanted
+  KEPT_PATHS=()
   [ -n "$id" ] || { say "No backup found in $BACKUP_ROOT"; return 1; }
   dir="$BACKUP_ROOT/$id"
   [ -f "$dir/files.tar.gz" ] || { say "Backup $id not found in $BACKUP_ROOT"; return 1; }
@@ -472,7 +518,14 @@ do_restore() {
     if grep -qxF -e "$rel" -e "$rel/" <<<"$archived"; then remove_path "$dir" "$rel"
     else say "  ! kept ~/$rel: the backup does not hold it"; fi
   done < "$dir/present.txt"
-  (cd "$HOME" && tar -xzf "$dir/files.tar.gz") || return 1
+  # -P: a folder that was a link at install stays a link. Without it, macOS tar
+  # refuses to write through the link and the removed files stay removed.
+  if [ "${#KEPT_PATHS[@]}" -eq 0 ]; then
+    (cd "$HOME" && tar -xzPf "$dir/files.tar.gz") || return 1
+  else
+    wanted="$(grep -vxF -f <(printf '%s\n' "${KEPT_PATHS[@]}") <<<"$archived" || true)"
+    [ -z "$wanted" ] || (cd "$HOME" && tar -xzPf "$dir/files.tar.gz" -T <(printf '%s\n' "$wanted")) || return 1
+  fi
   restore_chezmoi_config "$dir/chezmoi.yaml" || return 1
   remove_created_dirs "$dir"
   while IFS= read -r rel; do
@@ -487,7 +540,11 @@ do_restore() {
   done < "$dir/launchagents.txt"
   python3 -B "$REPO_DIR/lib/install_defaults.py" restore "$dir" || return 1
   killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
-  if [ "$config_failed" -eq 0 ]; then
+  if [ "${#KEPT_PATHS[@]}" -gt 0 ]; then
+    say "  ! Kept ${#KEPT_PATHS[@]} path(s) behind a changed folder link. Restore did not change them."
+    say "    The backed-up files are in $dir/files.tar.gz."
+  fi
+  if [ "$config_failed" -eq 0 ] && [ "${#KEPT_PATHS[@]}" -eq 0 ]; then
     say "  ✓ Restored files, LaunchAgents, chezmoi config, and macOS settings from backup $id"
   fi
   report_leftovers "$dir"
@@ -557,7 +614,9 @@ critical() {
   fi
   say "✗ Critical error during $1. Restoring your previous setup..."
   if do_restore "$BACKUP_ID"; then
-    if [ "${LEFTOVER_COUNT:-0}" -gt 0 ]; then
+    if [ "${#KEPT_PATHS[@]}" -gt 0 ]; then
+      say "Restore put back everything except the kept path(s) listed above (Homebrew packages stay installed)."
+    elif [ "${LEFTOVER_COUNT:-0}" -gt 0 ]; then
       say "Your managed files and settings are back to how they were, apart from the new path(s) listed above (Homebrew packages stay installed)."
     else
       say "Your Mac is back to how it was before (Homebrew packages stay installed)."

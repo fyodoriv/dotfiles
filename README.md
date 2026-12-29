@@ -567,6 +567,11 @@ dotfiles apply --if-changed # skip the apply when nothing changed and chezmoi st
 dotfiles diff               # preview pending changes without writing
 ```
 
+`dotfiles update` takes the shared lock before pulling and keeps it through
+apply and its quiet doctor check. If another job holds the lock, update exits
+with status 75 before changing the checkout. Retry after the job finishes.
+`dotfiles apply --pull` also waits for the lock before pulling.
+
 The update prints the duration of each phase it ran. If it receives TERM,
 INT, HUP or ALRM, it writes the completed times and the elapsed time of the
 current phase to stderr, then exits. The final doctor check warns if the

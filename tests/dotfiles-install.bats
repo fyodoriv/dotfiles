@@ -1224,10 +1224,12 @@ exec /bin/date "$@"'
   stub jq 'test -x "$DOTFILES_BREW_PREFIX/bin/jq" || exit 127
     exec "$REAL_JQ" "$@"'
   stub brew 'echo "brew $*" >> "$LOG"
+    if IFS= read -r answer; then echo "brew read checklist input" >> "$LOG"; fi
     if [ "$*" = "install jq" ]; then ln -s "$REAL_JQ" "$DOTFILES_BREW_PREFIX/bin/jq"; fi'
   run bash "$REPO/bin/dotfiles-install" run --yes --profile full --no-agentbrew --no-telemetry --checklist <<< ""
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   grep -qx 'brew install jq' "$LOG"
+  if grep -qx 'brew read checklist input' "$LOG"; then return 1; fi
   [[ "$output" == *"1. [ ]"* ]]
   grep -q '^config set launchagents_off load-sampler,agent-scratch-prune' "$LOG"
 }

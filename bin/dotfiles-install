@@ -111,7 +111,7 @@ preflight() {
     if tool_present "$tool"; then say "  ✓ $label"
     elif ! command -v brew >/dev/null 2>&1; then say "  ✗ $label: brew install $tool"; ok=1
     elif [ "$mode" = check ]; then say "  → $label: will be installed (brew install $tool)"
-    elif say "  → $label: brew install $tool" && brew install "$tool" >/dev/null 2>&1 && tool_present "$tool"; then
+    elif say "  → $label: brew install $tool" && brew install "$tool" </dev/null >/dev/null 2>&1 && tool_present "$tool"; then
       say "  ✓ $label (installed)"
     else say "  ✗ $label: brew install $tool"; ok=1; fi
   done

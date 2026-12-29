@@ -92,7 +92,7 @@ teardown() {
 }
 
 @test "claude.model_default passes when settings.json has the correct pin" {
-  echo '{"model":"claude-opus-5-6","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$TEST_HOME/.claude/settings.json"
+  echo '{"model":"claude-opus-5-6","effortLevel":"xhigh","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"200000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$TEST_HOME/.claude/settings.json"
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fail_count" -eq 0 ]
   [ "$pass_count" -ge 2 ]  # both wrapper and model_default
@@ -298,7 +298,7 @@ JSON
 
 @test "claude.model_default passes for the override pair and fails for the base default under it" {
   export DOTFILES_CLAUDE_MODEL="claude-example-model" DOTFILES_CLAUDE_EFFORT="high"
-  echo '{"model":"claude-example-model","effortLevel":"high","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"350000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$TEST_HOME/.claude/settings.json"
+  echo '{"model":"claude-example-model","effortLevel":"high","permissions":{"defaultMode":"bypassPermissions"},"skipAutoPermissionPrompt":true,"env":{"AGENT_GUARD_AGENT_MAX":"10","AGENT_GUARD_AGENT_TOKENS_MAX":"25000000","AGENT_GUARD_DEPTH_MAX":"2","AGENT_GUARD_LIMIT_ASK_PERCENT":"95","AGENT_GUARD_LIMIT_DENY_PERCENT":"98","AGENT_GUARD_ROLLING_MAX":"40","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"200000","CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}' > "$TEST_HOME/.claude/settings.json"
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fail_count" -eq 0 ]
 
@@ -441,4 +441,17 @@ _render_config() {
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fail_count" -eq 0 ]
   [ "$(jq -r '.env.AGENT_GUARD_DEPTH_MAX' "$TEST_HOME/.claude/settings.json")" = "2" ]
+}
+
+@test "claude.env_pins fails on an installed 350000 window and agrees after the fix" {
+  local script="$TEST_DOTFILES/.chezmoiscripts/run_after_claude-settings-env.sh"
+  jq -n --argjson want "$(bash "$script" --print-desired)" \
+    '{model:"claude-opus-5-6",effortLevel:"xhigh",permissions:{defaultMode:"bypassPermissions"},skipAutoPermissionPrompt:true,env:($want + {CLAUDE_CODE_AUTO_COMPACT_WINDOW:"350000"})}' \
+    > "$TEST_HOME/.claude/settings.json"
+  source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
+  [ "$fail_count" -eq 1 ]
+  fail_count=0; pass_count=0; FIX_MODE=true
+  source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
+  [ "$fail_count" -eq 0 ]
+  [ "$(jq -r '.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW' "$TEST_HOME/.claude/settings.json")" = "200000" ]
 }

@@ -176,7 +176,7 @@ parse_opts() {
 }
 
 cdp_answers() {
-  curl -sf --noproxy '*' --max-time 1 "http://127.0.0.1:$PORT/json/version" >/dev/null 2>&1
+  curl -sf --noproxy '*' --max-time 1 "http://127.0.0.1:${1:-$PORT}/json/version" >/dev/null 2>&1
 }
 
 wait_ready() {
@@ -259,7 +259,7 @@ cmd_acquire() {
     exit 2
   fi
   mkdir -p "$STATE_DIR"
-  local deadline=$(( $(date +%s) + wait_timeout )) reported=0
+  local deadline=$(( $(date +%s) + wait_timeout )) reported=0 old_port
   while ! mkdir "$LOCK" 2>/dev/null; do
     if recover_empty_lock; then continue; fi
     if [ "$(field owner)" = "$OWNER" ] && ! lock_stale; then
@@ -272,14 +272,21 @@ cmd_acquire() {
       return 0
     fi
     if lock_stale; then
+      # The interrupted launch may have used a different port.
+      if [ -z "$(field pid)" ] && [ "$READY_TIMEOUT" -gt 0 ]; then
+        old_port="$(field port)"
+        case "$old_port" in
+          '') old_port="$PORT" ;;
+          *[!0-9]*) echo "temp-browser: invalid port in lock" >&2; exit 1 ;;
+        esac
+        if cdp_answers "$old_port"; then
+          echo "temp-browser: port $old_port still answers without a recorded browser PID" >&2
+          exit 1
+        fi
+      fi
       if [ "$reported" -eq 0 ]; then
         echo "temp-browser: discarding stale lock ($(holder_line))" >&2
         reported=1
-      fi
-      # An interrupted headed launch can leave a browser using this profile.
-      if [ -z "$(field pid)" ] && [ "$READY_TIMEOUT" -gt 0 ] && cdp_answers; then
-        echo "temp-browser: port $PORT still answers without a recorded browser PID" >&2
-        exit 1
       fi
       if discard_lock; then
         continue

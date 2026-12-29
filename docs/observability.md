@@ -633,8 +633,9 @@ nothing is sent. The key is never printed or logged.
 - Each state write takes a short lock, reads the file again, and changes
   only its own fields. The send path never writes the answer. A
   `dotfiles telemetry off` during a send is kept, and the send stops before
-  the next request. A writer that stalls for more than 3 seconds loses the
-  lock; when it wakes up it reads the file again before it writes.
+  the next request. After 3 seconds another writer can take over the lock.
+  Taking over removes the first writer's temporary folder and pending state
+  file. The first writer must read again under a new lock or its write fails.
 - The key is never an argument of a process: jq gets it through its
   environment and curl on stdin.
 - A first send is small. One send takes at most the newest 2,000 events of

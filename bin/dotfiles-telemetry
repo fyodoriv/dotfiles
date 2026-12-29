@@ -212,8 +212,10 @@ new_install_id() { od -An -tx1 -N16 /dev/urandom | tr -d ' \n'; }
 
 # Returns 1 when the file was not replaced.
 save_state() {
-  local tmp="$STATE.tmp.$$"
-  mkdir -p "$(dirname "$STATE")" 2>/dev/null || return 1
+  # A takeover removes this writer's directory, even between state_owned
+  # and mv. Never recreate it here: both the open and the rename must fail
+  # if the writer lost its lock before that step.
+  local tmp="$STATE.wlock/$$/state"
   (
     umask 077
     jq -n -c \
@@ -311,11 +313,11 @@ load_state() {
 }
 
 # One state change at a time, across runs: a mkdir lock held for the read,
-# the change, and the write. The holder leaves a file named by its process id
+# the change, and the write. The holder makes a folder named by its process id
 # in the lock. A lock still there after 3 seconds is from a run that died or
 # stalled, so it is taken over. A stalled holder that wakes up sees that its
-# file is gone (state_owned) and does not write what it read before: it takes
-# the lock and reads again. Returns 1 when the lock cannot be taken; then
+# folder is gone (state_owned) and reads again under a new lock. If takeover
+# happens inside save_state, the write fails. Returns 1 on lock failure; then
 # nothing is written. DOTFILES_TELEMETRY_TEST_HOLD (tests only) makes the
 # first state_set of a run wait that many seconds between its read and its
 # write, to prove that a second run waits for the lock.
@@ -328,12 +330,12 @@ state_lock() {
     [ "$tries" -ne 60 ] || rm -rf "$STATE.wlock" 2>/dev/null
     sleep 0.05
   done
-  : >"$STATE.wlock/$$" 2>/dev/null || { rmdir "$STATE.wlock" 2>/dev/null; return 1; }
+  mkdir -m 700 "$STATE.wlock/$$" 2>/dev/null || { rmdir "$STATE.wlock" 2>/dev/null; return 1; }
 }
-state_owned() { [ -e "$STATE.wlock/$$" ]; }
+state_owned() { [ -d "$STATE.wlock/$$" ]; }
 state_unlock() {
   state_owned || return 0
-  rm -f "$STATE.wlock/$$" 2>/dev/null
+  rmdir "$STATE.wlock/$$" 2>/dev/null || return 0
   rmdir "$STATE.wlock" 2>/dev/null
   return 0
 }

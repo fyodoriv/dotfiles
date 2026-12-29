@@ -96,6 +96,20 @@ jobs:
           echo "DASHBOARD_NODE_PATH=$deps/node_modules" >> "$GITHUB_ENV"
       - name: Configure chezmoi
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
+      - name: Compare seven regressions with the test-only revision for 1738
+        if: github.event_name == 'pull_request'
+        run: |
+          before="$RUNNER_TEMP/before-1738"
+          git worktree add --detach "$before" a4eb49cfa19d5881f02972196366bd0ef2ff2ca2
+          files=(tests/{validate,plugin-update,uninstall,dotfiles-defaults-add,dotfiles-brew-add,review}.bats)
+          cp "${files[@]}" "$before/tests/"
+          filter='second Mac copy examples|manual update without a tag|uninstall removes only Git|defaults-add writes JSON booleans|defaults-add rejects invalid booleans|brew-add examples work|review lists changed files'
+          result=0
+          (cd "$before" && ./bin/heavy-run bats --tap -f "$filter" "${files[@]}") > "$RUNNER_TEMP/before.tap" || result=$?
+          cat "$RUNNER_TEMP/before.tap"
+          test "$result" = 1
+          test "$(grep -c '^not ok ' "$RUNNER_TEMP/before.tap")" = 7
+          ./bin/heavy-run bats --tap -f "$filter" "${files[@]}"
       - name: Check that production code does not throttle processes
         if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         run: ./bin/heavy-run bats tests/no-process-throttling.bats

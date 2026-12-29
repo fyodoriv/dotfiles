@@ -23,50 +23,46 @@ The age identity key at `~/.config/chezmoi/key.txt` decrypts any `encrypted_*.ag
 
 ### Steps
 
+Pause automatic applies on every affected machine. Back up the old identity,
+configuration and **all** encrypted source files together in secure storage
+outside the checkout. Confirm that you can restore them. Stop on any error.
+
+1. Generate a separate identity with `age-keygen -o ~/.config/chezmoi/key-new.txt`.
+   Get its public key with `age-keygen -y ~/.config/chezmoi/key-new.txt`.
+2. In `~/.config/chezmoi/chezmoi.yaml`, set **both** `age.recipient` (used
+   now) and `data.age_recipient` (used by the next init) to that public key.
+   Leave `age.identity` pointing to the old `key.txt`.
+3. For each encrypted source, set `file` to its actual path. Run this block
+   in Bash. It streams the plaintext directly into encryption and tests
+   the replacement with only the new identity before changing the source.
+
 ```bash
-# 1. Generate a new key
-age-keygen -o ~/.config/chezmoi/key-new.txt
-# Note the public key from the output (starts with age1...)
+(
+  set -euo pipefail
+  umask 077
+  replacement=$(mktemp "${file}.XXXXXX")
+  chezmoi decrypt "$file" | chezmoi encrypt > "$replacement"
+  age --decrypt -i ~/.config/chezmoi/key-new.txt "$replacement" > /dev/null
+  mv "$replacement" "$file"
+)
+```
 
-# 2. Decrypt all encrypted files with the OLD key
-chezmoi decrypt <path/to/encrypted_file>.age > /tmp/plain-file
+4. Only after **every** file passes, install the new identity on each
+   machine that needs it. Keep the backups until verification is complete.
 
-# 3. Update chezmoi config with the new recipient (public key)
-# Edit ~/.config/chezmoi/chezmoi.yaml: replace age_recipient with the new public key
-
-# 4. Replace the old key with the new one
-mv ~/.config/chezmoi/key-new.txt ~/.config/chezmoi/key.txt
-chmod 600 ~/.config/chezmoi/key.txt
-
-# 5. Re-encrypt with the new key
-chezmoi encrypt /tmp/plain-file > <path/to/encrypted_file>.age
-
-# 6. Clean up plaintext
-rm /tmp/plain-file
-
-# 7. Verify decryption works with the new key
-chezmoi cat <path/to/encrypted_file>.age
-
-# 8. Apply and commit
-chezmoi apply
-git add <path/to/encrypted_file>.age
-git commit -m "chore: rotate age encryption key"
+```bash
+chmod 600 ~/.config/chezmoi/key-new.txt &&
+  mv ~/.config/chezmoi/key-new.txt ~/.config/chezmoi/key.txt
 ```
 
 ### Verify after rotation
 
-Both of these should succeed without errors:
-
-```bash
-dotfiles doctor --module security
-chezmoi apply
-```
-
-Confirm `~/.ssh/config.enterprise` is correctly deployed:
-
-```bash
-cat ~/.ssh/config.enterprise
-```
+Run `chezmoi decrypt "$file" > /dev/null` for each source using the active
+configuration. If any step fails, restore the matching files, configuration
+and key from backup before applying. Once all checks pass, run
+`dotfiles doctor --module security` and `chezmoi apply`. Commit only the
+re-encrypted sources. Keep the old identity secure for historical backups.
+If it was exposed, rotate the secrets it could decrypt, including in Git history.
 
 ---
 
@@ -150,17 +146,9 @@ If that doesn't help, verify the public key is registered on the remote (GitHub,
 
 ### Age decryption fails after rotation
 
-Old key was replaced before re-encrypting. If you have a backup of the old key, temporarily restore it, decrypt, then re-encrypt with the new key:
-
-```bash
-# Restore old key temporarily
-cp ~/.config/chezmoi/key.txt.bak ~/.config/chezmoi/key.txt
-
-# Decrypt with old key, then follow the rotation steps above
-chezmoi decrypt <path/to/encrypted_file>.age > /tmp/plain-file
-```
-
-If no backup exists, re-create the encrypted file from its plaintext source and re-encrypt from scratch.
+Keep both identities. Restore the matching backup set and repeat
+[age key rotation](#age-key-rotation). If the original identity is lost,
+recover the contents from a trusted plaintext source before encrypting again.
 
 ### Doctor reports wrong permissions
 

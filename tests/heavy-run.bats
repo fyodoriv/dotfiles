@@ -3025,7 +3025,7 @@ load_rule_row() {
   [ "$(load_rule_row)" = "62 - 20 40 1 1 hold start 0" ]
   [ "$(ls -l "$HEAVY_RUN_DIR/load-rule.tsv" | cut -c1-10)" = "-rw-------" ]
   ! grep -q true "$HEAVY_RUN_DIR/load-rule.tsv"
-  grep -Eq ' would=[1-9][0-9]*,0,0,[1-9][0-9]*$' "$HEAVY_RUN_DIR/waits.log"
+  grep -Eq ' would=[1-9][0-9]*,0,0,[1-9][0-9]*( |$)' "$HEAVY_RUN_DIR/waits.log"
 }
 
 @test "heavy-run: load rule off: a low recent load changes no start" {

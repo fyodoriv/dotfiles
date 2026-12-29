@@ -143,7 +143,7 @@ if [[ "$cmd" =~ /usr/bin/(curl|jq|perl|grep|sed|awk|find|otool) ]]; then
     # start: the next word names a program. word: a word is open.
     my ($start, $word, $test, $case, $redir, $wrap) = (1, 0, 0, 0, 0, "");
     my (@stack, @docs, @hits);
-    my $open = sub { push @stack, [@_]; ($start, $word, $wrap) = (1, 0, "") };
+    my $open = sub { push @stack, [@_]; ($start, $word, $redir, $wrap) = (1, 0, 0, "") };
     my $close = sub { (undef, $start, $word, $test) = @{pop @stack} };
     pos = 0;
     while (pos() < length) {
@@ -200,6 +200,7 @@ if [[ "$cmd" =~ /usr/bin/(curl|jq|perl|grep|sed|awk|find|otool) ]]; then
               if (($wrap eq "command" && $flag =~ /[vV]/) || ($wrap eq "env" && $flag =~ /S/)) { $start = 0 }
               elsif ($flag =~ /^-[ILnPsEdauCo]$/) { $redir = 1 }
             }
+            elsif (/\Gesac$end/gc) { ($case, $start) = (0, 0) }
             elsif (/\Gcase$end/gc) {
               # Inside ( ) a case pattern looks like the closing parenthesis.
               last if @stack;
@@ -216,10 +217,12 @@ if [[ "$cmd" =~ /usr/bin/(curl|jq|perl|grep|sed|awk|find|otool) ]]; then
           if (@stack && $stack[-1][0] eq "`") { $close->() }
           else { $open->("`", $start, $word, $test); $test = 0 }
         }
+        elsif (/\G=(?=\()$nest/gc) {}
+        elsif (/\G\$\{[^{}\$`"\x27\\]*+\}/gc) {}
         elsif (/\G"/gc) { push @stack, ["\""] }
         elsif (/\G(?:\$\x27(?:[^\x27\\]|\\.)*+\x27|\x27[^\x27]*\x27)/gcs) {}
         elsif (/\G\x27/gc) { last }
-        elsif (/\G(?:\\.|[^\s;&|()<>\x27"\\\$`]++)/gcs) {}
+        elsif (/\G(?:\\.|[^\s;&|()<>\x27"\\\$`=]++|=)/gcs) {}
         else { /\G./gcs }
       }
     }

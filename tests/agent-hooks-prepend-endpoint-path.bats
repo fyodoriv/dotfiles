@@ -370,7 +370,9 @@ assert_program_starts() {
     'case $x in /usr/bin/sed) ;; esac' \
     'for f in /usr/bin/sed; do ls; done' \
     '/usr/bin/sedative' \
-    'echo ${#x} $((1 << 2)) /usr/bin/sed'
+    'echo ${#x} $((1 << 2)) /usr/bin/sed' \
+    'export A=(/usr/bin/sed /usr/bin/awk)' \
+    'echo ${x:-y; /usr/bin/grep z}'
 }
 
 @test "prepend-endpoint-path: changes a program after each shell operator" {
@@ -389,7 +391,11 @@ assert_program_starts() {
     'echo `@sed p` /usr/bin/awk' \
     '{ @sed p; }' \
     'f() { @sed p; }' \
-    'case $x in a) @sed p ;; esac'
+    'case $x in a) @sed p ;; esac' \
+    'case a in a) :;; esac; @find . | head' \
+    'A=${B:-x y} @sed p' \
+    'done < <(@find .)' \
+    'diff a > >(@sed p)'
 }
 
 @test "prepend-endpoint-path: changes a program after shell words and assignments" {

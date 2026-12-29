@@ -34,6 +34,27 @@ _load_is_safe_path() {
 
 # ── is_safe_path accepts known safe paths ─────────────────────────
 
+load spaced_home
+
+@test "cleanup removes old node cache and logs in a spaced home" {
+  local base="$TEST_DIR/shared accounts" tools="$TEST_DIR/bin" tool
+  mkdir -p "$tools" "$base/.cache/node-compile/old" "$base/Library/Logs"
+  cp "$SCRIPT" "$tools/cleanup"
+  ln -s "$BATS_TEST_DIRNAME/../lib" "$TEST_DIR/lib"
+  ln -s /usr/bin/true "$tools/agent-scratch-prune"
+  for tool in bash dirname fd du cut rm; do
+    ln -s "$(command -v "$tool")" "$tools/$tool"
+  done
+  touch -t 202001010000 "$base/.cache/node-compile/old" "$base/Library/Logs/old.log"
+  touch "$base/Library/Logs/recent.log"
+  cd /
+  run_in_spaced_home "$TEST_DIR" env PATH="$tools" "$tools/cleanup"
+  [ "$status" -eq 0 ]
+  [ ! -d "$base/.cache/node-compile/old" ]
+  [ ! -f "$base/Library/Logs/old.log" ]
+  [ -f "$base/Library/Logs/recent.log" ]
+}
+
 @test "is_safe_path accepts path under HOME/.npm" {
   _load_is_safe_path
   mkdir -p "$HOME/.npm/_cacache"

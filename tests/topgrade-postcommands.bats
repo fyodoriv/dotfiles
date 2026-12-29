@@ -30,6 +30,31 @@ _make_unsigned_python() {
   chmod +x "$dest"
 }
 
+load spaced_home
+
+@test "rendered topgrade commands launch all six helpers from a spaced checkout" {
+  local src="$FIXTURE/shared accounts/repo"
+  mkdir -p "$src"
+  run_in_spaced_home "$FIXTURE" chezmoi --source "$src" execute-template < "$TOPGRADE_CFG"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" > "$FIXTURE/rendered.toml"
+  run_in_spaced_home "$FIXTURE" python3 - "$FIXTURE/rendered.toml" "$src" <<'PY'
+import pathlib, subprocess, sys, tomllib
+config = tomllib.loads(pathlib.Path(sys.argv[1]).read_text())
+root = pathlib.Path(sys.argv[2])
+commands = [cmd for section in ("commands", "post_commands")
+            for cmd in config[section].values() if str(root) in cmd]
+assert len(commands) == 6
+for cmd in commands:
+    helper = root / (".chezmoiscripts" if "/.chezmoiscripts/" in cmd else "bin") / cmd.split("/")[-1].strip("'\"")
+    helper.parent.mkdir(exist_ok=True)
+    helper.write_text('#!/bin/sh\ntest "$#" = 0\n')
+    helper.chmod(0o755)
+    subprocess.run(["sh", "-c", cmd], check=True)
+PY
+  [ "$status" -eq 0 ]
+}
+
 @test "signer exists and is executable" {
   [ -x "$SIGNER" ]
 }

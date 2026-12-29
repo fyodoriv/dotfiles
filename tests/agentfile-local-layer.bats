@@ -69,6 +69,23 @@ run_sync() {
     CHEZMOI_SOURCE_DIR="$REPO_ROOT" bash "$REPO_ROOT/.chezmoiscripts/run_after_agentbrew-sync.sh"
 }
 
+load spaced_home
+
+@test "sync uses a local CLI under a spaced home for merge and sync" {
+  local base="$TEST_DIR/shared accounts" cli="$TEST_DIR/shared accounts/apps/agentbrew/dist"
+  mkdir -p "$cli" "$base/.config/dotfiles"
+  mv "$TEST_DIR/bin/agentbrew" "$cli/cli.js"
+  printf '#!/bin/bash\nexec "$@"\n' > "$TEST_DIR/bin/node"
+  chmod +x "$TEST_DIR/bin/node"
+  echo 'skills: []' > "$base/.config/dotfiles/Agentfile.local.yaml"
+  run_in_spaced_home "$TEST_DIR" env -u DOTFILES_REPOS_DIR PATH="$TEST_DIR/bin:/usr/bin:/bin" \
+    CHEZMOI_SOURCE_DIR="$REPO_ROOT" AGENTBREW_CALLS="$TEST_DIR/calls" \
+    bash "$REPO_ROOT/.chezmoiscripts/run_after_agentbrew-sync.sh"
+  [ "$status" -eq 0 ]
+  grep -Fxq '# layer: Agentfile.local.yaml' "$base/.config/agentbrew/Agentfile.yaml"
+  grep -Fq "sync --no-recommended --agentfile $base/.config/agentbrew/Agentfile.yaml" "$TEST_DIR/calls"
+}
+
 @test "no local Agentfile: no local layer" {
   run layers
   [ "$status" -eq 0 ]

@@ -7,6 +7,20 @@ DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
 
 # ── Script basics ────────────────────────────────────────────────
 
+load spaced_home
+
+@test "status reaches ports when fd is missing" {
+  local tools="$BATS_TEST_TMPDIR/tools" tool
+  mkdir -p "$tools"
+  for tool in dirname basename git wc tr id awk grep sort head date sed cut; do
+    ln -s "$(command -v "$tool")" "$tools/$tool"
+  done
+  ln -s /usr/bin/true "$tools/fastfetch"
+  run_in_spaced_home "$BATS_TEST_TMPDIR" env PATH="$tools" DOTFILES_STATS_LOG=0 "$STATUS_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Modules:"*"Git (current dir)"*"Agents"*"Ports in use"* ]]
+}
+
 @test "status script exists and is executable" {
   [ -f "$STATUS_CMD" ]
   [ -x "$STATUS_CMD" ]

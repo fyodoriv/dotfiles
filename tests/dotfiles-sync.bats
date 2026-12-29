@@ -95,6 +95,24 @@ teardown() {
 
 # ── Script basics ────────────────────────────────────────────────
 
+load spaced_home
+
+@test "sync leaves a spaced deletion unstaged while committing edits" {
+  local file="docs/My Notes.md"
+  mkdir -p "$TEST_DOTFILES/docs"
+  echo keep > "$TEST_DOTFILES/$file"
+  git -C "$TEST_DOTFILES" add -- "$file"
+  git -C "$TEST_DOTFILES" commit -qm "docs: add notes"
+  git -C "$TEST_DOTFILES" push --quiet
+  rm "$TEST_DOTFILES/$file"
+  echo '# edit' >> "$TEST_DOTFILES/lib/colors.sh"
+
+  run_in_spaced_home "$TEST_DIR" env GIT_CONFIG_GLOBAL="$HOME/.gitconfig" "$TEST_DOTFILES/bin/dotfiles-sync"
+  [ "$status" -eq 0 ]
+  git -C "$TEST_DOTFILES" cat-file -e "HEAD:$file"
+  [ "$(git -C "$TEST_DOTFILES" status --porcelain)" = ' D "docs/My Notes.md"' ]
+}
+
 @test "sync script exists and is executable" {
   [ -f "$SYNC_CMD" ]
   [ -x "$SYNC_CMD" ]

@@ -31,6 +31,21 @@ teardown() { rm -rf "$TEST_DIR"; }
 result_for() { local c; for c in "${checks[@]}"; do [[ "$c" == *" $1"* ]] && printf '%s\n' "$c"; done; return 0; }
 run_doctor() { checks=(); source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"; }
 
+load spaced_home
+
+@test "settings updates preserve permissions with GNU stat first" {
+  local settings="$TEST_DIR/shared accounts/.claude/settings.json"
+  mkdir -p "$(dirname "$settings")"
+  echo '{}' > "$settings"
+  chmod 640 "$settings"
+  [[ "$OSTYPE" == linux* ]] || skip "requires GNU stat"
+  ln -s /usr/bin/stat "$TEST_DIR/bin/stat"
+  run_in_spaced_home "$TEST_DIR" bash "$DOTFILES_DIR/$SCRIPT_REL"
+  [ "$status" -eq 0 ]
+  [ "$(/usr/bin/stat -c %a "$settings")" = 640 ]
+  jq -e '.enabledPlugins["prisma@synced"] == false' "$settings"
+}
+
 @test "apply turns a re-enabled synced plugin off and keeps other keys" {
   echo '{"model":"m","enabledPlugins":{"prisma@synced":true,"other@x":true}}' > "$S"
   run bash "$DOTFILES_DIR/$SCRIPT_REL"

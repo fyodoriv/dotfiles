@@ -214,6 +214,12 @@ def board_asset(payload, digest):
         (b'</header><div class="entries">', b'${page.nav(thread.id)}</header><div class="entries">'),
         (b"for (const entry of entries)", b"for (const entry of page.items)"),
         (b"Number(a.id) - Number(b.id)", b"Number(b.id) - Number(a.id)"),
+        # Unread entries now come first. Separate them from the first seen entry.
+        (b"seen && Number(entry.id) > seen && !q",
+         b"seen && Number(page.items[0].id) > seen && Number(entry.id) <= seen && !q"),
+        (b'<div class="new-divider">New</div>', b'<div class="new-divider">Previously seen</div>'),
+        # A linked entry is already at the top. Centering can hide the start of a tall post.
+        (b"el.scrollIntoView({ block: 'center' }); ", b""),
         # Keep the scroll position on refresh. Start at the top on navigation.
         (b"function render(navigated = false) {",
          b"function render(navigated = false) { if (navigated) $('#panel').scrollTop = 0;"),

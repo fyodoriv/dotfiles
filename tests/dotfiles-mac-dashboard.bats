@@ -682,13 +682,20 @@ function render(navigated = false) {
 }
 const openAcks = () => [{id:'9'}, {id:'12'}, {id:'1'}];
 const filtersMatch = () => true;
-function renderThread(entries) {
-    const thread = {id:'3', entries}, r = {}, seen = 0;
+let highlighted;
+const document = {getElementById: id => ({classList:{add: () => {highlighted = id;}}})};
+function renderThread(entries, r = {}, seen = 0) {
+    const thread = {id:'3', entries}, q = '';
     const redirect = [];
     let html = `</header><div class="entries">`;
-    const keepScroll = false, dividerShown = false;
-    for (const entry of entries) html += '<article>' + entry.id + '</article>';
+    const keepScroll = false;
+    let dividerShown = false;
+    for (const entry of entries) {
+      if (!dividerShown && seen && Number(entry.id) > seen && !q) { html += '<div class="new-divider">New</div>'; dividerShown = true; }
+      html += '<article>' + entry.id + '</article>';
+    }
     if (keepScroll) panel.scrollTop = 42;
+    else if (r.entry) { const el = document.getElementById('e' + r.entry); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); } }
     else if (dividerShown) panel.querySelector('.new-divider').scrollIntoView({ block: 'start' });
     else panel.scrollTop = panel.scrollHeight;
     markSeen(thread);
@@ -729,7 +736,10 @@ panel.scrollTop = 42;
 assert.deepEqual(render(false).map(e => e.id), ['12','9','1']);
 assert.equal(panel.scrollTop, 42);
 render(true);
+const linked = renderThread([{id:'1'}, {id:'2'}, {id:'3'}, {id:'4'}], {entry:'3'}, 1);
 assert.equal(panel.scrollTop, 0);
+assert.equal(highlighted, 'e3');
+assert.ok(linked.endsWith('<article>3</article><article>2</article><div class="new-divider">Previously seen</div><article>1</article>'));
 """
 html = subprocess.check_output(["node"], input=script)
 assert b"?e=16" in html

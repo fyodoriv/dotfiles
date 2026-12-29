@@ -340,6 +340,29 @@ STUB
   [ ! -e "$TEMP_BROWSER_STATE_DIR/lock" ]
 }
 
+@test "a legacy lease stays held until release stops its matching browser" {
+  printf '#!/bin/bash\nexec -a "$*" sleep 300\n' > "$TEMP_BROWSER_CHROME"
+  "$SCRIPT" acquire --owner a --reason first >/dev/null
+  pid="$(cat "$TEMP_BROWSER_STATE_DIR/lock/pid")"
+  rm "$TEMP_BROWSER_STATE_DIR/lock/start"
+  run "$SCRIPT" acquire --owner b --reason second
+  if [ "$status" -ne 3 ]; then kill "$pid" || true; fi
+  [ "$status" -eq 3 ]
+  "$SCRIPT" release --owner a
+  ! kill -0 "$pid" 2>/dev/null
+}
+
+@test "a failed start time lookup stops the just-launched browser" {
+  printf '#!/bin/bash\necho "$2" > "$TEMP_BROWSER_STATE_DIR/launched"\nexit 1\n' > "$TEST_DIR/ps"
+  chmod +x "$TEST_DIR/ps"
+  export PATH="$TEST_DIR:$PATH"
+  run "$SCRIPT" acquire --owner a --reason first
+  [ "$status" -eq 1 ]
+  pid="$(cat "$TEMP_BROWSER_STATE_DIR/launched")"
+  if kill -0 "$pid" 2>/dev/null; then kill "$pid"; return 1; fi
+  [ ! -d "$TEMP_BROWSER_STATE_DIR/lock" ]
+}
+
 @test "an expired lease never stops a replacement with the same PID" {
   "$SCRIPT" acquire --owner a --reason first >/dev/null
   lock="$TEMP_BROWSER_STATE_DIR/lock"

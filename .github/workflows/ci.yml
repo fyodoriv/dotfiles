@@ -99,16 +99,6 @@ jobs:
       - name: Check that production code does not throttle processes
         if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         run: ./bin/heavy-run bats tests/no-process-throttling.bats
-      - name: TEMPORARY race proof, removed after one run (#1706)
-        if: github.event_name == 'pull_request'
-        run: |
-          failed=0
-          for i in $(seq 10); do
-            echo "=== round $i ==="
-            bats tests/heavy-run.bats --filter 'short runs pass an exclusive waiter|batch run still ending|no short run goes past an exclusive waiter' || failed=$((failed + 1))
-          done
-          echo "RACE PROOF: $failed of 10 rounds failed"
-          [ "$failed" = 0 ]
       - name: Run affected Bats files via bin/bats-affected
         if: github.event_name == 'pull_request'
         env:

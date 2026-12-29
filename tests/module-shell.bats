@@ -172,3 +172,36 @@ teardown() {
   source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh"
   [ "$skip_count" -ge 3 ]
 }
+
+@test "empty shell init caches fail, and only a repair with output passes (#1763)" {
+  local cache="$HOME/.cache/zsh" bin="$TEST_DIR/bin" tool
+  mkdir -p "$bin"
+  for tool in fzf zoxide; do
+    printf '#!/bin/bash\nexit 1\n' > "$bin/$tool"
+    chmod +x "$bin/$tool"
+    : > "$cache/$tool.zsh"
+  done
+  PATH="$bin:$PATH"
+  pass()  { echo "pass $1"; }
+  fail()  { echo "fail $1"; }
+  fixed() { echo "fixed $1"; }
+
+  run source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh"
+  [[ "$output" == *"fail fzf init cached"* ]]
+  [[ "$output" == *"fail zoxide init cached"* ]]
+
+  rm "$cache/fzf.zsh" "$cache/zoxide.zsh"
+  FIX_MODE=true
+  run source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh"
+  [[ "$output" == *"fail fzf init cached"* ]]
+  [ -z "$(ls -A "$cache")" ]
+
+  for tool in fzf zoxide; do
+    printf '#!/bin/bash\necho "# init"\n' > "$bin/$tool"
+  done
+  run source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh"
+  [[ "$output" == *"fixed fzf init cached"* ]]
+  [[ "$output" == *"fixed zoxide init cached"* ]]
+  [ -s "$cache/fzf.zsh" ]
+  [ -s "$cache/zoxide.zsh" ]
+}

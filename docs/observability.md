@@ -517,8 +517,10 @@ token source. `dotfiles telemetry send --dry-run` prints the exact request
 
 **An answer that cannot be saved** (a full disk, a folder with no write
 permission): `on` and `off` say so, name the file, and exit non-zero. After a
-failed `off`, a marker blocks every send: `telemetry.off` next to the state
-file, and `~/.config/dotfiles/telemetry-off`. The next answer that is saved
+failed `off`, either marker blocks every send and keeps terminal commands
+from starting the daily sender. The markers are `telemetry.off` next to the
+state file and `dotfiles/telemetry-off` under the config folder
+(`XDG_CONFIG_HOME`, by default `~/.config`). The next answer that is saved
 removes both. An `on` then counts as a new yes, so events of the blocked time
 are never sent. When a marker cannot be removed, `on` names it and exits
 non-zero. If neither marker can be written, `off` says that a later run

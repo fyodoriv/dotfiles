@@ -205,3 +205,30 @@ teardown() {
   [ -s "$cache/fzf.zsh" ]
   [ -s "$cache/zoxide.zsh" ]
 }
+
+@test "shell cache repair reports a folder and keeps a link (#1763)" {
+  local cache="$HOME/.cache/zsh" bin="$TEST_DIR/bin" tool
+  mkdir -p "$bin" "$cache/fzf.zsh"
+  for tool in fzf zoxide; do
+    printf '#!/bin/bash\necho "# init"\n' > "$bin/$tool"
+    chmod +x "$bin/$tool"
+  done
+  : > "$TEST_DIR/linked.zsh"
+  ln -s "$TEST_DIR/linked.zsh" "$cache/zoxide.zsh"
+  PATH="$bin:$PATH"
+  pass()  { echo "pass $1"; }
+  fail()  { echo "fail $1"; }
+  fixed() { echo "fixed $1"; }
+
+  run source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh"
+  [[ "$output" == *"fail fzf init cached"* ]]
+
+  FIX_MODE=true
+  run source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh"
+  [[ "$output" == *"fail fzf init cached"* ]]
+  [[ "$output" == *"fail zoxide init cached"* ]]
+  [ -z "$(ls -A "$cache/fzf.zsh")" ]
+  [ -L "$cache/zoxide.zsh" ]
+  [ ! -s "$TEST_DIR/linked.zsh" ]
+  source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh" >/dev/null
+  [[ "$(_shell_cache_hint zoxide)" == *"The link is kept"* ]]

@@ -267,8 +267,8 @@ to verify `PATH`, `NODE_OPTIONS`, the open-file limit or `HOMEBREW_NO_AUTO_UPDAT
 | `symlink.zshenv` | `~/.zshenv` symlinked to dotfiles | Create symlink |
 | `symlink.zshrc` | `~/.zshrc` symlinked to dotfiles | Create symlink |
 | `managed.hushlogin` | `.hushlogin` managed by chezmoi | `chezmoi apply` |
-| `shell.fzf_cached` | fzf init cache `~/.cache/zsh/fzf.zsh` is not empty | Regenerate cache; a failed run writes nothing |
-| `shell.zoxide_cached` | zoxide init cache `~/.cache/zsh/zoxide.zsh` is not empty | Regenerate cache; a failed run writes nothing |
+| `shell.fzf_cached` | fzf init cache `~/.cache/zsh/fzf.zsh` is a file that is not empty | Regenerate cache; a failed run writes nothing; a link or folder is left as is |
+| `shell.zoxide_cached` | zoxide init cache `~/.cache/zsh/zoxide.zsh` is a file that is not empty | Regenerate cache; a failed run writes nothing; a link or folder is left as is |
 | `shell.zshrc_no_appends` | No installer lines appended to the tracked `home/zshrc` (`~/.zshrc` links to it) | Move the appended lines to `~/.zshrc.local` |
 
 ### editor

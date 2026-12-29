@@ -844,10 +844,10 @@ Dotfiles cannot override that kernel behavior.
 2. **No automatic keep-awake manager** — `com.dotfiles.agent-keepawake` and
    `bin/cascade-caffeinate` were removed. `dotfiles apply` and
    `dotfiles doctor --fix` run `bin/dotfiles-retire-keepawake`, which stops
-   only the `caffeinate -ims -w <pid>` children and Amphetamine session that
-   the old manager recorded in its own state files. User-started `caffeinate`
-   and Amphetamine sessions are left alone. A failed Amphetamine query leaves
-   retirement pending. Review the active session in Amphetamine. End it if it
+   only the `caffeinate -ims -w <pid>` children recorded by the old manager.
+   Its marker cannot identify the current Amphetamine session. Retirement
+   stays pending if a session is active or the query fails. Review the
+   active session in Amphetamine. End it if it
    belongs to the old manager, then rerun retirement to clear the pending state.
    Plist backups are under `~/.local/share/dotfiles/retired-launchagents/`.
 3. **Lid close sleeps the Mac by default.** `pmset sleep 0` only turns off the

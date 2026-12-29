@@ -487,8 +487,9 @@ Keeps agents recovering on wake and alive through network drops and terminal clo
 
 The process-scoped keep-awake manager and the periodic `network-resilience`
 LaunchAgent were removed in #1389. `bin/dotfiles-retire-keepawake` reconciles
-only the manager's own recorded `caffeinate -ims -w <pid>` children and its
-marker-owned Amphetamine session, then removes the retired plists. It never
+the manager's recorded `caffeinate -ims -w <pid>` children and removes the
+retired plists. An active Amphetamine session with a pending marker needs
+[review](troubleshooting.md). The script never
 stops a user-owned `caffeinate` or Amphetamine session, and `keep_awake_tools`
 still gates `sleepwatcher`.
 

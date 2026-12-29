@@ -8,7 +8,7 @@ for tool in fzf eza bat fd rg zoxide tree htop jq gum delta fastfetch topgrade g
     gtimeout) brew_pkg="coreutils" ;;
     *)     brew_pkg="$tool" ;;
   esac
-  check "tool.$tool" "$tool installed" "command -v $tool" "brew install $brew_pkg 2>/dev/null"
+  check "tool.$tool" "$tool installed" "command -v $tool" "brew install $brew_pkg 2>/dev/null" "" "$brew_pkg"
 done
 
 # Docker Desktop's Resource Saver stops its Linux VM when no container runs

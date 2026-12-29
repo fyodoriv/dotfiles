@@ -277,6 +277,9 @@ to verify `PATH`, `NODE_OPTIONS`, the open-file limit or `HOMEBREW_NO_AUTO_UPDAT
 
 ### tools
 
+`brew_skip` and `brew.skip` accept the formula name or the command name.
+For example, excluding `ripgrep` skips `tool.rg`, so doctor leaves it uninstalled.
+
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `tool.fzf` | fzf installed | `brew install fzf` |

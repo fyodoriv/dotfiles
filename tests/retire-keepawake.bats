@@ -122,6 +122,12 @@ EOF
   [[ "$output" == *"Review the session"* ]]
   [ -f "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
   [ ! -e "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
+  run bash "$RETIRE" --keep-session
+  [ "$status" -eq 0 ]
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
+  run bash "$RETIRE" --check
+  [ "$status" -eq 0 ]
   run grep -q 'end session' "$CALL_LOG"
   [ "$status" -eq 1 ]
 }

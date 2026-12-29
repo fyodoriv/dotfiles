@@ -18,6 +18,7 @@
 #   dotfiles-retire-keepawake           reconcile owned assertions and retire the jobs
 #   dotfiles-retire-keepawake --check   read-only: exit 0 when fully retired, 1 otherwise
 #   dotfiles-retire-keepawake --dry-run print what would be reconciled
+#   dotfiles-retire-keepawake --keep-session retire the jobs and keep your Amphetamine session
 
 set -euo pipefail
 { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "$0"; exit 0; }
@@ -41,9 +42,11 @@ CAFFEINATE_BIN="${DOTFILES_AGENT_CAFFEINATE_BIN:-/usr/bin/caffeinate}"
 
 DRY_RUN=false
 CHECK_ONLY=false
+KEEP_SESSION=false
 case "${1:-}" in
   --check) CHECK_ONLY=true ;;
   --dry-run) DRY_RUN=true ;;
+  --keep-session) KEEP_SESSION=true ;;
   "") ;;
   *) printf 'dotfiles-retire-keepawake: unknown argument: %s\n' "$1" >&2; exit 64 ;;
 esac
@@ -164,6 +167,11 @@ amphetamine_session_active() {
 reconcile_amphetamine() {
   local state
   [ -f "$AMPHETAMINE_MARKER" ] || return 0
+  if $KEEP_SESSION; then
+    rm -f "$AMPHETAMINE_MARKER" "$AMPHETAMINE_PENDING"
+    printf 'Kept your Amphetamine session and cleared the retired manager markers.\n'
+    return 0
+  fi
   if ! $manager_registered && [ ! -f "$AMPHETAMINE_PENDING" ]; then
     if $CHECK_ONLY; then
       printf 'remaining: stale Amphetamine marker %s (manager not registered)\n' "$AMPHETAMINE_MARKER"
@@ -199,7 +207,7 @@ reconcile_amphetamine() {
       rm -f "$AMPHETAMINE_MARKER" "$AMPHETAMINE_PENDING"
       ;;
     0)
-      printf '⚠ Amphetamine retirement is pending. Review the session in Amphetamine, then rerun retirement.\n' >&2
+      printf '⚠ Review the session in Amphetamine. To keep yours, run dotfiles-retire-keepawake --keep-session.\n' >&2
       remaining=$((remaining + 1))
       ;;
     *)

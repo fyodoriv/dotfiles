@@ -9,6 +9,9 @@ imports signing and credential settings into `~/.gitconfig.local` with mode 0600
 Keep that file and the install backup private. The managed Git template still
 sets the hooks path when global hooks are enabled.
 
+If apply cannot load `lib/gitconfig-user-migrate.sh`, it stops before
+replacing the Git config, even with `--force`. Restore the library and retry.
+
 Migration reads only direct keys in `[user]`. It leaves named subsections
 such as `[user "example"]` alone. If Git cannot read or parse the managed
 file, repair it before retrying. The Git doctor reports the failed read.

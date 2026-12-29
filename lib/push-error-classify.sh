@@ -8,7 +8,8 @@
 # Public logs must not show where files are on this machine. A path in quotes
 # is hidden as a whole. A path without quotes is hidden up to the next space:
 # where one with spaces ends is a guess that can cost the cause of the error.
-# A closing ")", ": reason" and ":12" stay.
+# All up to the last slash of the word is hidden. After it, a closing ")",
+# ": reason" and ":12" stay.
 _hide_local_paths() {
   local text="$1" home_label='~'
   [ -z "${HOME:-}" ] || text=${text//"$HOME"/$home_label}
@@ -16,7 +17,7 @@ _hide_local_paths() {
     -e "s#'/[^']*'#'<path>'#g" \
     -e 's#"/[^"]*"#"<path>"#g' \
     -e "s#file://[^[:space:]'\"]+#<path>#g" \
-    -e "s#(^|[[:space:]\"=(])/([^[:space:]'\":)]|[:)][^[:space:]'\":)0-9])+#\\1<path>#g"
+    -e "s#(^|[[:space:]\"=(])/([^[:space:]'\"]*/([^[:space:]'\":)]|[:)][^[:space:]'\":)0-9])*|([^[:space:]'\":)]|[:)][^[:space:]'\":)0-9])+)#\\1<path>#g"
 }
 
 _classify_push_error() {

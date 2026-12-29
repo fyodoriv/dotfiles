@@ -1501,6 +1501,8 @@ SH
   [ "$output" = "fatal: loose object (stored in <path>) is corrupt" ] || { echo "$output"; return 1; }
   run _classify_push_error "fatal: bad line in /srv/repo/config:12"
   [ "$output" = "fatal: bad line in <path>:12" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: cannot read /srv/v:2/Users/bob/x"
+  [ "$output" = "fatal: cannot read <path>" ] || { echo "$output"; return 1; }
   run _classify_push_error "error: could not open '/Volumes/Work Disk/repo': Input/output error"
   [ "$output" = "error: could not open '<path>': Input/output error" ] || { echo "$output"; return 1; }
 }

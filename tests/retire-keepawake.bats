@@ -112,6 +112,20 @@ EOF
   [ "$status" -eq 1 ]
 }
 
+@test "a registered job and an old marker cannot identify a replacement session" {
+  stub_launchctl_and_osascript true
+  plist com.dotfiles.agent-keepawake
+  touch "$TEST_DIR/manager-loaded"
+  printf 'owner=dotfiles-agent-keepawake\nstarted_at=2026-12-20T00:00:00Z\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
+  run bash "$RETIRE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Review the session"* ]]
+  [ -f "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
+  [ ! -e "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
+  run grep -q 'end session' "$CALL_LOG"
+  [ "$status" -eq 1 ]
+}
+
 @test "a failed Amphetamine session query stays pending across retries without ending a session" {
   stub_launchctl_and_osascript true
   plist com.dotfiles.agent-keepawake

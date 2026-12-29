@@ -99,8 +99,9 @@ LAST_UPGRADE_FILE="$HOME/.local/share/dotfiles/last-upgrade"
 # ── Ensure topgrade is installed ────────────────────────────────────
 if ! command -v topgrade >/dev/null 2>&1; then
   echo -e "${RED}✗${NC} topgrade not installed."
-  echo -e "  Run \`dotfiles apply\` to install via Brewfile,"
-  echo -e "  or install directly: \`brew install topgrade\`"
+  echo -e "  Weekly upgrades require Topgrade. Install it before enabling this job:"
+  echo -e "    \`brew install topgrade\`"
+  echo -e "  On the full profile, \`dotfiles apply\` installs it too."
   exit 1
 fi
 

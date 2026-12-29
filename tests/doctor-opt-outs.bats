@@ -1,0 +1,29 @@
+#!/usr/bin/env bats
+# Check the real modules in read-only mode. A skipped check cannot run a fix.
+load test_helper
+
+setup() {
+  TEST_DIR="$BATS_TEST_TMPDIR/home"
+  export HOME="$BATS_TEST_TMPDIR/home" DOTFILES_CI=false
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share"
+  mkdir -p "$HOME/bin"
+  cat > "$HOME/bin/chezmoi" <<'SH'
+#!/bin/bash
+case "$*" in
+  *global_git_hooks*) echo false ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$HOME/bin/chezmoi"
+  export PATH="$HOME/bin:$PATH"
+}
+
+doctor_status() {
+  jq -r --arg id "$1" '.[] | select(.id == $id) | .status' <<< "$output"
+}
+
+@test "disabled shared hooks leave both Git hook paths alone" {
+  run "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --module git --json
+  [ "$(doctor_status git.hooks_path)" = skip ]
+  [ "$(doctor_status git.hooks_path_no_local_override)" = skip ]
+}

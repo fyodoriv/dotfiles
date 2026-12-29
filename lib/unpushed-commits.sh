@@ -42,33 +42,38 @@ _unpushed_reached() { # <checkout> <remote> <default branch name> <commit>
   [[ "$(git -C "$1" cherry "$target" "$4" "$4^" 2>/dev/null)" == "- "* ]]
 }
 
-# A line is closed when its commit reached the remote of that line, or is not
-# in the checkout (a damaged line names no commit). Open lines stay in the note.
+# A line is closed when it names no commit (damaged), or its commit reached the
+# remote of that line. A commit that this checkout does not know stays, unnamed:
+# the note is shared, so another clone can know it.
 _unpushed_note() { # <checkout> <branch> <shown checkout> <commits ahead>
   local note="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/sync-needs-review"
-  local line remote sha full skip n=0 closed=0 kept="" older="" count=0
+  local line remote sha full i judged=0 closed=0 kept="" older="" count=0
+  local -a lines=()
   [ -f "$note" ] || return 0
-  # Only the newest 20 lines are judged, to stay quick; older ones wait in the
-  # note until newer lines close.
-  skip=$(($(grep -c '' "$note") - 20))
-  while IFS= read -r line || [ -n "$line" ]; do
-    n=$((n + 1))
-    if [ "$n" -gt "$skip" ]; then
-      read -r _ remote sha _ <<< "$line"
-      if ! [[ "$sha" =~ ^[0-9a-f]{4,64}$ ]] ||
-        ! full="$(git -C "$1" rev-parse --verify --quiet "$sha^{commit}")" ||
-        _unpushed_reached "$1" "$remote" "$2" "$full"; then
+  while IFS= read -r line || [ -n "$line" ]; do lines+=("$line"); done < "$note"
+  # Newest first. Only 20 lines with a known commit are judged, to stay quick;
+  # older ones wait in the note until newer lines close.
+  for ((i = ${#lines[@]} - 1; i >= 0; i--)); do
+    line="${lines[i]}"
+    read -r _ remote sha _ <<< "$line"
+    if ! [[ "$sha" =~ ^[0-9a-f]{4,64}$ ]]; then
+      closed=1
+      continue
+    fi
+    if [ "$judged" -lt 20 ] && full="$(git -C "$1" rev-parse --verify --quiet "$sha^{commit}")"; then
+      judged=$((judged + 1))
+      if _unpushed_reached "$1" "$remote" "$2" "$full"; then
         closed=1
         continue
       fi
       # A commit that waits on the branch is counted there already.
       if [[ $'\n'"$4"$'\n' != *$'\n'"$full"$'\n'* && " $older " != *" $sha "* ]]; then
-        older+=" $sha"
+        older=" $sha$older"
         count=$((count + 1))
       fi
     fi
-    kept+="$line"$'\n'
-  done < "$note"
+    kept="$line"$'\n'"$kept"
+  done
   if [ -z "$kept" ]; then
     rm -f "$note"
   elif [ "$closed" -eq 1 ]; then

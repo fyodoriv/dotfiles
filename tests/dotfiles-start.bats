@@ -419,7 +419,7 @@ leave_branch() { git -C "$REPO" reset --quiet --keep HEAD~1; }
   sync_commit pushed
   noted
   push_main
-  printf '%s\n' "damaged" "2026-01-01T00:00:00Z origin not-a-commit" "2026-01-01T00:00:00Z origin 0123abc" >> "$NOTE"
+  printf '%s\n' "damaged" "2026-01-01T00:00:00Z origin not-a-commit" >> "$NOTE"
   sync_commit lost
   noted
   leave_branch
@@ -457,3 +457,34 @@ leave_branch() { git -C "$REPO" reset --quiet --keep HEAD~1; }
   [[ "$output" != *"Unpushed"* ]]
   [ -f "$NOTE" ]
 }
+
+@test "a line with a commit that this checkout does not know stays and is not named (#1771)" {
+  published
+  local unknown="2026-01-01T00:00:00Z origin 0123abc" i
+  sync_commit
+  noted
+  leave_branch
+  # Unknown lines do not use up the 20 judged lines.
+  for i in $(seq 25); do echo "$unknown" >> "$NOTE"; done
+  start
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 older sync commit(s)"*" show $SHA"* ]]
+  [[ "$output" != *"0123abc"* ]]
+  [ "$(grep -c 0123abc "$NOTE")" -eq 25 ]
+}
+
+@test "the commit of a second clone stays noted and is named once (#1771)" {
+  published
+  local applied="$TEST_DIR/applied"
+  git clone --quiet --branch main "$TEST_DIR/remote.git" "$applied"
+  sync_commit
+  noted
+  leave_branch
+  FAKE_SOURCE="$applied" start
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"this Mac applies"* ]]
+  [[ "$output" == *"1 older sync commit(s)"*" show $SHA"* ]]
+  [ "$(grep -c 'older sync commit' <<< "$output")" -eq 1 ]
+  grep -q "$SHA" "$NOTE"
+}
+

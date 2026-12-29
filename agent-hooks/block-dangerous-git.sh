@@ -107,6 +107,9 @@ block() {
 # The merged-branch allowance needs one plain git call. Say so, so an agent
 # retries in that form instead of handing a safe delete to the user.
 block_branch_delete() {
+  if [[ "$command" =~ (^|[[:space:]])branch[[:space:]]+(-f|--force)([[:space:]]|$) ]]; then
+    refuse "Cannot verify that moving this branch keeps its old tip. Create a new branch at the destination instead. A forced move needs one plain command and a merged tip or another ref that keeps it."
+  fi
   refuse "'git branch -D' is allowed only for a branch whose PR is merged, as one plain command with nothing before git and no chain: git -C <absolute repo path> branch -D <branch>. Retry in that form; if it still blocks, the branch is not proven merged, so ask the user. If the command only names the delete (a note, a search, a loop that reads branch names): write the text or script with the file tool and pass the file, and read branch names in a command of their own."
 }
 
@@ -326,7 +329,7 @@ names_branch_delete() {
   n=${#w[@]}
   # Shell-rewrite spellings: the words below cannot be read, so fail closed.
   case "$command" in
-    *\$\'*|*\$\"*|*\$\{*|*\$\(*|*\`*) dyn=1 ;;
+    *\$\'*|*\$\"*|*\$\{*|*\$\(*|*\`*|*'$'*' branch '*) dyn=1 ;;
   esac
   for word in "${rw[@]}"; do
     base="${word##*/}"
@@ -482,6 +485,21 @@ target_ok() {
   branch_is_merged "$1"
 }
 
+# Only a move can use this proof. A symbolic ref to the branch moves with
+# it, so require an independent ref that still reaches the original commit.
+move_target_ok() {
+  local ref="refs/heads/$1" tip refs other symbolic
+  git rev-parse --git-dir >/dev/null 2>&1 || return 1
+  if git symbolic-ref -q "$ref" >/dev/null; then return 1; fi
+  git show-ref --verify --quiet "$ref" || { [ "$?" -eq 1 ]; return; }
+  tip=$(git rev-parse --verify "$ref^{commit}") || return 1
+  refs=$(git for-each-ref --contains="$tip" --format='%(refname) %(symref)' refs/heads refs/remotes refs/tags) || return 1
+  while read -r other symbolic; do
+    if [ -n "$other" ] && [ "$other" != "$ref" ] && [ -z "$symbolic" ]; then return 0; fi
+  done <<< "$refs"
+  branch_is_merged "$1"
+}
+
 # True when the command is one plain git call that deletes or overwrites
 # branches and every branch it would lose is proven merged, in the repo the
 # command acts on. Anything unusual fails closed.
@@ -626,8 +644,8 @@ branch_delete_allowed() {
     return
   fi
   if [ "$fflag" -eq 1 ] && [ "$mflag" -eq 0 ]; then
-    # Move the first name to another commit: its old tip must be proven merged.
-    target_ok "${names[0]}"
+    # Move the first name to another commit.
+    move_target_ok "${names[0]}"
     return
   fi
   return 1

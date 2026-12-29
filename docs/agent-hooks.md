@@ -494,8 +494,12 @@ lose and passes):
   other refspec to `.` (such as `<src>:<b>`) blocks. A push to a remote is not
   looked at.
 - `git branch -M <x> <b>` (or `-m` with `-f`): the old tip of `<b>`, the last
-  name, must be proven merged. `git branch -f <b> <x>` (or `--force`): the old
-  tip of `<b>`, the first name, must be proven merged.
+  name, must be proven merged.
+- For a forced branch move, the first name is the destination. Its old tip
+  must be merged or still reachable from another branch, remote-tracking ref
+  or tag. A symbolic ref that follows the move does not count. This extra
+  proof applies only to moves. If the guard cannot verify the move, create
+  a new branch at the desired commit instead.
 
 A command the shell rewrites before git runs (`$'git'`, `$'-D'`, `${x:--D}`,
 `$(echo git)`, backticks, or a glob in the path such as `/usr/bin/gi?`) that

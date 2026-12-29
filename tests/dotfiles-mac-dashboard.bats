@@ -190,9 +190,16 @@ m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
 tmp = pathlib.Path(sys.argv[2])
 (tmp / "tool.py").write_text("""
 from http.server import BaseHTTPRequestHandler, HTTPServer
-DB_PATH = None
+from pathlib import Path
+import sqlite3
+DB_PATH = Path(__file__).with_name("cold.db")
 class Board:
-    def __init__(self, path, read_only=False): pass
+    def __init__(self, path, read_only=False):
+        assert read_only
+        self.path = path
+    def snapshot(self):
+        with sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True) as reader:
+            return reader.execute("SELECT n FROM posts").fetchone()[0]
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.end_headers()
@@ -607,4 +614,106 @@ PY
 
 @test "session counts hide open failures even with both sidecars present" {
   _session_failure open
+}
+
+@test "the board viewer runs with the board command's Python on the launch path" {
+  printf '#!/bin/sh\nprintf "interpreter %%s %%s\\n" "$1" "$2"\n' > "$BATS_TEST_TMPDIR/python3"
+  chmod +x "$BATS_TEST_TMPDIR/python3"
+  PATH="$BATS_TEST_TMPDIR:$PATH" run "$REPO_ROOT/launchagents/bin/dotfiles-agent-board-web" /bin/echo board
+  [ "$output" = "interpreter /bin/echo board" ]
+}
+
+@test "a busy board topic pages through matching posts and keeps a linked post on refresh" {
+  node - "$REPO_ROOT/lib/board-page.js" <<'JS'
+const assert = require('node:assert/strict');
+const page = require(process.argv[2]);
+const rows = Array.from({length: 1001}, (_, i) => ({id: String(2*i+1)}));
+const latest = page(rows, '');
+assert.equal(latest.items.length, 15);
+assert.equal(latest.items.at(-1).id, '2001');
+const middle = page(rows, latest.older);
+assert.deepEqual(page(rows, '', middle.newer).items, latest.items);
+const burst = [...rows, {id:'2003'}];
+const refreshed = page(burst, latest.items.at(-1).id);
+const extra = page(burst, '', refreshed.newer);
+assert.deepEqual(extra.items, [{id:'2003'}]);
+assert.deepEqual(page(burst, extra.older).items, latest.items);
+assert.ok(refreshed.nav('3').includes('?from=2003'));
+assert.deepEqual(page([...rows, {id:'2003'}], latest.older).items, middle.items);
+let result = [], current = latest;
+while (current.items.length) {
+  assert.ok(current.items.length <= 15 && result.length < rows.length);
+  result.unshift(...current.items);
+  if (!current.older) break;
+  current = page(rows, current.older);
+}
+assert.deepEqual(result, rows);
+assert.equal(page(rows, '35').items.at(-1).id, '35');
+assert.deepEqual(page(rows, 'missing').items, latest.items);
+assert.deepEqual(page([], '').items, []);
+assert.equal(latest.canMark({entries:rows}, 0), false);
+assert.equal(middle.canMark({entries:rows}, Number(middle.older)), true);
+assert.equal(middle.canMark({entries:rows}, 2001), false);
+assert.equal(latest.canMark({entries:[...rows, {id:'2003'}]}, 1999), false);
+assert.ok(middle.nav('3').includes('#/thread/3?e=' + middle.older));
+JS
+}
+
+@test "the local viewer serves a paged client from verified bytes and a cold read-only database" {
+  _fake_board
+  cat - >> "$BATS_TEST_TMPDIR/fake_board.py" <<'PY'
+import http.client, socket, sqlite3, subprocess, threading
+db = tmp / "cold.db"
+writer = sqlite3.connect(db)
+writer.execute("PRAGMA journal_mode=WAL")
+writer.execute("CREATE TABLE posts AS SELECT 31 AS n")
+writer.commit()
+writer.close()
+# Only the renderer markers come from the pinned contract.
+client = tmp / "app.js"
+client.write_text("""
+const location = {hash:'#/thread/3'};
+function renderThread(entries) {
+    const thread = {id:'3', entries}, r = {}, seen = 0;
+    const redirect = [];
+    let html = `</header><div class="entries">`;
+    for (const entry of entries) html += '<article>';
+    markSeen(thread);
+    return html;
+}
+""")
+m.BOARD_WEB_SHA["app.js"] = sha("app.js")
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+module, board = m.board_server(str(tmp), port)
+class Handler(module.Page):
+    def do_GET(self):
+        if self.path == "/api/board":
+            return self.reply(200, str(board.snapshot()).encode(), "application/json")
+        self.reply(200, client.read_bytes(), "text/javascript")
+    def reply(self, status, payload, content_type):
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(payload)
+server = module.HTTPServer(("127.0.0.1", port), Handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+def fetch(path="/assets/app.js"):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn.request("GET", path)
+    resp = conn.getresponse()
+    return resp.status, resp.read()
+status, count = fetch("/api/board")
+assert status == 200
+n = int(count)
+status, script = fetch()
+assert status == 200
+script += f"console.log(renderThread(Array.from({{length:{n}}}, (_,i) => ({{id:String(i+1)}}))));".encode()
+html = subprocess.check_output(["node"], input=script)
+assert html.count(b"<article>") == 15 and b"?e=16" in html
+client.write_text("changed")
+assert fetch()[0] == 503
+server.shutdown()
+PY
+  "$REPO_ROOT/launchagents/bin/dotfiles-agent-board-web" "$BATS_TEST_TMPDIR/fake_board.py" "$BIN" "$BATS_TEST_TMPDIR"
 }

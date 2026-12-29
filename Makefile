@@ -71,11 +71,13 @@ lint-guard-refusals:
 	    print FILENAME ":" FNR ": use refuse from agent-hooks/refuse.sh"; bad=1 \
 	  } END { exit bad }' $(filter-out agent-hooks/refuse.sh,$(wildcard agent-hooks/*.sh))
 
-# Older ShellCheck versions silently ignore unknown rule numbers.
+# ShellCheck 0.11 passes the Bats probe but lacks SC2337.
 .PHONY: lint-bats-support
 lint-bats-support:
+	@shellcheck --version | awk -F '[ .]+' '/^version: / { ok = ($$2+0 > 0 || $$3+0 >= 12) } END { exit !ok }' || \
+	  { echo "Lint needs ShellCheck 0.12.0 or newer" >&2; exit 1; }
 	@printf '@test "probe" {\n  ! true\n  true\n}\n' | shellcheck -s bash $(BATS_LINT_FLAGS) - | grep -qF '[SC2314]' || \
-	  { echo "Bats assertions need ShellCheck 0.12.0 or newer" >&2; exit 1; }
+	  { echo "ShellCheck did not flag the failed Bats assertion" >&2; exit 1; }
 
 lint: lint-guard-refusals lint-bats-support ## Check CI runners, mise preset ownership, and shellcheck changed scripts
 	@ruby scripts/lint-workflow-runners.rb

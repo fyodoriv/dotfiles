@@ -59,7 +59,7 @@ WORKFLOWS=(
     }
   done
   # The repo-content audit runs as steps of lint (one job slot, #1386).
-  ! grep -qE '^[[:space:]]*audit:[[:space:]]*$' "$file"
+  ! grep -qE '^[[:space:]]*audit:[[:space:]]*$' "$file" || false
   grep -qF 'run: ./bin/dotfiles-audit' "$file"
   [ "$(sed -n '/^jobs:/,$p' "$file" | grep -cE '^  [a-z]+:[[:space:]]*$')" -eq 2 ]
 }

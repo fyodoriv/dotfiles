@@ -57,6 +57,8 @@ help: ## Show this help message
 # every worktree shares these passes). The rest run $(JOBS) at a time.
 # make lint-full is the old single uncached shellcheck call: same verdict.
 LINT_FLAGS := -S warning
+BATS_LINT_FLAGS := -S error -i SC2314,SC2315 -f gcc
+BATS_LINT_FILES = $(shell git ls-files -co --exclude-standard 'tests/*.bats')
 lint-key = $(shell shellcheck --version 2>/dev/null | sed -n 2p) rc=$(shell git hash-object .shellcheckrc 2>/dev/null) opts=$(SHELLCHECK_OPTS)
 # scripts/lint-pipefail-grep.sh: sourced libs run under their callers' pipefail,
 # and ShellCheck cannot parse templates, so plain shellcheck misses SC2337 there.
@@ -69,17 +71,25 @@ lint-guard-refusals:
 	    print FILENAME ":" FNR ": use refuse from agent-hooks/refuse.sh"; bad=1 \
 	  } END { exit bad }' $(filter-out agent-hooks/refuse.sh,$(wildcard agent-hooks/*.sh))
 
-lint: lint-guard-refusals ## Check CI runners, mise preset ownership, and shellcheck changed scripts
+# Older ShellCheck versions silently ignore unknown rule numbers.
+.PHONY: lint-bats-support
+lint-bats-support:
+	@printf '@test "probe" {\n  ! true\n  true\n}\n' | shellcheck -s bash $(BATS_LINT_FLAGS) - | grep -qF '[SC2314]' || \
+	  { echo "Bats assertions need ShellCheck 0.12.0 or newer" >&2; exit 1; }
+
+lint: lint-guard-refusals lint-bats-support ## Check CI runners, mise preset ownership, and shellcheck changed scripts
 	@ruby scripts/lint-workflow-runners.rb
 	@bash scripts/lint-mise-preset.sh
 	@echo "═══ Shellcheck ═══"
 	@$(FULLPOWER) ./bin/cached-run --per-file --jobs $(JOBS) --key "$(lint-key)" shellcheck $(LINT_FLAGS) -- $(SCRIPTS) && echo "✓ All scripts pass shellcheck" || exit 1
+	@$(FULLPOWER) ./bin/cached-run --per-file --jobs $(JOBS) --key "$(lint-key)" shellcheck $(BATS_LINT_FLAGS) -- $(BATS_LINT_FILES)
 	@echo "═══ grep -q pipe tails in libs and templates (SC2337) ═══"
 	@$(FULLPOWER) ./bin/cached-run --per-file --jobs $(JOBS) --key "$(pipefail-grep-key)" bash scripts/lint-pipefail-grep.sh -- $(PIPEFAIL_GREP_FILES) && echo "✓ No grep -q pipe tails under pipefail in libs or templates" || exit 1
 
-lint-full: lint-guard-refusals ## Shellcheck all scripts, no cache (slow)
+lint-full: lint-guard-refusals lint-bats-support ## Shellcheck all scripts, no cache (slow)
 	@echo "═══ Shellcheck (full, no cache) ═══"
 	@$(FULLPOWER) shellcheck $(LINT_FLAGS) $(SCRIPTS) && echo "✓ All scripts pass shellcheck" || exit 1
+	@$(FULLPOWER) shellcheck $(BATS_LINT_FLAGS) $(BATS_LINT_FILES)
 	@echo "═══ grep -q pipe tails in libs and templates (SC2337) ═══"
 	@bash scripts/lint-pipefail-grep.sh && echo "✓ No grep -q pipe tails under pipefail in libs or templates" || exit 1
 

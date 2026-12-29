@@ -28,7 +28,7 @@ teardown() { rm -rf "$SCRATCH"; }
   [ -d "$home/.ssh/sockets" ]
   [ "$(stat -f %Lp "$home/.ssh/sockets")" = 700 ]
   # Real chezmoi output: the shell config is now the dotfiles one.
-  ! grep -q 'e2e original zshrc' "$home/.zshrc"
+  ! grep -q 'e2e original zshrc' "$home/.zshrc" || false
   git config --file "$home/.gitconfig" --bool dotfiles.agentPolicy | grep -qx false
   # The new shell starts cleanly in the new HOME.
   env -i HOME="$home" PATH="/opt/homebrew/bin:/usr/bin:/bin" TERM=dumb zsh -i -c 'exit 0'
@@ -65,7 +65,7 @@ teardown() { rm -rf "$SCRATCH"; }
   [ "$(cat "$home/.zshrc")" = "# e2e original zshrc" ]
   [ "$(cat "$home/.gitconfig")" = "$(printf '[user]\n\tname = Original')" ]
   [ ! -e "$home/.config/chezmoi/chezmoi.yaml" ]
-  ! ls "$home/Library/LaunchAgents"/com.dotfiles.*.plist >/dev/null 2>&1
+  ! ls "$home/Library/LaunchAgents"/com.dotfiles.*.plist >/dev/null 2>&1 || false
   # Targets and folders that apply created are gone; script leftovers are listed.
   [ ! -e "$home/.agent-browser" ]
   local backup rel; backup="$(ls -d "$home/.local/state/dotfiles/install-backups"/*/)"

@@ -117,8 +117,8 @@ EOF
   # Check that the inserted entry has ID but no Tags/Details/etc.
   awk '/Minimal task/{found=1; next} found && /^- \[ \]/{exit} found' TASKS.md > /tmp/entry-body.$$
   grep -q '\*\*ID\*\*: minimal-task' /tmp/entry-body.$$
-  ! grep -q '\*\*Tags\*\*:' /tmp/entry-body.$$
-  ! grep -q '\*\*Details\*\*:' /tmp/entry-body.$$
+  ! grep -q '\*\*Tags\*\*:' /tmp/entry-body.$$ || false
+  ! grep -q '\*\*Details\*\*:' /tmp/entry-body.$$ || false
   rm /tmp/entry-body.$$
 }
 

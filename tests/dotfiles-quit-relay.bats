@@ -66,7 +66,7 @@ start_relay() {
   rc=0; wait "$(cat "$TEST_DIR/relay.pid")" || rc=$?
   [ "$rc" -eq 0 ]
   [ "$(cat "$TEST_DIR/chrome.log")" = TERM ]
-  ! kill -0 "$(cat "$TEST_DIR/chrome.pid")" 2>/dev/null
+  ! kill -0 "$(cat "$TEST_DIR/chrome.pid")" 2>/dev/null || false
   ! kill -0 "$(cat "$TEST_DIR/watcher.pid")" 2>/dev/null
 }
 
@@ -200,7 +200,7 @@ STUB
   echo "$relay" > "$TEST_DIR/relay.pid"
   wait_for "$TEST_DIR/helper.pid"
   for _ in $(seq 50); do kill -0 "$(cat "$TEST_DIR/helper.pid")" 2>/dev/null || break; sleep 0.1; done
-  ! kill -0 "$(cat "$TEST_DIR/helper.pid")" 2>/dev/null
+  ! kill -0 "$(cat "$TEST_DIR/helper.pid")" 2>/dev/null || false
   touch "$TEST_DIR/reused"
   kill -TERM "$relay"
   wait "$relay"

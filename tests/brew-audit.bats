@@ -115,8 +115,8 @@ BREWFILE
 }
 
 @test "brew audit workflow no longer gates checks on installed runner packages" {
-  ! grep -q 'brew list' "$BREW_AUDIT_WORKFLOW"
-  ! grep -q 'brew outdated' "$BREW_AUDIT_WORKFLOW"
+  ! grep -q 'brew list' "$BREW_AUDIT_WORKFLOW" || false
+  ! grep -q 'brew outdated' "$BREW_AUDIT_WORKFLOW" || false
   ! grep -q 'not installed on runner' "$BREW_AUDIT_WORKFLOW"
 }
 

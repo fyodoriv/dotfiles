@@ -86,6 +86,6 @@ EDITOR_FONT="$BATS_TEST_DIRNAME/../jetbrains/editor-font.xml"
   # USE_LIGATURES so the IDE's own font defaults apply. Make sure they don't
   # quietly re-appear on the next IDE-driven rewrite.
   xmllint --noout "$EDITOR_FONT"
-  ! grep -qE 'name="(FONT_SIZE|FONT_SIZE_2D|FONT_FAMILY|LINE_SPACING|USE_LIGATURES)"' "$EDITOR_FONT"
+  ! grep -qE 'name="(FONT_SIZE|FONT_SIZE_2D|FONT_FAMILY|LINE_SPACING|USE_LIGATURES)"' "$EDITOR_FONT" || false
   grep -q 'name="VERSION"' "$EDITOR_FONT"
 }

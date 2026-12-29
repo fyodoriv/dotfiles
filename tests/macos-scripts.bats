@@ -186,10 +186,10 @@ MOCK
   grep -Fxq -- "pmset -c disksleep 10" "$SUDO_LOG"
   grep -Fxq -- "pmset -b sleep 15" "$SUDO_LOG"
   grep -Fxq -- "pmset -b disksleep 15" "$SUDO_LOG"
-  ! grep -Fxq -- "pmset -c sleep 0" "$SUDO_LOG"
-  ! grep -Fxq -- "pmset -c disksleep 0" "$SUDO_LOG"
-  ! grep -Fxq -- "pmset -b displaysleep 5" "$SUDO_LOG"
-  ! grep -Fxq -- "pmset -b sleep 10" "$SUDO_LOG"
+  ! grep -Fxq -- "pmset -c sleep 0" "$SUDO_LOG" || false
+  ! grep -Fxq -- "pmset -c disksleep 0" "$SUDO_LOG" || false
+  ! grep -Fxq -- "pmset -b displaysleep 5" "$SUDO_LOG" || false
+  ! grep -Fxq -- "pmset -b sleep 10" "$SUDO_LOG" || false
   ! grep -Fxq -- "pmset -b disksleep 10" "$SUDO_LOG"
 }
 
@@ -265,7 +265,7 @@ MOCK
 }
 
 @test "macos-apps.sh removes the legacy WebStorm login item" {
-  ! grep -q 'WebStorm:/Applications/WebStorm.app' "$TEST_DOTFILES/macos-apps.sh"
+  ! grep -q 'WebStorm:/Applications/WebStorm.app' "$TEST_DOTFILES/macos-apps.sh" || false
   grep -q '_removed_login_apps=(' "$TEST_DOTFILES/macos-apps.sh"
   grep -q '"WebStorm"' "$TEST_DOTFILES/macos-apps.sh"
 }

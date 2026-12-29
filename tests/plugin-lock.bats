@@ -117,7 +117,7 @@ hold_lock() {
   [ -n "$child" ]
   kill -INT "$child"
   wait "$parent" || true
-  ! kill -0 "$child" 2>/dev/null
+  ! kill -0 "$child" 2>/dev/null || false
   [ ! -e "$HOME/.dotfiles.lock" ]
 }
 

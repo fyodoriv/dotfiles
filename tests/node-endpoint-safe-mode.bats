@@ -100,7 +100,7 @@ EOF
   [[ "$output" == *"Disabled 3 unattended agentbrew job(s)"* ]]
   [ -f "$TEST_HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ]
   [ ! -e "$BATS_TEST_TMPDIR/node-executed" ]
-  ! grep -q 'com.agentbrew.mcp-memory$' "$LAUNCHCTL_LOG"
+  ! grep -q 'com.agentbrew.mcp-memory$' "$LAUNCHCTL_LOG" || false
   grep -q 'disable gui/.*/com.agentbrew.check' "$LAUNCHCTL_LOG"
   grep -q 'bootout gui/.*/com.agentbrew.competitor-watch' "$LAUNCHCTL_LOG"
   grep -q 'disable gui/.*/com.agentbrew.mcp-memory-maintain' "$LAUNCHCTL_LOG"
@@ -175,7 +175,7 @@ EOF
   [[ "$output" == *"Disabled 0 unattended agentbrew job(s)"* ]]
   [[ "$output" == *"approved agent Node $AGENT_NODE_DIR/node"* ]]
   [ -f "$TEST_HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ]
-  ! grep -q 'disable gui/.*/com.agentbrew.check' "$LAUNCHCTL_LOG"
+  ! grep -q 'disable gui/.*/com.agentbrew.check' "$LAUNCHCTL_LOG" || false
   grep -q 'enable gui/.*/com.agentbrew.check' "$LAUNCHCTL_LOG"
   grep -q 'disable gui/.*/com.dotfiles.dotfiles-upgrade' "$LAUNCHCTL_LOG"
   [ ! -e "$BATS_TEST_TMPDIR/node-executed" ]
@@ -192,7 +192,7 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"Re-enabled com.agentbrew.check"*"approved agent Node $AGENT_NODE_DIR/node"* ]]
   grep -q 'enable gui/.*/com.agentbrew.check' "$LAUNCHCTL_LOG"
-  ! grep -q 'disable gui/' "$LAUNCHCTL_LOG"
+  ! grep -q 'disable gui/' "$LAUNCHCTL_LOG" || false
   [ ! -s "$LAUNCHD_DISABLED" ]
   [ ! -e "$TEST_HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ]
 }
@@ -207,7 +207,7 @@ EOF
 
   [ "$status" -eq 0 ]
   [[ "$output" != *"Re-enabled"* ]]
-  ! grep -q 'enable gui/' "$LAUNCHCTL_LOG"
+  ! grep -q 'enable gui/' "$LAUNCHCTL_LOG" || false
   grep -qx com.agentbrew.check "$LAUNCHD_DISABLED"
 }
 

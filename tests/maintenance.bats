@@ -169,7 +169,7 @@ PY
   [ "$status" -eq 1 ]
   wait_for_receipt failed
   grep -F 'Local Git failed: inspection failed' "$REPORT"
-  ! grep -F 'private fixture detail' "$REPORT"
+  ! grep -F 'private fixture detail' "$REPORT" || false
   [ -f "$HOME/passes" ]
 }
 
@@ -179,7 +179,7 @@ PY
   wait_for_receipt failed
   jq -e '.attempted > 0 and .successful == 0' "$RECEIPT"
   grep -F 'dotfiles maintenance retry' "$REPORT"
-  ! grep -F 'private-fixture-output' "$REPORT"
+  ! grep -F 'private-fixture-output' "$REPORT" || false
   "$CLI" maintenance work-session
   sleep 0.5
   [ "$(wc -l < "$HOME/passes")" -eq 1 ]

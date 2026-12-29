@@ -46,7 +46,7 @@ EOF
     <<<$'allow-scripts=stale\n//registry.npmjs.org/:_authToken=placeholder'
 
   [ "$status" -eq 0 ]
-  ! printf '%s\n' "$output" | grep -q '^allow-scripts='
+  ! printf '%s\n' "$output" | grep -q '^allow-scripts=' || false
   printf '%s\n' "$output" | grep -qx '//registry.npmjs.org/:_authToken=placeholder'
 }
 

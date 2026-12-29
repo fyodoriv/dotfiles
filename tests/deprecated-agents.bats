@@ -13,7 +13,7 @@ DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
 
 @test "doctor skip logic names only augment" {
   grep -q 'augment)' "$DOTFILES_DIR/bin/dotfiles-doctor"
-  ! grep -qE 'windsurf\|devin|devin\|augment' "$DOTFILES_DIR/bin/dotfiles-doctor"
+  ! grep -qE 'windsurf\|devin|devin\|augment' "$DOTFILES_DIR/bin/dotfiles-doctor" || false
   grep -q 'DOTFILES_DEPRECATED_AGENT_CHECKS' "$DOTFILES_DIR/bin/dotfiles-doctor"
 }
 

@@ -72,8 +72,8 @@ export PATH="$HOME/bin:$PATH"
 PROFILE
   run env HOME="$home" DOTFILES_IS_AGENT=1 bash "$BATS_TEST_DIRNAME/../bin/dotfiles-remove-framework-python" --profile-only
   [ "$status" -eq 0 ]
-  ! grep -q 'Python.framework' "$home/.zprofile"
-  ! grep -q 'Setting PATH for Python' "$home/.zprofile"
+  ! grep -q 'Python.framework' "$home/.zprofile" || false
+  ! grep -q 'Setting PATH for Python' "$home/.zprofile" || false
   grep -q '^# keep me$' "$home/.zprofile"
   grep -q 'brew shellenv' "$home/.zprofile"
   grep -q '^export PATH="$HOME/bin:$PATH"$' "$home/.zprofile"

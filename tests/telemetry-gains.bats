@@ -338,7 +338,7 @@ SH
   DOTFILES_TELEMETRY_TEST_CLOCK="$TEST_DIR/clock" FAKE_ZSH_TICK=10 bash "$TEL" daily
   [ "$(sent_events dotfiles.gains | jq length)" = "1" ] || { cat "$FAKE_LOG.args"; return 1; }
   [ "$(cat "$TEST_DIR/clock")" -ge 20 ]
-  ! grep -Eq -- '--max-time [0-4] ' "$FAKE_LOG.args"
+  ! grep -Eq -- '--max-time [0-4] ' "$FAKE_LOG.args" || false
   grep -q -- '--max-time 10 ' "$FAKE_LOG.args"
 }
 

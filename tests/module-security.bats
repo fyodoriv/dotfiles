@@ -471,7 +471,7 @@ KEY
   git -C "$TEST_DOTFILES" add tests/audit_fixture.bats
   git -C "$TEST_DOTFILES" commit -q -m "add test fixture" --no-gpg-sign
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
-  ! secret_scan_failures
+  ! secret_scan_failures || false
   [ "$pass_count" -ge 1 ]
 }
 
@@ -655,22 +655,22 @@ EOF
 
 @test "security: curl shim exists as symlink" {
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
-  ! failed_ids_contains "security.curl_shim"
-  ! failed_ids_contains "security.curl_shim_not_script"
-  ! failed_ids_contains "security.curl_not_system"
-  ! failed_ids_contains "security.curl_not_bare_homebrew"
-  ! failed_ids_contains "security.curl_launchagent_path"
-  ! failed_ids_contains "security.curl_launchagent_not_system"
+  ! failed_ids_contains "security.curl_shim" || false
+  ! failed_ids_contains "security.curl_shim_not_script" || false
+  ! failed_ids_contains "security.curl_not_system" || false
+  ! failed_ids_contains "security.curl_not_bare_homebrew" || false
+  ! failed_ids_contains "security.curl_launchagent_path" || false
+  ! failed_ids_contains "security.curl_launchagent_not_system" || false
   ! failed_ids_contains "security.brew_curl_adhoc_signed"
 }
 
 @test "security: jq shim exists as symlink" {
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
-  ! failed_ids_contains "security.jq_shim"
-  ! failed_ids_contains "security.jq_shim_not_script"
-  ! failed_ids_contains "security.jq_not_system"
-  ! failed_ids_contains "security.jq_not_bare_homebrew"
-  ! failed_ids_contains "security.jq_launchagent_path"
+  ! failed_ids_contains "security.jq_shim" || false
+  ! failed_ids_contains "security.jq_shim_not_script" || false
+  ! failed_ids_contains "security.jq_not_system" || false
+  ! failed_ids_contains "security.jq_not_bare_homebrew" || false
+  ! failed_ids_contains "security.jq_launchagent_path" || false
   ! failed_ids_contains "security.deployed_la_jq"
 }
 
@@ -723,19 +723,19 @@ EOF
 
 @test "security: python3 shims exist" {
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
-  ! failed_ids_contains "security.python3_shim"
-  ! failed_ids_contains "security.python3_13_shim"
-  ! failed_ids_contains "security.python3_shim_not_script"
+  ! failed_ids_contains "security.python3_shim" || false
+  ! failed_ids_contains "security.python3_13_shim" || false
+  ! failed_ids_contains "security.python3_shim_not_script" || false
   ! failed_ids_contains "security.python3_13_shim_not_script"
 }
 
 @test "security: grep and ggrep shims exist as symlinks" {
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
-  ! failed_ids_contains "security.grep_shim"
-  ! failed_ids_contains "security.ggrep_shim"
-  ! failed_ids_contains "security.grep_shim_not_script"
-  ! failed_ids_contains "security.ggrep_shim_not_script"
-  ! failed_ids_contains "security.ggrep_launchagent_path"
+  ! failed_ids_contains "security.grep_shim" || false
+  ! failed_ids_contains "security.ggrep_shim" || false
+  ! failed_ids_contains "security.grep_shim_not_script" || false
+  ! failed_ids_contains "security.ggrep_shim_not_script" || false
+  ! failed_ids_contains "security.ggrep_launchagent_path" || false
   ! failed_ids_contains "security.grep_launchagent_path"
 }
 
@@ -1125,9 +1125,9 @@ EOF
 </plist>
 EOF
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
-  ! failed_ids_contains "security.deployed_la_jq.com.agentbrew.mcp-memory"
-  ! failed_ids_contains "security.deployed_la_ggrep.com.agentbrew.mcp-memory"
-  ! failed_ids_contains "security.deployed_la_curl.com.agentbrew.mcp-memory"
+  ! failed_ids_contains "security.deployed_la_jq.com.agentbrew.mcp-memory" || false
+  ! failed_ids_contains "security.deployed_la_ggrep.com.agentbrew.mcp-memory" || false
+  ! failed_ids_contains "security.deployed_la_curl.com.agentbrew.mcp-memory" || false
   ! failed_ids_contains "security.deployed_la_perl.com.agentbrew.mcp-memory"
 }
 
@@ -1256,11 +1256,11 @@ EOF
 
 @test "security: perl shim exists as symlink" {
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
-  ! failed_ids_contains "security.perl_shim"
-  ! failed_ids_contains "security.perl_shim_not_script"
-  ! failed_ids_contains "security.perl_not_system"
-  ! failed_ids_contains "security.perl_not_bare_homebrew"
-  ! failed_ids_contains "security.perl_launchagent_path"
+  ! failed_ids_contains "security.perl_shim" || false
+  ! failed_ids_contains "security.perl_shim_not_script" || false
+  ! failed_ids_contains "security.perl_not_system" || false
+  ! failed_ids_contains "security.perl_not_bare_homebrew" || false
+  ! failed_ids_contains "security.perl_launchagent_path" || false
   ! failed_ids_contains "security.brew_perl_adhoc_signed"
 }
 

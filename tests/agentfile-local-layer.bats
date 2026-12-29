@@ -311,7 +311,7 @@ YAML
   grep -q 'block-dangerous-git.sh' "$TEST_DIR/merged.yaml"
   base_bash="$(yq '[.hooks[] | select(.matcher == "Bash")] | length' "$REPO_ROOT/Agentfile.yaml")"
   [ "$(yq '[.hooks[] | select(.matcher == "Bash")] | length' "$TEST_DIR/merged.yaml")" = "$base_bash" ]
-  ! grep -q 'log-bash.sh' "$TEST_DIR/merged.yaml"
+  ! grep -q 'log-bash.sh' "$TEST_DIR/merged.yaml" || false
   grep -q 'hooks:' "$TEST_DIR/warn"
 }
 
@@ -367,7 +367,7 @@ YAML
 }
 
 @test "the manual sync in the README runs the one script that builds every layer" {
-  ! grep -q 'agentbrew agentfile merge ~/apps/dotfiles/Agentfile.yaml --output' "$REPO_ROOT/README.md"
+  ! grep -q 'agentbrew agentfile merge ~/apps/dotfiles/Agentfile.yaml --output' "$REPO_ROOT/README.md" || false
   grep -q 'run_after_agentbrew-sync.sh' "$REPO_ROOT/README.md"
   ! grep -q 'later[^.]*layer adds entries' "$REPO_ROOT/docs/agentbrew-setup.md"
 }

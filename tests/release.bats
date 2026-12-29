@@ -104,7 +104,7 @@ SH
   publish
   grep -Fx 'release create v0.1.1 --verify-tag --title v0.1.1 --notes-file changelog.md' calls
   grep -F 'fix: second' changelog.md
-  ! grep -F 'feat: first' changelog.md
+  ! grep -F 'feat: first' changelog.md || false
   cp changelog.md expected
   TAG=v0.1.1 python3 "$SCRIPT" --notes
   cmp expected changelog.md

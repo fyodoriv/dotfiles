@@ -109,7 +109,7 @@ teardown() {
 @test "old Node versions stay installed (another tool may pin one)" {
   run bash "$SCRIPT" 24.22.0
   [ "$status" -eq 0 ]
-  ! grep -q 'fnm uninstall' "$CALL_LOG"
+  ! grep -q 'fnm uninstall' "$CALL_LOG" || false
   [ -x "$VERSIONS/v24.14.0/installation/bin/node" ]
   [ -x "$VERSIONS/v24.21.0/installation/bin/node" ]
 }

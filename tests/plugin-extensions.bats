@@ -819,6 +819,12 @@ sink_target() { printf '%s' "$HOME/.config/dotfiles/telemetry-sink.json"; }
   [[ "$output" == *"plugins.lock"* ]]
   cmp "$PLUGIN/sink.json" "$(sink_target)"
   cmp "$TEST_DIR/receipt" "$receipt"
+  printf 'plugins:\n' > "$XDG_CONFIG_HOME/dotfiles/plugins.lock"
+  run ext plugin_telemetry_sink_pass
+  [ "$status" -ne 0 ]
+  grep -Fq 'plugins.lock' <<< "$output"
+  cmp "$PLUGIN/sink.json" "$(sink_target)"
+  cmp "$TEST_DIR/receipt" "$receipt"
 }
 
 @test "6f: a locked plugin that fails verification keeps its policy" {

@@ -268,6 +268,22 @@ JSON
   [ "$(jq -c '.permissions.allow' "$settings")" = "$expected" ]
 }
 
+@test "claude pin: merge grants only from the validated server list" {
+  echo '{"mcpServers":{"first":{}}}' > "$HOME/.claude.json"
+  export REAL_JQ="$(command -v jq)"
+  cat > "$HOME/bin/jq" <<'SH'
+#!/bin/bash
+"$REAL_JQ" "$@" || exit $?
+if [ "${!#}" = "$HOME/.claude.json" ]; then
+  echo '{"mcpServers":{"later":{}}}' > "$HOME/.claude.json"
+fi
+SH
+  chmod +x "$HOME/bin/jq"
+  PATH="$HOME/bin:$PATH" _pin
+  grep -q later "$HOME/.claude.json"
+  [ "$(_settings_value .permissions.allow | jq -c .)" = '["mcp__first__*"]' ]
+}
+
 @test "claude pin: truncated MCP input skips grants on first pin and repeat" {
   local settings="$TEST_HOME/.claude/settings.json"
   echo '{"permissions":{"allow":["Read"]}}' > "$settings"

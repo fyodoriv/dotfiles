@@ -73,9 +73,11 @@ teardown() {
   grep -q '.zshenv.secrets' "$UNINSTALL_CMD"
 }
 
-@test "script only targets symlinks pointing to dotfiles repo" {
-  grep -q 'DOTFILES_DIR' "$UNINSTALL_CMD"
-  grep -q 'apps/dotfiles' "$UNINSTALL_CMD"
+@test "uninstall preserves a link to an unrelated apps/dotfiles directory" {
+  ln -s "$TEST_DIR/other/apps/dotfiles/home/zshrc" "$HOME/.zshrc"
+  run bash "$UNINSTALL_CMD" --yes
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.zshrc" ]
 }
 
 # ── Functional: dry-run mode ──
@@ -384,7 +386,9 @@ check_git_cleanup() {
   export TEST_SOURCE="$TEST_DIR/second checkout"
   mkdir -p "$TEST_SOURCE/home" "$TEST_SOURCE/git-hooks"
   touch "$TEST_SOURCE/home/git-editor"
+  ln -s "$TEST_SOURCE/home/zshrc" "$HOME/.zshrc"
   check_git_cleanup "$TEST_SOURCE"
+  [ ! -L "$HOME/.zshrc" ]
 }
 
 @test "uninstall resolves a relative editor link from its own directory" {

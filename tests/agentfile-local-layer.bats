@@ -69,6 +69,63 @@ run_sync() {
     CHEZMOI_SOURCE_DIR="$REPO_ROOT" bash "$REPO_ROOT/.chezmoiscripts/run_after_agentbrew-sync.sh"
 }
 
+load spaced_home
+
+# A local copy is harmless when the requested skill comes from the catalog.
+catalog_layer() {
+  local package="$1" lib="$TEST_DIR/repo/lib"
+  unset AGENTBREW_DIR DOTFILES_REPOS_DIR AGENTFILE_AGENTBREW_CMD
+  mkdir -p "$lib" "$package/dist" "$package/src" "$package/skill-plugins/dev/sample" "$TEST_DIR/skills/sample"
+  mv "$TEST_DIR/bin/agentbrew" "$package/dist/cli.js"
+  echo 'skills: [{name: sample}]' > "$package/src/catalog.yaml"
+  touch "$TEST_DIR/skills/sample/SKILL.md"
+  echo 'mcp: []' > "$TEST_DIR/repo/Agentfile.yaml"
+  printf 'skills: [sample]\nsources: ["%s/skills"]\n' "$TEST_DIR" > "$TEST_DIR/plugin.yaml"
+  cp "$REPO_ROOT/lib/"{agentbrew-locate,agentfile-layers,node-pin,dotfiles-endpoint-paths}.sh "$lib/"
+  touch "$lib/plugin-capabilities.sh"
+  echo 'plugin_v1_guard() { :; }; plugin_lock_file() { echo /nonexistent; }' > "$lib/plugin.sh"
+  echo 'plugin_agentfile_pairs() { printf "sample\t%s/plugin.yaml\n" "$TEST_DIR"; }' > "$lib/plugin-extensions.sh"
+  export TEST_DIR DOTFILES_DIR="$TEST_DIR/repo" CHEZMOI_SOURCE_DIR="$TEST_DIR/repo"
+}
+
+@test "apply keeps a catalog skill from a linked package without a checkout" {
+  catalog_layer "$TEST_DIR/package"
+  ln -s "$TEST_DIR/package/dist/cli.js" "$TEST_DIR/bin/agentbrew"
+  run_in_spaced_home "$TEST_DIR" env PATH="$TEST_DIR/bin:/usr/bin:/bin" \
+    bash "$REPO_ROOT/.chezmoiscripts/run_after_agentbrew-sync.sh"
+  [ "$status" -eq 0 ]
+  grep -Fxq '# layer: plugin.yaml' "$TEST_DIR/shared accounts/.config/agentbrew/Agentfile.yaml"
+}
+
+@test "doctor keeps a catalog skill with a spaced checkout path" {
+  catalog_layer "$TEST_DIR/shared accounts/apps/agentbrew"
+  export AGENTBREW_CALLS="$TEST_DIR/calls"
+  printf '#!/bin/bash\nexec "$@"\n' > "$TEST_DIR/bin/node"
+  chmod +x "$TEST_DIR/bin/node"
+  run_in_spaced_home "$TEST_DIR" env PATH="$TEST_DIR/bin:/usr/bin:/bin" bash -c '
+    check() { :; }; check_advisory() { :; }; audit_warn() { :; }
+    source "$1/modules/agentbrew/doctor.sh"
+    [ "$_agentbrew_plugin_kept" = "$TEST_DIR/plugin.yaml" ]
+  ' _ "$REPO_ROOT"
+  [ "$status" -eq 0 ]
+  grep -Fq "agentfile merge $DOTFILES_DIR/Agentfile.yaml $TEST_DIR/plugin.yaml --output" "$AGENTBREW_CALLS"
+}
+
+@test "sync uses a local CLI under a spaced home for merge and sync" {
+  local base="$TEST_DIR/shared accounts" cli="$TEST_DIR/shared accounts/apps/agentbrew/dist"
+  mkdir -p "$cli" "$base/.config/dotfiles"
+  mv "$TEST_DIR/bin/agentbrew" "$cli/cli.js"
+  printf '#!/bin/bash\nexec "$@"\n' > "$TEST_DIR/bin/node"
+  chmod +x "$TEST_DIR/bin/node"
+  echo 'skills: []' > "$base/.config/dotfiles/Agentfile.local.yaml"
+  run_in_spaced_home "$TEST_DIR" env -u DOTFILES_REPOS_DIR PATH="$TEST_DIR/bin:/usr/bin:/bin" \
+    CHEZMOI_SOURCE_DIR="$REPO_ROOT" AGENTBREW_CALLS="$TEST_DIR/calls" \
+    bash "$REPO_ROOT/.chezmoiscripts/run_after_agentbrew-sync.sh"
+  [ "$status" -eq 0 ]
+  grep -Fxq '# layer: Agentfile.local.yaml' "$base/.config/agentbrew/Agentfile.yaml"
+  grep -Fq "sync --no-recommended --agentfile $base/.config/agentbrew/Agentfile.yaml" "$TEST_DIR/calls"
+}
+
 @test "no local Agentfile: no local layer" {
   run layers
   [ "$status" -eq 0 ]

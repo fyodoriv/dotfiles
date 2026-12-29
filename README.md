@@ -512,6 +512,8 @@ Apps can reserve `qwen3:4b` and `qwen3:14b` together without installing the defa
 
 Run `local-models status` to list conflicting versions, missing current models, and the paths of configs that pin older tags. The command reads app reservations (including worktrees under `~/apps`), OpenCode model settings, and your extra reservations in `~/.config/dotfiles/local-models.reserved`.
 
+The default scan treats `~/apps` as one path even when the home folder contains spaces. In an explicit `LOCAL_MODELS_ROOTS` list, spaces, tabs and line breaks separate roots.
+
 When several files reserve a missing model, `local-models status` shows the shortest source path.
 
 Doctor passes `--active-checkouts` to
@@ -567,6 +569,9 @@ The update prints the duration of each phase it ran. If it receives TERM,
 INT, HUP or ALRM, it writes the completed times and the elapsed time of the
 current phase to stderr, then exits. The final doctor check warns if the
 checkout has uncommitted changes. Other failures keep their exit code.
+
+Topgrade quotes the paths to the checkout’s upgrade and cleanup scripts.
+A space in the checkout path does not split the command.
 
 An update without a terminal (an agent, or a scheduled job) never
 waits for a sudo password. When `sudo -n true` fails, the package upgrade
@@ -1390,6 +1395,9 @@ See [docs/onboarding.md](docs/onboarding.md) for the full onboarding guide.
 
 ## How it works
 
+Both the fast and full Zsh startup paths load `.sh` files from
+`/etc/profile.d` and silently skip an empty directory.
+
 ### Node versions in zsh
 
 Each full interactive shell gets its own fnm link. Running `fnm use` in
@@ -1776,7 +1784,7 @@ scratch work.
 | `cheat` | Quick cheatsheet for all custom commands and shortcuts; the `dotfiles` commands come from `dotfiles actions` |
 | `orca-hook-check` | Check Orca hooks in `settings.json` under `CLAUDE_CONFIG_DIR` (default `~/.claude`) and `hooks.json` under `CODEX_HOME` (default `~/.codex`). Allow at most one Orca hook per event. Each must fail open within 2 s by default, even when Orca quits or crashes. The check repeats both cases with the root set for commands that read `ORCA_AGENT_HOOK_ROOT`. Use `--budget` to change the timeout or `--no-probe` to skip execution. See [agent-hooks.md](docs/agent-hooks.md#orca-hooks-in-the-shared-hook-files) |
 | `note` | Append timestamped notes to a daily markdown file |
-| `status` | System dashboard: fastfetch, dotfiles version, agent status |
+| `status` | Show system info, dotfiles version and agent status. Bash counts modules when `fd` is unavailable. |
 | `timer` | Pomodoro-style countdown timer with macOS notification |
 | `graceful-restart` | Wait for active processes to finish, then restart macOS |
 | `dotfiles-install-aws-gcloud` | Install AWS CLI v2 (`~/.local/aws-cli`) and the Google Cloud SDK (`~/google-cloud-sdk`) as user-dir installs linked into `~/.local/bin`, without brew Python. Runs on every apply on enterprise machines; skips tools already installed. `--aws`, `--gcloud`, `--dry-run` |
@@ -1793,7 +1801,7 @@ scratch work.
 | `bats-affected` | Print bats test files affected by current git changes (`--pairs`: with the changed file behind each) |
 | `heavy-run` | Run heavy commands (full suite, e2e, timing) on this Mac at `nice 15`, one at a time by default, in shared slots under `~/.local/state/heavy-run` (private to you: the folder is mode 0700). The slot count is 1 (set `heavy_run_slots` to run more at once). The first run always starts; another starts only when a slot is free, memory pressure is normal, and the last start was `heavy_run_ramp_seconds` ago (15). Under memory `warn`, one run of 10 seconds or less may start beside it. `heavy-run --exclusive <command>` runs alone once no job is active. `heavy-run --browser <command>` is a normal queued run that also counts toward `heavy_run_browser_slots` (1), and a browser test command (`playwright test`, `e2e*`/`ui*` scripts, `make e2e`, `e2e.sh`) [counts without the flag](docs/agent-hooks.md#browser-runs-heavy-run---browser): browser tests from every project share that limit, and a browser run that waits only for it never holds back runs that need no browser. A nested `heavy-run` inside a slot runs at once, so start the outer run with `--browser` to count it. It returns status 75 if the wait limit expires while it is still waiting. Once it takes the lock, the command starts even if the last scheduler pass crossed the deadline. A crashed run frees its slot at once (the kernel drops its flock). An idle run (no CPU for `heavy_run_idle_seconds`, 600) is [reported, or stopped if you ask](docs/agent-hooks.md#hung-runs-idle-watchdog-and-time-limit). The command sees `HEAVY_RUN_SLOT`. Waiters run in arrival order, except that a command which last passed in `heavy_run_short_seconds` (60) or less goes ahead of longer ones ([how](docs/agent-hooks.md#short-runs-first-and-wait-reasons)) (numbered ticket files in `queue/`; a ticket nobody holds is dropped; a waiter whose caller died leaves the queue and exits 129 unless its output goes to a file, it runs under `nohup`, or `HEAVY_RUN_KEEP_ORPHAN=1`). One `heavy-run` process at a time is the scheduler: it reads the settings live and decides for every waiter, and older `heavy-run` waiters keep their place through a gate ticket (known limits: a stopped Ctrl-Z scheduler holds the queue until resumed, and a scheduler keeps its code until it exits). `heavy-run status` and `heavy-run --status` list running slots with elapsed time and shows why each queued run waits (no free slot, memory pressure, free disk below `heavy_run_min_free_disk_gb`, ramp, an exclusive run); `scripts/heavy-run-bench.sh` measures the median wait of 1 slot vs. N; each run appends `waited=<seconds>` to `~/.local/state/dotfiles/heavy-run-waits.log` (`HEAVY_RUN_WAIT_LOG` moves it). The agent hook `agent-hooks/require-heavy-run.sh` blocks unwrapped full suites and builds, project gate scripts (`check.sh`, `e2e.sh`, `public-readiness.sh --first-run`) and parallel or whole-suite `pytest`, and prints the exact `heavy-run` command to run instead (single-file runs pass; `HEAVY_RUN_HOOK=off` turns it off). `headless-chrome-unlocked` counts headless Chrome runs outside the lock and names the command, project and git hook that started each one; the resilience doctor warns above 3 |
 | `cached-run` | Skip commands when the git working tree hasn't changed; `--per-file` skips each file that already passed unchanged (`make lint`, `make test`, the install e2e) |
-| `check-all` | Run cached lint and test across all `~/apps` repos |
+| `check-all` | Run cached lint and tests across `~/apps` repos. An empty folder reports `Passed: 0` on macOS Bash. |
 
 ## Environment variables
 

@@ -48,7 +48,10 @@
 set -euo pipefail
 
 _settings() {
-  ROOTS="${LOCAL_MODELS_ROOTS:-$HOME/apps}"
+  ROOTS=("$HOME/apps")
+  if [ -n "${LOCAL_MODELS_ROOTS:-}" ]; then
+    read -r -a ROOTS <<< "${LOCAL_MODELS_ROOTS//$'\n'/ }"
+  fi
   OLLAMA="${LOCAL_MODELS_OLLAMA:-ollama}"
   MANIFESTS="${LOCAL_MODELS_MANIFESTS:-${OLLAMA_MODELS:-$HOME/.ollama/models}/manifests/registry.ollama.ai/library}"
   OPENCODE="${LOCAL_MODELS_OPENCODE:-$HOME/.config/opencode/opencode.json}"
@@ -67,7 +70,7 @@ _norm() {
 
 _reservation_files() {
   local root
-  for root in $ROOTS; do
+  for root in ${ROOTS[@]+"${ROOTS[@]}"}; do
     [ -d "$root" ] || continue
     find -H "$root" -maxdepth 5 \( -name node_modules -o -name .git \) -prune -o \
       -type f -path '*/.agents/local-models' -print 2>/dev/null || return 1

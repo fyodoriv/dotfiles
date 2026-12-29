@@ -13,6 +13,16 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
+load spaced_home
+
+@test "the system Bash shebang handles zero repositories" {
+  unset APPS_DIR
+  mkdir -p "$TEST_DIR/shared accounts/apps"
+  run_in_spaced_home "$TEST_DIR" "$CHECK_ALL"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Passed: 0"* ]]
+}
+
 @test "check-all exists and is executable" {
   [ -x "$CHECK_ALL" ]
 }

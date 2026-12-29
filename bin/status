@@ -23,7 +23,12 @@ df_ref=$(cd "$DOTFILES_DIR" && git rev-parse --short HEAD 2>/dev/null || echo "u
 df_branch=$(cd "$DOTFILES_DIR" && git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
 df_dirty=$(cd "$DOTFILES_DIR" && git status --porcelain 2>/dev/null | wc -l | tr -d ' ')
 df_last_sync=$(cd "$DOTFILES_DIR" && git log -1 --format='%ar' 2>/dev/null || echo "unknown")
-df_modules=$(fd -t d -d 1 . "$DOTFILES_DIR/modules" 2>/dev/null | wc -l | tr -d ' ')
+if ! df_modules=$(fd -t d -d 1 . "$DOTFILES_DIR/modules" 2>/dev/null | wc -l | tr -d ' '); then
+  df_modules=0
+  for module in "$DOTFILES_DIR"/modules/*; do
+    [ -d "$module" ] && df_modules=$((df_modules + 1))
+  done
+fi
 echo -e "  Version:   $df_ref ($df_branch)$([ "$df_dirty" -gt 0 ] && echo -e " ${YELLOW}+${df_dirty} uncommitted${NC}")"
 echo -e "  Last sync: $df_last_sync"
 echo -e "  Modules:   $df_modules available"

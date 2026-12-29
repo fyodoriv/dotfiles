@@ -59,6 +59,29 @@ model_age() {
 
 reserve() { mkdir -p "$HOME/apps/$1/.agents"; printf '%s\n' "${@:2}" > "$HOME/apps/$1/.agents/local-models"; }
 
+load spaced_home
+
+@test "prune honors app reservations under the default spaced root" {
+  unset LOCAL_MODELS_ROOTS
+  HOME="$TEST_DIR/shared accounts" reserve search nomic-embed-text:latest
+  echo qwen3:14b > "$LOCAL_MODELS_EXTRA"
+  echo "nomic-embed-text:latest xyz 274 MB 3weeks" >> "$FAKE_STATE"
+  model_age nomic-embed-text:latest 20
+
+  run_in_spaced_home "$TEST_DIR" "$SCRIPT" prune --yes
+  [ "$status" -eq 0 ]
+  [ "$(cat "$FAKE_LOG")" = "rm qwen3.6:27b" ]
+}
+
+@test "prune keeps reservations from later lines of an explicit root list" {
+  reserve first qwen3:14b
+  reserve second qwen3.6:27b
+  export LOCAL_MODELS_ROOTS="$HOME/apps/first"$'\n'"$HOME/apps/second"
+  run_in_spaced_home "$TEST_DIR" "$SCRIPT" prune --yes --min-age-days 0
+  [ "$status" -eq 0 ]
+  [ "$(cat "$FAKE_LOG")" = "rm llama3.2:3b" ]
+}
+
 @test "prune refuses when no app reserves anything" {
   run "$SCRIPT" prune --yes
   [ "$status" -eq 0 ]

@@ -60,22 +60,6 @@ check "agentbrew.global_agentfile" "global Agentfile exists" \
   "[ -f '$HOME/.config/agentbrew/Agentfile.yaml' ] || [ -f '$HOME/.config/agentbrew/Agentfile' ]" \
   "bash '$DOTFILES_DIR/.chezmoiscripts/run_after_agentbrew-sync.sh'"
 
-# The agentbrew that apply would use, in the order
-# run_after_agentbrew-sync.sh probes: agentbrew on PATH, the checkout's
-# dist/cli.js, then its tsx with src/cli.ts.
-_agentbrew_doctor_cmd() {
-  local co=""
-  if command -v agentbrew >/dev/null 2>&1; then echo agentbrew; return 0; fi
-  if [ -f "$DOTFILES_DIR/lib/agentbrew-locate.sh" ]; then
-    # shellcheck source=../../lib/agentbrew-locate.sh
-    source "$DOTFILES_DIR/lib/agentbrew-locate.sh"
-    co="$(agentbrew_locate 2>/dev/null || true)"
-  fi
-  if [ -n "$co" ] && [ -x "$co/dist/cli.js" ]; then echo "node $co/dist/cli.js"
-  elif [ -n "$co" ] && [ -x "$co/node_modules/.bin/tsx" ]; then echo "$co/node_modules/.bin/tsx $co/src/cli.ts"
-  else echo agentbrew; fi
-}
-
 # Runs the plugin Agentfile filter (lib/agentfile-layers.sh) once per doctor run:
 # _agentbrew_plugin_kept holds the plugin Agentfiles apply merges, and
 # _agentbrew_plugin_problem what it skips and why.
@@ -101,8 +85,14 @@ _agentbrew_plugin_layers_once() {
     [ "$mode" != required ] || return 1
     return 0
   fi
+  local agentbrew_layer_cli=agentbrew
+  if [ -f "$DOTFILES_DIR/lib/agentbrew-locate.sh" ]; then
+    # shellcheck source=../../lib/agentbrew-locate.sh
+    source "$DOTFILES_DIR/lib/agentbrew-locate.sh"
+    agentbrew_layer_cli="$(agentbrew_resolve_cli)" || agentbrew_layer_cli=agentbrew
+  fi
   if ! _agentbrew_plugin_kept="$(printf '%s\n' "$pairs" |
-      AGENTFILE_AGENTBREW_CMD="$(_agentbrew_doctor_cmd)" agentfile_plugin_layers "$AGENTFILE" "$mode" 2>"$errf")"; then
+      AGENTFILE_AGENTBREW_CMD="$agentbrew_layer_cli" agentfile_plugin_layers "$AGENTFILE" "$mode" 2>"$errf")"; then
     rm -f "$errf"
     _agentbrew_plugin_problem="cannot check the plugin Agentfiles"
     return 1

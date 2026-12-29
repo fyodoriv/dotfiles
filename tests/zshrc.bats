@@ -22,6 +22,19 @@ ZSHRC="$REPO_ROOT/home/zshrc"
 ZSHRC_AI_TOOLS="$REPO_ROOT/home/zshrc.ai-tools"
 ZSHENV="$REPO_ROOT/home/zshenv"
 
+load spaced_home
+
+@test "both profile loops accept an empty directory with NOMATCH" {
+  local script="$BATS_TEST_TMPDIR/profile.zsh"
+  mkdir -p "$BATS_TEST_TMPDIR/shared accounts/profile.d"
+  sed -n '/if .*\/etc\/profile.d/,/^[[:space:]]*fi$/p' "$ZSHRC" |
+    sed 's|/etc/profile.d|"$HOME/profile.d"|g' > "$script"
+  [ "$(grep -c 'for _zia_f' "$script")" -eq 2 ]
+  run_in_spaced_home "$BATS_TEST_TMPDIR" zsh -f "$script"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 @test "home/zshrc does not hardcode apps/dotfiles" {
   if grep -F 'apps/dotfiles' "$ZSHRC"; then
     echo "home/zshrc reintroduced a hardcoded apps/dotfiles path"

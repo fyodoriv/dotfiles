@@ -229,10 +229,14 @@ check_advisory "disk.free_space" "the home volume has at least 10% free space" \
 # ones; this check warns when more than 40 are still registered.
 _wf_repo_worktree_count() {
   local root repo orca_root n=0
+  local roots=("$HOME/apps" "$HOME/apps/tooling")
+  if [ -n "${AGENT_SCRATCH_REPO_ROOTS+x}" ]; then
+    read -r -a roots <<< "${AGENT_SCRATCH_REPO_ROOTS//$'\n'/ }"
+  fi
   # shellcheck source=../../lib/repo-worktrees.sh
   source "$DOTFILES_DIR/lib/repo-worktrees.sh"
   orca_root="$(orca_workspaces_root)"
-  for root in ${AGENT_SCRATCH_REPO_ROOTS-$HOME/apps $HOME/apps/tooling}; do
+  for root in ${roots[@]+"${roots[@]}"}; do
     for repo in "$root"/*; do
       [ -d "$repo/.git" ] && [ ! -L "$repo" ] || continue
       while IFS= read -r -d '' _; do

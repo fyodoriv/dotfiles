@@ -412,6 +412,13 @@ Deployed to `~/.config/` via chezmoi's `dot_config/` source directory:
 
 ---
 
+### Scratch cleanup roots
+
+The scratch scan and deletion guard treat each default path as one folder,
+even when the home path contains spaces. Only explicit lists in
+`AGENT_SCRATCH_WORKTREE_ROOTS` and `AGENT_SCRATCH_REPO_ROOTS` use whitespace
+between roots, including line breaks. An empty repository list disables that scan.
+
 ### fnm shell links
 
 Every six hours and during weekly maintenance, `agent-scratch-prune`
@@ -435,6 +442,9 @@ limit as temp cleanup. If interrupted, the next run scans what remains.
 The log reports a count. Use `agent-scratch-prune --dry-run` to preview it.
 
 ### Temp cleanup limits
+
+`cleanup` removes Node compile cache folders and user `.log` files older
+than 14 days. Both searches accept spaces in the home path.
 
 On macOS and Linux, manual, weekly, low-space and dry runs share one
 per-user lock. Only the supervisor holds it. Child processes cannot

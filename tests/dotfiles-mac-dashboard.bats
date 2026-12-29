@@ -608,3 +608,35 @@ PY
 @test "session counts hide open failures even with both sidecars present" {
   _session_failure open
 }
+
+@test "the board viewer runs with the board command's Python on the launch path" {
+  printf '#!/bin/sh\nprintf "interpreter %%s %%s\\n" "$1" "$2"\n' > "$BATS_TEST_TMPDIR/python3"
+  chmod +x "$BATS_TEST_TMPDIR/python3"
+  PATH="$BATS_TEST_TMPDIR:$PATH" run "$REPO_ROOT/launchagents/bin/dotfiles-agent-board-web" /bin/echo board
+  [ "$output" = "interpreter /bin/echo board" ]
+}
+
+@test "a busy board topic pages through matching posts and keeps a linked post on refresh" {
+  node - "$REPO_ROOT/lib/board-page.js" <<'JS'
+const assert = require('node:assert/strict');
+const page = require(process.argv[2]);
+const rows = Array.from({length: 1001}, (_, i) => ({id: String(2*i+1)}));
+const latest = page(rows, '');
+assert.equal(latest.items.length, 15);
+assert.equal(latest.items.at(-1).id, '2001');
+const middle = page(rows, latest.older);
+assert.deepEqual(page(rows, middle.newer).items, latest.items);
+assert.deepEqual(page([...rows, {id:'2003'}], latest.older).items, middle.items);
+let result = [], current = latest;
+while (current.items.length) {
+  assert.ok(current.items.length <= 15 && result.length < rows.length);
+  result.unshift(...current.items);
+  if (!current.older) break;
+  current = page(rows, current.older);
+}
+assert.deepEqual(result, rows);
+assert.equal(page(rows, '35').items.at(-1).id, '35');
+assert.deepEqual(page(rows, 'missing').items, latest.items);
+assert.deepEqual(page([], '').items, []);
+JS
+}

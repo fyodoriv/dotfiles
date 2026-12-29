@@ -239,9 +239,10 @@ case " $* " in
     esac
     ;;
 esac
-if $_doctor_needs_lock; then
+if $_doctor_needs_lock && ! lock_inherited; then
   acquire_lock "doctor" || exit 75
 fi
+unset DOTFILES_LOCK_HOLDER
 
 FIX_MODE=false
 LIST_MODE=false

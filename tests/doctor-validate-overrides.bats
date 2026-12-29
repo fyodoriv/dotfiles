@@ -38,6 +38,7 @@ LIBEOF
   # Minimal lib/lock.sh mock
   cat > "$TEST_DOTFILES/lib/lock.sh" <<'LOCKEOF'
 acquire_lock() { return 0; }
+lock_inherited() { return 1; }
 LOCKEOF
 
   # Minimal lib/stats.sh mock

@@ -107,7 +107,7 @@ vscode
 .ssh/config.enterprise
 {{- end }}
 
-# Owner workflow rules (target path): only the owner's merged Agentfile points at it
-{{- if not (dig "owner_machine" false .) }}
+# Legacy configs predate this key. Match the owner layer and hooks overlay.
+{{- if not (dig "owner_machine" true .) }}
 .config/agentbrew/owner-rules
 {{- end }}

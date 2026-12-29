@@ -104,6 +104,14 @@ agentbrew_phase() {
     phase agents agentbrew sync --pull --agentfile "$agentfile"
     return 0
   fi
+  local PATH="$PATH"
+  if [ -f "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ]; then
+    # shellcheck source=../lib/dotfiles-agent-node.sh
+    if ! source "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" || ! dotfiles_prepare_agent_sync; then
+      echo "○ agentbrew sync skipped: Node.js Foundation publisher is blocked (endpoint-policy safe mode)"
+      return 0
+    fi
+  fi
   # agentbrew also applies ./Agentfile.yaml, after --agentfile, so sync from
   # $HOME (#1429). A failed phase exits, so popd only runs after success.
   pushd "$HOME" >/dev/null
@@ -131,10 +139,18 @@ if [ "$DRY_RUN" -eq 0 ]; then
   trap 'interrupted 130' INT
   trap 'interrupted 129' HUP
   trap 'interrupted 142' ALRM
+  # Keep one lock across pull and apply, including apply's quiet doctor.
+  # shellcheck source=../lib/lock.sh
+  source "$DOTFILES_DIR/lib/lock.sh"
+  wait_for_lock update 120 || exit 75
 fi
 
 phase pull git -C "$DOTFILES_DIR" pull --rebase
-phase apply dotfiles apply
+DOTFILES_LOCK_HOLDER=$$ phase apply dotfiles apply
+if [ "$DRY_RUN" -eq 0 ]; then
+  release_lock
+  trap - EXIT
+fi
 agentbrew_phase
 # The person said yes to the whole update, the package upgrade included.
 phase packages dotfiles-upgrade --yes

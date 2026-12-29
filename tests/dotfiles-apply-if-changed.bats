@@ -176,6 +176,36 @@ calls() {
   [[ "$output" =~ doctor\ [0-9]+s ]]
 }
 
+@test "update holds one lock through pull and apply, then releases it for packages" {
+  cp "$REPO_ROOT/bin/dotfiles-update" "$REPO/bin/"
+  cp "$REPO_ROOT/lib/confirm.sh" "$REPO/lib/"
+  export DOTFILES_LOCK="$HOME/.dotfiles.lock"
+  export REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/fakebin/git" <<'STUB'
+#!/bin/bash
+if [ "${3:-}" = pull ]; then
+  head -1 "$DOTFILES_LOCK" > "$HOME/pull-owner"
+  exit $?
+fi
+exec "$REAL_GIT" "$@"
+STUB
+  cat > "$REPO/bin/dotfiles-doctor" <<'STUB'
+#!/bin/bash
+if [ "${2:-}" = --quiet ]; then
+  source "$(dirname "$0")/../lib/lock.sh"
+  lock_inherited && echo "$DOTFILES_LOCK_HOLDER" > "$HOME/apply-owner"
+fi
+STUB
+  printf '#!/bin/bash\n[ ! -e "$DOTFILES_LOCK" ]\n' > "$TEST_DIR/fakebin/dotfiles-upgrade"
+  printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/fakebin/agentbrew"
+  chmod +x "$TEST_DIR/fakebin/"*
+  run env PATH="$TEST_DIR/fakebin:$REPO/bin:$PATH" "$REPO/bin/dotfiles-update" --yes
+  [ "$status" -eq 0 ]
+  [ "$(calls apply)" -eq 1 ]
+  [ -s "$HOME/pull-owner" ]
+  cmp "$HOME/pull-owner" "$HOME/apply-owner"
+}
+
 @test "--pull adds the pull step to the timing summary (#338)" {
   git -C "$REPO" remote add origin "$REPO" 2>/dev/null || true
   git -C "$REPO" fetch --quiet origin

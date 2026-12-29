@@ -50,7 +50,7 @@ set -euo pipefail
 _settings() {
   ROOTS=("$HOME/apps")
   if [ -n "${LOCAL_MODELS_ROOTS:-}" ]; then
-    read -r -a ROOTS <<< "$LOCAL_MODELS_ROOTS"
+    read -r -a ROOTS <<< "${LOCAL_MODELS_ROOTS//$'\n'/ }"
   fi
   OLLAMA="${LOCAL_MODELS_OLLAMA:-ollama}"
   MANIFESTS="${LOCAL_MODELS_MANIFESTS:-${OLLAMA_MODELS:-$HOME/.ollama/models}/manifests/registry.ollama.ai/library}"

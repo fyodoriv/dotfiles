@@ -97,7 +97,7 @@ _settings() {
   # Only explicit root lists use spaces as separators.
   WORKTREE_ROOTS=("$HOME/.codex/worktrees")
   if [ -n "${AGENT_SCRATCH_WORKTREE_ROOTS:-}" ]; then
-    read -r -a WORKTREE_ROOTS <<< "$AGENT_SCRATCH_WORKTREE_ROOTS"
+    read -r -a WORKTREE_ROOTS <<< "${AGENT_SCRATCH_WORKTREE_ROOTS//$'\n'/ }"
   fi
   BUILD_IDLE_DAYS="${AGENT_SCRATCH_BUILD_IDLE_DAYS:-2}"
   WORKTREE_IDLE_DAYS="${AGENT_SCRATCH_WORKTREE_IDLE_DAYS:-7}"
@@ -108,7 +108,7 @@ _settings() {
   CTIME_IDLE_DAYS="${AGENT_SCRATCH_CTIME_IDLE_DAYS:-$TMP_IDLE_DAYS}"
   REPO_ROOTS=("$HOME/apps" "$HOME/apps/tooling")
   if [ -n "${AGENT_SCRATCH_REPO_ROOTS+x}" ]; then
-    read -r -a REPO_ROOTS <<< "$AGENT_SCRATCH_REPO_ROOTS"
+    read -r -a REPO_ROOTS <<< "${AGENT_SCRATCH_REPO_ROOTS//$'\n'/ }"
   fi
   CLAUDE_TMP_DIR="${AGENT_SCRATCH_CLAUDE_TMP_DIR-/private/tmp/claude-$(id -u)}"
   CLAUDE_TMP_DIR="${CLAUDE_TMP_DIR%/}"

@@ -514,8 +514,8 @@ still gates `sleepwatcher`.
 | `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Skipped when `keep_awake_tools` is off. Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. A container that macOS blocks, or a read that times out, is reported as not checked, not as drift. |
 | `resilience.agent_wake_recover_script` | `dotfiles-agent-wake-recover` executable | `chmod +x` |
 | `resilience.wakeup_agent_recover` | `~/.wakeup` runs `dotfiles-agent-wake-recover` | `dotfiles apply` |
-| `resilience.ac_idle_timers_normal` | AC sleep equals [`ac_sleep_minutes`](home-theater.md) and AC disk sleep is 10 min | `sudo pmset -c ...` |
-| `resilience.pmset_tcpkeepalive` | advisory — TCP keepalive enabled | — (hint: `sudo pmset -a tcpkeepalive 1`) |
+| `resilience.ac_idle_timers_normal` | AC sleep equals [`ac_sleep_minutes`](home-theater.md) and AC disk sleep is 10 min. Skipped when `macos_groups_off` includes `power` | `sudo pmset -c ...` |
+| `resilience.pmset_tcpkeepalive` | Advisory for TCP keepalive. Skipped when `macos_groups_off` includes `power` | — (hint: `sudo pmset -a tcpkeepalive 1`) |
 | `resilience.ulimit_sufficient` | `ulimit -n` is at least 4096, here or in a fresh interactive shell (a `launchd` job starts at 256) | None (hint: raise `ulimit -n` in `~/.zshrc`) |
 | `resilience.launchd_maxfiles` | advisory — launchd maxfiles soft limit is at least 4096 | — (hint: `dotfiles-launchd-maxfiles` in a human terminal; needs sudo once) |
 | `resilience.native_arm64_shell` | advisory — shell runs natively, not under Rosetta, on Apple Silicon | — |

@@ -194,6 +194,7 @@ SH
   # An excluded power group must prevent even a passwordless repair (#1724).
   DOTFILES_MACOS_GROUPS_OFF=power run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience </dev/null
   [ "$status" -eq 0 ]
+  jq -e 'any(.[]; .id == "resilience.ac_idle_timers_normal" and .status == "skip")' <<< "$output"
   [ ! -s "$TEST_DIR/attempts" ]
   [ ! -e "$TEST_DIR/wrote" ]
 

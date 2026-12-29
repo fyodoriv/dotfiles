@@ -1649,6 +1649,18 @@ wait_for_orphan_cleanup() {
   release_all
 }
 
+@test "heavy-run: status cannot call unreadable slots free (#1756)" {
+  start_fifo_holder
+  wait_held
+  chmod 300 "$HEAVY_RUN_DIR/slots"
+  run "$SCRIPT" --status
+  chmod 700 "$HEAVY_RUN_DIR/slots"
+  release_fifo_holder
+  [[ "$output" == *"Slot usage unknown"*"Check access"* ]]
+  [[ "$output" != *"free:"* ]]
+  [ "$status" -ne 0 ]
+}
+
 @test "heavy-run: slots: the default is one slot, whatever the machine size" {
   # 2026-11-01: an automatic 4 slots let several suites and builds run at once, and the owner's Mac froze twice.
   unset HEAVY_RUN_SLOTS

@@ -9,15 +9,28 @@ DOTFILES_DIR="$BATS_TEST_DIRNAME/.."
 
 load spaced_home
 
-@test "status reaches ports when fd is missing" {
+status_without_fd() {
   local tools="$BATS_TEST_TMPDIR/tools" tool
   mkdir -p "$tools"
   for tool in dirname basename git wc tr id awk grep sort head date sed cut; do
     ln -s "$(command -v "$tool")" "$tools/$tool"
   done
   ln -s /usr/bin/true "$tools/fastfetch"
+  if [ "$1" = with-lsof ]; then ln -s /usr/bin/true "$tools/lsof"; fi
   run_in_spaced_home "$BATS_TEST_TMPDIR" env PATH="$tools" DOTFILES_STATS_LOG=0 "$STATUS_CMD"
+}
+
+@test "status distinguishes a missing lsof from an empty port list (#1756)" {
+  status_without_fd without-lsof
+  [[ "$output" == *"Agents"*"Ports in use"*"Listening ports unknown"*"lsof"*"retry"* ]]
+  [[ "$output" != *"No listening ports"* ]]
+  [ "$status" -ne 0 ]
+}
+
+@test "status reaches ports when fd is missing" {
+  status_without_fd with-lsof
   [ "$status" -eq 0 ]
+  [[ "$output" == *"No listening ports"* ]]
   [[ "$output" =~ Modules:[[:space:]]+[1-9][0-9]*[[:space:]]available ]]
   [[ "$output" == *"Git (current dir)"*"Agents"*"Ports in use"* ]]
 }

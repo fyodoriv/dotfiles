@@ -143,6 +143,17 @@ agent() {
   grep -qx "doctor --fix --quiet" "$CALLS"
 }
 
+@test "start rejects a truncated latest doctor report (#1756)" {
+  installed
+  recorded
+  doctor_ran 0
+  printf '{"task":"doctor","timestamp":"%s","pass":500,' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$STATS"
+  start
+  [[ "$output" == *"last health report is incomplete"*"Next: dotfiles doctor"* ]]
+  [[ "$output" != *"checks passed"* && "$output" != *"Nothing needs you"* ]]
+  [ "$status" -ne 0 ]
+}
+
 @test "up to date: nothing needs you, and nothing runs but read-only checks" {
   installed
   recorded

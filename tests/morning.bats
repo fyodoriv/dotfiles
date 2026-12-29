@@ -122,6 +122,17 @@ create_test_repo() {
   grep -q 'git pull --ff-only --no-rebase' "$MORNING_CMD"
 }
 
+@test "morning keeps the briefing but reports a missing doctor (#1756)" {
+  rm "$STUB_DIR/dotfiles-doctor"
+  mkdir "$TEST_DIR/bin"
+  cp "$MORNING_CMD" "$TEST_DIR/bin/"
+  ln -s "$BATS_TEST_DIRNAME/../lib" "$TEST_DIR/lib"
+  run env PATH="$STUB_DIR:/usr/bin:/bin" "$TEST_DIR/bin/morning"
+  [[ "$output" == *"Health check could not start"*"Restore"*"dotfiles doctor"*"Disk: 50GB free"* ]]
+  [[ "$output" != *"Ready to code!"* ]]
+  [ "$status" -ne 0 ]
+}
+
 @test "morning script runs doctor" {
   grep -q 'dotfiles-doctor' "$MORNING_CMD"
 }

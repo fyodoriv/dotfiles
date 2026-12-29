@@ -149,7 +149,9 @@ updates the committed copy.
 A hand-kept pin moves by itself only when the whole source lines of the
 program are unchanged and the shell scanner reports a program at exactly the
 new place. Else the refresh prints the path and the job fails: review the
-program, then edit its `source_object`, `start` and `end`.
+program, then edit its `source_object`, `start` and `end`. The cold review
+check lists each stale entry in the failing receipt with its source path,
+byte range and both Git object IDs.
 
 Because the jobs refresh first, they do not fail for a new file without a
 ledger row, a deleted path with no hand-kept pin, a stale generated pin or a

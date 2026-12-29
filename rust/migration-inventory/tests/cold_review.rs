@@ -41,8 +41,9 @@ fn check_review(root: &std::path::Path, name: &str, expected: usize, valid_path:
     check_entries(root, name, entries, valid_path);
 }
 
-fn check_entries(root: &std::path::Path, _name: &str, entries: &[serde_json::Value], valid_path: impl Fn(&str) -> bool) {
+fn check_entries(root: &std::path::Path, name: &str, entries: &[serde_json::Value], valid_path: impl Fn(&str) -> bool) {
     let mut seen = BTreeSet::new();
+    let mut stale = Vec::new();
     for entry in entries {
         let path = entry["path"].as_str().unwrap();
         let object = entry["source_object"].as_str().unwrap();
@@ -54,10 +55,15 @@ fn check_entries(root: &std::path::Path, _name: &str, entries: &[serde_json::Val
         assert!(entry["reason"].as_str().unwrap().contains("exception"));
         assert!(seen.insert((path.to_owned(), start, end)));
         let actual = Command::new("git").current_dir(&root).args(["rev-parse", &format!("HEAD:{path}")]).output().unwrap();
-        assert!(actual.status.success());
-        assert_eq!(String::from_utf8(actual.stdout).unwrap().trim(), object);
+        assert!(actual.status.success(), "{name}: cannot read HEAD:{path} bytes {start}-{end}");
+        let current = String::from_utf8(actual.stdout).unwrap();
+        if current.trim() != object {
+            stale.push(format!("{name}: {path} bytes {start}-{end} pins {object}, HEAD has {}", current.trim()));
+            continue;
+        }
         let blob = Command::new("git").current_dir(&root).args(["cat-file", "blob", object]).output().unwrap();
         assert!(blob.status.success());
         assert!(start < end && end <= blob.stdout.len());
     }
+    assert!(stale.is_empty(), "{}\nReview each program and update its source_object, start and end.", stale.join("\n"));
 }

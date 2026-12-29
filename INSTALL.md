@@ -146,6 +146,10 @@ disk, LaunchAgents, and the agent setup already there (Claude Code skills,
 hooks, CLAUDE.md size, permission mode). Do not install anything by hand
 before `run`, or the "before" numbers stop being before.
 
+When the installer needs to save choices, it installs missing `yq` with
+Homebrew first. If saving fails, the installer stops before apply and puts
+back the previous chezmoi configuration.
+
 The script backs up, runs `chezmoi apply`, heals with `dotfiles doctor
 --fix`, verifies with `chezmoi verify` and that zsh runs (errors zsh prints
 while starting are a warning), and then runs

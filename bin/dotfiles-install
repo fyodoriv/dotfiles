@@ -103,7 +103,10 @@ preflight() {
   else say "  ✗ Homebrew: install it from https://brew.sh (it asks for your Mac password)"; ok=1; fi
   # With Homebrew present, install a missing tool instead of stopping, so the
   # README one-liner works on a Mac that has only Homebrew.
-  for tool in ${DOTFILES_INSTALL_TOOLS:-git jq chezmoi}; do
+  local tools="git jq chezmoi"
+  # The config writer needs yq before apply can install the Brewfile.
+  if [ "$mode" = check ] || [ "${2:-0}" = 1 ]; then tools="$tools yq"; fi
+  for tool in ${DOTFILES_INSTALL_TOOLS:-$tools}; do
     label="$(tool_label "$tool")"
     if tool_present "$tool"; then say "  ✓ $label"
     elif ! command -v brew >/dev/null 2>&1; then say "  ✗ $label: brew install $tool"; ok=1
@@ -639,15 +642,19 @@ cmd_run() {
     say "  Checklist took $((SECONDS - checklist_start))s."
     # The run time in the install receipt starts after the questions.
     SECONDS=0
-  elif [ "$new_user" = 1 ] && [ "$with_agents" != 1 ]; then
-    CHOICES_LAUNCHAGENTS_OFF="$(choices_new_user_launchagents_off)"
-    say "  New Mac: optional background jobs stay off ($CHOICES_LAUNCHAGENTS_OFF). Turn one on: dotfiles config set launchagents_off '' (or --with-launchagents)."
   fi
   # Before anything changes: the "before" half of the install receipt.
   receipt_begin "${profile:-core}"
 
   step "1/6 Check prerequisites"
-  preflight install || { say "Install the missing tools above, then run again. Nothing was changed."; exit 1; }
+  local save_choices="$do_checklist"
+  if [ "$new_user" = 1 ] && [ "$with_agents" != 1 ]; then save_choices=1; fi
+  preflight install "$save_choices" || { say "Install the missing tools above, then run again. Nothing was changed."; exit 1; }
+
+  if [ "$do_checklist" = 0 ] && [ "$save_choices" = 1 ]; then
+    CHOICES_LAUNCHAGENTS_OFF="$(choices_new_user_launchagents_off)" || exit 1
+    say "  New Mac: optional background jobs stay off ($CHOICES_LAUNCHAGENTS_OFF). Turn one on: dotfiles config set launchagents_off '' (or --with-launchagents)."
+  fi
 
   # The telemetry question comes early (it needs jq from the step above), so
   # nobody misses it in the long output below. On a terminal it asks; with no
@@ -686,9 +693,8 @@ cmd_run() {
     >/dev/null 2>&1 || critical "chezmoi init"
   # Save the checklist after init, so init cannot overwrite it. Each choice is
   # one settings key (dotfiles config).
-  if [ -n "${CHOICES_GROUPS_OFF+x}${CHOICES_LAUNCHAGENTS_OFF+x}${CHOICES_BOOLS+x}" ]; then
-    # A failed save leaves the old behavior on, so it warns and goes on.
-    choices_save "$CONFIG_BIN" || say "  ! Could not save your install choices. Set them later with: dotfiles config set <key> <value>"
+  if [ "$save_choices" = 1 ]; then
+    choices_save "$CONFIG_BIN" || critical "saving your install choices"
   fi
   # Without --profile, the saved profile can differ from the first-install default.
   if [ -z "$profile" ]; then

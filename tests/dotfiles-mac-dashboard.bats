@@ -190,9 +190,16 @@ m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
 tmp = pathlib.Path(sys.argv[2])
 (tmp / "tool.py").write_text("""
 from http.server import BaseHTTPRequestHandler, HTTPServer
-DB_PATH = None
+from pathlib import Path
+import sqlite3
+DB_PATH = Path(__file__).with_name("cold.db")
 class Board:
-    def __init__(self, path, read_only=False): pass
+    def __init__(self, path, read_only=False):
+        assert read_only
+        self.path = path
+    def snapshot(self):
+        with sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True) as reader:
+            return reader.execute("SELECT n FROM posts").fetchone()[0]
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.end_headers()
@@ -679,9 +686,11 @@ m.BOARD_WEB_SHA["app.js"] = sha("app.js")
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
-module, _ = m.board_server(str(tmp), port)
+module, board = m.board_server(str(tmp), port)
 class Handler(module.Page):
     def do_GET(self):
+        if self.path == "/api/board":
+            return self.reply(200, str(board.snapshot()).encode(), "application/json")
         self.reply(200, client.read_bytes(), "text/javascript")
     def reply(self, status, payload, content_type):
         self.send_response(status)
@@ -689,13 +698,14 @@ class Handler(module.Page):
         self.wfile.write(payload)
 server = module.HTTPServer(("127.0.0.1", port), Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
-def fetch():
+def fetch(path="/assets/app.js"):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    conn.request("GET", "/assets/app.js")
+    conn.request("GET", path)
     resp = conn.getresponse()
     return resp.status, resp.read()
-with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as reader:
-    n = reader.execute("SELECT n FROM posts").fetchone()[0]
+status, count = fetch("/api/board")
+assert status == 200
+n = int(count)
 status, script = fetch()
 assert status == 200
 script += f"console.log(renderThread(Array.from({{length:{n}}}, (_,i) => ({{id:String(i+1)}}))));".encode()

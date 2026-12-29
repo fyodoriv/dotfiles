@@ -140,7 +140,9 @@ entries and rejects unknown IDs; verify both files with
 
 ### Where are doctor logs?
 
-`~/Library/Logs/dotfiles-doctor.log` (from the heal step of `dotfiles apply` and any scheduled runs). For interactive runs, output goes to your terminal.
+The proactive repair for stuck agent Git sessions logs to
+`~/.local/share/dotfiles/logs/dotfiles-doctor.log` during `doctor --fix`
+outside JSON and list modes. Interactive check results go to your terminal.
 
 ---
 

@@ -273,18 +273,18 @@ Use **rebase** for a clean history:
 
 ```bash
 # Add upstream remote (one-time)
-git remote add upstream git@github.com:ORIGINAL-OWNER/dotfiles.git
+git remote add upstream https://github.com/fyodoriv/dotfiles.git
 
 # Sync with upstream
 git fetch upstream
-git rebase upstream/main
+git rebase upstream/feat/chezmoi
 ```
 
 If you prefer **merge** (preserves fork-specific history):
 
 ```bash
 git fetch upstream
-git merge upstream/main
+git merge upstream/feat/chezmoi
 ```
 
 ### Resolving conflicts

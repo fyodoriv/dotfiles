@@ -1345,9 +1345,9 @@ This repo is designed for team adoption. Fork it, then run through the setup:
 **Add a Homebrew package:**
 
 ```bash
-dotfiles brew-add ripgrep                  # CLI tool
+dotfiles brew-add broot                    # CLI tool
 dotfiles brew-add firefox --cask           # GUI app
-dotfiles brew-add gradle --full-only       # only in full profile
+dotfiles brew-add maven --full-only        # only in full profile
 ```
 
 This updates both profile Brewfiles by default. Use `--full-only` for full extras or `--enterprise` for the enterprise block in the installer. Run `dotfiles apply` to install.
@@ -1761,7 +1761,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `hotfix` | Branch from the default branch, stash current work, prep a quick hotfix |
 | `land` | Human-only: push feature branches of github.com checkouts whose push URL is `DISABLED`, and open their PRs |
 | `pr` | Commit tracked/staged changes, push, and open a draft GitHub PR |
-| `review` | Checkout a PR, show diff, optionally run tests |
+| `review` | Check out a PR, list changed files, optionally run tests |
 
 `dotfiles sync` and `pr` never auto-stage untracked files. Stage a new file
 explicitly with `git add <path>` when you want those helpers to include it;

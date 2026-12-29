@@ -27,12 +27,12 @@ local edits. Use `chezmoi apply` with the path after editing the source copy.
 ## Add a Homebrew Package
 
 ```bash
-dotfiles brew-add ripgrep                        # core package
-dotfiles brew-add ghostty --cask --full-only     # full-only GUI app
-dotfiles brew-add kubectl --enterprise           # enterprise-only
+dotfiles brew-add broot                          # core package
+dotfiles brew-add iina --cask --full-only        # full-only GUI app
+dotfiles brew-add helm --enterprise              # enterprise-only
 ```
 
-Inserts the package in the right section of the brew lifecycle script. Prints `Next: dotfiles apply` — run that yourself; the `run_onchange` trigger detects the content hash changed and runs `brew bundle`.
+Adds the package to both Brewfiles, just the full Brewfile, or the enterprise section of the install script. Prints `Next: dotfiles apply` — run that yourself; the `run_onchange` trigger detects the content hash changed and runs `brew bundle`.
 
 ## Add a macOS Default
 

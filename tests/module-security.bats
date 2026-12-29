@@ -653,8 +653,14 @@ EOF
   printf '%s\n' "${failed_ids[@]:-}" | /usr/bin/grep -qx "security.endpoint_shims_adhoc_signed"
 }
 
-@test "security: curl shim exists as symlink" {
+check_with_shims_on_path() {
+  # The command -v stub needs the shim directory. Keep real grep ahead of it.
+  local PATH="$PATH:$TEST_DOTFILES/bin"
   source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+}
+
+@test "security: curl shim exists as symlink" {
+  check_with_shims_on_path
   ! failed_ids_contains "security.curl_shim" || false
   ! failed_ids_contains "security.curl_shim_not_script" || false
   ! failed_ids_contains "security.curl_not_system" || false
@@ -665,7 +671,7 @@ EOF
 }
 
 @test "security: jq shim exists as symlink" {
-  source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  check_with_shims_on_path
   ! failed_ids_contains "security.jq_shim" || false
   ! failed_ids_contains "security.jq_shim_not_script" || false
   ! failed_ids_contains "security.jq_not_system" || false
@@ -1255,7 +1261,7 @@ EOF
 }
 
 @test "security: perl shim exists as symlink" {
-  source "$BATS_TEST_DIRNAME/../modules/security/doctor.sh"
+  check_with_shims_on_path
   ! failed_ids_contains "security.perl_shim" || false
   ! failed_ids_contains "security.perl_shim_not_script" || false
   ! failed_ids_contains "security.perl_not_system" || false

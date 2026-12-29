@@ -56,6 +56,11 @@ if [ "$1" = "api" ] && [ "$2" = "--hostname" ] && [[ "$*" == *"--jq .visibility"
   exit 0
 fi
 printf '%s\n' "$*" > "$GH_POSTED"
+if [ -p "$GH_POSTED.ready" ]; then
+  printf '%s\n' "$$" > "$GH_POSTED.ready"
+  read -r -t 30 _ <> "$GH_POSTED.hold"
+  exit 1
+fi
 prev=""
 for a in "$@"; do
   case "$a" in *=@-|-|--json) [ -t 0 ] || cat > "$GH_STDIN" ;; esac
@@ -80,6 +85,9 @@ STUB
 }
 
 teardown() {
+  if [ -n "${waiting_gh:-}" ]; then
+    kill "$waiting_gh" 2>/dev/null || :
+  fi
   rm -rf "$TEST_DIR"
 }
 
@@ -162,6 +170,27 @@ STUB
     [ "$(cat "$GH_BODY")" = "checked note" ]
     ! compgen -G "$TMPDIR/gh-leak.*"
   done
+}
+
+@test "#1710 stopping a pass-through wrapper also stops gh with a checked body" {
+  export TMPDIR="$TEST_DIR"
+  printf 'Checked note.\n' > body.md
+  mkfifo "$GH_POSTED.ready" "$GH_POSTED.hold"
+  exec 8<> "$GH_POSTED.ready"
+  "$GH_WRAPPER" pr merge 8 -R octo/tool --body-file body.md &
+  local wrapper=$! result=0
+  read -r -t 10 waiting_gh <&8
+  exec 8>&-
+  [ "$waiting_gh" != "$wrapper" ]
+  kill -TERM "$wrapper"
+  wait "$wrapper" || result=$?
+  if kill -0 "$waiting_gh" 2>/dev/null; then
+    echo "gh survived TERM to the wrapper"
+    return 1
+  fi
+  waiting_gh=
+  [ "$result" -eq 143 ]
+  ! compgen -G "$TMPDIR/gh-leak.*"
 }
 
 @test "blocks a private term in a --body-file" {

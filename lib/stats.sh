@@ -262,6 +262,9 @@ _telemetry_daily() {
   [ "${DOTFILES_TELEMETRY:-}" != "0" ] || return 0
   case "${DO_NOT_TRACK:-}" in "" | 0) ;; *) return 0 ;; esac
   _telemetry_read_state
+  # Mirror off_unsaved in bin/dotfiles-telemetry before starting a sender.
+  [ ! -e "${_TELEMETRY_STATE_PATH%.json}.off" ] || return 0
+  [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/telemetry-off" ] || return 0
   # A stored yes, or an org policy that manages consent (and no stored no).
   case "$_TELEMETRY_STATE_LINE" in
     *'"consent":"yes"'*) ;;

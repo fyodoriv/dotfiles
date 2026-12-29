@@ -1276,6 +1276,26 @@ SH
   [ ! -e "$DOTFILES_TELEMETRY_STATE.wlock" ]
 }
 
+@test "a sender paused at the state rename cannot undo a successful off (#1723)" {
+  say_yes
+  # Run off synchronously inside the first rename, after the ownership check.
+  export ORIGINAL_PATH="$PATH" TEST_TEL="$TEL" OFF_DONE="$TEST_DIR/off-done"
+  mkdir "$TEST_DIR/shim"
+  cat >"$TEST_DIR/shim/mv" <<'SH'
+#!/bin/bash
+if [ "${*: -1}" = "$DOTFILES_TELEMETRY_STATE" ] && [ ! -e "$OFF_DONE" ]; then
+  PATH="$ORIGINAL_PATH" bash "$TEST_TEL" off >/dev/null || exit 1
+  jq -r .consent "$DOTFILES_TELEMETRY_STATE" >"$OFF_DONE"
+fi
+exec /bin/mv "$@"
+SH
+  chmod +x "$TEST_DIR/shim/mv"
+  PATH="$TEST_DIR/shim:$PATH" bash "$TEL" send >/dev/null
+  [ "$(cat "$OFF_DONE")" = no ]
+  [ "$(consent)" = no ]
+  [ "$(requests)" -eq 0 ]
+}
+
 @test "only one send runs at a time; a stale lock is cleared" {
   say_yes
   mkdir "$DOTFILES_TELEMETRY_STATE.lock"
@@ -1925,15 +1945,27 @@ state_mv_fails() {
   [[ "$output" != *"could not be saved"* ]]
 }
 
-@test "an off in a state folder with no write permission blocks later sends" {
+# Keep the output pipe open on fd 7 until every detached stub has finished.
+daily_starts() {
+  DOTFILES_TELEMETRY_SPAWN=1 DOTFILES_TELEMETRY_TTY=1 DOTFILES_TELEMETRY_TEST_UID=1000 \
+    bash -c 'source "$1/lib/stats.sh"; _telemetry_daily "$2"; _telemetry_daily "$2"' _ "$GATE" "$NOW" 7>&1
+}
+
+@test "an off in a state folder with no write permission blocks sends and starts (#1723)" {
   [ "$(id -u)" -ne 0 ] || skip "root can write anywhere"
   export DOTFILES_TELEMETRY_STATE="$TEST_DIR/locked/telemetry.json"
   mkdir -p "$TEST_DIR/locked"
   say_yes
+  gate_root
+  printf '%s\n' '#!/bin/bash' 'echo "$1" >&7' >"$GATE/bin/dotfiles-telemetry"
+  [ "$(daily_starts)" = $'daily\ndaily' ]
   chmod 500 "$TEST_DIR/locked"
   run bash "$TEL" off
+  starts="$(daily_starts)"
   chmod 700 "$TEST_DIR/locked"
   [ "$status" -eq 1 ]
+  [ -e "$HOME/.config/dotfiles/telemetry-off" ]
+  [ -z "$starts" ]
   run bash "$TEL" send
   [ "$(requests)" -eq 0 ]
 }

@@ -3419,3 +3419,66 @@ hold_slot_without_owner() {
   release_all
   [[ "$output" == *"waiting for 1 running run(s) to end (ends soon)"* ]]
 }
+
+# The head of the queue and the run behind it wait under warn, then critical.
+@test "heavy-run: the wait log names the memory level and the place in the queue" {
+  local pressure="$BATS_TEST_TMPDIR/pressure" log="$HEAVY_RUN_DIR/waits.log"
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_PROBE="cat '$pressure' 2>/dev/null || true"
+  start_fifo_holder
+  wait_held
+  echo "memory pressure warn" >"$pressure"
+  "$SCRIPT" true &
+  wait_queued 1 "memory pressure warn"
+  "$SCRIPT" true &
+  wait_queued 2
+  sleep 2
+  echo "memory pressure critical" >"$pressure"
+  wait_queued 2 "memory pressure critical"
+  sleep 2
+  rm "$pressure"
+  release_fifo_holder
+  wait
+  # The head has its own reason; the other run only stands behind it.
+  grep -Eq ' why=memory:[0-9]+ would=[0-9,]+ head=memory\.critical:[1-9][0-9]*,memory\.warn:[1-9][0-9]*' "$log"
+  grep -Eq ' why=memory:[0-9]+ would=[0-9,]+( head=[^ ]+)? behind=memory\.critical:[1-9][0-9]*,memory\.warn:[1-9][0-9]*$' "$log"
+  # A run that did not wait has neither field.
+  [ "$(grep -Ec ' (head|behind)=' "$log")" -eq 2 ]
+}
+
+@test "heavy-run: --load-report prints waiting hours by reason and place" {
+  mkdir -p "$HEAVY_RUN_DIR"
+  local now old
+  now=$(date +%Y-%m-%dT%H:%M:%S)
+  old=2000-01-01T00:00:00
+  {
+    # An old line has no place.
+    echo "$now waited=3600 pid=1 slot=1 kind=tests why=memory:3600 would=0,0,0,0"
+    echo "$now waited=7200 pid=2 slot=1 kind=tests why=memory:7200 would=0,0,0,0 head=memory.warn:1800 behind=memory.critical:5400"
+    echo "$now waited=3600 pid=3 slot=1 kind=lint would=0,0,0,0 behind=slots:3600"
+    echo "$now waited=360 pid=4 slot=1 kind=lint"
+    echo "$now paused=3600 pid=4 slot=1"
+    echo "$old waited=3600 pid=5 slot=1 kind=tests why=load:3600 would=0,0,0,0 head=load:3600"
+  } >"$HEAVY_RUN_DIR/waits.log"
+  run "$SCRIPT" --load-report
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runs: 3"* ]]
+  [[ "$output" =~ memory\ +0\.00\ +0\.00\ +1\.00 ]]
+  [[ "$output" =~ memory\.critical\ +0\.00\ +1\.50\ +0\.00 ]]
+  [[ "$output" =~ memory\.warn\ +0\.50\ +0\.00\ +0\.00 ]]
+  [[ "$output" =~ slots\ +0\.00\ +1\.00\ +0\.00 ]]
+  [[ "$output" =~ "no reason"\ +0\.00\ +0\.00\ +0\.10 ]]
+  [[ "$output" =~ total\ +0\.50\ +2\.50\ +1\.10 ]]
+  [[ "$output" != *"load "*"1.00"* ]]
+  [[ "$output" == *"with a level and a place: 73% of 14760 waiting seconds"* ]]
+}
+
+@test "heavy-run: --load-report takes a number of days" {
+  mkdir -p "$HEAVY_RUN_DIR"
+  echo "2000-01-01T00:00:00 waited=3600 pid=1 slot=1 kind=tests would=0,0,0,0 head=load:3600" >"$HEAVY_RUN_DIR/waits.log"
+  run "$SCRIPT" --load-report 36500
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"last 36500 days"* ]]
+  [[ "$output" =~ load\ +1\.00\ +0\.00\ +0\.00 ]]
+  run "$SCRIPT" --load-report week
+  [ "$status" -eq 2 ]
+}

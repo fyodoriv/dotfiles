@@ -153,12 +153,16 @@ parse_opts() {
   done
 }
 
+cdp_answers() {
+  curl -sf --noproxy '*' --max-time 1 "http://127.0.0.1:$PORT/json/version" >/dev/null 2>&1
+}
+
 wait_ready() {
   [ "$READY_TIMEOUT" -gt 0 ] || return 0
   local i=0
   while [ "$i" -lt "$READY_TIMEOUT" ]; do
-    curl -sf --max-time 1 "http://127.0.0.1:$PORT/json/version" >/dev/null 2>&1 && return 0
-    pid_alive "$(field pid)" || return 1
+    same_process "$1" "$2" || return 1
+    cdp_answers && return 0
     sleep 1
     i=$((i + 1))
   done
@@ -249,6 +253,11 @@ cmd_acquire() {
         echo "temp-browser: discarding stale lock ($(holder_line))" >&2
         reported=1
       fi
+      # An interrupted headed launch can leave a browser using this profile.
+      if [ -z "$(field pid)" ] && [ "$READY_TIMEOUT" -gt 0 ] && cdp_answers; then
+        echo "temp-browser: port $PORT still answers without a recorded browser PID" >&2
+        exit 1
+      fi
       if discard_lock; then
         continue
       fi
@@ -278,6 +287,11 @@ cmd_acquire() {
     sleep 0.2
   done
   printf '%s\n' "$$" > "$LOCK/acquirer"
+  if [ "$READY_TIMEOUT" -gt 0 ] && cdp_answers; then
+    echo "temp-browser: port $PORT already answers before launch" >&2
+    discard_lock
+    exit 1
+  fi
   local profile
   profile="$(mktemp -d "$STATE_DIR/profile.XXXXXX")"
   # The theme only helps tell browsers apart; a failed write never blocks.
@@ -299,7 +313,7 @@ cmd_acquire() {
   fi
   printf '%s\n' "$start" > "$LOCK/start"
   printf '%s\n' "$pid" > "$LOCK/pid"
-  if ! wait_ready; then
+  if ! wait_ready "$pid" "$start"; then
     echo "temp-browser: browser did not expose CDP on port $PORT" >&2
     discard_lock
     exit 1

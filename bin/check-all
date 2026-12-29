@@ -79,7 +79,8 @@ else
   done
 fi
 
-for dir in "${dirs[@]}"; do
+# Bash 3.2 treats an empty array as unset under nounset.
+for dir in ${dirs[@]+"${dirs[@]}"}; do
   name=$(basename "$dir")
   cmd=$(detect_check_cmd "$dir")
 

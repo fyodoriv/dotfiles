@@ -578,7 +578,9 @@ Retry after the job finishes.
 
 If files applied but checks still fail, `dotfiles apply` exits with status 3.
 `dotfiles update` reports the checks, continues through agent sync, package
-updates and the final doctor pass, then exits with a failure. Run
+updates and the final doctor pass, then exits with a failure. If a later
+phase fails, the summary still reports the failed apply checks and the
+command returns the later phase's exit code. Run
 `dotfiles doctor` for repair steps. A failed file apply still stops the update.
 
 **First update from a December 2026 checkout.** The old updater pulls before
@@ -1757,7 +1759,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 
 | Script | Description | Schedule |
 |--------|-------------|----------|
-| `cleanup` | Reclaim disk from caches, logs, and build artifacts (`--caches`: package caches only). If removing a cache directory, Node compile cache or user logs fails, cleanup names it, continues and exits 1. Gradle caches and `/tmp` `node_modules` folders [in use stay](docs/what-gets-changed.md#temp-cleanup-limits) | On demand, after Topgrade, or from the disk guard (`--caches`) |
+| `cleanup` | Reclaim disk from caches, logs, and build artifacts (`--caches`: package caches only). If removing a cache directory, Node compile cache or user logs fails, cleanup names it, continues and exits 1. If fd is missing, cleanup skips the Node compile cache, user logs and old snapshots. Run `brew install fd` and retry. Gradle caches and `/tmp` `node_modules` folders [in use stay](docs/what-gets-changed.md#temp-cleanup-limits) | On demand, after Topgrade, or from the disk guard (`--caches`) |
 | `local-models` | Track the Ollama models your apps reserve in `.agents/local-models`: `status`, `check`, `ensure` (installs Ollama and pulls missing reserved models only when needed), `prune --yes` (removes unreserved old family members after a prompt check and aged unreserved models; dry run without `--yes`), `migrate [--yes]` (retires old family tags; exits 1 on a stale reservation). See [local AI models](#local-ai-models) | On demand; prune every 6 hours |
 | `agent-scratch-prune` | Prune unused fnm links older than 72 hours, keeping links named by live programs and saved shell snapshots. Reclaim disk that AI agents leave behind: idle `node_modules`/`.venv`/Cargo `target`, clean pushed worktrees in `~/.codex/worktrees`, old scratch folders in `~/.local/state`, and agent temp entries in the macOS per-user temp folder idle 3 days. Scratch, goal and temp entries stay if any checkout inside is dirty, locked, recently used, protected, or has commits missing from remote-tracking refs. The check includes local branches and stashes and needs no network. `--dry-run` lists what would go | Every 6 hours (scratch below 150 GB, fnm at any free space) and during [work-session maintenance](docs/what-gets-changed.md#work-session-maintenance) |
 | `agent-history` | Keep Claude Code session history small without losing it: transcripts unchanged for `--days` (14) that agentsview holds move into verified zstd packs. A dry run by default that prints counts and sizes only; `--apply` moves, `--restore <session>` puts one back ([rule](docs/observability.md#session-history-retention)) | On demand or weekly with `agent_history_days` |
@@ -1794,7 +1796,8 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 `dotfiles sync` and `pr` never auto-stage untracked files. Stage a new file
 explicitly with `git add <path>` when you want those helpers to include it;
 otherwise untracked files are left alone to avoid committing another agent's
-scratch work.
+scratch work. If an untracked file blocks a fast-forward, move the files
+that Git lists outside the checkout and retry `dotfiles sync`.
 
 **Development setup**
 
@@ -1820,7 +1823,7 @@ scratch work.
 | `cheat` | Quick cheatsheet for all custom commands and shortcuts; the `dotfiles` commands come from `dotfiles actions` |
 | `orca-hook-check` | Check Orca hooks in `settings.json` under `CLAUDE_CONFIG_DIR` (default `~/.claude`) and `hooks.json` under `CODEX_HOME` (default `~/.codex`). Allow at most one Orca hook per event. Each must fail open within 2 s by default, even when Orca quits or crashes. The check repeats both cases with the root set for commands that read `ORCA_AGENT_HOOK_ROOT`. Use `--budget` to change the timeout or `--no-probe` to skip execution. See [agent-hooks.md](docs/agent-hooks.md#orca-hooks-in-the-shared-hook-files) |
 | `note` | Append timestamped notes to a daily markdown file |
-| `status` | Show system info, dotfiles version and agent status. Bash counts modules when `fd` is unavailable. An empty `lsof` result means no listening ports. If `lsof` fails, the dashboard keeps any ports it found, marks the list unknown and exits 1. |
+| `status` | Show system info, dotfiles version and agent status. Bash counts modules when `fd` is unavailable. The port scan uses `lsof -w` where supported and pipes results without temporary files. An empty `lsof` result means no listening ports. If `lsof` fails, the dashboard keeps any ports it found, marks the list unknown and exits 1. |
 | `timer` | Pomodoro-style countdown timer with macOS notification |
 | `graceful-restart` | Wait for active processes to finish, then restart macOS |
 | `dotfiles-install-aws-gcloud` | Install AWS CLI v2 (`~/.local/aws-cli`) and the Google Cloud SDK (`~/google-cloud-sdk`) as user-dir installs linked into `~/.local/bin`, without brew Python. Runs on every apply on enterprise machines; skips tools already installed. `--aws`, `--gcloud`, `--dry-run` |

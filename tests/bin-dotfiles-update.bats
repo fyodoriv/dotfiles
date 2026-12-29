@@ -153,6 +153,20 @@ PYTHON
   [ "$(cat "$invocations")" = "$expected" ]
 }
 
+@test "update keeps the apply failure summary when the final doctor also fails" {
+  local stub_bin="$TEST_DIR/bin" invocations="$TEST_DIR/invocations" name
+  mkdir -p "$stub_bin"
+  for name in git agentbrew dotfiles-upgrade; do
+    make_recording_stub "$stub_bin/$name" "$name" "$invocations"
+  done
+  make_recording_stub "$stub_bin/dotfiles" dotfiles "$invocations" 3
+  make_recording_stub "$stub_bin/dotfiles-doctor" dotfiles-doctor "$invocations" 42
+  copy_script_to_test_repo
+  run env PATH="$stub_bin:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  [ "$status" -eq 42 ]
+  [[ "$output" == *"Phase failed: doctor (exit 42)"*"failed checks during apply"*"dotfiles doctor"* ]]
+}
+
 @test "update finishes all phases but fails after a manual check during apply" {
   local stub_bin="$TEST_DIR/bin" invocations="$TEST_DIR/invocations" name
   mkdir -p "$stub_bin"

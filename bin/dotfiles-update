@@ -70,6 +70,10 @@ interrupted() {
   exit "$1"
 }
 
+report_apply_failure() {
+  echo "Update finished with failed checks during apply. Run dotfiles doctor for repair instructions." >&2
+}
+
 phase() {
   local name="$1" start rc=0
   shift
@@ -101,6 +105,9 @@ phase() {
   fi
   printf '✗ Phase failed: %s (exit %s)\n' "$name" "$rc" >&2
   print_phase_durations >&2
+  if [ "$apply_checks_failed" -eq 1 ]; then
+    report_apply_failure
+  fi
   exit "$rc"
 }
 
@@ -166,6 +173,6 @@ if [ "$DRY_RUN" -eq 0 ]; then
   print_phase_durations
 fi
 if [ "$apply_checks_failed" -eq 1 ]; then
-  echo "Update finished with failed checks during apply. Run dotfiles doctor for repair instructions." >&2
+  report_apply_failure
   exit 1
 fi

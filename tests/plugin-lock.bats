@@ -140,6 +140,23 @@ hold_lock() {
   [[ "$output" != *"$HOLDER"* ]]
 }
 
+@test "verify and list keep a plugin lock name with spaces intact" {
+  printf 'plugins: {"two words": {path: "missing-checkout", ref: v1}}\n' > "$PLOCK"
+  run bash "$CLI" verify
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"two words: checkout missing: missing-checkout"* ]]
+  run bash "$CLI" verify "two words"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"two words: checkout missing: missing-checkout"* ]]
+  run bash "$CLI" list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'two words\tv1\t\tDISABLED'* ]]
+  mv "$PLOCK" "$PLOCK.saved"
+  run bash "$CLI" verify "two words"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"two words: not in $PLOCK"* ]]
+}
+
 @test "verify without a name fails on an unfinished lock" {
   printf 'plugins:\n' > "$PLOCK"
   run bash "$CLI" verify

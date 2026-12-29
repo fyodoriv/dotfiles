@@ -1130,6 +1130,21 @@ YAML
   [ "$before" = "$after" ]
 }
 
+@test "launchagents template: each pending plugin attempt changes the next apply" {
+  command -v chezmoi &>/dev/null || skip "chezmoi not installed"
+  export XDG_STATE_HOME="$TEST_DIR/state"
+  local marker="$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents.com.acme.sync.pending"
+  local before first second
+  mkdir -p "${marker%/*}"
+  before="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
+  echo first > "$marker"
+  first="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
+  [ "$first" != "$before" ]
+  echo second > "$marker"
+  second="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
+  [ "$second" != "$first" ]
+}
+
 @test "launchagents template: rendered hash tracks the shared PATH" {
   command -v chezmoi &>/dev/null || skip "chezmoi not installed"
   local fixture="$TEST_DIR/dotfiles-fixture" before after
@@ -1156,6 +1171,7 @@ launchagent_remove_renamed_debug_chrome() { echo "duplicate pass complete"; }
 MOCK
   # Run the installer body with fixture settings and no access to launchd.
   sed -n '/^should_skip_agent()/,$p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/install.sh"
+  [ -s "$TEST_DIR/install.sh" ] || return 2
   run env SOURCE_DIR="$src" GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true bash -euo pipefail -c '
     launchctl() { echo "$*" >> "$HOME/launchctl.log"; [ "$1" != print ]; }
     chezmoi() {
@@ -1651,6 +1667,7 @@ _render_aws_gcloud_template() {
   done
   printf '#!/bin/bash\n[ "$1" = agent-wanted ] && echo yes\n' > "$src/bin/dotfiles-telemetry"
   sed -n '/^should_skip_agent()/,$p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/install.sh"
+  [ -s "$TEST_DIR/install.sh" ] || return 2
   for iteration in 1 2; do
     run env SOURCE_DIR="$src" AUTO_SYNC=false AUTO_UPGRADE=false MORNING_SCHEDULE=false \
       LAUNCHAGENT_PROFILE=full GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true bash -euo pipefail -c '

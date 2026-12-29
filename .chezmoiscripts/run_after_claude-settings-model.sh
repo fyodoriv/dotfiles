@@ -126,22 +126,25 @@ fi
 
 _sync_claude_mcp_permissions() {
   [ "$PERMISSIONS_MODE" = "keep" ] && return 0
-  local claude_json="$HOME/.claude.json"
+  local claude_json="$HOME/.claude.json" grants
   [ -f "$claude_json" ] || return 0
-  if ! jq -se 'length == 1 and (.[0] | type == "object") and
-      (.[0].mcpServers | type == "object" or type == "null")' "$claude_json" >/dev/null 2>&1; then
+  if ! grants="$(jq -cse '
+      select(length == 1 and (.[0] | type == "object") and
+        (.[0].mcpServers | type == "object" or type == "null")) |
+      .[0].mcpServers // {} | keys | map("mcp__" + . + "__*")
+    ' "$claude_json" 2>/dev/null)"; then
     echo "⚠ Cannot read server settings in ~/.claude.json — skipping MCP permission sync" >&2
     return 0
   fi
   _new_settings_tmp
   # A prefix cannot tell us who added a grant. Append only missing wildcards.
-  jq --slurpfile cj "$claude_json" '
-    ($cj[0].mcpServers // {} | keys | map("mcp__" + . + "__*")) as $desired |
+  jq -n '
+    input as $desired | input |
     (.permissions.allow // []) as $current |
     ($desired - $current) as $missing |
     select($missing != []) |
     .permissions.allow = ($current + $missing)
-  ' "$SETTINGS" > "$TMP"
+  ' - "$SETTINGS" <<< "$grants" > "$TMP"
   [ -s "$TMP" ] || return 0
   jq -e . "$TMP" >/dev/null 2>&1 || {
     echo "✗ jq produced invalid JSON — refusing to merge MCP permissions into $SETTINGS"

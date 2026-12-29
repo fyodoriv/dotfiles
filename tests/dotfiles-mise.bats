@@ -265,7 +265,7 @@ SH
 
   run "$TEST_DIR/checkout/bin/dotfiles-mise" apply --only dotfiles --only settings
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  ! grep -q pruneTags "$HOME/.gitconfig"
+  if grep -q pruneTags "$HOME/.gitconfig"; then return 1; fi
 }
 
 @test "dotfiles-mise removes fetch.pruneTags inside the capture and undo puts it back (#1766)" {
@@ -275,7 +275,7 @@ SH
   run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   grep -q "dot capture --label dotfiles-mise apply -- bash .*dotfiles-mise __remove-prune-tags .* bootstrap" "$CALLS"
-  ! grep -q pruneTags "$HOME/.gitconfig"
+  if grep -q pruneTags "$HOME/.gitconfig"; then return 1; fi
 
   run "$TEST_DIR/checkout/bin/dotfiles-mise" undo
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }

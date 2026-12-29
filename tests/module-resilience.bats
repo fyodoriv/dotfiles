@@ -162,7 +162,7 @@ case "$*" in
     if [ -e "$AC_TIMER_FIXTURE/wrote" ]; then
       printf 'AC Power:\n sleep 1\n disksleep 10\n'
     else
-      printf 'AC Power:\n sleep 0\n disksleep 0\n'
+      printf 'AC Power:\n sleep 30\n disksleep 20\n'
     fi
     ;;
   '-c sleep 1 disksleep 10') printf 'write\n' >> "$AC_TIMER_FIXTURE/wrote" ;;
@@ -191,6 +191,12 @@ SH
 
   : > "$TEST_DIR/attempts"
   touch "$TEST_DIR/allow"
+  # An excluded power group must prevent even a passwordless repair (#1724).
+  DOTFILES_MACOS_GROUPS_OFF=power run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience </dev/null
+  [ "$status" -eq 0 ]
+  [ ! -s "$TEST_DIR/attempts" ]
+  [ ! -e "$TEST_DIR/wrote" ]
+
   run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience </dev/null
   [ "$status" -eq 0 ]
   [ "$(cat "$TEST_DIR/attempts")" = '-n pmset -c sleep 1 disksleep 10' ]

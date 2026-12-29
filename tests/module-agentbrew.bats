@@ -1039,6 +1039,25 @@ SH
   [ "$result" = leftover ]
 }
 
+@test "agentbrew: repair keeps the only working Claude installation (#1724)" {
+  local package="$TEST_DIR/lib/node_modules/@anthropic-ai/claude-code" repair=""
+  mkdir -p "$package" "$HOME/.local/bin"
+  printf '#!/bin/sh\necho "1.0 (Claude Code)"\n' > "$package/cli.js"
+  printf '#!/bin/sh\ncase "$*" in\n  "prefix -g") echo "%s" ;;\n  "-g uninstall @anthropic-ai/claude-code") touch "%s/uninstalled" ;;\n  *) exit 1 ;;\nesac\n' \
+    "$TEST_DIR" "$TEST_DIR" > "$TEST_DIR/bin/npm"
+  chmod +x "$TEST_DIR/bin/npm" "$package/cli.js"
+  ln -s "$package/cli.js" "$TEST_DIR/bin/claude"
+  ln -s "$TEST_DIR/bin/claude" "$HOME/.local/bin/claude"
+  check_advisory() { :; }
+  check() {
+    [ "$1" = agentbrew.claude_no_npm_leftover ] || return 0
+    if ! eval "$3"; then repair="$4"; fi
+  }
+  source "$BATS_TEST_DIRNAME/../modules/agentbrew/doctor.sh"
+  run bash -c "$repair"
+  [ ! -e "$TEST_DIR/uninstalled" ]
+}
+
 @test "agentbrew: a failed npm prefix is not reported as clean" {
   printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/bin/npm"
   chmod +x "$TEST_DIR/bin/npm"

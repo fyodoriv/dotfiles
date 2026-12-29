@@ -1216,6 +1216,22 @@ exec /bin/date "$@"'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
+@test "fresh checklist loads rows after installing jq and keeps jobs off on Enter (#1724)" {
+  export REAL_JQ DOTFILES_INSTALL_CONFIG="$STUBS/config"
+  REAL_JQ="$(command -v jq)"
+  rm -f "$HOME/.config/chezmoi/chezmoi.yaml" "$DOTFILES_BREW_PREFIX/bin/jq"
+  stub config 'echo "config $*" >> "$LOG"'
+  stub jq 'test -x "$DOTFILES_BREW_PREFIX/bin/jq" || exit 127
+    exec "$REAL_JQ" "$@"'
+  stub brew 'echo "brew $*" >> "$LOG"
+    if [ "$*" = "install jq" ]; then ln -s "$REAL_JQ" "$DOTFILES_BREW_PREFIX/bin/jq"; fi'
+  run bash "$REPO/bin/dotfiles-install" run --yes --profile full --no-agentbrew --no-telemetry --checklist <<< ""
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'brew install jq' "$LOG"
+  [[ "$output" == *"1. [ ]"* ]]
+  grep -q '^config set launchagents_off load-sampler,agent-scratch-prune' "$LOG"
+}
+
 @test "fresh install gets yq and saves job exclusions before applying" {
   export XDG_CONFIG_HOME="$HOME/.config" REAL_YQ
   REAL_YQ="$(command -v yq)"

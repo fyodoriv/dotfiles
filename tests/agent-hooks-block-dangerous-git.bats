@@ -1814,6 +1814,18 @@ _check_in_folder() {
 }
 
 # shellcheck disable=SC2016
+@test "#1754 a loop can build a folder from literal names before printing reads" {
+  local text
+  text='for key in blue green; do d=trees/$key; [ -d $d ] && echo "$key $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  _check_command_text "$text"
+  [ "$status" -eq 0 ]
+  _check_command_text "$text; git branch -D spare"
+  [ "$status" -eq 2 ]
+  _check_command_text 'for key in "blue branch -D spare" green; do d=trees/$key; [ -d $d ] && echo "$key $(git -C $d branch --show-current) $(git -C $d status --porcelain | wc -l)"; done'
+  [ "$status" -eq 2 ]
+}
+
+# shellcheck disable=SC2016
 @test "#1754 separate reads, note bodies and piped search patterns are data" {
   local text
   for text in \

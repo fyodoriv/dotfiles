@@ -118,8 +118,12 @@ mod tests {
 
     #[test]
     fn rejects_ambiguous_or_malformed_json() {
+        // The parser keeps the last value. Test both orders so parsing
+        // alone cannot make a missing duplicate-key guard look safe.
         assert!(!literal_status(br#"{"tool_input":{"command":"git status","command":"other"}}"#));
+        assert!(!literal_status(br#"{"tool_input":{"command":"other","command":"git status"}}"#));
         assert!(!literal_status(br#"{"tool_input":{"command":"git status"},"tool_input":{}}"#));
+        assert!(!literal_status(br#"{"tool_input":{},"tool_input":{"command":"git status"}}"#));
         assert!(!literal_status(br#"{"tool_input":{"comm\u0061nd":"git status"}}"#));
         assert!(!literal_status(br#"{"tool_input":{"command":"git status"}"#));
         assert!(!literal_status(b""));

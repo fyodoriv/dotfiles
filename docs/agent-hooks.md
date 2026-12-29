@@ -974,6 +974,10 @@ and bypass-permissions modes, Bash keeps its original command unless it names a 
 explicit shim rewrite. Those rewrites still use the managed shim. Default,
 auto, Codex, and legacy PreToolUse replies follow their existing routes.
 
+A shim rewrite changes a path only where the shell starts a program with it.
+Heredoc bodies, quoted text, comments, arguments and anything the hook cannot
+read stay as written; a `$(...)` program inside double quotes still changes.
+
 The hook preserves explicit `/usr/bin/python3` and `/usr/bin/python3.13`
 paths in commands and literal text. Use an explicit path when the
 interpreter matters. A bare Python command still uses the managed PATH.

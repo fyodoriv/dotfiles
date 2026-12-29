@@ -50,7 +50,9 @@ when the installed ShellCheck has it (0.12.0 and later; Ubuntu CI has 0.11).
 The per-file ShellCheck cache from [PR #257](https://github.com/fyodoriv/dotfiles/pull/257)
 met the follow-up target. Across 42 recorded `make lint` calls in the seven
 days ending Nov 17, 2026, the daily total averaged 29 seconds. The target
-was under 60 seconds. CI still uses `make lint-full`.
+was under 60 seconds. CI uses `make lint-full`. It splits the uncached
+script list into about 16 batches and runs up to four ShellCheck processes
+at once. A failure in any batch fails the target.
 
 ## How CI works in this repo
 

@@ -55,7 +55,7 @@ help: ## Show this help message
 # passed with the same content, the same files it sources, the same
 # shellcheck version, and the same .shellcheckrc (bin/cached-run --per-file;
 # every worktree shares these passes). The rest run $(JOBS) at a time.
-# make lint-full is the old single uncached shellcheck call: same verdict.
+# make lint-full checks every script in about 16 uncached batches.
 LINT_FLAGS := -S warning
 lint-key = $(shell shellcheck --version 2>/dev/null | sed -n 2p) rc=$(shell git hash-object .shellcheckrc 2>/dev/null) opts=$(SHELLCHECK_OPTS)
 # scripts/lint-pipefail-grep.sh: sourced libs run under their callers' pipefail,
@@ -79,7 +79,9 @@ lint: lint-guard-refusals ## Check CI runners, mise preset ownership, and shellc
 
 lint-full: lint-guard-refusals ## Shellcheck all scripts, no cache (slow)
 	@echo "═══ Shellcheck (full, no cache) ═══"
-	@$(FULLPOWER) shellcheck $(LINT_FLAGS) $(SCRIPTS) && echo "✓ All scripts pass shellcheck" || exit 1
+	@set -- $(SCRIPTS); test "$$#" -gt 0 || exit 1; \
+	  printf '%s\0' "$$@" | $(FULLPOWER) xargs -0 -P 4 -n $$(( ($$# + 15) / 16 )) shellcheck $(LINT_FLAGS) \
+	  && echo "✓ All scripts pass shellcheck" || exit 1
 	@echo "═══ grep -q pipe tails in libs and templates (SC2337) ═══"
 	@bash scripts/lint-pipefail-grep.sh && echo "✓ No grep -q pipe tails under pipefail in libs or templates" || exit 1
 

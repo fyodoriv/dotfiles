@@ -1,5 +1,5 @@
 #!/bin/bash
-# Review a PR — checkout, show diff, run tests.
+# Review a PR — checkout, list changed files, offer to run tests.
 # Usage: review 123          (PR number)
 #        review               (list open PRs to pick)
 
@@ -23,7 +23,7 @@ gh pr checkout "$pr_number"
 
 echo ""
 echo "→ Files changed:"
-gh pr diff "$pr_number" --stat
+gh pr diff "$pr_number" --name-only
 
 echo ""
 echo "→ Run tests? (y/n)"

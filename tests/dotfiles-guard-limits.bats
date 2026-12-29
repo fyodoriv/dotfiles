@@ -131,7 +131,7 @@ run_dialog() {
   grep -qx 'AGENT_GUARD_AGENT_MAX=20' "$LIMITS"
   grep -qx 'AGENT_GUARD_AGENT_TOKENS_MAX=50000000' "$LIMITS"
   grep -qx 'AGENT_GUARD_ROLLING_MAX=80' "$LIMITS"
-  ! grep -q 'AGENT_GUARD_DEPTH_MAX' "$LIMITS"
+  ! grep -q 'AGENT_GUARD_DEPTH_MAX' "$LIMITS" || false
   [ "$(stat -f '%Lp' "$LIMITS" 2>/dev/null || stat -c '%a' "$LIMITS")" = "600" ]
   [ "$(jq -r '.env.AGENT_GUARD_AGENT_MAX' "$SETTINGS")" = "20" ]
   [ "$(jq -r '.env.AGENT_GUARD_AGENT_TOKENS_MAX' "$SETTINGS")" = "50000000" ]
@@ -314,7 +314,7 @@ approved_verdict() {
   [ "$(approved_verdict)" = pass ]
   run in_tty approve bash "$CMD" set AGENT_GUARD_ROLLING_MAX 40
   [ "$status" -eq 0 ]
-  ! grep -q ROLLING "$LIMITS"
+  ! grep -q ROLLING "$LIMITS" || false
   [ "$(approved_verdict)" = pass ]
   printf 'AGENT_GUARD_AGENT_MAX=20\nAGENT_GUARD_ROLLING_MAX=160\n' > "$LIMITS"
   run bash "$CMD" check

@@ -107,8 +107,8 @@ EOF
   [ "$(printf '%s\n' "$output" | jq -r '.selection_counts.stale_fingerprint')" -eq 1 ]
   [ "$(printf '%s\n' "$output" | jq -r '.selection_counts.procedure_gap')" -eq 1 ]
   [ "$(printf '%s\n' "$output" | jq -r '.selection_counts.lowest_quality')" -eq 2 ]
-  ! grep -q 'a-missing' "$FINGERPRINT_LOG"
-  ! grep -q 'b-stale-revision' "$FINGERPRINT_LOG"
+  ! grep -q 'a-missing' "$FINGERPRINT_LOG" || false
+  ! grep -q 'b-stale-revision' "$FINGERPRINT_LOG" || false
   [ "$(wc -l < "$FINGERPRINT_LOG" | tr -d ' ')" -eq 4 ]
 }
 

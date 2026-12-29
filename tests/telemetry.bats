@@ -988,7 +988,7 @@ SH
   [ "$(requests)" -eq 4 ]
   [ "$(jq -r .sent "$DOTFILES_TELEMETRY_STATE")" -eq 2000 ]
   [ "$(jq -r .last_send "$DOTFILES_TELEMETRY_STATE")" = "$(date -u +%F)" ]
-  ! grep -Eq -- '--max-time [0-4] ' "$FAKE_LOG.args"
+  ! grep -Eq -- '--max-time [0-4] ' "$FAKE_LOG.args" || false
   grep -q -- "--max-time 10 " "$FAKE_LOG.args"
 }
 

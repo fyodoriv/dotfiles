@@ -9,6 +9,13 @@ imports signing and credential settings into `~/.gitconfig.local` with mode 0600
 Keep that file and the install backup private. The managed Git template still
 sets the hooks path when global hooks are enabled.
 
+Uninstall checks the CLI checkout, its physical path and the source reported
+by `chezmoi source-path`. It recognizes links to the same files. It removes
+matching hooks paths from the regular `~/.gitconfig` and clears the template
+editor value when deleting the managed editor link.
+Check included files such as `~/.gitconfig.local` for separate overrides
+before deleting the checkout.
+
 ## Privacy & security gates
 
 This repo enforces a strict no-leak contract on its public history at

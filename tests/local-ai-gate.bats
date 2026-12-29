@@ -45,7 +45,7 @@ _init_config() {
   touch "$HOME/.opencode/bin/opencode"
   chmod +x "$HOME/.opencode/bin/opencode"
   opencode_legacy_service_required() { return 0; }
-  ! should_skip_agent opencode-serve
+  ! should_skip_agent opencode-serve || false
   should_skip_agent local-ai-warmup
 }
 

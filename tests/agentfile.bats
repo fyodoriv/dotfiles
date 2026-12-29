@@ -52,7 +52,10 @@ parse_yaml() {
   [ -n "$node_bin" ] || skip "needs Node"
   scratch="$BATS_TEST_TMPDIR/hook-targets"
   mkdir -p "$scratch/home"
+  # Board setup adds its own SessionStart hook to both agents. Isolate
+  # this sync to the Agentfile and the single manifest policy below.
   run env -u BASH_ENV -u ENV HOME="$scratch/home" \
+    AGENTBREW_NO_AGENT_BOARD=1 AGENTBREW_HOOK_BIN="" \
     XDG_CONFIG_HOME="$scratch/home/.config" XDG_DATA_HOME="$scratch/home/.local/share" \
     XDG_STATE_HOME="$scratch/home/.local/state" AGENTBREW_NO_AUTO_SYNC=1 \
     "$node_bin" "$checkout/node_modules/tsx/dist/cli.mjs" --input-type=module - "$agentfile" "$checkout" "$scratch" <<'NODE'

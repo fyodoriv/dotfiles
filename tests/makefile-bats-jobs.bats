@@ -254,6 +254,13 @@ STUB
   [[ "$(head -1 "$SCHED_STATE/rows")" == *"12.2"*"tests/plugin/z-peer.bats"* ]]
   grep -q '1.5.*tests/a-peer.bats' "$SCHED_STATE/rows"
   grep -q 'tests/doctor.bats' "$RUNNER_TEMP/bats-times.tsv"
+
+  # The first run on a branch must also start the slowest file first.
+  rm -f "$RUNNER_TEMP/bats-history.tsv" "$RUNNER_TEMP/timed"
+  printf '12\ttests/plugin/z-peer.bats\n' > "$SCHED_REPO/.github/scripts/bats-seed.tsv"
+  CI_BATS_TIMING=1 run _scheduler_make test-force
+  [ "$status" -ne 0 ]
+  grep -q 'tests/plugin/z-peer.bats tests/a-peer.bats$' "$RUNNER_TEMP/timed"
 }
 
 @test "actual make recipes finish peers before running doctor exactly once" {

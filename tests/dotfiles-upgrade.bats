@@ -500,7 +500,7 @@ STUB
   [[ "$output" == *"Brew - Formula stalled after 1s without output"* ]]
   [[ "$output" == *"later upgrade ran"* ]]
   [ "$(grep -Fc 'Brew - Formula stalled after 1s without output' "$TEST_HOME/.local/share/dotfiles/logs/dotfiles-upgrade.log")" -eq 1 ]
-  ! kill -0 "$(cat "$STALLED_CHILD")" 2>/dev/null
+  ! kill -0 "$(cat "$STALLED_CHILD")" 2>/dev/null || false
   [ ! -f "$TEST_HOME/.local/share/dotfiles/last-upgrade" ]
 }
 

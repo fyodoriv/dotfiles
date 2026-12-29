@@ -72,6 +72,7 @@ teardown() {
 run_install() {
   local src="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
   sed -n '/^install_plist() {/,/^}/p' "$src" > "$TEST_DIR/install.sh"
+  [ -s "$TEST_DIR/install.sh" ] || return 2
   bash -c '
     SOURCE_DIR="$1"; failed=0; failed_names=()
     should_skip_agent() { return 1; }
@@ -130,8 +131,8 @@ STUB
   run run_install
   [ "$status" -eq 0 ]
   [[ "$output" == *"loaded and unchanged"* ]]
-  ! grep -q 'bootout' "$TEST_DIR/launchctl.log"
-  ! grep -q 'bootstrap' "$TEST_DIR/launchctl.log"
+  ! grep -q 'bootout' "$TEST_DIR/launchctl.log" || false
+  ! grep -q 'bootstrap' "$TEST_DIR/launchctl.log" || false
   [ ! -e "$plist.tmp" ]
 }
 

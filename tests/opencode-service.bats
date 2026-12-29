@@ -192,6 +192,39 @@ SH
   [[ "$(cat "$FAKE_LAUNCHCTL_TRACE")" == bootout*com.dotfiles.opencode-serve* ]]
 }
 
+run_legacy_install() {
+  run env HOME="$HOME" /bin/bash -c '
+    source "$1"
+    source "$3"
+    for name in should_skip_agent remove_skipped_agent install_plist; do
+      eval "$(awk -v name="$name" '\''$0 ~ "^" name "\\(\\) \\{" {p=1} p{print} p && /^\}/{exit}'\'' "$2")"
+    done
+    self_reload_should_defer() { return 1; }
+    LOCAL_AI_AGENTS=true
+    failed=0
+    install_plist unused com.dotfiles.opencode-serve.plist com.dotfiles.opencode-serve opencode-serve
+    printf "failed=%s\n" "$failed"
+  ' _ "$repo/lib/opencode-version.sh" "$repo/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" "$repo/lib/launchagent-preferences.sh"
+}
+
+@test "an explicit opt-out unloads the OpenCode 1 server" {
+  export FAKE_OPENCODE_VERSION=1.2.0 LAUNCHAGENT_OPTOUT=opencode-serve
+  export FAKE_LAUNCHCTL_TRACE="$BATS_TEST_TMPDIR/launchctl-trace"
+  cat > "$scratch/launchctl" <<'SH'
+#!/bin/bash
+echo "$*" >> "$FAKE_LAUNCHCTL_TRACE"
+[ "$1" != print ]
+SH
+  chmod +x "$scratch/launchctl"
+  mkdir -p "$HOME/Library/LaunchAgents"
+  touch "$HOME/Library/LaunchAgents/com.dotfiles.opencode-serve.plist"
+  run_legacy_install
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'failed=0'* ]]
+  grep -qx "bootout gui/$UID/com.dotfiles.opencode-serve" "$FAKE_LAUNCHCTL_TRACE"
+  [ ! -e "$HOME/Library/LaunchAgents/com.dotfiles.opencode-serve.plist" ]
+}
+
 @test "an unknown version preserves the existing launch agent and reports failure" {
   export FAKE_OPENCODE_VERSION='unknown'
   export FAKE_LAUNCHCTL_TRACE="$BATS_TEST_TMPDIR/launchctl-trace"
@@ -202,17 +235,7 @@ SH
   chmod +x "$scratch/launchctl"
   mkdir -p "$HOME/Library/LaunchAgents"
   touch "$HOME/Library/LaunchAgents/com.dotfiles.opencode-serve.plist"
-  run env HOME="$HOME" /bin/bash -c '
-    source "$1"
-    for name in should_skip_agent remove_skipped_agent install_plist; do
-      eval "$(awk -v name="$name" '\''$0 ~ "^" name "\\(\\) \\{" {p=1} p{print} p && /^\}/{exit}'\'' "$2")"
-    done
-    self_reload_should_defer() { return 1; }
-    LOCAL_AI_AGENTS=true
-    failed=0
-    install_plist unused com.dotfiles.opencode-serve.plist com.dotfiles.opencode-serve opencode-serve
-    printf "failed=%s\n" "$failed"
-  ' _ "$repo/lib/opencode-version.sh" "$repo/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  run_legacy_install
   [ "$status" -eq 0 ]
   [[ "$output" == *'failed=1'* ]]
   [ -e "$HOME/Library/LaunchAgents/com.dotfiles.opencode-serve.plist" ]
@@ -228,17 +251,7 @@ SH
   chmod +x "$scratch/launchctl"
   mkdir -p "$HOME/Library/LaunchAgents"
   touch "$HOME/Library/LaunchAgents/com.dotfiles.opencode-serve.plist"
-  run env HOME="$HOME" /bin/bash -c '
-    source "$1"
-    for name in should_skip_agent remove_skipped_agent install_plist; do
-      eval "$(awk -v name="$name" '\''$0 ~ "^" name "\\(\\) \\{" {p=1} p{print} p && /^\}/{exit}'\'' "$2")"
-    done
-    self_reload_should_defer() { return 1; }
-    LOCAL_AI_AGENTS=true
-    failed=0
-    install_plist unused com.dotfiles.opencode-serve.plist com.dotfiles.opencode-serve opencode-serve
-    printf "failed=%s\n" "$failed"
-  ' _ "$repo/lib/opencode-version.sh" "$repo/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  run_legacy_install
   [ "$status" -eq 0 ]
   [[ "$output" == *'failed=1'* ]]
   [ -e "$HOME/Library/LaunchAgents/com.dotfiles.opencode-serve.plist" ]

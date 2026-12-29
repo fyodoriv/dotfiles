@@ -1197,13 +1197,13 @@ queue_short_batch() {
   advance 850
   "$SCRIPT" sh -c 'echo late >> "$EVENTS"' &
   wait_queued 3
-  ! grep -q late "$EVENTS"
+  ! grep -q late "$EVENTS" || false
   advance 900
   two_late() { [ "$(grep -c '^late$' "$EVENTS")" -eq 2 ]; }
   ask_until two_late cat "$EVENTS"
   release_fifo_holder
   wait
-  ! grep -q exclusive "$EVENTS"
+  ! grep -q exclusive "$EVENTS" || false
   run "$SCRIPT" --help
   [[ "$output" == *"last 120s"* ]]
 }
@@ -2221,7 +2221,7 @@ assert_adopts_concurrent_queue_directory() {
   n1=$(wc -l < "$new"); sleep 0.8; n2=$(wc -l < "$new")
   [ "$n2" -gt "$n1" ]
   wait "$new_pid"
-  ! grep -q "heavy-run: paused" "$BATS_TEST_TMPDIR/err"
+  ! grep -q "heavy-run: paused" "$BATS_TEST_TMPDIR/err" || false
   release_all
 }
 
@@ -3040,7 +3040,7 @@ load_rule_row() {
   [[ "$output" == *"(waiting: load 62 above 40)"* ]]
   [ "$(load_rule_row)" = "62 - 20 40 1 1 hold start 0" ]
   [ "$(ls -l "$HEAVY_RUN_DIR/load-rule.tsv" | cut -c1-10)" = "-rw-------" ]
-  ! grep -q true "$HEAVY_RUN_DIR/load-rule.tsv"
+  ! grep -q true "$HEAVY_RUN_DIR/load-rule.tsv" || false
   grep -Eq ' would=[1-9][0-9]*,0,0,[1-9][0-9]*( |$)' "$HEAVY_RUN_DIR/waits.log"
 }
 

@@ -99,6 +99,6 @@ STUB
 
   [ "$status" -eq 0 ]
   grep -q $'advisory\tmemory.agentbrew_doctor' "$CHECK_LOG"
-  ! grep -q 'memory.project_sync_advisory' "$CHECK_LOG"
+  ! grep -q 'memory.project_sync_advisory' "$CHECK_LOG" || false
   ! grep -q 'memory.transport_compatibility' "$CHECK_LOG"
 }

@@ -154,7 +154,7 @@ JSON
   grep -q 'chromework-open-url' \
     "$CHROMEWORK_APP_DIR/Contents/Resources/Scripts/main.scpt"
   ! grep -q -- "--user-data-dir=" \
-    "$CHROMEWORK_APP_DIR/Contents/Resources/Scripts/main.scpt"
+    "$CHROMEWORK_APP_DIR/Contents/Resources/Scripts/main.scpt" || false
   [ "$(plutil -extract OSAAppletShowStartupScreen raw "$CHROMEWORK_APP_DIR/Contents/Info.plist")" = "false" ]
   [ "$(plutil -extract LSUIElement raw "$CHROMEWORK_APP_DIR/Contents/Info.plist")" = "true" ]
 }

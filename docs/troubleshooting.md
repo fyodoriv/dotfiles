@@ -844,11 +844,12 @@ Dotfiles cannot override that kernel behavior.
 2. **No automatic keep-awake manager** — `com.dotfiles.agent-keepawake` and
    `bin/cascade-caffeinate` were removed. `dotfiles apply` and
    `dotfiles doctor --fix` run `bin/dotfiles-retire-keepawake`, which stops
-   only the `caffeinate -ims -w <pid>` children and Amphetamine session that
-   the old manager recorded in its own state files. User-started `caffeinate`
-   and Amphetamine sessions are left alone. A failed Amphetamine query leaves
-   retirement pending. Review the active session in Amphetamine. End it if it
-   belongs to the old manager, then rerun retirement to clear the pending state.
+   only the `caffeinate -ims -w <pid>` children recorded by the old manager.
+   Its marker cannot identify the current Amphetamine session. Retirement
+   stays pending if a session is active or the query fails. Review the
+   active session in Amphetamine. To keep your own session and clear the
+   pending check, run `dotfiles-retire-keepawake --keep-session`.
+   If the old manager started it, end it and rerun retirement.
    Plist backups are under `~/.local/share/dotfiles/retired-launchagents/`.
 3. **Lid close sleeps the Mac by default.** `pmset sleep 0` only turns off the
    idle timer; it does not stop lid-close sleep. A closed lid stays awake only
@@ -942,18 +943,21 @@ no-auto-start baseline with `dotfiles doctor --fix`.
 
 ## Recovery and rollback
 
-If something is seriously wrong and you want to start over:
+To remove managed links and scheduled jobs while keeping the checkout,
+first save any edits and confirm the source path with `chezmoi source-path`.
+Avoid [chezmoi purge](https://www.chezmoi.io/reference/commands/purge/).
+It can delete the source checkout, including unpushed work, and leaves
+deployed files in place.
 
 ```bash
-# Remove all dotfiles symlinks (keeps the repo intact)
-chezmoi purge
+dotfiles uninstall --dry-run
+# Review the list before confirming removal.
+dotfiles uninstall
+```
 
-# Re-apply from scratch
-chezmoi init --source ~/apps/dotfiles --apply
+To set up again, use the checkout you kept. Adjust the source path if needed.
 
-# Nuclear option: remove the source dir and re-clone
-rm -rf ~/apps/dotfiles
-git clone <your-fork-url> ~/apps/dotfiles
+```bash
 chezmoi init --source ~/apps/dotfiles --apply
 ```
 

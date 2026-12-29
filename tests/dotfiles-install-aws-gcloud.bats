@@ -123,7 +123,7 @@ teardown() { rm -rf "$TEST_DIR"; }
 
   [ "$status" -eq 0 ]
   [ -L "$HOME/.local/bin/aws" ]
-  ! grep -q "google-cloud" "$CALLS"
+  ! grep -q "google-cloud" "$CALLS" || false
   [ ! -e "$HOME/google-cloud-sdk" ]
 }
 

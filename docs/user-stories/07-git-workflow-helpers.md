@@ -34,11 +34,11 @@ Asks origin for its current default branch, even when the local `origin/HEAD` po
 ## Review a PR
 
 ```bash
-review 123    # checkout PR #123, show diff, prompt to run tests
+review 123    # checkout PR #123, list changed files, prompt to run tests
 review        # list open PRs to pick from
 ```
 
-Checks out the PR branch, shows the diff summary, then prompts before running the test suite (`make test` or `npm test`) and before opening the PR page in your browser. Press `n` (or wait 30s) to skip either step.
+Checks out the PR branch, lists changed files, then prompts before running the test suite (`make test` or `npm test`) and before opening the PR page in your browser. Press `n` (or wait 30s) to skip either step.
 
 ## Other Helpers
 

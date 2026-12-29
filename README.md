@@ -174,7 +174,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `shell_mlx_autostart` | `false` | Legacy unsupported MLX text server. See [shell startup](docs/local-llm.md#shell-startup). |
 | *(not prompted)* | `macos_preferences` | `owner_machine` | Lets `dotfiles apply` run `macos.sh` (and `macos-visual.sh`, `macos-apps.sh` on full, plus `macos-trackpad.sh`), and lets `dotfiles doctor --fix` repair the `macos` checks. Off on a new user's Mac: an install changes no `defaults` key, Dock item, login item, or `pmset` value. Opt in with `dotfiles-install run --with-preferences`, or `dotfiles config set macos_preferences true`, then `dotfiles apply`. Preview each key first: `dotfiles defaults-preview --changed`. |
 | *(not prompted)* | `macos_groups_off` | *(none)* | macOS preference groups to leave alone while `macos_preferences` is on (`defaults-core`, `power`, `defaults-visual`, `defaults-apps`, `login-items`, `trackpad`). The install checklist saves it; `dotfiles config set macos_groups_off power,trackpad`, then `dotfiles apply`. Items and their "you lose" lines: `data/install-choices.json`. |
-| *(not prompted)* | `launchagents_off` | *(none)* | Optional `com.dotfiles.*` LaunchAgents to leave off, by short name (`load-sampler`, `agent-scratch-prune`, `pmset-drift-watch`, `chrome-dock-guard`, `agent-browser-chrome`, `atuin-daemon`, `rancher-desktop`). The install checklist saves it, and a fresh install on a new Mac starts with all of them off (`--with-launchagents` keeps them on). `apply` unloads a listed job; `dotfiles doctor` and `launchagent-drift` skip it. |
+| *(not prompted)* | `launchagents_off` | *(none)* | Optional `com.dotfiles.*` LaunchAgents to leave off, by short name (`load-sampler`, `agent-scratch-prune`, `pmset-drift-watch`, `chrome-dock-guard`, `agent-browser-chrome`, `atuin-daemon`, `rancher-desktop`, `opencode-serve` even with OpenCode 1). The install checklist saves it, and a fresh install on a new Mac starts with all of them off (`--with-launchagents` keeps them on). `apply` unloads a listed job; `dotfiles doctor` and `launchagent-drift` skip it. |
 | *(not prompted)* | `capslock_control` | `owner_machine` | Maps Caps Lock to Control through the `com.dotfiles.capslock-control` LaunchAgent (and `macos-visual.sh` on full). Off on a new user's Mac, so Caps Lock stays Caps Lock. Set `true` in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`, to opt in; set `false` to opt out. The apply unloads the agent and clears the live Caps Lock → Control mapping (only when it is the sole key remap). |
 | *(not prompted)* | `gh_admin_scopes` | `false` | The git doctor requires `repo` for private pull requests. Enable this option to also check `workflow` for HTTPS pushes that change GitHub Actions workflows. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
 | *(not prompted)* | `vim_config` | `auto` | Who owns `~/.vimrc`. `auto` keeps your own vim config and links the [beginner setup](docs/vim.md) only when you have none. `dotfiles` uses the setup and saves yours first. `mine` keeps dotfiles out and brings a saved `~/.vimrc` back. |
@@ -375,7 +375,7 @@ See [docs/forking-guide.md](docs/forking-guide.md) for the full variable referen
 
 ### Uninstalling
 
-If you decide dotfiles isn't for you, you can cleanly remove everything:
+To disconnect this checkout and keep your personal files:
 
 ```bash
 dotfiles uninstall --dry-run   # preview what will be removed (no changes made)
@@ -385,17 +385,20 @@ dotfiles uninstall             # remove for real
 **What it does:**
 1. **Unloads LaunchAgents** — stops and removes all `com.dotfiles.*` scheduled tasks
 2. **Removes symlinks** — deletes only symlinks that point back into the dotfiles repo (e.g., `~/.zshrc`, `~/.gitconfig`, `~/.zshenv`)
+3. **Cleans up Git settings** — removes this checkout’s hooks path from a regular `~/.gitconfig` and clears the matching editor setting when it removes the managed `~/.git-editor` link.
 
 **What it preserves (never touched):**
 - `~/.zshrc.local` — your personal shell customizations
 - `~/.gitconfig.local` — your name, email, and signing key
 - `~/.zshenv.secrets` — API keys and tokens
 
-**To fully remove the repo after uninstalling:**
-
-```bash
-rm -rf ~/apps/dotfiles
-```
+Before deleting the checkout, save uncommitted and unpushed work. Check
+`git config --global --includes --show-origin --get-regexp '^core\.(editor|hookspath)$'`.
+Remove any remaining references to the checkout or the removed editor
+from personal overrides. No output with exit status 1 and no error means
+Git found neither key in the global file it read or its active includes
+(such as `~/.gitconfig.local`). This check excludes system and repository
+settings and any conditional includes inactive in this directory.
 
 After uninstalling, macOS defaults (key repeat speed, Dock behavior, etc.) remain as-is — they don't revert automatically. Reset them manually in System Settings if needed.
 
@@ -618,7 +621,13 @@ dotfiles doctor --trends     # show pass/fail/fix trend over time
 `dotfiles doctor --list` first to copy the exact ID. See
 [override storage](docs/faq.md#how-do-i-permanently-skip-a-check).
 
-**What `--fix` does (and doesn't do):** creates missing symlinks, loads LaunchAgents, sets git config defaults, and installs missing Homebrew packages. It **never** deletes files, overwrites personal config (`~/.zshrc.local`, `~/.gitconfig.local`), or runs destructive commands. Safe to run repeatedly.
+**Before `dotfiles doctor --fix` or `dotfiles apply`**, commit or back up
+edits to tracked files in `git-hooks/` in the applied checkout. Git repair
+restores changed hooks from `HEAD`. This discards staged and unstaged edits.
+
+Repair also creates missing symlinks, loads LaunchAgents, sets Git defaults
+and installs missing Homebrew packages. Keep personal settings in
+`~/.zshrc.local` and `~/.gitconfig.local`.
 
 The AC timer repair uses cached sudo credentials when available and returns
 without a password prompt otherwise. If quiet output lists
@@ -1317,9 +1326,9 @@ This repo is designed for team adoption. Fork it, then run through the setup:
    chezmoi init --source ~/apps/dotfiles --apply
    ```
 
-3. **Set up personal git config:** The first apply asks for your name and email when the file is missing or still holds the example values, and writes it after your answers. To do it by hand, copy the example and fill them in:
+3. **Set up personal git config:** The first apply asks for your name and email when the file is missing or still holds the example values, and writes it after your answers. For manual setup, copy the example only if the file is missing. Then edit your details in place.
    ```bash
-   cp ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
+   cp -n ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
    # Edit ~/.gitconfig.local with your details
    ```
 
@@ -1339,9 +1348,9 @@ This repo is designed for team adoption. Fork it, then run through the setup:
 **Add a Homebrew package:**
 
 ```bash
-dotfiles brew-add ripgrep                  # CLI tool
+dotfiles brew-add broot                    # CLI tool
 dotfiles brew-add firefox --cask           # GUI app
-dotfiles brew-add gradle --full-only       # only in full profile
+dotfiles brew-add maven --full-only        # only in full profile
 ```
 
 This updates both profile Brewfiles by default. Use `--full-only` for full extras or `--enterprise` for the enterprise block in the installer. Run `dotfiles apply` to install.
@@ -1737,7 +1746,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `agent-browser-chrome-quiet` | Start the agent Chrome without reopening old windows: empty `<profile>/Default/Sessions`, then run Chrome in its place (core option `chrome.quiet_launch`, #913) | Inside the agent Chrome LaunchAgent, when the option is on |
 | `dotfiles-chrome-dock-guard` | Hand a Chrome Dock click from a hidden agent Chrome to your own Chrome (`--classify ARGV`, `--decide WINDOWS ARGV`, and `--selfcheck AUTO WIN OWNER FRONT MISSED` for tests; re-checks the front app every 15s and hands off a missed windowless agent Chrome in place, restarting only when `NSWorkspace` loses its frontmost app while the window server has a front window; never terminates a browser) | Always running (LaunchAgent) |
 | `dotfiles-netdata-setup` | Configure and validate the local-only Netdata monitor: loopback-only read API, telemetry off, unprivileged boot plist; `--check`, `--verify`, `--boot-steps` | On `dotfiles apply` and on demand |
-| `dotfiles-retire-keepawake` | Reconcile only the removed keep-awake manager's own `caffeinate` children and owned Amphetamine session, then remove its retired LaunchAgents; `--check`, `--dry-run` | On `dotfiles apply`, `doctor --fix`, and on demand |
+| `dotfiles-retire-keepawake` | Stop the retired manager's recorded `caffeinate` children, remove its jobs and leave active Amphetamine sessions for review; `--check`, `--dry-run` | On `dotfiles apply`, `doctor --fix`, and on demand |
 | `dotfiles-pmset-drift-watch` | Log who changed power settings (read-only) | On power-plist write + every 5 min |
 | `dotfiles-updates-landed` | Say once a day that background updates landed (tooling-sync, dotfiles-upgrade record them) and the checkup should run; `--ack` marks them seen (#301) | An agent session-start hook; the checkup runs `--ack` |
 | `dotfiles-launchagent-drift` | Check loaded arguments, KeepAlive jobs, rendered log paths, and [required tools in a clean Bash environment](docs/module-reference.md#workflow-dynamic) for registered jobs. `--fix` repairs jobs after the safety checks pass. | After `dotfiles apply` (update-tooling) |
@@ -1755,7 +1764,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `hotfix` | Branch from the default branch, stash current work, prep a quick hotfix |
 | `land` | Human-only: push feature branches of github.com checkouts whose push URL is `DISABLED`, and open their PRs |
 | `pr` | Commit tracked/staged changes, push, and open a draft GitHub PR |
-| `review` | Checkout a PR, show diff, optionally run tests |
+| `review` | Check out a PR, list changed files, optionally run tests |
 
 `dotfiles sync` and `pr` never auto-stage untracked files. Stage a new file
 explicitly with `git add <path>` when you want those helpers to include it;

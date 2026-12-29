@@ -27,20 +27,23 @@ local edits. Use `chezmoi apply` with the path after editing the source copy.
 ## Add a Homebrew Package
 
 ```bash
-dotfiles brew-add ripgrep                        # core package
-dotfiles brew-add ghostty --cask --full-only     # full-only GUI app
-dotfiles brew-add kubectl --enterprise           # enterprise-only
+dotfiles brew-add broot                          # core package
+dotfiles brew-add iina --cask --full-only        # full-only GUI app
+dotfiles brew-add helm --enterprise              # enterprise-only
 ```
 
-Inserts the package in the right section of the brew lifecycle script. Prints `Next: dotfiles apply` — run that yourself; the `run_onchange` trigger detects the content hash changed and runs `brew bundle`.
+Adds the package to both Brewfiles, just the full Brewfile, or the enterprise section of the install script. Prints `Next: dotfiles apply` — run that yourself; the `run_onchange` trigger detects the content hash changed and runs `brew bundle`.
 
 ## Add a macOS Default
 
 ```bash
-dotfiles defaults-add com.apple.finder ShowPathbar 1 bool
+dotfiles defaults-add com.apple.finder ShowMountedServersOnDesktop 1 bool
 ```
 
-Adds both the `defaults write` line to the appropriate script and a doctor health check in one step.
+This adds a setting to `data/macos-defaults.json` and a matching doctor
+check. For `bool`, use `1` or `true` to enable the setting and `0` or
+`false` to disable it. The JSON stores a Boolean. The check expects the
+number that `defaults read` returns.
 
 ## Add a Health Check Module
 

@@ -50,6 +50,8 @@ plugin_lock_names() {
   local lock
   lock="$(plugin_lock_file)"
   [ -f "$lock" ] || return 0
+  # A truncated file is not an explicit empty plugin map.
+  [ -s "$lock" ] || return 1
   yq -r '.plugins // {} | keys | .[]' "$lock" 2>/dev/null
 }
 

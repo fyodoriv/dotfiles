@@ -288,6 +288,7 @@ _check_morning_time() {
   fixture="$BATS_TEST_TMPDIR"
   sed -n '/^install_plist() {/,/^}/p' \
     "$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$fixture/install.sh"
+  [ -s "$fixture/install.sh" ] || return 2
   for machine in primary second; do
     local home="$fixture/$machine" jobs="$fixture/$machine/rendered"
     mkdir -p "$jobs" "$home/Library/LaunchAgents" "$home/loaded"

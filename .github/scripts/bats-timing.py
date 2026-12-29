@@ -39,15 +39,10 @@ def run(args):
             result = result or status
         return result
 
-    previous = times(history)
-
-    # Only reorder the current selection. On a cold start use case counts.
-    def priority(name):
-        if previous:
-            return previous.get(name, 0)
-        return Path(name).read_bytes().count(b"@test ")
-
-    files.sort(key=priority, reverse=True)
+    # Run 52485745756: case count underestimated the longest file by far.
+    # Only reorder the current selection, even when the timing list is stale.
+    previous = times(history) or times(Path(__file__).with_name("bats-seed.tsv"))
+    files.sort(key=lambda name: previous.get(name, 0), reverse=True)
     log = root / "bats-parallel.tsv"
     wrapper = Path(__file__).with_suffix(".sh")
     status = subprocess.call(

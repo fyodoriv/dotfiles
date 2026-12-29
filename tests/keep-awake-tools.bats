@@ -144,7 +144,7 @@ _run_policy_check() {
   _run_policy_check true
   grep -Fq my-trigger "$SAVED"
   grep -q '^saved Trigger Data$' "$WRITES"
-  ! grep -q '^unsaved' "$WRITES"
+  ! grep -q '^unsaved' "$WRITES" || false
   grep -Fq "$SAVED" "$BATS_TEST_TMPDIR/desc"
 
   echo later > "$MARK"

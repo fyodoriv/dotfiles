@@ -252,8 +252,8 @@ EOF
 
   # The agentbrew bootstrap (templates/AGENTS.md) and shared-rules.md already
   # deploy these rules into every agent's global file.
-  ! grep -q "No completion claims without fresh verification evidence" "$agentfile"
-  ! grep -q "generated agent config is owned by agentbrew" "$agentfile"
+  ! grep -q "No completion claims without fresh verification evidence" "$agentfile" || false
+  ! grep -q "generated agent config is owned by agentbrew" "$agentfile" || false
   ! grep -q "Keep TASKS.md in tasks.md format" "$agentfile"
 }
 

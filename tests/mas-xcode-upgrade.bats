@@ -143,7 +143,7 @@ STUB
   MAS_BIN="$STUB_BIN/mas" run "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Skipping App Store app (id 310633997)"*"DOTFILES_MAS_SKIP_IDS"* ]]
-  ! grep -q '310633997' "$UPGRADE_LOG"
+  ! grep -q '310633997' "$UPGRADE_LOG" || false
   grep -q '123456789' "$UPGRADE_LOG"
 }
 

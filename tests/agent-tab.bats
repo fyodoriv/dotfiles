@@ -272,7 +272,7 @@ chrome_has() {
   run "$SCRIPT" health --fix
   grep -q 'dead1 Page.reload' "$CDP_CALLS"
   grep -q '/json/close/dead1' "$CDP_LOG"
-  ! grep -q '/json/close/dead2' "$CDP_LOG"
+  ! grep -q '/json/close/dead2' "$CDP_LOG" || false
   [[ "$output" == *"dead2"*"agent-a"* ]]
 }
 
@@ -465,8 +465,10 @@ upload_ws_setup() {
   cdp_setup
   id="$(open_tab agent-a r)"; chrome_has "$id" https://example.com/
   export HOME="$TEST_DIR/home"
-  mkdir -p "$HOME/.ssh" "$HOME/.gnupg" "$HOME/Library/Keychains" "$TEST_DIR/x"
-  for f in "$HOME/.ssh/id_ed25519" "$HOME/.gnupg/pubring.kbx" "$HOME/Library/Keychains/login.keychain-db" "$TEST_DIR/x/cert.pem"; do
+  mkdir -p "$HOME/.ssh" "$HOME/.gnupg" "$HOME/Library/Keychains" "$HOME/Downloads" "$TEST_DIR/x"
+  # Exercise the directory and extension rules independently.
+  for f in "$HOME/.ssh/id_ed25519" "$HOME/.gnupg/pubring.kbx" "$HOME/Library/Keychains/backup" \
+           "$HOME/Downloads/login.keychain-db" "$TEST_DIR/x/cert.pem"; do
     echo secret > "$f"
     run "$SCRIPT" upload --owner agent-a "$id" "$f"
     [ "$status" -eq 2 ]
@@ -782,7 +784,7 @@ gdoc_verified_receipt() {
   run "$SCRIPT" close-verified --owner agent-a "$owned"
   gdoc_verified_receipt V02 strict "$owned"
   [ "$status" -eq 0 ]
-  ! gdoc_registry_has "$owned"
+  ! gdoc_registry_has "$owned" || false
   gdoc_registry_has "$other"
   [ "$(jq -cS . "$VERIFIED_STATE")" = "$(jq -cS . "$TEST_DIR/expected")" ]
   [ "$(cat "$CDP_LOG")" = "$(printf 'http://127.0.0.1:0/json/close/%s\nhttp://127.0.0.1:0/json/list' "$owned")" ]

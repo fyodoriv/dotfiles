@@ -397,7 +397,7 @@ MOCK
   # plug additional taps in. Reintroducing an inline tap would silently undo that
   # boundary.
   ! grep -q '^[[:space:]]*if brew tap ' \
-    "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
+    "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl" || false
   ! grep -q '^[[:space:]]*brew install [a-z][a-z0-9_-]*/[a-z][a-z0-9_-]*/' \
     "$TEST_DOTFILES/.chezmoiscripts/run_onchange_brew.sh.tmpl"
 }
@@ -503,7 +503,7 @@ STALE
   run bash "$TEST_DOTFILES/.chezmoiscripts/run_after_claude-wrapper.sh"
 
   [ "$status" -eq 0 ]
-  ! grep -Fq 'inaccessible on Enterprise accounts' "$HOME/bin/claude"
+  ! grep -Fq 'inaccessible on Enterprise accounts' "$HOME/bin/claude" || false
   grep -Fq 'Managed by dotfiles' "$HOME/bin/claude"
 }
 
@@ -989,7 +989,7 @@ CONFIG
   cmp "$TEST_DIR/original" "$HOME/.gitconfig.local.bak"
   grep -Fq 'helper = store' "$HOME/.gitconfig.local"
   grep -Fq '[user]' "$HOME/.gitconfig.local"
-  ! grep -Fq '# BEGIN git-personal-includeif' "$HOME/.gitconfig.local"
+  ! grep -Fq '# BEGIN git-personal-includeif' "$HOME/.gitconfig.local" || false
   [ ! -e "$HOME/.gitconfig.local.tmp" ]
 }
 
@@ -1008,7 +1008,7 @@ CONFIG
 
   [ "$status" -eq 0 ]
   grep -Fq '[core]' "$HOME/.gitconfig.local"
-  ! grep -Fq 'stale = true' "$HOME/.gitconfig.local"
+  ! grep -Fq 'stale = true' "$HOME/.gitconfig.local" || false
   [ "$(grep -cF '# BEGIN git-personal-includeif' "$HOME/.gitconfig.local")" -eq 1 ]
   [ ! -e "$HOME/.gitconfig.local.tmp" ]
 }
@@ -1130,6 +1130,21 @@ YAML
   [ "$before" = "$after" ]
 }
 
+@test "launchagents template: each pending plugin attempt changes the next apply" {
+  command -v chezmoi &>/dev/null || skip "chezmoi not installed"
+  export XDG_STATE_HOME="$TEST_DIR/state"
+  local marker="$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents.com.acme.sync.pending"
+  local before first second
+  mkdir -p "${marker%/*}"
+  before="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
+  echo first > "$marker"
+  first="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
+  [ "$first" != "$before" ]
+  echo second > "$marker"
+  second="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
+  [ "$second" != "$first" ]
+}
+
 @test "launchagents template: rendered hash tracks the shared PATH" {
   command -v chezmoi &>/dev/null || skip "chezmoi not installed"
   local fixture="$TEST_DIR/dotfiles-fixture" before after
@@ -1156,6 +1171,7 @@ launchagent_remove_renamed_debug_chrome() { echo "duplicate pass complete"; }
 MOCK
   # Run the installer body with fixture settings and no access to launchd.
   sed -n '/^should_skip_agent()/,$p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/install.sh"
+  [ -s "$TEST_DIR/install.sh" ] || return 2
   run env SOURCE_DIR="$src" GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true bash -euo pipefail -c '
     launchctl() { echo "$*" >> "$HOME/launchctl.log"; [ "$1" != print ]; }
     chezmoi() {
@@ -1274,7 +1290,7 @@ MOCK
   source "$TEST_DOTFILES/lib/launchagent-preferences.sh"
   eval "$(sed -n '/^should_skip_agent/,/^}/p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl")"
 
-  ! should_skip_agent "dotfiles-sync"
+  ! should_skip_agent "dotfiles-sync" || false
   ! should_skip_agent "tooling-sync"
 }
 
@@ -1311,10 +1327,10 @@ MOCK
 
   # The core profile supports sync when the user opts in.
   AUTO_SYNC=true
-  ! should_skip_agent "capslock-control"
-  ! should_skip_agent "dotfiles-sync"
+  ! should_skip_agent "capslock-control" || false
+  ! should_skip_agent "dotfiles-sync" || false
   should_skip_agent "dotfiles-doctor"
-  ! should_skip_agent "cleanup"
+  ! should_skip_agent "cleanup" || false
   ! should_skip_agent "tooling-sync"
 }
 
@@ -1452,7 +1468,7 @@ MOCK
   second_hash="$(shasum "$HOME/.cache/zsh/fzf.zsh" | awk '{print $1}')"
 
   [ "$first_hash" = "$second_hash" ]
-  ! find "$HOME/.cache/zsh" -name '*.XXXXXX' -print -quit | grep -q .
+  ! find "$HOME/.cache/zsh" -name '*.XXXXXX' -print -quit | grep -q . || false
   ! find "$HOME/.cache/zsh" -name 'fzf.zsh.*' -print -quit | grep -q .
 }
 
@@ -1577,7 +1593,7 @@ _render_aws_gcloud_template() {
 @test "aws-gcloud template: non-enterprise render installs nothing" {
   local out
   out="$(_render_aws_gcloud_template false)"
-  ! grep -q 'dotfiles-install-aws-gcloud"' "$out"
+  ! grep -q 'dotfiles-install-aws-gcloud"' "$out" || false
   run "$out"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -1651,6 +1667,7 @@ _render_aws_gcloud_template() {
   done
   printf '#!/bin/bash\n[ "$1" = agent-wanted ] && echo yes\n' > "$src/bin/dotfiles-telemetry"
   sed -n '/^should_skip_agent()/,$p' "$TEST_DOTFILES/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/install.sh"
+  [ -s "$TEST_DIR/install.sh" ] || return 2
   for iteration in 1 2; do
     run env SOURCE_DIR="$src" AUTO_SYNC=false AUTO_UPGRADE=false MORNING_SCHEDULE=false \
       LAUNCHAGENT_PROFILE=full GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true bash -euo pipefail -c '

@@ -8,17 +8,30 @@
 #
 # Needs lib/plugin.sh and lib/plugin-capabilities.sh sourced first.
 
+_plugin_extension_names() {
+  plugin_lock_names || {
+    echo "plugins.lock cannot be read. Restore a valid lock and run dotfiles apply." >&2
+    return 1
+  }
+}
+
 # Prints "<name>\t<path>" for each locked plugin that passes plugin_verify.
-# Prints a "skipped" line on stderr for each one that does not.
+# The sink passes its checked list so removal uses the same lock snapshot.
 plugin_verified_list() {
-  local name
-  for name in $(plugin_lock_names); do
+  local name names
+  if [ "$#" -gt 0 ]; then
+    names="$1"
+  else
+    names="$(_plugin_extension_names)" || return 1
+  fi
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
     if plugin_verify "$name" >/dev/null 2>&1; then
       printf '%s\t%s\n' "$name" "$(plugin_lock_get "$name" path)"
     else
       echo "skipped plugin $name: it does not match plugins.lock (run: dotfiles plugin verify $name)" >&2
     fi
-  done
+  done <<< "$names"
 }
 
 # plugin_contribution <plugin path> <key>: prints the absolute path of a
@@ -135,12 +148,17 @@ plugin_launchagents_render() {
       echo "⊘ Skipping $label (disabled in launchd)"
       continue
     fi
-    if [ ! -e "$pending" ] && [ -f "$dest" ] && cmp -s "$rendered" "$dest"; then
+    # Older installs could leave a matching plist after a failed bootstrap
+    # without recording a pending load. Confirm registration before skipping.
+    if [ -f "$dest" ] && cmp -s "$rendered" "$dest" &&
+      launchctl print "$domain/$label" >/dev/null 2>&1; then
+      rm -f "$pending" || return 1
       rm -f "$rendered"; continue
     fi
     mkdir -p "$(plugin_launchagents_dir)" || { rm -f "$rendered"; return 1; }
-    # A failed load must retry even when the installed bytes match next time.
-    : > "$pending" || { rm -f "$rendered"; return 1; }
+    # Each attempt gets a fresh mktemp basename. Its hash triggers the next
+    # run_onchange pass if this load fails, even after consecutive failures.
+    printf '%s\n' "${rendered##*/}" > "$pending" || { rm -f "$rendered"; return 1; }
     launchctl bootout "$domain/$label" >/dev/null 2>&1 || true
     if ! launchagent_wait_for_bootout launchctl "$domain/$label"; then
       echo "plugin $name: could not unload $label. Preserving its plist." >&2
@@ -150,7 +168,7 @@ plugin_launchagents_render() {
     fi
     mv "$rendered" "$dest" || { rm -f "$rendered"; return 1; }
     if ! launchagent_bootstrap launchctl "$domain" "$dest"; then
-      echo "plugin $name: could not load $label" >&2
+      echo "plugin $name: could not load $label. Update the plugin with a corrected plist, then run dotfiles apply." >&2
       [ "$status" -ne 0 ] || status=1
       continue
     fi
@@ -168,11 +186,12 @@ plugin_launchagents_render() {
 }
 
 plugin_launchagents_pass() {
-  local name path failed=0
+  local name path plugins failed=0
+  plugins="$(plugin_verified_list)" || return 1
   while IFS=$'\t' read -r name path; do
     [ -n "$name" ] || continue
     plugin_launchagents_render "$name" "$path" || failed=1
-  done < <(plugin_verified_list)
+  done <<< "$plugins"
   return "$failed"
 }
 
@@ -290,7 +309,8 @@ _plugin_sink_check() {
 }
 
 plugin_telemetry_sink_pass() {
-  local name path src target state tmp why sha old_name old_sha n=0 found_name="" found_src="" verified=" "
+  local name path src target state tmp why sha old_name old_sha n=0 found_name="" found_src="" verified=" " locked
+  locked="$(_plugin_extension_names)" || return 1
   target="$(plugin_sink_target)"
   state="$(plugin_sink_state_file)"
   while IFS=$'\t' read -r name path; do
@@ -298,7 +318,7 @@ plugin_telemetry_sink_pass() {
     verified="$verified$name "
     src="$(plugin_contribution "$path" telemetry_sink)" || continue
     n=$((n + 1)); found_name="$name"; found_src="$src"
-  done < <(plugin_verified_list)
+  done < <(plugin_verified_list "$locked")
   old_name="" old_sha=""
   [ ! -f "$state" ] || IFS=$'\t' read -r old_name old_sha < "$state" || true
 
@@ -308,7 +328,7 @@ plugin_telemetry_sink_pass() {
     # the public default.
     # A verified plugin that dropped its sink loses the policy as usual.
     if [ -n "$old_name" ] && [ "${verified#* "$old_name" }" = "$verified" ] &&
-      grep -qxF -- "$old_name" < <(plugin_lock_names); then
+      grep -qxF -- "$old_name" <<< "$locked"; then
       return 0
     fi
     # The plugin that installed the policy is gone: remove its file, unless

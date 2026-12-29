@@ -51,7 +51,7 @@ run_uv_tools() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"failed"* ]]
   [[ "$output" == *"poetry already provided by"* ]]
-  ! grep -q '^tool install.*poetry' "$calls"
+  ! grep -q '^tool install.*poetry' "$calls" || false
   # The other installer's executable is untouched.
   [ "$(readlink "$uv_bin/poetry")" = "$BATS_TEST_TMPDIR/pypoetry/bin/poetry" ]
   # Tools with no collision still install.

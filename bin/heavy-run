@@ -930,6 +930,8 @@ exec perl -e "$common_code"'
     opendir(my $qd, $queue) or return "";
     for my $t (sort grep { /^\d+-\d+$/ && $_ ne $GATE } readdir $qd) {
       my $why = read1("$queue/$t.why");
+      # A skipped run holds nothing. An exclusive run that holds adds "(...)".
+      next if $why =~ /^exclusive: (waiting for (\d+ running run\(s\) to end|an older heavy-run)|no duration history|\d+s does not fit)$/;
       return $why unless $why =~ /^(|behind|project cap.*|browser limit.*|older heavy-run.*)$/;
     }
     return "";

@@ -17,7 +17,10 @@ status_without_fd() {
   done
   ln -s /usr/bin/true "$tools/fastfetch"
   case "$1" in
-    with-lsof) ln -s /usr/bin/false "$tools/lsof" ;;
+    with-lsof)
+      # Ubuntu 26.04 prints a diagnostic when false runs under another name.
+      printf '#!/bin/sh\nexit 1\n' > "$tools/lsof"
+      chmod +x "$tools/lsof" ;;
     failed-lsof)
       printf '#!/bin/sh\necho "lsof: permission denied" >&2\nexit 1\n' > "$tools/lsof"
       chmod +x "$tools/lsof" ;;
@@ -40,7 +43,7 @@ status_without_fd() {
 
 @test "status accepts lsof exit 1 without matches when fd is missing (#1756)" {
   status_without_fd with-lsof
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"No listening ports"* ]]
   [[ "$output" =~ Modules:[[:space:]]+[1-9][0-9]*[[:space:]]available ]]
   [[ "$output" == *"Git (current dir)"*"Agents"*"Ports in use"* ]]

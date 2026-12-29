@@ -560,23 +560,41 @@ case "${1:-}" in
       our ($dir, $lock, $owner, $queue, $set, $maxload, $loadfloor) = @ARGV;
       $maxload //= "";
       my $n = slot_count($set);
-      my (@busy, @pids);
-      for my $s (new_slots("$dir/slots")) {
-        next unless held("$dir/slots/s$s");
+      my (@busy, @pids, @slots);
+      # Before the first run there is no directory. Other errors hide usage.
+      my $unknown = 0;
+      # Status must distinguish an open failure from a free lock. A lock
+      # removed between listing and opening no longer occupies that path.
+      my $status_held = sub {
+        my ($path, $mode) = @_;
+        my $file;
+        unless (open($file, "<", $path)) {
+          $unknown = 1 unless $!{ENOENT};
+          return 0;
+        }
+        return flock($file, $mode | LOCK_NB) ? 0 : 1;
+      };
+      if (opendir(my $sd, "$dir/slots")) {
+        local $! = 0;
+        @slots = readdir $sd;
+        $unknown = 1 if $!;
+      } elsif (!$!{ENOENT}) { $unknown = 1; }
+      for my $s (sort { $a <=> $b } map { /^s(\d+)$/ ? $1 : () } @slots) {
+        next unless $status_held->("$dir/slots/s$s", LOCK_EX);
         my %f = fields("$dir/slots/s$s.owner");
         push @pids, $1 if ($f{line} // "") =~ /\bpid=(\d+)/;
         my $p = read1("$dir/slots/s$s.paused");
         push @busy, "slot $s: " . ($f{line} // "") . elapsed($f{start}) . ($p ne "" ? " (paused: $p)" : "")
           . idle_for($f{idle_since}) . ($f{stopped} ? " (stopping: $f{stopped})" : "");
       }
-      for my $s (slot_files("$dir/slots")) {
-        next unless held("$dir/slots/$s");
+      for my $s (sort { $a <=> $b } grep { /^\d+$/ } @slots) {
+        next unless $status_held->("$dir/slots/$s", LOCK_EX);
         my %f = fields("$dir/slots/$s.owner");
         push @pids, $1 if ($f{line} // "") =~ /\bpid=(\d+)/;
         push @busy, "slot $s (older heavy-run): " . ($f{line} // "") . elapsed($f{start});
       }
       my $excl = "";
-      if (!@busy && -e $lock && held($lock, LOCK_SH)) {
+      if (!@busy && $status_held->($lock, LOCK_SH)) {
         my %f = fields($owner);
         $excl = ($f{line} || "an older heavy-run") . elapsed($f{start});
         my $p = read1("$dir/exclusive.paused");
@@ -584,10 +602,19 @@ case "${1:-}" in
         $excl .= idle_for($f{idle_since});
         $excl .= " (stopping: $f{stopped})" if $f{stopped};
       }
+      if ($unknown) {
+        print "Slot usage unknown. Check access to the heavy-run state directory.\n";
+        print "$_\n" for @busy;
+      }
       if ($excl ne "") { print "exclusive: $excl\n"; }
-      elsif (@busy) { printf "busy: %d/%d slots\n", scalar @busy, $n; print "$_\n" for @busy; }
-      else { print "free: 0/$n slots busy\n"; }
-      opendir(my $d, $queue) or exit 0;
+      elsif (!$unknown && @busy) { printf "busy: %d/%d slots\n", scalar @busy, $n; print "$_\n" for @busy; }
+      elsif (!$unknown) { print "free: 0/$n slots busy\n"; }
+      my $d;
+      unless (opendir($d, $queue)) {
+        exit $unknown if $!{ENOENT};
+        print "Queue unknown. Check access to the heavy-run state directory.\n";
+        exit 1;
+      }
       my ($i, $head, @rows) = (0, 0);
       for my $t (sort grep { /^\d+-\d+$/ && $_ ne $GATE } readdir $d) {
         open(my $h, "<", "$queue/$t") or next;
@@ -612,7 +639,9 @@ case "${1:-}" in
         elsif ($w !~ /^(project cap|browser limit|starting)/) { $head = $i; }
         printf "queue %d: %s (waiting: %s)\n", $i, $line, $w;
       }
+      exit $unknown;
       END {
+        local $?;  # Load probes run commands. Preserve the status result.
         my $capped = 1;
         if ($maxload eq "auto") {
           my ($cap, $why) = auto_cap($dir);

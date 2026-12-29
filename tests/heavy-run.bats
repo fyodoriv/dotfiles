@@ -1649,6 +1649,44 @@ wait_for_orphan_cleanup() {
   release_all
 }
 
+@test "heavy-run: load reporting preserves the status exit code (#1756)" {
+  export HEAVY_RUN_MAX_LOAD=2 HEAVY_RUN_LOAD_PROBE="echo 1"
+  mkdir -p "$HEAVY_RUN_DIR"
+  run "$SCRIPT" --status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"free:"*"load cap: 2"* ]]
+  touch "$HEAVY_RUN_DIR/slots"
+  run "$SCRIPT" --status
+  [[ "$output" == *"Slot usage unknown"*"load cap: 2"* ]]
+  [ "$status" -eq 1 ]
+}
+
+@test "heavy-run: readable names that cannot be opened hide slot usage (#1756)" {
+  mkdir -p "$HEAVY_RUN_DIR/slots"
+  local name
+  for name in slots/s1 slots/1 lock; do
+    # A socket has read permission but cannot be opened as a lock file.
+    (cd "$HEAVY_RUN_DIR" && python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$name")
+    [ -r "$HEAVY_RUN_DIR/$name" ]
+    run "$SCRIPT" --status
+    [[ "$output" == *"Slot usage unknown"* && "$output" != *"free:"* ]]
+    [ "$status" -eq 1 ]
+    rm "$HEAVY_RUN_DIR/$name"
+  done
+}
+
+@test "heavy-run: status cannot call unreadable slots free (#1756)" {
+  start_fifo_holder
+  wait_held
+  chmod 300 "$HEAVY_RUN_DIR/slots"
+  run "$SCRIPT" --status
+  chmod 700 "$HEAVY_RUN_DIR/slots"
+  release_fifo_holder
+  [[ "$output" == *"Slot usage unknown"*"Check access"* ]]
+  [[ "$output" != *"free:"* ]]
+  [ "$status" -ne 0 ]
+}
+
 @test "heavy-run: slots: the default is one slot, whatever the machine size" {
   # 2026-11-01: an automatic 4 slots let several suites and builds run at once, and the owner's Mac froze twice.
   unset HEAVY_RUN_SLOTS

@@ -125,6 +125,17 @@ assert m.down() == ["agent-board"]
 PY
 }
 
+@test "the queue reader retains unknown usage and queue warnings (#1756)" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+warnings = [part + " unknown. Check access to the heavy-run state directory."
+            for part in ("Slot usage", "Queue")]
+m.run = lambda *a: "\n".join(warnings)
+assert m.heavy()["notes"] == warnings
+PY
+}
+
 @test "the queue reader reads every kind of heavy-run status line" {
   python3 - "$BIN" <<'PY'
 import importlib.machinery, sys

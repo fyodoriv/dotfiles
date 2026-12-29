@@ -143,6 +143,32 @@ agent() {
   grep -qx "doctor --fix --quiet" "$CALLS"
 }
 
+@test "start distinguishes unreadable history from an empty history (#1756)" {
+  installed
+  recorded
+  touch "$STATS"
+  start
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no doctor run recorded yet"* ]]
+  rm "$STATS"
+  mkdir "$STATS"
+  start
+  [[ "$output" == *"Cannot read doctor history"*"Check access"*"Next: dotfiles doctor"* ]]
+  [[ "$output" != *"no doctor run recorded"* ]]
+  [ "$status" -eq 1 ]
+}
+
+@test "start rejects a truncated latest doctor report (#1756)" {
+  installed
+  recorded
+  doctor_ran 0
+  printf '{"task":"doctor","timestamp":"%s","pass":500,' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$STATS"
+  start
+  [[ "$output" == *"last health report is incomplete"*"Next: dotfiles doctor"* ]]
+  [[ "$output" != *"checks passed"* && "$output" != *"Nothing needs you"* ]]
+  [ "$status" -ne 0 ]
+}
+
 @test "up to date: nothing needs you, and nothing runs but read-only checks" {
   installed
   recorded

@@ -55,6 +55,41 @@ load spaced_home
   [ -f "$base/Library/Logs/recent.log" ]
 }
 
+@test "cleanup fails when Node cache or user log removal fails (#1756)" {
+  local tools="$TEST_DIR/bin" tool
+  mkdir -p "$tools" "$HOME/.cache/node-compile" "$HOME/Library/Logs"
+  cp "$SCRIPT" "$tools/cleanup"
+  ln -s "$BATS_TEST_DIRNAME/../lib" "$TEST_DIR/lib"
+  ln -s /usr/bin/true "$tools/agent-scratch-prune"
+  for tool in bash dirname du cut; do
+    ln -s "$(command -v "$tool")" "$tools/$tool"
+  done
+  ln -s /usr/bin/false "$tools/fd"
+  run env PATH="$tools" DOTFILES_STATS_LOG=0 "$tools/cleanup"
+  [[ "$output" == *"Node compile cache"*"permissions"*"User logs"*"retry cleanup"* ]]
+  [[ "$output" != *"Cleanup complete"* ]]
+  [ "$status" -eq 1 ]
+}
+
+@test "cleanup reports failed Gradle removal and keeps cleaning (#1756)" {
+  local tools="$TEST_DIR/bin" tool
+  mkdir -p "$tools" "$HOME/.gradle/daemon" "$HOME/Library/Developer/Xcode/DerivedData"
+  touch "$HOME/.gradle/daemon/log"
+  cp "$SCRIPT" "$tools/cleanup"
+  ln -s "$BATS_TEST_DIRNAME/../lib" "$TEST_DIR/lib"
+  ln -s /usr/bin/true "$tools/agent-scratch-prune"
+  for tool in dirname du cut realpath; do
+    ln -s "$(command -v "$tool")" "$tools/$tool"
+  done
+  printf '#!/bin/sh\ncase "$2" in */daemon) exit 1 ;; esac\nexec /bin/rm "$@"\n' > "$tools/rm"
+  chmod +x "$tools/rm"
+  run env PATH="$tools" DOTFILES_STATS_LOG=0 "$tools/cleanup"
+  [ -f "$HOME/.gradle/daemon/log" ]
+  [[ "$output" == *"Gradle daemon logs remain"*"permissions"*"retry cleanup"*"Cleaned Xcode derived data"* ]]
+  [[ "$output" != *"Cleaned Gradle daemon logs"* && "$output" != *"Cleanup complete"* ]]
+  [ "$status" -ne 0 ]
+}
+
 @test "is_safe_path accepts path under HOME/.npm" {
   _load_is_safe_path
   mkdir -p "$HOME/.npm/_cacache"
@@ -448,6 +483,7 @@ _idle_gradle_caches() {
   [ "$status" -eq 0 ]
   [ -d "$caches/8.1" ]
   [ ! -e "$caches/8.2" ]
+  [[ "$output" == *"Gradle caches remain"*"permissions"*"retry cleanup"* ]]
   [[ "$output" == *"Cleaned 1 Gradle cache"* ]]
 }
 

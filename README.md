@@ -578,7 +578,9 @@ Retry after the job finishes.
 
 If files applied but checks still fail, `dotfiles apply` exits with status 3.
 `dotfiles update` reports the checks, continues through agent sync, package
-updates and the final doctor pass, then exits with a failure. Run
+updates and the final doctor pass, then exits with a failure. If a later
+phase fails, the summary still reports the failed apply checks and the
+command returns the later phase's exit code. Run
 `dotfiles doctor` for repair steps. A failed file apply still stops the update.
 
 **First update from a December 2026 checkout.** The old updater pulls before

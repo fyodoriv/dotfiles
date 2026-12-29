@@ -80,6 +80,14 @@ teardown() { rm -rf "$TEST_DIR"; }
 write_install_script() {
   local short="${1:-dotfiles-sync}"
   local label="com.dotfiles.$short"
+  local skip install summary
+  skip="$(sed -n '/^should_skip_agent()/,/^}/p' "$LAUNCHAGENT_TMPL")"
+  install="$(sed -n '/^install_plist()/,/^}/p' "$LAUNCHAGENT_TMPL")"
+  summary="$(sed -n '/^if \[ "\$failed" -ne 0 \]; then/,$p' "$LAUNCHAGENT_TMPL")"
+  if [ -z "$skip" ] || [ -z "$install" ] || [ -z "$summary" ]; then
+    echo "Missing should_skip_agent, install_plist or final status in $LAUNCHAGENT_TMPL" >&2
+    return 1
+  fi
   {
     echo 'set -euo pipefail'
     echo "sleep() { printf '%s\\n' \"\$1\" >> '$TEST_DIR/sleep.log'; }"
@@ -87,11 +95,10 @@ write_install_script() {
     echo "source '$REPO_ROOT/lib/self-reload.sh'"
     echo "source '$REPO_ROOT/lib/launchagent-preferences.sh'"
     echo "SOURCE_DIR='$TEST_DIR/source'"
-    echo 'PROFILE=full; AUTO_UPGRADE=true; AUTO_SYNC=true; IS_ENTERPRISE=false; failed=0'
-    sed -n '/^should_skip_agent()/,/^}/p' "$LAUNCHAGENT_TMPL"
-    sed -n '/^install_plist()/,/^}/p' "$LAUNCHAGENT_TMPL"
+    echo 'PROFILE=full; AUTO_UPGRADE=true; AUTO_SYNC=true; IS_ENTERPRISE=false; failed=0; plugin_failed=false'
+    printf '%s\n' "$skip" "$install"
     echo "install_plist '$TEST_DIR/$label.plist' '$label.plist' '$label' '$short'"
-    sed -n '/^if \[ "\$failed" -eq 0 \]; then/,$p' "$LAUNCHAGENT_TMPL"
+    printf '%s\n' "$summary"
   } > "$TEST_DIR/install.sh"
 }
 

@@ -205,6 +205,7 @@ apply_agents() {
   local script="$TEST_DIR/apply-agents"
   printf 'set -euo pipefail\nfailed=%s\nfailed_names=(core)\n' "${1:-0}" > "$script"
   sed -n '/^# .*Company plugin LaunchAgents/,$p' "$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" >> "$script"
+  grep -qx "plugin_failed=false" "$script" || return 2
   SOURCE_DIR="$REPO_ROOT" bash -ec 'bash "$1"; echo "later step ran"' _ "$script"
 }
 

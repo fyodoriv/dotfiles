@@ -1480,3 +1480,29 @@ SH
   [ "$(git -C "$TEST_DIR/private.git" rev-parse HEAD)" = "$(git -C "$TEST_DOTFILES" rev-parse HEAD)" ]
   [ ! -e "$XDG_STATE_HOME/dotfiles/sync-needs-review" ]
 }
+
+@test "a git error that sync reports shows no local path (#1766)" {
+  source "$BATS_TEST_DIRNAME/../lib/push-error-classify.sh"
+  run _classify_push_error "fatal: '$HOME/remote.git' does not appear to be a git repository"
+  [ "$output" = "fatal: '~/remote.git' does not appear to be a git repository" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: '/Volumes/My Disk/remote.git' does not appear to be a git repository"
+  [ "$output" = "fatal: '<path>' does not appear to be a git repository" ] || { echo "$output"; return 1; }
+  run _classify_push_error "error: cannot lock ref /srv/repo/refs/x in https://example.com/a/b.git"
+  [ "$output" = "error: cannot lock ref <path> in https://example.com/a/b.git" ] || { echo "$output"; return 1; }
+}
+
+@test "a path without quotes does not take the cause of the error with it (#1766)" {
+  source "$BATS_TEST_DIRNAME/../lib/push-error-classify.sh"
+  run _classify_push_error "/etc/ssh/ssh_config line 5: Bad configuration option"
+  [ "$output" = "<path> line 5: Bad configuration option" ] || { echo "$output"; return 1; }
+  run _classify_push_error "error: object file /Volumes/x/cd is empty"
+  [ "$output" = "error: object file <path> is empty" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: loose object (stored in /Volumes/x) is corrupt"
+  [ "$output" = "fatal: loose object (stored in <path>) is corrupt" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: bad line in /srv/repo/config:12"
+  [ "$output" = "fatal: bad line in <path>:12" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: cannot read /srv/v:2/Users/bob/x"
+  [ "$output" = "fatal: cannot read <path>" ] || { echo "$output"; return 1; }
+  run _classify_push_error "error: could not open '/Volumes/Work Disk/repo': Input/output error"
+  [ "$output" = "error: could not open '<path>': Input/output error" ] || { echo "$output"; return 1; }
+}

@@ -261,6 +261,8 @@ fi'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(cat "$HOME/my-browser/config.json")" = mine ] || { echo "$output"; return 1; }
   [[ "$output" == *"Kept ~/.agent-browser/config.json: ~/.agent-browser is a link"* ]] || { echo "$output"; return 1; }
+  # An older backup cannot say that the link is new (#1766).
+  [[ "$output" == *"path(s) behind a folder link"* ]] || { echo "$output"; return 1; }
   [[ "$output" != *"✓ Restored files"* ]] || { echo "$output"; return 1; }
 }
 
@@ -1386,4 +1388,98 @@ exec /bin/date "$@"'
   run env DOTFILES_INSTALL_CONFIG="$STUBS/config" bash "$REPO/bin/dotfiles-install" run --yes --no-checklist --no-agentbrew --no-telemetry
   [ "$status" -ne 0 ]
   if grep -q '^chezmoi apply ' "$LOG"; then return 1; fi
+}
+
+@test "restore keeps opt-outs of the config it replaces under another XDG_CONFIG_HOME (#1766)" {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  local config="$HOME/.config/chezmoi/chezmoi.yaml" other="$TEST_DIR/other-config"
+  mkdir -p "$dir" "$other/chezmoi"
+  printf 'data:\n  auto_sync: false\n' > "$config"
+  printf 'data:\n  auto_sync: true\n' > "$other/chezmoi/chezmoi.yaml"
+  printf 'data:\n  auto_sync: true\n' > "$dir/chezmoi.yaml"
+  printf '%s\n' "$config" > "$dir/config-path"
+  stub chezmoi 'cfg="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
+    [ "${2:-}" != --config ] || cfg="$3"
+    if grep -q "auto_sync: true" "$cfg"; then echo "true false false core true"
+    else echo "false false false core true"; fi'
+  : > "$dir/present.txt"; : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
+  tar -czf "$dir/files.tar.gz" -T /dev/null
+
+  XDG_CONFIG_HOME="$other" run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(yq '.data.auto_sync' "$config")" = false ] || { echo "$output"; cat "$config"; return 1; }
+}
+
+# The config is a link to personal.yaml. $1 is the target the backup recorded:
+# empty for a config that was not a link then. $2 and $3 are the config now and
+# in the backup.
+restore_linked_config() {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  local config="$HOME/.config/chezmoi/chezmoi.yaml"
+  mkdir -p "$dir"
+  printf '%b\n' "${2:-new-config}" > "$TEST_DIR/personal.yaml"
+  rm -f "$config"; ln -s "$TEST_DIR/personal.yaml" "$config"
+  [ -z "$1" ] || printf '%s\n' "$1" > "$dir/config-link"
+  printf '%b\n' "${3:-old-config}" > "$dir/chezmoi.yaml"
+  printf '%s\n' "$config" > "$dir/config-path"
+  printf '.config/chezmoi/chezmoi.yaml\n' > "$dir/present.txt"
+  : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
+  (cd "$HOME" && tar -czf "$dir/files.tar.gz" .config/chezmoi/chezmoi.yaml)
+
+  run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(readlink "$config")" = "$TEST_DIR/personal.yaml" ] || { echo "$output"; return 1; }
+}
+
+@test "restore writes through a config link that did not change (#1766)" {
+  restore_linked_config "$TEST_DIR/personal.yaml"
+  [ "$(cat "$TEST_DIR/personal.yaml")" = old-config ] || { echo "$output"; return 1; }
+  [[ "${lines[${#lines[@]}-1]}" == *"Restored files"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore writes through an unchanged config link and keeps a schedule off (#1766)" {
+  stub chezmoi 'cfg="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
+    [ "${2:-}" != --config ] || cfg="$3"
+    if grep -q "auto_sync: true" "$cfg"; then echo "true false false core true"
+    else echo "false false false core true"; fi'
+  restore_linked_config "$TEST_DIR/personal.yaml" 'data:\n  auto_sync: false' 'data:\n  auto_sync: true\nfrom: backup'
+  [ "$(yq '.from' "$TEST_DIR/personal.yaml")" = backup ] || { echo "$output"; cat "$TEST_DIR/personal.yaml"; return 1; }
+  [ "$(yq '.data.auto_sync' "$TEST_DIR/personal.yaml")" = false ] || { echo "$output"; cat "$TEST_DIR/personal.yaml"; return 1; }
+}
+
+@test "restore keeps a config link made after the backup (#1766)" {
+  restore_linked_config ""
+  [ "$(cat "$TEST_DIR/personal.yaml")" = new-config ] || { echo "$output"; return 1; }
+  [[ "${lines[${#lines[@]}-1]}" != *"Restored files"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"new or changed link"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore keeps a config link that now has another target (#1766)" {
+  restore_linked_config "$TEST_DIR/first.yaml"
+  [ "$(cat "$TEST_DIR/personal.yaml")" = new-config ] || { echo "$output"; return 1; }
+  [[ "${lines[${#lines[@]}-1]}" != *"Restored files"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"new or changed link"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore does not write through a config that is a link to a personal file (#1766)" {
+  local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
+  local config="$HOME/.config/chezmoi/chezmoi.yaml" other="$TEST_DIR/other-config"
+  mkdir -p "$dir" "$other/chezmoi"
+  printf 'data:\n  auto_sync: true\n# mine\n' > "$TEST_DIR/personal.yaml"
+  rm -f "$config"; ln -s "$TEST_DIR/personal.yaml" "$config"
+  printf 'data:\n  auto_sync: false\n' > "$other/chezmoi/chezmoi.yaml"
+  printf 'data:\n  auto_sync: true\n' > "$dir/chezmoi.yaml"
+  printf '%s\n' "$config" > "$dir/config-path"
+  stub chezmoi 'cfg="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
+    [ "${2:-}" != --config ] || cfg="$3"
+    if grep -q "auto_sync: true" "$cfg"; then echo "true false false core true"
+    else echo "false false false core true"; fi'
+  : > "$dir/present.txt"; : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
+  tar -czf "$dir/files.tar.gz" -T /dev/null
+
+  XDG_CONFIG_HOME="$other" run bash "$REPO/bin/dotfiles-install" restore --yes 20260101-000000
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$config" ] || { echo "$output"; return 1; }
+  [ "$(cat "$TEST_DIR/personal.yaml")" = "$(printf 'data:\n  auto_sync: true\n# mine')" ] || { cat "$TEST_DIR/personal.yaml"; return 1; }
+  [[ "$output" == *"restore does not write through it"* ]] || { echo "$output"; return 1; }
 }

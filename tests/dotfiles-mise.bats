@@ -234,3 +234,76 @@ SH
   [ ! -L "$HOME/.zshrc" ]
   [ "$(cat "$HOME/.zshrc")" = "hand edit v2" ]
 }
+
+@test "dotfiles-mise apply removes the old fetch.pruneTags and keeps other git lines (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  mkdir -p "$XDG_CONFIG_HOME/git"
+  printf '# mine\n[fetch]\n\tprune = true\n\tpruneTags = true\n[user]\n\tname = Test\n' > "$HOME/.gitconfig"
+  printf '[fetch]\n\tpruneTags = true\n\tparallel = 0\n' > "$XDG_CONFIG_HOME/git/config"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply --dry-run
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q pruneTags "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.gitconfig")" = "$(printf '# mine\n[fetch]\n\tprune = true\n[user]\n\tname = Test')" ] || { cat "$HOME/.gitconfig"; return 1; }
+  [ "$(cat "$XDG_CONFIG_HOME/git/config")" = "$(printf '[fetch]\n\tparallel = 0')" ] || { cat "$XDG_CONFIG_HOME/git/config"; return 1; }
+}
+
+@test "dotfiles-mise apply keeps fetch.pruneTags when Git settings are left out (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  printf '[fetch]\n\tpruneTags = true\n' > "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply --only dotfiles
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q pruneTags "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply --skip tools,settings
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q pruneTags "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply --only dotfiles --only settings
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  if grep -q pruneTags "$HOME/.gitconfig"; then return 1; fi
+}
+
+@test "dotfiles-mise removes fetch.pruneTags inside the capture and undo puts it back (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  printf '[fetch]\n\tpruneTags = true\n\tprune = true\n' > "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q "dot capture --label dotfiles-mise apply -- bash .*dotfiles-mise __remove-prune-tags .* bootstrap" "$CALLS"
+  if grep -q pruneTags "$HOME/.gitconfig"; then return 1; fi
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" undo
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(git config -f "$HOME/.gitconfig" fetch.pruneTags)" = true ] || { cat "$HOME/.gitconfig"; return 1; }
+}
+
+@test "dotfiles-mise apply fails when it cannot remove fetch.pruneTags (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  printf '[fetch]\n\tpruneTags = true\n' > "$HOME/.gitconfig"
+  : > "$HOME/.gitconfig.lock"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"could not remove fetch.pruneTags"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"then run this command again"* ]] || { echo "$output"; return 1; }
+  grep -q pruneTags "$HOME/.gitconfig"
+  grep -q "^bootstrap --yes" "$CALLS"
+}
+
+@test "dotfiles-mise undo puts fetch.pruneTags back after a second apply (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  printf '[fetch]\n\tpruneTags = true\n\tprune = true\n' > "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" undo
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(git config -f "$HOME/.gitconfig" fetch.pruneTags)" = true ] || { echo "$output"; return 1; }
+}

@@ -26,11 +26,61 @@ run_mise() {
   "$DOTFILES_MISE_BIN" "$@"
 }
 
+# mise adds and changes Git settings but never removes one. A preset that set
+# fetch.pruneTags left it behind, and it deletes local-only tags (#1762).
+# A mise undo point holds tracked files only, so this script records what it
+# removes and "undo" puts it back.
+prune_record="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/mise-removed-prune-tags"
+
+old_prune_tags_files() {
+  local file files=("$HOME/.gitconfig" "${XDG_CONFIG_HOME:-$HOME/.config}/git/config")
+  [ -z "${GIT_CONFIG_GLOBAL:-}" ] || files=("$GIT_CONFIG_GLOBAL")
+  for file in "${files[@]}"; do
+    [ -f "$file" ] || continue
+    ! grep -qx true < <(git config -f "$file" --get-all fetch.pruneTags 2>/dev/null) || printf '%s\n' "$file"
+  done
+}
+
+remove_old_prune_tags() {
+  local file home_label='~'
+  mkdir -p "${prune_record%/*}"
+  while IFS= read -r file; do
+    if git config -f "$file" --unset-all fetch.pruneTags '^true$'; then
+      # Only undo drops the record: a second apply must not lose a removal.
+      grep -qxF -- "$file" "$prune_record" 2>/dev/null || printf '%s\n' "$file" >> "$prune_record"
+      echo "✓ Removed fetch.pruneTags = true from ${file/#"$HOME"/$home_label}"
+    else
+      echo "dotfiles-mise: could not remove fetch.pruneTags from ${file/#"$HOME"/$home_label}." >&2
+      echo "  Check that you can write the file and that no ${file/#"$HOME"/$home_label}.lock is left, then run this command again." >&2
+      : > "$DOTFILES_MISE_PRUNE_FAILED"
+    fi
+  done < <(old_prune_tags_files)
+}
+
+restore_prune_tags() {
+  local file home_label='~'
+  [ -f "$prune_record" ] || return 0
+  while IFS= read -r file; do
+    git config -f "$file" fetch.pruneTags true || return 1
+    echo "✓ Put back fetch.pruneTags = true in ${file/#"$HOME"/$home_label}"
+  done < "$prune_record"
+  rm -f "$prune_record"
+}
+
+# Internal: the part of "apply" that runs inside "mise dot capture".
+if [ "${1:-}" = __remove-prune-tags ]; then
+  shift
+  remove_old_prune_tags
+  exec "$@"
+fi
+
 cmd=""
 env_args=()
 selected_envs=()
 extra_args=()
 dry_run=0
+only_parts=""
+skip_parts=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -E|--env)
@@ -43,6 +93,7 @@ while [ $# -gt 0 ]; do
     --only|--skip)
       [ $# -ge 2 ] || { echo "dotfiles-mise: $1 needs a value" >&2; exit 2; }
       extra_args+=("$1" "$2")
+      if [ "$1" = --only ]; then only_parts="$only_parts,$2"; else skip_parts="$skip_parts,$2"; fi
       shift 2 ;;
     --yes|-y) shift ;;
     --help|-h|help) usage; exit 0 ;;
@@ -89,6 +140,12 @@ case "$cmd" in
   *) echo "dotfiles-mise: unknown command: $cmd" >&2; usage >&2; exit 2 ;;
 esac
 
+# mise applies Git settings in its "settings" part.
+git_settings_selected() {
+  [ -z "$only_parts" ] || [[ "$only_parts," == *,settings,* ]] || return 1
+  [[ "$skip_parts," != *,settings,* ]]
+}
+
 case "$cmd" in
   adopt)
     checkout="$(chezmoi source-path 2>/dev/null || echo "$DOTFILES_DIR")"
@@ -115,16 +172,32 @@ case "$cmd" in
     stamp_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-mise-stamp.XXXXXX")"
     trap 'rm -rf "$stamp_dir"' EXIT
     export DOTFILES_MISE_SNAPSHOT_STAMP="$stamp_dir/snapshot-done"
+    export DOTFILES_MISE_PRUNE_FAILED="$stamp_dir/prune-failed"
     # Track existing targets before the capture opens so even the first apply
     # has a real pre-bootstrap checkpoint for `mise dot undo`.
     if [ "$dry_run" -eq 0 ]; then
       DOTFILES_MISE_BIN="$DOTFILES_MISE_BIN" bash "$DOTFILES_DIR/mise/hooks/track-targets.sh"
     fi
+    bootstrap=("$DOTFILES_MISE_BIN" ${env_args[@]+"${env_args[@]}"} bootstrap --yes --force-dotfiles ${extra_args[@]+"${extra_args[@]}"})
+    if git_settings_selected && [ -n "$(old_prune_tags_files)" ]; then
+      if [ "$dry_run" -eq 1 ]; then
+        while IFS= read -r file; do
+          home_label='~'
+          echo "Would remove fetch.pruneTags = true from ${file/#"$HOME"/$home_label}"
+        done < <(old_prune_tags_files)
+      else
+        bootstrap=(bash "$DOTFILES_DIR/bin/dotfiles-mise" __remove-prune-tags "${bootstrap[@]}")
+      fi
+    fi
     label="dotfiles-mise $cmd"
-    run_mise ${env_args[@]+"${env_args[@]}"} dot capture --label "$label" -- \
-      "$DOTFILES_MISE_BIN" ${env_args[@]+"${env_args[@]}"} bootstrap --yes --force-dotfiles ${extra_args[@]+"${extra_args[@]}"}
+    run_mise ${env_args[@]+"${env_args[@]}"} dot capture --label "$label" -- "${bootstrap[@]}"
+    # The setting that stays deletes local tags at the next fetch.
+    [ ! -e "$DOTFILES_MISE_PRUNE_FAILED" ] || exit 1
     ;;
   undo)
-    run_mise dot undo --yes
+    rc=0
+    run_mise dot undo --yes || rc=$?
+    restore_prune_tags || rc=1
+    exit "$rc"
     ;;
 esac

@@ -184,12 +184,20 @@ else
       need "Fix the failing checks" "dotfiles doctor --fix"
     fi
   else
-    last="$(grep '"task":"doctor"' "$STATS" 2>/dev/null | tail -1)"
+    last="" history_rc=0
+    if [ -e "$STATS" ] || [ -L "$STATS" ]; then
+      # grep returns 1 for an empty history and 2 for a read failure.
+      last="$(grep '"task":"doctor"' "$STATS" 2>/dev/null | tail -1)" || history_rc=$?
+    fi
     ts="$(printf '%s' "$last" | sed -n -E 's/.*"timestamp":"([^"]+)".*/\1/p')"
     pass="$(printf '%s' "$last" | sed -n -E 's/.*"pass":([0-9]+).*/\1/p')"
     failn="$(printf '%s' "$last" | sed -n -E 's/.*"fail":([0-9]+).*/\1/p')"
     then_s="$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$ts" +%s 2>/dev/null || date -u -d "$ts" +%s 2>/dev/null || echo "")"
-    if [ -z "$last" ]; then
+    if [ "$history_rc" -gt 1 ]; then
+      echo -e "${YELLOW}?${NC} Cannot read doctor history. Check access to the stats file."
+      need "Check health" "dotfiles doctor"
+      health_problem=1
+    elif [ -z "$last" ]; then
       echo -e "${YELLOW}?${NC} Health: no doctor run recorded yet."
       need "Check health" "dotfiles doctor"
     elif [[ "$last" != *'}' || -z "$ts" || -z "$then_s" || -z "$pass" || -z "$failn" ]]; then

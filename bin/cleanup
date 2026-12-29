@@ -95,7 +95,11 @@ clean() {
         local run=(bash -c "$cmd")
         [ -z "$CLEAN_LIMIT" ] || run=(run_with_timeout "$CLEAN_LIMIT" "${run[@]}")
         if ! "${run[@]}" 2>/dev/null; then
-          warn "Skipped $label: its clean command failed"
+          if [ "${4:-}" = removal ]; then
+            removal_failed "$label"
+          else
+            warn "Skipped $label: its clean command failed"
+          fi
           return 0
         fi
         clean_worked=$((clean_worked + 1))
@@ -273,7 +277,7 @@ cleanup_main() {
   # (2.8 GB for a Rosetta-era x64 Node on the owner's Mac) are never read.
   if [ -d "$HOME/.cache/node-compile" ]; then
     # shellcheck disable=SC2016 # Expand HOME in the child shell.
-    clean "Node compile cache (>14d)" "" 'fd -t d -d 1 --changed-before 14d . "$HOME/.cache/node-compile" --exec rm -rf {} 2>/dev/null'
+    clean "Node compile cache (>14d)" "" 'fd -t d -d 1 --changed-before 14d . "$HOME/.cache/node-compile" --exec rm -rf {} 2>/dev/null' removal
   fi
 
   # Xcode derived data (if exists)
@@ -282,7 +286,7 @@ cleanup_main() {
   # macOS system logs (user-level)
   if [ -d "$HOME/Library/Logs" ]; then
     # shellcheck disable=SC2016 # Expand HOME in the child shell.
-    clean "User logs" "$HOME/Library/Logs" 'fd -e log --changed-before 14d . "$HOME/Library/Logs" --exec rm -f {} 2>/dev/null'
+    clean "User logs" "$HOME/Library/Logs" 'fd -e log --changed-before 14d . "$HOME/Library/Logs" --exec rm -f {} 2>/dev/null' removal
   fi
 
   # Old crash reports

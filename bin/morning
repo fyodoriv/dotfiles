@@ -76,11 +76,9 @@ if [ ! -f "$DOCTOR_BIN" ] || [ ! -r "$DOCTOR_BIN" ]; then
 else
   # Doctor can report failed checks. Keep its summary and finish the briefing.
   summary=$(bash "$DOCTOR_BIN" 2>/dev/null | tail -3) || health_rc=$?
-  if [ -n "$summary" ]; then
-    printf '%s\n' "$summary"
-  else
-    echo "Health check returned no report. Run dotfiles doctor."
-    health_rc=1
+  if [ -n "$summary" ]; then printf '%s\n' "$summary"; fi
+  if [ "$health_rc" -ne 0 ]; then
+    echo "Health check failed. Run dotfiles doctor."
   fi
 fi
 
@@ -155,9 +153,12 @@ echo ""
 time_saved_summary=$(get_time_saved_summary)
 echo -e "  ${GREEN}⏱${NC}  Dotfiles: $time_saved_summary"
 
+if [ "$health_rc" -ne 0 ]; then
+  log_run morning "$repos_pulled" error
+  exit "$health_rc"
+fi
 log_run morning "$repos_pulled"
 
 echo ""
-[ "$health_rc" -eq 0 ] || exit "$health_rc"
 echo -e "${GREEN}Ready to code!${NC} 🚀"
 echo ""

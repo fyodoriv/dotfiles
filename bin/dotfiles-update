@@ -104,6 +104,14 @@ agentbrew_phase() {
     phase agents agentbrew sync --pull --agentfile "$agentfile"
     return 0
   fi
+  local PATH="$PATH"
+  if [ -f "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ]; then
+    # shellcheck source=../lib/dotfiles-agent-node.sh
+    if ! source "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" || ! dotfiles_prepare_agent_sync; then
+      echo "○ agentbrew sync skipped: Node.js Foundation publisher is blocked (endpoint-policy safe mode)"
+      return 0
+    fi
+  fi
   # agentbrew also applies ./Agentfile.yaml, after --agentfile, so sync from
   # $HOME (#1429). A failed phase exits, so popd only runs after success.
   pushd "$HOME" >/dev/null

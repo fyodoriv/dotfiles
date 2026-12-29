@@ -350,6 +350,20 @@ STUB
   done
 }
 
+@test "approved Node changes PATH only during update refresh" {
+  merged_refresh_fixture path
+  mkdir -p "$HOME/.local/state/dotfiles" "$TEST_DIR/approved"
+  touch "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked"
+  export DOTFILES_AGENT_NODE_BIN="$TEST_DIR/approved/node"
+  make_recording_stub "$DOTFILES_AGENT_NODE_BIN" approved "$INVOCATIONS"
+  make_recording_stub "$STUB_BIN/node" default "$INVOCATIONS"
+  printf '#!/bin/bash\nnode\n' > "$STUB_BIN/agentbrew"
+  printf '#!/bin/bash\nnode\n' > "$STUB_BIN/dotfiles-upgrade"
+  run env PATH="$STUB_BIN:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  [ "$status" -eq 0 ]
+  [ "$(grep -E '^(approved|default)$' "$INVOCATIONS")" = $'approved\ndefault' ]
+}
+
 @test "a live upgrade lock prevents even the update pull" {
   merged_refresh_fixture path
   export DOTFILES_LOCK="$HOME/.dotfiles.lock"

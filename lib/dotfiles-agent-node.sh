@@ -47,6 +47,14 @@ dotfiles_use_agent_node() {
   export PATH
 }
 
+# Both sync phases call this when the blocked-publisher marker exists.
+# Limit the PATH change to the caller's sync phase.
+dotfiles_prepare_agent_sync() {
+  [ "${DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER:-0}" != "1" ] || return 0
+  dotfiles_use_agent_node || return 1
+  echo "→ agentbrew sync uses approved agent Node $(dotfiles_agent_node_bin)"
+}
+
 # True when a LaunchAgent plist would run the blocked Node: its program is the
 # blocked binary, or the first `node` on its PATH is. A blocked bin later on
 # PATH (for example fnm after the approved Node) never runs for a bare `node`.

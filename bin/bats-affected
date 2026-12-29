@@ -444,6 +444,10 @@ for file in "${changed_files[@]}"; do
       if [[ "$file" == home/* || "$file" == symlink_dot_* || "$file" == dot_* || "$file" == private_dot_* ]]; then
         affected+=("$TESTS_DIR/chezmoi.bats")
       fi
+      # launchagents.bats reads the whole folder, so it names few files.
+      if [[ "$file" == launchagents/* ]]; then
+        affected+=("$TESTS_DIR/launchagents.bats")
+      fi
       # module changes affect doctor tests; modules.bats checks each folder
       if [[ "$file" == modules/* ]]; then
         affected+=("$TESTS_DIR/doctor.bats" "$TESTS_DIR/modules.bats")

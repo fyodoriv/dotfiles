@@ -133,7 +133,7 @@ STUB
   cat "$NEW_HOME/.config/agentbrew/Agentfile.yaml"
 }
 
-OWNER_RULE_PATTERN='Needed from you|get_bootstrap_profile|commit_session_legacy|search memory|Augment|Windsurf|Devin|Approved-family|approved repo families|owner-rules/workflow\.md'
+OWNER_RULE_PATTERN='Needed from you|memory_bootstrap_profile|memory_search|memory_commit_session|get_bootstrap_profile|commit_session_legacy|search memory|Augment|Windsurf|Devin|Approved-family|approved repo families|owner-rules/workflow\.md'
 OWNER_RULES_POINTER='.config/agentbrew/owner-rules/workflow.md'
 
 _pending_footer_export() {
@@ -271,7 +271,7 @@ _owner_rules_export() {
 @test "owner's merged Agentfile and owner-rules file keep every owner-only line" {
   run _owner_rules_export
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  for want in 'Needed from you' get_bootstrap_profile commit_session_legacy 'search memory' \
+  for want in 'Needed from you' memory_bootstrap_profile memory_search memory_commit_session 'search memory' \
       Augment Windsurf Approved-family 'approved repo families' 'lifecycle scope' \
       'Before the Needed-from-you line asks for anything'; do
     [[ "$output" == *"$want"* ]] || { echo "owner Agentfile lacks: $want"; return 1; }

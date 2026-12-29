@@ -213,9 +213,9 @@ rules: |
   or guessable hashes. Test cache invalidation. Run all for unknown dependencies.
   Keep the required final gate.
   Run every heavy command (suite, e2e, browser, timing) via `heavy-run <command>`.
-  Use --exclusive only for timing. Never raise queue or project slots without owner consent.
-  Start in the background. Log to a file. Work while queued. Push if approved.
+  Use --exclusive for timing only. Never raise queue or project slots without owner consent.
+  Run in background. Log to file. Work meanwhile. Push if approved.
   Count only green hosted CI with equivalent checks on this change and base.
-  Keep local-only checks queued until done. Never bypass gates, privacy or approvals.
+  Keep local-only checks queued. Claim only when done. Never bypass gates, privacy or approvals.
   Never drive AppleScript, keystrokes, or window activation to stage a terminal
   image; that steals focus and can type into whatever is frontmost.

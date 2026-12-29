@@ -167,9 +167,11 @@ check_rule() {
     $0 ~ end && active { found=1; exit }
     $0 ~ start { active=1 }
     active { print }
-    END { if (!found) exit 1 }
+    END { if (!found) exit 1; printf "." }
   ' "$file")" || { echo "Missing rule boundaries: $start to $end"; return 1; }
-  bytes="$(printf '%s\n' "$rule" | wc -c)"
+  # Remove the marker that protects trailing newlines in command substitution.
+  rule="${rule%.}"
+  bytes="$(printf '%s' "$rule" | wc -c)"
   rule="$(printf '%s' "$rule" | awk '{$1=$1; printf "%s ", $0}')"
   for duty in "$@"; do
     [[ "$rule" == *"$duty"* ]] || { echo "Missing duty: $duty"; return 1; }
@@ -201,14 +203,14 @@ check_rule() {
     'Run all for unknown dependencies' \
     'Keep the required final gate' \
     'Run every heavy command (suite, e2e, browser, timing) via `heavy-run <command>`' \
-    'Use --exclusive only for timing' \
+    'Use --exclusive for timing only' \
     'Never raise queue or project slots without owner consent' \
-    'Start in the background' \
-    'Log to a file' \
-    'Work while queued' \
+    'Run in background' \
+    'Log to file' \
+    'Work meanwhile' \
     'Push if approved' \
     'Count only green hosted CI with equivalent checks on this change and base' \
-    'Keep local-only checks queued until done' \
+    'Keep local-only checks queued. Claim only when done' \
     'Never bypass gates, privacy or approvals'
 }
 
@@ -311,11 +313,10 @@ check_rule() {
   agentfile="$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md"
 
   grep -q "memory_bootstrap_profile.*task_summary" "$agentfile"
-  grep -Fq 'memory_search' "$agentfile"
+  grep -Fq 'Use memory_search to search ranked memory and mistake notes' "$agentfile"
   grep -Fq 'memory_commit_session once' "$agentfile"
   grep -Fq 'Only on unknown-tool errors use get_bootstrap_profile or commit_session_legacy respectively.' "$agentfile"
   [ "$(grep -Ec 'get_bootstrap_profile|commit_session_legacy' "$agentfile")" -eq 1 ]
-  grep -q "search ranked memory and mistake notes" "$agentfile"
   grep -q "decisions as {what, why}" "$agentfile"
   grep -q "errors as {error, tool, resolution}" "$agentfile"
   grep -q "user corrections as {original, corrected_to}" "$agentfile"

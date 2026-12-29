@@ -50,10 +50,20 @@ is announced. The `quota-sprint` skill holds the check
 
 ## Shared memory
 
-At session start, when the memory MCP is available, call get_bootstrap_profile with this agent's ID and current task_summary, then search ranked memory and mistake notes before consequential decisions.
-Before answering questions about local repositories, architecture, configuration, operations, or domain workflows, automatically search memory with the task and relevant repo/topic tags. Prefer current-revision repo-procedure and pattern memories over generic repo-docs dossiers; if grounded memory is missing or stale, read the current source docs, answer from them, and store the reusable correction with source paths and revision.
-Before the final response after substantive work, when the memory MCP is available, call commit_session_legacy once; encode decisions as {what, why}, errors as {error, tool, resolution}, and user corrections as {original, corrected_to}.
-Store only reusable context under project/topic/agent tags; never secrets, credentials, raw transcripts, or transient logs.
+If memory is available and the profile is missing, call memory_bootstrap_profile with the agent ID and task_summary.
+Use memory_search to search ranked memory and mistake notes before decisions.
+Before answering questions about local repos, architecture, configuration,
+operations or workflows, automatically search memory by task and repo or topic.
+Prefer current-revision repo-procedure and pattern notes over general summaries.
+If notes are missing or stale, answer from current sources and
+store the reusable correction with source paths and revision.
+
+After substantive work, call memory_commit_session once before the final reply
+if memory is available. Record decisions as {what, why},
+errors as {error, tool, resolution} and user corrections as {original, corrected_to}.
+Only on unknown-tool errors use get_bootstrap_profile or commit_session_legacy respectively.
+Tag reusable facts by project, topic and agent. Never store secrets, credentials,
+raw transcripts or temporary logs.
 
 ## App building
 

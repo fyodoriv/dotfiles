@@ -142,7 +142,10 @@ Migration inventory uses the same path filter for PRs and pushes to
 `feat/chezmoi`. The filter names the ledger tool and the sources that the
 hand-kept reviews in `tests/fixtures/migration-receipts/` pin. Both inventory
 jobs run `scripts/inventory-ledger-refresh.sh` in their own checkout before
-the tests, and push nothing. You do not refresh the ledgers in your PR. The
+the tests, and push nothing. The Linux CI job does the same when
+`scripts/rust-affected.sh` selects the migration inventory crate. It builds
+the scanner first. Local runs leave the checkout alone.
+You do not refresh the ledgers in your PR. The
 daily [ledger refresh](../.github/workflows/inventory-ledger-refresh.yml)
 updates the committed copy.
 

@@ -19,6 +19,11 @@ cd rust
 ../bin/heavy-run cargo build --locked --offline --release --manifest-path hook-status/Cargo.toml
 
 if [ -z "$base" ] || [[ "$changed" == *rust/migration-inventory/* ]]; then
-  (cd migration-inventory && ../../bin/heavy-run cargo test --locked --offline &&
-    ../../bin/heavy-run cargo build --locked --offline --release)
+  (cd migration-inventory && ../../bin/heavy-run cargo build --locked --offline --release)
+  # The ledger tests compare against HEAD. Refresh only in the disposable
+  # Linux checkout, as in migration-inventory.yml. The refresh commits locally.
+  if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_OS:-}" = Linux ]; then
+    (cd .. && bash scripts/inventory-ledger-refresh.sh)
+  fi
+  (cd migration-inventory && ../../bin/heavy-run cargo test --locked --offline)
 fi

@@ -368,8 +368,11 @@ STUB
   merged_refresh_fixture path
   export DOTFILES_LOCK="$HOME/.dotfiles.lock"
   printf '%s\nupgrade\n' "$$" > "$DOTFILES_LOCK"
+  make_recording_stub "$STUB_BIN/sleep" sleep "$TEST_DIR/waits"
   run env PATH="$STUB_BIN:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
   [ "$status" -eq 75 ]
+  [[ "$output" == *"Timed out after 120s"* ]]
+  [ "$(awk '{ total += $2 } END { print total }' "$TEST_DIR/waits")" -eq 120 ]
   [ ! -e "$INVOCATIONS" ]
   [ "$(head -1 "$DOTFILES_LOCK")" = "$$" ]
 }

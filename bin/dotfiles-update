@@ -142,7 +142,7 @@ if [ "$DRY_RUN" -eq 0 ]; then
   # Keep one lock across pull and apply, including apply's quiet doctor.
   # shellcheck source=../lib/lock.sh
   source "$DOTFILES_DIR/lib/lock.sh"
-  acquire_lock update || exit 75
+  wait_for_lock update 120 || exit 75
 fi
 
 phase pull git -C "$DOTFILES_DIR" pull --rebase

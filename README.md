@@ -568,9 +568,20 @@ dotfiles diff               # preview pending changes without writing
 ```
 
 `dotfiles update` takes the shared lock before pulling and keeps it through
-apply and its quiet doctor check. If another job holds the lock, update exits
-with status 75 before changing the checkout. Retry after the job finishes.
+apply and its quiet doctor check. If another job holds the lock, update waits
+up to 120 seconds, then exits with status 75 without changing the checkout.
+Retry after the job finishes.
 `dotfiles apply --pull` also waits for the lock before pulling.
+
+**First update from a December 2026 checkout.** The old updater pulls before
+locking. On a clean `feat/chezmoi` checkout, run these commands once to hold
+the lock through the first pull and apply, then start the new updater.
+
+```bash
+cd "$(dotfiles cd)" &&
+bash -c 'source lib/lock.sh && wait_for_lock bootstrap 120 && git pull --ff-only && DOTFILES_LOCK_HOLDER=$$ bin/dotfiles apply --no-fix' &&
+bin/dotfiles update
+```
 
 The update prints the duration of each phase it ran. If it receives TERM,
 INT, HUP or ALRM, it writes the completed times and the elapsed time of the

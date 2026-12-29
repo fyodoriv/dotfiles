@@ -101,25 +101,46 @@ if [ -L "$SETTINGS" ]; then
   SETTINGS="$(readlink -f "$SETTINGS")"
 fi
 
+# Validate and merge the same bytes. Each write owns a fresh snapshot.
+SNAPSHOT="$(mktemp "$(dirname "$SETTINGS")/.settings.snapshot.XXXXXX")"
+TMP=""
+trap 'rm -f "$SNAPSHOT" "$TMP"' EXIT
+
+_read_settings() {
+  if [ -e "$SETTINGS" ]; then
+    HAD_SETTINGS=true
+    cat "$SETTINGS" > "$SNAPSHOT"
+  else
+    HAD_SETTINGS=false
+    : > "$SNAPSHOT"
+  fi
+}
+
 _install_settings() {
   if [ -e "$SETTINGS" ]; then
     chmod "$(stat -c '%a' "$SETTINGS" 2>/dev/null || stat -f '%Lp' "$SETTINGS")" "$TMP"
   fi
+  if { "$HAD_SETTINGS" && ! cmp -s "$SNAPSHOT" "$SETTINGS"; } ||
+     { ! "$HAD_SETTINGS" && [ -e "$SETTINGS" ]; }; then
+    echo "✗ $SETTINGS changed during the merge. Finish editing and retry dotfiles apply." >&2
+    exit 1
+  fi
   mv "$TMP" "$SETTINGS"
+  TMP=""
 }
 
 _new_settings_tmp() {
   TMP="$(mktemp "$(dirname "$SETTINGS")/.settings.json.XXXXXX")"
-  trap 'rm -f "$TMP"' EXIT
 }
 
 # Read current state, defaulting to {} if file missing/empty.
-if [ -s "$SETTINGS" ]; then
-  jq -se 'length == 1 and (.[0] | type == "object")' "$SETTINGS" >/dev/null 2>&1 || {
+_read_settings
+if [ -s "$SNAPSHOT" ]; then
+  jq -se 'length == 1 and (.[0] | type == "object")' "$SNAPSHOT" >/dev/null 2>&1 || {
     echo "⚠ $SETTINGS is not a single JSON object — refusing to overwrite it. Restore one JSON object and retry." >&2
     exit 0
   }
-  CURRENT="$(cat "$SETTINGS")"
+  CURRENT="$(cat "$SNAPSHOT")"
 else
   CURRENT="{}"
 fi
@@ -139,6 +160,7 @@ _sync_claude_mcp_permissions() {
   _new_settings_tmp
   # A prefix cannot tell us who added a grant. Append only missing wildcards.
   # Read the grant array and the entire settings file before writing.
+  _read_settings
   if ! jq -s '
     if length == 2 and (.[1] | type == "object") then .
     else error("expected one settings object") end |
@@ -147,7 +169,7 @@ _sync_claude_mcp_permissions() {
     ($desired - $current) as $missing |
     select($missing != []) |
     .permissions.allow = ($current + $missing)
-  ' - "$SETTINGS" <<< "$grants" > "$TMP" 2>/dev/null; then
+  ' - "$SNAPSHOT" <<< "$grants" > "$TMP" 2>/dev/null; then
     echo "✗ Cannot merge MCP grants into $SETTINGS. Restore one JSON object with a valid permissions list and retry." >&2
     exit 1
   fi

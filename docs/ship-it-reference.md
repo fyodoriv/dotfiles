@@ -749,8 +749,8 @@ This is the default non-interactive way to attach an image. It works on
 github.com and on a GitHub Enterprise host.
 
 1. Connect over CDP to the signed-in agents Chrome on port `9223`.
-   In an Orca session, or when that Chrome is signed out, use the Orca browser
-   below.
+   In an Orca session, use the Orca browser below, also when that Chrome is
+   signed out.
 2. Open the PR in a background tab. Do not front it. Never call
    `page.bringToFront()` or any focus API.
 3. Call `setInputFiles` on the comment box `input[type=file]`.
@@ -765,21 +765,23 @@ github.com and on a GitHub Enterprise host.
 **In an Orca session**, Orca's own browser does the same. Do these steps before
 you ask the owner to sign in or to drag a picture:
 
-1. `orca browser tab create --worktree path:<worktree> --url <PR URL>`. The tab
-   opens behind the visible one.
-2. Check that the page is signed in: `orca browser eval` with
-   `!!document.querySelector('meta[name=user-login]')?.content`.
+1. `orca browser tab create --worktree path:<worktree> --url <PR URL> --json`.
+   The tab opens behind the visible one. Keep its `browserPageId`, and give
+   `--page <id>` to each command below. Without it a command can act on the tab
+   that the owner has open.
+2. Check that the page is signed in: `orca browser eval --page <id> --expression`
+   with `!!document.querySelector('meta[name=user-login]')?.content`.
 3. The newer GitHub page has no file input until you press the button "Paste,
    drop, or click to add files". Give that button a mark with `eval`, for
    example `data-up="1"`. Then run
-   `orca browser upload --element '[data-up="1"]' --files <picture>`, one picture
-   at a time.
-4. Read the tags from the box, run `orca browser clear` on it, then
+   `orca browser upload --page <id> --element '[data-up="1"]' --files <picture>`,
+   one picture at a time.
+4. Read the tags from the box, run `orca browser clear --page <id>` on it, then
    `orca browser tab close --page <id>`. Never submit the comment.
 5. After `gh pr edit`, open the PR once more and check that each `img` has a
    `naturalWidth` above 0.
 
-Before you upload, redact or skip any screenshot that shows private,
+For either way: before you upload, redact or skip any screenshot that shows private,
 personal, customer or employer data. Upload only images that are
 safe to make public, because the attachment URL is reachable even if the
 comment is never sent.

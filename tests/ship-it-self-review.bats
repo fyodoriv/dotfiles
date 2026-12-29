@@ -113,9 +113,9 @@ CMD="$BATS_TEST_DIRNAME/../commands/ship-it.md"
 
 @test "ship-it reference gives the Orca browser way when the agents Chrome is signed out" {
   grep -F -q '**In an Orca session**' "$REF"
-  grep -F -q 'orca browser upload --element' "$REF"
+  grep -F -q 'orca browser upload --page <id> --element' "$REF"
   grep -F -q 'meta[name=user-login]' "$REF"
-  grep -F -q 'orca browser clear' "$REF"
+  grep -F -q 'orca browser clear --page <id>' "$REF"
   grep -F -q 'orca browser tab close --page' "$REF"
 }
 

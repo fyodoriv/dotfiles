@@ -517,8 +517,13 @@ restore_chezmoi_config() {
     return $?
   fi
   tmp="$(mktemp "$dir/.restore.XXXXXX")" || return 1
-  if yq ".$RESTORE_CHEZMOI_UPDATE" "$backup" > "$tmp" && mv "$tmp" "$CHEZMOI_CONFIG"; then
-    return 0
+  if yq ".$RESTORE_CHEZMOI_UPDATE" "$backup" > "$tmp"; then
+    # A move would put a file in place of a link and leave its target as it is.
+    if [ -L "$CHEZMOI_CONFIG" ]; then
+      cat "$tmp" > "$CHEZMOI_CONFIG" && rm -f "$tmp" && return 0
+    else
+      mv "$tmp" "$CHEZMOI_CONFIG" && return 0
+    fi
   fi
   rm -f "$tmp"
   say "Could not restore chezmoi config while preserving the current schedule opt-outs."

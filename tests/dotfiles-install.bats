@@ -1411,15 +1411,16 @@ exec /bin/date "$@"'
 }
 
 # The config is a link to personal.yaml. $1 is the target the backup recorded:
-# empty for a config that was not a link then.
+# empty for a config that was not a link then. $2 and $3 are the config now and
+# in the backup.
 restore_linked_config() {
   local dir="$XDG_STATE_HOME/dotfiles/install-backups/20260101-000000"
   local config="$HOME/.config/chezmoi/chezmoi.yaml"
   mkdir -p "$dir"
-  printf 'new-config\n' > "$TEST_DIR/personal.yaml"
+  printf '%b\n' "${2:-new-config}" > "$TEST_DIR/personal.yaml"
   rm -f "$config"; ln -s "$TEST_DIR/personal.yaml" "$config"
   [ -z "$1" ] || printf '%s\n' "$1" > "$dir/config-link"
-  printf 'old-config\n' > "$dir/chezmoi.yaml"
+  printf '%b\n' "${3:-old-config}" > "$dir/chezmoi.yaml"
   printf '%s\n' "$config" > "$dir/config-path"
   printf '.config/chezmoi/chezmoi.yaml\n' > "$dir/present.txt"
   : > "$dir/absent.txt"; : > "$dir/launchagents.txt"; : > "$dir/defaults-absent.txt"
@@ -1434,6 +1435,16 @@ restore_linked_config() {
   restore_linked_config "$TEST_DIR/personal.yaml"
   [ "$(cat "$TEST_DIR/personal.yaml")" = old-config ] || { echo "$output"; return 1; }
   [[ "${lines[${#lines[@]}-1]}" == *"Restored files"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore writes through an unchanged config link and keeps a schedule off (#1766)" {
+  stub chezmoi 'cfg="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
+    [ "${2:-}" != --config ] || cfg="$3"
+    if grep -q "auto_sync: true" "$cfg"; then echo "true false false core true"
+    else echo "false false false core true"; fi'
+  restore_linked_config "$TEST_DIR/personal.yaml" 'data:\n  auto_sync: false' 'data:\n  auto_sync: true\nfrom: backup'
+  [ "$(yq '.from' "$TEST_DIR/personal.yaml")" = backup ] || { echo "$output"; cat "$TEST_DIR/personal.yaml"; return 1; }
+  [ "$(yq '.data.auto_sync' "$TEST_DIR/personal.yaml")" = false ] || { echo "$output"; cat "$TEST_DIR/personal.yaml"; return 1; }
 }
 
 @test "restore keeps a config link made after the backup (#1766)" {

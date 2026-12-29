@@ -99,12 +99,25 @@ jobs:
       - name: Check that production code does not throttle processes
         if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         run: ./bin/heavy-run bats tests/no-process-throttling.bats
+      - name: Prove all five upgrade regressions against the PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git restore --source="$BASE_SHA" -- lib/plugin-extensions.sh .chezmoiscripts/run_onchange_launchagents.sh.tmpl bin/dotfiles-retire-keepawake
+          filter='an unreadable lock preserves|an explicit opt-out unloads|recover an unloaded matching plist|the apply script fails on plugin bootstrap|a registered job and an old marker'
+          rc=0
+          ./bin/heavy-run bats --tap --filter "$filter" tests/plugin-extensions.bats tests/opencode-service.bats tests/retire-keepawake.bats > "$RUNNER_TEMP/base.tap" || rc=$?
+          cat "$RUNNER_TEMP/base.tap"
+          test "$rc" = 1
+          test "$(grep -Ec "^not ok [0-9]+ .*($filter)" "$RUNNER_TEMP/base.tap")" = 5
       - name: Run affected Bats files via bin/bats-affected
         if: github.event_name == 'pull_request'
         env:
           BATS_AFFECTED_BASE: ${{ github.event.pull_request.base.sha }}
           DOCS_ONLY: ${{ steps.scope.outputs.docs_only }}
         run: |
+          git restore --source=HEAD -- lib/plugin-extensions.sh .chezmoiscripts/run_onchange_launchagents.sh.tmpl bin/dotfiles-retire-keepawake
           # A docs-only PR runs just the docs checks; the step still reports.
           if [ "$DOCS_ONLY" = true ]; then
             ./bin/heavy-run bats tests/docs-links.bats tests/docs-contract.bats

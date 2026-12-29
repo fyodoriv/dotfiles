@@ -184,7 +184,7 @@ create_test_repo() {
   new_head="$(git -C "$replacement" rev-parse HEAD)"
   git -C "$repo" remote set-url origin "$TEST_DIR/replacement.git"
   git -C "$repo" fetch --quiet
-  ! git -C "$repo" merge-base "$old_head" "$new_head"
+  ! git -C "$repo" merge-base "$old_head" "$new_head" || false
   git -C "$repo" config pull.rebase true
 
   run bash "$MORNING_CMD"

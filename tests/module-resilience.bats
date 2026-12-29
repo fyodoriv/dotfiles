@@ -106,7 +106,7 @@ teardown() { rm -rf "$TEST_DIR"; }
   awk -v first="$TEST_DIR/first-sleepwatcher" -v second="$TEST_DIR/second-sleepwatcher" \
     '{ gsub("/opt/homebrew/sbin/sleepwatcher", first); gsub("/usr/local/sbin/sleepwatcher", second); print }' \
     "$TEST_DIR/original-check" > "$TEST_DOTFILES/modules/resilience/doctor.sh"
-  ! grep -qE '/opt/homebrew/sbin/sleepwatcher|/usr/local/sbin/sleepwatcher' "$TEST_DOTFILES/modules/resilience/doctor.sh"
+  ! grep -qE '/opt/homebrew/sbin/sleepwatcher|/usr/local/sbin/sleepwatcher' "$TEST_DOTFILES/modules/resilience/doctor.sh" || false
   grep -Fq "$TEST_DIR/first-sleepwatcher" "$TEST_DOTFILES/modules/resilience/doctor.sh"
   grep -Fq "$TEST_DIR/second-sleepwatcher" "$TEST_DOTFILES/modules/resilience/doctor.sh"
   [ ! -e "$TEST_DIR/first-sleepwatcher" ] && [ ! -e "$TEST_DIR/second-sleepwatcher" ]
@@ -162,7 +162,7 @@ case "$*" in
     if [ -e "$AC_TIMER_FIXTURE/wrote" ]; then
       printf 'AC Power:\n sleep 1\n disksleep 10\n'
     else
-      printf 'AC Power:\n sleep 0\n disksleep 0\n'
+      printf 'AC Power:\n sleep 30\n disksleep 20\n'
     fi
     ;;
   '-c sleep 1 disksleep 10') printf 'write\n' >> "$AC_TIMER_FIXTURE/wrote" ;;
@@ -172,6 +172,7 @@ SH
   chmod +x "$TEST_DOTFILES/bin/"{chezmoi,sudo,pmset}
   ln -s "$(command -v jq)" "$TEST_DOTFILES/bin/jq"
   export AC_TIMER_FIXTURE="$TEST_DIR"
+  export DOTFILES_MACOS_PREFERENCES=true DOTFILES_MACOS_GROUPS_OFF=""
   export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_CACHE_HOME="$TEST_HOME/.cache" XDG_STATE_HOME="$TEST_HOME/.local/state"
   export DOTFILES_BREW_PREFIX="$TEST_DIR/no-brew" DOTFILES_DOCTOR_NOTIFY=0
   export PATH="$TEST_DOTFILES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -191,6 +192,19 @@ SH
 
   : > "$TEST_DIR/attempts"
   touch "$TEST_DIR/allow"
+  # An excluded power group must prevent even a passwordless repair (#1724).
+  DOTFILES_MACOS_GROUPS_OFF=power run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience </dev/null
+  [ "$status" -eq 0 ]
+  jq -e 'any(.[]; .id == "resilience.ac_idle_timers_normal" and .status == "skip")' <<< "$output"
+  [ ! -s "$TEST_DIR/attempts" ]
+  [ ! -e "$TEST_DIR/wrote" ]
+
+  DOTFILES_MACOS_PREFERENCES=false run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience </dev/null
+  [ "$status" -eq 0 ]
+  jq -e 'any(.[]; .id == "resilience.ac_idle_timers_normal" and .status == "skip")' <<< "$output"
+  [ ! -s "$TEST_DIR/attempts" ]
+  [ ! -e "$TEST_DIR/wrote" ]
+
   run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience </dev/null
   [ "$status" -eq 0 ]
   [ "$(cat "$TEST_DIR/attempts")" = '-n pmset -c sleep 1 disksleep 10' ]
@@ -257,7 +271,7 @@ SH
   export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_CACHE_HOME="$TEST_HOME/.cache" XDG_STATE_HOME="$TEST_HOME/.local/state"
   export DOTFILES_BREW_PREFIX="$TEST_DIR/no-brew"
   export PATH="$TEST_DOTFILES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-  ! command -v mas >/dev/null
+  ! command -v mas >/dev/null || false
   for name in brew open dotfiles-resilience-setup; do
     [ -x "$TEST_DOTFILES/bin/$name" ]
     [ "$(command -v "$name")" = "$TEST_DOTFILES/bin/$name" ]
@@ -490,7 +504,7 @@ EOF
   export XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_CACHE_HOME="$TEST_HOME/.cache" XDG_STATE_HOME="$TEST_HOME/.local/state"
   export DOTFILES_BREW_PREFIX="$TEST_DIR/no-brew" DOTFILES_DOCTOR_NOTIFY=0
   export PATH="$TEST_DOTFILES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-  ! command -v tmux >/dev/null
+  ! command -v tmux >/dev/null || false
   for name in brew dotfiles; do [ "$(command -v "$name")" = "$TEST_DOTFILES/bin/$name" ]; done
   run bash "$TEST_DOTFILES/bin/dotfiles-doctor" --fix --json --module resilience
   [ "$status" -eq 1 ]

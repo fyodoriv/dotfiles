@@ -50,7 +50,7 @@ run_brew_stage() {
   write_config false
   run run_brew_stage
   [ "$status" -eq 0 ]
-  ! grep -q 'opencode-desktop' "$BUNDLE_OBSERVED"
+  ! grep -q 'opencode-desktop' "$BUNDLE_OBSERVED" || false
   ! grep -q 'opencode-desktop' "$BREW_CALLS"
 }
 

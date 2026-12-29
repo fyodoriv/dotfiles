@@ -829,7 +829,7 @@ ROWS
   [ "$status" -eq 0 ]
   [ "$(grep -Fxc 'old mode 100644' <<< "$output")" -eq 10 ]
   [ "$(grep -Fxc 'new mode 100600' <<< "$output")" -eq 10 ]
-  ! grep -q '^@@ ' <<< "$output"
+  ! grep -q '^@@ ' <<< "$output" || false
 
   [ ! -e "$MANAGED_APPLY_LOG" ]
   while read -r module name source target; do

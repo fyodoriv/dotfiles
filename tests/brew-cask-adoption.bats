@@ -74,7 +74,7 @@ run_brew_stage() {
   sed -i.bak 's/profile: full/profile: core/' "$TEST_DIR/config.yaml"
   run run_brew_stage
   [ "$status" -eq 0 ]
-  ! grep -q '^tap "fyodoriv/tap"' "$BUNDLE_OBSERVED"
+  ! grep -q '^tap "fyodoriv/tap"' "$BUNDLE_OBSERVED" || false
   grep -Fxq 'brew "fyodoriv/tap/agentbrew-hook", trusted: true if Hardware::CPU.arm?' "$BUNDLE_OBSERVED"
 }
 
@@ -90,7 +90,7 @@ run_brew_stage() {
   run run_brew_stage
   [ "$status" -eq 0 ]
   [ -e "$LATER_STEP" ]
-  ! grep -q '^cask "maccy"' "$BUNDLE_OBSERVED"
+  ! grep -q '^cask "maccy"' "$BUNDLE_OBSERVED" || false
   grep -q '^brew "jq"' "$BUNDLE_OBSERVED"
   [[ "$output" == *maccy*"terminal"* ]]
   [[ "$output" != *"packages up to date"* ]]

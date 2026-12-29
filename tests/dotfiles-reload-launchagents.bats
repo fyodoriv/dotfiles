@@ -237,8 +237,8 @@ STUB
   run bash "$RELOAD_CMD"
   echo "$output"
   [ "$status" -eq 0 ]
-  ! grep -q 'bootout gui/[0-9]*/com.dotfiles.agent-browser-chrome' "$TEST_DIR/launchctl.log"
-  ! grep -q 'bootstrap .*com.dotfiles.agent-browser-chrome' "$TEST_DIR/launchctl.log"
+  ! grep -q 'bootout gui/[0-9]*/com.dotfiles.agent-browser-chrome' "$TEST_DIR/launchctl.log" || false
+  ! grep -q 'bootstrap .*com.dotfiles.agent-browser-chrome' "$TEST_DIR/launchctl.log" || false
   [[ "$output" == *"com.dotfiles.agent-browser-chrome is running and unchanged"* ]]
   grep -q 'bootout gui/[0-9]*/com.dotfiles.gui-path' "$TEST_DIR/launchctl.log"
 }

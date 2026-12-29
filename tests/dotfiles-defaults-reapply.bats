@@ -60,7 +60,7 @@ version() {
   [ "$(grep -c -- '-array-add' "$LOG")" -eq 2 ]
   grep -Fq "$HOME/apps" "$LOG"
   grep -Fq "$HOME/Downloads" "$LOG"
-  ! grep -q 'persistent-apps' "$LOG"
+  ! grep -q 'persistent-apps' "$LOG" || false
   version 26.1
   [ ! -s "$LOG" ]
 }
@@ -70,13 +70,13 @@ version() {
   run env VERSION=26 DENY=1 "$cmd"
   [ "$status" -ne 0 ]
   [[ "$output" == *KeyRepeat* ]]
-  ! grep -q write "$LOG"
+  ! grep -q write "$LOG" || false
   run env VERSION=26 FAIL=KeyRepeat "$cmd"
   [ "$status" -ne 0 ]
   [[ "$output" == *KeyRepeat* ]]
   version 26 --profile core
   grep -q KeyRepeat "$LOG"
-  ! grep -q AppleShowScrollBars "$LOG"
+  ! grep -q AppleShowScrollBars "$LOG" || false
   ! grep -q persistent-others "$LOG"
 }
 
@@ -109,6 +109,25 @@ version() {
   VERSION=26 bash "$HOME/check"
   grep -q KeyRepeat "$LOG"
   ! grep -q AppleShowScrollBars "$LOG"
+}
+
+@test "upgrade skips disabled defaults groups and Dock tiles (#1724)" {
+  local root="$BATS_TEST_DIRNAME/.." profile
+  version 15 --profile core
+  for profile in core full; do
+    chezmoi execute-template --source "$root" --override-data \
+      "{\"profile\":\"$profile\",\"macos_preferences\":true,\"macos_groups_off\":[\"defaults-core\",\"defaults-visual\"]}" \
+      < "$root/.chezmoiscripts/run_after_macos-upgrade.sh.tmpl" > "$HOME/check"
+    : > "$LOG"
+    if [ "$profile" = core ]; then
+      VERSION=26 bash "$HOME/check"
+      [ ! -s "$LOG" ]
+    else
+      VERSION=27 bash "$HOME/check"
+      grep -q write "$LOG"
+      if grep -Eq 'KeyRepeat|persistent-others|AppleShowScrollBars' "$LOG"; then return 1; fi
+    fi
+  done
 }
 
 # No program without Full Disk Access can write com.apple.universalaccess, so a

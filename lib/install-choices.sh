@@ -98,7 +98,12 @@ _choices_saved_state() {
 choices_checklist() {
   local want_prefs="${1:-}" want_agents="${2:-0}"
   local -a ids=() kinds=() labels=() loses=() saves=() on=()
-  local id kind label lose save i j n line tok any
+  local id kind label lose save i j n line tok any rows
+  # A process substitution hides jq failures, including partial output.
+  if ! rows="$(_choices_rows)" || [ -z "$rows" ]; then
+    echo "Cannot load the install checklist. Check jq and $INSTALL_CHOICES_FILE." >&2
+    return 1
+  fi
   while IFS=$'\t' read -r id kind label lose save; do
     ids+=("$id"); kinds+=("$kind"); labels+=("$label"); loses+=("$lose"); saves+=("$save")
     case "$save" in
@@ -110,7 +115,7 @@ choices_checklist() {
         if [ "$want_agents" = 1 ]; then on+=(1); else on+=("$(_choices_saved_state "$save")"); fi ;;
       *) on+=("$(_choices_saved_state "$save")") ;;
     esac
-  done < <(_choices_rows)
+  done <<< "$rows"
   n="${#ids[@]}"
 
   printf '\nChoose what dotfiles may change. Nothing is on until you check it.\n'

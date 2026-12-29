@@ -55,7 +55,7 @@ headless_apply() {
   [ "$status" -eq 0 ]
   [ "$(git config -f "$HOME/.gitconfig.local" user.email)" = "me@example.com" ]
   [ "$(git config -f "$HOME/.gitconfig.local" user.name)" = "Test User" ]
-  ! grep -q '^\[user\]' "$HOME/.gitconfig"
+  ! grep -q '^\[user\]' "$HOME/.gitconfig" || false
   # Effective identity through the include is unchanged.
   [ "$(git config --file "$HOME/.gitconfig" --includes user.email)" = "me@example.com" ]
 }

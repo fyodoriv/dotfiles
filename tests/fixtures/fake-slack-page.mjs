@@ -8,6 +8,7 @@
 //   FAKE_NO_DELETE_BUTTON  set: rows have no delete button
 //   INPUT_STATE   file: "1" when the main composer file input exists
 //   FAKE_INPUT_AFTER_CLICK  set: the input appears only after the attach click
+//   SEND_HIT  file: records a click on the icon-only Send button
 // FAKE_STUCK_MODAL: a delete click hides the row but the dialog stays open.
 // FAKE_OLD_DELETE_DIALOG: a "Delete message?" dialog is open before the click.
 // FAKE_DECOY: another modal (with its own confirm button) is open too;
@@ -126,10 +127,14 @@ const document = {
     if (sel.includes("thread")) {
       if (!process.env.FAKE_THREAD || !sel.includes(process.env.FAKE_THREAD)) return null;
       if (sel.includes("type=file")) return state() ? el("") : null;
-      if (!sel.includes("attach")) return null;
     }
     if (sel.includes("type=file")) return state() ? el("") : null;
-    if (sel.includes("attach")) {
+    // querySelector picks the first matching element in document order.
+    // Put Send before both attachment buttons, even for a selector list.
+    if (sel.includes("composer_send_button")) {
+      return el("", () => fs.writeFileSync(process.env.SEND_HIT, "1"));
+    }
+    if (sel.includes("shortcuts_attach_button") || sel.includes("composer_attach_button")) {
       return el("", () => { if (process.env.FAKE_INPUT_AFTER_CLICK) fs.writeFileSync(process.env.INPUT_STATE, "1"); });
     }
     return null;

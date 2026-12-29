@@ -103,7 +103,7 @@ agent() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"not installed on this Mac yet"* ]]
   [[ "$output" == *"Next: dotfiles install run --yes"* ]]
-  ! called install
+  ! called install || false
   ! called "chezmoi apply"
 }
 
@@ -116,7 +116,7 @@ agent() {
 @test "with a saved config and no chezmoi, start --yes runs the installer" {
   installed
   rm "$TEST_DIR/fakebin/chezmoi"
-  ! PATH="$TEST_DIR/fakebin:/usr/bin:/bin" command -v chezmoi
+  ! PATH="$TEST_DIR/fakebin:/usr/bin:/bin" command -v chezmoi || false
   PATH="$TEST_DIR/fakebin:/usr/bin:/bin" start --yes
   [ "$status" -eq 0 ]
   [ "$(grep -cx 'install run --yes' "$CALLS")" -eq 1 ]
@@ -259,7 +259,7 @@ agent() {
 @test "the start screen never uses sudo" {
   installed
   FAKE_STATUS=" M .zshrc" start --yes
-  ! called sudo
+  ! called sudo || false
   ! grep -v '^[[:space:]]*#' "$REPO_ROOT/bin/dotfiles-start" | grep -qw sudo
 }
 

@@ -107,13 +107,13 @@ sync_job_path() {
   run bash "$SYNC_PROBE" --fix
   [ "$status" -eq 1 ]
   [[ "$output" == *"tool-path $SYNC_LABEL: chezmoi is missing"* ]]
-  ! grep -q '^bootstrap ' "$TEST_DIR/calls"
+  ! grep -q '^bootstrap ' "$TEST_DIR/calls" || false
 
   printf '#!/bin/sh\nexit 0\n' > "$launcher"
   run bash "$SYNC_PROBE" --fix
   [ "$status" -eq 1 ]
   [[ "$output" == *"tool-path-unverified $SYNC_LABEL:"* ]]
-  ! grep -q '^bootstrap ' "$TEST_DIR/calls"
+  ! grep -q '^bootstrap ' "$TEST_DIR/calls" || false
 
   cp "$BATS_TEST_DIRNAME/../launchagents/bin/dotfiles-sync" "$launcher"
   cp "$TEST_DIR/job-chezmoi" "$TEST_DIR/job-bin/chezmoi"
@@ -855,7 +855,7 @@ JOBS
     [ -e "$AGENTS/com.dotfiles.$label.plist" ]
     [[ "$output" != *"$label"* ]]
   done
-  ! grep -Eq '^(bootstrap|kickstart) ' "$TEST_DIR/calls"
+  ! grep -Eq '^(bootstrap|kickstart) ' "$TEST_DIR/calls" || false
   ! grep -q '^bootout ' "$TEST_DIR/calls"
 }
 

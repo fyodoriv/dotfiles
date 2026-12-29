@@ -28,9 +28,16 @@ done
 
 json_file="$DOTFILES_DIR/data/macos-defaults.json"
 
-# Build the JSON value (proper type)
+# JSON stores booleans, but defaults read returns 1 or 0.
+expected="$value"
 case "$dtype" in
-  bool)   json_value=$([ "$value" = "true" ] && echo "true" || echo "false") ;;
+  bool)
+    case "$value" in
+      true|1) json_value=true; expected=1 ;;
+      false|0) json_value=false; expected=0 ;;
+      *) echo "Error: bool requires true, false, 1 or 0" >&2; exit 1 ;;
+    esac
+    ;;
   int)    json_value="$value" ;;
   float)  json_value="$value" ;;
   string) json_value="\"$value\"" ;;
@@ -60,7 +67,7 @@ mv "$tmp_file" "$json_file"
 # Add doctor check
 check_id="${module}.${key//[^a-zA-Z0-9_]/_}"
 desc="$key = $value"
-echo "check_defaults \"$check_id\" \"$desc\" \"$domain\" \"$key\" \"$value\" \"$dtype\"" >> "$DOTFILES_DIR/modules/$module/doctor.sh"
+echo "check_defaults \"$check_id\" \"$desc\" \"$domain\" \"$key\" \"$expected\" \"$dtype\"" >> "$DOTFILES_DIR/modules/$module/doctor.sh"
 
 echo "✓ Added default: $domain $key -$dtype $value"
 echo "  Data:   data/macos-defaults.json (script: $script)"

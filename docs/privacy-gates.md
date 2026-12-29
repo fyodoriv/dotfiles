@@ -22,6 +22,13 @@ migration saves it in `~/.gitconfig.user-backup`. If that write fails,
 apply stops. Check that the backup is a private, writable file and retry
 `dotfiles apply`. The identity in `~/.gitconfig.local` still wins.
 
+Uninstall checks the CLI checkout, its physical path and the source reported
+by `chezmoi source-path`. It recognizes links to the same files. It removes
+matching hooks paths from the regular `~/.gitconfig` and clears the template
+editor value when deleting the managed editor link.
+Check included files such as `~/.gitconfig.local` for separate overrides
+before deleting the checkout.
+
 ## Privacy & security gates
 
 This repo enforces a strict no-leak contract on its public history at

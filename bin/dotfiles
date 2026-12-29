@@ -425,7 +425,9 @@ case "$cmd" in
     # shellcheck source=../lib/apply-state.sh
     source "$DOTFILES_DIR/lib/apply-state.sh"
     # Per-user marker, cleared only after a successful repair pass.
-    _repairs_pending="$(apply_state_file).repairs-pending"
+    if [ "$_do_fix" -eq 1 ]; then
+      _repairs_pending="$(apply_state_file).repairs-pending"
+    fi
     _repair_only=0
     if [ "$_if_changed" -eq 1 ]; then
       if apply_state_current "$DOTFILES_DIR"; then

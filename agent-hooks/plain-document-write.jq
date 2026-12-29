@@ -182,13 +182,6 @@ def other_ref_spans:
   | select(all(.[2].Parts[]; .Type == "Lit" or .Type == "ParamExp"))
   | [.[0].Pos.Offset, .[0].End.Offset, "argument"];
 
-def inert_branch_spans:
-  [literal_argument_spans, repo_branch_comparison_spans,
-   current_branch_spans, directory_note_span, search_pattern_spans,
-   prose_spans, other_ref_spans]
-  | unique
-  | sort_by(.[0]) | reverse | .[] | @tsv;
-
 # Note bodies: a here-document with a quoted opener whose reader only keeps
 # the text (cat, git commit -F -, gh --body-file -). This is the one owner of
 # "which text is a note" for the Git guard. A body is data only when every
@@ -409,6 +402,40 @@ def listing_statement:
 def print_loop_words:
   select(all(.Stmts[]; listing_statement or ([folder_loop_words] | length) == 1))
   | .Stmts[] | folder_loop_words | .[];
+
+# A literal loop item appended to a fixed path stays one word. Accept
+# only a direct assignment followed by a directory test and a print.
+# Do not remove the loop or any other word from the command.
+def assigned_folder_spans:
+  select(all(.. | objects; .Type != "FuncDecl" and (.Name.Value? // "") != "IFS"))
+  | .Stmts[].Cmd | select(.Type == "ForClause" and .Loop.Type == "WordIter" and
+      .Select != true and (.Do | length) == 2 and (.Loop.Items | length) > 0)
+  | .Loop.Name.Value as $key
+  | select(($key | test("^[a-z][a-z0-9_]*$")) and
+      all(.Loop.Items[]; plain_word // "" | test("^[A-Za-z0-9_.-]+$")))
+  | .Do[0].Cmd as $set
+  | select($set.Type == "CallExpr" and ($set.Args | length) == 0 and ($set.Assigns | length) == 1)
+  | $set.Assigns[0] as $assign | $assign.Name.Value as $dir
+  | select($assign.Append != true and $assign.Index == null and
+      ($dir | test("^[a-z][a-z0-9_]*$")) and ($assign.Value.Parts | length == 2 and
+        .[0].Type == "Lit" and (.[0].Value | test("^[A-Za-z0-9_./-]+/$")) and
+        .[1].Short and (.[1] | loop_value($key))))
+  | .Do[1].Cmd | select(.Type == "BinaryCmd" and .Op == "&&")
+  | select([.X | simple_call | .Cmd.Args | length == 4 and
+      ([.[] | plain_word] == ["[", "-d", null, "]"]) and (.[2] | folder_word($dir))] == [true])
+  | .Y | simple_call | .Cmd.Args | select((.[0] | plain_word) == "echo")
+  | .[1:][] | .Parts[] | select(.Type == "DblQuoted" and .Dollar != true)
+  | .Parts[]? | select(.Type == "CmdSubst" and .Backquotes != true and (.Stmts | length) == 1)
+  | .Stmts[0] | simple_call | .Cmd.Args
+  | select(folder_git($dir) and (.[3] | plain_word) == "branch" and .[2].Parts[0].Short)
+  | [.[0].Pos.Offset, .[-1].End.Offset, "argument"];
+
+def inert_branch_spans:
+  [literal_argument_spans, repo_branch_comparison_spans,
+   current_branch_spans, directory_note_span, search_pattern_spans,
+   prose_spans, other_ref_spans, assigned_folder_spans]
+  | unique
+  | sort_by(.[0]) | reverse | .[] | @tsv;
 
 if $ARGS.named.mode == "issue-body" then issue_body_span
 elif $ARGS.named.mode == "branch-inert" then inert_branch_spans

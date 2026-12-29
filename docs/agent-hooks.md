@@ -347,8 +347,10 @@ note, a `grep` search, a loop that reads the current branch) and their
 real-delete twins.
 
 For branch checks, the shell parser can set aside the exact current-branch
-query inside a quoted print or GitHub CLI argument. Other substitutions in
-the same word still count. It also recognizes a literal pattern in a trusted
+query inside a quoted print or GitHub CLI argument. A loop can build a
+folder from a fixed path and literal names, check it and print the query.
+Other substitutions in the same word still count. The parser also
+recognizes a literal pattern in a trusted
 `rg -n` search piped to `head`, and a standalone `cat` writing a literal
 note under a quoted directory variable. A shell reading the note as code,
 a substitution in an expanding note, or a parse failure keeps the strict

@@ -414,7 +414,9 @@ git_words_delete_branch() {
       esac
     fi
     if [ "$uref" -eq 1 ]; then
-      case "$word" in -d|--stdin|refs/heads/*|refs/remotes/*) return 0 ;; esac
+      # A shell operator may be attached to the last option in this
+      # whitespace-only prefilter. The parsed check reads the full word.
+      case "${word%%[;&|)]*}" in -d|--stdin|refs/heads/*|refs/remotes/*) return 0 ;; esac
     fi
     if [ "$push" -eq 1 ] && [ "$word" = "." ]; then return 0; fi
     if [ "$br" -eq 1 ] || [ "$other" -eq 1 ]; then

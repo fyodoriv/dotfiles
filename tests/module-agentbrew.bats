@@ -1061,17 +1061,6 @@ SH
   # A different file can still forward every invocation to npm.
   printf '#!/bin/sh\nexec "%s/bin/claude" "$@"\n' "$TEST_DIR" > "$HOME/.local/bin/claude"
   chmod +x "$HOME/.local/bin/claude"
-  # Temporary comparison for #1724. Restore the previous doctor in this
-  # fixture only. Its repair must attempt the uninstall through the stub.
-  git -C "$BATS_TEST_DIRNAME/.." show a67da5df3789edd7a0869fd1f196dfb9b3096d69:modules/agentbrew/doctor.sh > "$TEST_DIR/before.sh"
-  (
-    repair=""
-    source "$TEST_DIR/before.sh"
-    bash -c "$repair"
-    [ -e "$TEST_DIR/uninstalled" ]
-  )
-  rm "$TEST_DIR/uninstalled"
-  # The parent shell still has the repaired command.
   run bash -c "$repair"
   [ ! -e "$TEST_DIR/uninstalled" ]
   rm "$HOME/.local/bin/claude"

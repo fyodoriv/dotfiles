@@ -673,3 +673,15 @@ run_hook_in() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"git -C <absolute repo path> branch -D <branch>"* ]]
 }
+
+@test "#1754 moving a unique tip needs a new branch or another retaining ref" {
+  merged_and_unmerged
+  run_hook 'git branch -f feat/u main'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"new branch"* ]]
+  git branch backup feat/u
+  run_hook 'git branch --force feat/u main'
+  [ "$status" -eq 0 ]
+  run_hook 'git branch -D feat/u'
+  [ "$status" -eq 2 ]
+}

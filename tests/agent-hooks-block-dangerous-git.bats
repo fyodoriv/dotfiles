@@ -1780,3 +1780,49 @@ _check_in_folder() {
     [ "$status" -eq 0 ] || return 1
   done
 }
+
+# shellcheck disable=SC2016
+@test "#1754 executable branch deletes stay blocked across command boundaries" {
+  local text
+  for text in \
+    'true && git branch -D spare' \
+    'cd tree; git branch -D spare' \
+    'git -C tree branch -D spare' \
+    'env LC_ALL=C git branch -D spare' \
+    'flag=-D; git branch "$flag" spare' \
+    'tool=git; "$tool" branch -D spare' \
+    '(git branch -D spare)' \
+    'echo spare | xargs git branch -D' \
+    'eval "git branch -D spare"' \
+    'sh -c "git branch -D spare"' \
+    'drop() { git branch -D spare; }; drop' \
+    'alias drop="git branch -D spare"; drop' \
+    $'cat <<END | sh\ngit branch -D spare\nEND' \
+    $'cat <<\'END\' | bash\ngit branch -D spare\nEND' \
+    $'zsh <<END\ngit branch -D spare\nEND' \
+    $'xargs sh -c <<END\n"git branch -D spare"\nEND' \
+    $'cat > "$dir/report.txt" <<END\ngit branch -D spare\nEND\nsource "$dir/report.txt"' \
+    'echo "a sample"; git branch -D spare' \
+    'echo "$(git branch --show-current) $(git branch -D spare)"' \
+    $'cat > "$dir/report.txt" <<END\n$(git branch -D spare)\nEND' \
+    'echo "$(git branch --show-current) $(git log -1)"; git branch -D spare' \
+    'rg -n "git branch -D spare" docs | bash' \
+    'echo "$(git branch --show-current) $(git log -1 --format=%s)" && ('; do
+    _check_command_text "$text"
+    [ "$status" -eq 2 ] || { echo "expected refusal: $text"; return 1; }
+  done
+}
+
+# shellcheck disable=SC2016
+@test "#1754 separate reads, note bodies and piped search patterns are data" {
+  local text
+  for text in \
+    'echo "$label $(git branch --show-current) $(git log -1 --format=%s)"' \
+    'for tree in red blue; do cd "$tree"; echo "$(git branch --show-current) $(git log -1 --format=%s)"; done' \
+    $'cat > "$dir/report.txt" <<\'END\'\nAvoid git branch -D spare here.\nEND' \
+    $'cat > "$dir/report.txt" <<END\nAvoid git branch -D spare here.\nEND' \
+    "rg -n 'avoid git branch -D spare' guide | head -3"; do
+    _check_command_text "$text"
+    [ "$status" -eq 0 ] || { echo "expected pass: $text: $output"; return 1; }
+  done
+}

@@ -56,6 +56,18 @@ if [ "$1" = "api" ] && [ "$2" = "--hostname" ] && [[ "$*" == *"--jq .visibility"
   exit 0
 fi
 printf '%s\n' "$*" > "$GH_POSTED"
+if [ -p "$GH_POSTED.ready" ]; then
+  hold() {
+    printf '%s\n' "$1" > "$GH_POSTED.ready"
+    read -r -t 30 _ <> "$GH_POSTED.hold"
+    exit 1
+  }
+  trap 'exit 42' INT
+  trap 'hold HUP' HUP
+  read -r input || exit 2
+  printf '%s\n' "$input"
+  hold "$$"
+fi
 prev=""
 for a in "$@"; do
   case "$a" in *=@-|-|--json) [ -t 0 ] || cat > "$GH_STDIN" ;; esac
@@ -80,6 +92,9 @@ STUB
 }
 
 teardown() {
+  if [ -n "${waiting_gh:-}" ]; then
+    kill "$waiting_gh" 2>/dev/null || :
+  fi
   rm -rf "$TEST_DIR"
 }
 
@@ -162,6 +177,44 @@ STUB
     [ "$(cat "$GH_BODY")" = "checked note" ]
     ! compgen -G "$TMPDIR/gh-leak.*"
   done
+}
+
+@test "#1710 stopping a pass-through wrapper also stops gh with a checked body" {
+  export TMPDIR="$TEST_DIR"
+  printf 'Checked note.\n' > body.md
+  mkfifo "$GH_POSTED.ready" "$GH_POSTED.hold"
+  exec 8<> "$GH_POSTED.ready"
+  local wrapper result reply signal expected
+  for signal in TERM INT; do
+    # Bash ignores INT for background jobs. Start an interruptible wrapper.
+    perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV or die $!' \
+      "$GH_WRAPPER" pr merge 8 -R octo/tool --body-file body.md \
+      <<< "input" > output.txt 3>&- 8>&- &
+    wrapper=$!
+    read -r -t 10 waiting_gh <&8
+    [ "$waiting_gh" != "$wrapper" ]
+    [ "$(cat output.txt)" = input ]
+    if [ "$signal" = TERM ]; then
+      # A handled signal must not prevent a later stop.
+      kill -HUP "$wrapper"
+      read -r -t 10 reply <&8
+      [ "$reply" = HUP ]
+      expected=143
+    else
+      expected=42
+    fi
+    kill -"$signal" "$wrapper"
+    result=0
+    wait "$wrapper" || result=$?
+    if kill -0 "$waiting_gh" 2>/dev/null; then
+      echo "gh survived $signal to the wrapper"
+      return 1
+    fi
+    waiting_gh=
+    [ "$result" -eq "$expected" ]
+    if compgen -G "$TMPDIR/gh-leak.*"; then return 1; fi
+  done
+  exec 8>&-
 }
 
 @test "blocks a private term in a --body-file" {

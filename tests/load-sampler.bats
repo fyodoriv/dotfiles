@@ -242,6 +242,20 @@ MOCK
   [ "$(wc -l < "$DOTFILES_LOAD_SAMPLES")" -eq 1 ]
 }
 
+@test "load-sampler fails without appending when a trim outlasts the lock timeout (#1723)" {
+  export PATH="$TEST_BIN:$PATH" DOTFILES_LOAD_SAMPLER_MAX_ROWS=10
+  seq 11 > "$DOTFILES_LOAD_SAMPLES"
+  # Stand in for the trimmer between tail and mv. Its snapshot is already fixed.
+  exec 8>> "$DOTFILES_LOAD_SAMPLES.lock"
+  perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or die; flock($f, LOCK_EX) or die'
+  run "$SAMPLER_CMD" 8>&-
+  exec 8>&-
+  [ "$status" -ne 0 ]
+  [ "$(wc -l < "$DOTFILES_LOAD_SAMPLES")" -eq 11 ]
+  "$SAMPLER_CMD"
+  [ "$(wc -l < "$DOTFILES_LOAD_SAMPLES")" -eq 10 ]
+}
+
 @test "load-sampler counts live heavy-run holders and skips ended and crashed runs (#887)" {
   export HEAVY_RUN_DIR="$TEST_DIR/heavy"
   mkdir -p "$HEAVY_RUN_DIR/slots"

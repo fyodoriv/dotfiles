@@ -1130,6 +1130,21 @@ YAML
   [ "$before" = "$after" ]
 }
 
+@test "launchagents template: each pending plugin attempt changes the next apply" {
+  command -v chezmoi &>/dev/null || skip "chezmoi not installed"
+  export XDG_STATE_HOME="$TEST_DIR/state"
+  local marker="$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents.com.acme.sync.pending"
+  local before first second
+  mkdir -p "${marker%/*}"
+  before="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
+  echo first > "$marker"
+  first="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
+  [ "$first" != "$before" ]
+  echo second > "$marker"
+  second="$(render_launchagent_hash "$TEST_DOTFILES" 7)"
+  [ "$second" != "$first" ]
+}
+
 @test "launchagents template: rendered hash tracks the shared PATH" {
   command -v chezmoi &>/dev/null || skip "chezmoi not installed"
   local fixture="$TEST_DIR/dotfiles-fixture" before after

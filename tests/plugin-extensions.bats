@@ -208,6 +208,13 @@ apply_agents() {
   SOURCE_DIR="$REPO_ROOT" bash -ec 'bash "$1"; echo "later step ran"' _ "$script"
 }
 
+plugin_job_doctor() {
+  bash -c '
+    check() { if eval "$3"; then echo "PASS $1"; else echo "FAIL $1 ${5:-$2}"; fi; }
+    audit_warn() { :; }
+    DOTFILES_DIR="$1"; source "$1/modules/plugins/doctor.sh"' _ "$REPO_ROOT"
+}
+
 @test "6b: a persistent plugin load failure reaches doctor without blocking later steps" {
   mkdir -p "$PLUGIN/launchagents"
   plist com.acme.sync > "$PLUGIN/launchagents/sync.plist"
@@ -218,11 +225,24 @@ apply_agents() {
   [[ "$output" == *"could not load com.acme.sync"*"dotfiles apply"* ]]
   [[ "$output" != *"All LaunchAgents active"* ]]
   [[ "$output" == *"later step ran"* ]]
-  run bash -c '
-    check() { if ! eval "$3"; then echo "FAIL $1 ${5:-$2}"; fi; }
-    audit_warn() { :; }
-    DOTFILES_DIR="$1"; source "$1/modules/plugins/doctor.sh"' _ "$REPO_ROOT"
-  [[ "$output" == *"FAIL plugins.acme.launchagents"*"com.acme.sync"* ]]
+  run plugin_job_doctor
+  grep -q '^FAIL plugins\.acme\.launchagents .*com\.acme\.sync' <<< "$output"
+  local marker="$XDG_STATE_HOME/dotfiles/plugins/acme.launchagents.com.acme.sync.pending"
+  cp "$marker" "$TEST_DIR/first"
+  run apply_agents
+  [ "$status" -eq 0 ]
+  run cmp "$marker" "$TEST_DIR/first"
+  [ "$status" -eq 1 ]
+  touch "$HOME/com.acme.sync.loaded"
+  run plugin_job_doctor
+  grep -qx 'PASS plugins\.acme\.launchagents' <<< "$output"
+  run apply_agents
+  [ "$status" -eq 0 ]
+  [ ! -e "$marker" ]
+  [ "$(grep -c '^launchctl bootstrap ' "$MARKER")" -eq 2 ]
+}
+
+@test "6b: a core job failure still stops apply" {
   run apply_agents 1
   [ "$status" -eq 1 ]
   [[ "$output" == *"manual follow-up: core"* ]]

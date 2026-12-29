@@ -32,7 +32,9 @@ if command -v yq >/dev/null 2>&1; then
       for _plugin_marker in "$_plugin_prefix"*.pending; do
         [ -f "$_plugin_marker" ] || continue
         _plugin_label="${_plugin_marker#"$_plugin_prefix"}"
-        _plugin_pending="${_plugin_pending:+$_plugin_pending, }${_plugin_label%.pending}"
+        _plugin_label="${_plugin_label%.pending}"
+        launchctl print "gui/$UID/$_plugin_label" >/dev/null 2>&1 && continue
+        _plugin_pending="${_plugin_pending:+$_plugin_pending, }$_plugin_label"
       done
       check "plugins.$_plugin_name.launchagents" \
         "plugin $_plugin_name has no pending LaunchAgents" \

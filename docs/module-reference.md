@@ -308,7 +308,7 @@ disabled, and this check prints the difference. Dev links print a warning.
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|
 | `plugins.<name>.verified` | Checkout matches its `plugins.lock` entry | None (`dotfiles plugin update <name> <ref>` reinstalls the locked tag; a `--dev` link: remove it, then add it again) |
-| `plugins.<name>.launchagents` | No pending plugin job loads | None (update the plugin with a corrected plist and run `dotfiles apply`) |
+| `plugins.<name>.launchagents` | No pending plugin jobs missing from launchd | None (update the plugin with a corrected plist and run `dotfiles apply`) |
 | `plugins.<name>.lint` | No exported secrets in shell fragments; no `@latest` or unpinned `npx -y` | None (`dotfiles plugin lint <name>` lists lines) |
 | `plugins.<name>.blocked_software` | No software the plugin blocks is installed | None (uninstall the listed items) |
 | `plugins.staging_clean` | No `.staging.*` folder (with an `owner.pid` of a run that is gone) is left by an add or update that died without its exit handler (SIGKILL, power cut); the description names the folder | None (`dotfiles plugin list` finishes or rolls it back, or says what to move by hand) |

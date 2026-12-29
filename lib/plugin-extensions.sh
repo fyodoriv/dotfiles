@@ -150,13 +150,15 @@ plugin_launchagents_render() {
     fi
     # Older installs could leave a matching plist after a failed bootstrap
     # without recording a pending load. Confirm registration before skipping.
-    if [ ! -e "$pending" ] && [ -f "$dest" ] && cmp -s "$rendered" "$dest" &&
+    if [ -f "$dest" ] && cmp -s "$rendered" "$dest" &&
       launchctl print "$domain/$label" >/dev/null 2>&1; then
+      rm -f "$pending" || return 1
       rm -f "$rendered"; continue
     fi
     mkdir -p "$(plugin_launchagents_dir)" || { rm -f "$rendered"; return 1; }
-    # A failed load must retry even when the installed bytes match next time.
-    : > "$pending" || { rm -f "$rendered"; return 1; }
+    # Each attempt gets a fresh mktemp basename. Its hash triggers the next
+    # run_onchange pass if this load fails, even after consecutive failures.
+    printf '%s\n' "${rendered##*/}" > "$pending" || { rm -f "$rendered"; return 1; }
     launchctl bootout "$domain/$label" >/dev/null 2>&1 || true
     if ! launchagent_wait_for_bootout launchctl "$domain/$label"; then
       echo "plugin $name: could not unload $label. Preserving its plist." >&2

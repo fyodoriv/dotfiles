@@ -328,8 +328,13 @@ cmd_acquire() {
   printf '%s\n' "$profile" > "$LOCK/profile"
   echo $(($(date +%s) + LEASE)) > "$LOCK/expires"
   local pid start
-  if ! pid="$(launch_browser "$profile")" || ! start="$(process_start "$pid")" ||
-      [ -z "$start" ] || ! pid_alive "$pid"; then
+  pid="$(launch_browser "$profile")" || pid=""
+  start="$(process_start "$pid")" || start=""
+  if [ -z "$start" ] || ! pid_alive "$pid"; then
+    # Only the fresh launch result is available before the lease is written.
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ -z "$start" ]; then
+      kill "$pid" 2>/dev/null || true
+    fi
     echo "temp-browser: browser launch failed" >&2
     discard_lock
     exit 1

@@ -99,6 +99,34 @@ jobs:
       - name: Check that production code does not throttle processes
         if: github.event_name == 'pull_request' && steps.scope.outputs.docs_only != 'true'
         run: ./bin/heavy-run bats tests/no-process-throttling.bats
+      - name: Prove all five December regressions on the base
+        if: github.event.pull_request.number == 1740
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git restore --source="$BASE_SHA" --worktree -- .chezmoiignore \
+            .chezmoiscripts/run_before_10-gitconfig-user-migrate.sh \
+            .chezmoiscripts/run_after_agentbrew-sync.sh .chezmoiscripts/run_after_claude-settings-model.sh \
+            lib/gitconfig-user-migrate.sh lib/dotfiles-agent-node.sh bin/dotfiles bin/dotfiles-update bin/dotfiles-doctor
+          pattern='^(failed conflict backup|a live upgrade lock|blocked Node skips both|claude pin: truncated MCP|legacy config without owner_machine)'
+          rc=0
+          ./bin/heavy-run bats --tap --filter "$pattern" tests/module-git-doctor.bats tests/bin-dotfiles-update.bats \
+            tests/module-claude-model.bats tests/stranger-readiness.bats > "$RUNNER_TEMP/base.tap" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/base.tap"
+          test "$rc" = 1
+          test "$(grep -c '^not ok ' "$RUNNER_TEMP/base.tap")" = 5
+      - name: Restore December repairs for the affected Bats run
+        if: github.event.pull_request.number == 1740
+        env:
+          BATS_AFFECTED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git restore --worktree -- .chezmoiignore .chezmoiscripts/run_before_10-gitconfig-user-migrate.sh \
+            .chezmoiscripts/run_after_agentbrew-sync.sh .chezmoiscripts/run_after_claude-settings-model.sh \
+            lib/gitconfig-user-migrate.sh lib/dotfiles-agent-node.sh bin/dotfiles bin/dotfiles-update bin/dotfiles-doctor
+          ./bin/bats-affected --pairs > "$RUNNER_TEMP/affected"
+          for suite in module-git-doctor bin-dotfiles-update module-claude-model stranger-readiness; do
+            grep -Fm1 "tests/$suite.bats" "$RUNNER_TEMP/affected"
+          done
       - name: Run affected Bats files via bin/bats-affected
         if: github.event_name == 'pull_request'
         env:

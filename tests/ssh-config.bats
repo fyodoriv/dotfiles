@@ -20,6 +20,21 @@ check_local_overrides() {
   grep -qx "connecttimeout $2" <<< "$output"
 }
 
+@test "enterprise SSH and recovery use the hostname saved by setup" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export XDG_CONFIG_HOME="$HOME/.config"
+  unset DOTFILES_GHE_SSH_HOST
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  printf '[data]\nis_enterprise = true\ngithub_enterprise_host = "github.team.example.com"\n' > "$XDG_CONFIG_HOME/chezmoi/chezmoi.toml"
+  chezmoi execute-template < "$BATS_TEST_DIRNAME/../private_dot_ssh/private_config.tmpl" > "$HOME/rendered"
+  grep -Fx 'Host github.team.example.com' "$HOME/rendered"
+  sed '/^Include /d' "$HOME/rendered" > "$HOME/isolated"
+  ssh -G -o IgnoreUnknown=UseKeychain -F "$HOME/isolated" github.team.example.com > "$HOME/effective"
+  grep -Fx 'serveraliveinterval 30' "$HOME/effective"
+  source "$BATS_TEST_DIRNAME/../lib/heal-stuck-agents.sh"
+  [ "$(dotfiles_heal_ghe_ssh_host)" = github.team.example.com ]
+}
+
 @test "SSH local settings apply outside GitHub and precede defaults" {
   check_local_overrides '{"is_enterprise":false}' 7
 }

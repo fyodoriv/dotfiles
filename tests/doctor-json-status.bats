@@ -35,6 +35,19 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
+@test "repeated --module runs all five selected modules in order" {
+  export DOTFILES_DOCTOR_FIXTURE_DIR="$TEST_DIR/modules"
+  local name args=()
+  for name in first second third fourth fifth; do
+    mkdir -p "$DOTFILES_DOCTOR_FIXTURE_DIR/$name"
+    printf 'echo %s >> "$DOTFILES_DOCTOR_FIXTURE_DIR/seen"\n' "$name" > "$DOTFILES_DOCTOR_FIXTURE_DIR/$name/doctor.sh"
+    args+=(--module "$name")
+  done
+  run "$REPO_ROOT/bin/dotfiles-doctor" --json "${args[@]}"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$DOTFILES_DOCTOR_FIXTURE_DIR/seen")" = $'first\nsecond\nthird\nfourth\nfifth' ]
+}
+
 @test "json-fix-status: fixture module is shipped" {
   [ -f "$REPO_ROOT/tests/fixtures/json-fail-fix-module/doctor.sh" ]
   # The fixture must use `false` as BOTH the check command AND the fix command.

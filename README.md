@@ -1040,7 +1040,7 @@ Profile selection happens at `chezmoi init` time. Each module provides health ch
 
 | Module | What it does |
 |--------|-------------|
-| **git** | delta diffs (with fallback), rerere, histogram algorithm, auto-rebase, auto-prune, aliases, Git's maintenance scheduler |
+| **git** | delta diffs (with fallback), rerere, histogram algorithm, auto-rebase, auto-prune of deleted remote branches (tags are kept), aliases, Git's maintenance scheduler |
 | **macos** | Fastest key repeat, no autocorrect/smart quotes, Finder improvements, Spotlight pruning/exclusions, 15-minute idle lock, analytics off |
 | **ssh** | macOS Keychain agent, connection multiplexing, keep-alive |
 | **tools** | bat, eza, fd, ripgrep, jq, btop, gum, fastfetch, htop, tealdeer, tree, coreutils (`gtimeout`) |

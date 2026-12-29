@@ -256,6 +256,7 @@ STUB
 fake_build_tree() {
   mkdir -p "$TEST_DIR/repo/bin" "$TEST_DIR/repo/lib"
   cp "$RELAY" "$TEST_DIR/repo/bin/dotfiles-quit-relay"
+  cp "$BATS_TEST_DIRNAME/../lib/process-start.sh" "$TEST_DIR/repo/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/quit-watcher.swift" "$TEST_DIR/repo/lib/"
   cat > "$TEST_DIR/bin/swiftc" <<EOF2
 #!/bin/bash

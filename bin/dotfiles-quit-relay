@@ -29,6 +29,9 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# shellcheck source=../lib/process-start.sh
+source "$SCRIPT_DIR/../lib/process-start.sh" || exit 1
+
 # The watcher binary: DOTFILES_QUIT_WATCHER when set (tests), else build it.
 watcher_bin() {
   local source bin swiftc want
@@ -84,6 +87,7 @@ onepassword_target() {
 }
 
 chrome_pid="" watcher_pid="" window_pid="" onepassword_pid=""
+chrome_start="" watcher_start="" window_start="" onepassword_start=""
 onepassword_bin="${DOTFILES_AGENT_BROWSER_1PASSWORD:-$SCRIPT_DIR/agent-browser-1password}"
 onepassword_port=""
 if target="$(onepassword_target "${@:2}")"; then
@@ -93,17 +97,20 @@ if target="$(onepassword_target "${@:2}")"; then
     echo "dotfiles-quit-relay: could not seed 1Password in ${target%$'\n'*}" >&2
 fi
 
-stop_watcher() {
+stop_helpers() {
+  if same_process "$window_pid" "$window_start"; then kill "$window_pid" 2>/dev/null; fi
+  if same_process "$onepassword_pid" "$onepassword_start"; then kill "$onepassword_pid" 2>/dev/null; fi
   local i
   if [ -n "$watcher_pid" ]; then
     # /bin/bash 3.2 can lose a SIGTERM that lands before the new watcher has
     # started, and then `wait` hangs forever (#910). Repeat it until the
     # watcher is gone; SIGKILL after 5 seconds.
     for ((i = 0; i < 50; i++)); do
+      same_process "$watcher_pid" "$watcher_start" || break
       kill "$watcher_pid" 2>/dev/null || break
       sleep 0.1
     done
-    kill -KILL "$watcher_pid" 2>/dev/null
+    same_process "$watcher_pid" "$watcher_start" && kill -KILL "$watcher_pid" 2>/dev/null
     wait "$watcher_pid" 2>/dev/null
   fi
   watcher_pid=""
@@ -114,19 +121,17 @@ quit() {
   trap '' USR1 TERM HUP INT
   local i grace="${DOTFILES_QUIT_GRACE:-10}"
   case "$grace" in '' | *[!0-9]*) grace=10 ;; esac
-  if [ -n "$chrome_pid" ]; then
+  if same_process "$chrome_pid" "$chrome_start"; then
     kill -TERM "$chrome_pid" 2>/dev/null
     # A Chrome that ignores SIGTERM would block the restart again.
     for ((i = 0; i < grace * 10; i++)); do
-      kill -0 "$chrome_pid" 2>/dev/null || break
+      same_process "$chrome_pid" "$chrome_start" || break
       sleep 0.1
     done
-    kill -0 "$chrome_pid" 2>/dev/null && kill -KILL "$chrome_pid" 2>/dev/null
+    same_process "$chrome_pid" "$chrome_start" && kill -KILL "$chrome_pid" 2>/dev/null
     wait "$chrome_pid" 2>/dev/null
   fi
-  [ -z "$window_pid" ] || kill "$window_pid" 2>/dev/null
-  [ -z "$onepassword_pid" ] || kill "$onepassword_pid" 2>/dev/null
-  stop_watcher
+  stop_helpers
   exit 0
 }
 # Signals wait until Chrome's PID is known, so a quit request cannot leave
@@ -135,29 +140,37 @@ pending=""
 trap 'pending=1' USR1 TERM HUP INT
 "$@" &
 chrome_pid=$!
+chrome_start="$(process_start "$chrome_pid")"
 trap quit USR1 TERM HUP INT
 [ -z "$pending" ] || quit
 
-if watcher="$(watcher_bin)"; then
+watcher="$(watcher_bin)" || watcher=""
+# Defer quit while recording each child identity.
+trap 'pending=1' USR1 TERM HUP INT
+if [ -n "$watcher" ]; then
   "$watcher" "$$" &
   watcher_pid=$!
+  watcher_start="$(process_start "$watcher_pid")"
 fi
 
 if port="$(window_port "${@:2}")"; then
   "${DOTFILES_AGENT_TAB_WINDOW:-$SCRIPT_DIR/agent-tab-window}" "$port" &
   window_pid=$!
+  window_start="$(process_start "$window_pid")"
 fi
 
 if [ -n "$onepassword_port" ]; then
   "$onepassword_bin" enable "$onepassword_port" &
   onepassword_pid=$!
+  onepassword_start="$(process_start "$onepassword_pid")"
 fi
+
+trap quit USR1 TERM HUP INT
+[ -z "$pending" ] || quit
 
 # `wait` returns early when a trapped signal arrives; the trap then exits.
 rc=0
 wait "$chrome_pid" || rc=$?
 chrome_pid=""
-[ -z "$window_pid" ] || kill "$window_pid" 2>/dev/null
-[ -z "$onepassword_pid" ] || kill "$onepassword_pid" 2>/dev/null
-stop_watcher
+stop_helpers
 exit "$rc"

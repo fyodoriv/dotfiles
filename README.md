@@ -393,9 +393,12 @@ dotfiles uninstall             # remove for real
 - `~/.zshenv.secrets` — API keys and tokens
 
 Before deleting the checkout, save uncommitted and unpushed work. Check
-`git config --global --show-origin --get-regexp '^core\.(editor|hookspath)$'`.
+`git config --global --includes --show-origin --get-regexp '^core\.(editor|hookspath)$'`.
 Remove any remaining references to the checkout or the removed editor
-from personal overrides. No output means neither setting is present.
+from personal overrides. No output with exit status 1 and no error means
+Git found neither key in the global file it read or its active includes
+(such as `~/.gitconfig.local`). This check excludes system and repository
+settings and any conditional includes inactive in this directory.
 
 After uninstalling, macOS defaults (key repeat speed, Dock behavior, etc.) remain as-is — they don't revert automatically. Reset them manually in System Settings if needed.
 

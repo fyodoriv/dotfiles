@@ -101,7 +101,11 @@ while IFS= read -r target; do
   if [ -L "$full" ]; then
     link_target=$(readlink "$full" 2>/dev/null || true)
     if [ "$target" = .git-editor ]; then
-      matches_checkout "$link_target" home/git-editor || continue
+      editor_path="$link_target"
+      if [[ "$editor_path" != /* ]]; then
+        editor_path="${full%/*}/$editor_path"
+      fi
+      matches_checkout "$editor_path" home/git-editor || continue
       remove_git_value core.editor \~/.git-editor
     else
       case "$link_target" in

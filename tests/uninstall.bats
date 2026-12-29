@@ -386,3 +386,15 @@ check_git_cleanup() {
   touch "$TEST_SOURCE/home/git-editor"
   check_git_cleanup "$TEST_SOURCE"
 }
+
+@test "uninstall resolves a relative editor link from its own directory" {
+  mkdir -p "$HOME/home"
+  touch "$HOME/home/git-editor"
+  ln -s home/git-editor "$HOME/.git-editor"
+  git config --file "$HOME/.gitconfig" core.editor \~/.git-editor
+  cd "$REAL_DOTFILES"
+  run bash "$UNINSTALL_CMD" --yes
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$HOME/.git-editor")" = home/git-editor ]
+  [ "$(git config --file "$HOME/.gitconfig" core.editor)" = \~/.git-editor ]
+}

@@ -26,6 +26,9 @@
 # Exit codes: 0 ok, 1 error, 2 usage, 3 busy (held by another owner).
 set -euo pipefail
 
+# shellcheck source=../lib/process-start.sh
+source "$(cd "$(dirname "$0")" && pwd)/../lib/process-start.sh"
+
 STATE_DIR="${TEMP_BROWSER_STATE_DIR:-$HOME/.local/state/temp-browser}"
 LOCK="$STATE_DIR/lock"
 PORT="${TEMP_BROWSER_PORT:-9230}"
@@ -69,6 +72,28 @@ pid_alive() {
   return 0
 }
 
+# Leave time for the mkdir winner to write acquirer. Only rmdir can retire
+# this empty lock, so a concurrent first write prevents removal.
+recover_empty_lock() {
+  local modified
+  [ ! -e "$LOCK/acquirer" ] && [ ! -e "$LOCK/pid" ] || return 1
+  modified="$(stat -c %Y "$LOCK" 2>/dev/null || stat -f %m "$LOCK" 2>/dev/null)" || return 1
+  [[ "$modified" =~ ^[0-9]+$ ]] && [ "$(( $(date +%s) - modified ))" -ge 10 ] || return 1
+  rmdir "$LOCK" 2>/dev/null
+}
+
+lease_matches() {
+  local command
+  if [ -n "$2" ] || [ -e "$LOCK/start" ]; then
+    same_process "$1" "$2"
+    return
+  fi
+  # Older leases have no start file. Match the complete profile argument.
+  [[ "$1" =~ ^[1-9][0-9]*$ && "$3" == "$STATE_DIR"/profile.?* ]] || return 1
+  command="$(ps -ww -p "$1" -o command= 2>/dev/null)" || return 1
+  [[ " $command " == *" --user-data-dir=$3 "* ]]
+}
+
 lock_stale() {
   local pid expires acquirer
   pid="$(field pid)"
@@ -80,20 +105,20 @@ lock_stale() {
     [ -n "$expires" ] && [ "$expires" -le "$(date +%s)" ] && return 0
     return 1
   fi
-  ! pid_alive "$pid" && return 0
+  lease_matches "$pid" "$(field start)" "$(field profile)" && pid_alive "$pid" || return 0
   [ -n "$expires" ] && [ "$expires" -le "$(date +%s)" ] && return 0
   return 1
 }
 
 stop_browser() {
-  local pid="$1" profile="$2"
-  if pid_alive "$pid"; then
+  local pid="$1" profile="$2" start="$3"
+  if lease_matches "$pid" "$start" "$profile"; then
     kill "$pid" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-      pid_alive "$pid" || break
+      pid_alive "$pid" && lease_matches "$pid" "$start" "$profile" || break
       sleep 0.2
     done
-    pid_alive "$pid" && kill -9 "$pid" 2>/dev/null || true
+    lease_matches "$pid" "$start" "$profile" && kill -9 "$pid" 2>/dev/null || true
   fi
   case "$profile" in
     "$STATE_DIR"/profile.*) rm -rf "$profile" ;;
@@ -124,7 +149,7 @@ discard_lock() {
   rm -f "$claimant"
   pid="$(field pid)"
   profile="$(field profile)"
-  stop_browser "$pid" "$profile"
+  stop_browser "$pid" "$profile" "$(field start)"
   mv "$LOCK" "$retired" 2>/dev/null || return 1
   rm -rf "$retired"
 }
@@ -150,12 +175,16 @@ parse_opts() {
   done
 }
 
+cdp_answers() {
+  curl -sf --noproxy '*' --max-time 1 "http://127.0.0.1:$PORT/json/version" >/dev/null 2>&1
+}
+
 wait_ready() {
   [ "$READY_TIMEOUT" -gt 0 ] || return 0
   local i=0
   while [ "$i" -lt "$READY_TIMEOUT" ]; do
-    curl -sf --max-time 1 "http://127.0.0.1:$PORT/json/version" >/dev/null 2>&1 && return 0
-    pid_alive "$(field pid)" || return 1
+    same_process "$1" "$2" || return 1
+    cdp_answers && return 0
     sleep 1
     i=$((i + 1))
   done
@@ -232,6 +261,7 @@ cmd_acquire() {
   mkdir -p "$STATE_DIR"
   local deadline=$(( $(date +%s) + wait_timeout )) reported=0
   while ! mkdir "$LOCK" 2>/dev/null; do
+    if recover_empty_lock; then continue; fi
     if [ "$(field owner)" = "$OWNER" ] && ! lock_stale; then
       if [ "$HEADED" = 1 ] && [ "$(field headed)" != 1 ]; then
         echo "temp-browser: existing browser has no verified window; release --owner $OWNER, then acquire --headed" >&2
@@ -245,6 +275,11 @@ cmd_acquire() {
       if [ "$reported" -eq 0 ]; then
         echo "temp-browser: discarding stale lock ($(holder_line))" >&2
         reported=1
+      fi
+      # An interrupted headed launch can leave a browser using this profile.
+      if [ -z "$(field pid)" ] && [ "$READY_TIMEOUT" -gt 0 ] && cdp_answers; then
+        echo "temp-browser: port $PORT still answers without a recorded browser PID" >&2
+        exit 1
       fi
       if discard_lock; then
         continue
@@ -275,6 +310,11 @@ cmd_acquire() {
     sleep 0.2
   done
   printf '%s\n' "$$" > "$LOCK/acquirer"
+  if [ "$READY_TIMEOUT" -gt 0 ] && cdp_answers; then
+    echo "temp-browser: port $PORT already answers before launch" >&2
+    discard_lock
+    exit 1
+  fi
   local profile
   profile="$(mktemp -d "$STATE_DIR/profile.XXXXXX")"
   # The theme only helps tell browsers apart; a failed write never blocks.
@@ -287,14 +327,21 @@ cmd_acquire() {
   printf '%s\n' "$HEADED" > "$LOCK/headed"
   printf '%s\n' "$profile" > "$LOCK/profile"
   echo $(($(date +%s) + LEASE)) > "$LOCK/expires"
-  local pid
-  if ! pid="$(launch_browser "$profile")" || ! pid_alive "$pid"; then
+  local pid start
+  pid="$(launch_browser "$profile")" || pid=""
+  start="$(process_start "$pid")" || start=""
+  if [ -z "$start" ] || ! pid_alive "$pid"; then
+    # Only the fresh launch result is available before the lease is written.
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ -z "$start" ]; then
+      kill "$pid" 2>/dev/null || true
+    fi
     echo "temp-browser: browser launch failed" >&2
     discard_lock
     exit 1
   fi
+  printf '%s\n' "$start" > "$LOCK/start"
   printf '%s\n' "$pid" > "$LOCK/pid"
-  if ! wait_ready; then
+  if ! wait_ready "$pid" "$start"; then
     echo "temp-browser: browser did not expose CDP on port $PORT" >&2
     discard_lock
     exit 1

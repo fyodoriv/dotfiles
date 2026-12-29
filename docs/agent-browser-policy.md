@@ -97,7 +97,7 @@ agent-tab window                                 # one background window if Chro
 ```
 
 - Pass the URL to `open` as one quoted argument, for example `'https://example.com/a%3Fb?c=d%26e#/route'`. It preserves existing escapes and the fragment. You do not need to encode the URL again.
-- Records live in `~/.local/state/agent-tab/tabs.json`. Writes take a `mkdir` lock and replace the file with `mv` (atomic).
+- Records live in `~/.local/state/agent-tab/tabs.json`. Writers wait up to five seconds for a kernel lock on `tabs.lock` and replace the record file atomically. The kernel releases the lock when the last writer descriptor closes, including on restart. An old `lock` directory has no effect.
 - If Chrome refuses a close, `agent-tab` keeps the lease unless Chrome's tab list confirms the target is gone. Retry the same tab ID when Chrome responds.
 - Use `close-verified` when a close acknowledgement is insufficient. Only the
   recorded owner can use it, even after expiry. It removes the lease only when

@@ -1,2 +1,4 @@
 #!/bin/sh
-exec "$@"
+# Match agent-board. The macOS system SQLite can fail on a read-only WAL
+# database after the last writer closed and removed the sidecar files.
+exec python3 "$@"

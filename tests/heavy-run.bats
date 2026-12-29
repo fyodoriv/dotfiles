@@ -1085,6 +1085,7 @@ SH
 
 queue_exclusive_gap() {
   export HEAVY_RUN_SLOTS=20 HEAVY_RUN_PROJECT_SLOTS=20 HEAVY_RUN_SHORT_SECONDS="$1"
+  if [ "${4:-}" = overnight ]; then HEAVY_RUN_SLOTS=2; fi
   export CLOCK_FILE="$BATS_TEST_TMPDIR/clock" EVENTS="$BATS_TEST_TMPDIR/events"
   export KEEP_ENDING="$BATS_TEST_TMPDIR/keep-ending"
   local history="$HEAVY_RUN_DIR/durations.tsv"
@@ -1123,6 +1124,12 @@ PERL
   : > "$HEAVY_RUN_DIR/waits.log"
   start_fifo_holder
   wait_held
+  if [ "${4:-}" = overnight ]; then
+    # Wait for the start record before advancing 40 awake seconds and 8h asleep.
+    owner_started() { [[ "$output" == *"key="* ]]; }
+    ask_until owner_started cat "$HEAVY_RUN_DIR/slots/s1.owner"
+    advance 40 28840
+  fi
   "$SCRIPT" --exclusive sh -c 'echo exclusive >> "$EVENTS"' &
   wait_queued 1
   "$SCRIPT" sh -c "$long" &
@@ -1140,6 +1147,14 @@ queue_short_batch() {
   "$SCRIPT" sh -c 'echo unknown >> "$EVENTS"' &
   wait_queued 3
   for i in $(seq 15); do "$SCRIPT" sh -c 'echo short >> "$EVENTS"' & done
+}
+
+@test "heavy-run: overnight sleep leaves an exclusive waiter next in line (#1712)" {
+  queue_exclusive_gap 60 60 1200 overnight
+  wait_queued 2 "exclusive: waiting for 1 running run(s) to end (ends soon)"
+  release_fifo_holder
+  wait
+  [ "$(cat "$EVENTS")" = $'exclusive\nlong' ]
 }
 
 @test "heavy-run: a holder that ends after the exclusive deadline holds nobody" {
@@ -3279,6 +3294,26 @@ short_known_runs() {
   [ ! -e "$t/unknown" ]
   rm "$t/pressure"
   appears "$t/unknown"
+  release_all
+}
+
+@test "heavy-run: under memory warn a known 30s run goes beside, a 31s run waits" {
+  short_known_runs
+  export HEAVY_RUN_SHORT_SECONDS=0
+  local t="$BATS_TEST_TMPDIR" keys
+  # The history has one line per pass: key, tab, seconds. The last line counts.
+  keys="$(cut -f1 "$HEAVY_RUN_DIR/durations.tsv")"
+  printf '%s\t30\n%s\t31\n' "$(head -1 <<<"$keys")" "$(tail -1 <<<"$keys")" >>"$HEAVY_RUN_DIR/durations.tsv"
+  start_holder
+  wait_held 1
+  echo "memory pressure warn" >"$t/pressure"
+  "$SCRIPT" "$t/short_b" &
+  wait_queued 1
+  "$SCRIPT" "$t/short_a" &
+  appears "$t/a"
+  [ ! -e "$t/b" ]
+  rm "$t/pressure" "$t/hold"
+  appears "$t/b"
   release_all
 }
 

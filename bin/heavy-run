@@ -66,7 +66,7 @@
 # time left, else the oldest. That one is picked among the runs the real-time
 # rule lets go on. So with active runs, no exclusive run in the slot and a
 # real-time allowance of 1 or more, at least one run is never paused. Under
-# "warn" one run with a measured time of 10s or less may also start beside the
+# "warn" one run with a measured time of 30s or less may also start beside the
 # one that goes; neither pauses the other ($dir/beside names it). Each run stops (SIGSTOP) its own process
 # tree while its mark exists and goes on (SIGCONT) when it is gone.
 #
@@ -730,6 +730,11 @@ exec perl -e "$common_code"'
   delete $ENV{HEAVY_RUN_BROWSER_RUN};
   my $t0 = time;
   sub monotonic { return Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()); }
+  # Darwin includes sleep in CLOCK_MONOTONIC. Keep the ticket clock unchanged
+  # for older waiters, but measure work and pauses in awake seconds.
+  sub awake {
+    return $^O eq "darwin" ? Time::HiRes::clock_gettime(Time::HiRes::CLOCK_UPTIME_RAW()) : monotonic();
+  }
   my $wait_started = $exclusive ? monotonic() : 0;
   my $slotdir = "$dir/slots";
   my $last_start = "$dir/last-start";
@@ -1071,7 +1076,8 @@ exec perl -e "$common_code"'
       # already. The run is starting or ending; its end is not "unknown".
       push @{$s{runs}}, { id => "s$k", start => $f{start} // 9e9, key => $f{key}, blank => !%f,
         mark => "$slotdir/s$k.paused", nopause => ($f{nopause} // 0),
-        paused => $f{paused}, paused_since => $f{paused_since} };
+        paused => $f{paused}, paused_since => $f{paused_since},
+        awake_start => $f{awake_start}, awake_pause => $f{awake_pause} };
     }
     for my $k (slot_files($slotdir)) {
       next unless held("$slotdir/$k");
@@ -1093,9 +1099,14 @@ exec perl -e "$common_code"'
   sub time_left {
     my ($run, $known, $now) = @_;
     my $secs = defined $run->{key} ? $known->{$run->{key}} : undef;
-    return undef unless defined $secs && $run->{start} <= $now;
-    my $paused = ($run->{paused} // 0) + ($run->{paused_since} ? $now - $run->{paused_since} : 0);
-    my $left = $secs - ($now - $run->{start} - $paused);
+    return undef unless defined $secs;
+    # Freeze elapsed work at the start of a current pause. Older owners
+    # and grants that have no owner yet supply only wall times.
+    my ($start, $end) = defined $run->{awake_start}
+      ? ($run->{awake_start}, $run->{awake_pause} // awake())
+      : ($run->{start}, $run->{paused_since} // $now);
+    return undef if $start > $end;
+    my $left = $secs - ($end - $start - ($run->{paused} // 0));
     return $left <= -60 ? undef : $left > 0 ? $left : 0;
   }
 
@@ -1124,9 +1135,12 @@ exec perl -e "$common_code"'
     return $slot if !$r || !defined $r->{key} || ($r->{key} eq $k && $r->{start} >= $at);
     return "";
   }
+  # Its limit is 30s, not the 10s of lane: a scan that takes 3s alone takes 12
+  # to 15s on a busy Mac, and one such pass shut it out behind a browser run.
   sub beside_fits {
     my ($s, $t) = @_;
-    return ($t->{kind} // "") eq "v2" && !$t->{exclusive} && !$t->{browser} && lane($t->{key}) && beside_slot($s) eq "";
+    my $secs = durations()->{$t->{key} // ""};
+    return ($t->{kind} // "") eq "v2" && !$t->{exclusive} && !$t->{browser} && defined $secs && $secs <= 30 && beside_slot($s) eq "";
   }
   # Busy share of all cores in percent, -1 when unknown.
   sub cpu_busy {
@@ -1734,6 +1748,7 @@ exec perl -e "$common_code"'
   my @t = localtime;
   my $record = sprintf "%02d:%02d:%02d pid=%d %s\nproject=%s\nstart=%.3f\nreader=project-id-v1\nnopause=%d\nbrowser=%d\n", @t[2,1,0], $pid, $display, $proj, Time::HiRes::time(), $nopause_run, $browser_run;
   $record .= "key=$key\ntoken=$ENV{HEAVY_RUN_TOKEN}\n";
+  $record .= sprintf("awake_start=%.6f\n", awake());
   put($ownerfile, $record) or die "heavy-run: cannot publish $ownerfile: $!\n";
   if ($ticket) { unlink "$ticket.grant", "$ticket.why", $ticket; close $tfh; }
 
@@ -1772,10 +1787,10 @@ exec perl -e "$common_code"'
   my $set_stopped = sub {
     my ($on) = @_;
     return if $on == $stopped;
-    if ($on) { $stopped_at = monotonic(); } else { $stopped_for += monotonic() - $stopped_at; }
+    if ($on) { $stopped_at = awake(); } else { $stopped_for += awake() - $stopped_at; }
     $stopped = $on;
     $pauses = sprintf("paused=%d\n", $stopped_for)
-      . ($on ? sprintf("paused_since=%.3f\n", Time::HiRes::time()) : "");
+      . ($on ? sprintf("paused_since=%.3f\nawake_pause=%.6f\n", Time::HiRes::time(), $stopped_at) : "");
     # A run the watchdog stops keeps its "stopped=" line.
     put($ownerfile, $record . $pauses) if $stop_why eq "";
   };

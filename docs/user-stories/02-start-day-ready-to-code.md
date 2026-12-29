@@ -88,6 +88,12 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `agent-scratch-prune` | Prune idle agent build output, clean pushed worktrees, and old scratch folders | At login + every 6 hours |
 | `telemetry` | Send anonymous performance numbers at most once a day; installed only while the telemetry answer is yes | At login + every hour |
 
+The local message board uses the same Python on the launch path as `agent-board`.
+It opens a thread at its latest 15 posts. Use **Older**, **Newer** or **Latest**
+to move through it. Search and filters apply before paging. A link to an older
+post keeps it in view when new posts arrive. The viewer checks the upstream
+files before adding these controls. It never changes the stored posts.
+
 When enabled, Git repository maintenance runs through Git's own `org.git-scm.git.{hourly,daily,weekly}` LaunchAgents, registered and loaded by `bin/dotfiles-git-maintenance` (`git maintenance register` + `git maintenance start`) instead of a `com.dotfiles.*` agent.
 
 ### Scheduling acceptance

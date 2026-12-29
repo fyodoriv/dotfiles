@@ -308,6 +308,18 @@ fake_df() {
   ! PATH="$TEST_HOME/fakebin:$PATH" eval "$test_cmd"
 }
 
+@test "workflow counts default worktrees under a spaced home and honors empty roots" {
+  source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
+  export HOME="$TEST_DIR/shared accounts" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  unset AGENT_SCRATCH_REPO_ROOTS
+  local repo="$HOME/apps/tooling/app"
+  git init -q "$repo"
+  git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+  git -C "$repo" worktree add -q --detach "$TEST_DIR/linked"
+  [ "$(_wf_repo_worktree_count)" = 1 ]
+  [ "$(AGENT_SCRATCH_REPO_ROOTS='' _wf_repo_worktree_count)" = 0 ]
+}
+
 @test "workflow: disk.repo_worktrees passes at 40 worktrees and fails at 41" {
   source "$BATS_TEST_DIRNAME/../modules/workflow/doctor.sh"
   test_cmd="$(awk -F'\t' '$1=="disk.repo_worktrees"{print $2}' "$ADVISORY_LOG")"

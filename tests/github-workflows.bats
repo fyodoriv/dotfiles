@@ -561,7 +561,8 @@ SH
     [ "$output" = $'refreshed\ninstalled' ]
     count=$((count + 1))
   done < <(grep -hE 'sudo apt-get|ubuntu-apt.sh install' .github/workflows/{ci,guard-standalone,hook-status-fixture}.yml)
-  [ "$count" -eq 4 ]
+  # The lint job downloads pinned ShellCheck directly.
+  [ "$count" -eq 3 ]
 
   run bash .github/scripts/ubuntu-apt.sh install missing-package
   [ "$status" -eq 100 ]

@@ -1164,12 +1164,21 @@ as `timing`. Other commands count as `unknown`. The kind field contains no
 command, arguments or project name. Wait reasons use seconds.
 
 ```text
-2026-12-24T17:02:16 waited=95 pid=77480 slot=1 kind=lint why=load:88,ramp:5
+2026-12-24T17:02:16 waited=95 pid=77480 slot=1 kind=lint why=memory:88,ramp:5 would=0,0,0,0 head=ramp:5 behind=memory.warn:88
 ```
 
 The reasons are `load`, `slots`, `ramp`, `memory`, `free-memory`, `disk`,
 `project-cap`, `browser`, `exclusive`, `realtime` and `other`. A run behind
 another run counts the reason that holds that run.
+
+The last two fields split the same seconds by place in the queue (#1726):
+
+- `head=`: the run was held by its own reason.
+- `behind=`: the run only stood behind a held run.
+- A memory reason names its level: `memory.warn` or `memory.critical`. Linux has
+  no level, so it stays `memory`.
+- A line without the two fields comes from an older `heavy-run`, or from a run
+  that did not wait.
 
 `waited=` ends when the run starts. A run that was paused later adds a second
 line when it ends, with the seconds it stood stopped:
@@ -1188,13 +1197,16 @@ awk '$2 ~ /^waited=/ { split($2, w, "="); split($3, p, "="); t[NR] = w[2]; open[
   sort -n | awk '{ a[NR] = $1 } END { if (NR) print a[int((NR * 95 + 99) / 100)] }'
 ```
 
-To sum the wait reasons per day:
+To read the waiting hours for each reason and place for the last N days
+(default 7):
 
 ```bash
-awk '/ why=/ { split($NF, f, /[=,]/); day = substr($1, 1, 10)
-  for (i = 2; i in f; i++) { split(f[i], r, ":"); s[day " " r[1]] += r[2] } }
-  END { for (k in s) print k, s[k] }' ~/.local/state/dotfiles/heavy-run-waits.log | sort
+heavy-run --load-report 14
 ```
+
+The table has the columns `head`, `behind` and `no place` (lines of an older
+`heavy-run`). `no reason` is waiting time that no reason covers. The last line
+gives the share of waiting seconds that have a place, and a level for memory.
 
 ### Idle model unload
 

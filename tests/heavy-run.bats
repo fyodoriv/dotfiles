@@ -3423,7 +3423,7 @@ hold_slot_without_owner() {
 # The head of the queue and the run behind it wait under warn, then critical.
 @test "heavy-run: the wait log names the memory level and the place in the queue" {
   local pressure="$BATS_TEST_TMPDIR/pressure" log="$HEAVY_RUN_DIR/waits.log"
-  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_PROBE="cat '$pressure' 2>/dev/null || true"
+  export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MIN_FREE_PCT=0 HEAVY_RUN_PROBE="cat '$pressure' 2>/dev/null || true"
   start_fifo_holder
   wait_held
   echo "memory pressure warn" >"$pressure"
@@ -3468,7 +3468,7 @@ hold_slot_without_owner() {
   [[ "$output" =~ slots\ +0\.00\ +1\.00\ +0\.00 ]]
   [[ "$output" =~ "no reason"\ +0\.00\ +0\.00\ +0\.10 ]]
   [[ "$output" =~ total\ +0\.50\ +2\.50\ +1\.10 ]]
-  [[ "$output" != *"load "*"1.00"* ]]
+  [[ "$output" != *$'\n'"load "* ]]
   [[ "$output" == *"with a level and a place: 73% of 14760 waiting seconds"* ]]
 }
 

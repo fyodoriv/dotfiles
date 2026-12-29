@@ -96,8 +96,10 @@
 # the queue folder is unusable, heavy-run warns once and decides for itself.
 # Each run appends "waited=<seconds>" to the wait log (skipped if its folder
 # cannot be made). A run that waited adds why=<reason>:<seconds>,... (load,
-# slots, memory, exclusive and so on). A run that was paused adds
-# "paused=<seconds>" when it ends. Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
+# slots, memory, exclusive and so on). The same seconds are split by place in the
+# queue, at the end of the line: head=... (held by its own reason) and behind=...
+# (stands behind a held run), with the memory level (memory.warn, memory.critical).
+# A run that was paused adds "paused=<seconds>" when it ends. Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
 # holds the queue until it resumes; a scheduler keeps its code until it exits.
 #
 # A perl parent and its watcher hold the flocks (closed on exec, so the command
@@ -113,7 +115,8 @@
 #   heavy-run --exclusive scripts/metrics.sh   # alone on the machine
 #   heavy-run --browser pnpm test:e2e          # a queued run that also counts as a browser run
 #   heavy-run --status          # running slots, the queue, and why each waits
-#   heavy-run --load-report     # what the new load rule would save, last 7 days
+#   heavy-run --load-report [days]  # waiting hours by reason and place, and what the
+#                               # new load rule would save (default 7 days)
 #
 # Env (each wins over its setting in ~/.config/chezmoi/chezmoi.yaml; the
 # scheduler reads them live, so an env value in the scheduler's caller applies
@@ -199,7 +202,7 @@ level="${HEAVY_RUN_NICE:-15}"
 export HEAVY_RUN_PAUSE_APPS="${HEAVY_RUN_PAUSE_APPS-GeForceNOW}"
 
 usage() {
-  echo "Usage: heavy-run [--exclusive] [--no-pause] [--browser] <command...> | heavy-run status (or --status) | heavy-run --load-report"
+  echo "Usage: heavy-run [--exclusive] [--no-pause] [--browser] <command...> | heavy-run status (or --status) | heavy-run --load-report [days]"
   echo "Flags can appear in any order before the command. Repeating a flag has no effect."
   echo "While a running command has no known end, a waiting --exclusive run holds the queue only in the last 120s of its wait."
 }
@@ -451,15 +454,34 @@ case "${1:-}" in
     exit 2
     ;;
   --load-report)
+    days="${2:-7}"
+    case "$days" in
+      *[!0-9]* | 0*) echo "heavy-run: --load-report takes a number of days, not $days" >&2; exit 2 ;;
+    esac
     exec perl -e 'use strict; use warnings; use POSIX qw(strftime);
-      my ($waits, $rows) = @ARGV;
-      my $from = strftime("%Y-%m-%dT%H:%M:%S", localtime(time - 7 * 86400));
-      my (@before, @after, %sum);
+      my ($waits, $rows, $days) = @ARGV;
+      my $from = strftime("%Y-%m-%dT%H:%M:%S", localtime(time - $days * 86400));
+      my (@before, @after, %sum, %by, $all, $placed);
       if (open(my $f, "<", $waits)) {
         while (<$f>) {
+          next unless /^(\S+) waited=(\d+) / && $1 ge $from;
+          # Seconds by reason: head, behind, no place (an older heavy-run).
+          my ($total, $rest) = ($2, $2);
+          $all += $total;
+          my @fields = / (head|behind)=(\S+)/g;
+          @fields = ("none", $1) if !@fields && / why=(\S+)/;
+          while (my ($place, $list) = splice(@fields, 0, 2)) {
+            for (split /,/, $list) {
+              my ($reason, $s) = /^([^:]+):(\d+)$/ or next;
+              $by{$reason}{$place} += $s; $rest -= $s;
+              # A memory wait needs its level too.
+              $placed += $s if $place ne "none" && $reason ne "memory";
+            }
+          }
+          $by{"no reason"}{none} += $rest if $rest > 0;
           # Only lines that carry would=: an older heavy-run measured nothing.
-          next unless /^(\S+) waited=(\d+) .* would=(\d+),(\d+),(\d+),(\d+)$/ && $1 ge $from;
-          my ($w, $cpu, $recent, $short, $new) = ($2, $3, $4, $5, $6);
+          next unless / would=(\d+),(\d+),(\d+),(\d+)(?: |$)/;
+          my ($w, $cpu, $recent, $short, $new) = ($total, $1, $2, $3, $4);
           $sum{waited} += $w; $sum{cpu} += $cpu; $sum{recent} += $recent;
           $sum{short} += $short; $sum{new} += $new;
           push @before, $w; push @after, $w > $new ? $w - $new : 0;
@@ -477,14 +499,25 @@ case "${1:-}" in
       }
       sub n { return $sum{$_[0]} // 0 }
       sub p95 { my @s = sort { $a <=> $b } @_; return @s ? $s[int((95 * @s + 99) / 100) - 1] : 0 }
-      print "heavy-run load rule, last 7 days. Saved seconds are upper bounds: a start adds load.\n";
+      print "heavy-run load rule, last $days days. Saved seconds are upper bounds: a start adds load.\n";
       printf "runs: %d\n", scalar @before;
       printf "waiting: %ds; saved by processor %ds, recent load %ds, short lane %ds, all three %ds\n",
         map { n($_) } qw(waited cpu recent short new);
       printf "95 of 100 runs waited at most: %ds before, %ds after\n", p95(@before), p95(@after);
       printf "held minutes: %d; the new rule starts in %d\n", n("held"), n("starts");
       printf "crash pattern: %d held minutes; the new rule starts in %d\n", n("crash"), n("crashstarts");
-    ' "$waitlog" "$dir/load-rule.tsv"
+      print "\nwaiting hours by reason and place, last $days days:\n";
+      printf "%-16s %8s %8s %8s\n", "reason", "head", "behind", "no place";
+      my %col;
+      for my $reason (sort(keys %by), "total") {
+        my @h = map { ($reason eq "total" ? $col{$_} : $by{$reason}{$_}) // 0 } qw(head behind none);
+        if ($reason ne "total") { my $i = 0; $col{$_} += $h[$i++] for qw(head behind none); }
+        printf "%-16s %8.2f %8.2f %8.2f\n", $reason, map { $_ / 3600 } @h;
+      }
+      # Rounded parts can add up to a second more than waited=.
+      my $share = $all ? 100 * ($placed // 0) / $all : 0;
+      printf "with a level and a place: %.0f%% of %d waiting seconds\n", $share > 100 ? 100 : $share, $all // 0;
+    ' "$waitlog" "$dir/load-rule.tsv" "$days"
     ;;
   --status)
     exec perl -e "$common_code"'
@@ -1639,7 +1672,10 @@ exec perl -e "$common_code"'
     for my $sig (@handled) { $SIG{$sig} = sub { unlink $ticket, "$ticket.grant", "$ticket.why"; ungate(); exit(128 + $signo{$sig}) }; }
   }
   my $hinted = 0;
-  my (%waited_on, $reason, $reason_at);
+  # The same seconds by place (head or behind), with the memory level.
+  my (%waited_on, %placed, $reason, $reason_at);
+  my ($mem_level, $place) = ("", "head");
+  sub memory_level { return $_[0] =~ /^memory pressure (warn|critical)\b/ ? ".$1" : ""; }
   # Seconds the new load rule would have saved this run: by the processor check,
   # the recent load, the short lane, and all three. Off: nothing else changes.
   my @would = (0, 0, 0, 0);
@@ -1655,6 +1691,7 @@ exec perl -e "$common_code"'
     if (defined $reason) {
       my $dt = $now - $reason_at;
       $waited_on{$reason} += $dt;
+      $placed{$place}{"$reason$mem_level"} += $dt;
       if ($reason eq "load" || $reason eq "ramp") {
         my ($cpu, $recent, $may, $all) = $reason eq "load" ? @{ memo("verdict", \&load_verdict) } : ();
         my $short = ($my_lane //= lane($key) ? 1 : 0) && ($reason eq "ramp" || $may);
@@ -1667,9 +1704,11 @@ exec perl -e "$common_code"'
     if ($why eq "behind") {
       # Looking through the queue once a second is enough.
       my $held_by = memo("blocker", \&blocker);
-      $reason = $held_by ne "" ? category($held_by) : $reason // "other";
+      if ($held_by ne "") { ($reason, $mem_level) = (category($held_by), memory_level($held_by)); }
+      else { $reason //= "other"; }
+      $place = "behind";
     } else {
-      $reason = category($why);
+      ($reason, $mem_level, $place) = (category($why), memory_level($why), "head");
     }
   }
   while (1) {
@@ -1709,9 +1748,12 @@ exec perl -e "$common_code"'
   account("");
   if (open(my $wl, ">>", $waitlog)) {
     my $waited = time - $t0;
-    my $why = join(",", map { $waited_on{$_} >= 0.5 ? sprintf("%s:%.0f", $_, $waited_on{$_}) : () } sort keys %waited_on);
-    printf $wl "%s waited=%d pid=%d slot=%s kind=%s%s would=%.0f,%.0f,%.0f,%.0f\n",
-      stamp(), $waited, $$, $slot, run_kind(@cmd), $why ne "" ? " why=$why" : "", @would;
+    my $list = sub { my ($h) = @_; join(",", map { $h->{$_} >= 0.5 ? sprintf("%s:%.0f", $_, $h->{$_}) : () } sort keys %$h) };
+    my $why = $list->(\%waited_on);
+    # New fields go last: other tools cut this line at the older ones.
+    my $where = join("", map { my $l = $list->($placed{$_} // {}); $l ne "" ? " $_=$l" : "" } qw(head behind));
+    printf $wl "%s waited=%d pid=%d slot=%s kind=%s%s would=%.0f,%.0f,%.0f,%.0f%s\n",
+      stamp(), $waited, $$, $slot, run_kind(@cmd), $why ne "" ? " why=$why" : "", @would, $where;
     close $wl;
   }
   # Block signals across fork so none can kill the parent before it forwards.

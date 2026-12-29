@@ -256,6 +256,16 @@ MOCK
   [ "$(cut -f13 "$DOTFILES_LOAD_SAMPLES")" = "2" ]
 }
 
+@test "load-sampler ignores a reused PID in an unlocked slot after restart (#1712)" {
+  export HEAVY_RUN_DIR="$TEST_DIR/heavy"
+  mkdir -p "$HEAVY_RUN_DIR/slots"
+  : > "$HEAVY_RUN_DIR/slots/s1"
+  printf '10:00:00 pid=%s cwd=/x cmd=old\n' "$$" > "$HEAVY_RUN_DIR/slots/s1.owner"
+  run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(cut -f13 "$DOTFILES_LOAD_SAMPLES")" = "0" ]
+}
+
 @test "load-sampler records 0 holders when heavy-run has no state folder (#887)" {
   export HEAVY_RUN_DIR="$TEST_DIR/none"
   run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"

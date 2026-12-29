@@ -374,3 +374,15 @@ STUB
     _scheduler_exact_coverage
   done
 }
+
+@test "timing explicit --jobs 1 records both files without a parallel log" {
+  _scheduler_fixture test-force peers
+  export RUNNER_TEMP="$SCHED_STATE"
+  printf '#!/bin/bash\necho "$*" >> "$RUNNER_TEMP/timed"\n' > "$FAKE_BIN/bats"
+  chmod +x "$FAKE_BIN/bats"
+  PATH="$FAKE_BIN:$PATH" run python3 "$REPO_ROOT/.github/scripts/bats-timing.py" \
+    --jobs 1 a.bats b.bats
+  [ "$status" -eq 0 ]
+  [ "$(cat "$RUNNER_TEMP/timed")" = $'--jobs 1 a.bats\n--jobs 1 b.bats' ]
+  [ "$(cut -f2 "$RUNNER_TEMP/bats-times.tsv")" = $'a.bats\nb.bats' ]
+}

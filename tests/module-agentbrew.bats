@@ -1058,8 +1058,16 @@ SH
   run bash -c "$repair"
   [ ! -e "$TEST_DIR/uninstalled" ]
   rm "$HOME/.local/bin/claude"
-  printf '#!/bin/sh\nexit 1\n' > "$HOME/.local/bin/claude"
+  # A different file can still forward every invocation to npm.
+  printf '#!/bin/sh\nexec "%s/bin/claude" "$@"\n' "$TEST_DIR" > "$HOME/.local/bin/claude"
   chmod +x "$HOME/.local/bin/claude"
+  run bash -c "$repair"
+  [ ! -e "$TEST_DIR/uninstalled" ]
+  rm "$HOME/.local/bin/claude"
+  mkdir -p "$HOME/.local/share/claude/versions"
+  ln -s "$HOME/.local/share/claude/versions/1.0" "$HOME/.local/bin/claude"
+  printf '#!/bin/sh\nexit 1\n' > "$HOME/.local/share/claude/versions/1.0"
+  chmod +x "$HOME/.local/share/claude/versions/1.0"
   run bash -c "$repair"
   [ ! -e "$TEST_DIR/uninstalled" ]
   printf '#!/bin/sh\n[ "$1" = --version ]\n' > "$HOME/.local/bin/claude"

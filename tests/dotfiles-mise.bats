@@ -267,3 +267,17 @@ SH
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   ! grep -q pruneTags "$HOME/.gitconfig"
 }
+
+@test "dotfiles-mise removes fetch.pruneTags inside the capture and undo puts it back (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  printf '[fetch]\n\tpruneTags = true\n\tprune = true\n' > "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q "dot capture --label dotfiles-mise apply -- bash .*dotfiles-mise __remove-prune-tags .* bootstrap" "$CALLS"
+  ! grep -q pruneTags "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" undo
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(git config -f "$HOME/.gitconfig" fetch.pruneTags)" = true ] || { cat "$HOME/.gitconfig"; return 1; }
+}

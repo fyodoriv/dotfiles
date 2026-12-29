@@ -104,7 +104,9 @@ doctor --module mise` checks preset ownership and, once adopted, runs
 
 `apply` and `heal` also remove `fetch.pruneTags = true` from your global Git
 config, because an earlier preset set it and it deletes local-only tags.
-`--dry-run` only names the file. Other lines stay.
+`--dry-run` only names the file. Other lines stay. A run that leaves out the
+`settings` part (`--only`, `--skip`) keeps it. A mise undo point holds tracked
+files only, so `dotfiles-mise undo` puts this setting back itself.
 
 ## Why four hooks and workarounds exist
 

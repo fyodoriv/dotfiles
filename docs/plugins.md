@@ -96,6 +96,11 @@ contributes:
 `dotfiles plugin update <name> [<tag>]` keeps the plugin working while it
 moves to a new release. It never removes the plugin first.
 
+Without a tag, preview and update both stop if local files differ from
+the lock. Preview reports the mismatch and exits 0. The update exits 1
+and preserves the checkout, even with `--yes`. Save edits outside the
+checkout before naming a tag. An explicit tag can replace local edits.
+
 1. It clones the lock's `source` into a staging folder beside the checkout.
 2. It picks the tag: the one you name, or else the newest stable release
    (`vX.Y.Z` or `X.Y.Z`, nothing after it) that is newer than the locked

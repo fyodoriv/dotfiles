@@ -412,6 +412,13 @@ Deployed to `~/.config/` via chezmoi's `dot_config/` source directory:
 
 ---
 
+### Scratch cleanup roots
+
+The scratch scan and deletion guard treat each default path as one folder,
+even when the home path contains spaces. Only explicit lists in
+`AGENT_SCRATCH_WORKTREE_ROOTS` and `AGENT_SCRATCH_REPO_ROOTS` use spaces
+between roots. An empty repository list disables that scan.
+
 ### fnm shell links
 
 Every six hours and during weekly maintenance, `agent-scratch-prune`

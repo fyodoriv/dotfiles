@@ -94,7 +94,11 @@ build_checkout=""
 
 _settings() {
   STATE_DIR="${AGENT_SCRATCH_STATE_DIR:-$HOME/.local/state}"
-  WORKTREE_ROOTS="${AGENT_SCRATCH_WORKTREE_ROOTS:-$HOME/.codex/worktrees}"
+  # Only explicit root lists use spaces as separators.
+  WORKTREE_ROOTS=("$HOME/.codex/worktrees")
+  if [ -n "${AGENT_SCRATCH_WORKTREE_ROOTS:-}" ]; then
+    read -r -a WORKTREE_ROOTS <<< "$AGENT_SCRATCH_WORKTREE_ROOTS"
+  fi
   BUILD_IDLE_DAYS="${AGENT_SCRATCH_BUILD_IDLE_DAYS:-2}"
   WORKTREE_IDLE_DAYS="${AGENT_SCRATCH_WORKTREE_IDLE_DAYS:-7}"
   DIR_IDLE_DAYS="${AGENT_SCRATCH_DIR_IDLE_DAYS:-30}"
@@ -102,7 +106,10 @@ _settings() {
   TMP_DIR="${TMP_DIR%/}"
   TMP_IDLE_DAYS="${AGENT_SCRATCH_TMP_IDLE_DAYS:-3}"
   CTIME_IDLE_DAYS="${AGENT_SCRATCH_CTIME_IDLE_DAYS:-$TMP_IDLE_DAYS}"
-  REPO_ROOTS="${AGENT_SCRATCH_REPO_ROOTS-$HOME/apps $HOME/apps/tooling}"
+  REPO_ROOTS=("$HOME/apps" "$HOME/apps/tooling")
+  if [ -n "${AGENT_SCRATCH_REPO_ROOTS+x}" ]; then
+    read -r -a REPO_ROOTS <<< "$AGENT_SCRATCH_REPO_ROOTS"
+  fi
   CLAUDE_TMP_DIR="${AGENT_SCRATCH_CLAUDE_TMP_DIR-/private/tmp/claude-$(id -u)}"
   CLAUDE_TMP_DIR="${CLAUDE_TMP_DIR%/}"
 }
@@ -128,7 +135,7 @@ _recent() {
 _under_root() {
   local target root resolved
   target="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)/$(basename "$1")" || return 1
-  for root in "$STATE_DIR" $WORKTREE_ROOTS ${TMP_DIR:+"$TMP_DIR"} ${CLAUDE_TMP_DIR:+"$CLAUDE_TMP_DIR"} ${build_checkout:+"$build_checkout"}; do
+  for root in "$STATE_DIR" ${WORKTREE_ROOTS[@]+"${WORKTREE_ROOTS[@]}"} ${TMP_DIR:+"$TMP_DIR"} ${CLAUDE_TMP_DIR:+"$CLAUDE_TMP_DIR"} ${build_checkout:+"$build_checkout"}; do
     resolved="$(cd "$root" 2>/dev/null && pwd -P)" || continue
     case "$target" in "$resolved"/*) return 0 ;; esac
   done
@@ -356,7 +363,7 @@ _worktree_safe_to_remove() {
 
 prune_worktrees() {
   local root entry checkout kb
-  for root in $WORKTREE_ROOTS; do
+  for root in ${WORKTREE_ROOTS[@]+"${WORKTREE_ROOTS[@]}"}; do
     [ -d "$root" ] || continue
     for entry in "$root"/*; do
       [ -d "$entry" ] && [ ! -L "$entry" ] || continue
@@ -399,7 +406,7 @@ prune_repo_worktrees() {
   # shellcheck source=../lib/repo-worktrees.sh
   source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/repo-worktrees.sh"
   orca_root="$(orca_workspaces_root)"
-  for root in $REPO_ROOTS; do
+  for root in ${REPO_ROOTS[@]+"${REPO_ROOTS[@]}"}; do
     [ -d "$root" ] || continue
     for repo in "$root"/*; do
       [ -d "$repo/.git" ] && [ ! -L "$repo" ] || continue
@@ -449,7 +456,7 @@ prune_worktree_build_output() {
   local root repo checkout dir dirs tracked top
   # shellcheck source=../lib/repo-worktrees.sh
   source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/repo-worktrees.sh"
-  for root in $REPO_ROOTS; do
+  for root in ${REPO_ROOTS[@]+"${REPO_ROOTS[@]}"}; do
     [ -d "$root" ] || continue
     for repo in "$root"/*; do
       [ -d "$repo/.git" ] && [ ! -L "$repo" ] || continue
@@ -687,7 +694,7 @@ agent_scratch_prune_main() {
   prune_build_output "$STATE_DIR"
   [ -n "$CLAUDE_TMP_DIR" ] && prune_build_output "$CLAUDE_TMP_DIR"
   local root
-  for root in $WORKTREE_ROOTS; do prune_build_output "$root"; done
+  for root in ${WORKTREE_ROOTS[@]+"${WORKTREE_ROOTS[@]}"}; do prune_build_output "$root"; done
   _check_budget
   prune_old_scratch
   _check_budget

@@ -112,7 +112,7 @@ export both as `0`. `tests/errors-log.bats` fails if any of this goes away.
 | Source | Code | Story | When |
 |---|---|---|---|
 | `doctor` | `check_failed` (with `check`) | US05 | a check still fails at the end of a run |
-| `sync` | `apply_failed`, `default_unknown`, `fetch_failed`, `pull_failed`, `push_failed`, `unmerged` | US05 | the 30-minute sync job could not finish a step; `unmerged` means it stopped on conflict markers or an unfinished merge; `default_unknown` means it could not tell the default branch, so it committed nothing |
+| `sync` | `apply_failed`, `default_unknown`, `fetch_failed`, `local_commits`, `pull_failed`, `push_failed`, `source_unknown`, `unmerged` | US05 | The 30-minute sync job could not finish a step. `unmerged` indicates conflicts or an unfinished merge. `default_unknown` means sync could not tell the default branch. `source_unknown` means sync could not identify the applied checkout. `local_commits` means the applied checkout is ahead or diverged. |
 | `morning` | `pull_failed` | US02 | `morning` could not pull a repo |
 
 Read it:

@@ -5,15 +5,21 @@
 # legacy "(offline?)" catch-all so LaunchAgent logs are actually useful when
 # something goes wrong. Pure function; safe to source repeatedly.
 
-# Public logs must not show where files are on this machine.
+# Public logs must not show where files are on this machine. A path without
+# quotes can hold spaces, so it runs to ": ", a line number, a quote, a URL or
+# the end of the line.
 _hide_local_paths() {
-  local text="$1" home_label='~'
+  local text="$1" home_label='~' mark=$'\001' body
+  body="([^:'\"$mark]|:[^[:space:]'\"0-9])*"
   [ -z "${HOME:-}" ] || text=${text//"$HOME"/$home_label}
   printf '%s\n' "$text" | sed -E \
     -e "s#'/[^']*'#'<path>'#g" \
     -e 's#"/[^"]*"#"<path>"#g' \
-    -e "s#file://[^[:space:]'\"]+#<path>#g" \
-    -e "s#(^|[[:space:]\"=(])/[^[:space:]'\":)]+#\1<path>#g"
+    -e "s#[[:space:]]+(in[[:space:]]+)?[a-z+]+://#$mark&#g" \
+    -e "s#file://$body#<path>#g" \
+    -e "s#\\(/[^()'\"]*\\)#(<path>)#g" \
+    -e "s#(^|[[:space:]\"=(])/$body#\\1<path>#g" \
+    -e "s#$mark##g"
 }
 
 _classify_push_error() {

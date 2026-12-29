@@ -1490,3 +1490,13 @@ SH
   run _classify_push_error "error: cannot lock ref /srv/repo/refs/x in https://example.com/a/b.git"
   [ "$output" = "error: cannot lock ref <path> in https://example.com/a/b.git" ] || { echo "$output"; return 1; }
 }
+
+@test "a path with spaces and without quotes is hidden completely (#1766)" {
+  source "$BATS_TEST_DIRNAME/../lib/push-error-classify.sh"
+  run _classify_push_error "fatal: bad config line 3 in file /Volumes/Work Disk/private/repo/config"
+  [ "$output" = "fatal: bad config line 3 in file <path>" ] || { echo "$output"; return 1; }
+  run _classify_push_error "error: could not open /Volumes/Work Disk: Input/output error"
+  [ "$output" = "error: could not open <path>: Input/output error" ] || { echo "$output"; return 1; }
+  run _classify_push_error "fatal: bad line in /Volumes/Work Disk/repo/config:12"
+  [ "$output" = "fatal: bad line in <path>:12" ] || { echo "$output"; return 1; }
+}

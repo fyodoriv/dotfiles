@@ -332,9 +332,10 @@ wait_queued() {
     fi
     sleep 0.1
   done
-  printf '%s\n' "$s" >&2
+  redact <<<"$s" >&2
   return 1
 }
+redact() { sed -E 's/ cwd=.*( \((waiting|running))/\1/; s/ cwd=.*//'; }
 
 # The 60-second alarm only bounds an abandoned fixture, not queue acceptance.
 start_fifo_holder() {
@@ -1137,7 +1138,7 @@ PERL
 
 # For a failed wait: what waits, and what started when.
 dump_queue() {
-  "$SCRIPT" --status | sed -E 's/ cwd=.*( \((waiting|running))/\1/; s/ cwd=.*//' >&2
+  "$SCRIPT" --status | redact >&2
   cat "$HEAVY_RUN_DIR/waits.log" "$HOME/.local/state/dotfiles/heavy-run-waits.log" >&2
   return 1
 }
@@ -3519,10 +3520,11 @@ hold_slot_without_owner() {
 }
 
 # An exclusive run that holds nothing must not name the wait of the runs after it.
-@test "heavy-run: a run behind a memory hold is not counted behind a skipped exclusive run" {
+# $1 is the script of the run that schedules.
+skipped_exclusive() {
   local pressure="$BATS_TEST_TMPDIR/pressure" log="$HEAVY_RUN_DIR/waits.log"
   export HEAVY_RUN_SLOTS=4 HEAVY_RUN_MIN_FREE_PCT=0 HEAVY_RUN_PROBE="cat '$pressure' 2>/dev/null || true"
-  start_fifo_holder
+  SCRIPT="$1" start_fifo_holder
   wait_held
   "$SCRIPT" --exclusive true &
   wait_queued 1 "exclusive: waiting for 1 running run(s) to end"
@@ -3538,6 +3540,8 @@ hold_slot_without_owner() {
   [ "$(grep -c ' behind=memory\.critical:[1-9]' "$log")" -eq 1 ]
   [ "$(grep -c 'behind=[^ ]*exclusive' "$log")" -eq 0 ]
 }
+@test "heavy-run: a run behind a memory hold is not counted behind a skipped exclusive run" { skipped_exclusive "$SCRIPT"; }
+@test "heavy-run: nor behind a skipped exclusive run of an older scheduler" { old_scheduler; skipped_exclusive "$OLD_SCRIPT"; }
 
 # 0.6 s at the head and 0.6 s behind round to 1 and 1, with waited=1.
 @test "heavy-run: --load-report never counts more than a run waited" {
@@ -3551,13 +3555,16 @@ hold_slot_without_owner() {
 }
 
 # A scheduler of the version before writes "behind" and no blocker record.
+old_scheduler() {
+  OLD_SCRIPT="$BATS_TEST_TMPDIR/old-heavy-run"
+  sed '/put("\$dir\/blocker"/d' "$SCRIPT" >"$OLD_SCRIPT" && chmod +x "$OLD_SCRIPT"
+}
 mixed_versions() {
-  local old="$BATS_TEST_TMPDIR/old-heavy-run"
   export HEAVY_RUN_SLOTS=1 HEAVY_RUN_MIN_FREE_PCT=0 HEAVY_RUN_PROBE=true
   mkdir -p "$HEAVY_RUN_DIR"
   [ -z "$1" ] || echo "$1" >"$HEAVY_RUN_DIR/blocker"
-  sed '/put("\$dir\/blocker"/d' "$SCRIPT" >"$old" && chmod +x "$old"
-  SCRIPT="$old" start_fifo_holder
+  old_scheduler
+  SCRIPT="$OLD_SCRIPT" start_fifo_holder
   wait_held
   "$SCRIPT" true & wait_queued 1 "no free slot (1/1 busy)"
   "$SCRIPT" true & wait_queued 2 "behind queue 1"

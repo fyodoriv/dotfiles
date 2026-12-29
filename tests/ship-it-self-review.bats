@@ -111,6 +111,14 @@ CMD="$BATS_TEST_DIRNAME/../commands/ship-it.md"
   grep -q 'close the background tab' "$REF"
 }
 
+@test "ship-it reference gives the Orca browser way when the agents Chrome is signed out" {
+  grep -F -q '**In an Orca session**' "$REF"
+  grep -F -q 'orca browser upload --page <id> --element' "$REF"
+  grep -F -q 'meta[name=user-login]' "$REF"
+  grep -F -q 'orca browser clear --page <id>' "$REF"
+  grep -F -q 'orca browser tab close --page' "$REF"
+}
+
 @test "ship-it reference treats a scripts-only package.json diff as a gate false positive (#388)" {
   grep -q '^### Scripts-only lockfile gate' "$REF"
   grep -F -q 'git diff -- package.json' "$REF"

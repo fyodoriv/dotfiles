@@ -474,3 +474,22 @@ PREFS
   [ "$(grep -c 'enable gui/.*/com.agentbrew.off' "$LAUNCHCTL_LOG")" -eq 0 ]
   grep -qx com.agentbrew.off "$LAUNCHD_DISABLED"
 }
+
+@test "upgrade --dry-run previews safe mode without changing jobs (#1763)" {
+  write_job com.agentbrew.check "$FAKE_BIN/node" "$FAKE_BIN"
+  write_job com.dotfiles.dotfiles-upgrade /bin/bash /usr/bin
+
+  run env HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" \
+    DOTFILES_MANAGED_ENDPOINT=1 \
+    bin/dotfiles-upgrade --dry-run
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Preview only. These jobs would be disabled. Nothing changed."* ]]
+  [[ "$output" == *"com.agentbrew.check"* ]]
+  [[ "$output" == *"com.dotfiles.dotfiles-upgrade"* ]]
+  [[ "$output" == *"Software upgrade skipped"* ]]
+  [[ "$output" != *"✓ Disabled"* ]]
+  [ ! -e "$TEST_HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ]
+  [ ! -s "$LAUNCHD_DISABLED" ]
+  ! grep -qE '^(disable|bootout|enable) ' "$LAUNCHCTL_LOG" 2>/dev/null || false
+}

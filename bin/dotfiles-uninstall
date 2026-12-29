@@ -34,6 +34,16 @@ echo "=================="
 $DRY_RUN && echo "(dry-run mode — no changes will be made)"
 echo ""
 
+# List the managed files before the first write. Without the list the links
+# in $HOME stay, so a partial uninstall must not look finished.
+if ! managed=$(chezmoi managed --source "$DOTFILES_DIR" 2>/dev/null); then
+  echo "✗ Cannot list managed files. Uninstall incomplete. Keep the checkout."
+  echo "  Nothing was removed. See the error with:"
+  printf '    chezmoi managed --source %q\n' "$DOTFILES_DIR"
+  echo "  Fix it (install chezmoi with: brew install chezmoi), then run dotfiles uninstall again."
+  exit 1
+fi
+
 # Ask unless --dry-run or --yes/--force
 if ! $DRY_RUN; then
   # shellcheck source=../lib/confirm.sh
@@ -113,7 +123,7 @@ while IFS= read -r target; do
     run rm "$full"
     count=$((count + 1))
   fi
-done < <(chezmoi managed --source "$DOTFILES_DIR" 2>/dev/null)
+done <<< "$managed"
 echo "  Removed $count symlink(s)"
 echo ""
 

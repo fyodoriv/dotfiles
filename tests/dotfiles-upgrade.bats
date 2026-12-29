@@ -208,6 +208,9 @@ STUB
   [ "$status" -eq 1 ]
   [[ "$output" == *"topgrade not installed"* ]]
   [[ "$output" == *"dotfiles apply"* ]]
+  [[ "$output" == *"Weekly upgrades require Topgrade. Install it before enabling this job"* ]]
+  [[ "$output" == *"brew install topgrade"* ]]
+  [[ "$output" == *"On the full profile"* ]]
 }
 
 # ── Full run ─────────────────────────────────────────────────────────

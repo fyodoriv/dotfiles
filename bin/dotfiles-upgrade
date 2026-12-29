@@ -68,10 +68,16 @@ esac
 # Topgrade discovers and executes Node/npm/fnm, Ollama, uv/Python, and editor
 # update CLIs. Do not run that unattended publisher fan-out while this managed
 # endpoint blocks the Node.js Foundation runtime.
+# A preview only asks the helper what it would do (exit 3: publisher blocked).
+_node_rc=0
 if [ -x "$DOTFILES_DIR/bin/dotfiles-disable-blocked-node-automation" ]; then
-  "$DOTFILES_DIR/bin/dotfiles-disable-blocked-node-automation" >/dev/null || true
+  if [ "${1:-}" = "--dry-run" ]; then
+    "$DOTFILES_DIR/bin/dotfiles-disable-blocked-node-automation" --dry-run || _node_rc=$?
+  else
+    "$DOTFILES_DIR/bin/dotfiles-disable-blocked-node-automation" >/dev/null || true
+  fi
 fi
-if [ -f "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ] \
+if { [ -f "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ] || [ "$_node_rc" -eq 3 ]; } \
     && [ "${DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER:-0}" != "1" ]; then
   echo "○ Software upgrade skipped: Node.js Foundation publisher is blocked (endpoint-policy safe mode)"
   exit 0
@@ -99,8 +105,9 @@ LAST_UPGRADE_FILE="$HOME/.local/share/dotfiles/last-upgrade"
 # ── Ensure topgrade is installed ────────────────────────────────────
 if ! command -v topgrade >/dev/null 2>&1; then
   echo -e "${RED}✗${NC} topgrade not installed."
-  echo -e "  Run \`dotfiles apply\` to install via Brewfile,"
-  echo -e "  or install directly: \`brew install topgrade\`"
+  echo -e "  Weekly upgrades require Topgrade. Install it before enabling this job:"
+  echo -e "    \`brew install topgrade\`"
+  echo -e "  On the full profile, \`dotfiles apply\` installs it too."
   exit 1
 fi
 

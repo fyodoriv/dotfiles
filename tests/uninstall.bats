@@ -80,6 +80,23 @@ teardown() {
   [ -L "$HOME/.zshrc" ]
 }
 
+@test "uninstall changes nothing when it cannot list managed files (#1763)" {
+  printf '#!/bin/bash\nexit 1\n' > "$STUB_DIR/chezmoi"
+  ln -s "$REAL_DOTFILES/home/zshrc" "$TEST_HOME/.zshrc"
+  touch "$TEST_HOME/Library/LaunchAgents/com.dotfiles.sync.plist"
+  git config --file "$TEST_HOME/.gitconfig" core.hooksPath "$REAL_DOTFILES/git-hooks"
+
+  run bash "$UNINSTALL_CMD" --yes
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Cannot list managed files. Uninstall incomplete. Keep the checkout."* ]]
+  [[ "$output" != *"Done."* ]]
+  [ -L "$TEST_HOME/.zshrc" ]
+  [ -f "$TEST_HOME/Library/LaunchAgents/com.dotfiles.sync.plist" ]
+  [ "$(git config --file "$TEST_HOME/.gitconfig" core.hooksPath)" = "$REAL_DOTFILES/git-hooks" ]
+  [ ! -e "$TEST_DIR/launchctl.log" ]
+}
+
 # ── Functional: dry-run mode ──
 
 @test "dry-run lists actions without removing symlinks" {

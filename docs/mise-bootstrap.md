@@ -106,7 +106,8 @@ doctor --module mise` checks preset ownership and, once adopted, runs
 config, because an earlier preset set it and it deletes local-only tags.
 `--dry-run` only names the file. Other lines stay. A run that leaves out the
 `settings` part (`--only`, `--skip`) keeps it. A mise undo point holds tracked
-files only, so `dotfiles-mise undo` puts this setting back itself.
+files only, so `dotfiles-mise undo` puts this setting back itself. The record of
+a removal stays until an undo uses it.
 
 ## Why four hooks and workarounds exist
 

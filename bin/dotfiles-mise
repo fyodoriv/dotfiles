@@ -46,7 +46,8 @@ remove_old_prune_tags() {
   mkdir -p "${prune_record%/*}"
   while IFS= read -r file; do
     if git config -f "$file" --unset-all fetch.pruneTags '^true$'; then
-      printf '%s\n' "$file" >> "$prune_record"
+      # Only undo drops the record: a second apply must not lose a removal.
+      grep -qxF -- "$file" "$prune_record" 2>/dev/null || printf '%s\n' "$file" >> "$prune_record"
       echo "✓ Removed fetch.pruneTags = true from ${file/#"$HOME"/$home_label}"
     else
       echo "dotfiles-mise: could not remove fetch.pruneTags from ${file/#"$HOME"/$home_label}" >&2
@@ -177,7 +178,6 @@ case "$cmd" in
       DOTFILES_MISE_BIN="$DOTFILES_MISE_BIN" bash "$DOTFILES_DIR/mise/hooks/track-targets.sh"
     fi
     bootstrap=("$DOTFILES_MISE_BIN" ${env_args[@]+"${env_args[@]}"} bootstrap --yes --force-dotfiles ${extra_args[@]+"${extra_args[@]}"})
-    [ "$dry_run" -eq 1 ] || rm -f "$prune_record"
     if git_settings_selected && [ -n "$(old_prune_tags_files)" ]; then
       if [ "$dry_run" -eq 1 ]; then
         while IFS= read -r file; do

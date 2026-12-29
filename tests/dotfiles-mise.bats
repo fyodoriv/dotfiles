@@ -293,3 +293,16 @@ SH
   grep -q pruneTags "$HOME/.gitconfig"
   grep -q "^bootstrap --yes" "$CALLS"
 }
+
+@test "dotfiles-mise undo puts fetch.pruneTags back after a second apply (#1766)" {
+  unset GIT_CONFIG_GLOBAL
+  printf '[fetch]\n\tpruneTags = true\n\tprune = true\n' > "$HOME/.gitconfig"
+
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run "$TEST_DIR/checkout/bin/dotfiles-mise" undo
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(git config -f "$HOME/.gitconfig" fetch.pruneTags)" = true ] || { echo "$output"; return 1; }
+}

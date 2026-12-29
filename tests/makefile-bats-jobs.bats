@@ -228,6 +228,32 @@ _scheduler_exact_coverage() {
     _scheduler_exact_coverage
     grep -q -- '--jobs 2 --no-parallelize-within-files' "$SCHED_STATE/bats-args"
   done
+
+  # The hosted full run uses old times only to order this run's inputs.
+  # Simulate GNU Parallel finishing the second file first.
+  export RUNNER_TEMP="$SCHED_STATE" GITHUB_STEP_SUMMARY="$SCHED_STATE/summary"
+  mkdir -p "$SCHED_REPO/.github/scripts"
+  cp "$REPO_ROOT"/.github/scripts/bats-timing.* "$SCHED_REPO/.github/scripts/"
+  printf '12\ttests/plugin/z-peer.bats\n99\ttests/gone.bats\n' > "$RUNNER_TEMP/bats-history.tsv"
+  cat > "$FAKE_BIN/bats" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$RUNNER_TEMP/timed"
+if [[ "$*" == *--jobs* ]]; then
+  printf 'Seq\tHost\tStarttime\tJobRuntime\n2\t:\t0\t1.5\n1\t:\t0\t12.2\n' > "$BATS_JOBLOG"
+  exit 7
+fi
+STUB
+  CI_BATS_TIMING=1 run _scheduler_make test-force
+  [ "$status" -ne 0 ]
+  grep -q 'tests/plugin/z-peer.bats tests/a-peer.bats$' "$RUNNER_TEMP/timed"
+  [ "$(tail -1 "$RUNNER_TEMP/timed")" = "--print-output-on-failure tests/doctor.bats" ]
+  for n in {1..22}; do printf '0.1\ttests/example%s.bats\n' "$n"; done >> "$RUNNER_TEMP/bats-times.tsv"
+  python3 "$REPO_ROOT/.github/scripts/bats-timing.py" summary > "$GITHUB_STEP_SUMMARY"
+  [ "$(grep -c '\.bats' "$GITHUB_STEP_SUMMARY")" -eq 20 ]
+  grep '\.bats' "$GITHUB_STEP_SUMMARY" > "$SCHED_STATE/rows"
+  [[ "$(head -1 "$SCHED_STATE/rows")" == *"12.2"*"tests/plugin/z-peer.bats"* ]]
+  grep -q '1.5.*tests/a-peer.bats' "$SCHED_STATE/rows"
+  grep -q 'tests/doctor.bats' "$RUNNER_TEMP/bats-times.tsv"
 }
 
 @test "actual make recipes finish peers before running doctor exactly once" {

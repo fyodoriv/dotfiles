@@ -151,6 +151,10 @@ hold_lock() {
   run bash "$CLI" list
   [ "$status" -eq 0 ]
   [[ "$output" == *$'two words\tv1\t\tDISABLED'* ]]
+  mv "$PLOCK" "$PLOCK.saved"
+  run bash "$CLI" verify "two words"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"two words: not in $PLOCK"* ]]
 }
 
 @test "verify without a name fails on an unfinished lock" {

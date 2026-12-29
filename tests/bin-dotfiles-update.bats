@@ -378,16 +378,19 @@ STUB
 }
 
 @test "a lock taken after apply stops update before packages can report success" {
-  local name
+  local name stub_bin="$TEST_DIR/agents"
   copy_script_to_test_repo
-  for name in git dotfiles agentbrew topgrade dotfiles-doctor; do
+  for name in git dotfiles topgrade dotfiles-doctor; do
     make_recording_stub "$TEST_DOTFILES/bin/$name" "$name" "$TEST_DIR/invocations"
   done
   export DOTFILES_LOCK="$TEST_HOME/.dotfiles.lock"
-  printf '#!/bin/bash\necho %s > "$DOTFILES_LOCK"\necho sync >> "$DOTFILES_LOCK"\n' "$$" > "$TEST_DOTFILES/bin/agentbrew"
+  mkdir -p "$stub_bin"
+  printf '#!/bin/bash\necho %s > "$DOTFILES_LOCK"\necho sync >> "$DOTFILES_LOCK"\n' "$$" > "$stub_bin/agentbrew"
+  chmod +x "$stub_bin/agentbrew"
 
-  run env PATH="$TEST_DOTFILES/bin:$REPO/bin:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  run env DOTFILES_UPGRADE_LOCK_WAIT=0 PATH="$stub_bin:$TEST_DOTFILES/bin:$REPO/bin:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
   [ "$status" -eq 75 ]
+  [ "$(head -1 "$DOTFILES_LOCK")" = "$$" ]
   [[ "$output" == *"Phase failed: packages (exit 75)"* ]]
   [[ "$output" != *"Phase complete: packages"* ]]
   ! grep -Eq '^(topgrade|dotfiles-doctor)' "$TEST_DIR/invocations"

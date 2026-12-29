@@ -132,23 +132,106 @@ fi
 # Keep explicit Apple Python paths so the hook preserves the interpreter choice.
 _original_cmd="$cmd"
 _shim="${_dotfiles_dir}/bin"
-if [ "${#cmd}" -gt 2048 ]; then
-  # Bash 3.2 tries a pattern against every suffix even on a miss.
-  cmd="$(printf '%s' "$cmd" | SHIM_DIR="$_shim" /usr/bin/perl -pe '
-    s{/usr/bin/(curl|jq|perl|grep|sed|awk|find|otool)}{$ENV{SHIM_DIR}/$1}g')"
-else
-while IFS='|' read -r old new; do
-  cmd="${cmd//$old/$new}"
-done <<EOF
-/usr/bin/curl|$_shim/curl
-/usr/bin/jq|$_shim/jq
-/usr/bin/perl|$_shim/perl
-/usr/bin/grep|$_shim/grep
-/usr/bin/sed|$_shim/sed
-/usr/bin/awk|$_shim/awk
-/usr/bin/find|$_shim/find
-/usr/bin/otool|$_shim/otool
-EOF
+#
+# A path changes only where the shell starts a program (#1769). Heredoc
+# bodies, quoted text, comments and arguments are data. When the scanner
+# cannot tell, it changes nothing. \x27 is the single quote.
+if [[ "$cmd" =~ /usr/bin/(curl|jq|perl|grep|sed|awk|find|otool) ]]; then
+  if cmd="$(printf '%s' "$_original_cmd" | SHIM_DIR="$_shim" /usr/bin/perl -0777 -pe '
+    my $nest = qr{(\((?:[^()]++|(?-1))*+\))};
+    my $end = qr{(?![^\s;&|()<>`])};
+    # start: the next word names a program. word: a word is open.
+    my ($start, $word, $test, $case, $redir, $wrap) = (1, 0, 0, 0, 0, "");
+    my (@stack, @docs, @hits);
+    my $open = sub { push @stack, [@_]; ($start, $word, $redir, $wrap) = (1, 0, 0, "") };
+    my $close = sub { (undef, $start, $word, $test) = @{pop @stack} };
+    pos = 0;
+    while (pos() < length) {
+      if (@stack && $stack[-1][0] eq "\"") {
+        if (/\G(?:[^"\\\$`]++|\\.)/gcs) {}
+        elsif (/\G"/gc) { pop @stack }
+        elsif (/\G\$(?=\(\()$nest/gc) {}
+        elsif (/\G\$\(/gc) { $open->(")", $start, $word, $test); $test = 0 }
+        elsif (/\G`/gc) { $open->("`", $start, $word, $test); $test = 0 }
+        else { /\G./gcs }
+      }
+      elsif (/\G[ \t]+/gc) { $word = 0 }
+      elsif (/\G\\\n/gc) {}
+      elsif (/\G\n/gc) {
+        for my $doc (splice @docs) {
+          my ($mark, $tabs) = @$doc;
+          my $indent = $tabs ? qr/\t*+/ : qr//;
+          /\G.*?^$indent\Q$mark\E$/gcms or /\G.*/gcs;
+          /\G\n/gc;
+        }
+        ($start, $word, $wrap) = (!$test, 0, "");
+      }
+      elsif (!$word && /\G#[^\n]*/gc) {}
+      elsif (/\G<<(?!<)(-?)[ \t]*((?:\x27[^\x27]*\x27|"[^"]*"|\\.|[^\s;&|()<>\x27"\\]+)+)/gc) {
+        my ($tabs, $mark) = ($1, $2);
+        $mark =~ tr/\x27"\\//d;
+        push @docs, [$mark, $tabs];
+        $word = 0;
+      }
+      elsif (/\G(?:&>>?|[<>](?!\()[<>]*[&|]?)/gc) { ($word, $redir) = (0, 1) }
+      elsif (/\G(?=\(\()$nest/gc) { ($start, $word) = (0, 0) }
+      elsif (/\G\([ \t]*\)/gc) { ($start, $word) = (1, 0) }
+      elsif (/\G[<>]?\(/gc) { $open->(")", 0, 0, $test) }
+      elsif (/\G\)/gc) {
+        if (@stack && $stack[-1][0] eq ")") { $close->() } else { ($start, $word) = (1, 0) }
+      }
+      elsif (/\G[;&|]+/gc) { ($start, $word, $wrap) = (!$test, 0, "") }
+      else {
+        if (!$word) {
+          next if /\G\d+(?=[<>])/gc;
+          $word = 1;
+          my $at = pos;
+          if ($redir) { $redir = 0 }
+          elsif ($test) { $test = 0 if /\G\]\]$end/gc }
+          elsif ($start) {
+            if (/\G\/usr\/bin\/(?:curl|jq|perl|grep|sed|awk|find|otool)$end/gc) {
+              push @hits, $at unless $case && /\G(?=[ \t]*[|)])/;
+              $start = 0;
+            }
+            elsif (/\G(?:\/usr\/bin\/)?(exec|env|command|time|xargs|then|do|else|elif|if|while|until|!|\{)$end/gc) { $wrap = $1 }
+            elsif (/\G[A-Za-z_]\w*+(?:\[[^\]]*\])?\+?=/gc) { /\G$nest/gc }
+            elsif ($wrap ne "" && /\G(-[^\s;&|()<>\x27"\\\$`]*)/gc) {
+              my $flag = $1;
+              if (($wrap eq "command" && $flag =~ /[vV]/) || ($wrap eq "env" && $flag =~ /S/)) { $start = 0 }
+              elsif ($flag =~ /^-[ILnPsEdauCo]$/) { $redir = 1 }
+            }
+            elsif (/\Gesac$end/gc) { ($case, $start) = (0, 0) }
+            elsif (/\Gcase$end/gc) {
+              # Inside ( ) a case pattern looks like the closing parenthesis.
+              last if @stack;
+              ($case, $start) = (1, 0);
+            }
+            elsif (/\G\[\[$end/gc) { ($test, $start) = (1, 0) }
+            else { $start = 0 }
+          }
+          next if pos() != $at;
+        }
+        if (/\G\$(?=\(\()$nest/gc) {}
+        elsif (/\G\$\(/gc) { $open->(")", $start, $word, $test); $test = 0 }
+        elsif (/\G`/gc) {
+          if (@stack && $stack[-1][0] eq "`") { $close->() }
+          else { $open->("`", $start, $word, $test); $test = 0 }
+        }
+        elsif (/\G=(?=\()$nest/gc) {}
+        elsif (/\G\$\{[^{}\$`"\x27\\]*+\}/gc) {}
+        elsif (/\G"/gc) { push @stack, ["\""] }
+        elsif (/\G(?:\$\x27(?:[^\x27\\]|\\.)*+\x27|\x27[^\x27]*\x27)/gcs) {}
+        elsif (/\G\x27/gc) { last }
+        elsif (/\G(?:\\.|[^\s;&|()<>\x27"\\\$`=]++|=)/gcs) {}
+        else { /\G./gcs }
+      }
+    }
+    for my $hit (reverse @hits) { substr($_, $hit, 8, $ENV{SHIM_DIR}) }
+  ' && printf x)"; then
+    cmd="${cmd%x}"
+  else
+    cmd="$_original_cmd"
+  fi
 fi
 
 if $_is_claude && [ "$tool" = "Bash" ]; then

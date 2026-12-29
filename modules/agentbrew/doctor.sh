@@ -523,7 +523,8 @@ check_advisory "agentbrew.launchagent_node_pinned" "LaunchAgents and ~/.local/bi
 # ── npm leftover — stale global npm install of claude-code ─────────
 # The native installer is authoritative; the npm global install causes
 # 'Multiple installations found' warnings in claude /doctor.
-# Fix: npm -g uninstall @anthropic-ai/claude-code
+# The repair runs in a fresh shell. Check the native launcher there, since
+# PATH can resolve to a wrapper and the launcher can link back into npm.
 _claude_npm_leftover() {
   # The package folder, not bin/claude: a Homebrew install also puts a `claude`
   # there, and `npm uninstall` cannot remove that one.
@@ -532,9 +533,19 @@ _claude_npm_leftover() {
 _claude_npm_prefix=""
 [ "${LIST_MODE:-false}" = true ] || _claude_npm_prefix="$(npm prefix -g 2>/dev/null)" || _claude_npm_prefix=""
 if [ "${LIST_MODE:-false}" = true ] || [ -n "$_claude_npm_prefix" ]; then
+  # A forwarding script can pass --version using only the npm installation.
+  # Keep the repair on one line for doctor's JSON output.
+  # shellcheck disable=SC2016 # Expand in the repair shell.
+  _claude_npm_repair='prefix="$(npm prefix -g)" && [ -n "$prefix" ] &&
+    package="$(realpath "$prefix/lib/node_modules/@anthropic-ai/claude-code")" &&
+    native="$(realpath "$HOME/.local/bin/claude")" &&
+    [[ "$native" == "$(realpath "$HOME")/.local/share/claude/versions/"* &&
+       "$native" != "$package/"* && ! "$native" -ef "$prefix/bin/claude" ]] &&
+    "$HOME/.local/bin/claude" --version && npm -g uninstall @anthropic-ai/claude-code'
   check "agentbrew.claude_no_npm_leftover" "no stale npm global claude-code install" \
-    "_claude_npm_leftover" \
-    "npm -g uninstall @anthropic-ai/claude-code"
+    "_claude_npm_leftover" "${_claude_npm_repair//$'\n'/ }" \
+    "Check that ~/.local/bin/claude works independently of npm before removing the global Claude Code package."
+  unset _claude_npm_repair
 else
   check_not_checked "agentbrew.claude_no_npm_leftover" \
     "npm global claude-code not checked (npm gave no global folder)"

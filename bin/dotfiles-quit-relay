@@ -110,8 +110,11 @@ stop_helpers() {
       kill "$watcher_pid" 2>/dev/null || break
       sleep 0.1
     done
-    same_process "$watcher_pid" "$watcher_start" && kill -KILL "$watcher_pid" 2>/dev/null
-    wait "$watcher_pid" 2>/dev/null
+    # Without a verified identity we cannot signal the watcher. It checks
+    # for relay exit itself, so waiting for it here would deadlock.
+    if same_process "$watcher_pid" "$watcher_start" && kill -KILL "$watcher_pid" 2>/dev/null; then
+      wait "$watcher_pid" 2>/dev/null
+    fi
   fi
   watcher_pid=""
 }

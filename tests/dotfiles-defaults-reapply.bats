@@ -111,6 +111,25 @@ version() {
   ! grep -q AppleShowScrollBars "$LOG"
 }
 
+@test "upgrade skips disabled defaults groups and Dock tiles (#1724)" {
+  local root="$BATS_TEST_DIRNAME/.." profile
+  version 15 --profile core
+  for profile in core full; do
+    chezmoi execute-template --source "$root" --override-data \
+      "{\"profile\":\"$profile\",\"macos_preferences\":true,\"macos_groups_off\":[\"defaults-core\",\"defaults-visual\"]}" \
+      < "$root/.chezmoiscripts/run_after_macos-upgrade.sh.tmpl" > "$HOME/check"
+    : > "$LOG"
+    if [ "$profile" = core ]; then
+      VERSION=26 bash "$HOME/check"
+      [ ! -s "$LOG" ]
+    else
+      VERSION=27 bash "$HOME/check"
+      grep -q write "$LOG"
+      if grep -Eq 'KeyRepeat|persistent-others|AppleShowScrollBars' "$LOG"; then return 1; fi
+    fi
+  done
+}
+
 # No program without Full Disk Access can write com.apple.universalaccess, so a
 # retry would fail each later apply.
 @test "a refused protected row does not stop or repeat the major upgrade (#1697)" {

@@ -10,7 +10,13 @@ That setting defaults to off. Enable it on a Mac with
 
 - The separate applied checkout fast-forwards from its upstream. Local changes
   or divergence stop the sync for review. It reapplies on a new revision, a
-  stale apply record, or file drift.
+  stale apply record, or file drift. If the checkout is ahead of upstream
+  or has diverged,
+  sync exits with an error and applies nothing. Review the unpublished
+  commits with `git log @{u}..HEAD` before retrying.
+- If sync cannot identify the applied checkout, run `chezmoi source-path`
+  and check that the directory exists. If the applied checkout cannot fetch,
+  check the remote. Both errors fail the run. Retry with `dotfiles sync`.
 - In the canonical source checkout, sync can commit existing tracked edits and
   staged files. Review and stage new files. Commit deletions explicitly. Background
   sync skips pushes to protected public remotes. Publish those changes through

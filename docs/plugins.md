@@ -175,6 +175,11 @@ layers. A new signer must be trusted first (`plugin trust`, see below).
   a failed topgrade step does; the other plugins still update;
 - `--dev` links are left alone.
 
+If upgrade cannot read the plugin map or a plugin's development flag,
+it skips the affected updates, fails the run and keeps the previous
+successful upgrade time. Restore a valid `plugins.lock` and retry
+`dotfiles upgrade`. An empty map (`plugins: {}`) is valid.
+
 The summary ends with "Run dotfiles apply" when a plugin moved. The log
 (`~/.local/share/dotfiles/logs/dotfiles-upgrade.log`, mode 0600) keeps
 each plugin's full output, without any `user:token@` part of a URL.

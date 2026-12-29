@@ -793,6 +793,7 @@ setup_feature_branch_edit() {
 # the worktree).
 setup_applied_worktree() {
   local canon
+  export DOTFILES_ERRORS_LOG=1 DOTFILES_ERRORS_FILE="$TEST_DIR/errors.jsonl"
   canon="$(git -C "$TEST_DOTFILES" branch --show-current)"
   APPLIED="$TEST_DIR/applied"
   git -C "$TEST_DOTFILES" worktree add --quiet -b "applied/$canon" "$APPLIED" "origin/$canon"
@@ -1233,6 +1234,52 @@ push_conflicting_remote_edit() {
   [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
 }
 
+@test "sync refuses to apply unpublished commits ahead of upstream" {
+  setup_applied_worktree
+  local remote_head before
+  remote_head="$(git -C "$REMOTE_REPO" rev-parse HEAD)"
+  echo "local only" > "$APPLIED/local.conf"
+  git -C "$APPLIED" add local.conf
+  git -C "$APPLIED" commit --quiet -m "chore: local only"
+  before="$(git -C "$APPLIED" rev-parse HEAD)"
+  run "$APPLIED/bin/dotfiles-sync"
+  echo "$output"
+  [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Local commits found. Review them before syncing."* ]]
+  grep -q '"source":"sync","code":"local_commits"' "$DOTFILES_ERRORS_FILE"
+  [ "$(git -C "$APPLIED" rev-parse HEAD)" = "$before" ]
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$remote_head" ]
+  grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
+}
+
+@test "sync reports a failed source lookup even when fetch succeeds" {
+  setup_applied_worktree
+  local before
+  before="$(git -C "$APPLIED" rev-parse HEAD)"
+  push_remote_commit >/dev/null
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/fakebin/chezmoi"
+  run "$APPLIED/bin/dotfiles-sync"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Cannot identify the applied checkout"*"chezmoi source-path"*"dotfiles sync"* ]]
+  grep -q '"source":"sync","code":"source_unknown"' "$DOTFILES_ERRORS_FILE"
+  [ "$(git -C "$APPLIED" rev-parse HEAD)" = "$before" ]
+  grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
+}
+
+@test "sync records a failed applied checkout fetch without applying" {
+  setup_applied_worktree
+  git -C "$APPLIED" remote set-url origin "$TEST_DIR/gone.git"
+  run "$APPLIED/bin/dotfiles-sync"
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Fetch failed"*"retry dotfiles sync"* ]]
+  [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
+  grep -q '"source":"sync","code":"fetch_failed"' "$DOTFILES_ERRORS_FILE"
+  grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
+}
+
 @test "sync leaves a diverged applied checkout untouched" {
   setup_applied_worktree
   echo "local only" > "$APPLIED/local.conf"
@@ -1241,8 +1288,11 @@ push_conflicting_remote_edit() {
   local before; before="$(git -C "$APPLIED" rev-parse HEAD)"
   local remote_head; remote_head="$(push_remote_commit)"
   run "$APPLIED/bin/dotfiles-sync"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"diverged"* ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"diverged"*"Review"* ]]
+  [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
+  grep -q '"source":"sync","code":"local_commits"' "$DOTFILES_ERRORS_FILE"
+  grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
   [ "$(git -C "$APPLIED" rev-parse HEAD)" = "$before" ]
   [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$remote_head" ]
 }

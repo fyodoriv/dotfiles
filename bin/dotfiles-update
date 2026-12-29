@@ -12,6 +12,7 @@ VERBOSE=0
 YES=0
 PHASE_DURATIONS=()
 phase_pid=
+apply_checks_failed=0
 
 usage() {
   cat <<USAGE
@@ -92,6 +93,12 @@ phase() {
     printf '✓ Phase complete: %s\n' "$name"
     return 0
   fi
+  # Only apply returns 3 for completed files with outstanding checks.
+  if [ "$name" = apply ] && [ "$rc" -eq 3 ]; then
+    apply_checks_failed=1
+    echo "Some checks failed after apply. Continuing update." >&2
+    return 0
+  fi
   printf '✗ Phase failed: %s (exit %s)\n' "$name" "$rc" >&2
   print_phase_durations >&2
   exit "$rc"
@@ -157,4 +164,8 @@ phase packages dotfiles-upgrade --yes
 DOTFILES_UPDATE_DOCTOR=1 phase doctor dotfiles-doctor --fix
 if [ "$DRY_RUN" -eq 0 ]; then
   print_phase_durations
+fi
+if [ "$apply_checks_failed" -eq 1 ]; then
+  echo "Update finished with failed checks during apply. Run dotfiles doctor for repair instructions." >&2
+  exit 1
 fi

@@ -20,6 +20,7 @@ setup() {
 #!/bin/sh
 case "$1" in
   source-path) printf '%s\n' "$REPO" ;;
+  doctor) echo "ok version fixture" ;;
   execute-template)
     if [ "${USE_REAL_CHEZMOI:-0}" = 1 ] && [ "${2:-}" = --source ]; then
       exec "$REAL_CHEZMOI" "$@"

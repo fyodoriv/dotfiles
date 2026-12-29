@@ -1086,6 +1086,7 @@ SH
 queue_exclusive_gap() {
   export HEAVY_RUN_SLOTS=20 HEAVY_RUN_PROJECT_SLOTS=20 HEAVY_RUN_SHORT_SECONDS="$1"
   export CLOCK_FILE="$BATS_TEST_TMPDIR/clock" EVENTS="$BATS_TEST_TMPDIR/events"
+  export KEEP_ENDING="$BATS_TEST_TMPDIR/keep-ending"
   local history="$HEAVY_RUN_DIR/durations.tsv"
   # Stay ahead of real file mtimes so a zero ramp never sees a negative age.
   QUEUE_EPOCH=$(( $(date +%s) + 120 ))
@@ -1101,6 +1102,11 @@ sub reading { open my $f, "<", $ENV{CLOCK_FILE} or die $!; return (split / /, <$
 *CORE::GLOBAL::time = sub () { reading(0) };
 *Time::HiRes::time = sub () { reading(0) };
 *Time::HiRes::clock_gettime = sub { reading(1) };
+# While KEEP_ENDING exists, a run whose command ended keeps its owner record.
+*CORE::GLOBAL::truncate = sub ($$) {
+  select(undef, undef, undef, 0.05) while !ref $_[0] && $_[0] =~ m{/slots/s\d+\.owner$} && -e $ENV{KEEP_ENDING};
+  CORE::truncate($_[0], $_[1]);
+};
 1;
 PERL
   export PERL5OPT="-I$BATS_TEST_TMPDIR -MQueueClock"
@@ -1120,6 +1126,13 @@ PERL
   "$SCRIPT" --exclusive sh -c 'echo exclusive >> "$EVENTS"' &
   wait_queued 1
   "$SCRIPT" sh -c "$long" &
+}
+
+# For a failed wait: what waits, and what started when.
+dump_queue() {
+  "$SCRIPT" --status >&2
+  cat "$HEAVY_RUN_DIR/waits.log" "$HOME/.local/state/dotfiles/heavy-run-waits.log" >&2
+  return 1
 }
 
 queue_short_batch() {
@@ -1200,13 +1213,17 @@ queue_short_batch() {
   wait_queued 3 "exclusive: no duration history"
   grep -q 'exclusive: .*does not fit' <<< "$("$SCRIPT" --status)"
   [ "$(grep -c ' waited=0 ' "$HEAVY_RUN_DIR/waits.log")" -eq 16 ]
+  # A run is still ending after its echo. Move the clock only after its slot is
+  # free: 600s over its history, its end reads as unknown and holds nothing.
+  holder_alone() { [ "$(grep -c '^slot ' <<< "$output")" -eq 1 ]; }
+  ask_until holder_alone "$SCRIPT" --status
   # Past the old 600s window: the holder ends in 100s, so a short run passes.
   advance 600
   "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
   sixteen() { [ "$(grep -c '^short$' "$EVENTS")" -eq 16 ]; }
   ask_until sixteen cat "$EVENTS"
   advance 650
-  wait_queued 3 "exclusive: waiting for 1 running run(s) to end (ends soon)"
+  wait_queued 3 "exclusive: waiting for 1 running run(s) to end (ends soon)" || dump_queue
   "$SCRIPT" sh -c 'echo short >> "$EVENTS"' &
   wait_queued 4 "behind queue 1"
   [ "$(grep -c '^short$' "$EVENTS")" -eq 16 ]
@@ -1215,6 +1232,25 @@ queue_short_batch() {
   wait
   [ "$(sed -n '17p' "$EVENTS")" = exclusive ]
   grep -q ' waited=700 .* slot=exclusive ' "$HEAVY_RUN_DIR/waits.log"
+}
+
+# Why the test above waits for the free slots: this is what CI showed (#1706).
+@test "heavy-run: exclusive: a batch run still ending 600s later holds nobody" {
+  queue_exclusive_gap 60
+  : > "$KEEP_ENDING"
+  queue_short_batch
+  all_short() { [ "$(grep -c '^short$' "$EVENTS")" -eq 15 ]; }
+  ask_until all_short cat "$EVENTS"
+  wait_queued 3 "exclusive: no duration history"
+  [ "$("$SCRIPT" --status | grep -c '^slot ')" -eq 16 ]
+  advance 600
+  # 597s over their 3s history: no known end, so the two long runs pass.
+  both_passed() { grep -qx long "$EVENTS" && grep -qx unknown "$EVENTS"; }
+  ask_until both_passed cat "$EVENTS"
+  rm "$KEEP_ENDING"
+  advance 700
+  release_fifo_holder
+  wait
 }
 
 @test "heavy-run: status explains when an older waiter disables backfilling" {
@@ -3299,8 +3335,12 @@ short_known_runs() {
   [ "$("$SCRIPT" --status | grep -c "behind queue 1")" -eq 2 ]
   [ ! -e "$t/a" ]
   rm "$t/pressure" "$t/hold"
-  appears "$t/a"
-  release_all
+  # The exclusive waiter needs the holder gone, and the short run is behind it.
+  : >"$RELEASE_ALL"
+  appears "$t/unknown" || dump_queue
+  appears "$t/excl" || dump_queue
+  appears "$t/a" || dump_queue
+  wait
 }
 
 @test "heavy-run: under memory warn no run starts beside when its record cannot be written" {

@@ -197,19 +197,19 @@ check_rule() {
     'measure delays' \
     'Fix those in scope' \
     'Use affected checks' \
-    'Reuse only for identical inputs including external state' \
+    'Reuse a pass only for identical inputs including external state' \
     'without exposing values or guessable hashes' \
     'Test cache invalidation' \
     'Run all for unknown dependencies' \
     'Keep the required final gate' \
-    'Run every heavy command (suite, e2e, browser, timing) via `heavy-run <command>`' \
+    'Use `heavy-run` for all heavy work (suites, e2e, browsers, timing)' \
     'Use --exclusive for timing only' \
-    'Never raise queue or project slots without owner consent' \
+    'Raise queue or project slots only with owner consent' \
     'Run in background' \
     'Log to file' \
     'Work meanwhile' \
-    'Push if approved' \
-    'Count only green hosted CI with equivalent checks on this change and base' \
+    'Push a reviewable branch if approved' \
+    'Count only green hosted CI for the same checks, change and base' \
     'Keep local-only checks queued. Claim only when done' \
     'Never bypass gates, privacy or approvals'
 }
@@ -290,7 +290,7 @@ check_rule() {
   names='puts YAML.load_file(ARGV.fetch(0)).fetch("skills").map { |s| s.is_a?(Hash) ? s["name"] : s }'
   run /usr/bin/ruby -ryaml -e "$names" "$root/config/agentfile-owner-rules.yaml"
   [ "$status" -eq 0 ]
-  grep -Fxq quota-sprint <<<"$output"
+  [ "$output" = "quota-sprint" ]
   run /usr/bin/ruby -ryaml -e "$names" "$root/Agentfile.yaml"
   [ "$status" -eq 0 ]
   [[ "$output" == *"run-goal"* ]]
@@ -315,6 +315,7 @@ check_rule() {
   grep -q "memory_bootstrap_profile.*task_summary" "$agentfile"
   grep -Fq 'Use memory_search to search ranked memory and mistake notes' "$agentfile"
   grep -Fq 'memory_commit_session once' "$agentfile"
+  grep -Fq 'Store only reusable facts' "$agentfile"
   grep -Fq 'Only on unknown-tool errors use get_bootstrap_profile or commit_session_legacy respectively.' "$agentfile"
   [ "$(grep -Ec 'get_bootstrap_profile|commit_session_legacy' "$agentfile")" -eq 1 ]
   grep -q "decisions as {what, why}" "$agentfile"

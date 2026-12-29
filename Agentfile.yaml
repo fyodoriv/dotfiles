@@ -209,13 +209,13 @@ rules: |
   it beats a picture of the same text; a terminal image is an equal alternative,
   never a requirement. Drag and drop any image into the PR description.
   During each iteration measure delays. Fix those in scope. Use affected checks.
-  Reuse only for identical inputs including external state, without exposing values
+  Reuse a pass only for identical inputs including external state, without exposing values
   or guessable hashes. Test cache invalidation. Run all for unknown dependencies.
   Keep the required final gate.
-  Run every heavy command (suite, e2e, browser, timing) via `heavy-run <command>`.
-  Use --exclusive for timing only. Never raise queue or project slots without owner consent.
-  Run in background. Log to file. Work meanwhile. Push if approved.
-  Count only green hosted CI with equivalent checks on this change and base.
+  Use `heavy-run` for all heavy work (suites, e2e, browsers, timing).
+  Use --exclusive for timing only. Raise queue or project slots only with owner consent.
+  Run in background. Log to file. Work meanwhile. Push a reviewable branch if approved.
+  Count only green hosted CI for the same checks, change and base.
   Keep local-only checks queued. Claim only when done. Never bypass gates, privacy or approvals.
   Never drive AppleScript, keystrokes, or window activation to stage a terminal
   image; that steals focus and can type into whatever is frontmost.

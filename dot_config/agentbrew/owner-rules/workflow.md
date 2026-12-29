@@ -62,8 +62,8 @@ After substantive work, call memory_commit_session once before the final reply
 if memory is available. Record decisions as {what, why},
 errors as {error, tool, resolution} and user corrections as {original, corrected_to}.
 Only on unknown-tool errors use get_bootstrap_profile or commit_session_legacy respectively.
-Tag reusable facts by project, topic and agent. Never store secrets, credentials,
-raw transcripts or temporary logs.
+Store only reusable facts, tagged by project, topic and agent.
+Never store secrets, credentials, raw transcripts or temporary logs.
 
 ## App building
 

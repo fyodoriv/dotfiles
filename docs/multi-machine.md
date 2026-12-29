@@ -13,6 +13,9 @@ That setting defaults to off. Enable it on a Mac with
   stale apply record, or file drift. If the checkout is ahead of upstream,
   sync exits with an error and applies nothing. Review the unpublished
   commits with `git log @{u}..HEAD` before retrying.
+- If sync cannot identify the applied checkout, run `chezmoi source-path`
+  and check that the directory exists. If the applied checkout cannot fetch,
+  check the remote. Both errors fail the run. Retry with `dotfiles sync`.
 - In the canonical source checkout, sync can commit existing tracked edits and
   staged files. Review and stage new files. Commit deletions explicitly. Background
   sync skips pushes to protected public remotes. Publish those changes through

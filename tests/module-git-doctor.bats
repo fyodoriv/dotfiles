@@ -33,7 +33,7 @@ headless_apply() {
   setsid_cmd=""
   command -v setsid >/dev/null 2>&1 && setsid_cmd="setsid"
   $setsid_cmd chezmoi apply --no-tty --config "$TEST_DIR/cfg/chezmoi.yaml" \
-    --source "$SRC" --destination "$HOME" --persistent-state "$TEST_DIR/state.boltdb" \
+    --source "$SRC" --destination "$HOME" --persistent-state "$TEST_DIR/state.boltdb" "$@" \
     </dev/null 2>&1
 }
 
@@ -70,6 +70,23 @@ headless_apply() {
   [ "$(git config -f "$HOME/.gitconfig.local" user.email)" = "keep@example.com" ]
   grep -q 'old@example.com' "$HOME/.gitconfig.user-backup"
   [ "$(stat -f %Lp "$HOME/.gitconfig.user-backup" 2>/dev/null || stat -c %a "$HOME/.gitconfig.user-backup")" = "600" ]
+}
+
+@test "a failed local identity write stops even forced apply until retry" {
+  run headless_apply
+  [ "$status" -eq 0 ]
+  printf '[user]\n\temail = old@example.com\n' >> "$HOME/.gitconfig"
+  cp "$HOME/.gitconfig" "$TEST_DIR/original"
+  # Git cannot take its write lock, even when the test runs as root.
+  touch "$HOME/.gitconfig.local.lock"
+  run headless_apply --force
+  [ "$status" -ne 0 ]
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig"
+  [ ! -e "$HOME/.gitconfig.local" ]
+  rm "$HOME/.gitconfig.local.lock"
+  run headless_apply
+  [ "$status" -eq 0 ]
+  [ "$(git config -f "$HOME/.gitconfig.local" user.email)" = old@example.com ]
 }
 
 @test "failed conflict backup leaves both Git identities intact" {

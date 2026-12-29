@@ -9,6 +9,10 @@ imports signing and credential settings into `~/.gitconfig.local` with mode 0600
 Keep that file and the install backup private. The managed Git template still
 sets the hooks path when global hooks are enabled.
 
+If Git cannot write a new identity to `~/.gitconfig.local`, even a forced
+apply stops before replacing `~/.gitconfig`. Check write access and wait
+for other Git writers to finish before retrying.
+
 During apply, a conflicting Git identity stays in `~/.gitconfig` until the
 migration saves it in `~/.gitconfig.user-backup`. If that write fails,
 apply stops. Check that the backup is a private, writable file and retry

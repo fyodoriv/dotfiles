@@ -441,7 +441,16 @@ plan_chezmoi_config_restore() {
   local old_sync old_upgrade old_morning old_git
   RESTORE_CHEZMOI_UPDATE=""
 
-  if ! launchagent_read_preferences; then
+  # Read the opt-outs of the config that restore replaces. Under another
+  # XDG_CONFIG_HOME, chezmoi reads a different file by default.
+  local current=() env_config="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.yaml"
+  if [ "$CHEZMOI_CONFIG" != "$env_config" ] && [ -f "$CHEZMOI_CONFIG" ]; then
+    current=(--config "$CHEZMOI_CONFIG")
+  fi
+  if [ "$CHEZMOI_CONFIG" != "$env_config" ] && [ ! -f "$CHEZMOI_CONFIG" ]; then
+    # No config to replace: use the same defaults as a missing config.
+    AUTO_SYNC=false AUTO_UPGRADE=false MORNING_SCHEDULE=false LAUNCHAGENT_GIT_MAINTENANCE=true
+  elif ! launchagent_read_preferences ${current[@]+"${current[@]}"}; then
     say "✗ Current chezmoi config could not be read. Nothing was changed. Run chezmoi doctor before retrying restore."
     return 1
   fi

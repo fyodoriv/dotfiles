@@ -26,7 +26,7 @@ source "$DOTFILES_DIR/lib/dotfiles-source-dir.sh"
 source "$DOTFILES_DIR/lib/launchagent-preferences.sh"
 
 
-yes=0 health=0 job_problem=0
+yes=0 health=0 job_problem=0 health_problem=0
 for arg in "$@"; do
   case "$arg" in
     --yes | -y) yes=1 ;;
@@ -189,22 +189,26 @@ else
     pass="$(printf '%s' "$last" | sed -n -E 's/.*"pass":([0-9]+).*/\1/p')"
     failn="$(printf '%s' "$last" | sed -n -E 's/.*"fail":([0-9]+).*/\1/p')"
     then_s="$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$ts" +%s 2>/dev/null || date -u -d "$ts" +%s 2>/dev/null || echo "")"
-    if [ -z "$ts" ] || [ -z "$then_s" ]; then
+    if [ -z "$last" ]; then
       echo -e "${YELLOW}?${NC} Health: no doctor run recorded yet."
       need "Check health" "dotfiles doctor"
+    elif [[ "$last" != *'}' || -z "$ts" || -z "$then_s" || -z "$pass" || -z "$failn" ]]; then
+      echo -e "${YELLOW}?${NC} The last health report is incomplete. Run dotfiles doctor."
+      need "Check health" "dotfiles doctor"
+      health_problem=1
     else
       age_s=$(( $(date +%s) - then_s ))
       if [ "$age_s" -lt 3600 ]; then age="$((age_s / 60)) min ago"
       elif [ "$age_s" -lt 172800 ]; then age="$((age_s / 3600)) h ago"
       else age="$((age_s / 86400)) days ago"; fi
-      if [ "${failn:-0}" -gt 0 ]; then
+      if [ "$failn" -gt 0 ]; then
         echo -e "${RED}✗${NC} Health: ${failn} failing check(s) in the last doctor run ($age)."
         need "Fix the failing checks" "dotfiles doctor --fix"
       elif [ "$age_s" -gt $((DOCTOR_STALE_DAYS * 86400)) ]; then
         echo -e "${YELLOW}?${NC} Health: the last doctor run was $age."
         need "Check health" "dotfiles doctor"
       else
-        echo -e "${GREEN}✓${NC} Health: ${pass:-all} checks passed in the last doctor run ($age)."
+        echo -e "${GREEN}✓${NC} Health: $pass checks passed in the last doctor run ($age)."
       fi
     fi
   fi
@@ -252,10 +256,10 @@ fi
 echo -e "${DIM}Settings: dotfiles config · All commands: dotfiles actions${NC}"
 
 # ── Do the pending step, only with a yes ────────────────────────────────
-# Unreadable settings and retired LaunchAgents fail the start check.
+# Job problems and incomplete health reports fail the start check.
 finish() {
   local rc="${1:-0}"
-  if [ "$job_problem" -eq 1 ] && [ "$rc" -eq 0 ]; then rc=1; fi
+  if [ "$rc" -eq 0 ] && ((job_problem || health_problem)); then rc=1; fi
   exit "$rc"
 }
 

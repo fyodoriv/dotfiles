@@ -1464,7 +1464,7 @@ about 2 seconds and prints one line each:
 - **Set up**: is dotfiles installed here (chezmoi and its config), and which profile.
 - **Applied**: the same test as `dotfiles apply --if-changed`: files that wait to be applied, or a source that moved since the last full apply.
 - **Background jobs**: how many `com.dotfiles.*` LaunchAgents are loaded.
-- **Health**: the last doctor run (`--health` runs a fresh `dotfiles-doctor --quiet`).
+- **Health**: the last doctor run (`--health` runs a fresh `dotfiles-doctor --quiet`). An incomplete report makes the start screen exit 1 and ask you to run `dotfiles doctor`.
 - **Update**: commits behind the remote (a background fetch at most once an hour).
 
 Then a numbered "Needs you" list and a `Next:` line with the exact command.

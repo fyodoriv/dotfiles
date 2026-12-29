@@ -507,6 +507,7 @@ if [ -n "$ws_dir" ] && [ -f "$ws_dir/keymaps/Mac OS X 10_5_ copy.xml" ]; then
   elif _keep="$(_keymap_keep_reason "$src" jetbrains/keymap.xml)"; then
     warn "[sync] $_keep. Both copies were kept."
     warn "[sync] To use the WebStorm copy: cp '$src' '$dst'"
+    warn "[sync] To use the repo copy in WebStorm: cp '$dst' '$src'"
   elif $DRY_RUN; then
     info "[sync] [dry-run] Would copy WebStorm keymap to jetbrains/keymap.xml"
   else

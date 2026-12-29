@@ -228,6 +228,8 @@ fi'
   [ "$(cat "$HOME/my-ghostty/config")" = mine ] || { echo "$output"; return 1; }
   [[ "$output" == *"Kept ~/.config/ghostty/config because its parent folder changed"* ]] || { echo "$output"; return 1; }
   [[ "$output" != *"✓ Restored files"* ]] || { echo "$output"; return 1; }
+  # The path did not exist at install, so the archive has no copy to name.
+  [[ "$output" != *"The backed-up files are in"* ]] || { echo "$output"; return 1; }
 }
 
 @test "restore does not overwrite a backed-up path behind a folder that changed to a link (#1762)" {
@@ -243,6 +245,23 @@ fi'
   [ "$(cat "$HOME/my-browser/config.json")" = mine ] || { echo "$output"; return 1; }
   # The rest of the backup still comes back.
   [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ] || { echo "$output"; return 1; }
+  [[ "$output" == *"The backed-up files are in"* ]] || { echo "$output"; return 1; }
+}
+
+@test "restore of a backup without links.txt keeps every path behind a folder link (#1762)" {
+  mkdir "$HOME/.agent-browser"
+  echo before > "$HOME/.agent-browser/config.json"
+  run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  rm "$XDG_STATE_HOME"/dotfiles/install-backups/*/links.txt
+  mv "$HOME/.agent-browser" "$HOME/my-browser"
+  echo mine > "$HOME/my-browser/config.json"
+  ln -s "$HOME/my-browser" "$HOME/.agent-browser"
+  run bash "$REPO/bin/dotfiles-install" restore --yes
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/my-browser/config.json")" = mine ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Kept ~/.agent-browser/config.json: ~/.agent-browser is a link"* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *"✓ Restored files"* ]] || { echo "$output"; return 1; }
 }
 
 @test "restore writes through a folder that was already a link at install (#1762)" {

@@ -171,8 +171,9 @@ settings.
 
 A restore keeps files behind a folder that became a link after the install. It
 also keeps them if the link now points elsewhere. It names each path and says
-where the backed-up files are. A folder that was a link at install is restored
-through the link.
+where the backup holds copies of them. A folder that was a link at install is
+restored through the link. An older backup does not record its links, so restore
+keeps every file behind a folder link.
 
 Full restore also puts back the personal Vim, tmux, IdeaVim and Ghostty
 files saved by that install. If you wrote a new config, restore keeps it

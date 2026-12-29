@@ -507,6 +507,8 @@ setup_keymap() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(cat "$TEST_DOTFILES/jetbrains/keymap.xml")" = edited ] || { echo "$output"; return 1; }
   [[ "$output" == *"older version. Both copies were kept."* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"To use the WebStorm copy: cp "* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"To use the repo copy in WebStorm: cp "* ]] || { echo "$output"; return 1; }
 }
 
 @test "sync still copies a new WebStorm keymap edit into the repo (#1762)" {

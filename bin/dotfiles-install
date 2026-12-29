@@ -360,11 +360,9 @@ behind_new_link() { # <backup dir> <path below HOME>
 
 # Print the first folder above a path that became a link, or a link to another
 # place, after the backup (#1762). The files behind it belong to the person.
-# A backup without links.txt cannot tell, so it keeps only a new file that a
-# removal would reach through any link.
+# A backup without links.txt cannot tell, so every folder link counts.
 changed_folder() { # <backup dir> <path below HOME>
   local folder="$2"
-  [ -f "$1/links.txt" ] || grep -qxF -- "$2" "$1/absent.txt" 2>/dev/null || return 1
   while [[ "$folder" == */* ]]; do
     folder="${folder%/*}"
     [ -L "$HOME/$folder" ] || continue
@@ -377,8 +375,12 @@ changed_folder() { # <backup dir> <path below HOME>
 
 # Paths that a restore left alone because a parent folder changed.
 KEPT_PATHS=()
-keep_changed() { # <path below HOME> <changed folder>
-  say "  ! Kept ~/$1 because its parent folder changed: ~/$2 is a link now."
+keep_changed() { # <path below HOME> <changed folder> <backup dir>
+  if [ -f "$3/links.txt" ]; then
+    say "  ! Kept ~/$1 because its parent folder changed: ~/$2 is a link now."
+  else
+    say "  ! Kept ~/$1: ~/$2 is a link, and this older backup does not say if it was one then."
+  fi
   KEPT_PATHS+=("$1")
 }
 
@@ -389,7 +391,7 @@ remove_path() { # <backup dir> <path below HOME>
   if behind_new_link "$1" "$2"; then
     say "  ! kept ~/$2: its folder is a link now"
   elif folder="$(changed_folder "$1" "$2")"; then
-    keep_changed "$2" "$folder"
+    keep_changed "$2" "$folder" "$1"
   elif [ -d "$full" ] && [ ! -L "$full" ]; then rmdir "$full" 2>/dev/null || true
   else rm -f "$full"
   fi
@@ -473,7 +475,7 @@ restore_chezmoi_config() {
     return 0
   fi
   if folder="$(changed_folder "$(dirname "$backup")" "${CHEZMOI_CONFIG#"$HOME"/}")"; then
-    keep_changed "${CHEZMOI_CONFIG#"$HOME"/}" "$folder"
+    keep_changed "${CHEZMOI_CONFIG#"$HOME"/}" "$folder" "$(dirname "$backup")"
     say "    The backed-up config is in $backup."
     return 0
   fi
@@ -559,7 +561,10 @@ do_restore() {
   killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
   if [ "${#KEPT_PATHS[@]}" -gt 0 ]; then
     say "  ! Kept ${#KEPT_PATHS[@]} path(s) behind a changed folder link. Restore did not change them."
-    say "    The backed-up files are in $dir/files.tar.gz."
+    # A path that did not exist at install has no copy in the archive.
+    if grep -qxF -f <(printf '%s\n' "${KEPT_PATHS[@]}") <<<"$archived"; then
+      say "    The backed-up files are in $dir/files.tar.gz."
+    fi
   fi
   if [ "$config_failed" -eq 0 ] && [ "${#KEPT_PATHS[@]}" -eq 0 ]; then
     say "  ✓ Restored files, LaunchAgents, chezmoi config, and macOS settings from backup $id"

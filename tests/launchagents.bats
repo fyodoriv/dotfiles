@@ -382,7 +382,12 @@ import sys
 
 launcher_dir, scratch = map(pathlib.Path, sys.argv[1:])
 payload = scratch / "payload with spaces"
-payload.write_text('#!/bin/sh\nprintf "%s\\n" "$$" "$@"\nexit 42\n')
+# Python, not sh: one launcher starts its program with python3.
+payload.write_text("""#!/usr/bin/env python3
+import os, sys
+print(os.getpid(), *sys.argv[1:], sep="\\n")
+sys.exit(42)
+""")
 payload.chmod(0o700)
 args = ["two words", "", "*", "-n"]
 launchers = sorted(launcher_dir.glob("dotfiles-*"))

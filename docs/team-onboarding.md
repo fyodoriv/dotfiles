@@ -255,15 +255,11 @@ Collect these into a Slack thread during rollout weeks to spot who needs help.
 
 ## Upgrading from core to full
 
-Team members who want more can upgrade anytime:
+To change the saved profile and apply it, run:
 
 ```bash
-# Re-run chezmoi init and select "full" at the profile prompt
-chezmoi init --source ~/apps/dotfiles --apply
-# Answer "full" when asked for profile
+dotfiles profile full
 ```
-
-This adds the remaining modules. Run `dotfiles doctor --fix` after to ensure everything is configured.
 
 ---
 

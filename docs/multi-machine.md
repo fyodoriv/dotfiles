@@ -94,11 +94,14 @@ Each machine has its own chezmoi config (`~/.config/chezmoi/chezmoi.yaml`). Comm
 | `auto_upgrade` | `false` | `true` |
 | `use_encryption` | `true` | `false` |
 
-To change a setting on one machine without affecting others:
+For a profile change alone, run `dotfiles profile full` or
+`dotfiles profile core`. This also applies the profile.
+
+A normal init reuses saved answers. To repeat the setup questions on this
+machine, use `--prompt`. For encryption, also [check the recipient](faq.md#how-do-i-enable-age-encryption).
 
 ```bash
-chezmoi init --source ~/apps/dotfiles
-# Re-answer prompts with machine-specific values
+chezmoi init --prompt --source ~/apps/dotfiles
 dotfiles apply
 ```
 

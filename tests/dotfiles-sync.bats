@@ -1280,6 +1280,19 @@ push_conflicting_remote_edit() {
   grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
 }
 
+@test "sync names an untracked file blocking the applied fast-forward" {
+  setup_applied_worktree
+  push_remote_commit
+  echo "local only" > "$APPLIED/remote.conf"
+  run "$APPLIED/bin/dotfiles-sync"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"remote.conf"* ]]
+  [[ "$output" == *[Mm]ove* ]]
+  [[ "$output" != *"diverged"* ]]
+  [ "$(cat "$APPLIED/remote.conf")" = "local only" ]
+  [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
+}
+
 @test "sync leaves a diverged applied checkout untouched" {
   setup_applied_worktree
   echo "local only" > "$APPLIED/local.conf"

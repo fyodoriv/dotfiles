@@ -21,12 +21,27 @@ fn cold_boundary_review_matches_the_committed_sources() {
     });
 }
 
+#[test]
+#[should_panic(expected = "fixture.json: README.md bytes 1-12")]
+fn stale_review_names_the_receipt_source_and_range() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let entry = serde_json::json!({
+        "path": "README.md", "source_object": "stale", "start": 1, "end": 12,
+        "owner": "dotfiles", "state": "exception", "reason": "fixture exception"
+    });
+    check_entries(&root, "fixture.json", &[entry], |_| true);
+}
+
 fn check_review(root: &std::path::Path, name: &str, expected: usize, valid_path: impl Fn(&str) -> bool) {
     let review: serde_json::Value = serde_json::from_slice(
         &std::fs::read(root.join("tests/fixtures/migration-receipts").join(name)).unwrap(),
     ).unwrap();
     let entries = review["entries"].as_array().unwrap();
     assert_eq!(entries.len(), expected);
+    check_entries(root, name, entries, valid_path);
+}
+
+fn check_entries(root: &std::path::Path, _name: &str, entries: &[serde_json::Value], valid_path: impl Fn(&str) -> bool) {
     let mut seen = BTreeSet::new();
     for entry in entries {
         let path = entry["path"].as_str().unwrap();

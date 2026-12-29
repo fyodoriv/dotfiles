@@ -477,6 +477,29 @@ _render_config() {
   [ "$(jq -r '.env.AGENT_GUARD_DEPTH_MAX' "$TEST_HOME/.claude/settings.json")" = "2" ]
 }
 
+@test "claude pin: a concurrent settings edit survives both model and grant writes" {
+  export REAL_JQ="$(command -v jq)"
+  cat > "$HOME/bin/jq" <<'SH'
+#!/bin/bash
+"$REAL_JQ" "$@" || exit $?
+case "$*" in
+  *".model ="*|*".permissions.allow ="*)
+    echo '{"editor":"other"}' > "$HOME/.claude/settings.json" ;;
+esac
+SH
+  chmod +x "$HOME/bin/jq"
+  echo '{}' > "$HOME/.claude/settings.json"
+  echo '{"mcpServers":{"demo":{}}}' > "$HOME/.claude.json"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$(_settings_value .editor)" = other ]
+  [[ "$output" == *"settings.json"*[Cc]hanged* ]]
+  _pin
+  echo '{"mcpServers":{"second":{}}}' > "$HOME/.claude.json"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$(cat "$HOME/.claude/settings.json")" = '{"editor":"other"}' ]
+  [[ "$output" == *"settings.json"*[Cc]hanged* ]]
+}
+
 @test "claude pin: refuse a second settings object added just before grant merge" {
   _pin
   echo '{"mcpServers":{"demo":{}}}' > "$HOME/.claude.json"

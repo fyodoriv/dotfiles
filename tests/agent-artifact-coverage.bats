@@ -222,6 +222,16 @@ EOF
   grep -Fq 'a fresh-context review of the diff before the merge' "$owner_rules"
 }
 
+@test "owner rules: agents look daily for an early usage reset and pace to it" {
+  local owner_rules="$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md"
+  grep -Fq 'Look once a day, and before each new usage target' "$owner_rules"
+  grep -Fq '(`scripts/next_reset.py`)' "$owner_rules"
+  grep -Fq 'use that subscription to 95% just before the reset' "$owner_rules"
+  grep -Fq 'Never guess a date.' "$owner_rules"
+  grep -Fq "Only the account's own numbers prove a reset." "$owner_rules"
+  grep -Fq 'the daily look for an early AI usage reset' "$(repo_root)/config/agentfile-owner-rules.yaml"
+}
+
 @test "Agentfile inline rules do not repeat the agentbrew bootstrap" {
   local agentfile
   agentfile="$(repo_root)/Agentfile.yaml"

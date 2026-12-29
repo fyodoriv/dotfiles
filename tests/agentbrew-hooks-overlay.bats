@@ -110,6 +110,7 @@ render_all() {
   for hook in perf-task-review poll-loop-hint no-home-crawl gdoc-surgical-edit-only; do
     [[ "$output" == *"  - $hook"* ]]
   done
+  grep -Fxq '  - reset-watch' <<<"$output"
 }
 
 @test "hooks overlay: owner guards register once and stay stable on reapply" {

@@ -40,6 +40,12 @@ for id in no-commit-no-verify no-git-add-all no-binary-screenshots \
 done
 ```
 
+The overlay also turns on `reset-watch`, once agentbrew ships it. At the
+start of a session it looks at a public page for an announced early Codex
+reset, at most every 6 hours, and prints one line only while a reset is
+announced. It sends no account data. Add `reset-watch` under `disabled:` to
+opt out on this Mac.
+
 Leave `git-commit-conventional`, `git-strip-agent-attribution` and
 `no-force-push-protected` out of the overlay. Git hooks and
 `block-dangerous-git` already cover them. `no-cross-workspace-publish`

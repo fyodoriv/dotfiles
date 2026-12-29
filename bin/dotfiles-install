@@ -583,7 +583,10 @@ do_restore() {
   python3 -B "$REPO_DIR/lib/install_defaults.py" restore "$dir" || return 1
   killall cfprefsd Dock Finder SystemUIServer >/dev/null 2>&1 || true
   if [ "${#KEPT_PATHS[@]}" -gt 0 ]; then
-    say "  ! Kept ${#KEPT_PATHS[@]} path(s) behind a changed folder link. Restore did not change them."
+    # Only a backup with links.txt can tell that a link changed.
+    local link="folder link"
+    [ ! -f "$dir/links.txt" ] || link="changed folder link"
+    say "  ! Kept ${#KEPT_PATHS[@]} path(s) behind a $link. Restore did not change them."
     # A path that did not exist at install has no copy in the archive.
     if grep -qxF -f <(printf '%s\n' "${KEPT_PATHS[@]}") <<<"$archived"; then
       say "    The backed-up files are in $dir/files.tar.gz."

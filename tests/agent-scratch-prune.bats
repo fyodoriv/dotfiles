@@ -308,6 +308,15 @@ make_worktree() {
   [ ! -e "$inside" ]
 }
 
+@test "worktree cleanup visits later lines of an explicit root list" {
+  export AGENT_SCRATCH_WORKTREE_ROOTS="$WT_ROOT"$'\n'"$TEST_DIR/second"
+  mkdir -p "$TEST_DIR/second/idle"
+  age "$TEST_DIR/second/idle" 10
+  run_in_spaced_home "$TEST_DIR" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TEST_DIR/second/idle" ]
+}
+
 @test "removes an empty, idle worktree shell folder" {
   mkdir -p "$WT_ROOT/shell/empty"
   age "$WT_ROOT/shell" 10

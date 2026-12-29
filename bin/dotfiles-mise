@@ -97,7 +97,7 @@ remove_old_prune_tags() {
   [ -z "${GIT_CONFIG_GLOBAL:-}" ] || files=("$GIT_CONFIG_GLOBAL")
   for file in "${files[@]}"; do
     [ -f "$file" ] || continue
-    git config -f "$file" --get-all fetch.pruneTags 2>/dev/null | grep -qx true || continue
+    grep -qx true < <(git config -f "$file" --get-all fetch.pruneTags 2>/dev/null) || continue
     shown="${file/#"$HOME"/$home_label}"
     if [ "$dry_run" -eq 1 ]; then
       echo "Would remove fetch.pruneTags = true from $shown"

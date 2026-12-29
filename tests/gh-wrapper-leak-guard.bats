@@ -57,9 +57,13 @@ if [ "$1" = "api" ] && [ "$2" = "--hostname" ] && [[ "$*" == *"--jq .visibility"
 fi
 printf '%s\n' "$*" > "$GH_POSTED"
 if [ -p "$GH_POSTED.ready" ]; then
-  printf '%s\n' "$$" > "$GH_POSTED.ready"
-  read -r -t 30 _ <> "$GH_POSTED.hold"
-  exit 1
+  hold() {
+    printf '%s\n' "$1" > "$GH_POSTED.ready"
+    read -r -t 30 _ <> "$GH_POSTED.hold"
+    exit 1
+  }
+  trap 'hold HUP' HUP
+  hold "$$"
 fi
 prev=""
 for a in "$@"; do
@@ -178,10 +182,14 @@ STUB
   mkfifo "$GH_POSTED.ready" "$GH_POSTED.hold"
   exec 8<> "$GH_POSTED.ready"
   "$GH_WRAPPER" pr merge 8 -R octo/tool --body-file body.md &
-  local wrapper=$! result=0
+  local wrapper=$! result=0 reply
   read -r -t 10 waiting_gh <&8
-  exec 8>&-
   [ "$waiting_gh" != "$wrapper" ]
+  # A handled signal must not prevent a later stop.
+  kill -HUP "$wrapper"
+  read -r -t 10 reply <&8
+  [ "$reply" = HUP ]
+  exec 8>&-
   kill -TERM "$wrapper"
   wait "$wrapper" || result=$?
   if kill -0 "$waiting_gh" 2>/dev/null; then

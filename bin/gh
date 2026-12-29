@@ -250,9 +250,9 @@ _gh_passthrough() {
     local child='' pending=''
     _gh_stop() {
       if [ -z "$child" ]; then pending=$1; return; fi
-      trap '' TERM INT HUP
       kill -"$1" "$child" 2>/dev/null || :
-      wait "$child"; exit $?
+      wait "$child"
+      exit $?
     }
     trap '_gh_stop TERM' TERM
     trap '_gh_stop INT' INT

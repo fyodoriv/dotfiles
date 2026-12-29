@@ -35,3 +35,12 @@ doctor_status() {
   [ "$(doctor_status chrome.full_urls)" = skip ]
   [ "$(doctor_status chrome.swipe_nav)" = skip ]
 }
+
+@test "excluding core defaults leaves KeyRepeat alone and still checks power" {
+  export DOTFILES_MACOS_PREFERENCES=true DOTFILES_MACOS_GROUPS_OFF=defaults-core
+  printf '#!/bin/bash\necho 6\n' > "$HOME/bin/defaults"
+  chmod +x "$HOME/bin/defaults"
+  run "$BATS_TEST_DIRNAME/../bin/dotfiles-doctor" --module macos --json
+  [ "$(doctor_status macos.key_repeat)" = skip ]
+  [[ "$(doctor_status macos.pmset_display_sleep_15)" =~ ^(pass|fail)$ ]]
+}

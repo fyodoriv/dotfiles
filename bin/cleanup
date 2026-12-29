@@ -74,6 +74,11 @@ CLEAN_LIMIT=""
 # Commands that ran and succeeded.
 clean_worked=0
 
+removal_failed() {
+  warn "Some $1 remain. Check file permissions and retry cleanup."
+  removal_error=1
+}
+
 clean() {
   local label="$1" path="$2" cmd="${3:-}"
   if [ -d "$path" ] || [ -n "$cmd" ]; then
@@ -90,12 +95,19 @@ clean() {
         local run=(bash -c "$cmd")
         [ -z "$CLEAN_LIMIT" ] || run=(run_with_timeout "$CLEAN_LIMIT" "${run[@]}")
         if ! "${run[@]}" 2>/dev/null; then
-          warn "Skipped $label: its clean command failed"
+          if [ "${4:-}" = removal ]; then
+            removal_failed "$label"
+          else
+            warn "Skipped $label: its clean command failed"
+          fi
           return 0
         fi
         clean_worked=$((clean_worked + 1))
       elif is_safe_path "$path"; then
-        rm -rf "$path" 2>/dev/null || true
+        if ! rm -rf "$path" 2>/dev/null; then
+          removal_failed "$label"
+          return 0
+        fi
       else
         warn "Refused to rm -rf '$path' — not under a known cache directory"
         return
@@ -172,12 +184,16 @@ clean_gradle_caches() {
     echo -e "${YELLOW}[dry-run]${NC} Would clean ${#old[@]} Gradle cache(s) idle ${days}d: ${old[*]##*/}"
     return 0
   fi
-  local gone=0
+  local gone=0 remaining=0
   for entry in "${old[@]}"; do
     is_safe_path "$entry" || continue
-    rm -rf "$entry" 2>/dev/null || true
-    [ -e "$entry" ] || gone=$((gone + 1))
+    if rm -rf "$entry" 2>/dev/null && [ ! -e "$entry" ]; then
+      gone=$((gone + 1))
+    else
+      remaining=1
+    fi
   done
+  if [ "$remaining" -eq 1 ]; then removal_failed "Gradle caches"; fi
   [ "$gone" -gt 0 ] || return 0
   echo -e "${GREEN}✓${NC} Cleaned $gone Gradle cache(s) idle ${days}d"
   cleaned_count=$((${cleaned_count:-0} + 1))
@@ -224,7 +240,7 @@ cleanup_main() {
   { [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; } && { sed -n '/^#!/d; /^$/q; /^[^#]/q; /^# shellcheck/d; s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; return 0; }
 
   DRY_RUN=false
-  local caches_only=false arg
+  local caches_only=false removal_error=0 arg
   for arg in "$@"; do
     case "$arg" in
       --dry-run) DRY_RUN=true ;;
@@ -268,7 +284,7 @@ cleanup_main() {
   # (2.8 GB for a Rosetta-era x64 Node on the owner's Mac) are never read.
   if ! $missing_fd && [ -d "$HOME/.cache/node-compile" ]; then
     # shellcheck disable=SC2016 # Expand HOME in the child shell.
-    clean "Node compile cache (>14d)" "" 'fd -t d -d 1 --changed-before 14d . "$HOME/.cache/node-compile" --exec rm -rf {} 2>/dev/null'
+    clean "Node compile cache (>14d)" "" 'fd -t d -d 1 --changed-before 14d . "$HOME/.cache/node-compile" --exec rm -rf {} 2>/dev/null' removal
   fi
 
   # Xcode derived data (if exists)
@@ -277,7 +293,7 @@ cleanup_main() {
   # macOS system logs (user-level)
   if ! $missing_fd && [ -d "$HOME/Library/Logs" ]; then
     # shellcheck disable=SC2016 # Expand HOME in the child shell.
-    clean "User logs" "$HOME/Library/Logs" 'fd -e log --changed-before 14d . "$HOME/Library/Logs" --exec rm -f {} 2>/dev/null'
+    clean "User logs" "$HOME/Library/Logs" 'fd -e log --changed-before 14d . "$HOME/Library/Logs" --exec rm -f {} 2>/dev/null' removal
   fi
 
   # Old crash reports
@@ -312,6 +328,9 @@ cleanup_main() {
   fi
   if $DRY_RUN; then
     echo -e "${GREEN}Done!${NC} Run without --dry-run to actually clean."
+  elif [ "$removal_error" -ne 0 ]; then
+    log_run cleanup "$cleaned_count" error
+    return 1
   else
     echo -e "${GREEN}Done!${NC} Cleanup complete."
     log_run cleanup "$cleaned_count"

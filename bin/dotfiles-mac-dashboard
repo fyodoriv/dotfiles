@@ -108,7 +108,7 @@ def heavy():
             kind, number, exclusive, cwd, state, detail, paused = m.groups()
             jobs.append({"where": exclusive or f"{kind} {number}", "project": "/".join(cwd.split("/")[-2:]),
                          "state": "paused" if paused else state, "detail": paused or detail})
-        elif line.startswith(("busy:", "idle", "load ")):
+        elif line.startswith(("busy:", "idle", "load ", "Slot usage unknown.", "Queue unknown.")):
             notes.append(line)
     return {"jobs": jobs, "notes": notes}
 

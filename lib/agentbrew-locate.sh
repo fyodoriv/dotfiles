@@ -40,3 +40,27 @@ agentbrew_locate() {
   done
   return 1
 }
+
+# The filter follows the PATH executable to its catalog. Only a checkout
+# needs a wrapper. Probe it without arguments to avoid starting Node.
+agentbrew_resolve_cli() {
+  if command -v agentbrew >/dev/null 2>&1; then
+    echo agentbrew
+  elif _agentbrew_checkout_cli; then
+    echo _agentbrew_checkout_cli
+  else
+    return 1
+  fi
+}
+
+_agentbrew_checkout_cli() {
+  local co
+  co="$(agentbrew_locate)" || return 1
+  if [ -x "$co/dist/cli.js" ]; then
+    [ "$#" -eq 0 ] || node "$co/dist/cli.js" "$@"
+  elif [ -x "$co/node_modules/.bin/tsx" ]; then
+    [ "$#" -eq 0 ] || "$co/node_modules/.bin/tsx" "$co/src/cli.ts" "$@"
+  else
+    return 1
+  fi
+}

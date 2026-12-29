@@ -20,6 +20,11 @@ recovering from an `agentbrew sync` failure.
 | `~/.zshenv.secrets` | you | Settings shared by all shells |
 | `~/.config/agentbrew/hooks-overlay/manifest.yaml` | you, plus dotfiles | Per-machine hook overlay. Your `disabled:` list and unrelated comments stay. The modify template adds missing owner-workflow hooks (`gh-pr-body-requires-docs`, `perf-task-review`, `poll-loop-hint`, `no-home-crawl`, and others) only when `owner_machine` is true. It also removes the retired `usage-tip` and `async-human-comms-blocks` IDs from existing enabled lists and refuses to restore it through a custom override. This retires usage-tips and the unused communication-file guard, not ordinary compaction. List a supported hook under `disabled:` to opt out on one machine. |
 
+For app, tool and UI work, the workflow points to the owner's existing
+`owner-rules/app-building.md`. Keep that full guide in place. Dotfiles does
+not install or overwrite it. When switching to this workflow, remove the old
+app summary from the local shared rules so agents read the summary once.
+
 The owner-only layer points to Agentbrew shared rules for delivery and org
 routing. The shared rules name the hooks that check delivery so the owner
 layer only needs to state where its standing approval applies.

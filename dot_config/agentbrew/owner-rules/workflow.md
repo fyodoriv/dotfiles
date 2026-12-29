@@ -55,6 +55,14 @@ Before answering questions about local repositories, architecture, configuration
 Before the final response after substantive work, when the memory MCP is available, call commit_session_legacy once; encode decisions as {what, why}, errors as {error, tool, resolution}, and user corrections as {original, corrected_to}.
 Store only reusable context under project/topic/agent tags; never secrets, credentials, raw transcripts, or transient logs.
 
+## App building
+
+Before any work on an app, a tool or a UI, read owner-rules/app-building.md
+beside this workflow. Browsers started by code must use
+`--use-mock-keychain --password-store=basic`. Fill forms in Chrome, stop at
+the sensitive step and give numbered steps. After setup, run a real end-to-end
+check. Never print a secret.
+
 ## Feedback for shared tools
 
 Every app or tool I build to share ships an upstream feedback loop: a

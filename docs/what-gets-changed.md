@@ -443,6 +443,9 @@ The log reports a count. Use `agent-scratch-prune --dry-run` to preview it.
 
 ### Temp cleanup limits
 
+`cleanup` removes Node compile cache folders and user `.log` files older
+than 14 days. Both searches accept spaces in the home path.
+
 On macOS and Linux, manual, weekly, low-space and dry runs share one
 per-user lock. Only the supervisor holds it. Child processes cannot
 keep the lock after the supervisor exits. By default,

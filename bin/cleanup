@@ -260,7 +260,8 @@ cleanup_main() {
   # Node compile cache: one folder per Node version and arch; old versions
   # (2.8 GB for a Rosetta-era x64 Node on the owner's Mac) are never read.
   if [ -d "$HOME/.cache/node-compile" ]; then
-    clean "Node compile cache (>14d)" "" "fd -t d -d 1 --changed-before 14d . $HOME/.cache/node-compile --exec rm -rf {} 2>/dev/null"
+    # shellcheck disable=SC2016 # Expand HOME in the child shell.
+    clean "Node compile cache (>14d)" "" 'fd -t d -d 1 --changed-before 14d . "$HOME/.cache/node-compile" --exec rm -rf {} 2>/dev/null'
   fi
 
   # Xcode derived data (if exists)
@@ -268,7 +269,8 @@ cleanup_main() {
 
   # macOS system logs (user-level)
   if [ -d "$HOME/Library/Logs" ]; then
-    clean "User logs" "$HOME/Library/Logs" "fd -e log --changed-before 14d . $HOME/Library/Logs --exec rm -f {} 2>/dev/null"
+    # shellcheck disable=SC2016 # Expand HOME in the child shell.
+    clean "User logs" "$HOME/Library/Logs" 'fd -e log --changed-before 14d . "$HOME/Library/Logs" --exec rm -f {} 2>/dev/null'
   fi
 
   # Old crash reports

@@ -208,27 +208,14 @@ rules: |
   the real running app in a deployed test environment, not a component sandbox. A transcript is copyable and diffable, so
   it beats a picture of the same text; a terminal image is an equal alternative,
   never a requirement. Drag and drop any image into the PR description.
-  During each iteration, measure recurring slow steps and choose affected checks
-  that give the needed signal. Reuse a passing cache only with all relevant
-  inputs, including external state, without exposing values or guessable hashes.
-  Test cache invalidation; for unknown dependencies, run the full check.
-  Keep the required final gate, and fix unblocked in-scope delays.
-  Run every heavy command (a full test suite, an e2e or browser run, a timing
-  run) as `heavy-run <command>`: one Mac-wide queue at nice 15 that every agent
-  session shares. Its slot count and per-project cap come from the owner's
-  settings (`heavy_run_slots`, `heavy_run_project_slots`); never raise them
-  without the owner's explicit yes. Under memory pressure it stops newer runs
-  until older ones end. Start a run that may queue in the background and expect to wait;
-  never bypass heavy-run to go faster. Use `heavy-run --exclusive <command>`
-  for timing runs. A waiting run whose caller dies leaves the queue; send its
-  output to a file to keep its place. `heavy-run --status` shows the queue and
-  why each run waits.
-  While queued checks wait, continue independent work and, when authorized,
-  push a reviewable branch so hosted CI can run. Count hosted CI as evidence
-  only when it ran the required equivalent checks for the current change and
-  target base, and is green. Pending, failed, skipped, or missing CI is not a
-  pass. Keep required local-only checks queued and finish them before claiming
-  their results; do
-  not bypass the queue, required gates, privacy rules, or delivery approvals.
+  During each iteration measure delays. Fix those in scope. Use affected checks.
+  Reuse only for identical inputs including external state, without exposing values
+  or guessable hashes. Test cache invalidation. Run all for unknown dependencies.
+  Keep the required final gate.
+  Run every heavy command (suite, e2e, browser, timing) via `heavy-run <command>`.
+  Use --exclusive only for timing. Never raise queue or project slots without owner consent.
+  Start in the background. Log to a file. Work while queued. Push if approved.
+  Count only green hosted CI with equivalent checks on this change and base.
+  Keep local-only checks queued until done. Never bypass gates, privacy or approvals.
   Never drive AppleScript, keystrokes, or window activation to stage a terminal
   image; that steals focus and can type into whatever is frontmost.

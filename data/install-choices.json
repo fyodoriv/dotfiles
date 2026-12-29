@@ -92,7 +92,7 @@
     {
       "id": "auto-upgrade",
       "kind": "launchagent",
-      "label": "Weekly software upgrade (Topgrade, Sunday 3am)",
+      "label": "Weekly software upgrade (Sunday 9 AM; on core first run: brew install topgrade)",
       "you_lose": "You lose the weekly upgrade of Homebrew packages and tools. You upgrade by hand.",
       "agents": ["dotfiles-upgrade"],
       "save": { "bool": "auto_upgrade" }

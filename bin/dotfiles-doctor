@@ -92,7 +92,6 @@ ENDPOINT_HARDENING="${DOTFILES_ENDPOINT_HARDENING:-$(chezmoi execute-template '{
 # keep_awake_tools: same default as run_onchange_launchagents.sh.tmpl.
 KEEP_AWAKE_TOOLS="${DOTFILES_KEEP_AWAKE_TOOLS:-$(chezmoi execute-template '{{ dig "keep_awake_tools" (eq .profile "full") . }}' 2>/dev/null || echo "true")}"
 
-# shellcheck disable=SC2034  # used by sourced doctor modules
 # macos_preferences: same default as run_onchange_macos.sh.tmpl. Off skips the
 # macos module, so `doctor --fix` never writes a defaults key, Dock item, or
 # pmset value the person did not opt into (#922).
@@ -1020,7 +1019,7 @@ check_defaults() {
     return
   fi
 
-  if is_overridden "$id" || brew_skipped "$id"; then
+  if [ "$MACOS_PREFERENCES" = false ] || is_overridden "$id"; then
     $JSON_MODE && _json_add "$id" "skip" "$desc"
     skipped "$desc"
     return

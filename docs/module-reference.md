@@ -622,7 +622,8 @@ reasserted hourly by `com.dotfiles.chrome-profile` via `bin/chrome-heal`
 `dotfiles apply` installs that LaunchAgent only on an enterprise Mac
 (`is_enterprise`). Enterprise-only for the Work-profile checks — they need the configured
 `work_email_domain` to detect which profile dir is Work. The three `defaults`
-checks apply to any user with Chrome.
+checks skip Chrome preferences when `macos_preferences` is off. This setting
+leaves profile routing unchanged.
 
 | ID | What it checks | Auto-fix |
 |----|---------------|----------|

@@ -61,6 +61,10 @@ A push or manual run uses `make test-force e2e`, with no file exclusions or
 restored passes. Tests that require Apple frameworks, code signing, launchd
 or Seatbelt report the reason in Bats. Doctor and macOS-only suites run nightly.
 
+The merged-branch hook tests use GNU `timeout` on Linux. On machines
+without it, Python supervises the stub without a separate sleeping process.
+The fast-reply case checks that both wrappers close the output pipe promptly.
+
 The native macOS suite installs Topgrade for `tests/topgrade-config.bats`.
 The test writes `16.0.0` to `$XDG_DATA_HOME/topgrade_keep` before each dry run.
 With stdin closed, the first run must prompt and fail. The second must succeed

@@ -9,6 +9,7 @@ PAGE="$BATS_TEST_DIRNAME/fixtures/fake-slack-page.mjs"
 setup() {
   TEST_DIR="$(mktemp -d)"
   export CALLS="$TEST_DIR/calls.log"
+  export SEND_HIT="$TEST_DIR/send-hit"
   export FIRST_READY_READ="$TEST_DIR/first-ready-read"
   export DRAFTS_JSON="$TEST_DIR/drafts.json" INPUT_STATE="$TEST_DIR/input"
   export PAGE MARK="$TEST_DIR/injected" DELCOUNT="$TEST_DIR/delcount" PAGE_STATE="$TEST_DIR/page-state"
@@ -66,9 +67,10 @@ left() { jq -r '[.[].to] | join(",")' "$DRAFTS_JSON"; }
   grep -q "^upload --owner agent-a --selector .*primary_view.* input\[type=file\] T1 $TEST_DIR/report.pdf" "$CALLS"
 }
 
-@test "attach clicks the attach button when the input is not there yet" {
+@test "attach clicks the attach button without clicking icon-only Send when the input is absent" {
   echo 0 > "$INPUT_STATE"
   FAKE_INPUT_AFTER_CLICK=1 run "$SCRIPT" attach T1 "$TEST_DIR/report.pdf"
+  [ ! -e "$SEND_HIT" ]
   [ "$status" -eq 0 ]
   grep -q '^upload ' "$CALLS"
 }

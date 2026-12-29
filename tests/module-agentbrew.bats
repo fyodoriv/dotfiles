@@ -1054,8 +1054,18 @@ SH
     if ! eval "$3"; then repair="$4"; fi
   }
   source "$BATS_TEST_DIRNAME/../modules/agentbrew/doctor.sh"
+  [ -n "$repair" ]
   run bash -c "$repair"
   [ ! -e "$TEST_DIR/uninstalled" ]
+  rm "$HOME/.local/bin/claude"
+  printf '#!/bin/sh\nexit 1\n' > "$HOME/.local/bin/claude"
+  chmod +x "$HOME/.local/bin/claude"
+  run bash -c "$repair"
+  [ ! -e "$TEST_DIR/uninstalled" ]
+  printf '#!/bin/sh\n[ "$1" = --version ]\n' > "$HOME/.local/bin/claude"
+  run bash -c "$repair"
+  [ "$status" -eq 0 ]
+  [ -e "$TEST_DIR/uninstalled" ]
 }
 
 @test "agentbrew: a failed npm prefix is not reported as clean" {

@@ -245,15 +245,27 @@ MOCK
 @test "load-sampler counts live heavy-run holders and skips ended and crashed runs (#887)" {
   export HEAVY_RUN_DIR="$TEST_DIR/heavy"
   mkdir -p "$HEAVY_RUN_DIR/slots"
-  true & dead=$!
-  wait "$dead"
+  exec 6>> "$HEAVY_RUN_DIR/lock" 7>> "$HEAVY_RUN_DIR/slots/s1" 8>> "$HEAVY_RUN_DIR/slots/2"
+  perl -MFcntl=:flock -e '
+    for (6..8) {
+      open(my $f, ">&=", $_) or die;
+      flock($f, $_ == 6 ? LOCK_SH : LOCK_EX) or die;
+    }
+  '
+  # Normal runs share the queue lock. A stale exclusive record adds nothing.
   printf '10:00:00 pid=%s cwd=/x cmd=a\nproject=/x\n' "$$" > "$HEAVY_RUN_DIR/owner"
   printf '10:00:00 pid=%s cwd=/x cmd=b\n' "$$" > "$HEAVY_RUN_DIR/slots/s1.owner"
-  printf '10:00:00 pid=%s cwd=/x cmd=c\n' "$dead" > "$HEAVY_RUN_DIR/slots/s2.owner"
+  printf '10:00:00 pid=%s cwd=/x cmd=c\n' "$$" > "$HEAVY_RUN_DIR/slots/2.owner"
   : > "$HEAVY_RUN_DIR/slots/s3.owner"
   run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
   [ "$status" -eq 0 ]
   [ "$(cut -f13 "$DOTFILES_LOAD_SAMPLES")" = "2" ]
+
+  exec 7>&- 8>&-
+  perl -MFcntl=:flock -e 'open(my $f, ">&=", 6) or die; flock($f, LOCK_EX) or die'
+  run env PATH="$TEST_BIN:$PATH" "$SAMPLER_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(tail -1 "$DOTFILES_LOAD_SAMPLES" | cut -f13)" = "1" ]
 }
 
 @test "load-sampler ignores a reused PID in an unlocked slot after restart (#1712)" {

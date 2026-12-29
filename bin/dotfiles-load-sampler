@@ -124,19 +124,20 @@ for id in $ids; do
   owners="${owners:+$owners | }$pid/$ppid/${parent// /_}/$cmd"
 done
 
-# Who held the heavy-run lock at this moment (#887). heavy-run empties an owner
-# file when its run ends; a killed run leaves one with a dead pid. Only read:
-# taking a lock here could make a queued run skip a free slot.
+# A crash can leave a PID that now belongs to another process. Probe only
+# populated records. A shared probe conflicts with an exclusive run or slot,
+# but not with normal runs sharing the queue lock. Close it immediately.
 heavy_dir="${HEAVY_RUN_DIR:-$HOME/.local/state/heavy-run}"
-holders=0
-for f in "$heavy_dir/owner" "$heavy_dir"/slots/*.owner; do
-  [ -s "$f" ] || continue
-  holder=""
-  read -r _ holder _ 2>/dev/null < "$f" || true
-  holder="${holder#pid=}"
-  case "$holder" in ''|*[!0-9]*) continue ;; esac
-  if kill -0 "$holder" 2>/dev/null; then holders=$((holders + 1)); fi
-done
+holders="$(perl -MFcntl=:flock -e '
+  my $count = 0;
+  for my $path (@ARGV) {
+    next unless -s $path;
+    $path =~ s{/owner$}{/lock} or $path =~ s{\.owner$}{};
+    open(my $f, "<", $path) or next;
+    $count++ if !flock($f, LOCK_SH | LOCK_NB) && $!{EWOULDBLOCK};
+  }
+  print $count;
+' "$heavy_dir/owner" "$heavy_dir"/slots/*.owner)"
 
 # Append and trim under one kernel lock, so a copy that runs at the same time
 # cannot add a row that the trim then drops. The kernel frees it on any exit.

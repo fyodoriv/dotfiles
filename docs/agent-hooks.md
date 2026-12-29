@@ -1025,7 +1025,8 @@ it then only waits. To let more browser runs go at once, raise
 To check that overload comes from outside the queue, run
 `skills/tooling-checkup/scripts/machine_metrics.py --hours 24`. The
 `load_overload_rows_unheld` line counts load samples over 2 x CPUs that had no
-`heavy-run` holder. The load sampler records the holder count in each sample.
+`heavy-run` holder. The load sampler counts owner records with a locked slot
+or an exclusive queue lock. A leftover PID after restart cannot count as a run.
 
 A game stream (GeForce NOW 2.0.90) next to heavy runs crashed it 5 times the same day
 (WindowServer watchdog panic). By default, `heavy-run` pauses active runs and queues new runs

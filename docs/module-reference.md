@@ -248,7 +248,7 @@ to a repository’s `.gitattributes`. Select other patterns as needed. See
 | `git.mergiraf` | Mergiraf driver, name, and recursive mode are available in global Git config | Registers the driver in `~/.gitconfig.local` when Mergiraf is installed. Shows an install hint when it is missing. |
 | `git.safe_aliases` | Git aliases avoid `git add -A` / `git add .` all-path staging | None |
 | `git.safe_guard` | `git-safe` script is executable | `chmod +x` |
-| `git.hooks_path` | `core.hooksPath` points to dotfiles | `git config --global` |
+| `git.hooks_path` | `core.hooksPath` points to dotfiles | Sets the path in the local include. With `global_git_hooks: false`, doctor leaves shared and per-repository hook paths alone. |
 | `git.worktree_fsmon.*` | Per-repo fsmonitor off (repos with worktrees) | `git config` per repo |
 | `git.gh_protocol` | `gh` uses SSH protocol (if `gh` installed) | `gh config set` |
 | `git.gh_env_token` | Shell `GITHUB_TOKEN` is unset or valid; fails when it gets HTTP 401 while the `gh` keyring login works | Manual: remove the export from `~/.zshenv.secrets` and use `gh auth login` |

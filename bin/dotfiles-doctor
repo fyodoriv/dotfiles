@@ -504,6 +504,7 @@ if $VALIDATE_OVERRIDES_MODE; then
 fi
 
 # This input snapshot lasts for one doctor process; watch children reload it.
+_global_git_hooks="$(chezmoi execute-template '{{ dig "global_git_hooks" true . }}' 2>/dev/null || echo true)"
 _doctor_override_ids=()
 for _doctor_override_file in "$OVERRIDES_FILE" "$LOCAL_OVERRIDES_FILE"; do
   [ -r "$_doctor_override_file" ] || continue
@@ -521,6 +522,9 @@ is_overridden() {
   # The installer runs doctor --fix after apply. Never relink a personal
   # target or bypass the backup that only the before script can make.
   case "$1" in
+    git.hooks_path|git.hooks_path_no_local_override|git.lefthook_local_hookspath.*)
+      [ "$_global_git_hooks" = false ]
+      return ;;
     symlink.tmux) tool=tmux ;;
     symlink.ideavimrc) tool=ideavim ;;
     managed.ghostty) tool=ghostty ;;

@@ -69,7 +69,20 @@ DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # absolute path in dotfiles for unusual setups (PATH not yet rehashed).
 DOCTOR_BIN="$(command -v dotfiles-doctor 2>/dev/null || true)"
 [ -z "$DOCTOR_BIN" ] && DOCTOR_BIN="$DOTFILES_DIR/bin/dotfiles-doctor"
-bash "$DOCTOR_BIN" 2>/dev/null | tail -3 || true
+health_rc=0
+if [ ! -f "$DOCTOR_BIN" ] || [ ! -r "$DOCTOR_BIN" ]; then
+  echo "Health check could not start. Restore the missing doctor command and run dotfiles doctor."
+  health_rc=1
+else
+  # Doctor can report failed checks. Keep its summary and finish the briefing.
+  summary=$(bash "$DOCTOR_BIN" 2>/dev/null | tail -3) || health_rc=$?
+  if [ -n "$summary" ]; then
+    printf '%s\n' "$summary"
+  else
+    echo "Health check returned no report. Run dotfiles doctor."
+    health_rc=1
+  fi
+fi
 
 # 3. Show today's notes if any
 echo ""
@@ -145,5 +158,6 @@ echo -e "  ${GREEN}⏱${NC}  Dotfiles: $time_saved_summary"
 log_run morning "$repos_pulled"
 
 echo ""
+[ "$health_rc" -eq 0 ] || exit "$health_rc"
 echo -e "${GREEN}Ready to code!${NC} 🚀"
 echo ""

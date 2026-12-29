@@ -26,6 +26,9 @@
 # Exit codes: 0 ok, 1 error, 2 usage, 3 busy (held by another owner).
 set -euo pipefail
 
+# shellcheck source=../lib/process-start.sh
+source "$(cd "$(dirname "$0")" && pwd)/../lib/process-start.sh"
+
 STATE_DIR="${TEMP_BROWSER_STATE_DIR:-$HOME/.local/state/temp-browser}"
 LOCK="$STATE_DIR/lock"
 PORT="${TEMP_BROWSER_PORT:-9230}"
@@ -80,20 +83,20 @@ lock_stale() {
     [ -n "$expires" ] && [ "$expires" -le "$(date +%s)" ] && return 0
     return 1
   fi
-  ! pid_alive "$pid" && return 0
+  same_process "$pid" "$(field start)" && pid_alive "$pid" || return 0
   [ -n "$expires" ] && [ "$expires" -le "$(date +%s)" ] && return 0
   return 1
 }
 
 stop_browser() {
-  local pid="$1" profile="$2"
-  if pid_alive "$pid"; then
+  local pid="$1" profile="$2" start="$3"
+  if same_process "$pid" "$start"; then
     kill "$pid" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-      pid_alive "$pid" || break
+      pid_alive "$pid" && same_process "$pid" "$start" || break
       sleep 0.2
     done
-    pid_alive "$pid" && kill -9 "$pid" 2>/dev/null || true
+    same_process "$pid" "$start" && kill -9 "$pid" 2>/dev/null || true
   fi
   case "$profile" in
     "$STATE_DIR"/profile.*) rm -rf "$profile" ;;
@@ -124,7 +127,7 @@ discard_lock() {
   rm -f "$claimant"
   pid="$(field pid)"
   profile="$(field profile)"
-  stop_browser "$pid" "$profile"
+  stop_browser "$pid" "$profile" "$(field start)"
   mv "$LOCK" "$retired" 2>/dev/null || return 1
   rm -rf "$retired"
 }
@@ -287,12 +290,14 @@ cmd_acquire() {
   printf '%s\n' "$HEADED" > "$LOCK/headed"
   printf '%s\n' "$profile" > "$LOCK/profile"
   echo $(($(date +%s) + LEASE)) > "$LOCK/expires"
-  local pid
-  if ! pid="$(launch_browser "$profile")" || ! pid_alive "$pid"; then
+  local pid start
+  if ! pid="$(launch_browser "$profile")" || ! start="$(process_start "$pid")" ||
+      [ -z "$start" ] || ! pid_alive "$pid"; then
     echo "temp-browser: browser launch failed" >&2
     discard_lock
     exit 1
   fi
+  printf '%s\n' "$start" > "$LOCK/start"
   printf '%s\n' "$pid" > "$LOCK/pid"
   if ! wait_ready; then
     echo "temp-browser: browser did not expose CDP on port $PORT" >&2

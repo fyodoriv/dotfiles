@@ -14,7 +14,7 @@
 #   - The [user] section is removed from the managed file last.
 #
 # Usage: gitconfig_user_migrate [gitconfig] [gitconfig_local]
-# Exit: 0 migrated or nothing to do, 1 git failure. Prints one status line.
+# Exit: 0 migrated or nothing to do, 1 git failure, 2 backup failure.
 
 gitconfig_has_user_section() {
   local gitconfig="${1:-$HOME/.gitconfig}"
@@ -36,7 +36,7 @@ gitconfig_user_migrate() {
     if existing="$(git config -f "$local_cfg" --get "$key" 2>/dev/null)"; then
       if [ "$existing" != "$value" ]; then
         conflict=1
-        (umask 077; printf '%s = %s\n' "$key" "$value" >> "$backup")
+        (umask 077; printf '%s = %s\n' "$key" "$value" >> "$backup") || return 2
       fi
       continue
     fi

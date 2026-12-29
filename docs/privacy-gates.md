@@ -9,6 +9,11 @@ imports signing and credential settings into `~/.gitconfig.local` with mode 0600
 Keep that file and the install backup private. The managed Git template still
 sets the hooks path when global hooks are enabled.
 
+During apply, a conflicting Git identity stays in `~/.gitconfig` until the
+migration saves it in `~/.gitconfig.user-backup`. If that write fails,
+apply stops. Check that the backup is a private, writable file and retry
+`dotfiles apply`. The identity in `~/.gitconfig.local` still wins.
+
 ## Privacy & security gates
 
 This repo enforces a strict no-leak contract on its public history at

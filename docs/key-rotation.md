@@ -41,9 +41,11 @@ outside the checkout. Confirm that you can restore them. Stop on any error.
   set -euo pipefail
   umask 077
   replacement=$(mktemp "${file}.XXXXXX")
+  trap 'rm -f -- "$replacement"' EXIT
   chezmoi decrypt "$file" | chezmoi encrypt > "$replacement"
   age --decrypt -i ~/.config/chezmoi/key-new.txt "$replacement" > /dev/null
   mv "$replacement" "$file"
+  trap - EXIT
 )
 ```
 

@@ -359,3 +359,19 @@ MAKE
     [ "$(cat .gitconfig.local)" = existing ]
   done
 }
+
+@test "failed age verification keeps the source and removes the temporary file" {
+  local dir="$BATS_TEST_TMPDIR" guide="$DOTFILES_DIR/docs/key-rotation.md"
+  printf '#!/bin/bash\nif [ "$1" = decrypt ]; then cat "$2"; else cat; fi\n' > "$dir/chezmoi"
+  printf '#!/bin/bash\nexit 42\n' > "$dir/age"
+  chmod +x "$dir/chezmoi" "$dir/age"
+  mkdir "$dir/source"
+  echo original > "$dir/source/sample.age"
+  awk '/^### Steps$/ { steps = 1 } steps && /^```bash$/ { block = 1; next }
+       block && /^```$/ { exit } block' "$guide" > "$dir/rotate.sh"
+  run env HOME="$dir" PATH="$dir:$PATH" file="$dir/source/sample.age" bash "$dir/rotate.sh"
+  [ "$status" -eq 42 ]
+  [ "$(cat "$dir/source/sample.age")" = original ]
+  local files=("$dir/source/"*)
+  [ "${#files[@]}" -eq 1 ]
+}

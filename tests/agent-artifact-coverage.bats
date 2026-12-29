@@ -142,7 +142,7 @@ EOF
     hallmark:frontend-design hallmark:effective-ui-design; do
     a="${pair%%:*}"; b="${pair##*:}"
     printf '%s\n' "$skills" | grep -qx "$a"
-    ! printf '%s\n' "$skills" | grep -qx "$b"
+    ! printf '%s\n' "$skills" | grep -qx "$b" || false
   done
   # writing-hookify-rules needs the hookify plugin, which is not enabled.
   ! printf '%s\n' "$skills" | grep -qx writing-hookify-rules

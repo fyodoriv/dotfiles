@@ -12,3 +12,6 @@ rules: |
   Windsurf and Devin support was removed on 2026-10-08. Augment (Auggie) is deprecated and frozen: preserve its support, skip fixes and tasks, and ignore its failing checks. Hook banned-items guards supported removal and freeze cases.
   When the queue is empty or I ask to keep going, run `/loop /watch-issues ~/apps/tooling/agentbrew ~/apps/tooling/dotfiles`
   (add ~/apps/careerbrew only when I ask): each pass fixes new issues, unblocked tasks, and red PRs right away.
+# Skills that the owner's workflow rules name. A new user's agents never get them.
+skills:
+  - quota-sprint             # the daily look for an early usage reset (next_reset.py)

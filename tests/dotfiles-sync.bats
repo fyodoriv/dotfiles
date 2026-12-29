@@ -1233,6 +1233,38 @@ push_conflicting_remote_edit() {
   [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
 }
 
+@test "sync refuses to apply unpublished commits ahead of upstream" {
+  setup_applied_worktree
+  local remote_head before
+  remote_head="$(git -C "$REMOTE_REPO" rev-parse HEAD)"
+  echo "local only" > "$APPLIED/local.conf"
+  git -C "$APPLIED" add local.conf
+  git -C "$APPLIED" commit --quiet -m "chore: local only"
+  before="$(git -C "$APPLIED" rev-parse HEAD)"
+  run "$APPLIED/bin/dotfiles-sync"
+  echo "$output"
+  [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Local commits found. Review them before syncing."* ]]
+  [ "$(git -C "$APPLIED" rev-parse HEAD)" = "$before" ]
+  [ "$(git -C "$REMOTE_REPO" rev-parse HEAD)" = "$remote_head" ]
+  grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
+}
+
+@test "sync reports a failed source lookup even when fetch succeeds" {
+  setup_applied_worktree
+  local before
+  before="$(git -C "$APPLIED" rev-parse HEAD)"
+  push_remote_commit >/dev/null
+  printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/fakebin/chezmoi"
+  run "$APPLIED/bin/dotfiles-sync"
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Cannot identify the applied checkout"*"chezmoi source-path"*"dotfiles sync"* ]]
+  [ "$(git -C "$APPLIED" rev-parse HEAD)" = "$before" ]
+  grep -q '"task":"sync".*"ok":false' "$DOTFILES_STATS_FILE"
+}
+
 @test "sync leaves a diverged applied checkout untouched" {
   setup_applied_worktree
   echo "local only" > "$APPLIED/local.conf"

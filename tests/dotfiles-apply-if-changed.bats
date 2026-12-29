@@ -20,7 +20,7 @@ setup() {
   mkdir -p "$REPO/bin" "$REPO/lib"
   cp "$REPO_ROOT/bin/dotfiles" "$REPO/bin/"
   for f in colors lock apply-state plugin plugin-extensions; do cp "$REPO_ROOT/lib/$f.sh" "$REPO/lib/"; done
-  printf '#!/bin/bash\necho doctor >> "%s/calls.log"\n' "$TEST_DIR" > "$REPO/bin/dotfiles-doctor"
+  printf '#!/bin/bash\necho doctor >> "%s/calls.log"\nexit "${FAKE_DOCTOR_RC:-0}"\n' "$TEST_DIR" > "$REPO/bin/dotfiles-doctor"
   chmod +x "$REPO/bin/dotfiles" "$REPO/bin/dotfiles-doctor"
   echo "a = 1" > "$REPO/dot_testrc"
   git init --quiet "$REPO"
@@ -127,6 +127,25 @@ calls() {
   [ ! -e "$RECORD" ]
   run "$REPO/bin/dotfiles" apply --if-changed
   [ "$(calls apply)" -eq 3 ]
+}
+
+@test "a failed repair retries only doctor until it succeeds" {
+  FAKE_DOCTOR_RC=1 run "$REPO/bin/dotfiles" apply --if-changed
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Files applied, but repairs failed"*"dotfiles doctor --fix"* ]]
+  [ "$(calls doctor)" -eq 1 ]
+  FAKE_DOCTOR_RC=1 run "$REPO/bin/dotfiles" apply --if-changed
+  [ "$status" -ne 0 ]
+  [ "$(calls doctor)" -eq 2 ]
+  run "$REPO/bin/dotfiles" apply --if-changed
+  [ "$status" -eq 0 ]
+  [ "$(calls doctor)" -eq 3 ]
+  run "$REPO/bin/dotfiles" apply --if-changed
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped chezmoi apply and doctor"* ]]
+  [ "$(calls doctor)" -eq 3 ]
+  [ "$(calls apply)" -eq 1 ]
 }
 
 @test "apply without --if-changed always runs the full apply" {

@@ -56,7 +56,30 @@ remove_git_value() {
   fi
 }
 
-remove_git_value core.hooksPath "$DOTFILES_DIR/git-hooks"
+# Templates use chezmoi's source, which can differ from the running CLI.
+# Keep literal matches for broken links and compare live aliases by inode.
+roots=("$DOTFILES_DIR" "$(cd "$DOTFILES_DIR" && pwd -P)")
+if source_dir=$(chezmoi source-path 2>/dev/null) && [[ "$source_dir" = /* ]]; then
+  roots+=("${source_dir%/}")
+fi
+
+matches_checkout() {
+  local path="$1" relative="$2" root
+  for root in "${roots[@]}"; do
+    if [[ "$path" = "$root/$relative" || "$path" -ef "$root/$relative" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+if [ -f "$HOME/.gitconfig" ] && [ ! -L "$HOME/.gitconfig" ]; then
+  while IFS= read -r -d '' hooks; do
+    if [[ "$hooks" = /* ]] && matches_checkout "$hooks" git-hooks; then
+      remove_git_value core.hooksPath "$hooks"
+    fi
+  done < <(git config --file "$HOME/.gitconfig" --null --get-all core.hooksPath)
+fi
 
 # ── 1. Unload and remove LaunchAgents ──────────────────────────────
 echo "Unloading LaunchAgents..."
@@ -77,17 +100,18 @@ while IFS= read -r target; do
   # Only remove symlinks that point into the dotfiles repo
   if [ -L "$full" ]; then
     link_target=$(readlink "$full" 2>/dev/null || true)
-    case "$link_target" in
-      "$DOTFILES_DIR"/*|*/apps/dotfiles/*)
-        if [ "$target" = .git-editor ]; then
-          [ "$link_target" = "$DOTFILES_DIR/home/git-editor" ] || continue
-          remove_git_value core.editor \~/.git-editor
-        fi
-        echo "  rm $full -> $link_target"
-        run rm "$full"
-        count=$((count + 1))
-        ;;
-    esac
+    if [ "$target" = .git-editor ]; then
+      matches_checkout "$link_target" home/git-editor || continue
+      remove_git_value core.editor \~/.git-editor
+    else
+      case "$link_target" in
+        "$DOTFILES_DIR"/*|*/apps/dotfiles/*) ;;
+        *) continue ;;
+      esac
+    fi
+    echo "  rm $full -> $link_target"
+    run rm "$full"
+    count=$((count + 1))
   fi
 done < <(chezmoi managed --source "$DOTFILES_DIR" 2>/dev/null)
 echo "  Removed $count symlink(s)"

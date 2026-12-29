@@ -37,6 +37,28 @@ run_guard() {
   [[ "$output" == *"configured source is $TEST_DIR/applied"* ]]
 }
 
+@test "source guard keeps an apostrophe in the configured source (#1763)" {
+  local source="$TEST_DIR/Sam's Tools/dotfiles"
+  mkdir -p "$source"
+
+  # Double-quoted (the config template), single-quoted and plain YAML.
+  printf 'sourceDir: "%s"\n' "$source" > "$CONFIG"
+  run_guard "$source"
+  [ "$status" -eq 0 ]
+
+  printf "sourceDir: '%s'\n" "$TEST_DIR/Sam''s Tools/dotfiles" > "$CONFIG"
+  run_guard "$source"
+  [ "$status" -eq 0 ]
+
+  printf 'sourceDir: %s\n' "$source" > "$CONFIG"
+  run_guard "$source"
+  [ "$status" -eq 0 ]
+
+  run_guard "$TEST_DIR/dev"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"configured source is $source ("* ]]
+}
+
 @test "source guard allows a deliberate switch" {
   DOTFILES_ALLOW_SOURCE_SWITCH=1 run_guard "$TEST_DIR/dev"
   [ "$status" -eq 0 ]

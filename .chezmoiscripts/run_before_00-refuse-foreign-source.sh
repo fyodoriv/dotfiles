@@ -14,7 +14,24 @@ if [ -z "$config" ] || [ ! -f "$config" ] || [ -z "$effective" ]; then
   exit 0
 fi
 
-configured="$(sed -n 's/^sourceDir:[[:space:]]*//p' "$config" | head -n 1 | tr -d "\"'")"
+configured="$(sed -n 's/^sourceDir:[[:space:]]*//p' "$config" | head -n 1)"
+configured="${configured%"${configured##*[![:space:]]}"}"
+# Remove only the YAML quotes around the value. A quote inside the path, such
+# as an apostrophe in a folder name, is part of the path.
+dq='"' q="'" bs=$'\\'
+case "$configured" in
+  "$dq"*"$dq")
+    configured="${configured#"$dq"}"
+    configured="${configured%"$dq"}"
+    configured="${configured//"$bs$dq"/$dq}"
+    configured="${configured//"$bs$bs"/$bs}"
+    ;;
+  "$q"*"$q")
+    configured="${configured#"$q"}"
+    configured="${configured%"$q"}"
+    configured="${configured//"$q$q"/$q}"
+    ;;
+esac
 [ -z "$configured" ] && exit 0
 
 _physical() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }

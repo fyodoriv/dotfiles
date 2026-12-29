@@ -204,7 +204,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | Git maintenance | `git_maintenance` | `true` | Register repos under `repos_dir` (and `repos_dir/tooling`) for `git maintenance` and start Git's own `org.git-scm.git.*` scheduler. Set `false` to opt out without unregistering existing repos. |
 | Git work name | `git_work_name` | _(empty)_ | Commit author name for your work/default identity |
 | Git work email | `git_work_email` | `your.username@<work_email_domain>` (enterprise) | Commit email for your work/default identity |
-| Split git identity | `git_personal_enabled` | `false` | Enable a separate personal identity for any `github.com` remote. Work identity stays default for enterprise remotes. |
+| Split git identity | `git_personal_enabled` | `false` | Use a personal identity for GitHub HTTPS remotes with or without `:443`, and for `git@github.com` SSH remotes. Enterprise remotes keep the work identity. |
 | Git personal name | `git_personal_name` | _(empty, only if split enabled)_ | Commit author name used for `github.com` remotes |
 | Git personal email | `git_personal_email` | _(empty, only if split enabled)_ | Commit email for `github.com` remotes — consider `<username>@users.noreply.github.com` for privacy |
 | *(not prompted)* | `login_apps` | `Ghostty` | Single-word app names in `/Applications` (no spaces) that `macos-apps.sh` (full profile) adds as login items: `dotfiles config set login_apps Ghostty,Claude`. A leading `-` removes an app from login items: `dotfiles config set login_apps -Ghostty,Claude` (or `-- -Ghostty,Claude`). Other login items stay untouched. Empty = manage none. The `DOTFILES_LOGIN_APPS` env var (comma list) wins. |

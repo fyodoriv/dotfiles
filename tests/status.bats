@@ -136,6 +136,39 @@ load spaced_home
 
 # ── Ports section ────────────────────────────────────────────────
 
+@test "status handles lsof warnings and reads ports without here-strings" {
+  local tools="$BATS_TEST_TMPDIR/tools"
+  mkdir -p "$tools"
+  ln -s /usr/bin/true "$tools/fastfetch"
+  cat > "$tools/lsof" <<'SH'
+#!/bin/sh
+case " $* " in
+  *" -w "*)
+    if [ "$PORT_CASE" = unsupported ]; then
+      echo "lsof: illegal option -- w" >&2
+      exit 1
+    fi
+    echo quiet > "$PORT_LOG" ;;
+  *) echo "lsof: WARNING: cannot stat mount" >&2 ;;
+esac
+if [ "$PORT_CASE" = unsupported ]; then
+  echo "demo 1 user 3u IPv4 0 0t0 TCP *:8080 (LISTEN)"
+  exit 0
+fi
+exit 1
+SH
+  chmod +x "$tools/lsof"
+  export PORT_LOG="$BATS_TEST_TMPDIR/calls"
+  PATH="$tools:$PATH" PORT_CASE=empty DOTFILES_STATS_LOG=0 run bash "$STATUS_CMD"
+  [ "$status" -eq 0 ]
+  [ -s "$PORT_LOG" ]
+  [[ "$output" == *"No listening ports"* ]]
+  PATH="$tools:$PATH" PORT_CASE=unsupported DOTFILES_STATS_LOG=0 run bash "$STATUS_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"*:8080"* ]]
+  if grep -Fq '<<<' "$STATUS_CMD"; then return 1; fi
+}
+
 @test "status uses lsof to detect listening ports" {
   grep -q 'lsof -i -P -n' "$STATUS_CMD"
 }

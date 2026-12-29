@@ -159,6 +159,25 @@ load spaced_home
 
 # ── dry-run mode ─────────────────────────────────────────────────
 
+@test "cleanup names missing fd and the recovery step for each affected folder" {
+  local tools="$TEST_DIR/bin" tool dir
+  mkdir -p "$tools"
+  cp "$SCRIPT" "$tools/cleanup"
+  ln -s "$BATS_TEST_DIRNAME/../lib" "$TEST_DIR/lib"
+  ln -s /usr/bin/true "$tools/agent-scratch-prune"
+  for tool in bash dirname du cut wc tr; do
+    ln -s "$(command -v "$tool")" "$tools/$tool"
+  done
+  for dir in .cache/node-compile Library/Logs .dotfiles-snapshots; do
+    mkdir -p "$HOME/$dir"
+    run env PATH="$tools" DOTFILES_STATS_LOG=0 "$tools/cleanup"
+    [[ "$output" == *"brew install fd"*"retry cleanup"* ]]
+    [[ "$output" != *"Cleanup complete"* ]]
+    [ "$status" -eq 1 ]
+    rmdir "$HOME/$dir"
+  done
+}
+
 @test "cleanup --dry-run does not delete anything" {
   mkdir -p "$HOME/.npm/_cacache/content"
   echo "test" > "$HOME/.npm/_cacache/content/file.txt"

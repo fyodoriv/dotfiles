@@ -28,6 +28,8 @@ setup() {
   fixed()   { fix_count=$((fix_count + 1)); }
   skipped() { skip_count=$((skip_count + 1)); }
   check_not_checked() { skipped "$2"; printf 'skip:%s %s\n' "$1" "$2"; }
+  # A warning counts as neither pass nor fail.
+  check_advisory() { :; }
 
   is_overridden() { grep -qx "$1" "$OVERRIDES_FILE" 2>/dev/null; }
 

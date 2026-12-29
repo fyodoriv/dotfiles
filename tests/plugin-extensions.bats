@@ -104,7 +104,7 @@ PLIST
   [ -f "$dest" ]
   grep -q "<string>$HOME</string>" "$dest"
   grep -q "dotfiles-acme/bin/run" "$dest"
-  ! grep -q '@HOME@\|@PLUGIN_DIR@' "$dest"
+  ! grep -q '@HOME@\|@PLUGIN_DIR@' "$dest" || false
   grep -q "launchctl bootstrap gui/" "$MARKER"
 }
 
@@ -473,7 +473,7 @@ render_chrome_plist() {
   for _ in 1 2; do
     bash -c 'source "$1/lib/chrome-purpose-options.sh"; chrome_purpose_apply_options "$2" true true' _ "$REPO_ROOT" "$TEST_DIR/c.plist"
   done
-  ! grep -q -- '--headless=new' "$TEST_DIR/c.plist"
+  ! grep -q -- '--headless=new' "$TEST_DIR/c.plist" || false
   [ "$(grep -c -- '--restore-last-session' "$TEST_DIR/c.plist")" -eq 1 ]
   plutil -lint "$TEST_DIR/c.plist"
   # 0-3: named launcher, /bin/bash, dotfiles-quit-relay, the Chrome binary.
@@ -508,8 +508,8 @@ apply_chrome_options() {
   run apply_chrome_options false false false
   [ "$status" -eq 0 ]
   cmp "$TEST_DIR/before.plist" "$TEST_DIR/c.plist"
-  ! grep -q 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist"
-  ! grep -q -- '--disable-renderer-backgrounding' "$TEST_DIR/c.plist"
+  ! grep -q 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist" || false
+  ! grep -q -- '--disable-renderer-backgrounding' "$TEST_DIR/c.plist" || false
   [ "$(plutil -extract KeepAlive raw -o - "$TEST_DIR/c.plist")" = false ]
 }
 
@@ -526,7 +526,7 @@ apply_chrome_options() {
   [[ "$(plutil -extract ProgramArguments.4 raw -o - "$TEST_DIR/c.plist")" == */bin/agent-browser-chrome-quiet ]]
   [[ "$(plutil -extract ProgramArguments.5 raw -o - "$TEST_DIR/c.plist")" == */Contents/MacOS/Google\ Chrome ]]
   [ "$(plutil -extract ProgramArguments.6 raw -o - "$TEST_DIR/c.plist")" = --remote-debugging-port=9223 ]
-  ! grep -q -- '--disable-renderer-backgrounding' "$TEST_DIR/c.plist"
+  ! grep -q -- '--disable-renderer-backgrounding' "$TEST_DIR/c.plist" || false
   [ "$(plutil -extract KeepAlive raw -o - "$TEST_DIR/c.plist")" = false ]
 }
 
@@ -539,7 +539,7 @@ apply_chrome_options() {
     --disable-backgrounding-occluded-windows; do
     [ "$(grep -c -- "<string>$flag</string>" "$TEST_DIR/c.plist")" -eq 1 ]
   done
-  ! grep -q 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist"
+  ! grep -q 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist" || false
   [ "$(plutil -extract KeepAlive raw -o - "$TEST_DIR/c.plist")" = false ]
 }
 
@@ -549,7 +549,7 @@ apply_chrome_options() {
   apply_chrome_options false false true
   plutil -lint "$TEST_DIR/c.plist"
   [ "$(plutil -extract KeepAlive.SuccessfulExit raw -o - "$TEST_DIR/c.plist")" = false ]
-  ! grep -q 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist"
+  ! grep -q 'agent-browser-chrome-quiet' "$TEST_DIR/c.plist" || false
   ! grep -q -- '--disable-renderer-backgrounding' "$TEST_DIR/c.plist"
 }
 
@@ -767,7 +767,7 @@ sink_target() { printf '%s' "$HOME/.config/dotfiles/telemetry-sink.json"; }
   [ -e "$(sink_target)" ]
   # Same capabilities (still locked and verified), no sink contribution.
   sed -i.bak 's/^  telemetry_sink: sink.json$/  shell: shell.zsh/' "$PLUGIN/dotfiles-plugin.yaml" && rm -f "$PLUGIN/dotfiles-plugin.yaml.bak"
-  ! grep -q 'telemetry_sink: sink.json' "$PLUGIN/dotfiles-plugin.yaml"
+  ! grep -q 'telemetry_sink: sink.json' "$PLUGIN/dotfiles-plugin.yaml" || false
   run ext plugin_telemetry_sink_pass
   echo "$output"
   [ "$status" -eq 0 ]

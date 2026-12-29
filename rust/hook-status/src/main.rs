@@ -118,8 +118,12 @@ mod tests {
 
     #[test]
     fn rejects_ambiguous_or_malformed_json() {
+        // The parser keeps the last value. Test both orders so parsing
+        // alone cannot make a missing duplicate-key guard look safe.
         assert!(!literal_status(br#"{"tool_input":{"command":"git status","command":"other"}}"#));
+        assert!(!literal_status(br#"{"tool_input":{"command":"other","command":"git status"}}"#));
         assert!(!literal_status(br#"{"tool_input":{"command":"git status"},"tool_input":{}}"#));
+        assert!(!literal_status(br#"{"tool_input":{},"tool_input":{"command":"git status"}}"#));
         assert!(!literal_status(br#"{"tool_input":{"comm\u0061nd":"git status"}}"#));
         assert!(!literal_status(br#"{"tool_input":{"command":"git status"}"#));
         assert!(!literal_status(b""));
@@ -152,9 +156,40 @@ mod tests {
             assert!(status.success());
             return;
         }
+        // Only this child uses the directory. Watch before creating the file
+        // so even a short-lived write under its original name is visible.
+        #[cfg(target_os = "linux")]
+        let mut events = watch_input_dir();
         let (_, name) = super::private_input(b"fixture").unwrap();
         let path = Path::new(std::ffi::OsStr::from_bytes(name.to_bytes()));
         assert_eq!(path.parent(), Some(std::env::temp_dir().as_path()));
+        #[cfg(target_os = "linux")]
+        {
+            use std::io::Read;
+            let mut buffer = [0u8; 4096];
+            let count = events.read(&mut buffer).unwrap();
+            assert!(count >= std::mem::size_of::<libc::inotify_event>());
+            // SAFETY: read returned at least one complete event header.
+            let first = unsafe { buffer.as_ptr().cast::<libc::inotify_event>().read_unaligned() };
+            assert_eq!(first.mask, libc::IN_DELETE, "fallback wrote to a named file");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn watch_input_dir() -> std::fs::File {
+        use std::os::fd::FromRawFd;
+        use std::os::unix::ffi::OsStrExt;
+
+        let dir = std::ffi::CString::new(std::env::temp_dir().as_os_str().as_bytes()).unwrap();
+        // SAFETY: valid flags. A missing event must fail the test without blocking.
+        let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+        assert!(fd >= 0, "{}", std::io::Error::last_os_error());
+        // SAFETY: inotify_init1 returned a new owned descriptor.
+        let events = unsafe { std::fs::File::from_raw_fd(fd) };
+        // SAFETY: the descriptor is open and dir is a valid C string.
+        let watch = unsafe { libc::inotify_add_watch(fd, dir.as_ptr(), libc::IN_DELETE | libc::IN_MODIFY) };
+        assert!(watch >= 0, "{}", std::io::Error::last_os_error());
+        events
     }
 
     #[cfg(unix)]

@@ -113,7 +113,7 @@ teardown() {
 @test "brew-add --full-only adds to full section" {
   run bash "$FAKE_DOTFILES/bin/dotfiles-brew-add" fullpkg --full-only
   [ "$status" -eq 0 ]
-  ! grep -q 'brew "fullpkg"' "$FAKE_DOTFILES/Brewfile.core"
+  ! grep -q 'brew "fullpkg"' "$FAKE_DOTFILES/Brewfile.core" || false
   grep -q 'brew "fullpkg"' "$FAKE_DOTFILES/Brewfile.full"
   [[ "$output" == *"full-only section"* ]]
 }

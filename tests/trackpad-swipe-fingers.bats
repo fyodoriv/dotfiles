@@ -75,7 +75,7 @@ teardown() {
     grep -qx "write $d TrackpadThreeFingerVertSwipeGesture -int 0" "$DEFAULTS_LOG"
     grep -qx "write $d TrackpadFourFingerHorizSwipeGesture -int 2" "$DEFAULTS_LOG"
   done
-  ! grep -q TrackpadThreeFingerDrag "$DEFAULTS_LOG"
+  ! grep -q TrackpadThreeFingerDrag "$DEFAULTS_LOG" || false
   [ ! -e "$DOTFILES_TRACKPAD_MARKER" ]
   : > "$DEFAULTS_LOG"
   DOTFILES_TRACKPAD_SWIPE_FINGERS=4 run bash "$SCRIPT"
@@ -86,7 +86,7 @@ teardown() {
   printf 'com.apple.AppleMultitouchTrackpad TrackpadThreeFingerDrag  # mine\n' > "$DOTFILES_MACOS_DEFAULTS_SKIP"
   DOTFILES_TRACKPAD_SWIPE_FINGERS=3 run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  ! grep -q "write com.apple.AppleMultitouchTrackpad TrackpadThreeFingerDrag" "$DEFAULTS_LOG"
+  ! grep -q "write com.apple.AppleMultitouchTrackpad TrackpadThreeFingerDrag" "$DEFAULTS_LOG" || false
   grep -q "write com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadThreeFingerDrag" "$DEFAULTS_LOG"
 }
 

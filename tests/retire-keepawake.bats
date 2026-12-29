@@ -309,7 +309,7 @@ EOF
   [ -f "$AGENTS/com.dotfiles.sleepwatcher.plist" ]
   [ ! -e "$STATE_DIR/agent-keepawake-caffeinate.tsv.tmp.2147483647" ]
   [ -e "$STATE_DIR/agent-keepawake-caffeinate.tsv.tmp.$$" ]
-  ! grep -q 'sleepwatcher' "$CALL_LOG"
+  ! grep -q 'sleepwatcher' "$CALL_LOG" || false
   ! grep -q 'pmset' "$CALL_LOG"
 }
 

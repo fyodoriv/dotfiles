@@ -380,7 +380,7 @@ Conditional MCP checks only run when the MCP server is present in `~/.config/age
 | `agentbrew.memory_launchagent_identity` | Loaded memory LaunchAgent uses the canonical `com.agentbrew.mcp-memory` plist path and operator `HOME` | `agentbrew memory fix` |
 | `agentbrew.memory_service_singleton` | No duplicate per-chat `mcp-memory-service` process is running beside the shared daemon | Stop the stale stdio memory server |
 | `agentbrew.launchagent_node_pinned` | Every `com.agentbrew.*` plist and `~/.local/bin/node` use the Node that `~/.node-version` names (advisory; check in `lib/node-pin.sh`) | `dotfiles-node-upgrade $(cat ~/.node-version)` |
-| `agentbrew.claude_no_npm_leftover` | No stale npm global `claude-code` install | `npm -g uninstall @anthropic-ai/claude-code` |
+| `agentbrew.claude_no_npm_leftover` | No stale npm global `claude-code` install | Remove the npm package only if `~/.local/bin/claude` points into `~/.local/share/claude/versions/`, differs from the npm launcher and runs `--version` successfully |
 | `agentbrew.board` | The [agent message board](https://github.com/fyodoriv/agentbrew/issues/2666) works, as `agent-board status --json` reports it: on, with a database that is not broken. It shows counts, never a post. A board that is off (`agentbrew config set agentBoard off`), or an agentbrew that has no board yet, is not a failure. It fails on a missing command or a board that did not install while the setting is on, on Python older than 3.10, and on a broken database | None (the failure names the next step) |
 
 ### memory
@@ -514,8 +514,8 @@ still gates `sleepwatcher`.
 | `resilience.amphetamine_sync_in_sync` | Amphetamine preferences match `data/amphetamine-prefs.json` | Skipped when `keep_awake_tools` is off. Run `dotfiles-amphetamine-sync diff`. If macOS blocks access, you can grant Full Disk Access to the app running the command in System Settings → Privacy & Security → Full Disk Access, then retry. For drift, use `export` to save local settings or `apply` to restore saved settings. A container that macOS blocks, or a read that times out, is reported as not checked, not as drift. |
 | `resilience.agent_wake_recover_script` | `dotfiles-agent-wake-recover` executable | `chmod +x` |
 | `resilience.wakeup_agent_recover` | `~/.wakeup` runs `dotfiles-agent-wake-recover` | `dotfiles apply` |
-| `resilience.ac_idle_timers_normal` | AC sleep equals [`ac_sleep_minutes`](home-theater.md) and AC disk sleep is 10 min | `sudo pmset -c ...` |
-| `resilience.pmset_tcpkeepalive` | advisory — TCP keepalive enabled | — (hint: `sudo pmset -a tcpkeepalive 1`) |
+| `resilience.ac_idle_timers_normal` | AC sleep equals [`ac_sleep_minutes`](home-theater.md) and AC disk sleep is 10 min. Skipped when `macos_preferences` is off or `macos_groups_off` includes `power` | `sudo pmset -c ...` |
+| `resilience.pmset_tcpkeepalive` | Advisory for TCP keepalive. Skipped when `macos_preferences` is off or `macos_groups_off` includes `power` | — (hint: `sudo pmset -a tcpkeepalive 1`) |
 | `resilience.ulimit_sufficient` | `ulimit -n` is at least 4096, here or in a fresh interactive shell (a `launchd` job starts at 256) | None (hint: raise `ulimit -n` in `~/.zshrc`) |
 | `resilience.launchd_maxfiles` | advisory — launchd maxfiles soft limit is at least 4096 | — (hint: `dotfiles-launchd-maxfiles` in a human terminal; needs sudo once) |
 | `resilience.native_arm64_shell` | advisory — shell runs natively, not under Rosetta, on Apple Silicon | — |

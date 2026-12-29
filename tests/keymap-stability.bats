@@ -81,11 +81,12 @@ EDITOR_FONT="$BATS_TEST_DIRNAME/../jetbrains/editor-font.xml"
   done
 }
 
-@test "editor-font: keeps only VERSION (IDE defaults win for everything else)" {
-  # The user deliberately removed FONT_SIZE / FONT_FAMILY / LINE_SPACING /
-  # USE_LIGATURES so the IDE's own font defaults apply. Make sure they don't
-  # quietly re-appear on the next IDE-driven rewrite.
-  xmllint --noout "$EDITOR_FONT"
-  ! grep -qE 'name="(FONT_SIZE|FONT_SIZE_2D|FONT_FAMILY|LINE_SPACING|USE_LIGATURES)"' "$EDITOR_FONT"
-  grep -q 'name="VERSION"' "$EDITOR_FONT"
+@test "editor-font: keeps the defaults documented in jetbrains/FONTS.md" {
+  local option='/application/component[@name="DefaultFont"]/option'
+  [ "$(xmllint --xpath "string($option[@name='VERSION']/@value)" "$EDITOR_FONT")" = 1 ]
+  [ "$(xmllint --xpath "string($option[@name='FONT_SIZE']/@value)" "$EDITOR_FONT")" = 15 ]
+  [ "$(xmllint --xpath "string($option[@name='FONT_SIZE_2D']/@value)" "$EDITOR_FONT")" = 15.0 ]
+  [ "$(xmllint --xpath "string($option[@name='FONT_FAMILY']/@value)" "$EDITOR_FONT")" = "JetBrainsMono Nerd Font" ]
+  [ "$(xmllint --xpath "string($option[@name='LINE_SPACING']/@value)" "$EDITOR_FONT")" = 1.5 ]
+  [ "$(xmllint --xpath "string($option[@name='USE_LIGATURES']/@value)" "$EDITOR_FONT")" = true ]
 }

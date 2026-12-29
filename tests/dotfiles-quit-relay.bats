@@ -66,7 +66,7 @@ start_relay() {
   rc=0; wait "$(cat "$TEST_DIR/relay.pid")" || rc=$?
   [ "$rc" -eq 0 ]
   [ "$(cat "$TEST_DIR/chrome.log")" = TERM ]
-  ! kill -0 "$(cat "$TEST_DIR/chrome.pid")" 2>/dev/null
+  ! kill -0 "$(cat "$TEST_DIR/chrome.pid")" 2>/dev/null || false
   ! kill -0 "$(cat "$TEST_DIR/watcher.pid")" 2>/dev/null
 }
 
@@ -83,6 +83,36 @@ start_relay() {
   run "$RELAY" "$TEST_DIR/bin/fake-chrome"
   [ "$status" -eq 7 ]
   ! kill -0 "$(cat "$TEST_DIR/watcher.pid")" 2>/dev/null
+}
+
+@test "a missed watcher start time cannot block normal Chrome exit (#1724)" {
+  export FIXTURE="$TEST_DIR" PATH="$TEST_DIR/bin:$PATH"
+  # Chrome is the first lookup. Fail the next one, for the watcher.
+  cat > "$TEST_DIR/bin/ps" <<'STUB'
+#!/bin/bash
+if [ ! -e "$FIXTURE/first" ]; then
+  touch "$FIXTURE/first"
+elif [ ! -e "$FIXTURE/missed" ]; then
+  touch "$FIXTURE/missed"
+  exit 1
+fi
+exec /bin/ps "$@"
+STUB
+  chmod +x "$TEST_DIR/bin/ps"
+  printf '#!/bin/bash\nsleep 0.5\nexit 7\n' > "$TEST_DIR/bin/fake-chrome"
+  # Like the real watcher, exit when the relay disappears. Bound the red case.
+  cat > "$TEST_DIR/bin/fake-watcher" <<'STUB'
+#!/bin/bash
+for ((i=0; i<70; i++)); do
+  kill -0 "$1" 2>/dev/null || exit 0
+  sleep 0.1
+done
+touch "$FIXTURE/stuck"
+STUB
+  run "$RELAY" "$TEST_DIR/bin/fake-chrome"
+  [ "$status" -eq 7 ]
+  [ -f "$TEST_DIR/missed" ]
+  [ ! -e "$TEST_DIR/stuck" ]
 }
 
 @test "without a watcher (no swiftc), Chrome still runs, and the relay says why" {
@@ -200,7 +230,7 @@ STUB
   echo "$relay" > "$TEST_DIR/relay.pid"
   wait_for "$TEST_DIR/helper.pid"
   for _ in $(seq 50); do kill -0 "$(cat "$TEST_DIR/helper.pid")" 2>/dev/null || break; sleep 0.1; done
-  ! kill -0 "$(cat "$TEST_DIR/helper.pid")" 2>/dev/null
+  ! kill -0 "$(cat "$TEST_DIR/helper.pid")" 2>/dev/null || false
   touch "$TEST_DIR/reused"
   kill -TERM "$relay"
   wait "$relay"

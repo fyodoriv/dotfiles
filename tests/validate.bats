@@ -339,3 +339,39 @@ MAKE
   grep -Fq 'Run `dotfiles validate` before sharing' "$DOTFILES_DIR/README.md"
   grep -Fq 'docs/team-onboarding.md#pre-announcement-validation-gate' "$DOTFILES_DIR/README.md"
 }
+
+@test "second Mac copy examples keep an existing Git identity" {
+  local guide line
+  local -a args
+  cd "$BATS_TEST_TMPDIR"
+  mkdir -p apps/dotfiles
+  echo example > apps/dotfiles/gitconfig.local.example
+  for guide in "$DOTFILES_DIR/README.md" "$DOTFILES_DIR/docs/multi-machine.md"; do
+    line=$(grep '^[[:space:]]*cp .*gitconfig.local.example' "$guide")
+    read -r -a args <<< "${line//\~\//}"
+    [ "${args[${#args[@]}-2]}" = apps/dotfiles/gitconfig.local.example ]
+    [ "${args[${#args[@]}-1]}" = .gitconfig.local ]
+    rm -f .gitconfig.local
+    cp "${args[@]:1}"
+    [ "$(cat .gitconfig.local)" = example ]
+    echo existing > .gitconfig.local
+    run cp "${args[@]:1}"
+    [ "$(cat .gitconfig.local)" = existing ]
+  done
+}
+
+@test "failed age verification keeps the source and removes the temporary file" {
+  local dir="$BATS_TEST_TMPDIR" guide="$DOTFILES_DIR/docs/key-rotation.md"
+  printf '#!/bin/bash\nif [ "$1" = decrypt ]; then cat "$2"; else cat; fi\n' > "$dir/chezmoi"
+  printf '#!/bin/bash\nexit 42\n' > "$dir/age"
+  chmod +x "$dir/chezmoi" "$dir/age"
+  mkdir "$dir/source"
+  echo original > "$dir/source/sample.age"
+  awk '/^### Steps$/ { steps = 1 } steps && /^```bash$/ { block = 1; next }
+       block && /^```$/ { exit } block' "$guide" > "$dir/rotate.sh"
+  run env HOME="$dir" PATH="$dir:$PATH" file="$dir/source/sample.age" bash "$dir/rotate.sh"
+  [ "$status" -eq 42 ]
+  [ "$(cat "$dir/source/sample.age")" = original ]
+  local files=("$dir/source/"*)
+  [ "${#files[@]}" -eq 1 ]
+}

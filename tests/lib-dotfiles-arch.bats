@@ -30,7 +30,7 @@ teardown() {
 }
 
 @test "dotfiles-arch: managed app list includes Ghostty and no Cursor" {
-  ! grep -q 'Cursor:' "$DOTFILES_DIR/lib/dotfiles-arch.sh"
+  ! grep -q 'Cursor:' "$DOTFILES_DIR/lib/dotfiles-arch.sh" || false
   grep -q 'Ghostty:com.mitchellh.ghostty' "$DOTFILES_DIR/lib/dotfiles-arch.sh"
 }
 

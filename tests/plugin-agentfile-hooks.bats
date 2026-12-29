@@ -143,7 +143,7 @@ doctor_hook_check() {
   [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
   global="$HOME/.config/agentbrew/Agentfile.yaml"
   grep -q 'bash-hooks.sh' "$global"
-  ! grep -q 'acme-log.sh' "$global"
+  ! grep -q 'acme-log.sh' "$global" || false
   ! grep -q 'figma' "$global"
 }
 
@@ -248,7 +248,7 @@ doctor_hook_check() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"Skipping the Agentfile of plugin acme"* ]]
   global="$HOME/.config/agentbrew/Agentfile.yaml"
-  ! grep -q 'excludeAgents' "$global"
+  ! grep -q 'excludeAgents' "$global" || false
   grep -q 'bash-hooks.sh' "$global"
 }
 

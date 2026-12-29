@@ -103,21 +103,37 @@ wait_for_receipt() {
   [ "$(wc -l < "$HOME/passes")" -eq 1 ]
 }
 
+# Run the same worker synchronously. The launcher returns before profile().
+run_profile_worker() {
+  python3 -B - "$FIXTURE/lib/work-session-maintenance.py" <<'PY'
+import os
+import runpy
+import sys
+
+os.umask(0o077)
+module = runpy.run_path(sys.argv[1])
+try:
+    sys.exit(module["worker"]("work-session"))
+except module["StepError"] as error:
+    sys.exit(str(error))
+PY
+}
+
 @test "enterprise profile and implicit invocation never run the pass" {
   export ENTERPRISE=true
   run "$CLI" maintenance
   [ "$status" -eq 2 ]
-  "$CLI" maintenance work-session
-  sleep 0.5
+  run_profile_worker
   [ ! -f "$HOME/passes" ]
   [ ! -f "$RECEIPT" ]
 }
 
 @test "unreadable, other-owner and non-Darwin profiles leave state untouched" {
-  PROFILE_UNREADABLE=1 "$CLI" maintenance work-session
-  OWNER_MACHINE=false "$CLI" maintenance work-session
-  KERNEL=Linux "$CLI" maintenance work-session
-  sleep 0.5
+  PROFILE_UNREADABLE=1 run run_profile_worker
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"machine profile could not be read"* ]]
+  OWNER_MACHINE=false run_profile_worker
+  KERNEL=Linux run_profile_worker
   [ ! -f "$HOME/passes" ]
   [ ! -e "${RECEIPT%/*}" ]
 }
@@ -169,7 +185,7 @@ PY
   [ "$status" -eq 1 ]
   wait_for_receipt failed
   grep -F 'Local Git failed: inspection failed' "$REPORT"
-  ! grep -F 'private fixture detail' "$REPORT"
+  ! grep -F 'private fixture detail' "$REPORT" || false
   [ -f "$HOME/passes" ]
 }
 
@@ -179,7 +195,7 @@ PY
   wait_for_receipt failed
   jq -e '.attempted > 0 and .successful == 0' "$RECEIPT"
   grep -F 'dotfiles maintenance retry' "$REPORT"
-  ! grep -F 'private-fixture-output' "$REPORT"
+  ! grep -F 'private-fixture-output' "$REPORT" || false
   "$CLI" maintenance work-session
   sleep 0.5
   [ "$(wc -l < "$HOME/passes")" -eq 1 ]

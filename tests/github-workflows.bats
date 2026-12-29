@@ -59,7 +59,7 @@ WORKFLOWS=(
     }
   done
   # The repo-content audit runs as steps of lint (one job slot, #1386).
-  ! grep -qE '^[[:space:]]*audit:[[:space:]]*$' "$file"
+  ! grep -qE '^[[:space:]]*audit:[[:space:]]*$' "$file" || false
   grep -qF 'run: ./bin/dotfiles-audit' "$file"
   [ "$(sed -n '/^jobs:/,$p' "$file" | grep -cE '^  [a-z]+:[[:space:]]*$')" -eq 2 ]
 }
@@ -561,7 +561,8 @@ SH
     [ "$output" = $'refreshed\ninstalled' ]
     count=$((count + 1))
   done < <(grep -hE 'sudo apt-get|ubuntu-apt.sh install' .github/workflows/{ci,guard-standalone,hook-status-fixture}.yml)
-  [ "$count" -eq 4 ]
+  # The lint job downloads pinned ShellCheck directly.
+  [ "$count" -eq 3 ]
 
   run bash .github/scripts/ubuntu-apt.sh install missing-package
   [ "$status" -eq 100 ]

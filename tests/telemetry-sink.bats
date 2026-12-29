@@ -697,6 +697,25 @@ err_fixture() {
     and .[0].file == "telemetry.log" and .[0].line == "new line after"' "$out" >/dev/null
 }
 
+@test "rule 11: a fresh yes skips errors logged while off at the same sink (#1723)" {
+  mkdir -p "$HOME/logs"
+  file_policy '.error_logs = true'
+  log="$TEST_DIR/telemetry.log"
+  out="$HOME/logs/dotfiles-telemetry.jsonl"
+  : >"$log"
+  bash "$TEL" on >/dev/null
+  bash "$TEL" send >/dev/null
+  printf '%s\n' one two three four >>"$log"
+  bash "$TEL" send >/dev/null
+  jq -es 'map(.line) == ["one","two","three","four"]' "$out" >/dev/null
+  bash "$TEL" off >/dev/null
+  echo five >>"$log"
+  bash "$TEL" on >/dev/null
+  echo six >>"$log"
+  bash "$TEL" send >/dev/null
+  jq -es 'map(.line) == ["one","two","three","four","six"]' "$out" >/dev/null
+}
+
 @test "rule 11: with no policy or kind posthog, no error log event can reach a public body" {
   say_yes
   printf 'oops one\n' >>"$TEST_DIR/telemetry.log"

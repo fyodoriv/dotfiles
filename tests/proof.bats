@@ -55,11 +55,11 @@ REPO="$BATS_TEST_DIRNAME/.."
   [ "$(jq -r '.metrics.doctor_clean_pct.kind' "$TEST_DIR/out.json")" = "real use" ]
   [ "$(jq -r '.metrics.morning_runs_7d.value' "$TEST_DIR/out.json")" = "1" ]
   [ "$(jq -r '.charts.runs_by_task_30d[] | select(.task == "other") | .runs' "$TEST_DIR/out.json")" = "1" ]
-  ! grep -qF "private-thing" "$TEST_DIR/out.json"
+  ! grep -qF "private-thing" "$TEST_DIR/out.json" || false
   label="$(jq -r '.machines | keys[0]' "$TEST_DIR/out.json")"
   [[ "$label" =~ ^m-[0-9a-f]{10}$ ]]
   [ -f "$TEST_DIR/state/dotfiles/proof-salt" ]
-  ! grep -qiF "$(hostname -s)" "$TEST_DIR/out.json"
+  ! grep -qiF "$(hostname -s)" "$TEST_DIR/out.json" || false
   ! grep -qF "$USER" "$TEST_DIR/out.json"
 }
 

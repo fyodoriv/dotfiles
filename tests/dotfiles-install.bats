@@ -506,7 +506,7 @@ exec /bin/mv "$@"'
   FAIL_EXPORT=com.apple.dock run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
   [ "$status" -eq 1 ]
   [[ "$output" == *"com.apple.dock"* ]]
-  ! grep -q "^chezmoi apply" "$LOG"
+  ! grep -q "^chezmoi apply" "$LOG" || false
   [ "$(cat "$STORE/com.apple.dock")" = "original-dock" ]
 }
 
@@ -519,7 +519,7 @@ exec /bin/mv "$@"'
   run bash "$REPO/bin/dotfiles-install" restore --yes
   [ "$status" -eq 1 ]
   [[ "$output" == *"com.apple.dock"* && "$output" != *"✓ Restored"* ]]
-  ! grep -q "^defaults delete com.apple.dock" "$LOG"
+  ! grep -q "^defaults delete com.apple.dock" "$LOG" || false
   [ "$(cat "$STORE/com.apple.dock")" = original-dock ]
 }
 
@@ -544,7 +544,7 @@ exec /bin/mv "$@"'
   [[ "$output" != *"Restored"* && "$output" != *"back to how it was before"* ]] || { echo "$output"; return 1; }
   [ "$(cat "$HOME/.zshrc")" = "# my zshrc" ]
   [ "$(cat "$HOME/.config/chezmoi/chezmoi.yaml")" = "old-config" ]
-  ! grep -q '^chezmoi apply' "$LOG"
+  ! grep -q '^chezmoi apply' "$LOG" || false
   jq -e '.run.ok == false and .run.failed_step == "the file backup"' "$XDG_STATE_HOME/dotfiles/install-receipt.json"
   # The partial backup is gone, so a later "restore" never picks it.
   [ -z "$(ls -A "$XDG_STATE_HOME/dotfiles/install-backups" 2>/dev/null)" ]
@@ -973,7 +973,7 @@ SH
   ln -s aliases "$HOME/.gitconfig.local"
   run bash "$REPO/bin/dotfiles-install" run --yes --profile core --no-agentbrew
   [ "$status" -eq 1 ]
-  ! grep -q '^chezmoi apply' "$LOG"
+  ! grep -q '^chezmoi apply' "$LOG" || false
   [ "$(readlink "$HOME/.gitconfig.local")" = aliases ]
   [ "$(cat "$HOME/aliases")" = $'[alias]\n demo = status' ]
   git config -f "$HOME/.gitconfig" --bool commit.gpgsign | grep -qx true
@@ -1214,6 +1214,36 @@ exec /bin/date "$@"'
   done
   run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "fresh checklist loads rows after installing jq and keeps jobs off on Enter (#1724)" {
+  export REAL_JQ DOTFILES_INSTALL_CONFIG="$STUBS/config"
+  REAL_JQ="$(command -v jq)"
+  rm -f "$HOME/.config/chezmoi/chezmoi.yaml" "$DOTFILES_BREW_PREFIX/bin/jq"
+  stub config 'echo "config $*" >> "$LOG"'
+  stub jq 'test -x "$DOTFILES_BREW_PREFIX/bin/jq" || exit 127
+    exec "$REAL_JQ" "$@"'
+  stub brew 'echo "brew $*" >> "$LOG"
+    if IFS= read -r answer; then echo "brew read checklist input" >> "$LOG"; fi
+    if [ "$*" = "install jq" ]; then ln -s "$REAL_JQ" "$DOTFILES_BREW_PREFIX/bin/jq"; fi'
+  run bash "$REPO/bin/dotfiles-install" run --yes --profile full --no-agentbrew --no-telemetry --checklist <<< ""
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'brew install jq' "$LOG"
+  if grep -qx 'brew read checklist input' "$LOG"; then return 1; fi
+  [[ "$output" == *"1. [ ]"* ]]
+  grep -q '^config set launchagents_off load-sampler,agent-scratch-prune' "$LOG"
+}
+
+@test "an empty or unreadable checklist stops before accepting answers (#1724)" {
+  export DOTFILES_INSTALL_CHOICES="$TEST_DIR/choices.json"
+  for data in '{"items":[]}' 'invalid'; do
+    printf '%s\n' "$data" > "$DOTFILES_INSTALL_CHOICES"
+    run bash "$REPO/bin/dotfiles-install" run --yes --no-agentbrew --no-telemetry --checklist <<< ""
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Cannot load the install checklist"* ]]
+    [[ "$output" != *"Enter to continue"* ]]
+    if grep -q '^chezmoi init' "$LOG"; then return 1; fi
+  done
 }
 
 @test "fresh install gets yq and saves job exclusions before applying" {

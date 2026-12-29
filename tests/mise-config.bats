@@ -143,7 +143,7 @@ PY
   for key in init.defaultBranch pull.rebase push.autoSetupRemote fetch.prune rebase.autoStash merge.conflictstyle rerere.enabled; do
     grep -q "^${key} = " "$PRESET"
   done
-  ! grep -q '^\[bootstrap.macos.launchd.agents.mise-heal\]' "$PRESET"
+  ! grep -q '^\[bootstrap.macos.launchd.agents.mise-heal\]' "$PRESET" || false
   grep -q -- '--update --upgrade --self-update' "$REPO_ROOT/bin/dotfiles-mise"
   grep -q '^\[bootstrap.hooks\]' "$PRESET"
   grep -q '^pre-dotfiles = ' "$PRESET"

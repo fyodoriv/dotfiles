@@ -89,3 +89,23 @@ BREW_ADD_CMD="$BATS_TEST_DIRNAME/../bin/dotfiles-brew-add"
 @test "dotfiles-brew-add validates package name format" {
   grep -q 'invalid package name' "$BREW_ADD_CMD"
 }
+
+@test "brew-add examples work on a copy of the shipped package lists" {
+  local root="$BATS_TEST_DIRNAME/.." dir="$BATS_TEST_TMPDIR/repo" guide line count
+  local -a args
+  mkdir -p "$dir/bin" "$dir/.chezmoiscripts"
+  cp "$BREW_ADD_CMD" "$dir/bin/"
+  for guide in "$root/README.md" "$root/docs/user-stories/03-add-and-maintain-config.md"; do
+    cp "$root/Brewfile.core" "$root/Brewfile.full" "$dir/"
+    cp "$root/.chezmoiscripts/run_onchange_brew.sh.tmpl" "$dir/.chezmoiscripts/"
+    count=0
+    while read -r line; do
+      read -r -a args <<< "${line%%#*}"
+      run "$dir/bin/dotfiles-brew-add" "${args[@]:2}"
+      echo "$line -> $output"
+      [ "$status" -eq 0 ]
+      count=$((count + 1))
+    done < <(grep '^dotfiles brew-add [a-z]' "$guide")
+    [ "$count" -gt 0 ]
+  done
+}

@@ -63,9 +63,9 @@ Chezmoi will prompt you for configuration values. These are stored per-machine i
 These files are machine-local and not tracked in git:
 
 ```bash
-# Git identity (required)
-cp ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
-# Edit with your name and email
+# Git identity (required). Keep any file created during initialization.
+cp -n ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
+# Edit ~/.gitconfig.local in place with your name and email
 
 # Personal shell config (optional)
 (umask 077 && touch ~/.zshrc.local)
@@ -94,11 +94,14 @@ Each machine has its own chezmoi config (`~/.config/chezmoi/chezmoi.yaml`). Comm
 | `auto_upgrade` | `false` | `true` |
 | `use_encryption` | `true` | `false` |
 
-To change a setting on one machine without affecting others:
+For a profile change alone, run `dotfiles profile full` or
+`dotfiles profile core`. This also applies the profile.
+
+A normal init reuses saved answers. To repeat the setup questions on this
+machine, use `--prompt`. For encryption, also [check the recipient](faq.md#how-do-i-enable-age-encryption).
 
 ```bash
-chezmoi init --source ~/apps/dotfiles
-# Re-answer prompts with machine-specific values
+chezmoi init --prompt --source ~/apps/dotfiles
 dotfiles apply
 ```
 

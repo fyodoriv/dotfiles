@@ -1293,6 +1293,21 @@ push_conflicting_remote_edit() {
   [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
 }
 
+@test "sync keeps the index.lock error without logging the applied checkout or home path" {
+  local checkout="$HOME/applied" canon
+  git clone --quiet "$REMOTE_REPO" "$checkout"
+  canon="$(git -C "$checkout" branch --show-current)"
+  git -C "$checkout" branch -m "applied/$canon"
+  write_fake_chezmoi "$checkout"
+  push_remote_commit
+  touch "$checkout/.git/index.lock"
+  run "$checkout/bin/dotfiles-sync"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"./.git/index.lock"*"File exists"* ]]
+  [[ "$output" != *"$HOME"* && "$output" != *"~/applied/"* ]]
+  [ -f "$checkout/.git/index.lock" ]
+}
+
 @test "sync reports an ancestry check error without claiming divergence" {
   setup_applied_worktree
   export REAL_GIT="$(command -v git)"
@@ -1300,14 +1315,15 @@ push_conflicting_remote_edit() {
 #!/bin/bash
 case "$1" in
   merge) echo "cannot merge fixture" >&2; exit 128 ;;
-  merge-base) echo "cannot read fixture commit" >&2; exit 128 ;;
+  merge-base) echo "cannot read fixture commit $HOME/cache from $PWD/refs" >&2; exit 128 ;;
 esac
 exec "$REAL_GIT" "$@"
 SH
   chmod +x "$TEST_DIR/fakebin/git"
   run "$APPLIED/bin/dotfiles-sync"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"cannot merge fixture"* && "$output" == *"cannot read fixture commit"* ]]
+  [[ "$output" == *"cannot merge fixture"* && "$output" == *"cannot read fixture commit ~/cache from ./refs"* ]]
+  [[ "$output" != *"$HOME"* && "$output" != *"$APPLIED"* ]]
   [[ "$output" != *"diverged"* ]]
   grep -q '"source":"sync","code":"pull_failed"' "$DOTFILES_ERRORS_FILE"
 }

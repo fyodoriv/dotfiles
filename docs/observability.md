@@ -73,6 +73,10 @@ and `pmset-drift-watch` stays permanently because it also records
 `pmset -g custom` diffs and the processes alive when power settings change — a
 gap Netdata does not cover.
 
+The load sampler holds one lock while it appends and trims history. If it
+cannot get the lock within 10 seconds, it skips the sample and exits with
+an error. This keeps a concurrent trim from silently dropping a new row.
+
 The JSON logs are content-free on purpose: counts, fixed codes, and check IDs,
 never file contents, paths, or command output. Only the LaunchAgent text logs
 hold free text, and they never leave the Mac. The load samples name processes,

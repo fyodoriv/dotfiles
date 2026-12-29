@@ -1137,7 +1137,6 @@ PERL
 
 # For a failed wait: what waits, and what started when.
 dump_queue() {
-  # The CI log gets no command and no folder.
   "$SCRIPT" --status | sed -E 's/ cwd=.*( \((waiting|running))/\1/; s/ cwd=.*//' >&2
   cat "$HEAVY_RUN_DIR/waits.log" "$HOME/.local/state/dotfiles/heavy-run-waits.log" >&2
   return 1
@@ -3560,18 +3559,14 @@ mixed_versions() {
   sed '/put("\$dir\/blocker"/d' "$SCRIPT" >"$old" && chmod +x "$old"
   SCRIPT="$old" start_fifo_holder
   wait_held
-  "$SCRIPT" true &
-  wait_queued 1 "no free slot (1/1 busy)"
-  "$SCRIPT" true &
-  wait_queued 2 "behind queue 1"
+  "$SCRIPT" true & wait_queued 1 "no free slot (1/1 busy)"
+  "$SCRIPT" true & wait_queued 2 "behind queue 1"
   sleep 2
   release_fifo_holder
   wait
   [ "$(grep -c ' behind=slots:[1-9]' "$HEAVY_RUN_DIR/waits.log")" -eq 1 ]
-  # Every live ticket ran.
   [ "$(grep -c ' waited=' "$HEAVY_RUN_DIR/waits.log")" -eq 3 ]
 }
 
 @test "heavy-run: behind an older scheduler the wait keeps its reason" { mixed_versions ""; }
-
 @test "heavy-run: a record of a scheduler that is gone is not used" { mixed_versions "999999999 exclusive: stale"; }

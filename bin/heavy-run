@@ -923,7 +923,17 @@ exec perl -e "$common_code"'
   }
   # A run that is "behind" waits for what holds the ticket the scheduler stopped
   # at. tick() writes that reason: a skipped ticket has one too, and holds nothing.
-  sub blocker { return read1("$dir/blocker"); }
+  # No record, or its writer is gone: an older scheduler may lead. Read tickets.
+  sub blocker {
+    my ($pid, $held) = read1("$dir/blocker") =~ /^(\d+) (.*)$/;
+    return $held if $pid && kill(0, $pid);
+    opendir(my $qd, $queue) or return "";
+    for my $t (sort grep { /^\d+-\d+$/ && $_ ne $GATE } readdir $qd) {
+      my $why = read1("$queue/$t.why");
+      return $why unless $why =~ /^(|behind|project cap.*|browser limit.*|older heavy-run.*)$/;
+    }
+    return "";
+  }
 
   # --- Live settings: env first, then chezmoi.yaml (reread each second), then the default.
   my ($cfg_at, %cfg) = (-1);
@@ -1507,8 +1517,8 @@ exec perl -e "$common_code"'
     }
     log_load_rule($s, scalar keys %why, $first);
     # Before the .why files: a waiter that reads "behind" then finds this pass.
-    $stop //= "";
-    put("$dir/blocker", "$stop\n") if read1("$dir/blocker") ne $stop;
+    my $record = "$$ " . ($stop // "");
+    put("$dir/blocker", "$record\n") if read1("$dir/blocker") ne $record;
     for my $t (keys %why) {
       # Compare with the file, not memory: a waiter may have written its first reason.
       next if read1("$queue/$t.why") eq $why{$t};

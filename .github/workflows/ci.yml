@@ -82,6 +82,25 @@ jobs:
           git -C "$RUNNER_TEMP/bats" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
           sudo "$RUNNER_TEMP/bats/install.sh" /usr/local
           bash .github/scripts/linux-test-tools.sh
+      - name: Require real Agentfile hook sync
+        if: steps.scope.outputs.docs_only != 'true'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+            git diff --quiet "$BASE_SHA"...HEAD -- Agentfile.yaml tests/agentfile.bats lib/agentbrew-locate.sh .github/workflows/ci.yml; then
+            exit 0
+          fi
+          checkout="$RUNNER_TEMP/agentbrew"
+          git init -q "$checkout"
+          git -C "$checkout" fetch --depth=1 https://github.com/fyodoriv/agentbrew.git af966f5dd6835e22f61c0a34a3aecdb38eeb3de1
+          git -C "$checkout" checkout --detach FETCH_HEAD
+          npm ci --prefix "$checkout" --ignore-scripts --no-audit --no-fund
+          # A missing test or a TAP skip must not count as a sync.
+          DOTFILES_REPOS_DIR="$RUNNER_TEMP" ./bin/heavy-run bats --tap --filter '^Agentfile hook targets' tests/agentfile.bats |
+            tee "$RUNNER_TEMP/hook-sync.tap"
+          grep -Ex 'ok 1 Agentfile hook targets [^#]+' "$RUNNER_TEMP/hook-sync.tap"
       - name: Install dashboard browser fixtures for chart changes
         if: github.event_name == 'pull_request'
         env:

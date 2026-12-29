@@ -336,12 +336,12 @@ teardown() {
   local cfg="$HOME/.gitconfig"
   ln -s "$REAL_DOTFILES/home/git-editor" "$HOME/.git-editor"
   git config --file "$cfg" core.editor vim
-  git config --file "$cfg" --add core.editor '~/.git-editor'
+  git config --file "$cfg" --add core.editor \~/.git-editor
   git config --file "$cfg" core.hooksPath /custom/hooks
   git config --file "$cfg" --add core.hooksPath "$REAL_DOTFILES/git-hooks"
   run bash "$UNINSTALL_CMD" --dry-run
   [ "$status" -eq 0 ]
-  [ "$(git config --file "$cfg" core.editor)" = '~/.git-editor' ]
+  [ "$(git config --file "$cfg" core.editor)" = \~/.git-editor ]
   [ "$(git config --file "$cfg" core.hooksPath)" = "$REAL_DOTFILES/git-hooks" ]
   run bash "$UNINSTALL_CMD" --yes
   [ "$status" -eq 0 ]
@@ -352,9 +352,9 @@ teardown() {
 
 @test "uninstall keeps an editor link and settings owned elsewhere" {
   ln -s "$TEST_DIR/custom" "$HOME/.git-editor"
-  git config --file "$HOME/.gitconfig" core.editor '~/.git-editor'
+  git config --file "$HOME/.gitconfig" core.editor \~/.git-editor
   run bash "$UNINSTALL_CMD" --yes
   [ "$status" -eq 0 ]
   [ -L "$HOME/.git-editor" ]
-  [ "$(git config --file "$HOME/.gitconfig" core.editor)" = '~/.git-editor' ]
+  [ "$(git config --file "$HOME/.gitconfig" core.editor)" = \~/.git-editor ]
 }

@@ -375,7 +375,7 @@ See [docs/forking-guide.md](docs/forking-guide.md) for the full variable referen
 
 ### Uninstalling
 
-If you decide dotfiles isn't for you, you can cleanly remove everything:
+To disconnect this checkout and keep your personal files:
 
 ```bash
 dotfiles uninstall --dry-run   # preview what will be removed (no changes made)
@@ -385,17 +385,17 @@ dotfiles uninstall             # remove for real
 **What it does:**
 1. **Unloads LaunchAgents** — stops and removes all `com.dotfiles.*` scheduled tasks
 2. **Removes symlinks** — deletes only symlinks that point back into the dotfiles repo (e.g., `~/.zshrc`, `~/.gitconfig`, `~/.zshenv`)
+3. **Cleans up Git settings** — removes this checkout’s hooks path from a regular `~/.gitconfig` and clears the matching editor setting when it removes the managed `~/.git-editor` link.
 
 **What it preserves (never touched):**
 - `~/.zshrc.local` — your personal shell customizations
 - `~/.gitconfig.local` — your name, email, and signing key
 - `~/.zshenv.secrets` — API keys and tokens
 
-**To fully remove the repo after uninstalling:**
-
-```bash
-rm -rf ~/apps/dotfiles
-```
+Before deleting the checkout, save uncommitted and unpushed work. Check
+`git config --global --show-origin --get-regexp '^core\.(editor|hookspath)$'`.
+Remove any remaining references to the checkout or the removed editor
+from personal overrides. No output means neither setting is present.
 
 After uninstalling, macOS defaults (key repeat speed, Dock behavior, etc.) remain as-is — they don't revert automatically. Reset them manually in System Settings if needed.
 

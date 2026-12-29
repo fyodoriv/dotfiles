@@ -9,6 +9,11 @@ imports signing and credential settings into `~/.gitconfig.local` with mode 0600
 Keep that file and the install backup private. The managed Git template still
 sets the hooks path when global hooks are enabled.
 
+Uninstall removes the exact checkout hooks path from the regular
+`~/.gitconfig`. It removes the template editor value when deleting its link.
+Check included files such as `~/.gitconfig.local` for separate overrides
+before deleting the checkout.
+
 ## Privacy & security gates
 
 This repo enforces a strict no-leak contract on its public history at

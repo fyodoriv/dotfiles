@@ -250,7 +250,9 @@ SH
 echo "$1" >> "$FAKE_LAUNCHCTL_TRACE"
 case "$1" in bootout) exit 1 ;; print) exit 0 ;; esac
 SH
-  chmod +x "$scratch/launchctl"
+  # Keep the full retry loop without spending 20 seconds asleep.
+  printf '#!/bin/bash\nexit 0\n' > "$scratch/sleep"
+  chmod +x "$scratch/launchctl" "$scratch/sleep"
   mkdir -p "$HOME/Library/LaunchAgents"
   touch "$HOME/Library/LaunchAgents/com.dotfiles.opencode-serve.plist"
   local start=$SECONDS

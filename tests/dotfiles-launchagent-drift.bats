@@ -796,7 +796,7 @@ JOBS
   for label in "${dedicated[@]}"; do
     [[ "$output" == *"Run dotfiles-retire-keepawake to reconcile and remove $label."* ]]
     [ -f "$AGENTS/$label.plist" ]
-    ! grep -Eq "^(bootstrap|kickstart|bootout) .*$label" "$TEST_DIR/calls"
+    ! grep -Eq "^(bootstrap|kickstart|bootout) .*$label" "$TEST_DIR/calls" || false
   done
   for label in "${generic[@]}"; do
     [[ "$output" == *"removed retired $label"* ]]

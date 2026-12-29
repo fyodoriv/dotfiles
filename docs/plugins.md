@@ -85,6 +85,9 @@ contributes:
 - `~/.config/dotfiles/plugins.lock` (mode 0600) records, for each plugin:
   source, ref, version, commit, `tree_hash`, `capabilities_sha`, `signer`,
   path, dev, and locked_at.
+- The lock must contain one `plugins` map. Use `plugins: {}` for an empty
+  list. A file ending at `plugins:` is incomplete. Restore the lock before
+  retrying apply. The installed telemetry policy and receipt stay in place.
 - A plugin runs only while it matches its lock: same commit and tree, no
   changed or added files, same capabilities, and a signer that is still
   trusted. Otherwise it is disabled, and the doctor check

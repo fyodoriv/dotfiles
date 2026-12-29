@@ -72,6 +72,16 @@ headless_apply() {
   [ "$(stat -f %Lp "$HOME/.gitconfig.user-backup" 2>/dev/null || stat -c %a "$HOME/.gitconfig.user-backup")" = "600" ]
 }
 
+@test "forced apply stops before replacing identity without the migration library" {
+  printf '[user]\n\temail = me@example.com\n' > "$HOME/.gitconfig"
+  cp "$HOME/.gitconfig" "$TEST_DIR/original"
+  rm "$SRC/lib/gitconfig-user-migrate.sh"
+  run headless_apply --force
+  [ "$status" -ne 0 ]
+  grep -Fq 'gitconfig-user-migrate.sh' <<< "$output"
+  cmp "$TEST_DIR/original" "$HOME/.gitconfig"
+}
+
 @test "a failed local identity write stops even forced apply until retry" {
   run headless_apply
   [ "$status" -eq 0 ]

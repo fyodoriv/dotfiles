@@ -232,3 +232,4 @@ teardown() {
   [ ! -s "$TEST_DIR/linked.zsh" ]
   source "$BATS_TEST_DIRNAME/../modules/shell/doctor.sh" >/dev/null
   [[ "$(_shell_cache_hint zoxide)" == *"The link is kept"* ]]
+}

@@ -512,6 +512,8 @@ Apps can reserve `qwen3:4b` and `qwen3:14b` together without installing the defa
 
 Run `local-models status` to list conflicting versions, missing current models, and the paths of configs that pin older tags. The command reads app reservations (including worktrees under `~/apps`), OpenCode model settings, and your extra reservations in `~/.config/dotfiles/local-models.reserved`.
 
+The default scan treats `~/apps` as one path even when the home folder contains spaces. Set `LOCAL_MODELS_ROOTS` only for a space-separated list of roots.
+
 When several files reserve a missing model, `local-models status` shows the shortest source path.
 
 Doctor passes `--active-checkouts` to

@@ -803,6 +803,10 @@ The structural deletion guard remains active for `bin/`, `tests/`, `lib/`,
 
 `dotfiles-sync --dry-run` preserves the live sync log. A regular sync trims older entries before adding new output.
 
+Sync copies a saved WebStorm keymap into `jetbrains/keymap.xml`. It keeps both
+files when the repo file has local edits, or when the WebStorm copy matches an
+older version. It then prints the command that uses the WebStorm copy.
+
 Without a terminal, `dotfiles-sync` pushes only to [approved private
 repos](SECURITY.md#approved-private-repos). List each private destination in
 `~/.config/oss-readiness/private-push-remotes.txt`, one `github.com/owner/repo`

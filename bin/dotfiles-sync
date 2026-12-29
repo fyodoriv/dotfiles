@@ -458,12 +458,32 @@ fi
 # follows. The symlink case is the happy path: any UI-driven edit lands
 # directly in `$DOTFILES_DIR/jetbrains/keymap.xml`, so there is nothing
 # to copy back.
+# A copy also needs the repo file to be safe to replace (#1762). Print why it
+# is not, or return 1. A WebStorm file equal to an earlier committed version is
+# an old copy, not a new edit.
+_keymap_keep_reason() { # <WebStorm file> <repo path>
+  local blob
+  [ -f "$2" ] || return 1
+  if ! git diff --quiet HEAD -- "$2" 2>/dev/null; then
+    printf 'Keymap has local edits'
+    return 0
+  fi
+  blob="$(git hash-object --path="$2" "$1")" || return 1
+  grep -qF " $blob " <(git log --format= --raw --no-abbrev HEAD -- "$2") || return 1
+  printf 'The WebStorm keymap is an older version'
+}
+
 ws_dir=$(ls -d "$HOME/Library/Application Support/JetBrains/WebStorm"* 2>/dev/null | sort -V | tail -1 || true)
 if [ -n "$ws_dir" ] && [ -f "$ws_dir/keymaps/Mac OS X 10_5_ copy.xml" ]; then
   src="$ws_dir/keymaps/Mac OS X 10_5_ copy.xml"
   dst="$DOTFILES_DIR/jetbrains/keymap.xml"
   if [ -L "$src" ] && [ "$(readlink "$src")" = "$dst" ]; then
     : # symlink already points at the repo file — nothing to sync back
+  elif cmp -s "$src" "$dst"; then
+    : # same content — nothing to sync back
+  elif _keep="$(_keymap_keep_reason "$src" jetbrains/keymap.xml)"; then
+    warn "[sync] $_keep. Both copies were kept."
+    warn "[sync] To use the WebStorm copy: cp '$src' '$dst'"
   elif $DRY_RUN; then
     info "[sync] [dry-run] Would copy WebStorm keymap to jetbrains/keymap.xml"
   else

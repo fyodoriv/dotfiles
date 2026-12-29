@@ -34,6 +34,9 @@ file mode. A new settings file starts with mode `600`.
 ## Claude Code MCP grants
 
 With `claude_permissions: manage`, the model pin appends a missing `mcp__<server>__*` grant for each top-level server in `~/.claude.json`.
+If that file is truncated or its server list is invalid, apply warns and skips
+the grant merge. The model pin still runs. Existing grants and the damaged
+file stay intact. Repair the file before the next apply to resume grant sync.
 It keeps existing entries in order, including plugin, connector, project and single-tool grants.
 If you remove a server, remove its grant separately if you no longer want it.
 With `claude_permissions: keep`, the pin leaves permissions alone.

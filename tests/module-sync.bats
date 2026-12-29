@@ -222,3 +222,31 @@ sync_record_aged() {
   [[ "$output" == *'fail:scheduled sync preference could not be read'* ]]
   [[ "$output" != *'off on purpose'* ]]
 }
+
+# Publish the checkout's branch as the default branch of a local remote.
+publish_checkout() {
+  git init -q --bare "$TEST_DIR/remote.git"
+  git -C "$TEST_DOTFILES" checkout -q -B main
+  git -C "$TEST_DOTFILES" remote add origin "$TEST_DIR/remote.git"
+  git -C "$TEST_DOTFILES" push -q -u origin main
+  git -C "$TEST_DOTFILES" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+}
+
+@test "sync: doctor warns once about a commit that is not on the remote (#1771)" {
+  check_advisory() { eval "$3" || printf 'warn:%s %s | %s\n' "$1" "$2" "${4:-}"; }
+  publish_checkout
+  git -C "$TEST_DOTFILES" commit -q --allow-empty --no-gpg-sign -m "sync: auto-update"
+  run source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  [[ "$output" == *"warn:sync.pushed 1 commit(s) are not on the remote; see them: git -C "*" log --oneline @{u}.. | git -C "*" push origin main"* ]]
+  [ "$(grep -c 'warn:sync.pushed' <<< "$output")" -eq 1 ]
+}
+
+@test "sync: doctor says nothing about pushed commits or a branch without upstream (#1771)" {
+  check_advisory() { eval "$3" || printf 'warn:%s\n' "$1"; }
+  run source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"warn:sync.pushed"* ]]
+  publish_checkout
+  run source "$BATS_TEST_DIRNAME/../modules/sync/doctor.sh"
+  [[ "$output" != *"warn:sync.pushed"* ]]
+}

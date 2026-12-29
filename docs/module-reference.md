@@ -325,6 +325,7 @@ fail the schedule checks. The worktree check still runs.
 | `sync.launchagent` | Sync LaunchAgent loaded and running | None |
 | `sync.recent` | Latest sync ran within 2 hours and did not record a failure | None |
 | `sync.clean` | No uncommitted dotfiles changes | None |
+| `sync.pushed` | No commit on the default branch waits for a push (warning; reads local refs, never fetches) | None |
 
 ### upgrade — full-only
 

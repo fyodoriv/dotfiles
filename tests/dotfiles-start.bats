@@ -24,7 +24,7 @@ setup() {
   REPO="$TEST_DIR/dotfiles"
   mkdir -p "$REPO/bin" "$REPO/lib"
   cp "$REPO_ROOT/bin/dotfiles" "$REPO_ROOT/bin/dotfiles-start" "$REPO/bin/"
-  for f in colors lock apply-state dotfiles-source-dir launchagent-preferences; do cp "$REPO_ROOT/lib/$f.sh" "$REPO/lib/"; done
+  for f in colors lock apply-state dotfiles-source-dir launchagent-preferences unpushed-commits; do cp "$REPO_ROOT/lib/$f.sh" "$REPO/lib/"; done
   for stub in dotfiles-doctor dotfiles-install; do
     printf '#!/bin/bash\necho "%s $*" >> "%s"\necho "✓ 10 passed"\nexit "${FAKE_DOCTOR_RC:-0}"\n' "${stub#dotfiles-}" "$CALLS" > "$REPO/bin/$stub"
   done
@@ -337,4 +337,56 @@ agent() {
     grep -qE "^  ${cmd}\)" "$REPO_ROOT/bin/dotfiles" || { echo "bin/dotfiles has no $cmd"; return 1; }
   done
   [ -x "$REPO_ROOT/bin/dotfiles-reload-launchagents" ]
+}
+
+# A remote whose default branch is the checkout's branch, with all commits on it.
+published() {
+  git init --quiet --bare "$TEST_DIR/remote.git"
+  git -C "$REPO" checkout --quiet -B main
+  git -C "$REPO" remote add origin "$TEST_DIR/remote.git"
+  git -C "$REPO" push --quiet -u origin main 2>/dev/null
+  git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  installed
+  NOTE="$HOME/.local/state/dotfiles/sync-needs-review"
+  mkdir -p "${NOTE%/*}"
+  echo "old note" > "$NOTE"
+}
+
+sync_commit() {
+  git -C "$REPO" commit --quiet --allow-empty -m "sync: auto-update"
+}
+
+@test "a sync commit that was not pushed is named, with the show and push commands (#1771)" {
+  published
+  sync_commit
+  start
+  [[ "$output" == *"Unpushed: 1 commit(s) are not on the remote. See them: git -C "*" log --oneline @{u}.."* ]]
+  [[ "$output" == *"Push the 1 commit(s) after you see them: git -C "*" push origin main"* ]]
+  [[ "$output" != *"Nothing needs you"* ]]
+  [ "$(grep -c 'Unpushed:' <<< "$output")" -eq 1 ]
+  [ -f "$NOTE" ]
+}
+
+@test "an old review note whose commit is on the remote is removed without a finding (#1771)" {
+  published
+  sync_commit
+  git -C "$REPO" push --quiet origin main 2>/dev/null
+  start
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Unpushed"* ]]
+  [ ! -e "$NOTE" ]
+}
+
+@test "no upstream or another branch gives no unpushed finding (#1771)" {
+  published
+  git -C "$REPO" checkout --quiet -b feat/x
+  sync_commit
+  start
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Unpushed"* ]]
+  git -C "$REPO" push --quiet -u origin feat/x 2>/dev/null
+  sync_commit
+  start
+  [[ "$output" != *"Unpushed"* ]]
+  [ -f "$NOTE" ]
 }

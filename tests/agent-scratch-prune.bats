@@ -5,6 +5,7 @@
 # locked worktrees, evidence files, and anything outside its roots.
 
 load test_helper
+load spaced_home
 
 # These jobs skip while a real-time app runs (lib/realtime-hold.sh); keep
 # them running here even when a game is open on this Mac.
@@ -290,6 +291,21 @@ make_worktree() {
   run "$SCRIPT"
   [ -d "$WT_ROOT/locked/repo" ]
   [ -d "$WT_ROOT/recent/repo" ]
+}
+
+@test "default worktree cleanup stays inside a home with spaces" {
+  unset AGENT_SCRATCH_WORKTREE_ROOTS
+  local outside="$TEST_DIR/shared/Links"
+  local inside="$TEST_DIR/shared accounts/.codex/worktrees/idle"
+  mkdir -p "$outside" "$inside"
+  ln -s "$STATE" "$outside/keep"
+  age "$outside" 10
+  age "$inside" 10
+
+  run_in_spaced_home "$TEST_DIR" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -L "$outside/keep" ]
+  [ ! -e "$inside" ]
 }
 
 @test "removes an empty, idle worktree shell folder" {

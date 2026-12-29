@@ -198,6 +198,29 @@ def board_files():
     return all(os.path.isfile(os.path.join(web, name)) for name in BOARD_WEB_SHA)
 
 
+def board_asset(payload, digest):
+    """Add local paging only after checking the exact upstream bytes."""
+    lib = Path(HERE).parent / "lib"
+    if digest == BOARD_WEB_SHA.get("styles.css"):
+        return payload + b"\n" + (lib / "board-page.css").read_bytes()
+    if digest != BOARD_WEB_SHA.get("app.js"):
+        return payload
+    # The hash fixes the renderer version. Fail closed on an incompatible pin update.
+    pager = (lib / "board-page.js").read_bytes()
+    for marker, replacement in (
+        (b"function renderThread(", pager + b"\nfunction renderThread("),
+        (b"const redirect =", b"const from = new URLSearchParams(location.hash.split('?')[1]).get('from'); "
+                               b"const page = boardPage(entries, r.entry, from); const redirect ="),
+        (b'</header><div class="entries">', b'${page.nav(thread.id)}</header><div class="entries">'),
+        (b"for (const entry of entries)", b"for (const entry of page.items)"),
+        (b"    markSeen(thread);", b"    if (page.canMark(thread, seen)) markSeen({id: thread.id, entries: page.items});"),
+    ):
+        if payload.count(marker) != 1:
+            raise ValueError("The pinned board renderer changed. Review the paging adapter.")
+        payload = payload.replace(marker, replacement)
+    return payload
+
+
 def board_server(web, port):
     """Load the verified bytes and return (module, board), ready to serve."""
     source = pinned(BOARD_TOOL, BOARD_TOOL_SHA)
@@ -228,8 +251,14 @@ def board_server(web, port):
                     # Upstream reads each page file again per request. Check
                     # the very bytes it is about to send.
                     page = content_type.startswith(("text/html", "text/css", "text/javascript"))
-                    if page and hashlib.sha256(payload).hexdigest() not in BOARD_WEB_SHA.values():
-                        return self.send_error(503, "A page file changed. Nothing was served.")
+                    if page:
+                        digest = hashlib.sha256(payload).hexdigest()
+                        if digest not in BOARD_WEB_SHA.values():
+                            return self.send_error(503, "A page file changed. Nothing was served.")
+                        try:
+                            payload = board_asset(payload, digest)
+                        except (OSError, ValueError):
+                            return self.send_error(503, "Could not load board paging.")
                     return super().reply(status, payload, content_type)
 
                 def parse_request(self):

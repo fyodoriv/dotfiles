@@ -1085,6 +1085,7 @@ SH
 
 queue_exclusive_gap() {
   export HEAVY_RUN_SLOTS=20 HEAVY_RUN_PROJECT_SLOTS=20 HEAVY_RUN_SHORT_SECONDS="$1"
+  if [ "${4:-}" = overnight ]; then HEAVY_RUN_SLOTS=2; fi
   export CLOCK_FILE="$BATS_TEST_TMPDIR/clock" EVENTS="$BATS_TEST_TMPDIR/events"
   export KEEP_ENDING="$BATS_TEST_TMPDIR/keep-ending"
   local history="$HEAVY_RUN_DIR/durations.tsv"
@@ -1123,6 +1124,12 @@ PERL
   : > "$HEAVY_RUN_DIR/waits.log"
   start_fifo_holder
   wait_held
+  if [ "${4:-}" = overnight ]; then
+    # Wait for the start record before advancing 40 awake seconds and 8h asleep.
+    owner_started() { [[ "$output" == *"key="* ]]; }
+    ask_until owner_started cat "$HEAVY_RUN_DIR/slots/s1.owner"
+    advance 40 28840
+  fi
   "$SCRIPT" --exclusive sh -c 'echo exclusive >> "$EVENTS"' &
   wait_queued 1
   "$SCRIPT" sh -c "$long" &
@@ -1140,6 +1147,14 @@ queue_short_batch() {
   "$SCRIPT" sh -c 'echo unknown >> "$EVENTS"' &
   wait_queued 3
   for i in $(seq 15); do "$SCRIPT" sh -c 'echo short >> "$EVENTS"' & done
+}
+
+@test "heavy-run: overnight sleep leaves an exclusive waiter next in line (#1712)" {
+  queue_exclusive_gap 60 60 1200 overnight
+  wait_queued 2 "exclusive: waiting for 1 running run(s) to end (ends soon)"
+  release_fifo_holder
+  wait
+  [ "$(cat "$EVENTS")" = $'exclusive\nlong' ]
 }
 
 @test "heavy-run: a holder that ends after the exclusive deadline holds nobody" {

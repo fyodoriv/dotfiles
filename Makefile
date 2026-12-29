@@ -55,7 +55,7 @@ help: ## Show this help message
 # passed with the same content, the same files it sources, the same
 # shellcheck version, and the same .shellcheckrc (bin/cached-run --per-file;
 # every worktree shares these passes). The rest run $(JOBS) at a time.
-# make lint-full is the old single uncached shellcheck call: same verdict.
+# make lint-full checks every script in about 16 uncached batches.
 LINT_FLAGS := -S warning
 BATS_LINT_FLAGS := -S error -i SC2314,SC2315 -f gcc
 BATS_LINT_FILES = $(shell git ls-files -co --exclude-standard 'tests/*.bats')
@@ -90,7 +90,9 @@ lint: lint-guard-refusals lint-bats-support ## Check CI runners, mise preset own
 
 lint-full: lint-guard-refusals lint-bats-support ## Shellcheck all scripts, no cache (slow)
 	@echo "═══ Shellcheck (full, no cache) ═══"
-	@$(FULLPOWER) shellcheck $(LINT_FLAGS) $(SCRIPTS) && echo "✓ All scripts pass shellcheck" || exit 1
+	@set -- $(SCRIPTS); test "$$#" -gt 0 || exit 1; \
+	  printf '%s\0' "$$@" | $(FULLPOWER) xargs -0 -P 4 -n $$(( ($$# + 15) / 16 )) shellcheck $(LINT_FLAGS) \
+	  && echo "✓ All scripts pass shellcheck" || exit 1
 	@$(FULLPOWER) shellcheck $(BATS_LINT_FLAGS) $(BATS_LINT_FILES)
 	@echo "═══ grep -q pipe tails in libs and templates (SC2337) ═══"
 	@bash scripts/lint-pipefail-grep.sh && echo "✓ No grep -q pipe tails under pipefail in libs or templates" || exit 1
@@ -147,6 +149,9 @@ BATS_JOBS :=
 JOBS_LABEL := serial: GNU parallel not found
 TEST_FILE_JOBS :=
 endif
+# Instrument only the hosted make invocation. Tests run nested make fixtures.
+unexport CI_BATS_TIMING
+BATS_RUNNER := $(if $(filter 1,$(CI_BATS_TIMING)),python3 .github/scripts/bats-timing.py,bats)
 # Keep Bats' non-recursive root/plugin selection, with doctor isolated last.
 BATS_ALL_FILES := $(wildcard tests/*.bats tests/plugin/*.bats)
 # TEST_SKIP_FILE leaves one file out of the full run too (a local debugging aid; hosted CI skips none).
@@ -157,9 +162,9 @@ define BATS_FULL_RUN
 [ $(words $(BATS_ALL_FILES)) -gt 0 ] || exit 1; \
 $(if $(TEST_SKIP_FILE),echo "⚠ Skipping $(TEST_SKIP_FILE) (TEST_SKIP_FILE is set)";) \
 result=0; \
-if [ -n "$(BATS_PEER_FILES)" ]; then bats --print-output-on-failure $(BATS_JOBS) $(BATS_PEER_FILES) || result=$$?; fi; \
+if [ -n "$(BATS_PEER_FILES)" ]; then $(BATS_RUNNER) --print-output-on-failure $(BATS_JOBS) $(BATS_PEER_FILES) || result=$$?; fi; \
 if [ -n "$(filter tests/doctor.bats,$(BATS_ALL_FILES))" ]; then \
-  bats --print-output-on-failure tests/doctor.bats || { doctor_result=$$?; [ "$$result" -ne 0 ] || result=$$doctor_result; }; \
+  $(BATS_RUNNER) --print-output-on-failure tests/doctor.bats || { doctor_result=$$?; [ "$$result" -ne 0 ] || result=$$doctor_result; }; \
 fi; \
 exit "$$result"
 endef
@@ -190,16 +195,16 @@ pairs=$$(mktemp "$${TMPDIR:-/tmp}/bats-pairs.XXXXXX") || exit 1; \
 	  result=0; \
 	  if [ -n "$$peers" ]; then \
 	    $(FULLPOWER) ./bin/cached-run --per-file $(TEST_FILE_JOBS) --deps "$$pairs" \
-	      --key "head=$$(git rev-parse HEAD)" bats $(BATS_JOBS) -- $$peers || result=$$?; \
+	      --key "head=$$(git rev-parse HEAD)" $(BATS_RUNNER) $(BATS_JOBS) -- $$peers || result=$$?; \
 	  fi; \
 	  if [ -n "$$queue_test" ]; then \
 	    $(FULLPOWER) ./bin/cached-run --per-file --deps "$$pairs" \
-	      --key "head=$$(git rev-parse HEAD)" bats $(BATS_JOBS) -- $$queue_test \
+	      --key "head=$$(git rev-parse HEAD)" $(BATS_RUNNER) $(BATS_JOBS) -- $$queue_test \
 	      || { queue_result=$$?; [ "$$result" -ne 0 ] || result=$$queue_result; }; \
 	  fi; \
 	  if [ -n "$$doctor" ]; then \
 	    $(FULLPOWER) ./bin/cached-run --per-file --deps "$$pairs" \
-	      --key "head=$$(git rev-parse HEAD)" bats -- $$doctor \
+	      --key "head=$$(git rev-parse HEAD)" $(BATS_RUNNER) -- $$doctor \
 	      || { doctor_result=$$?; [ "$$result" -ne 0 ] || result=$$doctor_result; }; \
 	  fi; \
 	  exit "$$result"; \

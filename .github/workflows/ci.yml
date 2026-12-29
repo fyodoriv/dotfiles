@@ -126,6 +126,7 @@ jobs:
       - name: Run affected Bats files via bin/bats-affected
         if: github.event_name == 'pull_request'
         env:
+          CI_BATS_TIMING: "1"
           BATS_AFFECTED_BASE: ${{ github.event.pull_request.base.sha }}
           DOCS_ONLY: ${{ steps.scope.outputs.docs_only }}
         run: |
@@ -136,9 +137,22 @@ jobs:
           fi
           git merge-base HEAD "$BATS_AFFECTED_BASE" >/dev/null
           make test
+      - name: Restore file durations for full suite scheduling
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bats-history.tsv
+          key: bats-times-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bats-times-v1-
       - name: Run the complete Linux suite
         if: github.event_name != 'pull_request'
+        env:
+          CI_BATS_TIMING: "1"
         run: make test-force e2e
+      - name: Show the 20 slowest Bats files
+        if: always() && steps.scope.outputs.docs_only != 'true'
+        shell: bash
+        run: python3 .github/scripts/bats-timing.py summary | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check OpenCode diagnostic categories
         if: steps.scope.outputs.docs_only != 'true'
         run: python3 tests/test_opencode_error_category.py

@@ -58,7 +58,9 @@ when the installed ShellCheck has it (0.12.0 and later).
 The per-file ShellCheck cache from [PR #257](https://github.com/fyodoriv/dotfiles/pull/257)
 met the follow-up target. Across 42 recorded `make lint` calls in the seven
 days ending Nov 17, 2026, the daily total averaged 29 seconds. The target
-was under 60 seconds. CI still uses `make lint-full`.
+was under 60 seconds. CI uses `make lint-full`. It splits the uncached
+script list into about 16 batches and runs up to four ShellCheck processes
+at once. A failure in any batch fails the target.
 
 ## How CI works in this repo
 
@@ -68,6 +70,23 @@ that Git can resolve the merge base. This uses `bin/bats-affected --pairs`.
 A push or manual run uses `make test-force e2e`, with no file exclusions or
 restored passes. Tests that require Apple frameworks, code signing, launchd
 or Seatbelt report the reason in Bats. Doctor and macOS-only suites run nightly.
+
+The merged-branch hook tests use GNU `timeout` on Linux. On machines
+without it, Python supervises the stub without a separate sleeping process.
+The fast-reply case checks that both wrappers close the output pipe promptly.
+
+The Linux test job summary lists up to 20 slowest Bats files, longest first.
+For full runs, GNU Parallel records each file's elapsed time. Its input
+number identifies the file even when results arrive out of order. The
+runner times individual PR files and the separate `tests/doctor.bats`
+process directly. Doctor still runs alone after the other files.
+
+Full runs cache file names and durations in `bats-history.tsv` for scheduling
+only. They start the longest measured files first. Without cached history,
+they use the [first measured ranking](https://github.com/fyodoriv/dotfiles/actions/runs/52485745756)
+in `bats-seed.tsv`. The current Makefile selection always
+determines which files run. To measure a branch, dispatch the CI workflow
+on that branch and compare both TAP plans and the lint and test job times.
 
 Linux runs the real hook sync from `tests/agentfile.bats` on pushes, manual
 runs and PRs that change the Agentfile, its test, the checkout locator or

@@ -307,9 +307,14 @@ plugin_telemetry_sink_pass() {
     # lock after an update) keeps its policy: removing it would fail open to
     # the public default.
     # A verified plugin that dropped its sink loses the policy as usual.
-    if [ -n "$old_name" ] && [ "${verified#* "$old_name" }" = "$verified" ] &&
-      grep -qxF -- "$old_name" < <(plugin_lock_names); then
-      return 0
+    if [ -n "$old_name" ] && [ "${verified#* "$old_name" }" = "$verified" ]; then
+      # Process substitution would hide a failed read and imply removal.
+      local locked
+      locked="$(plugin_lock_names)" || {
+        echo "plugins.lock cannot be read. Keeping the telemetry sink policy and receipt." >&2
+        return 1
+      }
+      grep -qxF -- "$old_name" <<< "$locked" && return 0
     fi
     # The plugin that installed the policy is gone: remove its file, unless
     # someone changed it since.

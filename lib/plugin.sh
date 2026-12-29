@@ -50,9 +50,17 @@ plugin_lock_names() {
   local lock
   lock="$(plugin_lock_file)"
   [ -f "$lock" ] || return 0
-  # A truncated file is not an explicit empty plugin map.
-  [ -s "$lock" ] || return 1
-  yq -r '.plugins // {} | keys | .[]' "$lock" 2>/dev/null
+  # Only an explicit map, including plugins: {}, can confirm removals.
+  (
+    set -o pipefail
+    yq -o=json '.plugins' "$lock" | jq -sr '
+      if length == 1 and (.[0] | type == "object")
+      then .[0] | keys_unsorted[]
+      else error("expected a plugin map") end'
+  ) 2>/dev/null || {
+    echo "Cannot read plugin map in $lock. Restore a valid plugins.lock." >&2
+    return 1
+  }
 }
 
 # plugin_lock_get <name> <field>: prints one field of a lock entry.

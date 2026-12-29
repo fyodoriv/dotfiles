@@ -70,9 +70,16 @@ done
 
 # ── Listening ports ──────────────────────────────────────────────────
 section "Ports in use"
-listening=$(lsof -i -P -n 2>/dev/null | grep LISTEN | awk '{print $9}' | sort -u | head -8 || true)
+# Some lsof builds reject -w. Retry only for an unsupported option.
+if ! scan=$(LC_ALL=C lsof -i -P -n -w 2>&1); then
+  case "$scan" in
+    *"illegal option"*|*"unknown option"*|*"invalid option"*|*"unrecognized option"*)
+      scan=$(lsof -i -P -n 2>/dev/null) || true ;;
+  esac
+fi
+listening=$(printf '%s\n' "$scan" | awk '$NF == "(LISTEN)" {print $9}' | sort -u | head -8 || true)
 if [ -n "$listening" ]; then
-  echo "$listening" | while IFS= read -r port; do echo "  $port"; done
+  printf '%s\n' "$listening" | while IFS= read -r port; do echo "  $port"; done
 else
   echo -e "  ${DIM}No listening ports${NC}"
 fi

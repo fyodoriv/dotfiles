@@ -18,6 +18,8 @@ Include config.enterprise*
 # ── Local overrides ─────────────────────────────────────────────────
 Include ~/.ssh/config.local
 
+# ── GitHub Enterprise (optional — set chezmoi `ghe_ssh_host` to override the setup hostname) ─
+# The installer recognizes the heading above even on personal installs.
 # OpenSSH uses the first matching interval. Keep local overrides first.
 {{ if .is_enterprise -}}
 {{ $host := or (dig "ghe_ssh_host" "" .) (dig "github_enterprise_host" "" .) -}}

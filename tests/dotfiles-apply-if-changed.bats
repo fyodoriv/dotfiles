@@ -20,7 +20,7 @@ setup() {
   mkdir -p "$REPO/bin" "$REPO/lib"
   cp "$REPO_ROOT/bin/dotfiles" "$REPO/bin/"
   for f in colors lock apply-state plugin plugin-extensions; do cp "$REPO_ROOT/lib/$f.sh" "$REPO/lib/"; done
-  printf '#!/bin/bash\necho doctor >> "%s/calls.log"\n' "$TEST_DIR" > "$REPO/bin/dotfiles-doctor"
+  printf '#!/bin/bash\necho doctor >> "%s/calls.log"\nexit "${FAKE_DOCTOR_RC:-0}"\n' "$TEST_DIR" > "$REPO/bin/dotfiles-doctor"
   chmod +x "$REPO/bin/dotfiles" "$REPO/bin/dotfiles-doctor"
   echo "a = 1" > "$REPO/dot_testrc"
   git init --quiet "$REPO"
@@ -129,6 +129,33 @@ calls() {
   [ "$(calls apply)" -eq 3 ]
 }
 
+@test "file failure cannot return the partial repair status" {
+  FAKE_APPLY_RC=3 run "$REPO/bin/dotfiles" apply
+  [ "$status" -eq 1 ]
+  [ "$(calls doctor)" -eq 0 ]
+  [ ! -e "$RECORD" ]
+}
+
+@test "a failed repair retries only doctor until it succeeds" {
+  FAKE_DOCTOR_RC=1 run "$REPO/bin/dotfiles" apply --if-changed
+  echo "$output"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"Files applied, but some checks still fail"*"dotfiles doctor lists"* ]]
+  [[ "$output" != *"doctor --fix"* ]]
+  [ "$(calls doctor)" -eq 1 ]
+  FAKE_DOCTOR_RC=1 run "$REPO/bin/dotfiles" apply --if-changed
+  [ "$status" -eq 3 ]
+  [ "$(calls doctor)" -eq 2 ]
+  run "$REPO/bin/dotfiles" apply --if-changed
+  [ "$status" -eq 0 ]
+  [ "$(calls doctor)" -eq 3 ]
+  run "$REPO/bin/dotfiles" apply --if-changed
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped chezmoi apply and doctor"* ]]
+  [ "$(calls doctor)" -eq 3 ]
+  [ "$(calls apply)" -eq 1 ]
+}
+
 @test "apply without --if-changed always runs the full apply" {
   "$REPO/bin/dotfiles" apply --if-changed
   run "$REPO/bin/dotfiles" apply
@@ -174,6 +201,36 @@ calls() {
   [[ "$output" == *"Apply timing:"* ]]
   [[ "$output" =~ chezmoi\ apply\ [0-9]+s ]]
   [[ "$output" =~ doctor\ [0-9]+s ]]
+}
+
+@test "update holds one lock through pull and apply, then releases it for packages" {
+  cp "$REPO_ROOT/bin/dotfiles-update" "$REPO/bin/"
+  cp "$REPO_ROOT/lib/confirm.sh" "$REPO/lib/"
+  export DOTFILES_LOCK="$HOME/.dotfiles.lock"
+  export REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/fakebin/git" <<'STUB'
+#!/bin/bash
+if [ "${3:-}" = pull ]; then
+  head -1 "$DOTFILES_LOCK" > "$HOME/pull-owner"
+  exit $?
+fi
+exec "$REAL_GIT" "$@"
+STUB
+  cat > "$REPO/bin/dotfiles-doctor" <<'STUB'
+#!/bin/bash
+if [ "${2:-}" = --quiet ]; then
+  source "$(dirname "$0")/../lib/lock.sh"
+  lock_inherited && echo "$DOTFILES_LOCK_HOLDER" > "$HOME/apply-owner"
+fi
+STUB
+  printf '#!/bin/bash\n[ ! -e "$DOTFILES_LOCK" ]\n' > "$TEST_DIR/fakebin/dotfiles-upgrade"
+  printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/fakebin/agentbrew"
+  chmod +x "$TEST_DIR/fakebin/"*
+  run env PATH="$TEST_DIR/fakebin:$REPO/bin:$PATH" "$REPO/bin/dotfiles-update" --yes
+  [ "$status" -eq 0 ]
+  [ "$(calls apply)" -eq 1 ]
+  [ -s "$HOME/pull-owner" ]
+  cmp "$HOME/pull-owner" "$HOME/apply-owner"
 }
 
 @test "--pull adds the pull step to the timing summary (#338)" {

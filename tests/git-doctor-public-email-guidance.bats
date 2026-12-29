@@ -24,7 +24,7 @@ Path(sys.argv[2]).write_text('source "$DOTFILES_DIR/lib/oss-readiness.sh"\n'+''.
 PY
   cat > "$ROOT/bin/chezmoi" <<'SH'
 #!/bin/sh
-case "$1" in source-path) printf '%s\n' "$REPO" ;; *) exit 1 ;; esac
+case "$1" in source-path) printf '%s\n' "$REPO" ;; doctor) echo "ok version fixture" ;; *) exit 1 ;; esac
 SH
   chmod +x "$ROOT/bin/chezmoi"
   export HOME REPO GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1 DOTFILES_DOCTOR_NOTIFY=0

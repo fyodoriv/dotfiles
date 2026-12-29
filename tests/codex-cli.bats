@@ -37,7 +37,7 @@ STUB
   : > "$CALL_LOG"
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  ! grep -q '^install' "$CALL_LOG"
+  ! grep -q '^install' "$CALL_LOG" || false
   run bash "$SCRIPT" --upgrade
   [ "$status" -eq 0 ]
   grep -q '^install -g @openai/codex@latest$' "$CALL_LOG"

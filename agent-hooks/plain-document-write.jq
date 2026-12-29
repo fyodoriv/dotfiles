@@ -98,9 +98,89 @@ def repo_branch_comparison_spans:
       ((.[1] | repo_branch_query) != null))
   | [.Pos.Offset, .Cmd.Args[-1].End.Offset, "comparison"];
 
-def inert_branch_spans:
-  [literal_argument_spans, repo_branch_comparison_spans]
-  | sort_by(.[0]) | reverse | .[] | @tsv;
+# Remove only the words of an exact query. Keep every other substitution,
+# including ones in the same quoted argument, in the guard's input.
+def current_branch_spans:
+  (.Stmts[], (.. | objects | select(.Type == "CallExpr")
+    | .Args | select((.[0] | plain_word) | IN("echo", "printf", "gh"))
+    | .[1:][] | .Parts[] | select(.Type == "DblQuoted" and .Dollar != true)
+    | .Parts[]? | select(.Type == "CmdSubst" and .Backquotes != true)
+    | .Stmts | select(length == 1) | .[0]))
+  | simple_call | .Cmd.Args
+  | select([.[] | plain_word] == ["git", "branch", "--show-current"])
+  | [.[0].Pos.Offset, .[-1].End.Offset, "argument"];
+
+# A single cat writing a named note under a quoted directory variable.
+# An expanding delimiter is safe only when the entire body is literal.
+def directory_note_span:
+  standalone_call | .Stmts[0]
+  | select([.Cmd.Args[] | plain_word] == ["cat"])
+  | .Redirs | select(length == 2 and all(.[]; .N == null))
+  | select(any(.[]; (.Op == ">" or .Op == ">>") and
+      (.Word.Parts | length == 1 and .[0].Type == "DblQuoted" and .[0].Dollar != true and
+        (.[0].Parts | length == 2 and .[0].Type == "ParamExp" and .[0].Short and
+          (.[0].Param.Value | test("^[a-zA-Z_][a-zA-Z0-9_]*$")) and
+          .[1].Type == "Lit" and (.[1].Value | test("^/[a-zA-Z0-9_.-]+\\.(txt|md)\\z"))))))
+  | .[] | select(.Op == "<<" and .Hdoc != null and
+      ((.Word | quoted_issue_word) or (.Word | plain_word) != null) and
+      all(.Hdoc.Parts[]; .Type == "Lit"))
+  | [.Hdoc.Pos.Offset, .Hdoc.End.Offset, "argument"];
+
+# Only the pattern of a direct search feeding head is data. Never remove a
+# pipeline stage or a shell option. Leave the rest for the text check.
+def search_pattern_spans:
+  select($ARGS.named.search == "yes")
+  | select(all(.. | objects; .Type != "FuncDecl" and
+      ((.Name.Value? // "") | IN("RIPGREP_CONFIG_PATH", "PATH") | not)))
+  | select(all(.. | objects | select(.Type == "CallExpr" and (.Args | length) > 0);
+      (.Args[0] | plain_word) as $name | $name != null and
+      ($name | IN("alias", "eval", "source", ".", "builtin", "enable", "hash", "export") | not)))
+  | .Stmts[] | select(.Cmd.Type == "BinaryCmd" and .Cmd.Op == "|")
+  | select([.Cmd.Y | simple_call | .Cmd.Args[] | plain_word] as $end
+      | $end[0] == "head" and ($end | length) <= 2 and (($end[1] // "-1") | test("^-[0-9]+$")))
+  | .Cmd.X | simple_call | .Cmd.Args
+  | select((.[0] | plain_word) == "rg" and (.[1] | plain_word) == "-n" and
+      (.[2] | quoted_issue_word) and ((.[2].Parts[0].Value // .[2].Parts[0].Parts[0].Value) | startswith("-") | not))
+  | select(all(.[3:][]; (plain_word // "" | test("^([a-zA-Z0-9_./][a-zA-Z0-9_./-]*|--glob)$")) or
+      (quoted_issue_word and (.Parts[0].Value // "" | test("^![a-zA-Z0-9_./*-]+$")))))
+  | [.[2].Pos.Offset, .[2].End.Offset, "argument"];
+
+# Backticks in a quoted document can look like a command followed by a
+# flag from another line. Keep any document with a possible destructive
+# option or computed argument, even if cat writes it to an ordinary file.
+def prose_spans:
+  .Stmts[] | select(.Cmd.Type == "CallExpr" and [.Cmd.Args[]? | plain_word] == ["cat"])
+  | .Redirs | select(length == 2 and any(.[]; .Op == ">" or .Op == ">>"))
+  | .[] | select(.Op == "<<" and (.Word | quoted_issue_word) and .Hdoc != null and
+      all(.Hdoc.Parts[]; .Type == "Lit"))
+  | ([.Hdoc.Parts[].Value] | join("") | gsub("[\\\\\"']"; "")) as $text
+  | select($text | contains("branch"))
+  | select($text | test("(?<![A-Za-z0-9_-])-[a-zA-Z]*[DfM]|--(forc|del)|update-ref|refs/") | not)
+  | select($text | test("branch[^\\n]*[$]|branch[[:space:]]+\u0060|git[[:space:]]+push"; "i") | not)
+  | [.Hdoc.Pos.Offset, .Hdoc.End.Offset, "argument"];
+
+# A literal namespace fixes the target even when a loop supplies the
+# suffix. Remove just the subcommand. Nested calls still need inspection.
+def other_ref_spans:
+  [.Stmts[] | select(.Cmd.Type == "CallExpr" and (.Cmd.Args | length) == 0)
+    | .Cmd.Assigns[]? | select(.Append != true and .Index == null and
+        (.Value | plain_word // "" | test("^/[A-Za-z0-9_./-]+$")))] as $dirs
+  | .. | objects | select(.Type == "CallExpr" and (.Args[0] | plain_word) == "git")
+  | .Pos.Offset as $start
+  | .Args
+  | if (.[1] | plain_word) == "-C" and
+       ((.[2] | static_operand) or (.[2].Parts | .[0].Type == "ParamExp" and .[0].Short and
+         (.[0].Param.Value | IN($dirs[] | select(.End.Offset < $start) | .Name.Value)) and
+         all(.[1:][]; .Type == "Lit" and (.Value | test("^/[A-Za-z0-9_./-]+$")))))
+    then .[3:] else .[1:] end
+  | select((.[0] | plain_word) == "update-ref" and length == 3)
+  | select((.[2].Parts[0].Value // "") | startswith("-") | not)
+  | (if (.[1] | plain_word) == "-d" then .[2] else .[1] end) as $ref
+  | select($ref.Parts[0].Type == "Lit" and
+      ($ref.Parts[0].Value | test("^refs/(?!(heads|remotes)/)[A-Za-z0-9_.-]+/")) and
+      all($ref.Parts[]; .Type == "Lit" or .Type == "ParamExp"))
+  | select(all(.[2].Parts[]; .Type == "Lit" or .Type == "ParamExp"))
+  | [.[0].Pos.Offset, .[0].End.Offset, "argument"];
 
 # Note bodies: a here-document with a quoted opener whose reader only keeps
 # the text (cat, git commit -F -, gh --body-file -). This is the one owner of
@@ -322,6 +402,40 @@ def listing_statement:
 def print_loop_words:
   select(all(.Stmts[]; listing_statement or ([folder_loop_words] | length) == 1))
   | .Stmts[] | folder_loop_words | .[];
+
+# A literal loop item appended to a fixed path stays one word. Accept
+# only a direct assignment followed by a directory test and a print.
+# Do not remove the loop or any other word from the command.
+def assigned_folder_spans:
+  select(all(.. | objects; .Type != "FuncDecl" and (.Name.Value? // "") != "IFS"))
+  | .Stmts[].Cmd | select(.Type == "ForClause" and .Loop.Type == "WordIter" and
+      .Select != true and (.Do | length) == 2 and (.Loop.Items | length) > 0)
+  | .Loop.Name.Value as $key
+  | select(($key | test("^[a-z][a-z0-9_]*$")) and
+      all(.Loop.Items[]; plain_word // "" | test("^[A-Za-z0-9_.-]+$")))
+  | .Do[0].Cmd as $set
+  | select($set.Type == "CallExpr" and ($set.Args | length) == 0 and ($set.Assigns | length) == 1)
+  | $set.Assigns[0] as $assign | $assign.Name.Value as $dir
+  | select($assign.Append != true and $assign.Index == null and
+      ($dir | test("^[a-z][a-z0-9_]*$")) and ($assign.Value.Parts | length == 2 and
+        .[0].Type == "Lit" and (.[0].Value | test("^[A-Za-z0-9_./-]+/$")) and
+        .[1].Short and (.[1] | loop_value($key))))
+  | .Do[1].Cmd | select(.Type == "BinaryCmd" and .Op == "&&")
+  | select([.X | simple_call | .Cmd.Args | length == 4 and
+      ([.[] | plain_word] == ["[", "-d", null, "]"]) and (.[2] | folder_word($dir))] == [true])
+  | .Y | simple_call | .Cmd.Args | select((.[0] | plain_word) == "echo")
+  | .[1:][] | .Parts[] | select(.Type == "DblQuoted" and .Dollar != true)
+  | .Parts[]? | select(.Type == "CmdSubst" and .Backquotes != true and (.Stmts | length) == 1)
+  | .Stmts[0] | simple_call | .Cmd.Args
+  | select(folder_git($dir) and (.[3] | plain_word) == "branch" and .[2].Parts[0].Short)
+  | [.[0].Pos.Offset, .[-1].End.Offset, "argument"];
+
+def inert_branch_spans:
+  [literal_argument_spans, repo_branch_comparison_spans,
+   current_branch_spans, directory_note_span, search_pattern_spans,
+   prose_spans, other_ref_spans, assigned_folder_spans]
+  | unique
+  | sort_by(.[0]) | reverse | .[] | @tsv;
 
 if $ARGS.named.mode == "issue-body" then issue_body_span
 elif $ARGS.named.mode == "branch-inert" then inert_branch_spans

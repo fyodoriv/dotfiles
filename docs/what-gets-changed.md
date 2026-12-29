@@ -122,7 +122,7 @@ The menu bar clock text is also yours. macOS keeps 12-hour or 24-hour time in it
 
 **Opt-in.** Every tier below, plus power (`sudo pmset`), login items, and trackpad gestures, runs only when the `macos_preferences` setting is on. It is off on a new user's Mac (default `owner_machine`), so a default install changes none of them, and `dotfiles doctor --fix` skips the `macos` module. Opt in with `dotfiles-install run --with-preferences` or `dotfiles config set macos_preferences true`, then `dotfiles apply`. The choice is saved in `~/.config/chezmoi/chezmoi.yaml` and in the script's change hash, so turning it on re-runs the script on the next apply.
 
-**Choose item by item.** On a terminal, `dotfiles-install run` shows a checklist (`data/install-choices.json` is its one source). Each preference group (core defaults, power, visual, app preferences, login items, trackpad), each permission, and each optional background job is a checkbox. An unchecked item prints what you lose, at once. The choices save as settings: `macos_preferences`, `macos_groups_off`, `launchagents_off`, and the existing `auto_sync`, `auto_upgrade`, `morning_schedule`, `capslock_control`, `keep_awake_tools`. With no terminal, use flags (`--with-preferences`, `--with-launchagents`) or `--checklist` to answer on stdin. `dotfiles-install plan --with-preferences` prints each defaults key as `current → new` and skips keys that already match.
+**Choose item by item.** The installer checks for jq and yq and installs missing tools before asking for choices. Homebrew cannot read the checklist answers from stdin. If the checklist is empty or cannot load, the installer stops before saving answers or applying settings. On a terminal, `dotfiles-install run` shows a checklist (`data/install-choices.json` is its one source). Each preference group (core defaults, power, visual, app preferences, login items, trackpad), each permission, and each optional background job is a checkbox. An unchecked item prints what you lose, at once. The choices save as settings: `macos_preferences`, `macos_groups_off`, `launchagents_off`, and the existing `auto_sync`, `auto_upgrade`, `morning_schedule`, `capslock_control`, `keep_awake_tools`. With no terminal, use flags (`--with-preferences`, `--with-launchagents`) or `--checklist` to answer on stdin. `dotfiles-install plan --with-preferences` prints each defaults key as `current → new` and skips keys that already match.
 
 **Permissions are explained first.** Before macOS asks, dotfiles prints a "Why macOS asks next" line: the Mac password for power settings (`macos.sh`, every run), Automation for login items (`macos-apps.sh`), and Full Disk Access for the Amphetamine sync (`dotfiles-amphetamine-sync`). The last two show once per Mac (a marker in `~/.local/state/dotfiles/permission-explained/`). Unchecking the item removes the prompt.
 
@@ -133,6 +133,9 @@ To keep one of your own settings, list it in `~/.config/dotfiles/macos-defaults-
 ### Major macOS upgrades
 
 With preferences enabled, each apply checks `sw_vers -productVersion`.
+It skips groups listed in `macos_groups_off` before taking the upgrade
+snapshot or writing preferences. Excluding `defaults-visual` also leaves
+the Dock folders alone.
 The first check records the major version. On the full profile it also adds
 missing Dock folders for Applications, `~/apps` (or `DOTFILES_REPOS_DIR`)
 and Downloads. Existing apps and other tiles stay in place. Skip
@@ -594,6 +597,12 @@ The flag skips only when that record still matches, the source has no
 uncommitted change, and `chezmoi status --exclude=always` prints nothing.
 Otherwise it prints the reason or the drift lines and runs the full apply.
 Delete the file to force a full apply.
+
+If files apply but checks still fail, apply exits with status 3. Run
+`dotfiles doctor` to see each repair, including manual steps. Apply keeps a
+per-user `last-apply.repairs-pending` marker beside the file record until
+its own repair pass succeeds. With unchanged files and no drift, the next
+`dotfiles apply --if-changed` retries only repairs. `--no-fix` leaves them pending.
 
 ---
 

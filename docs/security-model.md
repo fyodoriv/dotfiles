@@ -75,36 +75,9 @@ Rotate your age key periodically or when you suspect compromise.
 - Team member with access to the key leaves the organization
 - Annual rotation as a security hygiene practice
 
-**How to rotate:**
-
-```bash
-# 1. Generate a new key
-age-keygen -o ~/.config/chezmoi/key-new.txt
-# Note the public key from the output (starts with age1...)
-
-# 2. Decrypt all encrypted files with the OLD key
-chezmoi decrypt <path/to/encrypted_file>.age > /tmp/plain-file
-
-# 3. Update chezmoi config with the new recipient (public key)
-# Edit ~/.config/chezmoi/chezmoi.yaml: replace age_recipient with the new public key
-
-# 4. Replace the old key with the new one
-mv ~/.config/chezmoi/key-new.txt ~/.config/chezmoi/key.txt
-chmod 600 ~/.config/chezmoi/key.txt
-
-# 5. Re-encrypt with the new key
-chezmoi encrypt /tmp/plain-file > <path/to/encrypted_file>.age
-rm /tmp/plain-file
-
-# 6. Verify decryption works
-chezmoi cat <path/to/encrypted_file>.age
-
-# 7. Commit the re-encrypted file
-git add <path/to/encrypted_file>.age
-git commit -m "chore: rotate age encryption key"
-```
-
-**Verify:** after rotation, run `chezmoi apply` and confirm `~/.ssh/config.enterprise` is correctly deployed.
+Follow [age key rotation](key-rotation.md#age-key-rotation). Update both
+`age.recipient` and `data.age_recipient`. Verify every replacement with the
+new identity before switching keys.
 
 ## macOS Defaults
 

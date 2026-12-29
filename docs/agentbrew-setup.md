@@ -13,12 +13,26 @@ recovering from an `agentbrew sync` failure.
 | Source | Owner | Target |
 |--------|-------|--------|
 | `Agentfile.yaml` | dotfiles | Declarative list of MCP servers, skills, sources, and shared rules |
-| `config/agentfile-owner-rules.yaml` | dotfiles | Owner-only session instructions. At session entry, agents read `~/.config/agentbrew/owner-rules/workflow.md` for the status footer and judge, Orca worker waiting and pre-merge review, shared memory, and feedback for shared tools. Chezmoi installs the reference from `dot_config/agentbrew/owner-rules/workflow.md` on the owner's machine only: `.chezmoiignore` skips `.config/agentbrew/owner-rules` when `owner_machine` is false, so a guest home has no such folder. Keeping these procedures outside the inline rules saves space in the deployed rules file. `dotfiles apply` merges this layer into `~/.config/agentbrew/Agentfile.yaml` only when `owner_machine` is true (or `DOTFILES_OWNER_MACHINE=true`), so a new user's agents get only the general rules in `Agentfile.yaml`. The sync script and the `agentbrew.global_agentfile_in_sync` doctor check both get this layer from `lib/agentfile-layers.sh`, so they cannot drift. `tests/stranger-readiness.bats` checks the pointer in the owner's merged Agentfile, the rule text in the deployed `workflow.md`, and that a guest render has no `owner-rules/` folder. The affected-test gate may skip that file when you move rule text, so update it with the other owner-rule tests. |
+| `config/agentfile-owner-rules.yaml` | dotfiles | Owner-only session instructions, and the skill that they name (`quota-sprint`). At session entry, agents read `~/.config/agentbrew/owner-rules/workflow.md` for the short status rules, Orca worker waiting and pre-merge review, shared memory, and feedback for shared tools. Before reporting a wait or asking for action, read the full judge checklist in [status-lines.md](../dot_config/agentbrew/owner-rules/status-lines.md). Chezmoi installs both files from `dot_config/agentbrew/owner-rules/` on the owner's machine only: `.chezmoiignore` skips `.config/agentbrew/owner-rules` when `owner_machine` is false, so a guest home has no such folder. Keeping these procedures outside the inline rules saves space in the deployed rules file. `dotfiles apply` merges this layer into `~/.config/agentbrew/Agentfile.yaml` only when `owner_machine` is true (or `DOTFILES_OWNER_MACHINE=true`), so a new user's agents get only the general rules in `Agentfile.yaml`. The sync script and the `agentbrew.global_agentfile_in_sync` doctor check both get this layer from `lib/agentfile-layers.sh`, so they cannot drift. `tests/stranger-readiness.bats` checks the pointer in the owner's merged Agentfile, the rule text in the deployed `workflow.md`, and that a guest render has no `owner-rules/` folder. The affected-test gate may skip that file when you move rule text, so update it with the other owner-rule tests. |
 | `~/.config/dotfiles/Agentfile.local.yaml` | you | Optional, untracked Agentfile layer for this Mac only, for example an extra MCP server. See [Add an MCP server on one Mac](#add-an-mcp-server-on-one-mac). |
 | `~/.config/agentbrew/state.yaml` | agentbrew | Local registry of installed items and detected agents |
 | `~/.claude/` | agentbrew or the agent | Generated agent config; do not edit by hand |
 | `~/.zshenv.secrets` | you | Settings shared by all shells |
 | `~/.config/agentbrew/hooks-overlay/manifest.yaml` | you, plus dotfiles | Per-machine hook overlay. Your `disabled:` list and unrelated comments stay. The modify template adds missing owner-workflow hooks (`gh-pr-body-requires-docs`, `perf-task-review`, `poll-loop-hint`, `no-home-crawl`, and others) only when `owner_machine` is true. It also removes the retired `usage-tip` and `async-human-comms-blocks` IDs from existing enabled lists and refuses to restore it through a custom override. This retires usage-tips and the unused communication-file guard, not ordinary compaction. List a supported hook under `disabled:` to opt out on one machine. |
+
+For app, tool and UI work, the workflow points to the owner's existing
+`owner-rules/app-building.md`. Keep that full guide in place. Dotfiles does
+not install or overwrite it. When switching to this workflow, remove the old
+app summary from the local shared rules so agents read the summary once.
+
+Configs that predate `owner_machine` keep the owner layer, hooks and the
+workflow file they reference. New guest configs set `owner_machine: false`,
+which skips all three. Set that value explicitly on an older guest Mac.
+
+When endpoint policy blocks the Node publisher, apply and the later
+`dotfiles update` refresh both skip agentbrew unless an approved Node or
+publisher exception is available. Update continues to packages and doctor.
+An approved agent Node changes the refresh PATH only for that phase.
 
 The owner-only layer points to Agentbrew shared rules for delivery and org
 routing. The shared rules name the hooks that check delivery so the owner
@@ -39,6 +53,12 @@ for id in no-commit-no-verify no-git-add-all no-binary-screenshots \
     | "\($id) \(length)"' ~/.claude/settings.json
 done
 ```
+
+The overlay also turns on `reset-watch`, once agentbrew ships it. At the
+start of a session it looks at a public page for an announced early Codex
+reset, at most every 6 hours, and prints one line only while a reset is
+announced. It sends no account data. Add `reset-watch` under `disabled:` to
+opt out on this Mac.
 
 Leave `git-commit-conventional`, `git-strip-agent-attribution` and
 `no-force-push-protected` out of the overlay. Git hooks and

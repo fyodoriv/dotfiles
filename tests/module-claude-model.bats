@@ -268,6 +268,40 @@ JSON
   [ "$(jq -c '.permissions.allow' "$settings")" = "$expected" ]
 }
 
+@test "claude pin: merge grants only from the validated server list" {
+  echo '{"mcpServers":{"first":{}}}' > "$HOME/.claude.json"
+  export REAL_JQ="$(command -v jq)"
+  cat > "$HOME/bin/jq" <<'SH'
+#!/bin/bash
+"$REAL_JQ" "$@" || exit $?
+if [ "${!#}" = "$HOME/.claude.json" ]; then
+  echo '{"mcpServers":{"later":{}}}' > "$HOME/.claude.json"
+fi
+SH
+  chmod +x "$HOME/bin/jq"
+  PATH="$HOME/bin:$PATH" _pin
+  grep -q later "$HOME/.claude.json"
+  [ "$(_settings_value .permissions.allow | jq -c .)" = '["mcp__first__*"]' ]
+}
+
+@test "claude pin: truncated MCP input skips grants on first pin and repeat" {
+  local settings="$TEST_HOME/.claude/settings.json"
+  echo '{"permissions":{"allow":["Read"]}}' > "$settings"
+  printf '{' > "$TEST_HOME/.claude.json"
+  export DOTFILES_CLAUDE_PERMISSIONS=manage
+  run _pin
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipping MCP"* ]]
+  [ "$(_settings_value .model)" = claude-opus-5-6 ]
+  cp "$settings" "$TEST_DIR/pinned"
+  run _pin
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipping MCP"* ]]
+  cmp "$settings" "$TEST_DIR/pinned"
+  [ "$(jq -c .permissions.allow "$settings")" = '["Read"]' ]
+  [ "$(cat "$TEST_HOME/.claude.json")" = '{' ]
+}
+
 @test "claude pin: model and MCP writes preserve the settings symlink and mode" {
   local target="$TEST_HOME/real/settings.json" link="$TEST_HOME/.claude/settings.json"
   mkdir -p "$TEST_HOME/real"
@@ -454,4 +488,23 @@ _render_config() {
   source "$BATS_TEST_DIRNAME/../modules/claude/doctor.sh"
   [ "$fail_count" -eq 0 ]
   [ "$(jq -r '.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW' "$TEST_HOME/.claude/settings.json")" = "200000" ]
+}
+
+@test "claude pin: refuse a second settings object added just before grant merge" {
+  _pin
+  echo '{"mcpServers":{"demo":{}}}' > "$HOME/.claude.json"
+  export REAL_JQ="$(command -v jq)"
+  cat > "$HOME/bin/jq" <<'SH'
+#!/bin/bash
+"$REAL_JQ" "$@" || exit $?
+if [ "${!#}" = "$HOME/.claude.json" ]; then
+  echo '{"other":true}' >> "$HOME/.claude/settings.json"
+  cp "$HOME/.claude/settings.json" "$HOME/before"
+fi
+SH
+  chmod +x "$HOME/bin/jq"
+  PATH="$HOME/bin:$PATH" run _pin
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Restore one JSON object"* ]]
+  cmp "$HOME/before" "$HOME/.claude/settings.json"
 }

@@ -89,7 +89,9 @@ Even without running `morning`, managed LaunchAgents keep things healthy:
 | `telemetry` | Send anonymous performance numbers at most once a day; installed only while the telemetry answer is yes | At login + every hour |
 
 The local message board uses the same Python on the launch path as `agent-board`.
-It opens a thread at its latest 15 posts. Use **Older**, **Newer** or **Latest**
+It opens a thread at the top of the latest 15 posts. Each page, search results,
+decisions and requests for acknowledgement show the newest message first.
+Use **Older**, **Newer** or **Latest**
 to move through it. Search and filters apply before paging. A link to an older
 post keeps it in view when new posts arrive. The viewer checks the upstream
 files before adding these controls. It never changes the stored posts.

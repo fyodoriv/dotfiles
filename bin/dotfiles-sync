@@ -287,12 +287,11 @@ _is_applied_checkout() {
   fi
   upstream="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)"
   [ "$upstream" = "$PULL_REMOTE/$CANONICAL_BRANCH" ] || return 1
-  command -v chezmoi &>/dev/null || return 1
-  source_dir="$(chezmoi source-path 2>/dev/null || true)"
-  if [ -z "$source_dir" ] || [ ! -d "$source_dir" ]; then
-    return 1
-  fi
-  [ "$(cd "$source_dir" && pwd -P)" = "$(pwd -P)" ]
+  # Only a known different checkout may fall through to fetch-only success.
+  source_dir="$(chezmoi source-path 2>/dev/null)" || return 2
+  [ -d "$source_dir" ] || return 2
+  source_dir="$(cd "$source_dir" && pwd -P)" || return 2
+  [ "$source_dir" = "$(pwd -P)" ]
 }
 
 if _is_applied_checkout; then
@@ -311,12 +310,23 @@ if _is_applied_checkout; then
   if [ "$_fetch_rc" -ne 0 ]; then
     warn "[sync] Fetch failed: $(_classify_push_error "$_fetch_err")"
     log_error US05 sync fetch_failed
-    exit 0
+    warn "[sync] Check the remote and retry dotfiles sync."
+    log_run sync 1 error
+    exit 1
   fi
   _head_before="$(git rev-parse HEAD)"
   if ! git merge --ff-only --quiet "$APPLIED_UPSTREAM" 2>/dev/null; then
-    warn "[sync] Applied checkout '$CURRENT_BRANCH' has diverged from $APPLIED_UPSTREAM — not a fast-forward; leaving it untouched."
-    exit 0
+    warn "[sync] Applied checkout '$CURRENT_BRANCH' has diverged from $APPLIED_UPSTREAM. Review the local commits before syncing."
+    log_error US05 sync local_commits
+    log_run sync 1 error
+    exit 1
+  fi
+  # Git also accepts an already-ahead branch as up to date.
+  if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$APPLIED_UPSTREAM")" ]; then
+    warn "[sync] Local commits found. Review them before syncing."
+    log_error US05 sync local_commits
+    log_run sync 1 error
+    exit 1
   fi
   _head="$(git rev-parse --short HEAD)"
   _apply_rc=0
@@ -332,6 +342,13 @@ if _is_applied_checkout; then
   esac
   log_run sync
   exit 0
+elif [ "$?" -eq 2 ]; then
+  warn "[sync] Cannot identify the applied checkout. Run chezmoi source-path, then retry dotfiles sync."
+  if ! $DRY_RUN; then
+    log_error US05 sync source_unknown
+    log_run sync 1 error
+  fi
+  exit 1
 fi
 
 # Fetch and report only: nothing is pulled, applied, committed or pushed, so

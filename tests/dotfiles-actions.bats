@@ -187,7 +187,7 @@ copy_cli() {
   copy_cli
   sed 's/^#   dotfiles plugin remove <name> \[--yes\]/#   dotfiles plugin remove <name>        /' \
     "$REPO_ROOT/bin/dotfiles-plugin" > "$TEST_DIR/repo/bin/dotfiles-plugin"
-  ! cmp -s "$REPO_ROOT/bin/dotfiles-plugin" "$TEST_DIR/repo/bin/dotfiles-plugin"
+  ! cmp -s "$REPO_ROOT/bin/dotfiles-plugin" "$TEST_DIR/repo/bin/dotfiles-plugin" || false
   run bash "$TEST_DIR/repo/bin/dotfiles" actions --check
   [ "$status" -eq 1 ]
   [[ "$output" == *"plugin: dotfiles plugin remove <name>"*"takes no --yes"* ]] || { echo "$output"; return 1; }
@@ -197,7 +197,7 @@ copy_cli() {
   copy_cli
   awk '/^  sync\)$/ { insync = 1 } insync && /# unattended:/ { insync = 0; next } { print }' \
     "$REPO_ROOT/bin/dotfiles" > "$TEST_DIR/repo/bin/dotfiles"
-  ! cmp -s "$REPO_ROOT/bin/dotfiles" "$TEST_DIR/repo/bin/dotfiles"
+  ! cmp -s "$REPO_ROOT/bin/dotfiles" "$TEST_DIR/repo/bin/dotfiles" || false
   run bash "$TEST_DIR/repo/bin/dotfiles" actions --check
   [ "$status" -eq 1 ]
   [[ "$output" == *"sync: dotfiles sync"*"takes no --yes"*"unattended"* ]] || { echo "$output"; return 1; }
@@ -339,7 +339,7 @@ copy_cli() {
   copy_cli
   sed 's/confirm_yes "\$yes" "deletes plugin/confirm_yes 1 "deletes plugin/' \
     "$REPO_ROOT/bin/dotfiles-plugin" > "$TEST_DIR/repo/bin/dotfiles-plugin"
-  ! cmp -s "$REPO_ROOT/bin/dotfiles-plugin" "$TEST_DIR/repo/bin/dotfiles-plugin"
+  ! cmp -s "$REPO_ROOT/bin/dotfiles-plugin" "$TEST_DIR/repo/bin/dotfiles-plugin" || false
   run bash "$TEST_DIR/repo/bin/dotfiles" actions --check
   [ "$status" -eq 1 ]
   [[ "$output" == *"plugin: dotfiles plugin remove"*"no yes gate"* ]] || { echo "$output"; return 1; }

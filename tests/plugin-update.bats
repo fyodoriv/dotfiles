@@ -769,3 +769,16 @@ fake_staging() {
   [[ "$output" == *"fix: dotfiles plugin update acme <a tag a trusted key signed>"* ]]
   [[ "$output" != *"fix: dotfiles plugin update acme v1.0.0"* ]]
 }
+
+@test "a manual update without a tag respects the preview's lock warning" {
+  release v1.1.0
+  echo '# local edit' >> "$DEST/modules/acme/doctor.sh"
+  run bash "$CLI" update acme --dry-run < /dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"does not match plugins.lock"* ]]
+  run bash "$CLI" update acme < /dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"does not match plugins.lock"* ]]
+  [ "$(lock_ref)" = v1.0.0 ]
+  grep -qx '# local edit' "$DEST/modules/acme/doctor.sh"
+}

@@ -122,6 +122,36 @@ create_test_repo() {
   grep -q 'git pull --ff-only --no-rebase' "$MORNING_CMD"
 }
 
+@test "morning keeps the briefing but reports a missing doctor (#1756)" {
+  rm "$STUB_DIR/dotfiles-doctor"
+  mkdir "$TEST_DIR/bin"
+  cp "$MORNING_CMD" "$TEST_DIR/bin/"
+  ln -s "$BATS_TEST_DIRNAME/../lib" "$TEST_DIR/lib"
+  run env PATH="$STUB_DIR:/usr/bin:/bin" "$TEST_DIR/bin/morning"
+  [[ "$output" == *"Health check could not start"*"Restore"*"dotfiles doctor"*"Disk: 50GB free"* ]]
+  [[ "$output" != *"Ready to code!"* ]]
+  [ "$status" -ne 0 ]
+}
+
+@test "morning accepts a successful empty doctor report (#1756)" {
+  printf '#!/bin/bash\nexit 0\n' > "$STUB_DIR/dotfiles-doctor"
+  run "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Ready to code!"* && "$output" != *"returned no report"* ]]
+}
+
+@test "morning keeps partial results and names a failed health check (#1756)" {
+  printf '#!/bin/bash\necho "Disk passed"\nexit 2\n' > "$STUB_DIR/dotfiles-doctor"
+  run "$MORNING_CMD"
+  [[ "$output" == *"Disk passed"*"Health check failed"*"Run dotfiles doctor"*"Disk: 50GB free"* ]]
+  [[ "$output" != *"Ready to code!"* ]]
+  [ "$status" -eq 2 ]
+  printf '#!/bin/bash\nexit 1\n' > "$STUB_DIR/dotfiles-doctor"
+  run "$MORNING_CMD"
+  [[ "$output" == *"Health check failed"*"Run dotfiles doctor"* ]]
+  [ "$status" -eq 1 ]
+}
+
 @test "morning script runs doctor" {
   grep -q 'dotfiles-doctor' "$MORNING_CMD"
 }
@@ -184,7 +214,7 @@ create_test_repo() {
   new_head="$(git -C "$replacement" rev-parse HEAD)"
   git -C "$repo" remote set-url origin "$TEST_DIR/replacement.git"
   git -C "$repo" fetch --quiet
-  ! git -C "$repo" merge-base "$old_head" "$new_head"
+  ! git -C "$repo" merge-base "$old_head" "$new_head" || false
   git -C "$repo" config pull.rebase true
 
   run bash "$MORNING_CMD"

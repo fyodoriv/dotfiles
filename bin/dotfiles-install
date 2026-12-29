@@ -111,7 +111,7 @@ preflight() {
     if tool_present "$tool"; then say "  ✓ $label"
     elif ! command -v brew >/dev/null 2>&1; then say "  ✗ $label: brew install $tool"; ok=1
     elif [ "$mode" = check ]; then say "  → $label: will be installed (brew install $tool)"
-    elif say "  → $label: brew install $tool" && brew install "$tool" >/dev/null 2>&1 && tool_present "$tool"; then
+    elif say "  → $label: brew install $tool" && brew install "$tool" </dev/null >/dev/null 2>&1 && tool_present "$tool"; then
       say "  ✓ $label (installed)"
     else say "  ✗ $label: brew install $tool"; ok=1; fi
   done
@@ -633,16 +633,6 @@ cmd_run() {
     no) ;;
     *) if [ -t 0 ] && [ -t 1 ] && [ -z "${DOTFILES_INSTALL_NO_CHECKLIST:-}" ]; then do_checklist=1; fi ;;
   esac
-  if [ "$do_checklist" = 1 ]; then
-    step "Choose what to change"
-    checklist_start="$SECONDS"
-    choices_checklist "$macos" "$with_agents"
-    macos="$CHOICES_MACOS_PREFERENCES"
-    say ""
-    say "  Checklist took $((SECONDS - checklist_start))s."
-    # The run time in the install receipt starts after the questions.
-    SECONDS=0
-  fi
   # Before anything changes: the "before" half of the install receipt.
   receipt_begin "${profile:-core}"
 
@@ -651,7 +641,19 @@ cmd_run() {
   if [ "$new_user" = 1 ] && [ "$with_agents" != 1 ]; then save_choices=1; fi
   preflight install "$save_choices" || { say "Install the missing tools above, then run again. Nothing was changed."; exit 1; }
 
-  if [ "$do_checklist" = 0 ] && [ "$save_choices" = 1 ]; then
+  # jq loads the choices and yq reads any saved answers.
+  if [ "$do_checklist" = 1 ]; then
+    step "Choose what to change"
+    checklist_start="$SECONDS"
+    choices_checklist "$macos" "$with_agents" || exit 1
+    macos="$CHOICES_MACOS_PREFERENCES"
+    local elapsed=$((SECONDS - checklist_start))
+    say ""
+    say "  Checklist took ${elapsed}s."
+    # Keep preflight time but exclude the time spent answering questions.
+    SECONDS="$checklist_start"
+    if [ -n "${RECEIPT_START_S:-}" ]; then RECEIPT_START_S=$((RECEIPT_START_S + elapsed)); fi
+  elif [ "$save_choices" = 1 ]; then
     CHOICES_LAUNCHAGENTS_OFF="$(choices_new_user_launchagents_off)" || exit 1
     say "  New Mac: optional background jobs stay off ($CHOICES_LAUNCHAGENTS_OFF). Turn one on: dotfiles config set launchagents_off '' (or --with-launchagents)."
   fi

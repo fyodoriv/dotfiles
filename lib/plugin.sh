@@ -33,8 +33,15 @@ if [ -f "$(dirname "${BASH_SOURCE[0]}")/plugin-signers.sh" ]; then
   source "$(dirname "${BASH_SOURCE[0]}")/plugin-signers.sh"
 fi
 
+# Assign in the caller's scope to avoid a subshell during hook lookups.
+_plugin_lock_path() {
+  printf -v "$1" '%s' "${DOTFILES_PLUGINS_LOCK:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/plugins.lock}"
+}
+
 plugin_lock_file() {
-  printf '%s' "${DOTFILES_PLUGINS_LOCK:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/plugins.lock}"
+  local lock
+  _plugin_lock_path lock
+  printf '%s' "$lock"
 }
 
 plugin_home() {
@@ -48,9 +55,17 @@ plugin_schema_file() {
 # Prints the locked plugin names, one per line, in lock order.
 plugin_lock_names() {
   local lock
-  lock="$(plugin_lock_file)"
+  _plugin_lock_path lock
   [ -f "$lock" ] || return 0
-  yq -r '.plugins // {} | keys | .[]' "$lock" 2>/dev/null
+  # Only an explicit map, including plugins: {}, can confirm removals.
+  # Join before -e checks the result so an empty map still succeeds.
+  yq eval-all -er '
+    [.] | select(length == 1) | .[0].plugins |
+    select(kind == "map") | keys | join("\n")
+  ' "$lock" 2>/dev/null || {
+    echo "Cannot read plugin map in $lock. Restore a valid plugins.lock." >&2
+    return 1
+  }
 }
 
 # plugin_lock_get <name> <field>: prints one field of a lock entry.

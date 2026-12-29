@@ -73,6 +73,10 @@ and `pmset-drift-watch` stays permanently because it also records
 `pmset -g custom` diffs and the processes alive when power settings change — a
 gap Netdata does not cover.
 
+The load sampler holds one lock while it appends and trims history. If it
+cannot get the lock within 10 seconds, it skips the sample and exits with
+an error. This keeps a concurrent trim from silently dropping a new row.
+
 The JSON logs are content-free on purpose: counts, fixed codes, and check IDs,
 never file contents, paths, or command output. Only the LaunchAgent text logs
 hold free text, and they never leave the Mac. The load samples name processes,
@@ -108,7 +112,7 @@ export both as `0`. `tests/errors-log.bats` fails if any of this goes away.
 | Source | Code | Story | When |
 |---|---|---|---|
 | `doctor` | `check_failed` (with `check`) | US05 | a check still fails at the end of a run |
-| `sync` | `apply_failed`, `default_unknown`, `fetch_failed`, `pull_failed`, `push_failed`, `unmerged` | US05 | the 30-minute sync job could not finish a step; `unmerged` means it stopped on conflict markers or an unfinished merge; `default_unknown` means it could not tell the default branch, so it committed nothing |
+| `sync` | `apply_failed`, `default_unknown`, `fetch_failed`, `local_commits`, `pull_failed`, `push_failed`, `source_unknown`, `unmerged` | US05 | The 30-minute sync job could not finish a step. `unmerged` indicates conflicts or an unfinished merge. `default_unknown` means sync could not tell the default branch. `source_unknown` means sync could not identify the applied checkout. `local_commits` means the applied checkout is ahead or diverged. |
 | `morning` | `pull_failed` | US02 | `morning` could not pull a repo |
 
 Read it:
@@ -506,7 +510,8 @@ token source. `dotfiles telemetry send --dry-run` prints the exact request
 ### Turn it off
 
 - `dotfiles telemetry off` records no. `dotfiles telemetry on` records yes
-  and prints the example and the promise again.
+  and prints the example and the promise again. A fresh yes skips earlier
+  error lines even when the org sink stays the same.
 - At install, each of these records no and prints one line that says so:
   `bin/dotfiles-install run --yes --no-telemetry`, `DOTFILES_TELEMETRY=0`,
   `DO_NOT_TRACK=1`.
@@ -516,8 +521,10 @@ token source. `dotfiles telemetry send --dry-run` prints the exact request
 
 **An answer that cannot be saved** (a full disk, a folder with no write
 permission): `on` and `off` say so, name the file, and exit non-zero. After a
-failed `off`, a marker blocks every send: `telemetry.off` next to the state
-file, and `~/.config/dotfiles/telemetry-off`. The next answer that is saved
+failed `off`, either marker blocks every send and keeps terminal commands
+from starting the daily sender. The markers are `telemetry.off` next to the
+state file and `dotfiles/telemetry-off` under the config folder
+(`XDG_CONFIG_HOME`, by default `~/.config`). The next answer that is saved
 removes both. An `on` then counts as a new yes, so events of the blocked time
 are never sent. When a marker cannot be removed, `on` names it and exits
 non-zero. If neither marker can be written, `off` says that a later run
@@ -633,8 +640,9 @@ nothing is sent. The key is never printed or logged.
 - Each state write takes a short lock, reads the file again, and changes
   only its own fields. The send path never writes the answer. A
   `dotfiles telemetry off` during a send is kept, and the send stops before
-  the next request. A writer that stalls for more than 3 seconds loses the
-  lock; when it wakes up it reads the file again before it writes.
+  the next request. After 3 seconds another writer can take over the lock.
+  Taking over removes the first writer's temporary folder and pending state
+  file. The first writer must read again under a new lock or its write fails.
 - The key is never an argument of a process: jq gets it through its
   environment and curl on stdin.
 - A first send is small. One send takes at most the newest 2,000 events of
@@ -940,6 +948,9 @@ prints one line per check. Every failing line ends with its fix:
 
 - `dotfiles doctor --fix` applies every automatic fix; `--module NAME` limits
   the run; `--json` gives each check's status and fix command for scripts.
+- If `chezmoi doctor` exits with an error before returning check results,
+  `dotfiles doctor` fails the `chezmoi.doctor` check even in quiet mode.
+  Run `chezmoi doctor` directly to see its error.
 - The install ends with it (README quick start), so a new Mac starts with a
   health report.
 - `tests/errors-log.bats` fails when a `fail` line in `bin/dotfiles-doctor`

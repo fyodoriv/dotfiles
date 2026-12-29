@@ -344,7 +344,7 @@ release_shared_signer_fence() {
   [ -f dotfiles-acme-tools/.gitignore ]
   [ -f dotfiles-acme-tools/.github/workflows/ci.yml ]
   [ "$(yq -r .name dotfiles-acme-tools/dotfiles-plugin.yaml)" = acme-tools ]
-  ! grep -rq '@NAME@' dotfiles-acme-tools
+  ! grep -rq '@NAME@' dotfiles-acme-tools || false
   DOTFILES_CORE="$REPO_ROOT" run bats dotfiles-acme-tools/tests
   echo "$output"
   [ "$status" -eq 0 ]

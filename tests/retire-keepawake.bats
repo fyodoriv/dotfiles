@@ -112,6 +112,26 @@ EOF
   [ "$status" -eq 1 ]
 }
 
+@test "a registered job and an old marker cannot identify a replacement session" {
+  stub_launchctl_and_osascript true
+  plist com.dotfiles.agent-keepawake
+  touch "$TEST_DIR/manager-loaded"
+  printf 'owner=dotfiles-agent-keepawake\nstarted_at=2026-12-20T00:00:00Z\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
+  run bash "$RETIRE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Review the session"* ]]
+  [ -f "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
+  [ ! -e "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
+  run bash "$RETIRE" --keep-session
+  [ "$status" -eq 0 ]
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
+  [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
+  run bash "$RETIRE" --check
+  [ "$status" -eq 0 ]
+  run grep -q 'end session' "$CALL_LOG"
+  [ "$status" -eq 1 ]
+}
+
 @test "a failed Amphetamine session query stays pending across retries without ending a session" {
   stub_launchctl_and_osascript true
   plist com.dotfiles.agent-keepawake
@@ -158,10 +178,12 @@ EOF
   [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
   [ ! -s "$CALL_LOG" ]
 
-  stub_launchctl_and_osascript true
+  stub_launchctl_and_osascript false
   run bash "$RETIRE"
   [ "$status" -eq 0 ]
-  grep -q 'end session' "$CALL_LOG"
+  grep -q 'session is active' "$CALL_LOG"
+  run grep -q 'end session' "$CALL_LOG"
+  [ "$status" -eq 1 ]
   [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
 }
 
@@ -248,7 +270,7 @@ EOF
 
   run bash "$RETIRE" --dry-run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"would end the manager-owned Amphetamine session"* ]]
+  [[ "$output" == *"an active Amphetamine session needs manual review"* ]]
   [ -f "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
   [ -f "$STATE_DIR/agent-keepawake-amphetamine-owner" ]
   [ ! -e "$STATE_DIR/agent-keepawake-amphetamine-retirement-pending" ]
@@ -256,7 +278,7 @@ EOF
   [ "$status" -eq 1 ]
 }
 
-@test "retirement ends the manager-owned session and backs up both retired plists" {
+@test "retirement backs up both plists and clears the marker after session review" {
   stub_launchctl_and_osascript true
   printf 'owner=dotfiles-agent-keepawake\nclosed_display=enabled\n' > "$STATE_DIR/agent-keepawake-amphetamine-owner"
   printf 'stale\n' > "$STATE_DIR/agent-keepawake-amphetamine-error"
@@ -267,9 +289,13 @@ EOF
   cp "$AGENTS/com.dotfiles.cascade-caffeinate.plist" "$TEST_DIR/cascade.plist"
 
   run bash "$RETIRE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Review the session"* ]]
+  run grep -q 'end session' "$CALL_LOG"
+  [ "$status" -eq 1 ]
+  stub_launchctl_and_osascript false
+  run bash "$RETIRE"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"ended manager-owned Amphetamine session"* ]]
-  grep -q 'end session' "$CALL_LOG"
   grep -q 'launchctl bootout gui/'"$UID"'/com.dotfiles.agent-keepawake' "$CALL_LOG"
   grep -q 'launchctl bootout gui/'"$UID"'/com.dotfiles.cascade-caffeinate' "$CALL_LOG"
   [ ! -e "$AGENTS/com.dotfiles.agent-keepawake.plist" ]
@@ -309,7 +335,7 @@ EOF
   [ -f "$AGENTS/com.dotfiles.sleepwatcher.plist" ]
   [ ! -e "$STATE_DIR/agent-keepawake-caffeinate.tsv.tmp.2147483647" ]
   [ -e "$STATE_DIR/agent-keepawake-caffeinate.tsv.tmp.$$" ]
-  ! grep -q 'sleepwatcher' "$CALL_LOG"
+  ! grep -q 'sleepwatcher' "$CALL_LOG" || false
   ! grep -q 'pmset' "$CALL_LOG"
 }
 

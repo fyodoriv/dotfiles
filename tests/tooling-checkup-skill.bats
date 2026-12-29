@@ -120,7 +120,7 @@ make_tooling_root() {
 @test "tooling-checkup shell scripts pass shellcheck and avoid env shebangs" {
   command -v shellcheck >/dev/null || skip "shellcheck not installed"
   shellcheck -S warning "$SCRIPTS"/*.sh
-  ! grep -l '^#!/usr/bin/env' "$SCRIPTS"/*.sh
+  ! grep -l '^#!/usr/bin/env' "$SCRIPTS"/*.sh || false
   for script in "$SCRIPTS"/*.py; do python3 -m py_compile "$script"; done
 }
 
@@ -227,7 +227,7 @@ run_inventory_with_origin() {
   [[ "$output" == *"ship      PR #7 feat/ghe: Enterprise work"* ]]
   grep -q "^GH_HOST=github.example.com pr list -R acme/alpha " "$TEST_DIR/gh.log"
   # A host listed in TOOLING_CHECKUP_GH_HOSTS needs no gh auth status call.
-  ! grep -q "auth status" "$TEST_DIR/gh.log"
+  ! grep -q "auth status" "$TEST_DIR/gh.log" || false
 
   rm -rf "$TEST_DIR/tooling" "$TEST_DIR/origin.git" "$TEST_DIR/gh.log"
   FAKE_GH_AUTH_HOSTS="github.example.com" \
@@ -406,7 +406,7 @@ EOF
     --verdict "healthy" --metric claude_echo_p95_ms=250
   [ "$status" -eq 0 ]
   [ -f "$TEST_DIR/state/last-run.json" ]
-  ! grep -q "$TEST_HOME" "$TEST_DIR/state/last-run.json"
+  ! grep -q "$TEST_HOME" "$TEST_DIR/state/last-run.json" || false
 
   printf '#!/bin/sh\necho "1.1.0 (Claude Code)"\n' > "$bin/claude"
   git_q -C "$TOOLING/alpha" commit --allow-empty -m "feat: newer"
@@ -845,7 +845,7 @@ broken file://$feeds/missing.xml"
   # A fork checkout lists PRs on its parent repo.
   grep -F -q 'parent' "$SKILL_DIR/SKILL.md"
   # Conflicts merge the default branch in; no force-push.
-  ! grep -q 'force-with-lease' "$SKILL_DIR/SKILL.md"
+  ! grep -q 'force-with-lease' "$SKILL_DIR/SKILL.md" || false
   # The fast path must not skip Phase 2 while a contributor PR is open.
   grep -F -q 'no open pull request of yours' "$SKILL_DIR/SKILL.md"
 }
@@ -855,7 +855,7 @@ broken file://$feeds/missing.xml"
   grep -F -q '`ship` on a `PR #N` line' "$SKILL_DIR/SKILL.md"
   # A wrap-up draft continues from its Pending list.
   grep -F -q '## Pending' "$SKILL_DIR/SKILL.md"
-  ! grep -q 'force-with-lease' "$SKILL_DIR/SKILL.md"
+  ! grep -q 'force-with-lease' "$SKILL_DIR/SKILL.md" || false
   # Drafts are worked in a worktree; person-only items go to the questionnaire.
   grep -F -q 'in a new worktree (never the live checkout)' "$SKILL_DIR/SKILL.md"
   grep -F -q 'Phase 11' "$SKILL_DIR/SKILL.md"
@@ -1121,9 +1121,9 @@ run_dashboard_export() {
   printf '{"time":"2026-10-05T10:00:00+00:00","verdict":"broken: SecretCorp proxy down","metrics":{}}\n' >> "$TEST_DIR/state/history.jsonl"
   run run_dashboard_export
   [ "$status" -eq 0 ]
-  ! grep -qiE 'secretcorp|hiddenteam' "$TEST_DIR"/out/*.json
-  ! grep -qE 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-|AKIA[0-9A-Z]{16}' "$TEST_DIR"/out/*.json
-  ! grep -qF "$HOME" "$TEST_DIR"/out/*.json
+  ! grep -qiE 'secretcorp|hiddenteam' "$TEST_DIR"/out/*.json || false
+  ! grep -qE 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-|AKIA[0-9A-Z]{16}' "$TEST_DIR"/out/*.json || false
+  ! grep -qF "$HOME" "$TEST_DIR"/out/*.json || false
   grep -qF '[redacted]' "$TEST_DIR/out/runs.json"
   # The real private-pattern file, when this machine has one.
   local real_home env_file
@@ -1155,7 +1155,7 @@ run_dashboard_export() {
   printf '{"time":"2026-10-05T10:00:00+00:00","verdict":"broken: Secret Corp proxy down, mail a@b.example","metrics":{}}\n' >> "$TEST_DIR/state/history.jsonl"
   run run_dashboard_export
   [ "$status" -eq 0 ]
-  ! grep -qiE 'secret[[:space:]]corp' "$TEST_DIR"/out/*.json
+  ! grep -qiE 'secret[[:space:]]corp' "$TEST_DIR"/out/*.json || false
   grep -qF '[private]' "$TEST_DIR/out/latest.json"
   grep -qF '[email]' "$TEST_DIR/out/latest.json"
 }
@@ -1180,7 +1180,7 @@ JSON
   [ "$output" = '[{"hour":"2026-10-26T00:00Z","max_swap_mb":9,"mean_load1":20,"min_free_mem_pct":70,"overload_samples":1,"peak_load1":30,"samples":2}]' ]
   run jq -c '.' "$TEST_DIR/out/agent_time.json"
   [ "$output" = '[{"calls":2,"day":"2026-10-25","failed_calls":1,"project":"dotfiles","tool_hours":1.5},{"calls":1,"day":"2026-10-25","failed_calls":0,"project":"other","tool_hours":0.1}]' ]
-  ! grep -qi secretcorp "$TEST_DIR"/out/*.json
+  ! grep -qi secretcorp "$TEST_DIR"/out/*.json || false
   run jq -r '[.[].id] | join(",")' "$TEST_DIR/out/manifest.json"
   [ "$output" = "runs,latest,gate,doctor,load,agent_time" ]
   grep -q 'data-source="load"' "$SKILL_DIR/dashboard/index.html"
@@ -1451,7 +1451,7 @@ export_dashboard() {
   [ "$status" -eq 0 ]
   grep -q -- '-oiE -f /dev/fd/' "$TEST_DIR/grep-args"
   grep -q -- '-icE -f /dev/fd/' "$TEST_DIR/grep-args"
-  ! grep -q zzfixtureword "$TEST_DIR/grep-args"
+  ! grep -q zzfixtureword "$TEST_DIR/grep-args" || false
   ! grep -q zzfixtureword "$TEST_DIR/out/runs.json"
 }
 

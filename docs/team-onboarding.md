@@ -255,15 +255,11 @@ Collect these into a Slack thread during rollout weeks to spot who needs help.
 
 ## Upgrading from core to full
 
-Team members who want more can upgrade anytime:
+To change the saved profile and apply it, run:
 
 ```bash
-# Re-run chezmoi init and select "full" at the profile prompt
-chezmoi init --source ~/apps/dotfiles --apply
-# Answer "full" when asked for profile
+dotfiles profile full
 ```
-
-This adds the remaining modules. Run `dotfiles doctor --fix` after to ensure everything is configured.
 
 ---
 
@@ -277,30 +273,35 @@ Use **rebase** for a clean history:
 
 ```bash
 # Add upstream remote (one-time)
-git remote add upstream git@github.com:ORIGINAL-OWNER/dotfiles.git
+git remote add upstream https://github.com/fyodoriv/dotfiles.git
 
 # Sync with upstream
 git fetch upstream
-git rebase upstream/main
+git rebase upstream/feat/chezmoi
 ```
 
 If you prefer **merge** (preserves fork-specific history):
 
 ```bash
 git fetch upstream
-git merge upstream/main
+git merge upstream/feat/chezmoi
 ```
 
 ### Resolving conflicts
 
-The most common conflict is in `.chezmoi.yaml.tmpl` where you've changed defaults for your org. When a conflict occurs:
+When `.chezmoi.yaml.tmpl` conflicts, edit it by hand. Keep your team's
+defaults and incorporate the upstream changes. Remove the conflict markers.
+During a rebase, `--ours` selects the upstream side and `--theirs` selects
+the fork commit being replayed. During a merge from upstream, `--ours`
+selects the fork. Taking either whole file can discard changes.
 
 ```bash
-# Keep YOUR version of .chezmoi.yaml.tmpl (your org's defaults matter)
-git checkout --ours .chezmoi.yaml.tmpl
 git add .chezmoi.yaml.tmpl
-git rebase --continue
+git diff --cached -- .chezmoi.yaml.tmpl
 ```
+
+Check the staged result before continuing. Once all conflicts are resolved,
+run `git rebase --continue` for a rebase or `git merge --continue` for a merge.
 
 For conflicts in `Brewfile.core` and `Brewfile.full`, manually merge to keep both upstream packages and your team's additions.
 

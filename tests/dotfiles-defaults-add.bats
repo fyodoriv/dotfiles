@@ -107,7 +107,7 @@ teardown() {
 }
 
 @test "defaults-add defaults to macos module" {
-  run "$FAKE_DOTFILES/bin/dotfiles-defaults-add" com.example test value bool
+  run "$FAKE_DOTFILES/bin/dotfiles-defaults-add" com.example test true bool
   [ "$status" -eq 0 ]
   grep -q 'check_defaults "macos.test"' "$FAKE_DOTFILES/modules/macos/doctor.sh"
 }
@@ -121,7 +121,7 @@ teardown() {
 }
 
 @test "defaults-add defaults to core script" {
-  run "$FAKE_DOTFILES/bin/dotfiles-defaults-add" com.example test value bool
+  run "$FAKE_DOTFILES/bin/dotfiles-defaults-add" com.example test true bool
   [ "$status" -eq 0 ]
   jq -e '.[] | select(.script == "core")' "$FAKE_DOTFILES/data/macos-defaults.json"
 }
@@ -162,4 +162,25 @@ teardown() {
   [ "$status" -eq 0 ]
   grep -q '# Existing check' "$FAKE_DOTFILES/modules/macos/doctor.sh"
   grep -q 'check_defaults "macos.autohide"' "$FAKE_DOTFILES/modules/macos/doctor.sh"
+}
+
+@test "defaults-add writes JSON booleans and numeric doctor expectations" {
+  local value expected number
+  for value in 1 0 true false; do
+    case "$value" in
+      1|true) expected=true; number=1 ;;
+      0|false) expected=false; number=0 ;;
+    esac
+    run "$FAKE_DOTFILES/bin/dotfiles-defaults-add" com.example "test$value" "$value" bool
+    [ "$status" -eq 0 ]
+    jq -e --argjson expected "$expected" '.[-1].value == $expected' "$FAKE_DOTFILES/data/macos-defaults.json"
+    grep -Fq "\"test$value\" \"$number\" \"bool\"" "$FAKE_DOTFILES/modules/macos/doctor.sh"
+  done
+}
+
+@test "defaults-add rejects invalid booleans before editing either file" {
+  run "$FAKE_DOTFILES/bin/dotfiles-defaults-add" com.example test typo bool
+  [ "$status" -eq 1 ]
+  [ "$(cat "$FAKE_DOTFILES/data/macos-defaults.json")" = '[]' ]
+  [ "$(cat "$FAKE_DOTFILES/modules/macos/doctor.sh")" = '#!/bin/bash' ]
 }

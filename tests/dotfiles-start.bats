@@ -103,7 +103,7 @@ agent() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"not installed on this Mac yet"* ]]
   [[ "$output" == *"Next: dotfiles install run --yes"* ]]
-  ! called install
+  ! called install || false
   ! called "chezmoi apply"
 }
 
@@ -116,7 +116,7 @@ agent() {
 @test "with a saved config and no chezmoi, start --yes runs the installer" {
   installed
   rm "$TEST_DIR/fakebin/chezmoi"
-  ! PATH="$TEST_DIR/fakebin:/usr/bin:/bin" command -v chezmoi
+  ! PATH="$TEST_DIR/fakebin:/usr/bin:/bin" command -v chezmoi || false
   PATH="$TEST_DIR/fakebin:/usr/bin:/bin" start --yes
   [ "$status" -eq 0 ]
   [ "$(grep -cx 'install run --yes' "$CALLS")" -eq 1 ]
@@ -141,6 +141,32 @@ agent() {
   called "chezmoi apply"
   # The apply ends with the doctor pass, as a plain `dotfiles apply` does.
   grep -qx "doctor --fix --quiet" "$CALLS"
+}
+
+@test "start distinguishes unreadable history from an empty history (#1756)" {
+  installed
+  recorded
+  touch "$STATS"
+  start
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no doctor run recorded yet"* ]]
+  rm "$STATS"
+  mkdir "$STATS"
+  start
+  [[ "$output" == *"Cannot read doctor history"*"Check access"*"Next: dotfiles doctor"* ]]
+  [[ "$output" != *"no doctor run recorded"* ]]
+  [ "$status" -eq 1 ]
+}
+
+@test "start rejects a truncated latest doctor report (#1756)" {
+  installed
+  recorded
+  doctor_ran 0
+  printf '{"task":"doctor","timestamp":"%s","pass":500,' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$STATS"
+  start
+  [[ "$output" == *"last health report is incomplete"*"Next: dotfiles doctor"* ]]
+  [[ "$output" != *"checks passed"* && "$output" != *"Nothing needs you"* ]]
+  [ "$status" -ne 0 ]
 }
 
 @test "up to date: nothing needs you, and nothing runs but read-only checks" {
@@ -259,7 +285,7 @@ agent() {
 @test "the start screen never uses sudo" {
   installed
   FAKE_STATUS=" M .zshrc" start --yes
-  ! called sudo
+  ! called sudo || false
   ! grep -v '^[[:space:]]*#' "$REPO_ROOT/bin/dotfiles-start" | grep -qw sudo
 }
 

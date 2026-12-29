@@ -168,13 +168,13 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `auto_sync` | `false` | Opt in to dotfiles sync every 30 minutes and tooling sync hourly. The applied checkout fast-forwards and reapplies. Public pushes require a person. Set `true` or `false` in `~/.config/chezmoi/chezmoi.yaml` and run `dotfiles apply`. |
 | *(not prompted)* | `podman_idle_machine` | empty (off) | Local Podman machine eligible for an idle stop. See [idle container VMs](docs/what-gets-changed.md#idle-container-vms). |
 | *(not prompted)* | `podman_idle_minutes` | 30 | Minimum idle time for an opted-in Podman machine. |
-| *(not prompted)* | `owner_machine` | `true` only for the repo owner's git email | Turns on owner-only parts: the `personal-machine` doctor module, the owner-only agent rules (`config/agentfile-owner-rules.yaml`). Derived from your git identity, so a new user gets `false`. Override it in `~/.config/chezmoi/chezmoi.yaml`. |
+| *(not prompted)* | `owner_machine` | `true` only for the repo owner's git email | Turns on owner-only parts: the `personal-machine` doctor module, the owner-only agent rules and their skill (`config/agentfile-owner-rules.yaml`). Derived from your git identity, so a new user gets `false`. Override it in `~/.config/chezmoi/chezmoi.yaml`. |
 | *(not prompted)* | `endpoint_hardening` | `owner_machine` | Runs the endpoint-hardening scripts (`run_after_endpoint-security.sh`, `run_at_login_endpoint-bootstrap.sh`) and the `com.dotfiles.endpoint-bootstrap` and `com.dotfiles.adhoc-sign-bottles` LaunchAgents. Turning the setting off removes both jobs on the next apply. They ad-hoc sign Homebrew bottles and link shims into the Homebrew prefix for an endpoint-security agent. Off on a new user's Mac, so the install writes nothing outside `$HOME`. `DOTFILES_MANAGED_ENDPOINT=1` (endpoint-policy safe mode) turns the scripts on too. Set `true` in `~/.config/chezmoi/chezmoi.yaml` and run `chezmoi init` then `dotfiles apply` on a Mac with such an agent. With it off, the security doctor skips the endpoint-only bash PATH, Homebrew-sandbox and python publisher checks. Common zsh PATH checks still run. |
 | *(not prompted)* | `uv_python_downloads_never` | `false` | Keep unattended uv operations on installed Python versions. See [the uv download policy](docs/what-gets-changed.md#python-downloads-with-uv). |
 | *(not prompted)* | `shell_mlx_autostart` | `false` | Legacy unsupported MLX text server. See [shell startup](docs/local-llm.md#shell-startup). |
 | *(not prompted)* | `macos_preferences` | `owner_machine` | Lets `dotfiles apply` run `macos.sh` (and `macos-visual.sh`, `macos-apps.sh` on full, plus `macos-trackpad.sh`), and lets `dotfiles doctor --fix` repair the `macos` checks. Off on a new user's Mac: an install changes no `defaults` key, Dock item, login item, or `pmset` value. Opt in with `dotfiles-install run --with-preferences`, or `dotfiles config set macos_preferences true`, then `dotfiles apply`. Preview each key first: `dotfiles defaults-preview --changed`. |
 | *(not prompted)* | `macos_groups_off` | *(none)* | macOS preference groups to leave alone while `macos_preferences` is on (`defaults-core`, `power`, `defaults-visual`, `defaults-apps`, `login-items`, `trackpad`). The install checklist saves it; `dotfiles config set macos_groups_off power,trackpad`, then `dotfiles apply`. Items and their "you lose" lines: `data/install-choices.json`. |
-| *(not prompted)* | `launchagents_off` | *(none)* | Optional `com.dotfiles.*` LaunchAgents to leave off, by short name (`load-sampler`, `agent-scratch-prune`, `pmset-drift-watch`, `chrome-dock-guard`, `agent-browser-chrome`, `atuin-daemon`, `rancher-desktop`). The install checklist saves it, and a fresh install on a new Mac starts with all of them off (`--with-launchagents` keeps them on). `apply` unloads a listed job; `dotfiles doctor` and `launchagent-drift` skip it. |
+| *(not prompted)* | `launchagents_off` | *(none)* | Optional `com.dotfiles.*` LaunchAgents to leave off, by short name (`load-sampler`, `agent-scratch-prune`, `pmset-drift-watch`, `chrome-dock-guard`, `agent-browser-chrome`, `atuin-daemon`, `rancher-desktop`, `opencode-serve` even with OpenCode 1). The install checklist saves it, and a fresh install on a new Mac starts with all of them off (`--with-launchagents` keeps them on). `apply` unloads a listed job; `dotfiles doctor` and `launchagent-drift` skip it. |
 | *(not prompted)* | `capslock_control` | `owner_machine` | Maps Caps Lock to Control through the `com.dotfiles.capslock-control` LaunchAgent (and `macos-visual.sh` on full). Off on a new user's Mac, so Caps Lock stays Caps Lock. Set `true` in `~/.config/chezmoi/chezmoi.yaml`, then run `chezmoi init` and `dotfiles apply`, to opt in; set `false` to opt out. The apply unloads the agent and clears the live Caps Lock → Control mapping (only when it is the sole key remap). |
 | *(not prompted)* | `gh_admin_scopes` | `false` | The git doctor requires `repo` for private pull requests. Enable this option to also check `workflow` for HTTPS pushes that change GitHub Actions workflows. Set with `dotfiles config set gh_admin_scopes true`; existing saved values stay unchanged. The doctor checks complete scope names for the active account and treats unavailable scope evidence as missing. Update `gh` if it does not support `auth status --active`. |
 | *(not prompted)* | `vim_config` | `auto` | Who owns `~/.vimrc`. `auto` keeps your own vim config and links the [beginner setup](docs/vim.md) only when you have none. `dotfiles` uses the setup and saves yours first. `mine` keeps dotfiles out and brings a saved `~/.vimrc` back. |
@@ -221,7 +221,7 @@ During `chezmoi init`, you'll be prompted for these values. They're stored in `~
 | *(not prompted)* | `heavy_run_exclusive_wait_seconds` | 900 | Seconds an exclusive run waits before returning retry status 75. The `HEAVY_RUN_EXCLUSIVE_WAIT` env var wins. |
 | *(not prompted)* | `heavy_run_max_load` | off | 1-minute load average above which `heavy-run` starts no extra run once `heavy_run_load_floor` runs go (memory pressure always applies). `auto` lets heavy-run set and tune the cap ([how](docs/agent-hooks.md#auto-load-cap)). The `HEAVY_RUN_MAX_LOAD` env var wins. |
 | *(not prompted)* | `heavy_run_load_floor` | 2 | While fewer `heavy-run` runs than this go, the load cap does not hold the next run, so load from agent sessions cannot stall the queue ([why](docs/agent-hooks.md#load-floor)). Memory checks still apply. 0 or 1 = the cap holds every extra run. The `HEAVY_RUN_LOAD_FLOOR` env var wins. |
-| *(not prompted)* | `heavy_run_busy_load_rule` | `0` | `1` = the load cap also reads the processor: a run waits only when the load of the last 30 s is over the cap and the processor is 50% busy or more, and always when the load is over 8 x cores with the processor under 35%. A command that last passed within 10 s goes first and skips the cap and the ramp, with no extra slot. On or off, each held minute logs both decisions to `~/.local/state/heavy-run/load-rule.tsv`; `heavy-run --load-report` sums 7 days. |
+| *(not prompted)* | `heavy_run_busy_load_rule` | `0` | `1` = the load cap also reads the processor: a run waits only when the load of the last 30 s is over the cap and the processor is 50% busy or more, and always when the load is over 8 x cores with the processor under 35%. A command that last passed within 10 s goes first and skips the cap and the ramp, with no extra slot. On or off, each held minute logs both decisions to `~/.local/state/heavy-run/load-rule.tsv`; `heavy-run --load-report [days]` sums 7 days by default, and prints the waiting hours by reason and place (head of the queue or behind it). |
 | *(not prompted)* | `heavy_run_short_seconds` | 60 | Commands within this limit go shortest first by last successful duration. While an exclusive run waits, commands start around it unless the running ones end within 60 seconds, or their end is unknown in the last 120 seconds of its wait ([how](docs/agent-hooks.md#short-runs-first-and-wait-reasons)). 0 = arrival order only. The `HEAVY_RUN_SHORT_SECONDS` env var wins. |
 | *(not prompted)* | `heavy_run_min_free_pct` | 25 | Free memory, in percent of RAM, below which `heavy-run` starts no extra run while others run; the first run always starts. 0 = off. The `HEAVY_RUN_MIN_FREE_PCT` env var wins. |
 | *(not prompted)* | `heavy_run_min_free_disk_gb` | 15 | Free disk, in GB on the volume of `$HOME`, below which `heavy-run` starts no run, the first one too: a full disk fails every run. The wait reason is `free disk <n> GB below <floor> GB`. 0 = off; the default is 0 when `CI=true`. The `HEAVY_RUN_MIN_FREE_DISK_GB` env var wins. |
@@ -375,7 +375,7 @@ See [docs/forking-guide.md](docs/forking-guide.md) for the full variable referen
 
 ### Uninstalling
 
-If you decide dotfiles isn't for you, you can cleanly remove everything:
+To disconnect this checkout and keep your personal files:
 
 ```bash
 dotfiles uninstall --dry-run   # preview what will be removed (no changes made)
@@ -384,18 +384,21 @@ dotfiles uninstall             # remove for real
 
 **What it does:**
 1. **Unloads LaunchAgents** — stops and removes all `com.dotfiles.*` scheduled tasks
-2. **Removes symlinks** — deletes only symlinks that point back into the dotfiles repo (e.g., `~/.zshrc`, `~/.gitconfig`, `~/.zshenv`)
+2. **Removes symlinks** — checks each managed link against its expected file in the CLI checkout or the source reported by `chezmoi source-path`. For example, `~/.zshrc` must point to `home/zshrc` in one of those checkouts.
+3. **Cleans up Git settings** — removes this checkout’s hooks path from a regular `~/.gitconfig` and clears the matching editor setting when it removes the managed `~/.git-editor` link.
 
 **What it preserves (never touched):**
 - `~/.zshrc.local` — your personal shell customizations
 - `~/.gitconfig.local` — your name, email, and signing key
 - `~/.zshenv.secrets` — API keys and tokens
 
-**To fully remove the repo after uninstalling:**
-
-```bash
-rm -rf ~/apps/dotfiles
-```
+Before deleting the checkout, save uncommitted and unpushed work. Check
+`git config --global --includes --show-origin --get-regexp '^core\.(editor|hookspath)$'`.
+Remove any remaining references to the checkout or the removed editor
+from personal overrides. No output with exit status 1 and no error means
+Git found neither key in the global file it read or its active includes
+(such as `~/.gitconfig.local`). This check excludes system and repository
+settings and any conditional includes inactive in this directory.
 
 After uninstalling, macOS defaults (key repeat speed, Dock behavior, etc.) remain as-is — they don't revert automatically. Reset them manually in System Settings if needed.
 
@@ -567,6 +570,27 @@ dotfiles apply --if-changed # skip the apply when nothing changed and chezmoi st
 dotfiles diff               # preview pending changes without writing
 ```
 
+`dotfiles update` takes the shared lock before pulling and keeps it through
+apply and its quiet doctor check. If another job holds the lock, update waits
+up to 120 seconds, then exits with status 75 without changing the checkout.
+Retry after the job finishes.
+`dotfiles apply --pull` also waits for the lock before pulling.
+
+If files applied but checks still fail, `dotfiles apply` exits with status 3.
+`dotfiles update` reports the checks, continues through agent sync, package
+updates and the final doctor pass, then exits with a failure. Run
+`dotfiles doctor` for repair steps. A failed file apply still stops the update.
+
+**First update from a December 2026 checkout.** The old updater pulls before
+locking. On a clean `feat/chezmoi` checkout, run these commands once to hold
+the lock through the first pull and apply, then start the new updater.
+
+```bash
+cd "$(dotfiles cd)" &&
+bash -c 'source lib/lock.sh && wait_for_lock bootstrap 120 && git pull --ff-only && DOTFILES_LOCK_HOLDER=$$ bin/dotfiles apply --no-fix' &&
+bin/dotfiles update
+```
+
 The update prints the duration of each phase it ran. If it receives TERM,
 INT, HUP or ALRM, it writes the completed times and the elapsed time of the
 current phase to stderr, then exits. The final doctor check warns if the
@@ -618,7 +642,13 @@ dotfiles doctor --trends     # show pass/fail/fix trend over time
 `dotfiles doctor --list` first to copy the exact ID. See
 [override storage](docs/faq.md#how-do-i-permanently-skip-a-check).
 
-**What `--fix` does (and doesn't do):** creates missing symlinks, loads LaunchAgents, sets git config defaults, and installs missing Homebrew packages. It **never** deletes files, overwrites personal config (`~/.zshrc.local`, `~/.gitconfig.local`), or runs destructive commands. Safe to run repeatedly.
+**Before `dotfiles doctor --fix` or `dotfiles apply`**, commit or back up
+edits to tracked files in `git-hooks/` in the applied checkout. Git repair
+restores changed hooks from `HEAD`. This discards staged and unstaged edits.
+
+Repair also creates missing symlinks, loads LaunchAgents, sets Git defaults
+and installs missing Homebrew packages. Keep personal settings in
+`~/.zshrc.local` and `~/.gitconfig.local`.
 
 The AC timer repair uses cached sudo credentials when available and returns
 without a password prompt otherwise. If quiet output lists
@@ -1317,9 +1347,9 @@ This repo is designed for team adoption. Fork it, then run through the setup:
    chezmoi init --source ~/apps/dotfiles --apply
    ```
 
-3. **Set up personal git config:** The first apply asks for your name and email when the file is missing or still holds the example values, and writes it after your answers. To do it by hand, copy the example and fill them in:
+3. **Set up personal git config:** The first apply asks for your name and email when the file is missing or still holds the example values, and writes it after your answers. For manual setup, copy the example only if the file is missing. Then edit your details in place.
    ```bash
-   cp ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
+   cp -n ~/apps/dotfiles/gitconfig.local.example ~/.gitconfig.local
    # Edit ~/.gitconfig.local with your details
    ```
 
@@ -1339,9 +1369,9 @@ This repo is designed for team adoption. Fork it, then run through the setup:
 **Add a Homebrew package:**
 
 ```bash
-dotfiles brew-add ripgrep                  # CLI tool
+dotfiles brew-add broot                    # CLI tool
 dotfiles brew-add firefox --cask           # GUI app
-dotfiles brew-add gradle --full-only       # only in full profile
+dotfiles brew-add maven --full-only        # only in full profile
 ```
 
 This updates both profile Brewfiles by default. Use `--full-only` for full extras or `--enterprise` for the enterprise block in the installer. Run `dotfiles apply` to install.
@@ -1439,7 +1469,7 @@ about 2 seconds and prints one line each:
 - **Set up**: is dotfiles installed here (chezmoi and its config), and which profile.
 - **Applied**: the same test as `dotfiles apply --if-changed`: files that wait to be applied, or a source that moved since the last full apply.
 - **Background jobs**: how many `com.dotfiles.*` LaunchAgents are loaded.
-- **Health**: the last doctor run (`--health` runs a fresh `dotfiles-doctor --quiet`).
+- **Health**: the last doctor run (`--health` runs a fresh `dotfiles-doctor --quiet`). Unreadable history or an incomplete report makes the start screen exit 1 and ask you to run `dotfiles doctor`.
 - **Update**: commits behind the remote (a background fetch at most once an hour).
 
 Then a numbered "Needs you" list and a `Next:` line with the exact command.
@@ -1723,21 +1753,21 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 
 | Script | Description | Schedule |
 |--------|-------------|----------|
-| `cleanup` | Reclaim disk from caches, logs, and build artifacts (`--caches`: package caches only). Gradle caches and `/tmp` `node_modules` folders [in use stay](docs/what-gets-changed.md#temp-cleanup-limits) | On demand, after Topgrade, or from the disk guard (`--caches`) |
+| `cleanup` | Reclaim disk from caches, logs, and build artifacts (`--caches`: package caches only). If removing a cache directory, Node compile cache or user logs fails, cleanup names it, continues and exits 1. Gradle caches and `/tmp` `node_modules` folders [in use stay](docs/what-gets-changed.md#temp-cleanup-limits) | On demand, after Topgrade, or from the disk guard (`--caches`) |
 | `local-models` | Track the Ollama models your apps reserve in `.agents/local-models`: `status`, `check`, `ensure` (installs Ollama and pulls missing reserved models only when needed), `prune --yes` (removes unreserved old family members after a prompt check and aged unreserved models; dry run without `--yes`), `migrate [--yes]` (retires old family tags; exits 1 on a stale reservation). See [local AI models](#local-ai-models) | On demand; prune every 6 hours |
 | `agent-scratch-prune` | Prune unused fnm links older than 72 hours, keeping links named by live programs and saved shell snapshots. Reclaim disk that AI agents leave behind: idle `node_modules`/`.venv`/Cargo `target`, clean pushed worktrees in `~/.codex/worktrees`, old scratch folders in `~/.local/state`, and agent temp entries in the macOS per-user temp folder idle 3 days. Scratch, goal and temp entries stay if any checkout inside is dirty, locked, recently used, protected, or has commits missing from remote-tracking refs. The check includes local branches and stashes and needs no network. `--dry-run` lists what would go | Every 6 hours (scratch below 150 GB, fnm at any free space) and during [work-session maintenance](docs/what-gets-changed.md#work-session-maintenance) |
 | `agent-history` | Keep Claude Code session history small without losing it: transcripts unchanged for `--days` (14) that agentsview holds move into verified zstd packs. A dry run by default that prints counts and sizes only; `--apply` moves, `--restore <session>` puts one back ([rule](docs/observability.md#session-history-retention)) | On demand or weekly with `agent_history_days` |
 | `hook-status-native` | Build or roll back the [native status guard](docs/agent-hooks.md) | On demand |
 
 | `dotfiles-git-maintenance` | Register primary checkouts in `~/apps` and `~/apps/tooling` for `git maintenance` and start Git's own scheduler (`org.git-scm.git.*`). `--check` verifies registration and that the loaded scheduler matches its plist. | On `dotfiles apply` and via `git.maintenance_scheduler` doctor fix |
-| `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU; a macOS update check with no answer reads "not checked" | Manual or daily at 8:30 AM when opted in |
+| `morning` | Fast-forward active repos, check health, and summarize notes, disk and CPU. If doctor fails, the briefing finishes and exits nonzero without saying you are ready. A macOS update check with no answer reads "not checked" | Manual or daily at 8:30 AM when opted in |
 | `network-watchdog` | Verify and restore connectivity with signed native TCP probes; `--check-only` is a fast silent 0/1 check. One answering endpoint counts as connected | Once per wake (from `~/.wakeup`) or on demand |
 | `rancher-desktop` | Start Rancher Desktop and wait until the Docker API answers | At login |
 | `dotfiles-quit-relay` | Run a LaunchAgent Chrome so a restart, shut down, or log out can quit it: a small accessory app (`lib/quit-watcher.swift`) gets the quit request that Chrome ignores, and the relay sends Chrome SIGTERM (issue #298). It also runs `agent-tab-window` for a `--silent-launch` Chrome, and `agent-browser-1password` for a Chrome with a profile folder and a CDP port | Inside the agent Chrome LaunchAgent |
 | `agent-browser-chrome-quiet` | Start the agent Chrome without reopening old windows: empty `<profile>/Default/Sessions`, then run Chrome in its place (core option `chrome.quiet_launch`, #913) | Inside the agent Chrome LaunchAgent, when the option is on |
 | `dotfiles-chrome-dock-guard` | Hand a Chrome Dock click from a hidden agent Chrome to your own Chrome (`--classify ARGV`, `--decide WINDOWS ARGV`, and `--selfcheck AUTO WIN OWNER FRONT MISSED` for tests; re-checks the front app every 15s and hands off a missed windowless agent Chrome in place, restarting only when `NSWorkspace` loses its frontmost app while the window server has a front window; never terminates a browser) | Always running (LaunchAgent) |
 | `dotfiles-netdata-setup` | Configure and validate the local-only Netdata monitor: loopback-only read API, telemetry off, unprivileged boot plist; `--check`, `--verify`, `--boot-steps` | On `dotfiles apply` and on demand |
-| `dotfiles-retire-keepawake` | Reconcile only the removed keep-awake manager's own `caffeinate` children and owned Amphetamine session, then remove its retired LaunchAgents; `--check`, `--dry-run` | On `dotfiles apply`, `doctor --fix`, and on demand |
+| `dotfiles-retire-keepawake` | Stop the retired manager's recorded `caffeinate` children, remove its jobs and leave active Amphetamine sessions for review; `--check`, `--dry-run` | On `dotfiles apply`, `doctor --fix`, and on demand |
 | `dotfiles-pmset-drift-watch` | Log who changed power settings (read-only) | On power-plist write + every 5 min |
 | `dotfiles-updates-landed` | Say once a day that background updates landed (tooling-sync, dotfiles-upgrade record them) and the checkup should run; `--ack` marks them seen (#301) | An agent session-start hook; the checkup runs `--ack` |
 | `dotfiles-launchagent-drift` | Check loaded arguments, KeepAlive jobs, rendered log paths, and [required tools in a clean Bash environment](docs/module-reference.md#workflow-dynamic) for registered jobs. `--fix` repairs jobs after the safety checks pass. | After `dotfiles apply` (update-tooling) |
@@ -1755,7 +1785,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `hotfix` | Branch from the default branch, stash current work, prep a quick hotfix |
 | `land` | Human-only: push feature branches of github.com checkouts whose push URL is `DISABLED`, and open their PRs |
 | `pr` | Commit tracked/staged changes, push, and open a draft GitHub PR |
-| `review` | Checkout a PR, show diff, optionally run tests |
+| `review` | Check out a PR, list changed files, optionally run tests |
 
 `dotfiles sync` and `pr` never auto-stage untracked files. Stage a new file
 explicitly with `git add <path>` when you want those helpers to include it;
@@ -1786,7 +1816,7 @@ scratch work.
 | `cheat` | Quick cheatsheet for all custom commands and shortcuts; the `dotfiles` commands come from `dotfiles actions` |
 | `orca-hook-check` | Check Orca hooks in `settings.json` under `CLAUDE_CONFIG_DIR` (default `~/.claude`) and `hooks.json` under `CODEX_HOME` (default `~/.codex`). Allow at most one Orca hook per event. Each must fail open within 2 s by default, even when Orca quits or crashes. The check repeats both cases with the root set for commands that read `ORCA_AGENT_HOOK_ROOT`. Use `--budget` to change the timeout or `--no-probe` to skip execution. See [agent-hooks.md](docs/agent-hooks.md#orca-hooks-in-the-shared-hook-files) |
 | `note` | Append timestamped notes to a daily markdown file |
-| `status` | Show system info, dotfiles version and agent status. Bash counts modules when `fd` is unavailable. |
+| `status` | Show system info, dotfiles version and agent status. Bash counts modules when `fd` is unavailable. An empty `lsof` result means no listening ports. If `lsof` fails, the dashboard keeps any ports it found, marks the list unknown and exits 1. |
 | `timer` | Pomodoro-style countdown timer with macOS notification |
 | `graceful-restart` | Wait for active processes to finish, then restart macOS |
 | `dotfiles-install-aws-gcloud` | Install AWS CLI v2 (`~/.local/aws-cli`) and the Google Cloud SDK (`~/google-cloud-sdk`) as user-dir installs linked into `~/.local/bin`, without brew Python. Runs on every apply on enterprise machines; skips tools already installed. `--aws`, `--gcloud`, `--dry-run` |
@@ -1801,7 +1831,7 @@ scratch work.
 | Script | Description |
 |--------|-------------|
 | `bats-affected` | Print bats test files affected by current git changes (`--pairs`: with the changed file behind each) |
-| `heavy-run` | Run heavy commands (full suite, e2e, timing) on this Mac at `nice 15`, one at a time by default, in shared slots under `~/.local/state/heavy-run` (private to you: the folder is mode 0700). The slot count is 1 (set `heavy_run_slots` to run more at once). The first run always starts; another starts only when a slot is free, memory pressure is normal, and the last start was `heavy_run_ramp_seconds` ago (15). Under memory `warn`, one run of 30 seconds or less may start beside it. `heavy-run --exclusive <command>` runs alone once no job is active. `heavy-run --browser <command>` is a normal queued run that also counts toward `heavy_run_browser_slots` (1), and a browser test command (`playwright test`, `e2e*`/`ui*` scripts, `make e2e`, `e2e.sh`) [counts without the flag](docs/agent-hooks.md#browser-runs-heavy-run---browser): browser tests from every project share that limit, and a browser run that waits only for it never holds back runs that need no browser. A nested `heavy-run` inside a slot runs at once, so start the outer run with `--browser` to count it. It returns status 75 if the wait limit expires while it is still waiting. Once it takes the lock, the command starts even if the last scheduler pass crossed the deadline. A crashed run frees its slot at once (the kernel drops its flock). An idle run (no CPU for `heavy_run_idle_seconds`, 600) is [reported, or stopped if you ask](docs/agent-hooks.md#hung-runs-idle-watchdog-and-time-limit). The command sees `HEAVY_RUN_SLOT`. Waiters run in arrival order, except that a command which last passed in `heavy_run_short_seconds` (60) or less goes ahead of longer ones ([how](docs/agent-hooks.md#short-runs-first-and-wait-reasons)) (numbered ticket files in `queue/`; a ticket nobody holds is dropped; a waiter whose caller died leaves the queue and exits 129 unless its output goes to a file, it runs under `nohup`, or `HEAVY_RUN_KEEP_ORPHAN=1`). One `heavy-run` process at a time is the scheduler: it reads the settings live and decides for every waiter, and older `heavy-run` waiters keep their place through a gate ticket (known limits: a stopped Ctrl-Z scheduler holds the queue until resumed, and a scheduler keeps its code until it exits). `heavy-run status` and `heavy-run --status` list running slots with elapsed time and shows why each queued run waits (no free slot, memory pressure, free disk below `heavy_run_min_free_disk_gb`, ramp, an exclusive run); `scripts/heavy-run-bench.sh` measures the median wait of 1 slot vs. N; each run appends `waited=<seconds>` to `~/.local/state/dotfiles/heavy-run-waits.log` (`HEAVY_RUN_WAIT_LOG` moves it). The agent hook `agent-hooks/require-heavy-run.sh` blocks unwrapped full suites and builds, project gate scripts (`check.sh`, `e2e.sh`, `public-readiness.sh --first-run`) and parallel or whole-suite `pytest`, and prints the exact `heavy-run` command to run instead (single-file runs pass; `HEAVY_RUN_HOOK=off` turns it off). `headless-chrome-unlocked` counts headless Chrome runs outside the lock and names the command, project and git hook that started each one; the resilience doctor warns above 3 |
+| `heavy-run` | Run heavy commands (full suite, e2e, timing) on this Mac at `nice 15`, one at a time by default, in shared slots under `~/.local/state/heavy-run` (private to you: the folder is mode 0700). The slot count is 1 (set `heavy_run_slots` to run more at once). The first run always starts; another starts only when a slot is free, memory pressure is normal, and the last start was `heavy_run_ramp_seconds` ago (15). Under memory `warn`, one run of 30 seconds or less may start beside it. `heavy-run --exclusive <command>` runs alone once no job is active. `heavy-run --browser <command>` is a normal queued run that also counts toward `heavy_run_browser_slots` (1), and a browser test command (`playwright test`, `e2e*`/`ui*` scripts, `make e2e`, `e2e.sh`) [counts without the flag](docs/agent-hooks.md#browser-runs-heavy-run---browser): browser tests from every project share that limit, and a browser run that waits only for it never holds back runs that need no browser. A nested `heavy-run` inside a slot runs at once, so start the outer run with `--browser` to count it. It returns status 75 if the wait limit expires while it is still waiting. Once it takes the lock, the command starts even if the last scheduler pass crossed the deadline. A crashed run frees its slot at once (the kernel drops its flock). An idle run (no CPU for `heavy_run_idle_seconds`, 600) is [reported, or stopped if you ask](docs/agent-hooks.md#hung-runs-idle-watchdog-and-time-limit). The command sees `HEAVY_RUN_SLOT`. Waiters run in arrival order, except that a command which last passed in `heavy_run_short_seconds` (60) or less goes ahead of longer ones ([how](docs/agent-hooks.md#short-runs-first-and-wait-reasons)) (numbered ticket files in `queue/`; a ticket nobody holds is dropped; a waiter whose caller died leaves the queue and exits 129 unless its output goes to a file, it runs under `nohup`, or `HEAVY_RUN_KEEP_ORPHAN=1`). One `heavy-run` process at a time is the scheduler: it reads the settings live and decides for every waiter, and older `heavy-run` waiters keep their place through a gate ticket (known limits: a stopped Ctrl-Z scheduler holds the queue until resumed, and a scheduler keeps its code until it exits). If slot or queue access fails, the status report and Mac dashboard mark the affected part unknown. The command exits 1 even with a load cap. `heavy-run status` and `heavy-run --status` list running slots with elapsed time and show why each queued run waits (no free slot, memory pressure, free disk below `heavy_run_min_free_disk_gb`, ramp, an exclusive run); `scripts/heavy-run-bench.sh` measures the median wait of 1 slot vs. N; each run appends `waited=<seconds>` to `~/.local/state/dotfiles/heavy-run-waits.log` (`HEAVY_RUN_WAIT_LOG` moves it). The agent hook `agent-hooks/require-heavy-run.sh` blocks unwrapped full suites and builds, project gate scripts (`check.sh`, `e2e.sh`, `public-readiness.sh --first-run`) and parallel or whole-suite `pytest`, and prints the exact `heavy-run` command to run instead (single-file runs pass; `HEAVY_RUN_HOOK=off` turns it off). `headless-chrome-unlocked` counts headless Chrome runs outside the lock and names the command, project and git hook that started each one; the resilience doctor warns above 3 |
 | `cached-run` | Skip commands when the git working tree hasn't changed; `--per-file` skips each file that already passed unchanged (`make lint`, `make test`, the install e2e) |
 | `check-all` | Run cached lint and tests across `~/apps` repos. An empty folder reports `Passed: 0` on macOS Bash. |
 

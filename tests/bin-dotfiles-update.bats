@@ -24,6 +24,7 @@ copy_script_to_test_repo() {
   chmod +x "$TEST_DOTFILES/bin/dotfiles-update"
   mkdir -p "$TEST_DOTFILES/lib"
   cp "$REPO/lib/confirm.sh" "$TEST_DOTFILES/lib/confirm.sh"
+  cp "$REPO/lib/"{lock,dotfiles-agent-node}.sh "$TEST_DOTFILES/lib/"
   touch "$TEST_DOTFILES/Agentfile.yaml"
 }
 
@@ -150,6 +151,24 @@ PYTHON
   [ "$status" -eq 0 ]
   [[ "$output" == *"○ agentbrew not available — skipping agent config refresh"* ]]
   [ "$(cat "$invocations")" = "$expected" ]
+}
+
+@test "update finishes all phases but fails after a manual check during apply" {
+  local stub_bin="$TEST_DIR/bin" invocations="$TEST_DIR/invocations" name
+  mkdir -p "$stub_bin"
+  for name in git agentbrew dotfiles-upgrade dotfiles-doctor; do
+    make_recording_stub "$stub_bin/$name" "$name" "$invocations"
+  done
+  printf '#!/bin/bash\necho "failing: fixture.manual"\nexit 3\n' > "$stub_bin/dotfiles"
+  chmod +x "$stub_bin/dotfiles"
+  copy_script_to_test_repo
+
+  run env PATH="$stub_bin:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"failing: fixture.manual"*"Continuing update"*"Phase complete: doctor"*"dotfiles doctor"* ]]
+  grep -q '^agentbrew sync ' "$invocations"
+  grep -qx 'dotfiles-upgrade --yes' "$invocations"
+  grep -qx 'dotfiles-doctor --fix' "$invocations"
 }
 
 @test "phase failure stops later phases and reports exit code" {
@@ -332,17 +351,64 @@ STUB
   [ ! -e "$MERGED" ]
 }
 
-@test "a live lock stops update before packages can report success" {
-  local name
+@test "blocked Node skips both agent dispatch paths and continues through doctor" {
+  local dispatch
+  mkdir -p "$HOME/.local/state/dotfiles"
+  touch "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked"
+  unset DOTFILES_AGENT_NODE_BIN
+  for dispatch in path checkout; do
+    merged_refresh_fixture "$dispatch"
+    : > "$INVOCATIONS"
+    run env PATH="$STUB_BIN:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"endpoint-policy safe mode"* ]]
+    [ ! -e "$SELECTED" ]
+    grep -qx 'dotfiles-upgrade --yes' "$INVOCATIONS"
+    grep -qx 'dotfiles-doctor --fix' "$INVOCATIONS"
+  done
+}
+
+@test "approved Node changes PATH only during update refresh" {
+  merged_refresh_fixture path
+  mkdir -p "$HOME/.local/state/dotfiles" "$TEST_DIR/approved"
+  touch "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked"
+  export DOTFILES_AGENT_NODE_BIN="$TEST_DIR/approved/node"
+  make_recording_stub "$DOTFILES_AGENT_NODE_BIN" approved "$INVOCATIONS"
+  make_recording_stub "$STUB_BIN/node" default "$INVOCATIONS"
+  printf '#!/bin/bash\nnode\n' > "$STUB_BIN/agentbrew"
+  printf '#!/bin/bash\nnode\n' > "$STUB_BIN/dotfiles-upgrade"
+  run env PATH="$STUB_BIN:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  [ "$status" -eq 0 ]
+  [ "$(grep -E '^(approved|default)$' "$INVOCATIONS")" = $'approved\ndefault' ]
+}
+
+@test "a live upgrade lock prevents even the update pull" {
+  merged_refresh_fixture path
+  export DOTFILES_LOCK="$HOME/.dotfiles.lock"
+  printf '%s\nupgrade\n' "$$" > "$DOTFILES_LOCK"
+  make_recording_stub "$STUB_BIN/sleep" sleep "$TEST_DIR/waits"
+  run env PATH="$STUB_BIN:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  [ "$status" -eq 75 ]
+  [[ "$output" == *"Timed out after 120s"* ]]
+  [ "$(awk '{ total += $2 } END { print total }' "$TEST_DIR/waits")" -eq 120 ]
+  [ ! -e "$INVOCATIONS" ]
+  [ "$(head -1 "$DOTFILES_LOCK")" = "$$" ]
+}
+
+@test "a lock taken after apply stops update before packages can report success" {
+  local name stub_bin="$TEST_DIR/agents"
   copy_script_to_test_repo
-  for name in git dotfiles agentbrew topgrade dotfiles-doctor; do
+  for name in git dotfiles topgrade dotfiles-doctor; do
     make_recording_stub "$TEST_DOTFILES/bin/$name" "$name" "$TEST_DIR/invocations"
   done
   export DOTFILES_LOCK="$TEST_HOME/.dotfiles.lock"
-  printf '%s\nsync\n' "$$" > "$DOTFILES_LOCK"
+  mkdir -p "$stub_bin"
+  printf '#!/bin/bash\necho %s > "$DOTFILES_LOCK"\necho sync >> "$DOTFILES_LOCK"\n' "$$" > "$stub_bin/agentbrew"
+  chmod +x "$stub_bin/agentbrew"
 
-  run env PATH="$TEST_DOTFILES/bin:$REPO/bin:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
+  run env DOTFILES_UPGRADE_LOCK_WAIT=0 PATH="$stub_bin:$TEST_DOTFILES/bin:$REPO/bin:/usr/bin:/bin" "$TEST_DOTFILES/bin/dotfiles-update" --yes
   [ "$status" -eq 75 ]
+  [ "$(head -1 "$DOTFILES_LOCK")" = "$$" ]
   [[ "$output" == *"Phase failed: packages (exit 75)"* ]]
   [[ "$output" != *"Phase complete: packages"* ]]
   ! grep -Eq '^(topgrade|dotfiles-doctor)' "$TEST_DIR/invocations"

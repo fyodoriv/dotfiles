@@ -232,7 +232,7 @@ MOCK
   run "$SCRIPT" status --verbose
   [[ "$output" != *PrivateFixtureDevice* ]]
   [ -f "$GLOVE80_LOG" ]
-  ! grep -q PrivateFixtureDevice "$GLOVE80_LOG"
+  ! grep -q PrivateFixtureDevice "$GLOVE80_LOG" || false
   [ "$(stat -f '%Lp' "$GLOVE80_LOG")" = 600 ]
 }
 
@@ -240,7 +240,7 @@ MOCK
   printf 'invalid keymap\n' > "$TEST_DIR/unknown.keymap"
   run "$SCRIPT" pair --profile 2 --keymap "$TEST_DIR/unknown.keymap" --yes
   [ "$status" -ne 0 ]
-  ! printf '%s\n' "$output" | grep -qiE 'clear|unpair|forget'
+  ! printf '%s\n' "$output" | grep -qiE 'clear|unpair|forget' || false
   [ ! -s "$OPEN_LOG" ]
   [ "$(yq -r '.data.glove80_profile // "unset"' "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml")" = "unset" ]
 }

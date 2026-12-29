@@ -194,7 +194,7 @@ STUB
   run "$SCRIPT" release --owner agent-a
   [ "$status" -eq 0 ]
   sleep 0.2
-  ! kill -0 "$pid" 2>/dev/null
+  ! kill -0 "$pid" 2>/dev/null || false
   [ ! -e "$profile" ]
   [ ! -e "$TEMP_BROWSER_STATE_DIR/lock" ]
   run "$SCRIPT" acquire --owner agent-b --reason r
@@ -292,7 +292,7 @@ STUB
   wait "$releaser"
   [ "$status" -eq 0 ]
   [ ! -e "$TEMP_BROWSER_STATE_DIR/overlap" ]
-  ! kill -0 "$(cat "$OLD_BROWSER_PID_FILE")" 2>/dev/null
+  ! kill -0 "$(cat "$OLD_BROWSER_PID_FILE")" 2>/dev/null || false
   kill -9 "$(cat "$TEMP_BROWSER_STATE_DIR/lock/pid")" 2>/dev/null || true
 }
 
@@ -394,6 +394,23 @@ STUB
   [ ! -e "$ONEPASSWORD_CALLS" ]
 }
 
+@test "a new port cannot discard a PID-less browser on its recorded port (#1724)" {
+  local lock="$TEMP_BROWSER_STATE_DIR/lock" profile="$TEMP_BROWSER_STATE_DIR/profile.live"
+  mkdir -p "$lock" "$profile"
+  echo 1 > "$lock/expires"
+  echo 1 > "$lock/headed"
+  echo 9399 > "$lock/port"
+  echo "$profile" > "$lock/profile"
+  printf '#!/bin/bash\n[[ "${!#}" == http://127.0.0.1:9399/json/version ]]\n' > "$TEST_DIR/curl"
+  chmod +x "$TEST_DIR/curl"
+  export PATH="$TEST_DIR:$PATH" TEMP_BROWSER_READY_TIMEOUT=1 TEMP_BROWSER_PORT=9230
+  run "$SCRIPT" acquire --owner b --reason second
+  [ "$status" -eq 1 ]
+  [ -d "$profile" ]
+  [ "$(cat "$lock/port")" = 9399 ]
+  [ ! -e "$TEMP_BROWSER_STATE_DIR/launch-args" ]
+}
+
 @test "a new empty lock allows the acquirer to write its PID" {
   mkdir -p "$TEMP_BROWSER_STATE_DIR/lock"
   run "$SCRIPT" acquire --owner b --reason second
@@ -481,7 +498,7 @@ STUB
   args="$TEMP_BROWSER_STATE_DIR/open-args"
   grep -qx -- '-g' "$args"
   grep -qx -- '-n' "$args"
-  ! grep -q -- '--headless' "$args"
+  ! grep -q -- '--headless' "$args" || false
   assert_keychain_isolation_flags "$args"
   grep -qx -- '--remote-debugging-port=9399' "$args"
   profile="$(cat "$TEMP_BROWSER_STATE_DIR/lock/profile")"
@@ -490,6 +507,6 @@ STUB
 }
 
 @test "headed launch never activates or raises" {
-  ! grep -qE 'osascript|activate|open -a|open -n -a' "$SCRIPT"
+  ! grep -qE 'osascript|activate|open -a|open -n -a' "$SCRIPT" || false
   grep -q -- '-g -n -a' "$SCRIPT"
 }

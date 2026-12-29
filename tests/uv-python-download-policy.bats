@@ -71,7 +71,7 @@ stage_apply_install() {
 @test "uv policy preserves the default scheduled update" {
   set_policy false
   render_topgrade
-  ! yq -p=toml -e '.misc.disable | any_c(. == "uv")' "$TEST_DIR/topgrade.toml"
+  ! yq -p=toml -e '.misc.disable | any_c(. == "uv")' "$TEST_DIR/topgrade.toml" || false
   ! yq -p=toml -e '.commands["uv tools (installed Python only)"]' "$TEST_DIR/topgrade.toml"
 }
 

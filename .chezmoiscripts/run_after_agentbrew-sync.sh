@@ -54,16 +54,9 @@ if [ -x "$DOTFILES_DIR/bin/dotfiles-disable-blocked-node-automation" ]; then
 fi
 # DOTFILES_AGENT_NODE_BIN names an approved Node from another publisher; put
 # it first on PATH so agentbrew sync and the jobs it writes run on it.
-_agent_node_active=false
 _default_node_path="$PATH"
-if [ -f "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ] \
-    && [ "${DOTFILES_ALLOW_BLOCKED_NODE_PUBLISHER:-0}" != "1" ]; then
-  if [ -f "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" ] \
-      && source "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" \
-      && dotfiles_use_agent_node; then
-    _agent_node_active=true
-    echo "→ agentbrew sync uses approved agent Node $(dotfiles_agent_node_bin)"
-  else
+if [ -f "$HOME/.local/state/dotfiles/endpoint-node-publisher-blocked" ]; then
+  if ! source "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" || ! dotfiles_prepare_agent_sync; then
     echo "○ agentbrew sync skipped: Node.js Foundation publisher is blocked (endpoint-policy safe mode)"
     exit 0
   fi
@@ -214,8 +207,8 @@ fi
 
 # Jobs that sync just rewrote onto the approved agent Node can now be enabled,
 # also when safe mode is off (the shim runs agentbrew on that Node anyway).
-if $_agent_node_active || { [ -f "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" ] \
+if [ -f "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" ] \
     && source "$DOTFILES_DIR/lib/dotfiles-agent-node.sh" \
-    && dotfiles_agent_node_bin >/dev/null; }; then
+    && dotfiles_agent_node_bin >/dev/null; then
   PATH="$_default_node_path" "$DOTFILES_DIR/bin/dotfiles-disable-blocked-node-automation" || true
 fi

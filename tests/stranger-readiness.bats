@@ -60,6 +60,24 @@ _render_home() {
   git config --file "$TEST_DIR/out/.gitconfig" --bool dotfiles.agentPolicy | grep -qx false
 }
 
+@test "legacy config without owner_machine installs the workflow named by the owner layer" {
+  _init_config alex@example.com
+  sed -i.bak '/^  owner_machine:/d' "$TEST_DIR/cfg.yaml"
+  export HOME="$NEW_HOME" XDG_CONFIG_HOME="$NEW_HOME/.config"
+  unset DOTFILES_OWNER_MACHINE DOTFILES_OVERLAY_HOOKS
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  cp "$TEST_DIR/cfg.yaml" "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
+  source "$SRC/lib/agentfile-layers.sh"
+  run agentfile_optional_layers "$SRC"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$SRC/config/agentfile-owner-rules.yaml" ]
+  chezmoi execute-template --source "$SRC" < "$SRC/dot_config/agentbrew/hooks-overlay/modify_manifest.yaml.tmpl" > "$TEST_DIR/hooks"
+  sh "$TEST_DIR/hooks" </dev/null > "$TEST_DIR/manifest"
+  grep -q 'gh-pr-body-requires-docs' "$TEST_DIR/manifest"
+  _render_home
+  cmp "$SRC/dot_config/agentbrew/owner-rules/workflow.md" "$TEST_DIR/out/.config/agentbrew/owner-rules/workflow.md"
+}
+
 @test "rendered new-user home has no owner-rules folder" {
   _init_config alex@example.com
   _render_home
@@ -133,7 +151,7 @@ STUB
   cat "$NEW_HOME/.config/agentbrew/Agentfile.yaml"
 }
 
-OWNER_RULE_PATTERN='Needed from you|get_bootstrap_profile|commit_session_legacy|search memory|Augment|Windsurf|Devin|Approved-family|approved repo families|owner-rules/workflow\.md'
+OWNER_RULE_PATTERN='Needed from you|memory_bootstrap_profile|memory_search|memory_commit_session|get_bootstrap_profile|commit_session_legacy|search memory|Augment|Windsurf|Devin|Approved-family|approved repo families|owner-rules/workflow\.md'
 OWNER_RULES_POINTER='.config/agentbrew/owner-rules/workflow.md'
 
 _pending_footer_export() {
@@ -162,7 +180,9 @@ _owner_rules_export() {
   cmp -s "$REPO/dot_config/agentbrew/owner-rules/workflow.md" "$deployed" \
     || { echo "deployed owner rules differ from source: $deployed"; return 1; }
   printf '%s\n' "$merged"
-  cat "$deployed"
+  cmp -s "$REPO/dot_config/agentbrew/owner-rules/status-lines.md" "${deployed%/*}/status-lines.md" \
+    || { echo "owner status checklist missing or changed"; return 1; }
+  cat "$deployed" "${deployed%/*}/status-lines.md"
 }
 
 @test "pending footer C2 owner selection exports the ordered footer contract" {
@@ -269,7 +289,7 @@ _owner_rules_export() {
 @test "owner's merged Agentfile and owner-rules file keep every owner-only line" {
   run _owner_rules_export
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  for want in 'Needed from you' get_bootstrap_profile commit_session_legacy 'search memory' \
+  for want in 'Needed from you' memory_bootstrap_profile memory_search memory_commit_session 'search memory' \
       Augment Windsurf Approved-family 'approved repo families' 'lifecycle scope' \
       'Before the Needed-from-you line asks for anything'; do
     [[ "$output" == *"$want"* ]] || { echo "owner Agentfile lacks: $want"; return 1; }

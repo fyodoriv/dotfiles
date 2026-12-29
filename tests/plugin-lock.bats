@@ -117,7 +117,7 @@ hold_lock() {
   [ -n "$child" ]
   kill -INT "$child"
   wait "$parent" || true
-  ! kill -0 "$child" 2>/dev/null
+  ! kill -0 "$child" 2>/dev/null || false
   [ ! -e "$HOME/.dotfiles.lock" ]
 }
 
@@ -138,4 +138,29 @@ hold_lock() {
   run bash "$CLI" update acme --dry-run
   echo "$output"
   [[ "$output" != *"$HOLDER"* ]]
+}
+
+@test "verify without a name fails on an unfinished lock" {
+  printf 'plugins:\n' > "$PLOCK"
+  run bash "$CLI" verify
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Restore a valid plugins.lock"* ]]
+}
+
+@test "lock lookup uses one yq and no jq and accepts exactly one map" {
+  source "$BATS_TEST_DIRNAME/../lib/plugin.sh"
+  jq() { return 99; }
+  yq() { echo call >> "$TEST_DIR/calls"; command yq "$@"; }
+  printf 'plugins: {z: {}, a: {}}\n' > "$PLOCK"
+  run plugin_lock_names
+  [ "$status" -eq 0 ]
+  [ "$output" = $'z\na' ]
+  [ "$(cat "$TEST_DIR/calls")" = call ]
+  printf 'plugins: {}\n' > "$PLOCK"
+  run plugin_lock_names
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  printf '%s\n' '---' 'plugins: {}' >> "$PLOCK"
+  run plugin_lock_names
+  [ "$status" -ne 0 ]
 }

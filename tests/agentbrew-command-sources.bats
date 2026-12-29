@@ -24,10 +24,10 @@
   [ -x "$inventory_helper" ]
   chars=$(wc -c < "$command_file" | tr -d ' ')
   [ "$chars" -le 8000 ]
-  ! grep -q '^argument-hint:' "$command_file"
+  ! grep -q '^argument-hint:' "$command_file" || false
   grep -q "The command takes no arguments" "$command_file"
   grep -q "five lanes" "$command_file"
-  ! grep -q 'focus=' "$command_file"
+  ! grep -q 'focus=' "$command_file" || false
   grep -q "progress manifest" "$command_file"
   grep -q "git pull --ff-only" "$command_file"
   grep -q "repo-procedure" "$command_file"

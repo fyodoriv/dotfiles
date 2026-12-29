@@ -41,7 +41,7 @@ setup_file() {
               cached-run git-maintain gh-wrapper git-wrapper output chezmoi \
               pre-commit commit-msg commit-msg-chain git-hook-chain modules brew-audit coverage tasks-lint verify-counts makefile-bats-jobs perl-alarm \
               agent-artifact-coverage update-tooling-skill tooling-checkup-skill user-stories \
-              hook-fixture-verdict github-workflows release; do
+              hook-fixture-verdict github-workflows release launchagents; do
     echo "# $name tests" > "$TEST_REPO/tests/$name.bats"
   done
 
@@ -395,6 +395,11 @@ assert_affected_includes() {
 @test "git-hooks/pre-push change triggers pre-push.bats" {
   result=$(affected_for "git-hooks/pre-push")
   echo "$result" | basenames | grep -q "pre-push"
+}
+
+@test "a launcher change triggers launchagents.bats, which names only the folder" {
+  mkdir -p "$TEST_REPO/launchagents/bin"
+  assert_affected_includes launchagents/bin/dotfiles-x launchagents
 }
 
 @test "macos.sh change triggers smoke.bats" {

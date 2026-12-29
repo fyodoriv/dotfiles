@@ -33,7 +33,7 @@ def skips(setup):
         raise
 
 
-def entries(tier, skip):
+def entries(tier, skip, groups_off=()):
     if not DATA.is_file():
         raise ValueError(f"{DATA} not found")
     rows = json.loads(DATA.read_text())
@@ -47,7 +47,8 @@ def entries(tier, skip):
             raise ValueError(f"invalid macOS defaults data at row {i}: "
                              "type must be bool, int, float, or string")
         pair = row["domain"], row["key"]
-        if pair in skip or (tier and row["script"] != tier):
+        if (pair in skip or (tier and row["script"] != tier)
+                or "defaults-" + row["script"] in groups_off):
             continue
         value = row["value"]
         if not isinstance(value, str):
@@ -144,7 +145,8 @@ def upgrade(args, skip):
     if not re.fullmatch(r"[1-9][0-9]*(\.[0-9]+)*", version):
         raise ValueError("invalid macOS version")
     major = int(version.split(".")[0])
-    dock = args.profile != "core" and DOCK[:2] not in skip
+    groups_off = os.getenv("DOTFILES_MACOS_GROUPS_OFF", "").split(",")
+    dock = args.profile != "core" and "defaults-visual" not in groups_off and DOCK[:2] not in skip
     if not marker.exists():
         # Initial chezmoi setup already applied the selected tiers.
         if args.profile == "full" and dock:
@@ -154,7 +156,7 @@ def upgrade(args, skip):
     if major <= int(marker.read_text()):
         return
 
-    rows = list(entries("core" if args.profile == "core" else None, skip))
+    rows = list(entries("core" if args.profile == "core" else None, skip, groups_off))
     keys = [key for key, _, _ in rows]
     record = defaults_record(keys + ([DOCK] if dock else []))
     # A partial attempt must never replace the original pre-upgrade snapshot.

@@ -66,6 +66,7 @@ PLIST
   done
   # The apply script, cut from the real template, is the unit under test.
   sed -n '/^should_skip_agent()/,$p' "$SRC/.chezmoiscripts/run_onchange_launchagents.sh.tmpl" > "$TEST_DIR/installer.sh"
+  [ -s "$TEST_DIR/installer.sh" ] || return 2
 }
 
 teardown() { rm -rf "$TEST_DIR"; }

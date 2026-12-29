@@ -57,6 +57,20 @@ teardown() {
   [[ "${lines[0]}" != *"failing:"* ]]
 }
 
+@test "quiet: a crashed chezmoi doctor fails even when the module passes" {
+  local mod="$TEST_DIR/extra/quiet-green"
+  mkdir -p "$mod" "$TEST_DIR/bin"
+  printf 'check "quiet-green.ok" "synthetic pass" "true" ""\n' > "$mod/doctor.sh"
+  printf '#!/bin/bash\n[ "$1" = doctor ] || exit 0\necho "chezmoi: permission denied" >&2\nexit 1\n' > "$TEST_DIR/bin/chezmoi"
+  chmod +x "$TEST_DIR/bin/chezmoi"
+  export DOTFILES_DOCTOR_FIXTURE_DIR="$TEST_DIR/extra"
+  PATH="$TEST_DIR/bin:$PATH" run "$REPO_ROOT/bin/dotfiles-doctor" --module quiet-green --quiet
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "$output" == *"Health check failed before returning results"*"chezmoi doctor"* ]]
+}
+
 @test "quiet: a GitHub rate limit on chezmoi latest-version is only a warning" {
   local mod="$TEST_DIR/extra/quiet-green"
   mkdir -p "$mod" "$TEST_DIR/bin"

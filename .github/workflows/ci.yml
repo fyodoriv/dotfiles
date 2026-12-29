@@ -31,8 +31,13 @@ jobs:
           persist-credentials: false
       - name: Check Linux runners and PR cancellation
         run: ruby scripts/lint-workflow-runners.rb
-      - name: Install shellcheck
-        run: bash .github/scripts/ubuntu-apt.sh install shellcheck
+      - name: Install ShellCheck with Bats assertion checks
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz -o shellcheck.tar.xz
+          echo "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754  shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf shellcheck.tar.xz shellcheck-v0.12.0/shellcheck
+          echo "$RUNNER_TEMP/shellcheck-v0.12.0" >> "$GITHUB_PATH"
       - name: Shellcheck all scripts
         # lint-full: the cached `make lint` needs macOS `md5`.
         run: make lint-full
@@ -82,6 +87,25 @@ jobs:
           git -C "$RUNNER_TEMP/bats" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
           sudo "$RUNNER_TEMP/bats/install.sh" /usr/local
           bash .github/scripts/linux-test-tools.sh
+      - name: Require real Agentfile hook sync
+        if: steps.scope.outputs.docs_only != 'true'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+            git diff --quiet "$BASE_SHA"...HEAD -- Agentfile.yaml tests/agentfile.bats lib/agentbrew-locate.sh .github/workflows/ci.yml; then
+            exit 0
+          fi
+          checkout="$RUNNER_TEMP/agentbrew"
+          git init -q "$checkout"
+          git -C "$checkout" fetch --depth=1 https://github.com/fyodoriv/agentbrew.git af966f5dd6835e22f61c0a34a3aecdb38eeb3de1
+          git -C "$checkout" checkout --detach FETCH_HEAD
+          npm ci --prefix "$checkout" --ignore-scripts --no-audit --no-fund
+          # A missing test or a TAP skip must not count as a sync.
+          DOTFILES_REPOS_DIR="$RUNNER_TEMP" ./bin/heavy-run bats --tap --filter '^Agentfile hook targets' tests/agentfile.bats |
+            tee "$RUNNER_TEMP/hook-sync.tap"
+          grep -Ex 'ok 1 Agentfile hook targets [^#]+' "$RUNNER_TEMP/hook-sync.tap"
       - name: Install dashboard browser fixtures for chart changes
         if: github.event_name == 'pull_request'
         env:
@@ -102,6 +126,7 @@ jobs:
       - name: Run affected Bats files via bin/bats-affected
         if: github.event_name == 'pull_request'
         env:
+          CI_BATS_TIMING: "1"
           BATS_AFFECTED_BASE: ${{ github.event.pull_request.base.sha }}
           DOCS_ONLY: ${{ steps.scope.outputs.docs_only }}
         run: |
@@ -112,9 +137,22 @@ jobs:
           fi
           git merge-base HEAD "$BATS_AFFECTED_BASE" >/dev/null
           make test
+      - name: Restore file durations for full suite scheduling
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bats-history.tsv
+          key: bats-times-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bats-times-v1-
       - name: Run the complete Linux suite
         if: github.event_name != 'pull_request'
+        env:
+          CI_BATS_TIMING: "1"
         run: make test-force e2e
+      - name: Show the 20 slowest Bats files
+        if: always() && steps.scope.outputs.docs_only != 'true'
+        shell: bash
+        run: python3 .github/scripts/bats-timing.py summary | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check OpenCode diagnostic categories
         if: steps.scope.outputs.docs_only != 'true'
         run: python3 tests/test_opencode_error_category.py

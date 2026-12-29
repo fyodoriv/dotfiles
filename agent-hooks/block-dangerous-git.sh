@@ -107,6 +107,9 @@ block() {
 # The merged-branch allowance needs one plain git call. Say so, so an agent
 # retries in that form instead of handing a safe delete to the user.
 block_branch_delete() {
+  if [[ "$command" =~ (^|[[:space:]])branch[[:space:]]+(-f|--force)([[:space:]]|$) ]]; then
+    refuse "Cannot verify that moving this branch keeps its old tip. Create a new branch at the destination instead. A forced move needs one plain command and a merged tip or another ref that keeps it."
+  fi
   refuse "'git branch -D' is allowed only for a branch whose PR is merged, as one plain command with nothing before git and no chain: git -C <absolute repo path> branch -D <branch>. Retry in that form; if it still blocks, the branch is not proven merged, so ask the user. If the command only names the delete (a note, a search, a loop that reads branch names): write the text or script with the file tool and pass the file, and read branch names in a command of their own."
 }
 
@@ -327,6 +330,7 @@ names_branch_delete() {
   # Shell-rewrite spellings: the words below cannot be read, so fail closed.
   case "$command" in
     *\$\'*|*\$\"*|*\$\{*|*\$\(*|*\`*) dyn=1 ;;
+    *'$'*' branch '*) dyn=2 ;;
   esac
   for word in "${rw[@]}"; do
     base="${word##*/}"
@@ -337,7 +341,7 @@ names_branch_delete() {
       \$\'*|\$\{*|\`*) rwflag=1 ;;
     esac
   done
-  if [ "$dyn" -eq 1 ]; then
+  if [ "$dyn" -ne 0 ]; then
     # Scan one invocation at a time (split at ; && || | &). In each, the
     # subcommand must follow a git word (or a rewritten word, which could be
     # git) and global options; a delete-like flag counts only after it. Words
@@ -367,11 +371,14 @@ names_branch_delete() {
           -?*) case "$opt" in *[DdfMm]*) flagish=1 ;; esac ;;
         esac
         [ "$dynw" -eq 1 ] && rwflag=1
-      elif [ "$g" -eq 1 ]; then
+      elif [ "$g" -ne 0 ]; then
         if [ "$skip" -eq 1 ]; then
           skip=0
         elif is_branch_word "$bare" || [ "$bare" = update-ref ]; then
-          sub=1
+          # A plain variable only warrants the extra scan if it could
+          # supply the executable. A -C operand is skipped above. For
+          # literal Git, check_git_commands checks variable options.
+          if [ "$dyn" -eq 1 ] || [ "$g" -eq 2 ]; then sub=1; fi
         else
           case "$opt" in
             -C|--git-dir|--work-tree|--namespace|-c|--config-env) skip=1 ;;
@@ -383,7 +390,7 @@ names_branch_delete() {
         fi
       else
         case "${bare##*/}" in *[gG][iI][tT]*|*[\?\*\[]*) g=1 ;; esac
-        [ "$dynw" -eq 1 ] && g=1
+        [ "$dynw" -eq 1 ] && g=2
       fi
     done
   fi
@@ -411,7 +418,9 @@ git_words_delete_branch() {
       esac
     fi
     if [ "$uref" -eq 1 ]; then
-      case "$word" in -d|--stdin|refs/heads/*|refs/remotes/*) return 0 ;; esac
+      # A shell operator may be attached to the last option in this
+      # whitespace-only prefilter. The parsed check reads the full word.
+      case "${word%%[;&|)]*}" in -d|--stdin|refs/heads/*|refs/remotes/*) return 0 ;; esac
     fi
     if [ "$push" -eq 1 ] && [ "$word" = "." ]; then return 0; fi
     if [ "$br" -eq 1 ] || [ "$other" -eq 1 ]; then
@@ -479,6 +488,30 @@ git_words_delete_branch() {
 # the merged proof.
 target_ok() {
   git show-ref --verify --quiet "refs/heads/$1" || return 0
+  branch_is_merged "$1"
+}
+
+# Keep nocasematch local to the comparison. On a case-insensitive volume
+# two spellings can name the same loose branch. Symbolic refs follow it.
+has_independent_ref() (
+  local other symbolic
+  shopt -s nocasematch
+  while read -r other symbolic; do
+    if [[ -n "$other" && "$other" != "$1" && -z "$symbolic" ]]; then return 0; fi
+  done
+  return 1
+)
+
+# Only a move can use this proof. A fetch can prune a remote-tracking
+# ref, so only a local branch or tag can preserve an unmerged tip.
+move_target_ok() {
+  local ref="refs/heads/$1" tip refs
+  git rev-parse --git-dir >/dev/null 2>&1 || return 1
+  if git symbolic-ref -q "$ref" >/dev/null; then return 1; fi
+  git show-ref --verify --quiet "$ref" || { [ "$?" -eq 1 ]; return; }
+  tip=$(git rev-parse --verify "$ref^{commit}") || return 1
+  refs=$(git for-each-ref --contains="$tip" --format='%(refname) %(symref)' refs/heads refs/tags) || return 1
+  has_independent_ref "$ref" <<< "$refs" && return 0
   branch_is_merged "$1"
 }
 
@@ -626,8 +659,8 @@ branch_delete_allowed() {
     return
   fi
   if [ "$fflag" -eq 1 ] && [ "$mflag" -eq 0 ]; then
-    # Move the first name to another commit: its old tip must be proven merged.
-    target_ok "${names[0]}"
+    # Move the first name to another commit.
+    move_target_ok "${names[0]}"
     return
   fi
   return 1
@@ -638,7 +671,7 @@ branch_delete_allowed() {
 # to identify it: an unknown executable or spoofed version is not evidence.
 # Inherited config and every option outside the small read-only allowlist keep
 # the conservative text match below.
-literal_search_only() {
+trusted_search() {
   [ -z "${RIPGREP_CONFIG_PATH+x}" ] || return 1
   local rg_path
   rg_path=$(type -P rg) || return 1
@@ -647,6 +680,9 @@ literal_search_only() {
     *) return 1 ;;
   esac
   [ -x "$rg_path" ] && [ "$(command -v rg)" = "$rg_path" ] || return 1
+}
+literal_search_only() {
+  trusted_search || return 1
   case "$command" in
     "rg "*) ;;
     *) return 1 ;;
@@ -774,14 +810,15 @@ without_literal_issue_body() {
 }
 
 without_inert_branch_text() {
-  local LC_ALL=C spans start end kind replacement suffix stripped="$command"
+  local LC_ALL=C spans start end kind replacement suffix stripped="$command" search=no
   local semicolon='^[[:blank:]]*;'
   case "$command" in
-    *echo*|*printf*|*--arg*|*-C*--show-current*) ;;
+    *echo*|*printf*|*--arg*|*--show-current*|*'<<'*|*'rg -n '*|*update-ref*) ;;
     *) return 1 ;;
   esac
+  if [[ "$command" == *'rg -n '* ]] && trusted_search; then search=yes; fi
   spans=$(printf '%s' "$command" | "$_boundary_shfmt" --to-json 2>/dev/null |
-    "$_boundary_jq" -er --arg mode branch-inert -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
+    "$_boundary_jq" -er --arg mode branch-inert --arg search "$search" -f "$_hook_dir/plain-document-write.jq" 2>/dev/null) || return 1
   while IFS=$'\t' read -r start end kind; do
     [[ "$start" =~ ^[0-9]+$ && "$end" =~ ^[0-9]+$ ]] || return 1
     [ "$start" -lt "$end" ] && [ "$end" -le "${#stripped}" ] || return 1

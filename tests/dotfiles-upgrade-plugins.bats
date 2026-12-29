@@ -147,6 +147,18 @@ ref_of() { N="$1" yq -r '.plugins[strenv(N)].ref' "$LOCK"; }
   [[ "$output" == *"plugin alpha: update failed (exit 3)"* ]]
 }
 
+@test "upgrade rejects a plugin sequence and preserves the last successful upgrade" {
+  local last="$HOME/.local/share/dotfiles/last-upgrade"
+  echo 123 > "$last"
+  printf 'plugins: []\n' > "$LOCK"
+  run bash "$UPGRADE" --yes < /dev/null
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Plugin updates failed"*"Restore a valid plugin list"*"dotfiles upgrade"* ]]
+  [ "$(cat "$last")" = 123 ]
+  [ "$(cat "$LOCK")" = 'plugins: []' ]
+}
+
 @test "an unreadable plugins.lock is named, not skipped in silence" {
   printf 'plugins: [unclosed\n' > "$LOCK"
   run bash "$UPGRADE" --yes < /dev/null

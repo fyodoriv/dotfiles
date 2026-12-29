@@ -140,7 +140,9 @@ entries and rejects unknown IDs; verify both files with
 
 ### Where are doctor logs?
 
-`~/Library/Logs/dotfiles-doctor.log` (from the heal step of `dotfiles apply` and any scheduled runs). For interactive runs, output goes to your terminal.
+The proactive repair for stuck agent Git sessions logs to
+`~/.local/share/dotfiles/logs/dotfiles-doctor.log` during `doctor --fix`
+outside JSON and list modes. Interactive check results go to your terminal.
 
 ---
 
@@ -148,12 +150,18 @@ entries and rejects unknown IDs; verify both files with
 
 ### How do I enable age encryption?
 
-```bash
-age-keygen -o ~/.config/chezmoi/key.txt
-# Note the public key from stdout
-# Re-run chezmoi init, select use_encryption: true, paste your public key
-dotfiles apply
-```
+If you already have encrypted files, use their matching identity. For a
+new setup without a key, run `age-keygen -o ~/.config/chezmoi/key.txt`.
+Keep the private key safe. Print only its public recipient with
+`age-keygen -y ~/.config/chezmoi/key.txt`.
+
+Run `chezmoi init --prompt --source ~/apps/dotfiles` to repeat the questions.
+Enable age encryption. Enter the public recipient if asked. The template
+can reuse a saved placeholder and skip that question.
+
+Before running `dotfiles apply`, check `~/.config/chezmoi/chezmoi.yaml`.
+Set `data.use_encryption` to `true` and both `age.recipient` and
+`data.age_recipient` to the public recipient.
 
 See [key-rotation.md](key-rotation.md) for rotation procedures.
 

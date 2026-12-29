@@ -41,16 +41,26 @@ local-gate speed has no consumer.
 Both lint targets include shell scripts in `skills/*/scripts/*.sh`,
 `agent-hooks/*.sh`, `scripts/*.sh`, and `tests/fixtures/*.sh`. The local
 gate reuses per-file ShellCheck passes.
+
+Both targets require ShellCheck 0.12.0 or newer. The Linux lint job checks
+the release archive's SHA-256 before use. Both targets check Bats files
+under `tests/` for SC2314 and SC2315 at error severity. Bash can continue
+after a failed `! command` and let a later command pass the test. Write
+`! command || false` to make the failure stop the test. A final negation
+already sets the test status, so the lint allows it.
+
 Both targets then run `scripts/lint-pipefail-grep.sh`. It finds a pipe that
 ends in `grep -q`, `-m` or `-L` in `lib/*.sh` and `.chezmoiscripts/*.tmpl`,
 where pipefail comes from the caller or the template hides the code from
 ShellCheck. Its pattern scan works with any ShellCheck. It also runs SC2337
-when the installed ShellCheck has it (0.12.0 and later; Ubuntu CI has 0.11).
+when the installed ShellCheck has it (0.12.0 and later).
 
 The per-file ShellCheck cache from [PR #257](https://github.com/fyodoriv/dotfiles/pull/257)
 met the follow-up target. Across 42 recorded `make lint` calls in the seven
 days ending Nov 17, 2026, the daily total averaged 29 seconds. The target
-was under 60 seconds. CI still uses `make lint-full`.
+was under 60 seconds. CI uses `make lint-full`. It splits the uncached
+script list into about 16 batches and runs up to four ShellCheck processes
+at once. A failure in any batch fails the target.
 
 ## How CI works in this repo
 
@@ -60,6 +70,32 @@ that Git can resolve the merge base. This uses `bin/bats-affected --pairs`.
 A push or manual run uses `make test-force e2e`, with no file exclusions or
 restored passes. Tests that require Apple frameworks, code signing, launchd
 or Seatbelt report the reason in Bats. Doctor and macOS-only suites run nightly.
+
+The merged-branch hook tests use GNU `timeout` on Linux. On machines
+without it, Python supervises the stub without a separate sleeping process.
+The fast-reply case checks that both wrappers close the output pipe promptly.
+
+The Linux test job summary lists up to 20 slowest Bats files, longest first.
+The summary excludes `tests/e2e/dotfiles-install-e2e.bats` and
+`tests/e2e/stories-e2e.bats`. The `e2e` target runs them directly through Bats.
+For parallel full runs, GNU Parallel records each file's elapsed time. Its input
+number identifies the file even when results arrive out of order. The
+runner times serial files (including `--jobs 1`), individual PR files and the separate `tests/doctor.bats`
+process directly. Doctor still runs alone after the other files.
+
+Full runs cache file names and durations in `bats-history.tsv` for scheduling
+only. They start the longest measured files first. Without cached history,
+they use the [first measured ranking](https://github.com/fyodoriv/dotfiles/actions/runs/52485745756)
+in `bats-seed.tsv`. The current Makefile selection always
+determines which files run. To measure a branch, dispatch the CI workflow
+on that branch and compare both TAP plans and the lint and test job times.
+
+Linux runs the real hook sync from `tests/agentfile.bats` on pushes, manual
+runs and PRs that change the Agentfile, its test, the checkout locator or
+`ci.yml`. The step installs a pinned Agentbrew checkout outside the repository
+and syncs into an isolated test directory. A missing or skipped test fails
+the step. The ordinary Bats suite can still skip this integration when it
+has no checkout.
 
 The native macOS suite installs Topgrade for `tests/topgrade-config.bats`.
 The test writes `16.0.0` to `$XDG_DATA_HOME/topgrade_keep` before each dry run.

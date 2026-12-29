@@ -74,6 +74,9 @@ contributes:
 
 - Plugins install to `~/.local/share/dotfiles/plugins/<name>`, outside every
   tracked tree.
+- Without a name, `verify` fails if the lock exists but lacks a valid
+  plugin map. Restore the lock before retrying. An explicit `plugins: {}`
+  means there are no plugins to verify.
 - `add`, `update`, `remove`, `trust`, `list`, and `verify` hold
   `~/.dotfiles.lock`, the lock that apply, sync, doctor, and upgrade share,
   so a manual command cannot race the Sunday `dotfiles upgrade`. They wait up
@@ -85,6 +88,9 @@ contributes:
 - `~/.config/dotfiles/plugins.lock` (mode 0600) records, for each plugin:
   source, ref, version, commit, `tree_hash`, `capabilities_sha`, `signer`,
   path, dev, and locked_at.
+- The lock must contain one `plugins` map. Use `plugins: {}` for an empty
+  list. A file ending at `plugins:` is incomplete. Restore the lock before
+  retrying apply. The installed telemetry policy and receipt stay in place.
 - A plugin runs only while it matches its lock: same commit and tree, no
   changed or added files, same capabilities, and a signer that is still
   trusted. Otherwise it is disabled, and the doctor check
@@ -95,6 +101,11 @@ contributes:
 
 `dotfiles plugin update <name> [<tag>]` keeps the plugin working while it
 moves to a new release. It never removes the plugin first.
+
+Without a tag, preview and update both stop if local files differ from
+the lock. Preview reports the mismatch and exits 0. The update exits 1
+and preserves the checkout, even with `--yes`. Save edits outside the
+checkout before naming a tag. An explicit tag can replace local edits.
 
 1. It clones the lock's `source` into a staging folder beside the checkout.
 2. It picks the tag: the one you name, or else the newest stable release
@@ -164,6 +175,11 @@ layers. A new signer must be trusted first (`plugin trust`, see below).
   a failed topgrade step does; the other plugins still update;
 - `--dev` links are left alone.
 
+If upgrade cannot read the plugin map or a plugin's development flag,
+it skips the affected updates, fails the run and keeps the previous
+successful upgrade time. Restore a valid `plugins.lock` and retry
+`dotfiles upgrade`. An empty map (`plugins: {}`) is valid.
+
 The summary ends with "Run dotfiles apply" when a plugin moved. The log
 (`~/.local/share/dotfiles/logs/dotfiles-upgrade.log`, mode 0600) keeps
 each plugin's full output, without any `user:token@` part of a URL.
@@ -215,10 +231,10 @@ Only verified plugins contribute (`lib/plugin-extensions.sh`).
 |---|---|
 | Doctor modules, validate scripts | Run in a child process: cleaned environment (no `DOTFILES_*`, no tokens), the plugin root as the working folder, and a timeout (`DOTFILES_PLUGIN_TIMEOUT`, default 60 s). Ids show as `<plugin>/<id>`. Fix commands never run. |
 | Brewfile | A separate `brew bundle` pass after the core. Taps must be declared; casks need `brew.casks`. A failure prints `unreachable (plugin <name>)`. |
-| LaunchAgents | The core renders templates (`@HOME@`, `@PLUGIN_DIR@`), checks each `Label`, installs, and reloads only on change. On the next apply, the core unloads dropped labels and deletes their plists unless another plugin still lists them. If a template fails validation, cleanup waits for a successful render. Plugins never edit core plists. |
+| LaunchAgents | The core renders templates (`@HOME@`, `@PLUGIN_DIR@`), checks each `Label`, and installs the plists. It loads changed or unloaded jobs. Jobs disabled in launchd stay off. A failed load names the job and changes its pending marker so the next apply retries it. Doctor ignores markers for loaded jobs. Apply continues without claiming all jobs are active. Update the plugin with a corrected plist and run `dotfiles apply`. On the next apply, the core unloads dropped labels and deletes their plists unless another plugin still lists them. If a template fails validation, cleanup waits for a successful render. Plugins never edit core plists. |
 | Settings (VS Code) | Deep merge, later wins: core default < plugin < user (`~/.config/dotfiles/settings/vscode.user.json`) < a plugin's `_force`. Conflicts show as doctor warnings. |
 | Shell | One generated loader (`~/.local/state/dotfiles/plugin-shell.zsh`), sourced by `home/zshrc` before `~/.zshrc.local`. Needs `shell_fragment: true`. |
-| Telemetry sink | `contributes.telemetry_sink` is the org log sink policy ([observability.md](observability.md#org-log-sink)). Apply installs it at `~/.config/dotfiles/telemetry-sink.json` (mode 600) when: the plugin declares `telemetry_sink: true`; it is the only plugin with a sink; `dotfiles telemetry status` accepts it; a `splunk-hec` URL host is in `network_hosts`; and the file there is missing, was written by this step, or has the same bytes (then it is adopted). Any other policy a person wrote is never replaced. When the plugin leaves `plugins.lock`, the next apply removes its unchanged policy; a plugin that is locked but fails verification keeps it. The hourly sender follows on the next apply. |
+| Telemetry sink | `contributes.telemetry_sink` is the org log sink policy ([observability.md](observability.md#org-log-sink)). Apply installs it at `~/.config/dotfiles/telemetry-sink.json` (mode 600) when: the plugin declares `telemetry_sink: true`; it is the only plugin with a sink; `dotfiles telemetry status` accepts it; a `splunk-hec` URL host is in `network_hosts`; and the file there is missing, was written by this step, or has the same bytes (then it is adopted). Any other policy a person wrote is never replaced. When the plugin leaves `plugins.lock`, the next apply removes its unchanged policy; a plugin that is locked but fails verification keeps it. If the lock is empty or cannot be read, apply warns and keeps both the policy and its receipt. The hourly sender follows on the next apply. |
 | Git hooks | The core pre-commit and pre-push run the plugin's `hooks/<name>` (declared in `capabilities.hooks`) after the leak gates, then the repo's own `.git/hooks/<name>`. A tracked `hooks/<name>` runs only with `git config --local dotfiles.chainTrackedHooks true`. `commit-msg` runs the same plugin boundary after the first header check and attribution cleanup. The plugin receives the message-file path. A plugin error stops the commit. The hook rechecks changed headers for format and length before checking for a ticket and running the repo hook. |
 | Agentfile | Apply merges the shipped `contributes.agentbrew/Agentfile.yaml` and any [per-user Agentfiles](#per-user-agentfiles) before `agentbrew sync`. The plugin can extend the shared layer under the [Agentfile rules](#agentfile-rules). |
 | Blocked software | `apps`, `casks`, `formulae` lists; the doctor check `plugins.<name>.blocked_software` fails while any is installed. |

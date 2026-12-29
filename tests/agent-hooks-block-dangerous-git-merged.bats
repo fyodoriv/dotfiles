@@ -40,19 +40,25 @@ setup() {
   chmod +x "$GH_STUB"
   export DOTFILES_GH="$GH_STUB"
 
-  # Timeout shim, so the tests do not depend on gtimeout being installed.
-  TMO_SHIM="$BATS_TEST_TMPDIR/tmo"
-  cat > "$TMO_SHIM" <<'SHIM'
-#!/bin/bash
-t="$1"; shift
-"$@" & p=$!
-( sleep "$t"; kill -9 "$p" 2>/dev/null ) & w=$!
-wait "$p"; rc=$?
-kill "$w" 2>/dev/null
-exit $rc
+  # subprocess.run kills and reaps the stub on expiry. A background sleep
+  # would keep the hook's output pipe open after a fast reply.
+  local fallback="$BATS_TEST_TMPDIR/tmo"
+  cat > "$fallback" <<'SHIM'
+#!/usr/bin/env python3
+import subprocess
+import sys
+
+args = sys.argv[1:]
+if args[0] == "--foreground":
+    args.pop(0)
+try:
+    sys.exit(subprocess.run(args[1:], timeout=int(args[0])).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)
 SHIM
-  chmod +x "$TMO_SHIM"
-  export DOTFILES_TIMEOUT_BIN="$TMO_SHIM"
+  chmod +x "$fallback"
+  DOTFILES_TIMEOUT_BIN="$(command -v timeout || command -v gtimeout || echo "$fallback")"
+  export DOTFILES_TIMEOUT_BIN
 }
 
 # Two-commit feature branch touching b.txt; leaves HEAD on main.
@@ -72,6 +78,15 @@ run_hook() {
 }
 
 @test "allows force-delete when the branch tip is the head of a merged PR" {
+  # Command substitution waits for EOF even after the wrapper exits.
+  local reply timer
+  for timer in "$DOTFILES_TIMEOUT_BIN" "$BATS_TEST_TMPDIR/tmo"; do
+    SECONDS=0
+    reply="$("$timer" 10 printf ready)"
+    [ "$reply" = ready ]
+    [ "$SECONDS" -lt 5 ]
+  done
+
   make_feature_branch feat/merged-pr
   # Squash merge: one new commit on main, branch commits never reach main.
   git merge -q --squash feat/merged-pr && git commit -q -m "squash feat/merged-pr"
@@ -89,7 +104,7 @@ run_hook() {
   git push -q origin main
   unset STUB_GH_OUT
   # Not an ancestor: only the patch-id check can prove it.
-  ! git merge-base --is-ancestor feat/squashed main
+  ! git merge-base --is-ancestor feat/squashed main || false
   run_hook "git branch -D feat/squashed"
   [ "$status" -eq 0 ]
 }
@@ -657,4 +672,33 @@ run_hook_in() {
   run_hook "cd $REPO && git branch -D feat/merged-cd"
   [ "$status" -eq 2 ]
   [[ "$output" == *"git -C <absolute repo path> branch -D <branch>"* ]]
+}
+
+@test "#1754 moving a unique tip needs a new branch or another retaining ref" {
+  merged_and_unmerged
+  run_hook 'git branch -f feat/u main'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"new branch"* ]]
+  git update-ref refs/remotes/origin/spare feat/u
+  run_hook 'git branch -f feat/u main'
+  [ "$status" -eq 2 ]
+  git branch backup feat/u
+  run_hook 'git branch --force feat/u main'
+  [ "$status" -eq 0 ]
+  run_hook 'git branch -D feat/u'
+  [ "$status" -eq 2 ]
+}
+
+@test "#1754 a tag can retain the old tip but a case variant cannot" {
+  merged_and_unmerged
+  # On a case-insensitive volume the existing loose ref already answers
+  # to both spellings. On Linux create both so CI checks the same rule.
+  if ! git show-ref --verify --quiet refs/heads/feat/U; then
+    git branch feat/U feat/u
+  fi
+  run_hook 'git branch -f feat/U main'
+  [ "$status" -eq 2 ]
+  git tag saved-tip feat/u
+  run_hook 'git branch -f feat/U main'
+  [ "$status" -eq 0 ]
 }

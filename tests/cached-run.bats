@@ -637,10 +637,42 @@ calls() {
   local mk="$BATS_TEST_DIRNAME/../Makefile"
   grep -qE 'cached-run --per-file .*shellcheck \$\(LINT_FLAGS\) -- \$\(SCRIPTS\)' "$mk"
   grep -qE '^lint-full:' "$mk"
-  grep -qE '^	@\$\(FULLPOWER\) shellcheck \$\(LINT_FLAGS\) \$\(SCRIPTS\)' "$mk"
   # The cache key covers the shellcheck version and the repo .shellcheckrc.
   grep -qE 'shellcheck --version' "$mk"
   grep -qE 'hash-object \.shellcheckrc' "$mk"
+
+  cd "$TEST_REPO"
+  mkdir bin scripts agent-hooks
+  cp "$mk" Makefile
+  touch .tasks-lint-version scripts/lint-pipefail-grep.sh agent-hooks/fixture.sh
+  cat > bin/shellcheck <<'SH'
+#!/bin/bash
+# The independent Bats lint pass is outside this fixture.
+if [ "$1" = --version ]; then echo "version: 0.12.0"; exit 0; fi
+if [ "$1" = -s ]; then echo "[SC2314]"; exit 1; fi
+if [ "$1 $2" = "-S error" ]; then exit 0; fi
+[ "$1 $2" = "-S warning" ] || exit 2
+shift 2
+printf '%s\n' "$@" > "batch.$$"
+for file in "$@"; do
+  if [ "$file" = "${FAIL_FILE:-}" ]; then exit 1; fi
+done
+SH
+  chmod +x bin/shellcheck
+  export PATH="$PWD/bin:$PATH"
+  local scripts
+  printf '%s\n' script{01..64} > expected
+  scripts="$(tr '\n' ' ' < expected)"
+  run make lint-full FULLPOWER= "SCRIPTS=$scripts"
+  [ "$status" -eq 0 ]
+  [ "$(find . -name 'batch.*' | wc -l)" -eq 16 ]
+  awk 'FNR > 4 { exit 1 }' batch.*
+  # Bash 3.2 drops leading zeros in brace ranges. Compare in lexical order.
+  sort -o expected expected
+  sort batch.* > actual
+  diff -u expected actual
+  run env FAIL_FILE=script23 make lint-full FULLPOWER= "SCRIPTS=$scripts"
+  [ "$status" -ne 0 ]
 }
 
 @test "repo .shellcheckrc sets no source-path that the per-file cache cannot follow" {

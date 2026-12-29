@@ -142,15 +142,18 @@ holders="$(perl -MFcntl=:flock -e '
 # Append and trim under one kernel lock, so a copy that runs at the same time
 # cannot add a row that the trim then drops. The kernel frees it on any exit.
 (
-  locked=1
-  perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 10; open(my $f, ">&=", 9) or exit 1; flock($f, LOCK_EX) or exit 1' || locked=0
+  # Keep the hard timeout and replace Bash's signal message with one diagnostic.
+  {
+    perl -MFcntl=:flock -e '$SIG{ALRM} = "DEFAULT"; alarm 10; open(my $f, ">&=", 9) or exit 1; flock($f, LOCK_EX) or exit 1'
+  } 2>/dev/null || {
+    echo "load-sampler: could not lock sample history, skipped this sample" >&2
+    exit 1
+  }
 
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
     "$(date +%s)" "$(date '+%Y-%m-%dT%H:%M:%S')" "$load1" "$load5" "$load15" \
     "$cpus" "$mem_free" "${swap_used:-0}" "$procs" "$top" "$cpu_busy" "$owners" "$holders" >> "$SAMPLES"
 
-  # Without the lock, leave the trim to a later run.
-  [ "$locked" = 1 ] || exit 0
   # A trim copies the whole file, so wait until it is 10% over the limit: one
   # copy in about 2,000 runs instead of one in every run.
   rows="$(wc -l < "$SAMPLES" | tr -d ' ')"

@@ -332,13 +332,9 @@ cmd_update() {
   url="$(plugin_lock_get "$name" source)"
   cur_ref="$(plugin_lock_get "$name" ref)"
   cur_commit="$(plugin_lock_get "$name" commit)"
-  # Unattended or dry-run, with no tag named: a checkout that changed on
-  # disk is a failure to report, never something to replace in silence
-  # (that would erase what changed in it). A person repairs it: update
-  # <name> <ref>. A signer that is no longer trusted is not a local change:
-  # the update looks for a newer release a trusted key signed (below).
-  if { [ "$unattended" = 1 ] || [ "$dry_run" = 1 ]; } && [ -z "$ref" ] &&
-    ! errors="$(plugin_verify "$name" local 2>&1)"; then
+  # Only an explicit tag requests replacement of a changed checkout.
+  # Local verification allows a new trusted signer after a key rotation.
+  if [ -z "$ref" ] && ! errors="$(plugin_verify "$name" local 2>&1)"; then
     # Reinstalling the locked tag repairs it, unless its signer was revoked
     # too: then only a release a trusted key signed can.
     fix_ref="$cur_ref"
@@ -346,7 +342,7 @@ cmd_update() {
     if [ -z "$signer" ] || ! grep -qxF -- "$signer" <<< "$(plugin_signers_for "$name")"; then
       fix_ref="<a tag a trusted key signed>"
     fi
-    echo "✗ Plugin $name does not match plugins.lock, so it is disabled: $(paste -sd ' ' - <<< "$errors" | tr -s ' '); fix: dotfiles plugin update $name $fix_ref"
+    echo "✗ Plugin $name does not match plugins.lock, so it is disabled: $(paste -sd ' ' - <<< "$errors" | tr -s ' '); save edits outside the checkout before replacing it; fix: dotfiles plugin update $name $fix_ref"
     [ "$dry_run" = 1 ] && return 0
     exit 1
   fi
@@ -678,8 +674,11 @@ cmd_list() {
 }
 
 cmd_verify() {
-  local name failed=0
-  for name in ${1:-$(plugin_lock_names)}; do
+  local name names="${1:-}" failed=0
+  if [ -z "$names" ]; then
+    names="$(plugin_lock_names)" || return 1
+  fi
+  for name in $names; do
     plugin_verify "$name" || failed=1
   done
   return "$failed"

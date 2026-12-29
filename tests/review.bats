@@ -12,6 +12,7 @@ setup() {
   GH_STUB="$TEST_DIR/gh"
   cat > "$GH_STUB" << 'STUB'
 #!/bin/bash
+if [ "$1 $2" = "pr diff" ] && [ "$4" != --name-only ]; then exit 1; fi
 echo "[gh] $*"
 STUB
   chmod +x "$GH_STUB"
@@ -62,14 +63,14 @@ teardown() {
   [[ "$output" == *"[gh] pr checkout 123"* ]]
 }
 
-@test "review shows diff stats for the PR" {
+@test "review lists changed files for the PR" {
   TEST_REPO="$TEST_DIR/repo"
   git init --quiet "$TEST_REPO"
   cd "$TEST_REPO"
   git commit --no-verify --allow-empty -m "init" --quiet
 
   run bash -c "echo 'n' | '$REVIEW_CMD' 456"
-  [[ "$output" == *"[gh] pr diff 456 --stat"* ]]
+  [[ "$output" == *"[gh] pr diff 456 --name-only"* ]]
 }
 
 @test "review shows Files changed section" {

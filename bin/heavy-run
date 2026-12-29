@@ -96,8 +96,10 @@
 # the queue folder is unusable, heavy-run warns once and decides for itself.
 # Each run appends "waited=<seconds>" to the wait log (skipped if its folder
 # cannot be made). A run that waited adds why=<reason>:<seconds>,... (load,
-# slots, memory, exclusive and so on). A run that was paused adds
-# "paused=<seconds>" when it ends. Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
+# slots, memory, exclusive and so on). The same seconds are split by place in the
+# queue, at the end of the line: head=... (held by its own reason) and behind=...
+# (stands behind a held run), with the memory level (memory.warn, memory.critical).
+# A run that was paused adds "paused=<seconds>" when it ends. Known limits: a stopped (Ctrl-Z) scheduler or granted waiter
 # holds the queue until it resumes; a scheduler keeps its code until it exits.
 #
 # A perl parent and its watcher hold the flocks (closed on exec, so the command
@@ -113,7 +115,8 @@
 #   heavy-run --exclusive scripts/metrics.sh   # alone on the machine
 #   heavy-run --browser pnpm test:e2e          # a queued run that also counts as a browser run
 #   heavy-run --status          # running slots, the queue, and why each waits
-#   heavy-run --load-report     # what the new load rule would save, last 7 days
+#   heavy-run --load-report [days]  # waiting hours by reason and place, and what the
+#                               # new load rule would save (default 7 days)
 #
 # Env (each wins over its setting in ~/.config/chezmoi/chezmoi.yaml; the
 # scheduler reads them live, so an env value in the scheduler's caller applies
@@ -199,7 +202,7 @@ level="${HEAVY_RUN_NICE:-15}"
 export HEAVY_RUN_PAUSE_APPS="${HEAVY_RUN_PAUSE_APPS-GeForceNOW}"
 
 usage() {
-  echo "Usage: heavy-run [--exclusive] [--no-pause] [--browser] <command...> | heavy-run status (or --status) | heavy-run --load-report"
+  echo "Usage: heavy-run [--exclusive] [--no-pause] [--browser] <command...> | heavy-run status (or --status) | heavy-run --load-report [days]"
   echo "Flags can appear in any order before the command. Repeating a flag has no effect."
   echo "While a running command has no known end, a waiting --exclusive run holds the queue only in the last 120s of its wait."
 }
@@ -451,15 +454,41 @@ case "${1:-}" in
     exit 2
     ;;
   --load-report)
+    days="${2:-7}"
+    case "$days" in
+      *[!0-9]* | 0*) echo "heavy-run: --load-report takes a number of days, not $days" >&2; exit 2 ;;
+    esac
     exec perl -e 'use strict; use warnings; use POSIX qw(strftime);
-      my ($waits, $rows) = @ARGV;
-      my $from = strftime("%Y-%m-%dT%H:%M:%S", localtime(time - 7 * 86400));
-      my (@before, @after, %sum);
+      my ($waits, $rows, $days) = @ARGV;
+      my $from = strftime("%Y-%m-%dT%H:%M:%S", localtime(time - $days * 86400));
+      my (@before, @after, %sum, %by, $all, $placed);
       if (open(my $f, "<", $waits)) {
         while (<$f>) {
+          next unless /^(\S+) waited=(\d+) / && $1 ge $from;
+          # Seconds by reason: head, behind, no place (an older heavy-run).
+          my ($total, $rest, $sum, @parts) = ($2, $2, 0);
+          $all += $total;
+          my @fields = / (head|behind)=(\S+)/g;
+          @fields = ("none", $1) if !@fields && / why=(\S+)/;
+          while (my ($place, $list) = splice(@fields, 0, 2)) {
+            for (split /,/, $list) {
+              my ($reason, $s) = /^([^:]+):(\d+)$/ or next;
+              push @parts, [$place, $reason, $s]; $sum += $s;
+            }
+          }
+          # Each part is rounded alone: together they can pass waited=. Scale them.
+          my $scale = $sum > $total ? $total / $sum : 1;
+          for (@parts) {
+            my ($place, $reason, $s) = @$_;
+            $s *= $scale;
+            $by{$reason}{$place} += $s; $rest -= $s;
+            # A memory wait needs its level too.
+            $placed += $s if $place ne "none" && $reason ne "memory";
+          }
+          $by{"no reason"}{none} += $rest if $rest >= 0.5;
           # Only lines that carry would=: an older heavy-run measured nothing.
-          next unless /^(\S+) waited=(\d+) .* would=(\d+),(\d+),(\d+),(\d+)$/ && $1 ge $from;
-          my ($w, $cpu, $recent, $short, $new) = ($2, $3, $4, $5, $6);
+          next unless / would=(\d+),(\d+),(\d+),(\d+)(?: |$)/;
+          my ($w, $cpu, $recent, $short, $new) = ($total, $1, $2, $3, $4);
           $sum{waited} += $w; $sum{cpu} += $cpu; $sum{recent} += $recent;
           $sum{short} += $short; $sum{new} += $new;
           push @before, $w; push @after, $w > $new ? $w - $new : 0;
@@ -477,14 +506,24 @@ case "${1:-}" in
       }
       sub n { return $sum{$_[0]} // 0 }
       sub p95 { my @s = sort { $a <=> $b } @_; return @s ? $s[int((95 * @s + 99) / 100) - 1] : 0 }
-      print "heavy-run load rule, last 7 days. Saved seconds are upper bounds: a start adds load.\n";
+      print "heavy-run load rule, last $days days. Saved seconds are upper bounds: a start adds load.\n";
       printf "runs: %d\n", scalar @before;
       printf "waiting: %ds; saved by processor %ds, recent load %ds, short lane %ds, all three %ds\n",
         map { n($_) } qw(waited cpu recent short new);
       printf "95 of 100 runs waited at most: %ds before, %ds after\n", p95(@before), p95(@after);
       printf "held minutes: %d; the new rule starts in %d\n", n("held"), n("starts");
       printf "crash pattern: %d held minutes; the new rule starts in %d\n", n("crash"), n("crashstarts");
-    ' "$waitlog" "$dir/load-rule.tsv"
+      print "\nwaiting hours by reason and place, last $days days:\n";
+      printf "%-16s %8s %8s %8s\n", "reason", "head", "behind", "no place";
+      my %col;
+      for my $reason (sort(keys %by), "total") {
+        my @h = map { ($reason eq "total" ? $col{$_} : $by{$reason}{$_}) // 0 } qw(head behind none);
+        if ($reason ne "total") { my $i = 0; $col{$_} += $h[$i++] for qw(head behind none); }
+        printf "%-16s %8.2f %8.2f %8.2f\n", $reason, map { $_ / 3600 } @h;
+      }
+      my $share = $all ? 100 * ($placed // 0) / $all : 0;
+      printf "with a level and a place: %.0f%% of %d waiting seconds\n", $share, $all // 0;
+    ' "$waitlog" "$dir/load-rule.tsv" "$days"
     ;;
   --status)
     exec perl -e "$common_code"'
@@ -521,23 +560,41 @@ case "${1:-}" in
       our ($dir, $lock, $owner, $queue, $set, $maxload, $loadfloor) = @ARGV;
       $maxload //= "";
       my $n = slot_count($set);
-      my (@busy, @pids);
-      for my $s (new_slots("$dir/slots")) {
-        next unless held("$dir/slots/s$s");
+      my (@busy, @pids, @slots);
+      # Before the first run there is no directory. Other errors hide usage.
+      my $unknown = 0;
+      # Status must distinguish an open failure from a free lock. A lock
+      # removed between listing and opening no longer occupies that path.
+      my $status_held = sub {
+        my ($path, $mode) = @_;
+        my $file;
+        unless (open($file, "<", $path)) {
+          $unknown = 1 unless $!{ENOENT};
+          return 0;
+        }
+        return flock($file, $mode | LOCK_NB) ? 0 : 1;
+      };
+      if (opendir(my $sd, "$dir/slots")) {
+        local $! = 0;
+        @slots = readdir $sd;
+        $unknown = 1 if $!;
+      } elsif (!$!{ENOENT}) { $unknown = 1; }
+      for my $s (sort { $a <=> $b } map { /^s(\d+)$/ ? $1 : () } @slots) {
+        next unless $status_held->("$dir/slots/s$s", LOCK_EX);
         my %f = fields("$dir/slots/s$s.owner");
         push @pids, $1 if ($f{line} // "") =~ /\bpid=(\d+)/;
         my $p = read1("$dir/slots/s$s.paused");
         push @busy, "slot $s: " . ($f{line} // "") . elapsed($f{start}) . ($p ne "" ? " (paused: $p)" : "")
           . idle_for($f{idle_since}) . ($f{stopped} ? " (stopping: $f{stopped})" : "");
       }
-      for my $s (slot_files("$dir/slots")) {
-        next unless held("$dir/slots/$s");
+      for my $s (sort { $a <=> $b } grep { /^\d+$/ } @slots) {
+        next unless $status_held->("$dir/slots/$s", LOCK_EX);
         my %f = fields("$dir/slots/$s.owner");
         push @pids, $1 if ($f{line} // "") =~ /\bpid=(\d+)/;
         push @busy, "slot $s (older heavy-run): " . ($f{line} // "") . elapsed($f{start});
       }
       my $excl = "";
-      if (!@busy && -e $lock && held($lock, LOCK_SH)) {
+      if (!@busy && $status_held->($lock, LOCK_SH)) {
         my %f = fields($owner);
         $excl = ($f{line} || "an older heavy-run") . elapsed($f{start});
         my $p = read1("$dir/exclusive.paused");
@@ -545,10 +602,19 @@ case "${1:-}" in
         $excl .= idle_for($f{idle_since});
         $excl .= " (stopping: $f{stopped})" if $f{stopped};
       }
+      if ($unknown) {
+        print "Slot usage unknown. Check access to the heavy-run state directory.\n";
+        print "$_\n" for @busy;
+      }
       if ($excl ne "") { print "exclusive: $excl\n"; }
-      elsif (@busy) { printf "busy: %d/%d slots\n", scalar @busy, $n; print "$_\n" for @busy; }
-      else { print "free: 0/$n slots busy\n"; }
-      opendir(my $d, $queue) or exit 0;
+      elsif (!$unknown && @busy) { printf "busy: %d/%d slots\n", scalar @busy, $n; print "$_\n" for @busy; }
+      elsif (!$unknown) { print "free: 0/$n slots busy\n"; }
+      my $d;
+      unless (opendir($d, $queue)) {
+        exit $unknown if $!{ENOENT};
+        print "Queue unknown. Check access to the heavy-run state directory.\n";
+        exit 1;
+      }
       my ($i, $head, @rows) = (0, 0);
       for my $t (sort grep { /^\d+-\d+$/ && $_ ne $GATE } readdir $d) {
         open(my $h, "<", "$queue/$t") or next;
@@ -573,7 +639,9 @@ case "${1:-}" in
         elsif ($w !~ /^(project cap|browser limit|starting)/) { $head = $i; }
         printf "queue %d: %s (waiting: %s)\n", $i, $line, $w;
       }
+      exit $unknown;
       END {
+        local $?;  # Load probes run commands. Preserve the status result.
         my $capped = 1;
         if ($maxload eq "auto") {
           my ($cap, $why) = auto_cap($dir);
@@ -882,11 +950,17 @@ exec perl -e "$common_code"'
     for my $c (@categories) { return $c->[0] if $why =~ $c->[1]; }
     return "other";
   }
-  # A run that is "behind" waits for what holds the blocking ticket.
+  # A run that is "behind" waits for what holds the ticket the scheduler stopped
+  # at. tick() writes that reason: a skipped ticket has one too, and holds nothing.
+  # No record, or its writer is gone: an older scheduler may lead. Read tickets.
   sub blocker {
+    my ($pid, $held) = read1("$dir/blocker") =~ /^(\d+) (.*)$/;
+    return $held if $pid && kill(0, $pid);
     opendir(my $qd, $queue) or return "";
     for my $t (sort grep { /^\d+-\d+$/ && $_ ne $GATE } readdir $qd) {
       my $why = read1("$queue/$t.why");
+      # A skipped run holds nothing. An exclusive run that holds adds "(...)".
+      next if $why =~ /^exclusive: (waiting for (\d+ running run\(s\) to end|an older heavy-run)|no duration history|\d+s does not fit)$/;
       return $why unless $why =~ /^(|behind|project cap.*|browser limit.*|older heavy-run.*)$/;
     }
     return "";
@@ -1391,10 +1465,12 @@ exec perl -e "$common_code"'
     }
     my ($blocked, $warned, %why) = (0, 0);
     my ($known, $finish, $first);
+    # The reason that stopped the queue in this pass, and that of an open window.
+    my ($stop, $window);
     for my $t (short_first(@tickets)) {
       next if $t->{grant} ne "";
       if ($t->{kind} eq "old" && $t->{name} eq $gate) { took($s, $t, "old"); next; }
-      if ($t->{kind} eq "unknown") { $blocked = 1; next; }
+      if ($t->{kind} eq "unknown") { $blocked = 1; $stop //= ""; next; }
       # A wait for memory "warn" still lets one short run go beside (#1708).
       # Nor does one go beside past an exclusive ticket that holds the queue.
       if ($blocked && !($warned && beside_fits($s, $t))) { $warned = 0 if $t->{exclusive}; $why{$t->{name}} = "behind"; next; }
@@ -1404,6 +1480,7 @@ exec perl -e "$common_code"'
       if (defined $finish) {
         if ($t->{exclusive}) {
           $blocked = 1;
+          $stop //= $window;
           $why{$t->{name}} = "behind";
           next;
         }
@@ -1442,7 +1519,7 @@ exec perl -e "$common_code"'
             # Past the exclusive deadline, the wait cannot help: hold nothing.
             if ($left > $remaining) { $what = "skip"; }
             elsif ($left <= 60) { $arg .= " (ends soon)"; }
-            else { $what = "skip"; $finish = $now + $left; }
+            else { $what = "skip"; $finish = $now + $left; $window = $arg; }
           }
         }
       }
@@ -1467,9 +1544,12 @@ exec perl -e "$common_code"'
         next;
       }
       $why{$t->{name}} = $arg;
-      if ($what eq "wait") { $blocked = 1; $first = $t->{key}; $warned = $arg eq "memory pressure warn" && !$t->{exclusive}; }
+      if ($what eq "wait") { $blocked = 1; $stop //= $arg; $first = $t->{key}; $warned = $arg eq "memory pressure warn" && !$t->{exclusive}; }
     }
     log_load_rule($s, scalar keys %why, $first);
+    # Before the .why files: a waiter that reads "behind" then finds this pass.
+    my $record = "$$ " . ($stop // "");
+    put("$dir/blocker", "$record\n") if read1("$dir/blocker") ne $record;
     for my $t (keys %why) {
       # Compare with the file, not memory: a waiter may have written its first reason.
       next if read1("$queue/$t.why") eq $why{$t};
@@ -1653,7 +1733,10 @@ exec perl -e "$common_code"'
     for my $sig (@handled) { $SIG{$sig} = sub { unlink $ticket, "$ticket.grant", "$ticket.why"; ungate(); exit(128 + $signo{$sig}) }; }
   }
   my $hinted = 0;
-  my (%waited_on, $reason, $reason_at);
+  # The same seconds by place (head or behind), with the memory level.
+  my (%waited_on, %placed, $reason, $reason_at);
+  my ($mem_level, $place) = ("", "head");
+  sub memory_level { return $_[0] =~ /^memory pressure (warn|critical)\b/ ? ".$1" : ""; }
   # Seconds the new load rule would have saved this run: by the processor check,
   # the recent load, the short lane, and all three. Off: nothing else changes.
   my @would = (0, 0, 0, 0);
@@ -1669,6 +1752,7 @@ exec perl -e "$common_code"'
     if (defined $reason) {
       my $dt = $now - $reason_at;
       $waited_on{$reason} += $dt;
+      $placed{$place}{"$reason$mem_level"} += $dt;
       if ($reason eq "load" || $reason eq "ramp") {
         my ($cpu, $recent, $may, $all) = $reason eq "load" ? @{ memo("verdict", \&load_verdict) } : ();
         my $short = ($my_lane //= lane($key) ? 1 : 0) && ($reason eq "ramp" || $may);
@@ -1681,9 +1765,11 @@ exec perl -e "$common_code"'
     if ($why eq "behind") {
       # Looking through the queue once a second is enough.
       my $held_by = memo("blocker", \&blocker);
-      $reason = $held_by ne "" ? category($held_by) : $reason // "other";
+      if ($held_by ne "") { ($reason, $mem_level) = (category($held_by), memory_level($held_by)); }
+      else { $reason //= "other"; }
+      $place = "behind";
     } else {
-      $reason = category($why);
+      ($reason, $mem_level, $place) = (category($why), memory_level($why), "head");
     }
   }
   while (1) {
@@ -1723,9 +1809,12 @@ exec perl -e "$common_code"'
   account("");
   if (open(my $wl, ">>", $waitlog)) {
     my $waited = time - $t0;
-    my $why = join(",", map { $waited_on{$_} >= 0.5 ? sprintf("%s:%.0f", $_, $waited_on{$_}) : () } sort keys %waited_on);
-    printf $wl "%s waited=%d pid=%d slot=%s kind=%s%s would=%.0f,%.0f,%.0f,%.0f\n",
-      stamp(), $waited, $$, $slot, run_kind(@cmd), $why ne "" ? " why=$why" : "", @would;
+    my $list = sub { my ($h) = @_; join(",", map { $h->{$_} >= 0.5 ? sprintf("%s:%.0f", $_, $h->{$_}) : () } sort keys %$h) };
+    my $why = $list->(\%waited_on);
+    # New fields go last: other tools cut this line at the older ones.
+    my $where = join("", map { my $l = $list->($placed{$_} // {}); $l ne "" ? " $_=$l" : "" } qw(head behind));
+    printf $wl "%s waited=%d pid=%d slot=%s kind=%s%s would=%.0f,%.0f,%.0f,%.0f%s\n",
+      stamp(), $waited, $$, $slot, run_kind(@cmd), $why ne "" ? " why=$why" : "", @would, $where;
     close $wl;
   }
   # Block signals across fork so none can kill the parent before it forwards.

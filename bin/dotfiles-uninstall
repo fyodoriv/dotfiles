@@ -39,7 +39,46 @@ if ! $DRY_RUN; then
   # shellcheck source=../lib/confirm.sh
   source "$DOTFILES_DIR/lib/confirm.sh"
   if $FORCE; then _yes=1; else _yes=0; fi
-  confirm_yes "$_yes" "unloads all dotfiles LaunchAgents and removes the dotfiles symlinks"
+  confirm_yes "$_yes" "unloads all dotfiles LaunchAgents and removes dotfiles symlinks and managed Git editor and hooks settings"
+fi
+
+# Edit only literal template values in the regular file. Leave includes,
+# symlinked configs and other values of the same key alone.
+remove_git_value() {
+  local cfg="$HOME/.gitconfig" key="$1" value="$2" status
+  [ -f "$cfg" ] && [ ! -L "$cfg" ] || return 0
+  if git config --file "$cfg" --fixed-value --get-all "$key" "$value" >/dev/null; then
+    echo "  Removing $key = $value from $cfg"
+    run git config --file "$cfg" --fixed-value --unset-all "$key" "$value"
+  else
+    status=$?
+    [ "$status" -eq 1 ] || return "$status"
+  fi
+}
+
+# Templates use chezmoi's source, which can differ from the running CLI.
+# Keep literal matches for broken links and compare live aliases by inode.
+roots=("$DOTFILES_DIR" "$(cd "$DOTFILES_DIR" && pwd -P)")
+if source_dir=$(chezmoi source-path 2>/dev/null) && [[ "$source_dir" = /* ]]; then
+  roots+=("${source_dir%/}")
+fi
+
+matches_checkout() {
+  local path="$1" relative="$2" root
+  for root in "${roots[@]}"; do
+    if [[ "$path" = "$root/$relative" || "$path" -ef "$root/$relative" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+if [ -f "$HOME/.gitconfig" ] && [ ! -L "$HOME/.gitconfig" ]; then
+  while IFS= read -r -d '' hooks; do
+    if [[ "$hooks" = /* ]] && matches_checkout "$hooks" git-hooks; then
+      remove_git_value core.hooksPath "$hooks"
+    fi
+  done < <(git config --file "$HOME/.gitconfig" --null --get-all core.hooksPath)
 fi
 
 # ── 1. Unload and remove LaunchAgents ──────────────────────────────
@@ -61,13 +100,18 @@ while IFS= read -r target; do
   # Only remove symlinks that point into the dotfiles repo
   if [ -L "$full" ]; then
     link_target=$(readlink "$full" 2>/dev/null || true)
-    case "$link_target" in
-      "$DOTFILES_DIR"/*|*/apps/dotfiles/*)
-        echo "  rm $full -> $link_target"
-        run rm "$full"
-        count=$((count + 1))
-        ;;
-    esac
+    link_path="$link_target"
+    if [[ "$link_path" != /* ]]; then
+      link_path="${full%/*}/$link_path"
+    fi
+    # The symlink templates map .name to home/name in the source checkout.
+    matches_checkout "$link_path" "home/${target#.}" || continue
+    if [ "$target" = .git-editor ]; then
+      remove_git_value core.editor \~/.git-editor
+    fi
+    echo "  rm $full -> $link_target"
+    run rm "$full"
+    count=$((count + 1))
   fi
 done < <(chezmoi managed --source "$DOTFILES_DIR" 2>/dev/null)
 echo "  Removed $count symlink(s)"
@@ -87,5 +131,5 @@ if $DRY_RUN; then
   echo "Re-run without --dry-run to apply."
 else
   echo "Done. The dotfiles repo is still at $DOTFILES_DIR."
-  echo "To fully remove: rm -rf $DOTFILES_DIR"
+  echo "Before deleting it, check for unsaved work and Git overrides that still refer to it."
 fi

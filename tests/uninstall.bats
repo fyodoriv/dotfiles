@@ -13,10 +13,15 @@ setup() {
   # Stub chezmoi to output symlink targets relative to HOME
   cat > "$STUB_DIR/chezmoi" << 'STUB'
 #!/bin/bash
+if [ "$1" = source-path ]; then
+  printf '%s\n' "${TEST_SOURCE:-}"
+  exit 0
+fi
 # Output fake managed paths (relative to HOME)
 echo ".zshrc"
 echo ".zshenv"
 echo ".gitconfig"
+echo ".git-editor"
 STUB
   chmod +x "$STUB_DIR/chezmoi"
 
@@ -68,9 +73,11 @@ teardown() {
   grep -q '.zshenv.secrets' "$UNINSTALL_CMD"
 }
 
-@test "script only targets symlinks pointing to dotfiles repo" {
-  grep -q 'DOTFILES_DIR' "$UNINSTALL_CMD"
-  grep -q 'apps/dotfiles' "$UNINSTALL_CMD"
+@test "uninstall preserves a link to an unrelated apps/dotfiles directory" {
+  ln -s "$TEST_DIR/other/apps/dotfiles/home/zshrc" "$HOME/.zshrc"
+  run bash "$UNINSTALL_CMD" --yes
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.zshrc" ]
 }
 
 # ── Functional: dry-run mode ──
@@ -329,4 +336,69 @@ teardown() {
     echo "uninstall script no longer parses --yes|--force"
     return 1
   }
+}
+
+@test "uninstall removes only Git values tied to this installation" {
+  local cfg="$HOME/.gitconfig"
+  ln -s "$REAL_DOTFILES/home/git-editor" "$HOME/.git-editor"
+  git config --file "$cfg" core.editor vim
+  git config --file "$cfg" --add core.editor \~/.git-editor
+  git config --file "$cfg" core.hooksPath /custom/hooks
+  git config --file "$cfg" --add core.hooksPath "$REAL_DOTFILES/git-hooks"
+  run bash "$UNINSTALL_CMD" --dry-run
+  [ "$status" -eq 0 ]
+  [ "$(git config --file "$cfg" core.editor)" = \~/.git-editor ]
+  [ "$(git config --file "$cfg" core.hooksPath)" = "$REAL_DOTFILES/git-hooks" ]
+  run bash "$UNINSTALL_CMD" --yes
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/.git-editor" ]
+  [ "$(git config --file "$cfg" --get-all core.editor)" = vim ]
+  [ "$(git config --file "$cfg" --get-all core.hooksPath)" = /custom/hooks ]
+}
+
+@test "uninstall keeps an editor link and settings owned elsewhere" {
+  ln -s "$TEST_DIR/custom" "$HOME/.git-editor"
+  git config --file "$HOME/.gitconfig" core.editor \~/.git-editor
+  run bash "$UNINSTALL_CMD" --yes
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.git-editor" ]
+  [ "$(git config --file "$HOME/.gitconfig" core.editor)" = \~/.git-editor ]
+}
+
+check_git_cleanup() {
+  local source="$1" cfg="$HOME/.gitconfig"
+  ln -s "$source/home/git-editor" "$HOME/.git-editor"
+  git config --file "$cfg" core.editor \~/.git-editor
+  git config --file "$cfg" core.hooksPath "$source/git-hooks"
+  run bash "$UNINSTALL_CMD" --yes
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/.git-editor" ]
+  run git config --file "$cfg" --get-regexp '^core\.(editor|hookspath)$'
+  [ "$status" -eq 1 ]
+}
+
+@test "uninstall recognizes a linked checkout in the editor and hooks paths" {
+  ln -s "$REAL_DOTFILES" "$TEST_DIR/linked checkout"
+  check_git_cleanup "$TEST_DIR/linked checkout"
+}
+
+@test "uninstall recognizes a second checkout reported by chezmoi" {
+  export TEST_SOURCE="$TEST_DIR/second checkout"
+  mkdir -p "$TEST_SOURCE/home" "$TEST_SOURCE/git-hooks"
+  touch "$TEST_SOURCE/home/git-editor"
+  ln -s "$TEST_SOURCE/home/zshrc" "$HOME/.zshrc"
+  check_git_cleanup "$TEST_SOURCE"
+  [ ! -L "$HOME/.zshrc" ]
+}
+
+@test "uninstall resolves a relative editor link from its own directory" {
+  mkdir -p "$HOME/home"
+  touch "$HOME/home/git-editor"
+  ln -s home/git-editor "$HOME/.git-editor"
+  git config --file "$HOME/.gitconfig" core.editor \~/.git-editor
+  cd "$REAL_DOTFILES"
+  run bash "$UNINSTALL_CMD" --yes
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$HOME/.git-editor")" = home/git-editor ]
+  [ "$(git config --file "$HOME/.gitconfig" core.editor)" = \~/.git-editor ]
 }

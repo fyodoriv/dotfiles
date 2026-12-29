@@ -239,9 +239,10 @@ case " $* " in
     esac
     ;;
 esac
-if $_doctor_needs_lock; then
+if $_doctor_needs_lock && ! lock_inherited; then
   acquire_lock "doctor" || exit 75
 fi
+unset DOTFILES_LOCK_HOLDER
 
 FIX_MODE=false
 LIST_MODE=false
@@ -539,7 +540,8 @@ is_overridden() {
     git.hooks_path|git.hooks_path_no_local_override|git.lefthook_local_hookspath.*)
       [ "$_global_git_hooks" = false ]
       return ;;
-    macos.pmset_*) [[ ",$_macos_off," == *,power,* ]]; return ;;
+    macos.pmset_*|resilience.ac_idle_timers_normal|resilience.pmset_tcpkeepalive)
+      [[ "$MACOS_PREFERENCES" = false || ",$_macos_off," == *,power,* ]]; return ;;
     macos.dock_no_static_only|macos.dock_applications|macos.dock_downloads)
       [[ ",$_macos_off," == *,defaults-visual,* ]]; return ;;
     macos.three_finger_*) [[ ",$_macos_off," == *,trackpad,* ]]; return ;;
@@ -1312,6 +1314,7 @@ else
 fi
 
 # ── Chezmoi health checks ────────────────────────────────────────────
+_chezmoi_crash=""
 if command -v chezmoi &>/dev/null && ! $LIST_MODE; then
   _json_current_module="chezmoi"
   if $QUIET_MODE; then :
@@ -1322,10 +1325,17 @@ if command -v chezmoi &>/dev/null && ! $LIST_MODE; then
     check_advisory "chezmoi.config_template_stale" "chezmoi config template has changed" "false" "chezmoi init"
   fi
 
-  chezmoi_output=$(chezmoi doctor --source "$DOTFILES_DIR" 2>&1 || true)
+  _chezmoi_rc=0
+  _chezmoi_has_results=false
+  chezmoi_output=$(chezmoi doctor --source "$DOTFILES_DIR" 2>&1) || _chezmoi_rc=$?
   while IFS= read -r line; do
     result=$(echo "$line" | awk '{print $1}')
     check_name=$(echo "$line" | awk '{print $2}')
+    [ -n "$check_name" ] || continue
+    case "$result" in
+      ok|error|failed|warning) _chezmoi_has_results=true ;;
+      *) continue ;;
+    esac
     message="${line#*"$check_name"}"
     message="${message# }"
     # latest-version asks GitHub; a rate limit or no network is not a
@@ -1340,6 +1350,12 @@ if command -v chezmoi &>/dev/null && ! $LIST_MODE; then
       warning) $JSON_MODE && _json_add "chezmoi.$check_name" "pass" "chezmoi $check_name: $message (warning)"; pass "chezmoi $check_name: $message ${DIM}(warning)${NC}" ;;
     esac
   done <<< "$chezmoi_output"
+  if [ "$_chezmoi_rc" -ne 0 ] && ! $_chezmoi_has_results; then
+    _chezmoi_crash="Health check failed before returning results."
+    $JSON_MODE && _json_add "chezmoi.doctor" "fail" "$_chezmoi_crash" "chezmoi doctor"
+    fail "$_chezmoi_crash — fix: Run chezmoi doctor."
+    failed_check_ids+=("chezmoi.doctor")
+  fi
 elif ! $LIST_MODE; then
   fail "chezmoi not installed — fix: brew install chezmoi"
   failed_check_ids+=("chezmoi.installed")
@@ -1421,7 +1437,8 @@ elif $QUIET_MODE; then
   if (( fail_count > 0 )); then
     _quiet_ids=$(_ids_preview "${failed_check_ids[@]+"${failed_check_ids[@]}"}")
     # The quiet line carries a fix too (docs/observability.md#health-check).
-    if $FIX_MODE; then _quiet_fix="by hand; dotfiles doctor lists each check's fix"
+    if [ -n "$_chezmoi_crash" ]; then _quiet_fix="$_chezmoi_crash Run chezmoi doctor."
+    elif $FIX_MODE; then _quiet_fix="by hand; dotfiles doctor lists each check's fix"
     else _quiet_fix="dotfiles doctor --fix"; fi
     echo -e "${GREEN}✓ $pass_count${NC}  ${RED}✗ $fail_count${NC}  ${DIM}⊘ $skip_count${NC}${_quiet_ids:+  failing: $_quiet_ids} — fix: $_quiet_fix"
     exit 1

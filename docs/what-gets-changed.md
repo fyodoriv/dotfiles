@@ -133,6 +133,9 @@ To keep one of your own settings, list it in `~/.config/dotfiles/macos-defaults-
 ### Major macOS upgrades
 
 With preferences enabled, each apply checks `sw_vers -productVersion`.
+It skips groups listed in `macos_groups_off` before taking the upgrade
+snapshot or writing preferences. Excluding `defaults-visual` also leaves
+the Dock folders alone.
 The first check records the major version. On the full profile it also adds
 missing Dock folders for Applications, `~/apps` (or `DOTFILES_REPOS_DIR`)
 and Downloads. Existing apps and other tiles stay in place. Skip

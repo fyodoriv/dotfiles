@@ -81,6 +81,20 @@ A queued run counts too.
 A coordinator that merges a worker's PR first runs or asks for
 a fresh-context review of the diff before the merge.
 
+## AI subscription resets
+
+Look once a day, and before each new usage target, whether an early reset
+is announced. The `quota-sprint` skill holds the check
+(`scripts/next_reset.py`).
+- Announced: use that subscription to 95% just before the reset. Tell me
+  the day, the quoted words with the link, and the percent per hour.
+- Not announced, or unknown: reach 95% about one day before the account's
+  own reset. Never guess a date.
+- The announced reset does not come: give the work to my other
+  subscriptions until the account's own reset.
+- Only the account's own numbers prove a reset. Never redeem a reset
+  credit for me, and never call the X API.
+
 ## Shared memory
 
 At session start, when the memory MCP is available, call get_bootstrap_profile with this agent's ID and current task_summary, then search ranked memory and mistake notes before consequential decisions.

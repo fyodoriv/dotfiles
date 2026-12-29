@@ -222,6 +222,30 @@ EOF
   grep -Fq 'a fresh-context review of the diff before the merge' "$owner_rules"
 }
 
+@test "owner rules: agents look daily for an early usage reset and pace to it" {
+  local owner_rules="$(repo_root)/dot_config/agentbrew/owner-rules/workflow.md"
+  grep -Fq 'Look once a day, and before each new usage target' "$owner_rules"
+  grep -Fq '(`scripts/next_reset.py`)' "$owner_rules"
+  grep -Fq 'use that subscription to 95% just before the reset' "$owner_rules"
+  grep -Fq 'Never guess a date.' "$owner_rules"
+  grep -Fq "Only the account's own numbers prove a reset." "$owner_rules"
+  grep -Fq 'the daily look for an early AI usage reset' "$(repo_root)/config/agentfile-owner-rules.yaml"
+}
+
+@test "owner rules: only the owner layer installs the skill that the reset look names" {
+  local root names
+  root="$(repo_root)"
+  grep -Fq '`quota-sprint`' "$root/dot_config/agentbrew/owner-rules/workflow.md"
+  names='puts YAML.load_file(ARGV.fetch(0)).fetch("skills").map { |s| s.is_a?(Hash) ? s["name"] : s }'
+  run /usr/bin/ruby -ryaml -e "$names" "$root/config/agentfile-owner-rules.yaml"
+  [ "$status" -eq 0 ]
+  [ "$output" = "quota-sprint" ]
+  run /usr/bin/ruby -ryaml -e "$names" "$root/Agentfile.yaml"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"run-goal"* ]]
+  [[ "$output" != *"quota-sprint"* ]]
+}
+
 @test "Agentfile inline rules do not repeat the agentbrew bootstrap" {
   local agentfile
   agentfile="$(repo_root)/Agentfile.yaml"

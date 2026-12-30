@@ -160,14 +160,14 @@ cmd_status() {
 # ── Per-file mode ────────────────────────────────────────────────────
 # Bump when the key rules below change, so passes recorded under the old
 # rules stop counting.
-PER_FILE_VERSION=1
+PER_FILE_VERSION=2
 
 # Print "file<TAB>dep" for every file that a scanned file sources: `source`
 # or `.` with a constant path, and `# shellcheck source=` directives. A path
 # is looked up from the current folder (as ShellCheck does) and from the
 # file's own folder (SCRIPTDIR). Every path that exists counts,
 # so the key can over-cover but never miss a file shellcheck reads.
-# A `source-path=` directive prints "file<TAB>*": that file is never cached.
+# An unresolved word or source-path directive emits "file<TAB>*" to skip reuse.
 # shellcheck disable=SC2016 # awk program, not shell
 SOURCES_AWK='
 function dir_of(p,   d) { d = p; if (sub(/\/[^\/]*$/, "", d)) return d; return "." }
@@ -184,8 +184,8 @@ function norm(p,   n, a, out, i, k) {
 }
 function exists(p,   line, r) { r = (getline line < p); close(p); return r >= 0 }
 function add(src, p,   q) {
-  gsub(/^["\047]+|["\047;]+$/, "", p)
-  if (p == "" || p == "/dev/null" || p ~ /[$`]/) return
+  if (p == "" || p == "--" || p ~ /\t/) { print src "\t*"; return }
+  if (p == "/dev/null") return
   if (p ~ /^SCRIPTDIR\//) {
     q = norm(dir_of(src) "/" substr(p, 11)); if (exists(q)) print src "\t" q
     return
@@ -193,21 +193,41 @@ function add(src, p,   q) {
   q = norm(p); if (exists(q)) print src "\t" q
   if (p !~ /^\//) { q = norm(dir_of(src) "/" p); if (exists(q)) print src "\t" q }
 }
+# Read one shell word, returning the suffix for any later source command.
+# Never evaluate expansions. An empty path tells add to reject the pass.
+function read_path(s,   i, c, quote, path, invalid) {
+  for (i = 1; i <= length(s); i++) {
+    c = substr(s, i, 1)
+    if (!quote && c ~ /[[:space:];&|()<>]/) break
+    if (c == quote) { quote = ""; continue }
+    if (!quote && (c == "\"" || c == "\047")) { quote = c; continue }
+    if (quote != "\047") {
+      if (c == "\\") {
+        c = substr(s, ++i, 1)
+        if (c == "") invalid = 1
+        if (quote && c !~ /["\\$`]/) path = path "\\"
+      } else if (c ~ /[$`]/ || (!quote && c ~ /[*?~[{}]/)) invalid = 1
+    }
+    path = path c
+  }
+  add(FILENAME, (invalid || quote) ? "" : path)
+  return substr(s, i)
+}
 /^[[:space:]]*#[[:space:]]*shellcheck[[:space:]]/ {
-  n = split($0, w, /[[:space:]]+/)
-  for (i = 1; i <= n; i++) {
-    if (w[i] ~ /^source=/) add(FILENAME, substr(w[i], 8))
-    else if (w[i] ~ /^source-path=/) print FILENAME "\t*"
+  line = $0
+  while (match(line, /[[:space:]]source(-path)?=/)) {
+    directive = substr(line, RSTART, RLENGTH)
+    line = substr(line, RSTART + RLENGTH)
+    if (directive ~ /source-path=/) print FILENAME "\t*"
+    else line = read_path(line)
   }
   next
 }
+/^[[:space:]]*#/ { next }
 {
   line = $0
-  while (match(line, /(^|[;&|({[:space:]])(source|\.)[[:space:]]+[^[:space:];&|)]+/)) {
-    m = substr(line, RSTART, RLENGTH)
-    sub(/^[;&|({[:space:]]*(source|\.)[[:space:]]+/, "", m)
-    add(FILENAME, m)
-    line = substr(line, RSTART + RLENGTH)
+  while (match(line, /(^|[;&|({[:space:]])(source|\.)[[:space:]]+/)) {
+    line = read_path(substr(line, RSTART + RLENGTH))
   }
 }
 '
@@ -327,8 +347,11 @@ cmd_per_file() {
   local round=0
   while [ -s "$tmp/scan" ] && [ "$round" -lt 20 ]; do
     round=$((round + 1))
-    while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\0' "$f"; fi; done < "$tmp/scan" |
-      xargs -0 awk "$SOURCES_AWK" 2>/dev/null > "$tmp/new-edges" || true
+    if ! while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\0' "$f"; fi; done < "$tmp/scan" |
+      xargs -0 awk "$SOURCES_AWK" 2>/dev/null > "$tmp/new-edges"; then
+      # A partial scan cannot prove any pass in this batch is reusable.
+      awk '{ print $0 "\t*" }' "$tmp/scan" > "$tmp/new-edges"
+    fi
     cat "$tmp/new-edges" >> "$tmp/edges"
     cut -f2 "$tmp/new-edges" | grep -vxF '*' | LC_ALL=C sort -u | grep -vxF -f "$tmp/scanned" > "$tmp/scan" || true
     cat "$tmp/scan" >> "$tmp/scanned"

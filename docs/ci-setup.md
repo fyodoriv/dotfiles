@@ -311,6 +311,14 @@ PRs use `bin/cached-run` with file dependencies and the current commit as
 the cache key on a fresh runner. Linux pushes bypass the cache. Only the
 macOS job restores `~/.cache/cached-run` across runs.
 
+In per-file mode, `source` and `.` can name libraries with spaces using
+single quotes, double quotes or a backslash before the space. The cache
+tracks edits to those libraries and their own dependencies. If the scanner
+cannot read a complete constant path (for example, it contains a variable
+or an unfinished quote), the script and its callers run every time.
+Unrelated files can still reuse their passes. Version 2 ignores passes
+created before the scanner tracked these paths.
+
 ### Homebrew download cache (removed 2026-11-16)
 
 #722 added a per-job `actions/cache` of `~/Library/Caches/Homebrew` to the

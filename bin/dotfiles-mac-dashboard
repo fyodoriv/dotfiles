@@ -79,6 +79,14 @@ class StaleChartError(ValueError):
     """Netdata returned an old sample or an old complete bucket."""
 
 
+class FutureChartError(ValueError):
+    """Netdata returned a timestamp beyond normal collection or bucket alignment."""
+
+
+class IncompleteIOChartError(ValueError):
+    """Disk I/O lacks a read or write dimension."""
+
+
 def series(chart, seconds=600, points=120):
     url = f"{NETDATA}?chart={chart}&after=-{seconds}&points={points}&format=json&options=jsonwrap"
     with urllib.request.urlopen(url, timeout=5) as r:
@@ -86,6 +94,9 @@ def series(chart, seconds=600, points=120):
     d = response.get("result")
     if not isinstance(d, dict) or not d.get("labels") or not d.get("data"):
         raise ValueError("no samples")
+    labels = d["labels"][1:]
+    if chart == "system.io" and (len(labels) != 2 or labels[0] == labels[1]):
+        raise IncompleteIOChartError
     # Netdata returns null for missed samples. Drop them: a gap is not a zero.
     rows = [r for r in d["data"][::-1] if len(r) == len(d["labels"]) and None not in r]
     if not rows:  # a failed part: the page needs at least one row per tile
@@ -100,10 +111,12 @@ def series(chart, seconds=600, points=120):
     # last_entry is the last database sample. The returned bucket may lag it
     # by up to a bucket interval because Netdata aligns the query window.
     now = time.time()
+    if last_entry - now > interval or latest - now > bucket:
+        raise FutureChartError
     max_age = max(CHART_FRESH_SECONDS, 3 * interval)
     if now - last_entry > max_age or now - latest > max_age + bucket:
         raise StaleChartError
-    return {"labels": d["labels"][1:], "rows": rows}
+    return {"labels": labels, "rows": rows}
 
 
 def run(*cmd):
@@ -538,14 +551,15 @@ def session_triage(database, day=False):
     start = end - timedelta(hours=scope["activity_hours"])
     window = {"start": start.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
               "end": end.isoformat(timespec="milliseconds").replace("+00:00", "Z")}
+    activity_format = "%Y-%m-%dT%H:%M:%fZ" if day else "%Y-%m-%dT%H:%M:%SZ"
     with session_snapshot(database) as db:
         # Require the AgentsView recency index. Older schemas must not scan history.
         rows = db.execute("""
             SELECT id, agent, is_automated, COALESCE(parent_session_id, '') != '',
                    user_message_count, termination_status,
                    COALESCE(NULLIF(start_cwd, ''), cwd),
-                   strftime('%Y-%m-%dT%H:%M:%SZ', activity),
-                   CAST((julianday(?) - activity) * 86400 AS INTEGER)
+                   strftime(?, activity),
+                   CAST(ROUND((julianday(?) - activity) * 86400000) AS INTEGER)
             FROM (
                 SELECT id, agent, is_automated, parent_session_id, user_message_count,
                        termination_status, start_cwd, cwd,
@@ -555,12 +569,14 @@ def session_triage(database, day=False):
                   AND activity BETWEEN julianday(?) AND julianday(?)
                 ORDER BY activity DESC, id LIMIT ?
             )
-        """, (window["end"], window["start"], window["end"], scope["limit"] + 1)).fetchall()
+        """, (activity_format, window["end"], window["start"], window["end"], scope["limit"] + 1)).fetchall()
     quiet_seconds = 60 * scope["quiet_minutes"]
     sessions = []
-    for sid, agent, automated, child, prompts, state, cwd, activity, age in rows[:scope["limit"]]:
+    for sid, agent, automated, child, prompts, state, cwd, activity, age_ms in rows[:scope["limit"]]:
         # Keep raw IDs and paths inside the reader. A path digest can be matched locally.
         worktree = os.path.normpath(cwd) if cwd and os.path.isabs(cwd) else None
+        # Round SQLite's Julian-day difference to milliseconds before truncating to seconds.
+        age = age_ms // 1000
         sessions.append({
             "session_ref": hashlib.sha256(sid.encode()).hexdigest(),
             "worktree_ref": hashlib.sha256(worktree.encode()).hexdigest() if worktree else None,

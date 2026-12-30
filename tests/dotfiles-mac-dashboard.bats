@@ -96,9 +96,10 @@ m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
 now = 100000
 asked = []
 
-def payload(sample_age=27, bucket_age=32, interval=1, bucket=5):
+def payload(sample_age=27, bucket_age=32, interval=1, bucket=5, io_chart=False):
     return {"last_entry": now - sample_age, "update_every": interval, "view_update_every": bucket,
-            "result": {"labels": ["time", "metric"], "data": [[now - bucket_age, 1]]}}
+            "result": {"labels": ["time", "in", "out"] if io_chart else ["time", "metric"],
+                       "data": [[now - bucket_age, 1, -1] if io_chart else [now - bucket_age, 1]]}}
 
 def urlopen(url, timeout):
     query = parse_qs(urlsplit(url).query)
@@ -109,7 +110,7 @@ def urlopen(url, timeout):
     return io.StringIO(json.dumps(value))
 
 charts = {"system.cpu": payload(), "disk_space./": payload(bucket_age=83, bucket=60),
-          "system.io": payload(sample_age=420, bucket_age=420)}
+          "system.io": payload(sample_age=420, bucket_age=420, io_chart=True)}
 with patch.object(m.time, "time", return_value=now), patch.object(m.urllib.request, "urlopen", side_effect=urlopen):
     # A successful old HTTP response must not enter the current chart set.
     try:

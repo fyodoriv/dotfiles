@@ -702,7 +702,9 @@ the last complete bucket time. A chart is stale if its last database sample
 is older than 30 seconds or three collection intervals, whichever is longer.
 The complete bucket can be one bucket interval older to account for query
 alignment. A stale chart stays absent and reports `StaleChartError`. Native
-readings can still appear. Stale disk I/O is unknown.
+readings can still appear. A future timestamp beyond one collection interval
+for the database sample or one aligned bucket for the chart also fails.
+Disk I/O is unknown when its chart is old or lacks either direction.
 
 ## Session sync delays
 
@@ -736,7 +738,8 @@ the cap. `truncated` signals that the cap excluded more matching rows.
 When triage needs a day of history, use `dotfiles-mac-dashboard session-triage
 --day`. The same deadline applies. One indexed query reads up to 2,048
 committed rows, ordered by last activity and then session ID for ties. The
-result gives the UTC `window.start` and `window.end` of the rolling 24-hour
+result gives millisecond UTC timestamps for the samples and `window.start`
+and `window.end` of the rolling 24-hour
 activity window. `truncated: true` means the oldest matches were omitted.
 A complete page of committed matches still has `status: partial` because
 sync can lag and sessions without usable activity timestamps are excluded.

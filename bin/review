@@ -25,14 +25,33 @@ echo ""
 echo "→ Files changed:"
 gh pr diff "$pr_number" --name-only
 
+run_suite() {
+  local status
+  "$@" || {
+    status=$?
+    echo "Tests failed (exit $status)" >&2
+    exit "$status"
+  }
+}
+
 echo ""
 echo "→ Run tests? (y/n)"
 read -r -t 30 answer || answer="n"
 if [ "$answer" = "y" ]; then
   if [ -f "Makefile" ] && grep -q '^test:' Makefile; then
-    make test
+    run_suite make test
   elif [ -f "package.json" ]; then
-    npm test 2>/dev/null || yarn test 2>/dev/null || echo "No test script found"
+    if jq -e '.scripts.test | type == "string" and length > 0' package.json >/dev/null; then
+      if command -v npm >/dev/null; then
+        run_suite npm test
+      else
+        run_suite yarn test
+      fi
+    else
+      status=$?
+      [ "$status" -eq 1 ] || exit "$status"
+      echo "No test script found"
+    fi
   else
     echo "No test runner detected (Makefile or package.json)"
   fi

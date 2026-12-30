@@ -86,6 +86,76 @@ assert jobs == [{"where": "queue 1", "project": "repo/tree", "state": "waiting",
 PY
 }
 
+@test "Netdata chart freshness checks collection and complete bucket timestamps" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, io, json, sys
+from urllib.parse import parse_qs, urlsplit
+from unittest.mock import patch
+
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+now = 100000
+asked = []
+
+def payload(sample_age=27, bucket_age=32, interval=1, bucket=5):
+    return {"last_entry": now - sample_age, "update_every": interval, "view_update_every": bucket,
+            "result": {"labels": ["time", "metric"], "data": [[now - bucket_age, 1]]}}
+
+def urlopen(url, timeout):
+    query = parse_qs(urlsplit(url).query)
+    asked.append((query, timeout))
+    value = charts[query["chart"][0]]
+    if query.get("options") != ["jsonwrap"]:
+        value = value.get("result", {})
+    return io.StringIO(json.dumps(value))
+
+charts = {"system.cpu": payload(), "disk_space./": payload(bucket_age=83, bucket=60),
+          "system.io": payload(sample_age=420, bucket_age=420)}
+with patch.object(m.time, "time", return_value=now), patch.object(m.urllib.request, "urlopen", side_effect=urlopen):
+    # A successful old HTTP response must not enter the current chart set.
+    try:
+        m.series("system.io")
+    except Exception as error:
+        assert type(error).__name__ == "StaleChartError", type(error).__name__
+    else:
+        raise AssertionError("accepted a seven-minute-old series as current")
+
+    cpu = m.series("system.cpu")
+    assert cpu == {"labels": ["metric"], "rows": [[now - 32, 1]]}
+    assert m.series("disk_space./", 60, 1)["rows"] == [[now - 83, 1]]
+    assert len(asked) == 3 and all(timeout == 5 for _, timeout in asked)
+    assert asked[-1][0]["after"] == ["-60"] and asked[-1][0]["points"] == ["1"]
+
+    stale_source = payload(sample_age=31, bucket_age=10)
+    stale_bucket = payload(bucket_age=36)
+    stale_bucket["result"]["data"].insert(0, [now - 5, None])
+    no_time = payload()
+    del no_time["last_entry"]
+    empty = payload()
+    empty["result"]["data"] = []
+    for value, expected in [(stale_source, "StaleChartError"), (stale_bucket, "StaleChartError"),
+                            (no_time, "ValueError"), (empty, "ValueError"), ({}, "ValueError")]:
+        charts["system.cpu"] = value
+        try:
+            m.series("system.cpu")
+        except Exception as error:
+            assert type(error).__name__ == expected, (expected, type(error).__name__)
+        else:
+            raise AssertionError(f"expected {expected}")
+
+    charts.update({chart: payload(sample_age=420, bucket_age=420) for chart in
+                   ("system.cpu", "system.ram", "mem.swap", "disk_space./", "system.load")})
+    with patch.object(m.sys, "platform", "darwin"), patch.object(m, "processes", return_value={}), \
+         patch.object(m, "heavy", return_value={}), patch.object(m, "native_cpu", return_value={"busy_percent": 30}), \
+         patch.object(m, "native_ram", return_value={"free_bytes": 1}), \
+         patch.object(m, "native_swap", return_value={"used_bytes": 1}), \
+         patch.object(m, "native_disk", return_value={"available_bytes": 1}):
+        snapshot = m.snapshot()
+    expected = {"cpu", "load", "ram", "swap", "io", "disk"}
+    assert set(snapshot["errors"]) == {f"{key}: StaleChartError" for key in expected}
+    assert set(snapshot["native"]) == expected - {"io"} and not expected.intersection(snapshot)
+PY
+}
+
 @test "the JSON snapshot recovers native readings while keeping Netdata timeouts" {
   python3 - "$BIN" <<'PY'
 import contextlib, importlib.machinery, io, json, subprocess, sys

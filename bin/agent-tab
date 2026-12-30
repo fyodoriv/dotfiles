@@ -454,6 +454,14 @@ live_holder() {
 cmd_health() {
   parse_opts "$@"
   local tabs bad=0 id ws holder
+  # A missing probe would make every tab look dead, even after a reload.
+  if [ -n "${AGENT_TAB_CDP:-}" ]; then
+    command -v "$AGENT_TAB_CDP" >/dev/null || die "cannot check tabs: CDP client not found"
+  else
+    command -v node >/dev/null || die "cannot check tabs: Node not found"
+    node --input-type=module -e 'process.exit(typeof WebSocket === "function" ? 0 : 1)' >/dev/null 2>&1 ||
+      die "cannot check tabs: Node WebSocket probe failed (use Node 22 or newer)"
+  fi
   tabs="$(chrome_tabs | jq -r '.[] | select(.type == "page") | [.id, .webSocketDebuggerUrl // ""] | @tsv')"
   while IFS=$'\t' read -r id ws; do
     [ -n "$id" ] || continue

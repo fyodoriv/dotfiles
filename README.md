@@ -1836,7 +1836,7 @@ that Git lists outside the checkout and retry `dotfiles sync`.
 | `note` | Append timestamped notes to a daily markdown file |
 | `status` | Show system info, dotfiles version and agent status. Bash counts modules when `fd` is unavailable. The port scan uses `lsof -w` where supported and pipes results without temporary files. An empty `lsof` result means no listening ports. If `lsof` fails, the dashboard keeps any ports it found, marks the list unknown and exits 1. |
 | `timer` | Pomodoro-style countdown timer with macOS notification |
-| `graceful-restart` | Wait for active processes to finish, then restart macOS |
+| `graceful-restart` | Wait for active processes to finish. Stop if uncommitted changes remain, even with `--now` |
 | `dotfiles-install-aws-gcloud` | Install AWS CLI v2 (`~/.local/aws-cli`) and the Google Cloud SDK (`~/google-cloud-sdk`) as user-dir installs linked into `~/.local/bin`, without brew Python. Runs on every apply on enterprise machines; skips tools already installed. `--aws`, `--gcloud`, `--dry-run` |
 | `dotfiles-python-tls-relax` | Opt one Python venv (`<venv>`, `--remove` to undo) into clearing only OpenSSL `VERIFY_X509_STRICT`, for a TLS-inspection proxy whose root CA marks basicConstraints non-critical (Python 3.13 rejects it). Chain, hostname, and expiry checks stay on; it also patches urllib3 and points httplib2 at `SSL_CERT_FILE` |
 | `dotfiles-mcp-launch` | Start an MCP server with secrets read by reference (`--secret NAME=keychain:<item>`), an optional CA bundle and minimal PATH; refuses `@latest` and unpinned `npx -y`. Secrets never go into shell profiles |

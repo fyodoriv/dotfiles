@@ -654,6 +654,36 @@ age_built() {
   run "$SCRIPT"
   [ "$status" -eq 0 ]
   [ -f "$wt/node_modules/x/a.js" ]
+  [ "$(grep -Fxc 'Kept build output: Git could not check the folder' <<< "$output")" -eq 1 ]
+  [[ "$output" != *"tracked files present"* ]]
+}
+
+@test "an idle untracked build in a new repository without refs or index is removed" {
+  local repo="$WT_ROOT/a/repo"
+  git init -q -b main "$repo"
+  mkdir -p "$repo/node_modules/x"
+  echo built > "$repo/node_modules/x/a.js"
+  age "$repo" 10
+  [ ! -e "$repo/.git/index" ]
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -d "$repo/.git" ]
+  [ ! -e "$repo/node_modules" ]
+  [[ "$output" != *"Kept build output:"* ]]
+}
+
+@test "the build scan finds a tracked file after a parent changes case" {
+  local wt="$WT_ROOT/a/repo"
+  make_worktree a
+  mkdir -p "$wt/Pkg/node_modules/x"
+  echo saved > "$wt/Pkg/node_modules/x/a.js"
+  git -C "$wt" add -f Pkg/node_modules/x/a.js
+  mv "$wt/Pkg" "$wt/intermediate"
+  mv "$wt/intermediate" "$wt/pkg"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/pkg/node_modules/x/a.js" ]
   [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
 }
 
@@ -680,6 +710,8 @@ age_built() {
   mkdir -p "$wt/node_modules/x"
   echo saved > "$wt/node_modules/x/a.js"
   git -C "$wt" add -f node_modules/x/a.js
+  GIT_INDEX_FILE="$TEST_DIR/other-index" git -C "$wt" read-tree HEAD
+  [ "$(GIT_INDEX_FILE="$TEST_DIR/other-index" git -C "$wt" ls-files)" = f ]
   age "$wt" 3
   cd "$WT_ROOT/a"
   run env AGENT_SCRATCH_WORKTREE_ROOTS=repo GIT_INDEX_FILE="$TEST_DIR/other-index" "$SCRIPT"
@@ -702,7 +734,8 @@ age_built() {
   run "$SCRIPT"
   [ "$status" -eq 0 ]
   [ "$(cat "$wt/node_modules/x/a.js")" = edited ]
-  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
+  [ "$(grep -Fxc 'Kept build output: Git could not check the folder' <<< "$output")" -eq 1 ]
+  [[ "$output" != *"tracked files present"* ]]
 }
 
 @test "keeps tracked folders with build names, and the main checkout" {
@@ -1856,6 +1889,22 @@ PY
   [ "$status" -eq 0 ]
   [ -f "$TMPD/unpacked/f" ]
   [ -f "$TMPD/moved.txt" ]
+}
+
+@test "temp cleanup keeps an old edit under tracked node_modules" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local repo="$CLEANUP_TMP_DIR/repo"
+  git init -q -b main "$repo"
+  mkdir -p "$repo/node_modules/x"
+  echo original > "$repo/node_modules/x/a.js"
+  git -C "$repo" add -f node_modules/x/a.js
+  git -C "$repo" commit -qm vendored
+  echo edited > "$repo/node_modules/x/a.js"
+  age "$repo" 10
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ "$(cat "$repo/node_modules/x/a.js")" = edited ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
 }
 
 @test "cleanup removes /tmp node_modules only when idle and unused" {

@@ -674,6 +674,20 @@ age_built() {
   [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 2 ]
 }
 
+@test "a relative build scan checks the checkout index even with an alternate index" {
+  local wt="$WT_ROOT/a/repo"
+  make_worktree a
+  mkdir -p "$wt/node_modules/x"
+  echo saved > "$wt/node_modules/x/a.js"
+  git -C "$wt" add -f node_modules/x/a.js
+  age "$wt" 3
+  cd "$WT_ROOT/a"
+  run env AGENT_SCRATCH_WORKTREE_ROOTS=repo GIT_INDEX_FILE="$TEST_DIR/other-index" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/node_modules/x/a.js" ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
+}
+
 @test "keeps tracked folders with build names, and the main checkout" {
   local wt="$TEST_DIR/wt/tracked"
   make_built_worktree "$wt"

@@ -552,6 +552,21 @@ check_spaced_source() {
   [[ "$output" == *"1 unchanged (passed before), 1 checked"* ]]
 }
 
+@test "--per-file reuses a quoted path until its nested library changes" {
+  per_file_setup
+  echo 'source "lib/my rules.sh"' > check.sh
+  echo 'source lib/nested.sh' > "lib/my rules.sh"
+  echo true > lib/nested.sh
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 unchanged (passed before), 0 checked"* ]]
+  echo false > lib/nested.sh
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 1 ]
+}
+
 @test "--per-file follows sources two levels deep and from the file's folder" {
   per_file_setup
   # bin/a names its lib relative to its own folder; the lib sources a

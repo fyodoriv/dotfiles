@@ -135,6 +135,16 @@ STUB
   [ -s stats ]
 }
 
+@test "review runs the Makefile test target before package scripts" {
+  echo '{"scripts":{"test":"exit 1"}}' > "$TEST_DIR/package.json"
+  printf 'test:\n\t@true\n' > "$TEST_DIR/Makefile"
+  printf '%s\n' '#!/bin/bash' 'echo "make $*" >> calls' > "$TEST_DIR/make"
+  chmod +x "$TEST_DIR/make"
+  review_package
+  [ "$status" -eq 0 ]
+  [ "$(cat calls)" = "make test" ]
+}
+
 @test "review checks for package.json to detect test runner" {
   grep -q 'package.json' "$REVIEW_CMD"
 }

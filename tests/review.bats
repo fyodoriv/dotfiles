@@ -124,6 +124,17 @@ STUB
   [ ! -e calls ]
 }
 
+@test "review offers the browser after one passing suite" {
+  echo '{"scripts":{"test":"exit 0"}}' > "$TEST_DIR/package.json"
+  export SUITE_STATUS=0
+  review_package
+  [ "$status" -eq 0 ]
+  [ "$(cat calls)" = "npm test" ]
+  [[ "$output" == *"Run tests?"*"Open in browser?"* ]]
+  [[ "$output" != *"Tests failed"* ]]
+  [ -s stats ]
+}
+
 @test "review checks for package.json to detect test runner" {
   grep -q 'package.json' "$REVIEW_CMD"
 }

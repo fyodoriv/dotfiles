@@ -57,7 +57,7 @@ for dir in "$REPOS_DIR"/*/; do
   # Only merge accepts --no-overwrite-ignore. Keep one timeout for both steps.
   if (cd "$dir" && _timeout 30 sh -c '
     git fetch --quiet &&
-      exec git merge --ff-only --no-autostash --no-overwrite-ignore --quiet FETCH_HEAD
+      exec git merge --ff-only --no-autostash --no-overwrite-ignore --quiet "@{upstream}"
   ' 2>/dev/null); then
     echo -e "  ${GREEN}✓${NC} $name"; repos_pulled=$((repos_pulled + 1))
   else

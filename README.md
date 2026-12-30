@@ -1253,7 +1253,8 @@ Fast-forwards in `tooling-sync`, the applied checkout in `dotfiles-sync`,
 and `morning` stop if an incoming path would replace an ignored file or
 directory. Unrelated ignored files do not block updates. For a file collision,
 `tooling-sync` logs the first conflicting path and exits 1. Move the local
-copy to a safe place before retrying.
+copy to a safe place before retrying. If the branch has no configured
+upstream, `morning` reports `refresh skipped` and leaves the checkout unchanged.
 
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|

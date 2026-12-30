@@ -540,16 +540,40 @@ check_spaced_source() {
   check_spaced_source '. lib/my\ rules.sh'
 }
 
-@test "--per-file skips the store only for the unresolved source" {
+check_expanded_source() {
   per_file_setup
-  printf '%s\n' 'name="my rules.sh"' 'source "lib/$name"' > check.sh
+  printf '%s\n' "$2" > "$1"
   echo true > "lib/my rules.sh"
-  echo true > other.sh
-  run "$SCRIPT" --per-file bash -- check.sh other.sh
+  run "$SCRIPT" --per-file bash -- "$1"
   [ "$status" -eq 0 ]
-  run "$SCRIPT" --per-file bash -- check.sh other.sh
+  run "$SCRIPT" --per-file bash -- "$1"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"1 unchanged (passed before), 1 checked"* ]]
+  [[ "$output" == *"1 unchanged (passed before), 0 checked"* ]]
+  echo false > "lib/my rules.sh"
+  run "$SCRIPT" --per-file bash -- "$1"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"0 unchanged (passed before), 1 checked, 1 failed"* ]]
+}
+
+@test "--per-file tracks a spaced library below a leading variable" {
+  export D=.
+  check_expanded_source check.sh '. "$D/lib/my rules.sh"'
+}
+
+@test "--per-file tracks a spaced library below a nested command substitution" {
+  check_expanded_source bin/check.sh '. "$(cd "$(dirname "$0")/.." && pwd)/lib/my rules.sh"'
+}
+
+@test "--per-file leaves other expansions to explicit dependencies" {
+  per_file_setup
+  printf '%s\n' '. "$D/$D/rules.sh"' '. "${D}lib/rules.sh"' > check.sh
+  echo true > lib/rules.sh
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh
+  [ "$status" -eq 0 ]
+  echo false > lib/rules.sh
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 unchanged (passed before), 0 checked"* ]]
 }
 
 @test "--per-file reuses a quoted path until its nested library changes" {

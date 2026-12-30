@@ -1506,3 +1506,18 @@ SH
   run _classify_push_error "error: could not open '/Volumes/Work Disk/repo': Input/output error"
   [ "$output" = "error: could not open '<path>': Input/output error" ] || { echo "$output"; return 1; }
 }
+
+@test "applied sync preserves ignored files and skips apply on collision (#1782)" {
+  setup_applied_worktree
+  local before
+  before=$(git -C "$APPLIED" rev-parse HEAD)
+  echo /remote.conf >> "$TEST_DOTFILES/.git/info/exclude"
+  echo personal > "$APPLIED/remote.conf"
+  push_remote_commit
+
+  run "$APPLIED/bin/dotfiles-sync"
+  [ "$(cat "$APPLIED/remote.conf")" = personal ]
+  [ "$(git -C "$APPLIED" rev-parse HEAD)" = "$before" ]
+  [ "$status" -eq 1 ]
+  [ ! -f "$TEST_DIR/chezmoi-apply.log" ]
+}

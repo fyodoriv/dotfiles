@@ -42,7 +42,7 @@ temp-browser release --owner "$AGENT_BROWSER_SESSION"  # stops the browser, dele
   - Reason: `$AGENT_BROWSER_TEMP_REASON`, default `isolated agent-browser session`.
   - Held by another agent: the call fails (exit 3) and prints the holder and the reason. agent-browser does not run.
   - `--profile <dir>` is dropped, because the temporary browser always starts with a fresh profile.
-  - `agent-browser ... close` releases the lock. Otherwise the lease expires.
+  - Only the `close` command releases the lock. A form value of `close` keeps the session. If an unknown option or optional value makes the command unclear, the lease stays in place until it expires.
 
 ### 1Password in the agent browsers
 

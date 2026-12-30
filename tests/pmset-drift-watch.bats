@@ -123,7 +123,7 @@ STUB
   [ "$status" -eq 0 ]
   [ "$(wc -c < "$LOG")" -le 1048576 ] || { wc -c "$LOG"; return 1; }
   head -n 1 "$LOG" | grep -q '^=== ' || { head -n 1 "$LOG"; return 1; }
-  ! grep -qx '=== old record 1' "$LOG"
+  ! grep -qx '=== old record 1' "$LOG" || return 1
   grep -qx '=== old record 3000' "$LOG"
   grep -q 'pmset settings changed' "$LOG"
   grep -q '> *disksleep *0' "$LOG"

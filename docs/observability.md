@@ -679,6 +679,24 @@ sqlite3 -readonly "file:$HOME/.agentsview/sessions.db?mode=ro" \
   "select count(*), max(started_at) from sessions where agent='claude' and (session_name='Look around' or first_message like 'Look around:%')"
 ```
 
+## Mac workload snapshots
+
+`dotfiles-mac-dashboard json` and the Mac viewer's `/data` endpoint use the
+same snapshot. Netdata charts keep their `labels` and `rows`. On macOS, a
+failed chart can add a current reading under `native`, with a `source` field
+on each reading. Load uses `os.getloadavg` (`oslo`). CPU uses the second,
+one-second `iostat` sample. `vm_stat` gives memory page counts converted to
+bytes, `sysctl vm.swapusage` gives swap used in bytes, and `df /` gives bytes
+available to the root filesystem. The memory fields name page categories.
+Free pages alone do not measure all available RAM.
+
+Each native command can run for up to three seconds. The commands can run
+in parallel and only run for failed charts. A failed chart stays absent and
+its error stays in `errors`. If a native command also fails, `errors` names
+that source and the reading stays absent. Disk I/O history has no fallback.
+Top program and queue readings have their own probes. `check` reports
+viewer health separately from snapshot coverage.
+
 ## Session sync delays
 
 For the plan, run `dotfiles-mac-dashboard session-counts` every 30 minutes.
@@ -697,6 +715,31 @@ open, query and close. A timeout, missing sidecar, open failure or incompatible
 schema means unknown. The command exits 1 with empty stdout and only
 `session counts unavailable` on stderr. Keep running
 `dotfiles-mac-dashboard check` separately to measure actual page health.
+
+### Session snapshot triage
+
+If a small AgentsView metadata page still times out, run
+`dotfiles-mac-dashboard session-triage`. This uses the same read-only WAL
+snapshot and three-second reader timeout as `session-counts`. It needs the
+AgentsView 0.52 recency index and reads up to 100 rows with activity in the
+past two hours. It includes committed child, automated and one-shot sessions.
+It can miss work that has yet to sync, older quiet sessions, and rows beyond
+the cap. `truncated` signals that the cap excluded more matching rows.
+
+The result has `status: partial` and `freshness: recent` when the newest
+returned activity is less than 15 minutes old. `stale` means the newest row
+is older. `empty` means no rows matched the window. A failed or incompatible
+snapshot exits 1 with `status: unavailable` and `freshness: unknown`.
+
+Only metadata leaves the reader. `stalled_candidate` means the archive
+recorded a pending tool call and at least 15 minutes without activity.
+Compare with live Orca state and time before drawing a conclusion. For an
+exact worktree hint, compute the lowercase SHA-256 hex digest of the
+normalized absolute worktree path, using UTF-8 and no trailing newline.
+Compare it with `worktree_ref` locally. An Orca `worktreeId` ending in
+`::/absolute/path` provides the path after `::`. A matching worktree can have
+several sessions. A missing digest or unmatched row leaves the association
+unknown. Keep the metadata and digests local.
 
 ### Measure persistence privately
 

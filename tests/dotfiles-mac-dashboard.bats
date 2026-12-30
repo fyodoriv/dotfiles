@@ -7,6 +7,52 @@ REPO_ROOT="$BATS_TEST_DIRNAME/.."
 LA_TMPL="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 BIN="$REPO_ROOT/bin/dotfiles-mac-dashboard"
 
+@test "the session-list example bounds local reads and publishes only allowed metadata" {
+  local skill="$REPO_ROOT/skills/mac-dashboards/SKILL.md"
+  local example="$BATS_TEST_TMPDIR/list-example.sh"
+  # Run the shipped shell function, so the fixture catches unsafe edits to the example.
+  sed -n '/^list_session_page() ($/,/^)/p' "$skill" > "$example"
+  [ -s "$example" ]
+  [ "$(grep -c 'agentsview session list' "$skill")" -eq 1 ]
+
+  cat > "$BATS_TEST_TMPDIR/gtimeout" <<'SH'
+#!/bin/bash
+[[ ${AGENTSVIEW_NO_DAEMON:-} == 1 && $1 == --kill-after=1s && $2 == 8s ]] || exit 91
+shift 2
+exec "$@"
+SH
+  cat > "$BATS_TEST_TMPDIR/agentsview" <<'SH'
+#!/bin/bash
+[[ $1 == session && $2 == list && $3 == --local && $4 == --json ]] || exit 92
+shift 4
+printf '%s\n' "$@" > "${0%/*}/args"
+case ${FIXTURE_MODE:-} in
+  malformed) printf '%s\n' '{"sessions":null,"first_message":"fixture private"}'; exit 0 ;;
+  bad-cursor) printf '%s\n' '{"sessions":[],"next_cursor":{}}'; exit 0 ;;
+esac
+printf '%s\n' '{"next_cursor":"fixture cursor","total":50,"sessions":[{"agent":"codex","started_at":"2026-01-01T01:02:03Z","ended_at":null,"is_automated":false,"user_message_count":1,"termination_status":"awaiting_user","id":"fixture private","first_message":"fixture private","cwd":"/example/private","file_path":"/example/private","future_field":"fixture private"}]}'
+if [[ ${FIXTURE_MODE:-} == timeout ]]; then
+  printf '%s\n' 'fixture private stderr' >&2
+  exit 124
+fi
+SH
+  chmod +x "$BATS_TEST_TMPDIR/gtimeout" "$BATS_TEST_TMPDIR/agentsview"
+  export PATH="$BATS_TEST_TMPDIR:$PATH"
+
+  run bash -c 'source "$1"; shift; list_session_page "$@"' _ "$example" \
+    --date 2026-01-01 --sort recent --limit 100 --cursor 'fixture previous cursor'
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | jq -e '. == {next_cursor:"fixture cursor",sessions:[{agent:"codex",started_at:"2026-01-01T01:02:03Z",ended_at:null,is_automated:false,user_message_count:1,termination_status:"awaiting_user"}]}'
+  [ "$(tail -n 1 "$BATS_TEST_TMPDIR/args")" = 'fixture previous cursor' ]
+
+  for mode in timeout malformed bad-cursor; do
+    FIXTURE_MODE="$mode" run bash -c 'source "$1"; list_session_page --since 1d --limit 20' _ "$example"
+    [ "$status" -ne 0 ]
+    [ "$mode" != timeout ] || [ "$status" -eq 124 ]
+    [ -z "$output" ]
+  done
+}
+
 _gate() {
   DASHBOARDS="$1"
   launchagent_preference_off() { return 1; }
@@ -37,6 +83,84 @@ m.run = lambda *a: "7 1.5 2048 sleep\n" if a[0] == "ps" else (
 assert m.processes()["cpu"][0] == {"pid": 7, "cpu": 1.5, "mb": 2, "name": "sleep"}
 jobs = m.heavy()["jobs"]
 assert jobs == [{"where": "queue 1", "project": "repo/tree", "state": "waiting", "detail": "behind"}], jobs
+PY
+}
+
+@test "the JSON snapshot recovers native readings while keeping Netdata timeouts" {
+  python3 - "$BIN" <<'PY'
+import contextlib, importlib.machinery, io, json, subprocess, sys
+from unittest.mock import patch
+
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+commands = []
+fixtures = {
+    "iostat": "      cpu\n us sy id\n 40 40 20\n 25  5 70\n",
+    "vm_stat": """Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free: 100.
+Pages active: 200.
+Pages inactive: 300.
+Pages wired down: 400.
+Pages occupied by compressor: 50.
+""",
+    "sysctl": "total = 2.00G  used = 128.00M  free = 1920.00M  (encrypted)\n",
+    "df": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/example 1000 300 700 30% /\n",
+}
+
+def run(cmd, **kwargs):
+    tool = m.os.path.basename(cmd[0])
+    commands.append(tool)
+    if tool in fixtures:
+        assert 0 < kwargs["timeout"] <= 3 and kwargs["check"]
+        assert kwargs["env"]["LC_ALL"] == "C"
+        if fixtures[tool] is None:
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        return subprocess.CompletedProcess(cmd, 0, fixtures[tool])
+    raise AssertionError(tool)
+
+def netdata_times_out(*args, **kwargs):
+    raise TimeoutError
+
+def snapshot():
+    with contextlib.redirect_stdout(io.StringIO()) as output:
+        assert m.main(["json"]) == 0
+    return json.loads(output.getvalue())
+
+with patch.object(m.subprocess, "run", side_effect=run), patch.object(m, "series", side_effect=netdata_times_out), \
+     patch.object(m.sys, "platform", "darwin"), patch.object(m.os, "getloadavg", return_value=(50, 20, 10)), \
+     patch.object(m, "run", side_effect=lambda cmd, *args: "7 1.5 2048 sleep\n" if cmd == "ps" else
+                  "queue 1: pid=2 cwd=/x/repo/tree cmd=make (waiting: behind)\n"):
+    data = snapshot()
+    metrics = {"cpu", "load", "ram", "swap", "io", "disk"}
+    assert not metrics.intersection(data), sorted(data)
+    assert set(data["errors"]) == {f"{key}: TimeoutError" for key in metrics}, data["errors"]
+    assert data["oslo"] == [50, 20, 10]
+    assert data["procs"]["cpu"][0]["name"] == "sleep"
+    assert data["heavy"]["jobs"][0]["where"] == "queue 1"
+    assert set(data.get("native", {})) == metrics - {"io"}, sorted(data.get("native", {}))
+    assert data["native"]["load"] == {"source": "os.getloadavg", "averages": [50, 20, 10]}
+    assert data["native"]["cpu"] == {"source": "iostat", "busy_percent": 30}
+    assert data["native"]["ram"] == {"source": "vm_stat", "free_bytes": 1638400, "active_bytes": 3276800,
+                                     "inactive_bytes": 4915200, "wired_bytes": 6553600, "compressed_bytes": 819200}
+    assert data["native"]["swap"] == {"source": "sysctl vm.swapusage", "used_bytes": 134217728}
+    assert data["native"]["disk"] == {"source": "df /", "available_bytes": 716800}
+    assert sorted(commands) == sorted(fixtures)
+
+    fixtures["df"] = "unrecognized output\n"
+    fixtures["iostat"] = "      cpu\n us sy id\n 40 40 20\n"
+    fixtures["sysctl"] = None
+    data = snapshot()
+    assert set(data["native"]) == {"load", "ram"}
+    assert "disk (native df /): ValueError" in data["errors"]
+    assert "cpu (native iostat): ValueError" in data["errors"]
+    assert "swap (native sysctl vm.swapusage): TimeoutExpired" in data["errors"]
+
+commands.clear()
+series = {"labels": ["fixture"], "rows": [[1, 0]]}
+with patch.object(m.subprocess, "run", side_effect=run), patch.object(m, "series", return_value=series), \
+     patch.object(m, "run", return_value=""), patch.object(m.sys, "platform", "darwin"):
+    data = snapshot()
+    assert all(data[key] == series for key in metrics)
+    assert data["errors"] == [] and "native" not in data and commands == []
 PY
 }
 
@@ -96,6 +220,65 @@ m.run = m.series = m.snapshot = asked
 assert m.MAC_PROBE == "http://127.0.0.1:8765/"
 assert m.ask("mac-dashboard", m.MAC_PROBE.replace("8765", str(s.server_port))) is None
 PY
+}
+
+@test "the Mac page keeps charts, and preserves native load and errors during a chart outage" {
+  node - "$REPO_ROOT/lib/mac-dashboard.html" <<'JS'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const script = fs.readFileSync(process.argv[2], 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+const series = (labels, values) => ({ labels, rows: [[1, ...values]] });
+const common = {
+  cores: 10,
+  oslo: [6, 4, 2],
+  procs: { cpu: [{ name: 'fixture-program', cpu: 12, mb: 20, pid: 1 }], mem: [] },
+  heavy: { jobs: [], notes: ['fixture queue idle'] },
+};
+
+async function render(snapshot) {
+  const nodes = { tiles: {}, tables: {}, status: {} };
+  await vm.runInNewContext(script, {
+    document: { getElementById: id => nodes[id] },
+    fetch: async url => {
+      assert.equal(url, '/data');
+      return { json: async () => snapshot };
+    },
+    setTimeout: (callback, delay) => assert.equal(delay, 5000),
+  });
+  return { tiles: nodes.tiles.innerHTML, tables: nodes.tables.innerHTML, status: nodes.status.textContent };
+}
+
+(async () => {
+  const healthy = await render({
+    ...common,
+    errors: [],
+    load: series(['load1', 'load5', 'load15'], [2, 1, 0.5]),
+    cpu: series(['user', 'system'], [25, 5]),
+    ram: series(['free', 'active', 'compressor'], [512, 1024, 512]),
+    swap: series(['used'], [1024]),
+    disk: series(['avail', 'used'], [90, 10]),
+    io: series(['read', 'write'], [1024, -512]),
+  });
+  for (const title of ['CPU busy', 'Memory used', 'Swap used', 'Disk /', 'Disk traffic']) {
+    assert.ok(healthy.tiles.includes(title), title);
+  }
+  assert.ok(healthy.tiles.includes('aria-label="Load, last 10 minutes"'));
+  assert.ok(!healthy.status.includes('FAILED'));
+
+  const degraded = await render({
+    ...common,
+    errors: ['load: TimeoutError', 'io: TimeoutError'],
+    native: { load: { source: 'os.getloadavg', averages: common.oslo }, cpu: { source: 'iostat', busy_percent: 30 } },
+  });
+  assert.ok(degraded.tiles.includes('6.00') && degraded.tiles.includes('from macOS'));
+  assert.ok(!degraded.tiles.includes('<svg') && !degraded.tiles.includes('Disk traffic'));
+  assert.ok(degraded.status.includes('FAILED: load: TimeoutError, io: TimeoutError'));
+  assert.equal(degraded.tables, healthy.tables);
+  assert.ok(degraded.tables.includes('fixture-program') && degraded.tables.includes('fixture queue idle'));
+})().catch(error => { console.error(error); process.exitCode = 1; });
+JS
 }
 
 @test "the board viewer serves nothing from a changed file" {
@@ -550,11 +733,94 @@ PY
   [ ! -e "$BATS_TEST_TMPDIR/missing.db" ]
 }
 
-_session_failure() {
-  python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" <<'PY'
-import os, pathlib, sqlite3, subprocess, sys, time
+@test "session triage reads bounded committed helper metadata when the list service is unavailable" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+import hashlib, json, os, pathlib, sqlite3, subprocess, sys
 
-binary, folder, case = sys.argv[1:]
+binary, folder = sys.argv[1:]
+root = pathlib.Path(folder)
+path = root / "fixture.db"
+db = sqlite3.connect(path)
+db.executescript("""
+    PRAGMA journal_mode=wal;
+    CREATE TABLE sessions(id, agent, started_at, ended_at, is_automated, parent_session_id,
+                          user_message_count, termination_status, start_cwd, cwd, deleted_at, first_message);
+    CREATE INDEX idx_sessions_search_recency ON sessions(julianday(COALESCE(ended_at, started_at)) DESC, id);
+""")
+def add(identifier, age, automated=0, parent=None, state="awaiting_user", deleted=None):
+    db.execute("""
+        INSERT INTO sessions VALUES (?, 'codex', datetime('now', ?), NULL, ?, ?, 1, ?,
+                                     '/example/private-worktree', '/example/another', ?, 'fixture transcript')
+    """, (identifier, age, automated, parent, state, deleted))
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def triage(target=path, extra_env=None):
+    return subprocess.run([binary, "session-triage", str(target)], env=extra_env,
+                          capture_output=True, text=True, timeout=5)
+
+add("fixture recent", "-2 minutes", 1, "fixture parent")
+add("fixture pending", "-20 minutes", state="tool_call_pending")
+add("fixture waiting", "-25 minutes")
+add("fixture deleted", "-1 minute", deleted=1)
+add("fixture too old", "-3 hours")
+db.commit()
+add("fixture uncommitted", "-3 minutes")
+
+# The command has no dependency on the service or its client.
+client = root / "agentsview"
+client.write_text("#!/bin/sh\nexit 69\n")
+client.chmod(0o700)
+env = {**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}"}
+assert subprocess.run([str(client), "session", "list"], env=env, timeout=2).returncode == 69
+result = triage(extra_env=env)
+assert result.returncode == 0 and not result.stderr, (result.returncode, result.stderr)
+data = json.loads(result.stdout)
+assert data["source"] == "agentsview_sqlite" and data["status"] == "partial"
+assert data["freshness"] == "recent" and not data["truncated"]
+assert data["scope"] == {"activity_hours": 2, "limit": 100, "quiet_minutes": 15}
+recent, pending, waiting = data["sessions"]
+assert recent["session_ref"] == digest("fixture recent")
+assert recent["worktree_ref"] == digest("/example/private-worktree")
+assert recent["agent"] == "codex" and recent["automated"] and recent["child"] and recent["user_messages"] == 1
+assert recent["last_activity"].endswith("Z")
+assert not recent["stalled_candidate"] and pending["stalled_candidate"] and not waiting["stalled_candidate"]
+assert "fixture" not in result.stdout and "/example/" not in result.stdout
+db.rollback()
+
+db.execute("DELETE FROM sessions WHERE id = 'fixture recent'")
+db.commit()
+data = json.loads(triage().stdout)
+assert data["status"] == "partial" and data["freshness"] == "stale"
+for i in range(101):
+    add(f"extra {i}", "-1 minute")
+db.commit()
+data = json.loads(triage().stdout)
+assert data["truncated"] and len(data["sessions"]) == 100
+db.execute("DELETE FROM sessions")
+db.commit()
+data = json.loads(triage().stdout)
+assert data["status"] == "partial" and data["freshness"] == "empty" and data["sessions"] == []
+
+missing = root / "missing.db"
+result = triage(missing)
+assert result.returncode == 1 and not result.stderr and not missing.exists()
+data = json.loads(result.stdout)
+assert data["status"] == "unavailable" and data["freshness"] == "unknown" and "sessions" not in data
+db.execute("DROP INDEX idx_sessions_search_recency")
+db.commit()
+result = triage()
+assert result.returncode == 1 and json.loads(result.stdout)["status"] == "unavailable"
+db.close()
+PY
+}
+
+_session_failure() {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" "${2:-session-counts}" <<'PY'
+import json, os, pathlib, sqlite3, subprocess, sys, time
+
+binary, folder, case, command = sys.argv[1:]
 root = pathlib.Path(folder)
 path = root / "fixture.db"
 db = sqlite3.connect(path)
@@ -588,12 +854,17 @@ sqlite3.connect = stalled
 else:
     assert all(pathlib.Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm"))
 start = time.monotonic()
-result = subprocess.run([binary, "session-counts", str(path)], env=env,
+result = subprocess.run([binary, command, str(path)], env=env,
                         capture_output=True, timeout=6)
 assert time.monotonic() - start < 5
 assert result.returncode == 1, result.returncode
-assert result.stdout == b""
-assert result.stderr == b"session counts unavailable\n"
+if command == "session-triage":
+    assert not result.stderr
+    data = json.loads(result.stdout)
+    assert data["status"] == "unavailable" and data["freshness"] == "unknown" and "sessions" not in data
+else:
+    assert result.stdout == b""
+    assert result.stderr == b"session counts unavailable\n"
 if case in ("-wal", "-shm"):
     assert not pathlib.Path(str(path) + case).exists()
 elif case == "stall":
@@ -621,6 +892,10 @@ PY
 
 @test "session counts kill a stalled database open and report unknown" {
   _session_failure stall
+}
+
+@test "session triage kills a stalled database open and reports unknown" {
+  _session_failure stall session-triage
 }
 
 @test "session counts hide open failures even with both sidecars present" {

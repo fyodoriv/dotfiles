@@ -1208,6 +1208,8 @@ is on and agentbrew has installed its page files, its read-only page is at `http
 names a viewer that does not answer twice, so one slow answer on a busy Mac
 does not count. It also asks the session page for its numbers and prints
 `agentsview-data` when the page is open but cannot give them within 10 seconds.
+For a workload snapshot, use `dotfiles-mac-dashboard json`. If charts fail,
+the snapshot can still include [current macOS readings](docs/observability.md#mac-workload-snapshots).
 For counts during a sync, `dotfiles-mac-dashboard session-counts` reads a
 [committed snapshot](docs/observability.md#session-sync-delays) without calling the daemon.
 The Mac dashboard and agent board use `ProcessType=Standard` so macOS does

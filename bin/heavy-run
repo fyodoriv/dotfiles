@@ -377,7 +377,7 @@ common_code='
     my @all = @_;
     my (%kids, %seen, %start);
     my $fields = $snapshot ? " -o lstart=" : "";
-    for (split /\n/, cmd_out("ps -A -o pid= -o ppid=$fields")) {
+    for (split /\n/, cmd_out("TZ=UTC0 ps -A -o pid= -o ppid=$fields")) {
       next unless /^\s*(\d+)\s+(\d+)(?:\s+(.+?))?\s*$/;
       push @{$kids{$2}}, $1;
       $start{$1} = $3 if defined $3;
@@ -1383,17 +1383,21 @@ exec perl -e "$common_code"'
   }
 
   # --- The scheduler: one pass over the queue, then the pause marks.
-  my $lead;
+  my ($lead, $open_failed_at);
   sub lead {
     return 1 if $lead;
     sysopen(my $f, "$dir/sched.lock", O_RDWR | O_CREAT, 0600) or do {
       # A running controller must keep supervising its command.
       return 0 unless defined fileno($tfh);
       my $error = "$!";
+      my $now = monotonic();
+      $open_failed_at //= $now;
+      return 0 if $now - $open_failed_at < 5;
       unlink $ticket, "$ticket.grant", "$ticket.why";
       ungate();
       die "heavy-run: cannot open $dir/sched.lock: $error. Check file and directory permissions.\n";
     };
+    undef $open_failed_at;
     return 0 unless flock($f, LOCK_EX | LOCK_NB);
     $lead = $f;
     return 1;
@@ -1892,9 +1896,10 @@ exec perl -e "$common_code"'
   my %paused_children;
   my $resume = sub {
     my ($root_alive) = @_;
-    my @targets = $root_alive ? ($pid) : ();
+    my @targets = $root_alive ? tree($pid) : ();
     if (%paused_children) {
-      for (split /\n/, cmd_out("ps -A -o pid= -o stat= -o lstart=")) {
+      delete @paused_children{@targets};
+      for (split /\n/, cmd_out("TZ=UTC0 ps -A -o pid= -o stat= -o lstart=")) {
         next unless /^\s*(\d+)\s+T\S*\s+(.+?)\s*$/;
         push @targets, $1 if exists $paused_children{$1} && $paused_children{$1} eq $2;
       }

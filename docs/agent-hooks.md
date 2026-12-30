@@ -1342,7 +1342,8 @@ active runs from older versions finish before nesting the new version
 inside them. They do not pass a token, so the inner call could wait for
 the outer run to release its slot.
 
-If a waiter cannot open `sched.lock`, it removes its ticket and exits.
+If a waiter cannot open `sched.lock` for five consecutive seconds, it
+removes its ticket and exits. Each successful open resets the timer.
 Check the permissions on the file and its directory. A lock held by
 another scheduler is normal and the waiter stays in line.
 
@@ -1354,9 +1355,10 @@ other scheduler is running. A process that ignores TERM can keep running.
 On normal completion the controller dismisses the watcher and returns
 the command’s exit status.
 
-If only the paused command dies, the controller sends CONT to its
-stopped descendants before releasing the slot. It checks each process
-ID and start time against the list saved for that pause.
+On resume, the controller sends CONT to the live command and its current
+descendants. It also resumes stopped children that changed parents,
+even if the command died. It checks their process IDs and UTC start
+times against the list saved for that pause.
 
 Project identity readers accept existing raw project fields and typed
 `project_id=sha256:...` fields. Each controller keeps its selected raw project

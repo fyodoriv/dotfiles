@@ -716,6 +716,31 @@ schema means unknown. The command exits 1 with empty stdout and only
 `session counts unavailable` on stderr. Keep running
 `dotfiles-mac-dashboard check` separately to measure actual page health.
 
+### Session snapshot triage
+
+If a small AgentsView metadata page still times out, run
+`dotfiles-mac-dashboard session-triage`. This uses the same read-only WAL
+snapshot and three-second reader timeout as `session-counts`. It needs the
+AgentsView 0.52 recency index and reads up to 100 rows with activity in the
+past two hours. It includes committed child, automated and one-shot sessions.
+It can miss work that has yet to sync, older quiet sessions, and rows beyond
+the cap. `truncated` signals that the cap excluded more matching rows.
+
+The result has `status: partial` and `freshness: recent` when the newest
+returned activity is less than 15 minutes old. `stale` means the newest row
+is older. `empty` means no rows matched the window. A failed or incompatible
+snapshot exits 1 with `status: unavailable` and `freshness: unknown`.
+
+Only metadata leaves the reader. `stalled_candidate` means the archive
+recorded a pending tool call and at least 15 minutes without activity.
+Compare with live Orca state and time before drawing a conclusion. For an
+exact worktree hint, compute the lowercase SHA-256 hex digest of the
+normalized absolute worktree path, using UTF-8 and no trailing newline.
+Compare it with `worktree_ref` locally. An Orca `worktreeId` ending in
+`::/absolute/path` provides the path after `::`. A matching worktree can have
+several sessions. A missing digest or unmatched row leaves the association
+unknown. Keep the metadata and digests local.
+
 ### Measure persistence privately
 
 1. On a complete normal day, use the [daily sync measurement](../skills/mac-dashboards/SKILL.md#agent-sessions).

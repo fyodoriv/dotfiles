@@ -703,15 +703,19 @@ result = triage(missing)
 assert result.returncode == 1 and not result.stderr and not missing.exists()
 data = json.loads(result.stdout)
 assert data["status"] == "unavailable" and data["freshness"] == "unknown" and "sessions" not in data
+db.execute("DROP INDEX idx_sessions_search_recency")
+db.commit()
+result = triage()
+assert result.returncode == 1 and json.loads(result.stdout)["status"] == "unavailable"
 db.close()
 PY
 }
 
 _session_failure() {
-  python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" <<'PY'
-import os, pathlib, sqlite3, subprocess, sys, time
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" "${2:-session-counts}" <<'PY'
+import json, os, pathlib, sqlite3, subprocess, sys, time
 
-binary, folder, case = sys.argv[1:]
+binary, folder, case, command = sys.argv[1:]
 root = pathlib.Path(folder)
 path = root / "fixture.db"
 db = sqlite3.connect(path)
@@ -745,12 +749,17 @@ sqlite3.connect = stalled
 else:
     assert all(pathlib.Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm"))
 start = time.monotonic()
-result = subprocess.run([binary, "session-counts", str(path)], env=env,
+result = subprocess.run([binary, command, str(path)], env=env,
                         capture_output=True, timeout=6)
 assert time.monotonic() - start < 5
 assert result.returncode == 1, result.returncode
-assert result.stdout == b""
-assert result.stderr == b"session counts unavailable\n"
+if command == "session-triage":
+    assert not result.stderr
+    data = json.loads(result.stdout)
+    assert data["status"] == "unavailable" and data["freshness"] == "unknown" and "sessions" not in data
+else:
+    assert result.stdout == b""
+    assert result.stderr == b"session counts unavailable\n"
 if case in ("-wal", "-shm"):
     assert not pathlib.Path(str(path) + case).exists()
 elif case == "stall":
@@ -778,6 +787,10 @@ PY
 
 @test "session counts kill a stalled database open and report unknown" {
   _session_failure stall
+}
+
+@test "session triage kills a stalled database open and reports unknown" {
+  _session_failure stall session-triage
 }
 
 @test "session counts hide open failures even with both sidecars present" {

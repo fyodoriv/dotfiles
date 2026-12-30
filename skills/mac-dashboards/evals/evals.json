@@ -55,6 +55,11 @@
       "id": 11,
       "prompt": "The Mac is busy. The snapshot has Netdata timeouts and native CPU, RAM, swap and free disk readings. What do we know?",
       "expected_output": "Reports the current macOS readings with source labels, native load, top programs and queue when present. Preserves the chart errors, reports missing disk I/O as unknown, and uses check separately for viewer health. Does not restart anything based on the snapshot."
+    },
+    {
+      "id": 12,
+      "prompt": "The 20-row AgentsView list with helper flags timed out during sync. Session counts worked. Which active Orca helpers might be stuck?",
+      "expected_output": "Runs dotfiles-mac-dashboard session-triage and reports its partial scope, freshness and truncation. Uses candidate activity and local worktree digests to compare with live Orca agent state. Treats stale, empty or unavailable results as unknown for coverage. Keeps the 24-hour counts separate and never reads transcripts or intervenes based on the snapshot."
     }
   ]
 }

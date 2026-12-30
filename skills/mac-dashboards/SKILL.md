@@ -39,6 +39,16 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
   Stop when you have enough rows, the cursor is absent, or a page fails.
   Report partial coverage on failure. Use `session-counts` for 24-hour totals.
   Never fetch all session text to recover a history list.
+- For helper triage, bound the list request with `gtimeout 8s` and use all
+  three `--include-*` flags above. If even a small request is slow or fails,
+  run `dotfiles-mac-dashboard session-triage`. It reads committed metadata
+  from the past two hours and includes child, automated, and one-shot rows.
+- Report its `status`, `freshness`, and `truncated` fields. Treat `recent` as
+  evidence that the archive holds recent activity. It does not prove sync
+  is current. Treat `stale`, `empty`, and `unavailable` as unknown for current
+  helper coverage. Check `stalled_candidate` rows against live Orca state by
+  worktree, agent and time. Never act on a snapshot alone.
+  See [session snapshot triage](../../docs/observability.md#session-snapshot-triage).
 - Session text is private. Never paste it into a public place.
 - Longest finished sync of one day, in seconds:
 

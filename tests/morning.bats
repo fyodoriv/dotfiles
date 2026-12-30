@@ -439,3 +439,22 @@ scheduled() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"notes: refresh skipped"* ]]
 }
+
+@test "morning reports a skipped refresh when main has no upstream (#1782)" {
+  local origin="$TEST_DIR/origin" repo="$TEST_REPOS/unconfigured" before
+  git init --quiet -b main "$origin"
+  echo original > "$origin/README.md"
+  git -C "$origin" add README.md
+  git -C "$origin" commit --quiet -m initial
+  git clone --quiet "$origin" "$repo"
+  git -C "$repo" branch --unset-upstream
+  before=$(git -C "$repo" rev-parse HEAD)
+  echo incoming > "$origin/README.md"
+  git -C "$origin" commit --quiet -m update -- README.md
+
+  run bash "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$before" ]
+  [ "$(cat "$repo/README.md")" = original ]
+  [[ "$output" == *"unconfigured: refresh skipped"* ]]
+}

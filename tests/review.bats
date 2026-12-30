@@ -18,6 +18,8 @@ STUB
   chmod +x "$GH_STUB"
 
   export PATH="$TEST_DIR:$PATH"
+  export DOTFILES_REAL_GH="$GH_STUB"
+  [ "$(gh pr list)" = "[gh] pr list" ]
 }
 
 teardown() {
@@ -84,6 +86,34 @@ teardown() {
 }
 
 # ── Test runner detection ────────────────────────────────────────
+
+review_package() {
+  cd "$TEST_DIR"
+  # Only expose fixture runners and the utilities review needs. Yarn is absent.
+  local tool
+  for tool in dirname grep jq mkdir date; do
+    ln -s "$(command -v "$tool")" "$TEST_DIR/$tool"
+  done
+  cat > npm <<'STUB'
+#!/bin/bash
+echo "npm $*" >> calls
+exit "${SUITE_STATUS:-1}"
+STUB
+  chmod +x npm
+  run env PATH="$TEST_DIR" DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$TEST_DIR/stats" \
+    "$REVIEW_CMD" 123 <<< $'y\nn'
+}
+
+@test "review reports npm failure and stops before logging or offering the browser" {
+  echo '{"scripts":{"test":"exit 1"}}' > "$TEST_DIR/package.json"
+  review_package
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Tests failed (exit 1)"* ]]
+  [[ "$output" != *"No test script found"* ]]
+  [[ "$output" != *"Open in browser?"* ]]
+  [ "$(cat calls)" = "npm test" ]
+  [ ! -s stats ]
+}
 
 @test "review checks for package.json to detect test runner" {
   grep -q 'package.json' "$REVIEW_CMD"

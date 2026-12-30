@@ -420,3 +420,22 @@ scheduled() {
   [ ! -s "$NOTICES" ]
 }
 
+
+@test "morning skips a refresh that would replace ignored notes (#1782)" {
+  create_test_repo notes
+  local repo="$TEST_REPOS/notes" upstream="$TEST_DIR/upstream" before
+  before=$(git -C "$repo" rev-parse HEAD)
+  echo /notes.txt >> "$repo/.git/info/exclude"
+  echo personal > "$repo/notes.txt"
+  git clone --quiet "$TEST_DIR/bare-notes.git" "$upstream"
+  echo incoming > "$upstream/notes.txt"
+  git -C "$upstream" add notes.txt
+  git -C "$upstream" commit --quiet -m incoming
+  git -C "$upstream" push --quiet
+
+  run bash "$MORNING_CMD"
+  [ "$(cat "$repo/notes.txt")" = personal ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$before" ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"notes: refresh skipped"* ]]
+}

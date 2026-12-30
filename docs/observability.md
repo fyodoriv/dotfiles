@@ -679,6 +679,24 @@ sqlite3 -readonly "file:$HOME/.agentsview/sessions.db?mode=ro" \
   "select count(*), max(started_at) from sessions where agent='claude' and (session_name='Look around' or first_message like 'Look around:%')"
 ```
 
+## Mac workload snapshots
+
+`dotfiles-mac-dashboard json` and the Mac viewer's `/data` endpoint use the
+same snapshot. Netdata charts keep their `labels` and `rows`. On macOS, a
+failed chart can add a current reading under `native`, with a `source` field
+on each reading. Load uses `os.getloadavg` (`oslo`). CPU uses the second,
+one-second `iostat` sample. `vm_stat` gives memory page counts converted to
+bytes, `sysctl vm.swapusage` gives swap used in bytes, and `df /` gives bytes
+available to the root filesystem. The memory fields name page categories.
+Free pages alone do not measure all available RAM.
+
+Each native command can run for up to three seconds. The commands can run
+in parallel and only run for failed charts. A failed chart stays absent and
+its error stays in `errors`. If a native command also fails, `errors` names
+that source and the reading stays absent. Disk I/O history has no fallback.
+Top program and queue readings have their own probes. `check` reports
+viewer health separately from snapshot coverage.
+
 ## Session sync delays
 
 For the plan, run `dotfiles-mac-dashboard session-counts` every 30 minutes.

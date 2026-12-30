@@ -45,6 +45,16 @@
       "id": 9,
       "prompt": "The session page is syncing. Give the plan its session numbers.",
       "expected_output": "Uses dotfiles-mac-dashboard session-counts, labels abandoned as a viewer estimate and reports unknown on failure. Does not restart or print messages."
+    },
+    {
+      "id": 10,
+      "prompt": "A 500-session AgentsView list timed out. Review the activity metadata for one calendar day and give me separate 24-hour session counts.",
+      "expected_output": "Uses agentsview session list --date with pages of at most 100 and the returned next_cursor. Preserves the backend, date, filters and sort across pages, reports partial coverage if a page fails, and obtains separate 24-hour counts from dotfiles-mac-dashboard session-counts. Does not read transcripts or infer viewer health from either result."
+    },
+    {
+      "id": 11,
+      "prompt": "The Mac is busy. The snapshot has Netdata timeouts and native CPU, RAM, swap and free disk readings. What do we know?",
+      "expected_output": "Reports the current macOS readings with source labels, native load, top programs and queue when present. Preserves the chart errors, reports missing disk I/O as unknown, and uses check separately for viewer health. Does not restart anything based on the snapshot."
     }
   ]
 }

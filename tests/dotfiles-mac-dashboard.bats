@@ -48,7 +48,7 @@ from unittest.mock import patch
 m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
 commands = []
 fixtures = {
-    "top": "CPU usage: 0% user, 0% sys, 0% idle\nCPU usage: 25.5% user, 4.5% sys, 70% idle\n",
+    "iostat": "      cpu\n us sy id\n 40 40 20\n 25  5 70\n",
     "vm_stat": """Mach Virtual Memory Statistics: (page size of 16384 bytes)
 Pages free: 100.
 Pages active: 200.
@@ -66,6 +66,8 @@ def run(cmd, **kwargs):
     if tool in fixtures:
         assert 0 < kwargs["timeout"] <= 3 and kwargs["check"]
         assert kwargs["env"]["LC_ALL"] == "C"
+        if fixtures[tool] is None:
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
         return subprocess.CompletedProcess(cmd, 0, fixtures[tool])
     raise AssertionError(tool)
 
@@ -90,7 +92,7 @@ with patch.object(m.subprocess, "run", side_effect=run), patch.object(m, "series
     assert data["heavy"]["jobs"][0]["where"] == "queue 1"
     assert set(data.get("native", {})) == metrics - {"io"}, sorted(data.get("native", {}))
     assert data["native"]["load"] == {"source": "os.getloadavg", "averages": [50, 20, 10]}
-    assert data["native"]["cpu"] == {"source": "top", "busy_percent": 30.0}
+    assert data["native"]["cpu"] == {"source": "iostat", "busy_percent": 30}
     assert data["native"]["ram"] == {"source": "vm_stat", "free_bytes": 1638400, "active_bytes": 3276800,
                                      "inactive_bytes": 4915200, "wired_bytes": 6553600, "compressed_bytes": 819200}
     assert data["native"]["swap"] == {"source": "sysctl vm.swapusage", "used_bytes": 134217728}
@@ -98,16 +100,18 @@ with patch.object(m.subprocess, "run", side_effect=run), patch.object(m, "series
     assert sorted(commands) == sorted(fixtures)
 
     fixtures["df"] = "unrecognized output\n"
-    fixtures["top"] = fixtures["top"].splitlines()[0]
+    fixtures["iostat"] = "      cpu\n us sy id\n 40 40 20\n"
+    fixtures["sysctl"] = None
     data = snapshot()
-    assert set(data["native"]) == {"load", "ram", "swap"}
+    assert set(data["native"]) == {"load", "ram"}
     assert "disk (native df /): ValueError" in data["errors"]
-    assert "cpu (native top): ValueError" in data["errors"]
+    assert "cpu (native iostat): ValueError" in data["errors"]
+    assert "swap (native sysctl vm.swapusage): TimeoutExpired" in data["errors"]
 
 commands.clear()
 series = {"labels": ["fixture"], "rows": [[1, 0]]}
 with patch.object(m.subprocess, "run", side_effect=run), patch.object(m, "series", return_value=series), \
-     patch.object(m, "run", return_value=""):
+     patch.object(m, "run", return_value=""), patch.object(m.sys, "platform", "darwin"):
     data = snapshot()
     assert all(data[key] == series for key in metrics)
     assert data["errors"] == [] and "native" not in data and commands == []

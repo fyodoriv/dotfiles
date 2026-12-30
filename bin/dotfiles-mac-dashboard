@@ -55,6 +55,7 @@ PROBES = {
 # inside 60 seconds: agentbrew's daily report stops `check` there.
 PROBE_TIMEOUT = 20
 DATA_TIMEOUT = 10
+NATIVE_TIMEOUT = 3
 # A field that only the agentsview answer has: a server that answers every path
 # must not pass.
 AGENTSVIEW_FIELD = {"agentsview": "startup_pending", "agentsview-data": "session_count"}
@@ -113,6 +114,48 @@ def heavy():
     return {"jobs": jobs, "notes": notes}
 
 
+def native_output(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, check=True,
+                          timeout=NATIVE_TIMEOUT, env={**os.environ, "LC_ALL": "C"}).stdout
+
+
+def native_cpu():
+    # Suppress device, TTY and load columns. The first row averages since boot.
+    output = native_output("iostat", "-d", "-C", "-n", "0", "-w", "1", "-c", "2")
+    samples = re.findall(r"(?m)^[ \t]*\d+[ \t]+\d+[ \t]+(\d+)[ \t]*$", output)
+    if len(samples) != 2 or int(samples[1]) > 100:
+        raise ValueError("missing CPU sample")
+    return {"busy_percent": 100 - int(samples[1])}
+
+
+def native_ram():
+    output = native_output("vm_stat")
+    page_size = re.search(r"\(page size of (\d+) bytes\)", output)
+    if not page_size or int(page_size[1]) == 0:
+        raise ValueError("missing page size")
+    pages = dict(re.findall(r"(?m)^Pages ([^:\n]+):[ \t]+(\d+)\.$", output))
+    return {f"{field}_bytes": int(pages[label]) * int(page_size[1]) for field, label in (
+        ("free", "free"), ("active", "active"), ("inactive", "inactive"),
+        ("wired", "wired down"), ("compressed", "occupied by compressor"),
+    )}
+
+
+def native_swap():
+    output = native_output("sysctl", "-n", "vm.swapusage")
+    used = re.search(r"\bused\s*=\s*(\d+(?:\.\d+)?)([KMGTP])\b", output)
+    if not used:
+        raise ValueError("missing used swap")
+    return {"used_bytes": round(float(used[1]) * 1024 ** ("KMGTP".index(used[2]) + 1))}
+
+
+def native_disk():
+    output = native_output("df", "-kP", "/")
+    available = re.search(r"(?m)\s(\d+)\s+\d+%[ \t]+/[ \t]*$", output)
+    if not available:
+        raise ValueError("missing free space")
+    return {"available_bytes": int(available[1]) * 1024}
+
+
 def snapshot():
     out = {"cores": os.cpu_count(), "errors": [], "oslo": os.getloadavg()}
     parts = {
@@ -125,14 +168,32 @@ def snapshot():
         "procs": processes,
         "heavy": heavy,
     }
+    native = {
+        "cpu": ("iostat", native_cpu),
+        "load": ("os.getloadavg", lambda: {"averages": out["oslo"]}),
+        "ram": ("vm_stat", native_ram),
+        "swap": ("sysctl vm.swapusage", native_swap),
+        "disk": ("df /", native_disk),
+    } if sys.platform == "darwin" else {}
     # In parallel: a busy Netdata must not add one timeout per chart.
     with ThreadPoolExecutor(len(parts)) as pool:
         jobs = {key: pool.submit(get) for key, get in parts.items()}
-    for key, job in jobs.items():
-        try:
-            out[key] = job.result()
-        except Exception as e:  # show the failed tile, keep the others
-            out["errors"].append(f"{key}: {type(e).__name__}")
+        fallbacks = {}
+        for key, job in jobs.items():
+            try:
+                out[key] = job.result()
+            except Exception as e:  # show the failed tile, keep the others
+                out["errors"].append(f"{key}: {type(e).__name__}")
+                if key in native:
+                    source, get = native[key]
+                    fallbacks[key] = (source, pool.submit(get))
+        for key, (source, job) in fallbacks.items():
+            try:
+                reading = job.result()
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+                out["errors"].append(f"{key} (native {source}): {type(e).__name__}")
+            else:
+                out.setdefault("native", {})[key] = {"source": source, **reading}
     return out
 
 

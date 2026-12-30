@@ -16,7 +16,10 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 - Page: http://127.0.0.1:8765/
 - For agents: `dotfiles-mac-dashboard json` (load, CPU, memory, swap, disk, top
   program names, heavy-run queue). `errors` lists what did not answer.
-- `oslo` is the load from macOS. Use it when Netdata does not answer.
+- If a Netdata chart fails, use the matching `native` reading when present.
+  Label it as a current macOS reading and report the chart error. `oslo` is
+  the native load. A missing chart with no native reading, such as disk I/O,
+  is unknown. Use `check` separately for viewer health.
 
 ## Agent sessions
 
@@ -29,6 +32,13 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 - Page: http://127.0.0.1:8080/
 - For agents: `agentsview session list --since 1d --limit 20 --json`. Add
   `--include-one-shot --include-automated --include-children` for helpers.
+- If a large history query times out, limit each metadata page to at most 100
+  sessions. For a calendar day, use `agentsview session list --date YYYY-MM-DD
+  --sort recent --limit 100 --json`. For the next page, add `--cursor` with
+  the returned `next_cursor`. Keep the same backend, date, filters and sort.
+  Stop when you have enough rows, the cursor is absent, or a page fails.
+  Report partial coverage on failure. Use `session-counts` for 24-hour totals.
+  Never fetch all session text to recover a history list.
 - Session text is private. Never paste it into a public place.
 - Longest finished sync of one day, in seconds:
 

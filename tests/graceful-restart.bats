@@ -117,3 +117,29 @@ STUB
   [ "$status" -eq 0 ]
   [ "$(cat "$RESTART_LOG")" = restart ]
 }
+
+@test "graceful-restart --now rechecks a checkout cleaned during the process wait" {
+  prepare_restart
+  echo edited > "$DOTFILES_REPOS_DIR/demo/file"
+  # Simulate a build that ends on the first sleep. Fail on a second wait.
+  cat > "$TEST_DIR/stubs/ps" <<'STUB'
+#!/bin/bash
+if [ ! -f "$DOTFILES_REPOS_DIR/finished" ]; then
+  echo "npm run build"
+fi
+STUB
+  cat > "$TEST_DIR/stubs/sleep" <<'STUB'
+#!/bin/bash
+set -e
+[ ! -f "$DOTFILES_REPOS_DIR/finished" ]
+echo original > "$DOTFILES_REPOS_DIR/demo/file"
+touch "$DOTFILES_REPOS_DIR/finished"
+STUB
+  chmod +x "$TEST_DIR/stubs/sleep"
+
+  run "$GRACEFUL_CMD" --now
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Uncommitted changes in: demo"* ]]
+  [ -f "$DOTFILES_REPOS_DIR/finished" ]
+  [ "$(cat "$RESTART_LOG")" = restart ]
+}

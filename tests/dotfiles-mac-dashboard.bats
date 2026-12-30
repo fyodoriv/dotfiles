@@ -222,6 +222,65 @@ assert m.ask("mac-dashboard", m.MAC_PROBE.replace("8765", str(s.server_port))) i
 PY
 }
 
+@test "the Mac page keeps charts, and preserves native load and errors during a chart outage" {
+  node - "$REPO_ROOT/lib/mac-dashboard.html" <<'JS'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const script = fs.readFileSync(process.argv[2], 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+const series = (labels, values) => ({ labels, rows: [[1, ...values]] });
+const common = {
+  cores: 10,
+  oslo: [6, 4, 2],
+  procs: { cpu: [{ name: 'fixture-program', cpu: 12, mb: 20, pid: 1 }], mem: [] },
+  heavy: { jobs: [], notes: ['fixture queue idle'] },
+};
+
+async function render(snapshot) {
+  const nodes = { tiles: {}, tables: {}, status: {} };
+  await vm.runInNewContext(script, {
+    document: { getElementById: id => nodes[id] },
+    fetch: async url => {
+      assert.equal(url, '/data');
+      return { json: async () => snapshot };
+    },
+    setTimeout: (callback, delay) => assert.equal(delay, 5000),
+  });
+  return { tiles: nodes.tiles.innerHTML, tables: nodes.tables.innerHTML, status: nodes.status.textContent };
+}
+
+(async () => {
+  const healthy = await render({
+    ...common,
+    errors: [],
+    load: series(['load1', 'load5', 'load15'], [2, 1, 0.5]),
+    cpu: series(['user', 'system'], [25, 5]),
+    ram: series(['free', 'active', 'compressor'], [512, 1024, 512]),
+    swap: series(['used'], [1024]),
+    disk: series(['avail', 'used'], [90, 10]),
+    io: series(['read', 'write'], [1024, -512]),
+  });
+  for (const title of ['CPU busy', 'Memory used', 'Swap used', 'Disk /', 'Disk traffic']) {
+    assert.ok(healthy.tiles.includes(title), title);
+  }
+  assert.ok(healthy.tiles.includes('aria-label="Load, last 10 minutes"'));
+  assert.ok(!healthy.status.includes('FAILED'));
+
+  const degraded = await render({
+    ...common,
+    errors: ['load: TimeoutError', 'io: TimeoutError'],
+    native: { load: { source: 'os.getloadavg', averages: common.oslo }, cpu: { source: 'iostat', busy_percent: 30 } },
+  });
+  assert.ok(degraded.tiles.includes('6.00') && degraded.tiles.includes('from macOS'));
+  assert.ok(!degraded.tiles.includes('<svg') && !degraded.tiles.includes('Disk traffic'));
+  assert.ok(degraded.status.includes('FAILED: load: TimeoutError, io: TimeoutError'));
+  assert.equal(degraded.tables, healthy.tables);
+  assert.ok(degraded.tables.includes('fixture-program') && degraded.tables.includes('fixture queue idle'));
+})().catch(error => { console.error(error); process.exitCode = 1; });
+JS
+}
+
 @test "the board viewer serves nothing from a changed file" {
   run python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
 import importlib.machinery, sys

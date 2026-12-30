@@ -30,22 +30,52 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
   into zero sessions. See [sync diagnosis](../../docs/observability.md#session-sync-delays).
 
 - Page: http://127.0.0.1:8080/
-- For agents: `agentsview session list --since 1d --limit 20 --json`. Add
-  `--include-one-shot --include-automated --include-children` for helpers.
-- If a large history query times out, limit each metadata page to at most 100
-  sessions. For a calendar day, use `agentsview session list --date YYYY-MM-DD
-  --sort recent --limit 100 --json`. For the next page, add `--cursor` with
-  the returned `next_cursor`. Keep the same backend, date, filters and sort.
-  Stop when you have enough rows, the cursor is absent, or a page fails.
-  Report partial coverage on failure. Use `session-counts` for 24-hour totals.
-  Keep only the needed metadata from the list response. Drop `first_message`,
-  paths, and names before reading it. Never fetch transcripts for a history list.
-- For helper triage, prefix the list command with
-  `AGENTSVIEW_NO_DAEMON=1 gtimeout --kill-after=1s 8s` and use all three
-  `--include-*` flags above. Keep that prefix on later pages. If even a small
-  request is slow or fails, run `dotfiles-mac-dashboard session-triage`. It
-  reads committed metadata from the past two hours and includes child,
-  automated, and one-shot rows.
+- Define this Bash helper in the shell that runs the examples. It forces the
+  local archive and prevents daemon startup. The reader gets eight seconds,
+  then one second before a hard stop. It returns the reader's exit code on
+  failure. The helper emits only the fields listed below after a successful
+  read. Run it with shell tracing off.
+
+```bash
+list_session_page() (
+  local response
+  response=$(AGENTSVIEW_NO_DAEMON=1 gtimeout --kill-after=1s 8s \
+    agentsview session list --local --json "$@" 2>/dev/null) || exit "$?"
+  printf '%s\n' "$response" | jq -ces '
+    def text_or_null: if type == "string" then . else null end;
+    def bool_or_null: if type == "boolean" then . else null end;
+    def number_or_null: if type == "number" then . else null end;
+    if length != 1 or (.[0] | type) != "object" then empty
+    else .[0]
+      | if (.sessions | type) != "array"
+           or ((.next_cursor | type) != "string" and .next_cursor != null)
+        then empty
+        else {next_cursor, sessions: [.sessions[] | {
+          agent: (.agent | text_or_null),
+          started_at: (.started_at | text_or_null),
+          ended_at: (.ended_at | text_or_null),
+          is_automated: (.is_automated | bool_or_null),
+          user_message_count: (.user_message_count | number_or_null),
+          termination_status: (.termination_status | text_or_null)
+        }]}
+        end
+    end' 2>/dev/null
+)
+```
+
+- Recent sessions: `list_session_page --since 1d --limit 20`.
+- Calendar day: `list_session_page --date "$day" --sort recent --limit 100`,
+  with `day` set to the requested YYYY-MM-DD. Keep the cursor local. If the
+  previous page succeeded and returned a nonempty `next_cursor`, pass it as
+  `--cursor "$next_cursor"` with the same arguments. Stop when you have
+  enough rows, the cursor is absent, or a page fails. Report partial coverage
+  if another page was left unread or a later page fails. A failed first page
+  gives unknown coverage. Use `session-counts` for 24-hour totals.
+- Helpers: `list_session_page --since 1d --limit 20 --include-one-shot
+  --include-automated --include-children`. If a small helper page is slow or
+  fails, run `dotfiles-mac-dashboard session-triage`. It reads committed
+  metadata from the past two hours and includes child, automated, and one-shot
+  rows.
 - Report its `status`, `freshness`, and `truncated` fields. Treat `recent` as
   evidence that the archive holds recent activity. It does not prove sync
   is current. Treat `stale`, `empty`, and `unavailable` as unknown for current

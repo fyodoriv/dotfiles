@@ -49,7 +49,7 @@
     {
       "id": 10,
       "prompt": "A 500-session AgentsView list timed out. Review the activity metadata for one calendar day and give me separate 24-hour session counts.",
-      "expected_output": "Uses agentsview session list --date with pages of at most 100 and the returned next_cursor. Preserves the backend, date, filters and sort across pages, reports partial coverage if a page fails, and obtains separate 24-hour counts from dotfiles-mac-dashboard session-counts. Does not read transcripts or infer viewer health from either result."
+      "expected_output": "Uses the skill's list_session_page helper with --date and pages of at most 100. The helper forces --local and AGENTSVIEW_NO_DAEMON=1, applies gtimeout --kill-after=1s 8s only to the reader, and emits only allowlisted metadata and a private next_cursor after success. Reuses the same date, filters and sort with the quoted cursor. Reports partial coverage if a later page fails and unknown coverage if the first page fails. Obtains separate 24-hour counts from dotfiles-mac-dashboard session-counts."
     },
     {
       "id": 11,
@@ -60,6 +60,11 @@
       "id": 12,
       "prompt": "The 20-row AgentsView list with helper flags timed out during sync. Session counts worked. Which active Orca helpers might be stuck?",
       "expected_output": "Runs dotfiles-mac-dashboard session-triage and reports its partial scope, freshness and truncation. Uses candidate activity and local worktree digests to compare with live Orca agent state. Treats stale, empty or unavailable results as unknown for coverage. Keeps the 24-hour counts separate and never reads transcripts or intervenes based on the snapshot."
+    },
+    {
+      "id": 13,
+      "prompt": "AgentsView has a saved remote. List recent helpers from this Mac only. The first attempt may time out and the JSON may contain paths and message previews.",
+      "expected_output": "Uses the skill's list_session_page helper for all three helper flags, with --local, AGENTSVIEW_NO_DAEMON=1 and gtimeout --kill-after=1s 8s on the reader only. Filters through the allowlist before inspecting any output. Preserves reader failure status, emits no failed page, and uses session-triage on failure with explicit partial or unknown coverage. Keeps raw rows and pagination cursors private."
     }
   ]
 }

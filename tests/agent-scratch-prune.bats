@@ -631,6 +631,19 @@ age_built() {
   [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
 }
 
+@test "the Codex build scan still removes idle untracked node_modules" {
+  local wt="$WT_ROOT/a/repo"
+  make_worktree a
+  mkdir -p "$wt/node_modules/x"
+  echo built > "$wt/node_modules/x/a.js"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/f" ]
+  [ ! -e "$wt/node_modules" ]
+  [[ "$output" != *"Kept build output:"* ]]
+}
+
 @test "keeps tracked folders with build names, and the main checkout" {
   local wt="$TEST_DIR/wt/tracked"
   make_built_worktree "$wt"

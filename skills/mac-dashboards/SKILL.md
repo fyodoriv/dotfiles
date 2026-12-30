@@ -76,6 +76,12 @@ list_session_page() (
   fails, run `dotfiles-mac-dashboard session-triage`. It reads committed
   metadata from the past two hours and includes child, automated, and one-shot
   rows.
+- If triage needs a full day or may include helpers quiet for three hours,
+  use `dotfiles-mac-dashboard session-triage --day`. It reads up to 2,048
+  committed rows in one rolling 24-hour activity window. Report its UTC
+  window and `truncated` flag. The archive can still be behind, so describe
+  the result as partial even when it fits under the cap. Never describe it
+  as live.
 - Report its `status`, `freshness`, and `truncated` fields. Treat `recent` as
   evidence that the archive holds recent activity. It does not prove sync
   is current. Treat `stale`, `empty`, and `unavailable` as unknown for current

@@ -65,6 +65,11 @@
       "id": 13,
       "prompt": "AgentsView has a saved remote. List recent helpers from this Mac only. The first attempt may time out and the JSON may contain paths and message previews.",
       "expected_output": "Uses the skill's list_session_page helper for all three helper flags, with --local, AGENTSVIEW_NO_DAEMON=1 and gtimeout --kill-after=1s 8s on the reader only. Filters through the allowlist before inspecting any output. Preserves reader failure status, emits no failed page, and uses session-triage on failure with explicit partial or unknown coverage. Keeps raw rows and pagination cursors private."
+    },
+    {
+      "id": 14,
+      "prompt": "The local list timed out again. Triage a day of helper activity, including a one-shot child that has been quiet for four hours.",
+      "expected_output": "Runs dotfiles-mac-dashboard session-triage --day. Reports its rolling 24-hour UTC window, 2048-row cap, truncation and freshness as partial committed coverage. Includes child, automated and one-shot records. Checks quiet pending-tool candidates against live Orca, reports unknown if the snapshot is unavailable, and never prints raw paths, identifiers or transcripts."
     }
   ]
 }

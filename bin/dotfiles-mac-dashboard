@@ -7,7 +7,7 @@ Usage: dotfiles-mac-dashboard [serve [port]]   serve the page (default 8765)
        dotfiles-mac-dashboard json             print one snapshot
        dotfiles-mac-dashboard session-counts [database]
                                                count sessions in the last 24 hours
-       dotfiles-mac-dashboard session-triage [database]
+       dotfiles-mac-dashboard session-triage [--day] [database]
                                                read recent committed session metadata
        dotfiles-mac-dashboard check            exit 1 and name what is down
                                                (a failed page is asked twice)
@@ -32,6 +32,7 @@ import types
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -67,6 +68,7 @@ RETRY_PAUSE = 5
 LOG_DIR = "~/.local/share/dotfiles/logs"
 LOG_LINES = 500
 SESSION_TRIAGE_SCOPE = {"activity_hours": 2, "limit": 100, "quiet_minutes": 15}
+SESSION_DAY_SCOPE = {"activity_hours": 24, "limit": 2048, "quiet_minutes": 180}
 SESSION_AGENTS = {"claude", "codex", "opencode", "gemini", "kimi", "pi"}
 
 
@@ -507,8 +509,12 @@ def session_counts(database):
         return {"sessions": total, "abandoned": abandoned}
 
 
-def session_triage(database):
-    scope = SESSION_TRIAGE_SCOPE
+def session_triage(database, day=False):
+    scope = SESSION_DAY_SCOPE if day else SESSION_TRIAGE_SCOPE
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(hours=scope["activity_hours"])
+    window = {"start": start.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+              "end": end.isoformat(timespec="milliseconds").replace("+00:00", "Z")}
     with session_snapshot(database) as db:
         # Require the AgentsView recency index. Older schemas must not scan history.
         rows = db.execute("""
@@ -516,17 +522,17 @@ def session_triage(database):
                    user_message_count, termination_status,
                    COALESCE(NULLIF(start_cwd, ''), cwd),
                    strftime('%Y-%m-%dT%H:%M:%SZ', activity),
-                   CAST((julianday('now') - activity) * 86400 AS INTEGER)
+                   CAST((julianday(?) - activity) * 86400 AS INTEGER)
             FROM (
                 SELECT id, agent, is_automated, parent_session_id, user_message_count,
                        termination_status, start_cwd, cwd,
                        julianday(COALESCE(ended_at, started_at)) AS activity
                 FROM sessions INDEXED BY idx_sessions_search_recency
                 WHERE deleted_at IS NULL
-                  AND activity BETWEEN julianday('now', ?) AND julianday('now')
+                  AND activity BETWEEN julianday(?) AND julianday(?)
                 ORDER BY activity DESC, id LIMIT ?
             )
-        """, (f"-{scope['activity_hours']} hours", scope["limit"] + 1)).fetchall()
+        """, (window["end"], window["start"], window["end"], scope["limit"] + 1)).fetchall()
     quiet_seconds = 60 * scope["quiet_minutes"]
     sessions = []
     for sid, agent, automated, child, prompts, state, cwd, activity, age in rows[:scope["limit"]]:
@@ -543,17 +549,22 @@ def session_triage(database):
             "quiet_seconds": age,
             "stalled_candidate": state == "tool_call_pending" and age >= quiet_seconds,
         })
-    freshness = "empty" if not sessions else ("recent" if sessions[0]["quiet_seconds"] < quiet_seconds else "stale")
+    freshness = "empty" if not sessions else ("recent" if sessions[0]["quiet_seconds"] < 15 * 60 else "stale")
     return {"source": "agentsview_sqlite", "status": "partial", "freshness": freshness,
-            "scope": scope, "truncated": len(rows) > scope["limit"], "sessions": sessions}
+            "scope": scope, "truncated": len(rows) > scope["limit"], "sessions": sessions,
+            **({"window": window} if day else {})}
 
 
 def main(args):
     global PORT
     command = args[0] if args else "serve"
+    database_args = args[1:]
+    day = command in ("session-triage", "_read-session-triage") and database_args[:1] == ["--day"]
+    if day:
+        database_args = database_args[1:]
     if command == "json":
         print(json.dumps(snapshot()))
-    elif command in ("session-counts", "session-triage") and len(args) <= 2:
+    elif command in ("session-counts", "session-triage") and len(database_args) <= 1:
         try:
             # run kills and reaps a timed-out reader, even if open or close stalls.
             result = subprocess.run(
@@ -566,14 +577,15 @@ def main(args):
                 print("session counts unavailable", file=sys.stderr)
             else:
                 print(json.dumps({"source": "agentsview_sqlite", "status": "unavailable",
-                                  "freshness": "unknown", "scope": SESSION_TRIAGE_SCOPE}))
+                                  "freshness": "unknown", "scope": SESSION_DAY_SCOPE if day else SESSION_TRIAGE_SCOPE,
+                                  **({"window": None} if day else {})}))
             return 1
-    elif command in ("_read-session-counts", "_read-session-triage") and len(args) <= 2:
+    elif command in ("_read-session-counts", "_read-session-triage") and len(database_args) <= 1:
         try:
             folder = os.environ.get("AGENTSVIEW_DATA_DIR") or "~/.agentsview"
-            database = Path(args[1]) if len(args) == 2 else Path(folder).expanduser() / "sessions.db"
-            reader = session_counts if command == "_read-session-counts" else session_triage
-            print(json.dumps(reader(database)))
+            database = Path(database_args[0]) if database_args else Path(folder).expanduser() / "sessions.db"
+            data = session_counts(database) if command == "_read-session-counts" else session_triage(database, day=day)
+            print(json.dumps(data))
         except (sqlite3.Error, OSError, RuntimeError, TypeError, ValueError, AttributeError):
             return 1
     elif command == "run-agentsview" and args[1:]:

@@ -202,3 +202,18 @@ _clone_agentbrew() {
   [ "$status" -eq 0 ]
   ! grep -q 'FAIL' "$log_file"
 }
+
+@test "tooling-sync stops before overwriting locally ignored notes (#1782)" {
+  _clone_agentbrew
+  local repo="$TOOLING_ROOT/agentbrew" before
+  before=$(git -C "$repo" rev-parse HEAD)
+  echo /notes.txt >> "$repo/.git/info/exclude"
+  echo personal > "$repo/notes.txt"
+  _commit "$TEST_DIR/origin" notes.txt
+
+  run "$SCRIPT" --force
+  [ "$(cat "$repo/notes.txt")" = personal ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$before" ]
+  [ "$status" -eq 1 ]
+  grep -Fq 'Sync stopped: incoming change would overwrite notes.txt' "$log_file"
+}

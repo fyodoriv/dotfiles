@@ -86,7 +86,9 @@ should_skip_agent() {
       [ "$CAPSLOCK_CONTROL" = "false" ] && return 0 ;;
     podman-idle-stop)
       [ "${PODMAN_IDLE_ENABLED:-false}" != "true" ] && return 0
-      ! command -v podman >/dev/null 2>&1 && return 0 ;;
+      # The official installer's folder is missing from the sync job's PATH (#1092).
+      ! PATH="$PATH:${DOTFILES_PODMAN_PREFIX:-/opt/podman}/bin" command -v podman >/dev/null 2>&1 &&
+        return 0 ;;
     chrome-dock-guard)
       [ "${CHROME_DOCK_GUARD:-true}" = "false" ] && return 0 ;;
     # CDP debug ports are a localhost attack vector — require full profile

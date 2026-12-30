@@ -111,3 +111,21 @@ STUB
   grep -qx '7 pmset' "$LOG" || { cat "$LOG"; return 1; }
   [ -n "$(find "$LOG" -perm 600)" ] || { ls -l "$LOG"; return 1; }
 }
+
+@test "the log stays below its size limit and keeps the newest records whole (#1777)" {
+  mkdir -p "$(dirname "$LOG")"
+  awk 'BEGIN { pad = sprintf("%500s", ""); gsub(/ /, "x", pad)
+               for (i = 1; i <= 3000; i++) printf "=== old record %d\n%s\nend %d\n", i, pad, i }' > "$LOG"
+  stub_pmset 10
+  bash "$WATCH_CMD"
+  stub_pmset 0
+  run bash "$WATCH_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(wc -c < "$LOG")" -le 1048576 ] || { wc -c "$LOG"; return 1; }
+  head -n 1 "$LOG" | grep -q '^=== ' || { head -n 1 "$LOG"; return 1; }
+  ! grep -qx '=== old record 1' "$LOG" || return 1
+  grep -qx '=== old record 3000' "$LOG"
+  grep -q 'pmset settings changed' "$LOG"
+  grep -q '> *disksleep *0' "$LOG"
+  [ -n "$(find "$LOG" -perm 600)" ] || { ls -l "$LOG"; return 1; }
+}

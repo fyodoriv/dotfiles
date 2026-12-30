@@ -362,3 +362,40 @@ STUB
   [ "$status" -eq 0 ]
   [[ "$output" == *"timeout 120s"* ]]
 }
+
+@test "a slow Docker question counts toward the start limit (#1777)" {
+  python3 -c "
+import socket, os
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(os.path.expanduser('~/.rd/docker.sock'))
+s.listen(1)
+import time; time.sleep(60)
+" 3>&- &
+  local socket_pid=$!
+  while [ ! -S "$TEST_HOME/.rd/docker.sock" ]; do sleep 0.01; done
+
+  # Each question takes all the time that curl allows it, then fails.
+  cat > "$STUB_DIR/curl" << 'STUB'
+#!/bin/bash
+while [ $# -gt 0 ]; do
+  [ "$1" = --max-time ] && limit="$2"
+  shift
+done
+sleep "$limit"
+exit 28
+STUB
+  printf '#!/bin/bash\nexit 0\n' > "$TEST_HOME/.rd/bin/rdctl"
+  chmod +x "$STUB_DIR/curl" "$TEST_HOME/.rd/bin/rdctl"
+
+  local test_script="$TEST_DIR/rancher-desktop-fast"
+  sed 's/TIMEOUT=120/TIMEOUT=4/' "$RANCHER_CMD" > "$test_script"
+
+  local start=$SECONDS
+  run bash "$test_script"
+  local took=$((SECONDS - start))
+  kill "$socket_pid" 2>/dev/null || true
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"after 4s (after one restart)"* ]]
+  # Two tries of 4 seconds, plus room for a busy host.
+  [ "$took" -le 12 ] || { echo "took ${took}s"; return 1; }
+}

@@ -23,7 +23,7 @@ if [ ! -x "$RDCTL" ]; then
 fi
 
 docker_ready() {
-  [ -S "$SOCKET" ] && curl -fsS --max-time 3 --unix-socket "$SOCKET" http://localhost/_ping >/dev/null 2>&1
+  [ -S "$SOCKET" ] && curl -fsS --max-time "$1" --unix-socket "$SOCKET" http://localhost/_ping >/dev/null 2>&1
 }
 
 setting() {
@@ -43,16 +43,20 @@ enforce_settings() {
 }
 
 wait_for_docker() {
-  local elapsed=0
+  # Real seconds: a question takes up to 3, and it must count too.
+  local start=$SECONDS elapsed=0 left=$TIMEOUT
   echo "Waiting for Docker socket at $SOCKET (timeout ${TIMEOUT}s)..."
-  while ! docker_ready; do
+  while ! docker_ready "$((left < 3 ? left : 3))"; do
+    elapsed=$((SECONDS - start))
+    left=$((TIMEOUT - elapsed))
     if [ "$elapsed" -ge "$TIMEOUT" ]; then
       return 1
     fi
-    sleep 2
-    elapsed=$((elapsed + 2))
+    sleep "$((left < 2 ? left : 2))"
+    left=$((TIMEOUT - (SECONDS - start)))
+    [ "$left" -gt 0 ] || return 1
   done
-  echo "Docker socket ready after ${elapsed}s"
+  echo "Docker socket ready after $((SECONDS - start))s"
 }
 
 "$RDCTL" start --application.start-in-background

@@ -15,6 +15,7 @@ PMSET="${DOTFILES_PMSET_BIN:-/usr/bin/pmset}"
 STATE_DIR="$HOME/.local/state/dotfiles"
 SNAPSHOT="$STATE_DIR/pmset-custom.last"
 LOG="$HOME/.local/share/dotfiles/logs/pmset-drift.log"
+LOG_MAX_BYTES=1048576
 # Apple processes that can rewrite power settings. Third-party management
 # agents are logged by location below, so none is named here.
 SUSPECTS='System Settings|mdmclient|ManagedClient|pmset|powerd'
@@ -54,5 +55,11 @@ previous="$(cat "$SNAPSHOT")"
         n = $0; sub(/^[ \t]*[^ \t]+[ \t]+[^ \t]+[ \t]+/, "", n); sub(/.*\//, "", n)
         print $1, $2, n }' || true
 } >> "$LOG"
+
+# Keep the newest records. The cut can split one, so start at the next header.
+if [ "$(wc -c < "$LOG")" -gt "$LOG_MAX_BYTES" ]; then
+  tmp="$(mktemp "$LOG.XXXXXX")"
+  tail -c "$LOG_MAX_BYTES" "$LOG" | awk '/^=== /{keep=1} keep' > "$tmp" && mv -f "$tmp" "$LOG" || rm -f "$tmp"
+fi
 
 printf '%s\n' "$current" > "$SNAPSHOT"

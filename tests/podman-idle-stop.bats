@@ -187,3 +187,21 @@ teardown() {
   PODMAN_IDLE_ENABLED=true
   ! should_skip_agent podman-idle-stop
 }
+
+@test "Podman LaunchAgent stays for the official installer outside the installer PATH (#1777)" {
+  local installer="$REPO/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
+  local prefix="$PODMAN_FIXTURE/opt/podman" empty="$PODMAN_FIXTURE/empty"
+  eval "$(sed -n '/^should_skip_agent/,/^}/p' "$installer")"
+  launchagent_preference_off() { return 1; }
+  mkdir -p "$prefix/bin" "$empty"
+  PODMAN_IDLE_ENABLED=true
+  export DOTFILES_PODMAN_PREFIX="$prefix"
+
+  # No program anywhere: no job.
+  run eval 'PATH="$empty"; should_skip_agent podman-idle-stop'
+  [ "$status" -eq 0 ]
+
+  mv "$PODMAN_FIXTURE/bin/podman" "$prefix/bin/"
+  run eval 'PATH="$empty"; should_skip_agent podman-idle-stop'
+  [ "$status" -eq 1 ]
+}

@@ -1354,6 +1354,10 @@ other scheduler is running. A process that ignores TERM can keep running.
 On normal completion the controller dismisses the watcher and returns
 the command’s exit status.
 
+If only the paused command dies, the controller sends CONT to its
+stopped descendants before releasing the slot. It checks each process
+ID and start time against the list saved for that pause.
+
 Project identity readers accept existing raw project fields and typed
 `project_id=sha256:...` fields. Each controller keeps its selected raw project
 and normalized identity for that invocation. Running owners, queued tickets

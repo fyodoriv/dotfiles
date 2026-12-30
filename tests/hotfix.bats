@@ -169,6 +169,62 @@ teardown() {
 
 # ── Stash behavior ───────────────────────────────────────────────
 
+edit_tracked_file() {
+  echo base > tracked.txt
+  git add tracked.txt
+  git commit --quiet -m "chore: track file"
+  git push --quiet origin main
+  echo local > tracked.txt
+}
+
+@test "hotfix stops before the pr hint and keeps both sides of a restore conflict" {
+  cd "$TEST_REPO"
+  edit_tracked_file
+  git clone --quiet "$REMOTE_REPO" "$TEST_DIR/upstream"
+  echo remote > "$TEST_DIR/upstream/tracked.txt"
+  git -C "$TEST_DIR/upstream" commit --quiet -am "fix: change same line"
+  git -C "$TEST_DIR/upstream" push --quiet origin main
+
+  run "$HOTFIX_CMD" "fix: crash"
+  [ "$status" -eq 1 ]
+  grep -Fxq 'Restore conflict. Resolve the files before running pr.' <<< "$output"
+  [[ "$output" != *"✓ On branch:"* ]]
+  [[ "$output" != *"Make your fix, then run:"* ]]
+  [ "$(git branch --show-current)" = "hotfix/fix-crash" ]
+  [ "$(git status --porcelain -- tracked.txt)" = "UU tracked.txt" ]
+  grep -qx remote tracked.txt
+  grep -qx local tracked.txt
+  [ "$(git show stash@{0}:tracked.txt)" = local ]
+}
+
+@test "hotfix restores a tracked edit and prints the pr hint" {
+  cd "$TEST_REPO"
+  edit_tracked_file
+
+  run "$HOTFIX_CMD" "fix: crash"
+  [ "$status" -eq 0 ]
+  [ "$(git branch --show-current)" = "hotfix/fix-crash" ]
+  [ "$(cat tracked.txt)" = local ]
+  [ -z "$(git stash list)" ]
+  [[ "$output" == *"✓ On branch: hotfix/fix-crash"* ]]
+  [[ "$output" == *'Make your fix, then run: pr "fix: crash"'* ]]
+}
+
+@test "hotfix returns tracked edits to the original branch when checkout fails" {
+  cd "$TEST_REPO"
+  edit_tracked_file
+  git checkout --quiet -b feature
+  git branch hotfix/fix-crash
+
+  run "$HOTFIX_CMD" "fix: crash"
+  [ "$status" -ne 0 ]
+  [ "$(git branch --show-current)" = feature ]
+  [ "$(cat tracked.txt)" = local ]
+  [ -z "$(git stash list)" ]
+  [[ "$output" != *"Restore conflict."* ]]
+  [[ "$output" != *"Make your fix, then run:"* ]]
+}
+
 @test "hotfix preserves uncommitted changes via stash" {
   cd "$TEST_REPO"
   echo "work in progress" > wip.txt

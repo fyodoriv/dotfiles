@@ -540,6 +540,18 @@ check_spaced_source() {
   check_spaced_source '. lib/my\ rules.sh'
 }
 
+@test "--per-file skips the store only for the unresolved source" {
+  per_file_setup
+  printf '%s\n' 'name="my rules.sh"' 'source "lib/$name"' > check.sh
+  echo true > "lib/my rules.sh"
+  echo true > other.sh
+  run "$SCRIPT" --per-file bash -- check.sh other.sh
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --per-file bash -- check.sh other.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 unchanged (passed before), 1 checked"* ]]
+}
+
 @test "--per-file follows sources two levels deep and from the file's folder" {
   per_file_setup
   # bin/a names its lib relative to its own folder; the lib sources a

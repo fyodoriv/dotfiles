@@ -94,12 +94,13 @@ review_package() {
   for tool in dirname grep jq mkdir date; do
     ln -s "$(command -v "$tool")" "$TEST_DIR/$tool"
   done
-  cat > npm <<'STUB'
+  local runner="${1:-npm}"
+  cat > "$runner" <<'STUB'
 #!/bin/bash
-echo "npm $*" >> calls
+echo "${0##*/} $*" >> calls
 exit "${SUITE_STATUS:-1}"
 STUB
-  chmod +x npm
+  chmod +x "$runner"
   run env PATH="$TEST_DIR" DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$TEST_DIR/stats" \
     "$REVIEW_CMD" 123 <<< $'y\nn'
 }
@@ -154,6 +155,14 @@ STUB
   [ "$status" -eq 7 ]
   [[ "$output" == *"Tests failed (exit 7)"* ]]
   [ "$(cat calls)" = "npm test" ]
+}
+
+@test "review uses Yarn when npm is absent" {
+  echo '{"scripts":{"test":"exit 0"}}' > "$TEST_DIR/package.json"
+  export SUITE_STATUS=0
+  review_package yarn
+  [ "$status" -eq 0 ]
+  [ "$(cat calls)" = "yarn test" ]
 }
 
 @test "review checks for package.json to detect test runner" {

@@ -781,6 +781,15 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   to 10 minutes for it, then checks the proof again. If it still runs, the
   job starts no second snapshot and exits 2. `agent-history.lock` beside the
   snapshot lock lets one run of the job at a time make that choice.
+  If a project scan fails, the job still recovers staged files and packs
+  readable chats. It exits 1 without marking the week complete and retries
+  the rest the next morning. Missing files and folders are harmless.
+  A `history scan incomplete` warning names the affected area (chats, viewer
+  data or packs), folder count and error type. Check folder access rights.
+  A dry run still reports the available totals.
+  The weekly job reports how many closed chats it skipped because they have
+  multiple hard links. It leaves all their names in place. The week counts
+  as complete when the other eligible chats have been packed successfully.
   A chat that opens after the job listed it can reach a pack. Its original
   stays when it grew or is open, and a later run packs the whole chat.
   On wake, the job takes a shared lock on

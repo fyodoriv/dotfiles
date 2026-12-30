@@ -85,9 +85,17 @@ def folder(variable, default):
     return os.path.abspath(os.path.expanduser(os.environ.get(variable) or default))
 
 
-def files_under(root, pending=None):
+def files_under(root, part, incomplete, pending=None):
     """Yield (path, lstat) for every regular file; never follows a link."""
-    for directory, children, names in os.walk(root):
+    folders, errors = set(), set()
+
+    def on_error(error, directory=None):
+        if isinstance(error, FileNotFoundError):
+            return  # Missing roots and entries that vanished are harmless.
+        folders.add(directory or error.filename)
+        errors.add(type(error).__name__)
+
+    for directory, children, names in os.walk(root, onerror=on_error):
         if pending is not None:
             for child in children[:]:
                 if child.startswith(CONFLICT):
@@ -99,10 +107,17 @@ def files_under(root, pending=None):
             path = os.path.join(directory, name)
             try:
                 info = os.lstat(path)
-            except OSError:
+            except OSError as error:
+                on_error(error, directory)
                 continue
             if stat.S_ISREG(info.st_mode):
                 yield path, info
+    if folders:
+        incomplete.add(part)
+        count = len(folders)
+        print(f"  history scan incomplete for {part} in {count} folder{'s' if count != 1 else ''} "
+              f"({', '.join(sorted(errors))}). Totals may be low. Please check access rights "
+              "for the affected folders. The next run tries again.")
 
 
 def disk_bytes(files):
@@ -606,7 +621,7 @@ def kept_share(files):
     return packed / raw if raw else 0
 
 
-def apply(move, projects, archive_dir, pending, week_start=None):
+def apply(move, projects, archive_dir, pending, week_start=None, incomplete=False):
     private_folders(archive_dir)
     with open(os.path.join(archive_dir, ".lock"), "a") as lock:
         try:
@@ -625,6 +640,12 @@ def apply(move, projects, archive_dir, pending, week_start=None):
             print(f"  staged conflicts: {conflicts} (both copies kept)")
         # Recovery changes the link count and ctime after discovery.
         move = [(path, info) for path, info in move if path not in recovered]
+        if WEEKLY:
+            # A second link prevents retirement. Do not repack it every day.
+            candidates = len(move)
+            move = [(path, info) for path, info in move if info.st_nlink == 1]
+            if len(move) < candidates:
+                print(f"  skipped: {candidates - len(move)} (multiple hard links)")
         # Under the lock, a partial file can only be left by a killed run.
         names = os.listdir(archive_dir)
         # So can a pack with no index that is the same file as a partial one: it
@@ -653,7 +674,7 @@ def apply(move, projects, archive_dir, pending, week_start=None):
                 continue
             moved += count
             packed_bytes += size
-        if WEEKLY and moved == len(move):
+        if WEEKLY and not incomplete and moved == len(move):
             success_marker(archive_dir)
             # Replace the directory entry. Even a link swapped in after the
             # check cannot redirect a write or timestamp change to its target.
@@ -662,7 +683,7 @@ def apply(move, projects, archive_dir, pending, week_start=None):
             os.replace(stamp, os.path.join(archive_dir, SUCCESS))
     failed = len(move) - moved
     print(f"  moved: {moved} file(s) into {gigabytes(packed_bytes)}; failed and kept: {failed}")
-    return 1 if failed else 0
+    return 1 if failed or incomplete else 0
 
 
 def relative(path):
@@ -905,7 +926,8 @@ def run_history(options, projects, data_dir, archive_dir, week_start=None):
         return restore(options.restore, projects, archive_dir)
     now = time.time()
     pending = []
-    files = list(files_under(projects, pending))
+    incomplete = set()
+    files = list(files_under(projects, "chats", incomplete, pending))
     transcripts = [(path, info) for path, info in files if path.endswith(".jsonl")]
 
     def older(days):
@@ -916,12 +938,12 @@ def run_history(options, projects, data_dir, archive_dir, week_start=None):
         held = open_files() if eligible else set()
         move = [(path, info) for path, info in eligible if (info.st_dev, info.st_ino) not in held]
         print(f"  eligible: {len(eligible)} file(s), {gigabytes(disk_bytes(eligible))}; open: {len(eligible) - len(move)}")
-        return apply(sorted(move), projects, archive_dir, pending, week_start)
+        return apply(sorted(move), projects, archive_dir, pending, week_start, incomplete=bool(incomplete))
 
     sizes = {
         "transcripts": disk_bytes(files),
-        "agentsview": disk_bytes(files_under(data_dir)),
-        "packed": disk_bytes(files_under(archive_dir)),
+        "agentsview": disk_bytes(files_under(data_dir, "viewer data", incomplete)),
+        "packed": disk_bytes(files_under(archive_dir, "packs", incomplete)),
     }
     print("agent-history: " + ("apply" if options.apply else "dry run, nothing changes"))
     for name, size in sizes.items():
@@ -956,7 +978,7 @@ def run_history(options, projects, data_dir, archive_dir, week_start=None):
         print(f"  packs keep {share:.0%} of the size (measured on a sample): about {gigabytes(copies)}")
         print(f"  expected total after: {gigabytes(left + copies)}")
         return 0
-    return apply(move, projects, archive_dir, pending)
+    return apply(move, projects, archive_dir, pending, incomplete="chats" in incomplete)
 
 
 if __name__ == "__main__":

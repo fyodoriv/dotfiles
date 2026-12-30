@@ -36,6 +36,30 @@ else
   check "sync.recent" "last sync succeeded within 2 hours (fix: dotfiles sync)" "_last_sync_recent" ""
 fi
 
+# ── No commits that only this Mac has ───────────────────────────────
+# shellcheck source=../../lib/unpushed-commits.sh
+source "${BASH_SOURCE[0]%/*}/../../lib/unpushed-commits.sh"
+_check_sync_pushed() {
+  local kind count show_cmd end_cmd
+  local pushed="no dotfiles commits wait for a push" pushed_test=true pushed_fix=""
+  local older="no noted sync commit is missing on a remote" older_test=true older_fix=""
+  while IFS='|' read -r kind count show_cmd end_cmd; do
+    case "$kind" in
+      push)
+        pushed="$count commit(s) are not on the remote; see them: $show_cmd"
+        pushed_test=false pushed_fix="$end_cmd"
+        ;;
+      old)
+        older="$count older sync commit(s) never reached the remote; see them: $show_cmd"
+        older_test=false older_fix="$end_cmd"
+        ;;
+    esac
+  done < <(unpushed_commits "${DOTFILES_LINK_DIR:-$DOTFILES_DIR}")
+  check_advisory "sync.pushed" "$pushed" "$pushed_test" "$pushed_fix"
+  check_advisory "sync.older_commits" "$older" "$older_test" "$older_fix"
+}
+_check_sync_pushed
+
 # ── No uncommitted dotfiles changes lingering ───────────────────────
 _check_sync_worktree() {
   local check_fn=check

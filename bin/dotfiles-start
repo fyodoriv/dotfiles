@@ -20,6 +20,8 @@ DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 source "$DOTFILES_DIR/lib/colors.sh"
 # shellcheck source=../lib/apply-state.sh
 source "$DOTFILES_DIR/lib/apply-state.sh"
+# shellcheck source=../lib/unpushed-commits.sh
+source "$DOTFILES_DIR/lib/unpushed-commits.sh"
 # shellcheck source=../lib/dotfiles-source-dir.sh
 source "$DOTFILES_DIR/lib/dotfiles-source-dir.sh"
 # shellcheck source=/dev/null
@@ -241,6 +243,26 @@ if git -C "$STATE_DIR" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
     echo -e "${GREEN}✓${NC} Update: up to date with $upstream (as of the last fetch)."
   fi
 fi
+# The sync job commits in the checkout that it runs from, which can differ
+# from the applied one.
+checkouts=("$STATE_DIR")
+[ "$DOTFILES_DIR" = "$STATE_DIR" ] || checkouts+=("$DOTFILES_DIR")
+older_named=0
+for checkout in "${checkouts[@]}"; do
+  while IFS='|' read -r kind count show_cmd end_cmd; do
+    case "$kind" in
+      push)
+        echo -e "${YELLOW}!${NC} Unpushed: $count commit(s) are not on the remote. See them: $show_cmd"
+        need "Push the $count commit(s) after you see them" "$end_cmd"
+        ;;
+      old)
+        [ "$older_named" -eq 0 ] || continue
+        older_named=1
+        need "$count older sync commit(s) never reached the remote (after a look: $end_cmd)" "$show_cmd"
+        ;;
+    esac
+  done < <(unpushed_commits "$checkout")
+done
 dirty="$(git -C "$STATE_DIR" status --porcelain 2>/dev/null | grep -c .)"
 if [ "${dirty:-0}" -gt 0 ]; then
   echo -e "${DIM}○ Checkout: $dirty uncommitted file(s) in $(short "$STATE_DIR").${NC}"

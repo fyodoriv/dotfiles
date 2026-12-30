@@ -46,6 +46,7 @@ fi
 
 # 1. Pull latest on all active repos
 repos_pulled=0
+repos_failed=0
 echo -e "${BLUE}→ Pulling latest code...${NC}"
 for dir in "$REPOS_DIR"/*/; do
   [ ! -d "$dir/.git" ] && continue
@@ -58,6 +59,7 @@ for dir in "$REPOS_DIR"/*/; do
   else
     printf '  %b⚠%b %s: refresh skipped. Review with git -C %q status --short --branch\n' "$YELLOW" "$NC" "$name" "$dir"
     log_error US02 morning pull_failed
+    repos_failed=$((repos_failed + 1))
   fi
 done
 
@@ -152,6 +154,29 @@ ps -eo pid,pcpu,pmem,comm -r 2>/dev/null | awk 'NR==1 { print; next } /WindowSer
 echo ""
 time_saved_summary=$(get_time_saved_summary)
 echo -e "  ${GREEN}⏱${NC}  Dotfiles: $time_saved_summary"
+
+# The scheduled job writes to a log that nobody reads, so it also shows one
+# notification. A run in a terminal shows the lines above and nothing more.
+if [ "${DOTFILES_MORNING_SCHEDULED:-0}" = 1 ]; then
+  problems=()
+  next_cmd=""
+  if [ "$health_rc" -ne 0 ]; then
+    problems+=("health check failed")
+    next_cmd="dotfiles doctor"
+  fi
+  if [ "$repos_failed" -gt 0 ]; then
+    problems+=("repos not updated: $repos_failed")
+    next_cmd="${next_cmd:-tail -40 ~/.local/share/dotfiles/logs/morning.log}"
+  fi
+  if [ "$free_gb" -lt 20 ]; then
+    problems+=("low disk: ${free_gb}GB free")
+    next_cmd="${next_cmd:-cleanup}"
+  fi
+  if [ "${#problems[@]}" -gt 0 ]; then
+    found="$(printf '%s, ' "${problems[@]}")"
+    notify "Morning check" "${found%, }. Next: $next_cmd"
+  fi
+fi
 
 if [ "$health_rc" -ne 0 ]; then
   log_run morning "$repos_pulled" error

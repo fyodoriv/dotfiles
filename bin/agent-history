@@ -628,6 +628,12 @@ def apply(move, projects, archive_dir, pending, week_start=None):
             print(f"  staged conflicts: {conflicts} (both copies kept)")
         # Recovery changes the link count and ctime after discovery.
         move = [(path, info) for path, info in move if path not in recovered]
+        if WEEKLY:
+            # A second link prevents retirement. Do not repack it every day.
+            candidates = len(move)
+            move = [(path, info) for path, info in move if info.st_nlink == 1]
+            if len(move) < candidates:
+                print(f"  skipped: {candidates - len(move)} (multiple hard links)")
         # Under the lock, a partial file can only be left by a killed run.
         names = os.listdir(archive_dir)
         # So can a pack with no index that is the same file as a partial one: it

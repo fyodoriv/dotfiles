@@ -784,6 +784,9 @@ du -sh ~/.claude/projects ~/.agentsview ~/.local/share/dotfiles/agent-history  #
   If a project scan fails, the job prints `history scan incomplete`, exits 1
   before packing and retries the next morning. A single file that disappears
   after listing is harmless. A dry run warns when its totals are incomplete.
+  The weekly job reports how many closed chats it skipped because they have
+  multiple hard links. It leaves all their names in place. The week counts
+  as complete when the other eligible chats have been packed successfully.
   A chat that opens after the job listed it can reach a pack. Its original
   stays when it grew or is open, and a later run packs the whole chat.
   On wake, the job takes a shared lock on

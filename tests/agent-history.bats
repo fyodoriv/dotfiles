@@ -1026,6 +1026,40 @@ PY
   [ "$(_count .zst)" = 1 ]
 }
 
+@test "a hard-linked chat alone completes the week without any packs" {
+  _weekly_fixture
+  ln "$PROJECT/alpha.jsonl" "$TEST_DIR/other"
+  _weekly_run
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'skipped: 1 (multiple hard links)' <<< "$output")" = 1 ]
+  [ -f "$PACKS/.last-weekly-success" ]
+  [ "$(_count .zst)" = 0 ]
+  for _ in 1 2 3; do
+    _weekly_run
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"already packed this week"* ]]
+    [ "$(_count .zst)" = 0 ]
+  done
+  [ "$PROJECT/alpha.jsonl" -ef "$TEST_DIR/other" ]
+}
+
+@test "the weekly pack contains only the eligible single-link chat" {
+  _weekly_fixture
+  _session beta
+  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
+  _index alpha beta
+  ln "$PROJECT/alpha.jsonl" "$TEST_DIR/other"
+  cp "$PROJECT/beta.jsonl" "$TEST_DIR/expected"
+  _weekly_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped: 1 (multiple hard links)"* ]]
+  [ "$PROJECT/alpha.jsonl" -ef "$TEST_DIR/other" ]
+  [ ! -e "$PROJECT/beta.jsonl" ]
+  [ -f "$PACKS/.last-weekly-success" ]
+  [ "$(_count .zst)" = 1 ]
+  zstd -dc "$PACKS"/*.zst | cmp - "$TEST_DIR/expected"
+}
+
 @test "weekly job packs once and a second pass creates no new pack" {
   _weekly_fixture
   _weekly_run

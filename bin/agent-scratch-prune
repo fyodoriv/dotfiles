@@ -221,26 +221,43 @@ _build_dirs() {
 
 # An outer checkout can track files even under a nested repository.
 # Plain scratch folders have no Git marker and need no index check.
+# Return 0 for untracked, 1 for tracked, 2 if the check failed.
 _build_output_untracked() {
-  local parent relative="${1##*/}" tracked index
-  parent="$(CDPATH='' cd -P -- "${1%/*}" && pwd -P)" || return 1
+  local parent relative="${1##*/}" tracked index refs
+  # Keep trailing newlines in temp folder names through command substitution.
+  parent="$(CDPATH='' cd -P -- "${1%/*}" && printf '%s/' "$PWD")" || return 2
+  parent="${parent%/}"
   while [ -n "$parent" ] && [ "$parent" != / ]; do
     if [ -e "$parent/.git" ] || [ -L "$parent/.git" ]; then
       tracked="$(
-        unset GIT_INDEX_FILE GIT_COMMON_DIR
+        unset GIT_INDEX_FILE GIT_COMMON_DIR GIT_LITERAL_PATHSPECS
         CDPATH='' cd -- "$parent" || exit 1
         export GIT_DIR=.git GIT_WORK_TREE=.
-        # ls-files treats a missing index as empty, even in a linked checkout.
+        # A new repository can have neither an index nor any refs.
         index="$(git rev-parse --git-path index 2>/dev/null)" || exit 1
-        [ -f "$index" ] || exit 1
-        git --literal-pathspecs ls-files -- "$relative" 2>/dev/null
-      )" || return 1
+        if [ ! -f "$index" ]; then
+          refs="$(git for-each-ref --count=1 2>/dev/null)" || exit 1
+          [ -z "$refs" ] || exit 1
+          # A detached HEAD can be the only ref and is absent from that list.
+          git symbolic-ref -q HEAD >/dev/null 2>&1 || exit 1
+        fi
+        git ls-files -- ":(top,icase,literal)$relative" 2>/dev/null
+      )" || return 2
       [ -z "$tracked" ] || return 1
     fi
     relative="${parent##*/}/$relative"
     parent="${parent%/*}"
   done
   return 0
+}
+
+_build_output_can_remove() {
+  _build_output_untracked "$1" && return 0
+  case $? in
+    1) echo "Kept build output: tracked files present" ;;
+    *) echo "Kept build output: Git could not check the folder" ;;
+  esac
+  return 1
 }
 
 prune_build_output() {
@@ -261,10 +278,7 @@ prune_build_output() {
     _recent "$project" "$BUILD_IDLE_DAYS" "$dir" && continue
     # A clone inside (pip install -e puts one in .venv/src) may hold work.
     _scratch_safe_to_remove "$dir" "$BUILD_IDLE_DAYS" || continue
-    if ! _build_output_untracked "$dir"; then
-      echo "Kept build output: tracked files present"
-      continue
-    fi
+    _build_output_can_remove "$dir" || continue
     _remove "build output" "$dir" "" "$project"
   done < <(_build_dirs "$root" | sort -u)
 }
@@ -317,6 +331,7 @@ prune_tmp_node_modules() {
       _tmp_recent "$owner" "$dir" && continue
     fi
     _scratch_safe_to_remove "$dir" "$TMP_IDLE_DAYS" || continue
+    _build_output_can_remove "$dir" || continue
     _remove "node_modules in temp" "$dir" "" "$owner" "$identity"
   done < <(find "$root" -mindepth 1 -maxdepth 3 \( -name .git -prune \) \
     -o \( -type d -name node_modules -user "$(id -u)" -print0 -prune \) 2>/dev/null)

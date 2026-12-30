@@ -672,6 +672,43 @@ age_built() {
   [[ "$output" != *"Kept build output:"* ]]
 }
 
+@test "a missing index stays unsafe when Git cannot list refs" {
+  local repo="$WT_ROOT/a/repo"
+  git init -q -b main "$repo"
+  mkdir -p "$repo/node_modules/x"
+  age "$repo" 3
+  export REAL_GIT
+  REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/stub/git" <<'SH'
+#!/bin/bash
+if [ "$1" = for-each-ref ]; then exit 1; fi
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$TEST_DIR/stub/git"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -d "$repo/node_modules/x" ]
+  [ "$(grep -Fxc 'Kept build output: Git could not check the folder' <<< "$output")" -eq 1 ]
+}
+
+@test "a detached HEAD still protects edits without a named ref or index" {
+  local repo="$WT_ROOT/a/repo"
+  git init -q -b main "$repo"
+  mkdir -p "$repo/node_modules/x"
+  echo original > "$repo/node_modules/x/a.js"
+  git -C "$repo" add -f node_modules/x/a.js
+  git -C "$repo" commit -qm vendored
+  git -C "$repo" checkout -q --detach
+  git -C "$repo" branch -d main
+  mv "$repo/.git/index" "$TEST_DIR/saved-index"
+  echo edited > "$repo/node_modules/x/a.js"
+  age "$repo" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$repo/node_modules/x/a.js")" = edited ]
+  [ "$(grep -Fxc 'Kept build output: Git could not check the folder' <<< "$output")" -eq 1 ]
+}
+
 @test "the build scan finds a tracked file after a parent changes case" {
   local wt="$WT_ROOT/a/repo"
   make_worktree a

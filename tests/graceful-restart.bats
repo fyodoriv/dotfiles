@@ -73,3 +73,39 @@ GRACEFUL_CMD="$BATS_TEST_DIRNAME/../bin/graceful-restart"
 @test "graceful-restart shows success when no blockers" {
   grep -q 'No blocking processes' "$GRACEFUL_CMD"
 }
+
+prepare_restart() {
+  export DOTFILES_REPOS_DIR="$TEST_DIR/repos"
+  export RESTART_LOG="$TEST_DIR/restarts"
+  local stubs="$TEST_DIR/stubs"
+  mkdir -p "$stubs" "$DOTFILES_REPOS_DIR/demo"
+  git -C "$DOTFILES_REPOS_DIR/demo" init -q
+  echo original > "$DOTFILES_REPOS_DIR/demo/file"
+  git -C "$DOTFILES_REPOS_DIR/demo" add file
+  git -C "$DOTFILES_REPOS_DIR/demo" -c user.name=Test -c user.email=test@example.com commit -qm initial
+
+  cat > "$stubs/osascript" <<'STUB'
+#!/bin/bash
+if [ "$1" = --probe ]; then
+  echo restart-stub
+  exit 0
+fi
+echo restart >> "$RESTART_LOG"
+STUB
+  printf '#!/bin/bash\nexit 0\n' > "$stubs/ps"
+  chmod +x "$stubs/osascript" "$stubs/ps"
+  export PATH="$stubs:$PATH"
+  [ "$(command -v osascript)" = "$stubs/osascript" ] || return 1
+  [ "$(osascript --probe)" = restart-stub ] || return 1
+  : > "$RESTART_LOG"
+}
+
+@test "graceful-restart --now stops for a tracked edit without running processes" {
+  prepare_restart
+  echo edited > "$DOTFILES_REPOS_DIR/demo/file"
+
+  run "$GRACEFUL_CMD" --now
+  [ "$status" -eq 1 ]
+  grep -Fx 'Restart stopped: uncommitted changes in demo' <<< "$output"
+  [ ! -s "$RESTART_LOG" ]
+}

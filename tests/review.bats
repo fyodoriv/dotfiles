@@ -115,6 +115,15 @@ STUB
   [ ! -s stats ]
 }
 
+@test "review skips npm when there is no test script" {
+  echo '{"scripts":{"build":"exit 0"}}' > "$TEST_DIR/package.json"
+  review_package
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"No test script found"* ]]
+  [[ "$output" == *"Open in browser?"* ]]
+  [ ! -e calls ]
+}
+
 @test "review checks for package.json to detect test runner" {
   grep -q 'package.json' "$REVIEW_CMD"
 }

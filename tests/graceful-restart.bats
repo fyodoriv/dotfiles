@@ -109,3 +109,11 @@ STUB
   grep -Fx 'Restart stopped: uncommitted changes in demo' <<< "$output"
   [ ! -s "$RESTART_LOG" ]
 }
+
+@test "graceful-restart --now requests one restart for a clean checkout and no processes" {
+  prepare_restart
+
+  run "$GRACEFUL_CMD" --now
+  [ "$status" -eq 0 ]
+  [ "$(cat "$RESTART_LOG")" = restart ]
+}

@@ -32,57 +32,61 @@ BLOCKERS=(
   "[d]otfiles-doctor|Dotfiles doctor"
 )
 
-found_blockers=0
+processes_running=0
 check_blocker() {
   local pattern="$1" label="$2"
   if grep -q "$pattern" < <(ps aux | grep -v -E "cursor.agent|claude-bg|grep|graceful-restart"); then
     echo -e "  ${YELLOW}⏳${NC} ${label} is still running"
-    found_blockers=1
+    processes_running=1
   fi
 }
 
-check_all_blockers() {
-  found_blockers=0
+check_processes() {
+  processes_running=0
   for entry in "${BLOCKERS[@]}"; do
     check_blocker "${entry%%|*}" "${entry#*|}"
   done
 }
 
-check_all_blockers
-
-# Check for unsaved git changes across repos dir
 REPOS_DIR="${DOTFILES_REPOS_DIR:-$HOME/apps}"
-dirty_repos=()
-if [ -d "$REPOS_DIR" ]; then
-for repo in "$REPOS_DIR"/*/; do
-  if [ -d "$repo/.git" ] && [ -n "$(git -C "$repo" status --porcelain 2>/dev/null)" ]; then
-    dirty_repos+=("$(basename "$repo")")
-  fi
-done
-fi
+check_repos() {
+  local repo
+  dirty_repos=()
+  [ -d "$REPOS_DIR" ] || return 0
+  for repo in "$REPOS_DIR"/*/; do
+    if [ -d "$repo/.git" ] && [ -n "$(git -C "$repo" status --porcelain 2>/dev/null)" ]; then
+      dirty_repos+=("$(basename "$repo")")
+    fi
+  done
+}
 
-if [ ${#dirty_repos[@]} -gt 0 ]; then
+check_processes
+check_repos
+if [ "${#dirty_repos[@]}" -gt 0 ]; then
   echo -e "  ${YELLOW}⚠${NC}  Uncommitted changes in: ${dirty_repos[*]}"
-  found_blockers=1
-fi
-
-if [ "$found_blockers" -eq 0 ]; then
+elif [ "$processes_running" -eq 0 ]; then
   echo -e "  ${GREEN}✓${NC} No blocking processes or unsaved work"
 fi
 
 echo ""
 
-# Wait for blockers if any
-if [ "$found_blockers" -eq 1 ]; then
+# Only processes can keep the wait loop running.
+if [ "$processes_running" -eq 1 ]; then
   echo -e "${BLUE}Waiting for processes to finish...${NC}"
   while true; do
-    check_all_blockers 2>/dev/null
-    [ "$found_blockers" -eq 0 ] && break
+    check_processes 2>/dev/null
+    [ "$processes_running" -eq 0 ] && break
     echo -ne "  ${DIM}Still waiting...\r${NC}"
     sleep 3
   done
   echo -e "  ${GREEN}✓${NC} All processes finished"
   echo ""
+  check_repos
+fi
+
+if [ "${#dirty_repos[@]}" -gt 0 ]; then
+  printf 'Restart stopped: uncommitted changes in %s\n' "${dirty_repos[*]}"
+  exit 1
 fi
 
 # Confirm unless --now

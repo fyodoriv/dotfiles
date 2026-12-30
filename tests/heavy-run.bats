@@ -865,6 +865,18 @@ queue_short_commands() {
   ! compgen -G "$HEAVY_RUN_DIR/queue/*-[1-9]*" || false
 }
 
+@test "heavy-run: a one-second scheduler lock open failure recovers silently" {
+  local lock="$HEAVY_RUN_DIR/sched.lock"
+  mkdir -p "$lock"
+  timeout 10 "$SCRIPT" echo ran > "$BATS_TEST_TMPDIR/result" 2>&1 &
+  local waiter=$!
+  rt_probe_wait_path "$HEAVY_RUN_DIR/seq"
+  sleep 1
+  rmdir "$lock"
+  wait "$waiter"
+  [ "$(cat "$BATS_TEST_TMPDIR/result")" = ran ]
+}
+
 @test "heavy-run: a held scheduler lock waits silently until admission" {
   start_fifo_holder
   wait_held
@@ -1470,6 +1482,22 @@ pause_shell_with_child() {
   rt_probe_setup
   export HEAVY_RUN_SLOTS=1
   local dir="$BATS_RT_PROBE_ROOT"
+  if [ "${1:-}" = change-start ]; then
+    export TZ=EST5
+    cat > "$dir/bin/ps" <<'PROBE'
+#!/bin/sh
+case "$*" in
+  *lstart=*)
+    echo "$TZ" >> "$BATS_RT_PROBE_ROOT/zones"
+    if [ -e "$BATS_RT_PROBE_ROOT/release-workload" ]; then
+      /bin/ps "$@" | sed 's/$/ changed/'
+      exit
+    fi ;;
+esac
+exec /bin/ps "$@"
+PROBE
+    chmod 700 "$dir/bin/ps"
+  fi
   local child='
     $SIG{ALRM} = "DEFAULT"; alarm 30;
     until (-e "release-workload") { select undef, undef, undef, 0.05 }
@@ -1509,8 +1537,8 @@ pause_shell_with_child() {
   [ "$output" = after ]
 }
 
-@test "heavy-run: normal resume lets the shell wait for its child and return its status" {
-  pause_shell_with_child
+resume_shell_with_child() {
+  pause_shell_with_child "$@"
   rt_probe_mode clear
   timeout 8 bash -c 'until grep -qx continued "$1"; do sleep 0.05; done' _ "$BATS_RT_PROBE_ROOT/child-output"
   local code=0
@@ -1518,6 +1546,15 @@ pause_shell_with_child() {
   [ "$code" -eq 17 ]
   orphan_pids=""
   grep -q "heavy-run: resumed" "$BATS_RT_PROBE_ROOT/log"
+}
+
+@test "heavy-run: normal resume lets the shell wait for its child and return its status" {
+  resume_shell_with_child
+}
+
+@test "heavy-run: live descendants resume despite changed start text and both scans use UTC" {
+  resume_shell_with_child change-start
+  [ "$(cat "$BATS_RT_PROBE_ROOT/zones")" = $'UTC0\nUTC0' ]
 }
 
 @test "heavy-run: slots: a SIGKILLed run frees its slot at once" {

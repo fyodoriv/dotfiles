@@ -516,6 +516,115 @@ calls() {
   [ "$(calls)" = "bin/a " ]
 }
 
+check_spaced_source() {
+  per_file_setup
+  printf '%s\n' "$1" > check.sh
+  echo true > "lib/my rules.sh"
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 0 ]
+  echo false > "lib/my rules.sh"
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"0 unchanged (passed before), 1 checked, 1 failed"* ]]
+}
+
+@test "--per-file tracks a double-quoted library after a space" {
+  check_spaced_source 'source "lib/my rules.sh"'
+}
+
+@test "--per-file tracks a single-quoted library after a space" {
+  check_spaced_source "source 'lib/my rules.sh'"
+}
+
+@test "--per-file tracks a library with an escaped space" {
+  check_spaced_source '. lib/my\ rules.sh'
+}
+
+check_expanded_source() {
+  per_file_setup
+  printf '%s\n' "$2" > "$1"
+  echo true > "lib/my rules.sh"
+  run "$SCRIPT" --per-file bash -- "$1"
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --per-file bash -- "$1"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 unchanged (passed before), 0 checked"* ]]
+  echo false > "lib/my rules.sh"
+  run "$SCRIPT" --per-file bash -- "$1"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"0 unchanged (passed before), 1 checked, 1 failed"* ]]
+}
+
+@test "--per-file tracks a spaced library below a leading variable" {
+  export D=.
+  check_expanded_source check.sh '. "$D/lib/my rules.sh"'
+}
+
+@test "--per-file tracks a braced variable with the slash outside quotes" {
+  export D=.
+  check_expanded_source check.sh '. "${D}"/lib/"my rules.sh"'
+}
+
+@test "--per-file tracks a spaced library below a nested command substitution" {
+  check_expanded_source bin/check.sh '. "$(cd "$(dirname "$0")/.." && pwd)/lib/my rules.sh"'
+}
+
+@test "--per-file follows quoted command substitutions and special parameters" {
+  per_file_setup
+  echo 'v="$(. lib/x.sh; echo ok)"' > a.sh
+  echo '. "$1/lib/x.sh"' > b.sh
+  echo '. "`pwd`/lib/x.sh"' > c.sh
+  echo true > lib/x.sh
+  run "$SCRIPT" --per-file "$CHECK" -- a.sh b.sh c.sh
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --per-file "$CHECK" -- a.sh b.sh c.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"3 unchanged (passed before), 0 checked"* ]]
+  echo false > lib/x.sh
+  run "$SCRIPT" --per-file "$CHECK" -- a.sh b.sh c.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0 unchanged (passed before), 3 checked"* ]]
+}
+
+@test "--per-file leaves other expansions to explicit dependencies" {
+  per_file_setup
+  printf '%s\n' '. "$D/$D/rules.sh"' '. "${D}lib/rules.sh"' > check.sh
+  echo true > lib/rules.sh
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh
+  [ "$status" -eq 0 ]
+  echo false > lib/rules.sh
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 unchanged (passed before), 0 checked"* ]]
+}
+
+@test "--per-file never reuses an unfinished source quote" {
+  per_file_setup
+  echo 'source "$D/lib/my rules.sh' > check.sh
+  # The inner single quote stays open when the scanner revisits the command.
+  printf 'v="$(. \047lib/x.sh; echo ok)"\n' > inner.sh
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh inner.sh
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh inner.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0 unchanged (passed before), 2 checked"* ]]
+}
+
+@test "--per-file reuses a quoted path until its nested library changes" {
+  per_file_setup
+  echo 'source "lib/my rules.sh"' > check.sh
+  echo 'source lib/nested.sh' > "lib/my rules.sh"
+  echo true > lib/nested.sh
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 unchanged (passed before), 0 checked"* ]]
+  echo false > lib/nested.sh
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 1 ]
+}
+
 @test "--per-file follows sources two levels deep and from the file's folder" {
   per_file_setup
   # bin/a names its lib relative to its own folder; the lib sources a

@@ -311,6 +311,21 @@ PRs use `bin/cached-run` with file dependencies and the current commit as
 the cache key on a fresh runner. Linux pushes bypass the cache. Only the
 macOS job restores `~/.cache/cached-run` across runs.
 
+In per-file mode, `source` and `.` can name libraries with spaces using
+single quotes, double quotes or a backslash before the space. The cache
+tracks edits to those libraries and their own dependencies. Like ShellCheck,
+it treats one leading expansion before a slash as `.`. For example,
+`"$D/lib/my rules.sh"` and `"$D"/lib/colors.sh` resolve from both the
+working directory and the script directory. This rule also covers positional
+and special parameters and backtick substitutions. The scanner follows
+sources inside double-quoted command substitutions such as
+`v="$(. lib/x.sh; echo ok)"`. The scanner skips other
+expanded words. Use `--deps` to list inputs that a command resolves at runtime.
+
+An unfinished quote, a `source-path=` directive or an interrupted scan
+prevents reuse for affected files and their callers. Version 2 ignores
+passes recorded under the original rules.
+
 ### Homebrew download cache (removed 2026-11-16)
 
 #722 added a per-job `actions/cache` of `~/Library/Caches/Homebrew` to the

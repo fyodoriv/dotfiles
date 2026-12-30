@@ -89,7 +89,7 @@ teardown() {
 
 review_package() {
   cd "$TEST_DIR"
-  # Only expose fixture runners and the utilities review needs. Yarn is absent.
+  # Only expose fixture runners and the utilities review needs. Tests can add a Yarn stub.
   local tool
   for tool in dirname grep jq mkdir date; do
     ln -s "$(command -v "$tool")" "$TEST_DIR/$tool"
@@ -143,6 +143,17 @@ STUB
   review_package
   [ "$status" -eq 0 ]
   [ "$(cat calls)" = "make test" ]
+}
+
+@test "review preserves npm exit 7 even when Yarn could pass" {
+  echo '{"scripts":{"test":"exit 7"}}' > "$TEST_DIR/package.json"
+  printf '%s\n' '#!/bin/bash' 'echo "yarn $*" >> calls' > "$TEST_DIR/yarn"
+  chmod +x "$TEST_DIR/yarn"
+  export SUITE_STATUS=7
+  review_package
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"Tests failed (exit 7)"* ]]
+  [ "$(cat calls)" = "npm test" ]
 }
 
 @test "review checks for package.json to detect test runner" {

@@ -50,13 +50,13 @@ PY
 # can replace functions to force a failure or to record calls.
 _apply_patched() {
   cat > "$TEST_DIR/patch.py"
-  run /usr/bin/python3 - "$SCRIPT" "$TEST_DIR/patch.py" <<'PY'
+  run /usr/bin/python3 - "$SCRIPT" "$TEST_DIR/patch.py" "${1:---apply}" <<'PY'
 import atexit, errno, importlib.machinery, os, sys, types
 loader = importlib.machinery.SourceFileLoader("agent_history", sys.argv[1])
 module = types.ModuleType(loader.name)
 loader.exec_module(module)
 exec(open(sys.argv[2]).read())
-sys.argv = ["agent-history", "--apply"]
+sys.argv = ["agent-history"] + sys.argv[3:]
 sys.exit(module.main())
 PY
 }
@@ -962,6 +962,68 @@ _recover_twice() {
 
 @test "two names after interrupted restoration permit two weekly packs" {
   _recover_twice link
+}
+
+_blocked_project() {
+  _apply_patched "$@" <<'PY'
+import sqlite3
+viewer = sqlite3.connect(os.path.join(os.environ["AGENTSVIEW_DATA_DIR"], "sessions.db"))
+viewer.execute("select count(*) from sessions").fetchone()
+scan = os.scandir
+def deny(path):
+    if path == os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project"):
+        raise PermissionError(errno.EACCES, "denied", path)
+    return scan(path)
+os.scandir = deny
+PY
+}
+
+@test "an unreadable project leaves the week open until the next complete scan" {
+  _weekly_fixture
+  mkdir -p "$PACKS"
+  printf 'existing\n' > "$PACKS/old.zst"
+  _blocked_project
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"history scan incomplete"* && "$output" != *secret-project* ]]
+  [ ! -e "$PACKS/.last-weekly-success" ]
+  [ -f "$PROJECT/alpha.jsonl" ]
+  grep -qx existing "$PACKS/old.zst"
+  [ "$(_count .zst)" = 1 ]
+  _weekly_run
+  [ "$status" -eq 0 ]
+  [ -f "$PACKS/.last-weekly-success" ]
+  [ "$(_count .zst)" = 2 ]
+  [ ! -e "$PROJECT/alpha.jsonl" ]
+}
+
+@test "a dry run warns about incomplete totals and still reports them" {
+  _weekly_fixture
+  unset AGENT_HISTORY_WEEKLY
+  _blocked_project --days=7
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"history scan incomplete"* && "$output" == *"total:"* ]]
+  [ -f "$PROJECT/alpha.jsonl" ]
+}
+
+@test "a file gone between listing and lstat does not block weekly success" {
+  _weekly_fixture
+  _session gone
+  _apply_patched <<'PY'
+import sqlite3
+viewer = sqlite3.connect(os.path.join(os.environ["AGENTSVIEW_DATA_DIR"], "sessions.db"))
+viewer.execute("select count(*) from sessions").fetchone()
+look = os.lstat
+def vanish(path, *args, **kwargs):
+    if path.endswith("/gone.jsonl"):
+        os.unlink(path)
+    return look(path, *args, **kwargs)
+os.lstat = vanish
+PY
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"history scan incomplete"* ]]
+  [ ! -e "$PROJECT/gone.jsonl" ]
+  [ -f "$PACKS/.last-weekly-success" ]
+  [ "$(_count .zst)" = 1 ]
 }
 
 @test "weekly job packs once and a second pass creates no new pack" {

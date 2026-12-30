@@ -85,9 +85,9 @@ def folder(variable, default):
     return os.path.abspath(os.path.expanduser(os.environ.get(variable) or default))
 
 
-def files_under(root, pending=None):
+def files_under(root, on_error, pending=None):
     """Yield (path, lstat) for every regular file; never follows a link."""
-    for directory, children, names in os.walk(root):
+    for directory, children, names in os.walk(root, onerror=on_error):
         if pending is not None:
             for child in children[:]:
                 if child.startswith(CONFLICT):
@@ -99,7 +99,10 @@ def files_under(root, pending=None):
             path = os.path.join(directory, name)
             try:
                 info = os.lstat(path)
-            except OSError:
+            except FileNotFoundError:
+                continue  # A file disappeared after the directory listing.
+            except OSError as error:
+                on_error(error)
                 continue
             if stat.S_ISREG(info.st_mode):
                 yield path, info
@@ -905,7 +908,20 @@ def run_history(options, projects, data_dir, archive_dir, week_start=None):
         return restore(options.restore, projects, archive_dir)
     now = time.time()
     pending = []
-    files = list(files_under(projects, pending))
+    incomplete = False
+
+    def scan_error(error):
+        nonlocal incomplete
+        # A first run may have no archive yet.
+        if isinstance(error, FileNotFoundError) and error.filename == archive_dir:
+            return
+        if not incomplete:
+            print("  history scan incomplete (counts and sizes may be low)")
+        incomplete = True
+
+    files = list(files_under(projects, scan_error, pending))
+    if incomplete and options.apply:
+        return 1
     transcripts = [(path, info) for path, info in files if path.endswith(".jsonl")]
 
     def older(days):
@@ -920,8 +936,8 @@ def run_history(options, projects, data_dir, archive_dir, week_start=None):
 
     sizes = {
         "transcripts": disk_bytes(files),
-        "agentsview": disk_bytes(files_under(data_dir)),
-        "packed": disk_bytes(files_under(archive_dir)),
+        "agentsview": disk_bytes(files_under(data_dir, scan_error)),
+        "packed": disk_bytes(files_under(archive_dir, scan_error)),
     }
     print("agent-history: " + ("apply" if options.apply else "dry run, nothing changes"))
     for name, size in sizes.items():

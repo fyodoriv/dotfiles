@@ -86,6 +86,77 @@ assert jobs == [{"where": "queue 1", "project": "repo/tree", "state": "waiting",
 PY
 }
 
+@test "Netdata chart freshness checks collection and complete bucket timestamps" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, io, json, sys
+from urllib.parse import parse_qs, urlsplit
+from unittest.mock import patch
+
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+now = 100000
+asked = []
+
+def payload(sample_age=27, bucket_age=32, interval=1, bucket=5, io_chart=False):
+    return {"last_entry": now - sample_age, "update_every": interval, "view_update_every": bucket,
+            "result": {"labels": ["time", "in", "out"] if io_chart else ["time", "metric"],
+                       "data": [[now - bucket_age, 1, -1] if io_chart else [now - bucket_age, 1]]}}
+
+def urlopen(url, timeout):
+    query = parse_qs(urlsplit(url).query)
+    asked.append((query, timeout))
+    value = charts[query["chart"][0]]
+    if query.get("options") != ["jsonwrap"]:
+        value = value.get("result", {})
+    return io.StringIO(json.dumps(value))
+
+charts = {"system.cpu": payload(), "disk_space./": payload(bucket_age=83, bucket=60),
+          "system.io": payload(sample_age=420, bucket_age=420, io_chart=True)}
+with patch.object(m.time, "time", return_value=now), patch.object(m.urllib.request, "urlopen", side_effect=urlopen):
+    # A successful old HTTP response must not enter the current chart set.
+    try:
+        m.series("system.io")
+    except Exception as error:
+        assert type(error).__name__ == "StaleChartError", type(error).__name__
+    else:
+        raise AssertionError("accepted a seven-minute-old series as current")
+
+    cpu = m.series("system.cpu")
+    assert cpu == {"labels": ["metric"], "rows": [[now - 32, 1]]}
+    assert m.series("disk_space./", 60, 1)["rows"] == [[now - 83, 1]]
+    assert len(asked) == 3 and all(timeout == 5 for _, timeout in asked)
+    assert asked[-1][0]["after"] == ["-60"] and asked[-1][0]["points"] == ["1"]
+
+    stale_source = payload(sample_age=31, bucket_age=10)
+    stale_bucket = payload(bucket_age=36)
+    stale_bucket["result"]["data"].insert(0, [now - 5, None])
+    no_time = payload()
+    del no_time["last_entry"]
+    empty = payload()
+    empty["result"]["data"] = []
+    for value, expected in [(stale_source, "StaleChartError"), (stale_bucket, "StaleChartError"),
+                            (no_time, "ValueError"), (empty, "ValueError"), ({}, "ValueError")]:
+        charts["system.cpu"] = value
+        try:
+            m.series("system.cpu")
+        except Exception as error:
+            assert type(error).__name__ == expected, (expected, type(error).__name__)
+        else:
+            raise AssertionError(f"expected {expected}")
+
+    charts.update({chart: payload(sample_age=420, bucket_age=420) for chart in
+                   ("system.cpu", "system.ram", "mem.swap", "disk_space./", "system.load")})
+    with patch.object(m.sys, "platform", "darwin"), patch.object(m, "processes", return_value={}), \
+         patch.object(m, "heavy", return_value={}), patch.object(m, "native_cpu", return_value={"busy_percent": 30}), \
+         patch.object(m, "native_ram", return_value={"free_bytes": 1}), \
+         patch.object(m, "native_swap", return_value={"used_bytes": 1}), \
+         patch.object(m, "native_disk", return_value={"available_bytes": 1}):
+        snapshot = m.snapshot()
+    expected = {"cpu", "load", "ram", "swap", "io", "disk"}
+    assert set(snapshot["errors"]) == {f"{key}: StaleChartError" for key in expected}
+    assert set(snapshot["native"]) == expected - {"io"} and not expected.intersection(snapshot)
+PY
+}
+
 @test "the JSON snapshot recovers native readings while keeping Netdata timeouts" {
   python3 - "$BIN" <<'PY'
 import contextlib, importlib.machinery, io, json, subprocess, sys
@@ -161,6 +232,37 @@ with patch.object(m.subprocess, "run", side_effect=run), patch.object(m, "series
     data = snapshot()
     assert all(data[key] == series for key in metrics)
     assert data["errors"] == [] and "native" not in data and commands == []
+PY
+}
+
+@test "Netdata I/O needs both directions and chart clocks cannot run ahead" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, io, json, sys
+from unittest.mock import patch
+
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+now = 100000
+
+def check(chart, labels, values, source_delta, bucket_delta, error=None):
+    response = {"last_entry": now + source_delta, "update_every": 1, "view_update_every": 5,
+                "result": {"labels": labels, "data": [[now + bucket_delta, *values]]}}
+    with patch.object(m.time, "time", return_value=now), \
+         patch.object(m.urllib.request, "urlopen", return_value=io.StringIO(json.dumps(response))):
+        try:
+            m.series(chart)
+        except ValueError as result:
+            return type(result).__name__ == error
+        return error is None
+
+cases = {
+    "missing write": check("system.io", ["time", "in"], [1], -1, -5, "IncompleteIOChartError"),
+    "missing read": check("system.io", ["time", "out"], [1], -1, -5, "IncompleteIOChartError"),
+    "future source": check("system.cpu", ["time", "user"], [1], 1001, -5, "FutureChartError"),
+    "future bucket": check("system.cpu", ["time", "user"], [1], -1, 1001, "FutureChartError"),
+    "bounded skew": check("system.cpu", ["time", "user"], [1], 1, 5),
+    "both I/O directions": check("system.io", ["time", "in", "out"], [1, -1], -1, -5),
+}
+assert all(cases.values()), [case for case, passed in cases.items() if not passed]
 PY
 }
 
@@ -816,11 +918,131 @@ db.close()
 PY
 }
 
+@test "day triage returns a stable committed window at realistic volume" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+from datetime import datetime, timedelta, timezone
+import hashlib, json, pathlib, sqlite3, subprocess, sys
+
+binary, folder = sys.argv[1:]
+path = pathlib.Path(folder) / "fixture.db"
+db = sqlite3.connect(path)
+db.executescript("""
+    PRAGMA journal_mode=wal;
+    CREATE TABLE sessions(id TEXT PRIMARY KEY, agent, started_at, ended_at, is_automated, parent_session_id,
+                          user_message_count, termination_status, start_cwd, cwd, deleted_at, first_message);
+    CREATE INDEX idx_sessions_search_recency ON sessions(julianday(COALESCE(ended_at, started_at)) DESC, id);
+""")
+now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+def add(identifier, age, state="awaiting_user", deleted=None):
+    db.execute("""
+        INSERT INTO sessions VALUES (?, 'codex', datetime(?, '-30 hours'), datetime(?, ?),
+            1, 'fixture parent', 1, ?, '/example/private-worktree', NULL, ?, 'fixture transcript')
+    """, (identifier, now, now, age, state, deleted))
+
+def read(*args, expected=0, target=path):
+    result = subprocess.run([binary, "session-triage", *args, str(target)], capture_output=True, timeout=5)
+    assert result.returncode == expected, result.returncode
+    assert not result.stderr and b"fixture" not in result.stdout and b"/example/" not in result.stdout
+    return json.loads(result.stdout)
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+# 773 rows with tied times, a quiet helper and a row near the far end of the window.
+ids = [f"fixture session {i:04d}" for i in range(771)]
+for identifier in reversed(ids):
+    add(identifier, "-5 minutes")
+add("fixture quiet", "-4 hours", "tool_call_pending")
+add("fixture oldest", "-23 hours")
+add("fixture too old", "-25 hours")
+add("fixture future", "+2 hours")
+add("fixture deleted", "-1 minute", deleted=1)
+db.commit()
+add("fixture uncommitted", "-6 minutes")
+
+for _ in range(2):
+    day = read("--day")
+    assert (day["source"], day["status"], day["freshness"]) == ("agentsview_sqlite", "partial", "recent")
+    assert day["scope"] == {"activity_hours": 24, "limit": 2048, "quiet_minutes": 180}
+    assert day["truncated"] is False
+    start, end = (datetime.fromisoformat(day["window"][key].replace("Z", "+00:00")) for key in ("start", "end"))
+    assert end - start == timedelta(hours=24)
+    rows = day["sessions"]
+    assert [row["session_ref"] for row in rows] == [digest(i) for i in ids + ["fixture quiet", "fixture oldest"]]
+    quiet = rows[-2]
+    assert quiet["automated"] and quiet["child"] and quiet["user_messages"] == 1
+    assert quiet["stalled_candidate"] and quiet["quiet_seconds"] >= 3 * 3600
+    assert sum(row["stalled_candidate"] for row in rows) == 1
+short = read()
+assert len(short["sessions"]) == 100 and short["truncated"] is True and "window" not in short
+db.rollback()
+
+db.execute("DELETE FROM sessions WHERE ended_at > datetime('now', '-15 minutes')")
+db.commit()
+stale = read("--day")
+assert stale["status"] == "partial" and stale["freshness"] == "stale" and len(stale["sessions"]) == 2
+for i in range(2048):
+    add(f"fixture extra {i:04d}", "-1 minute")
+db.commit()
+capped = read("--day")
+assert capped["status"] == "partial" and capped["truncated"]
+assert [row["session_ref"] for row in capped["sessions"]] == [digest(f"fixture extra {i:04d}") for i in range(2048)]
+
+missing = path.with_name("missing.db")
+unknown = read("--day", expected=1, target=missing)
+assert not missing.exists() and "sessions" not in unknown
+assert unknown["status"] == "unavailable" and unknown["freshness"] == "unknown"
+assert unknown["scope"]["activity_hours"] == 24 and unknown["window"] is None
+db.close()
+PY
+}
+
+@test "day triage displays exact window precision and the exact freshness boundary" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+from datetime import datetime, timedelta, timezone
+import importlib.machinery, pathlib, sqlite3, sys
+from unittest.mock import patch
+
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+path = pathlib.Path(sys.argv[2]) / "fixture.db"
+db = sqlite3.connect(path)
+db.executescript("""
+    PRAGMA journal_mode=wal;
+    CREATE TABLE sessions(id TEXT PRIMARY KEY, agent, started_at, ended_at, is_automated, parent_session_id,
+                          user_message_count, termination_status, start_cwd, cwd, deleted_at);
+    CREATE INDEX idx_sessions_search_recency ON sessions(julianday(COALESCE(ended_at, started_at)) DESC, id);
+""")
+now = datetime(2026, 1, 2, 1, 2, 3, 123000, tzinfo=timezone.utc)
+def add(identifier, age):
+    db.execute("INSERT INTO sessions VALUES (?, 'codex', ?, NULL, 0, NULL, 1, NULL, NULL, NULL, NULL)",
+               (identifier, (now - age).isoformat()))
+
+add("outside", timedelta(hours=24, milliseconds=1))
+add("boundary", timedelta(hours=24))
+add("exact freshness threshold", timedelta(minutes=15))
+db.commit()
+with patch.object(m, "datetime", wraps=datetime) as clock:
+    clock.now.return_value = now
+    day = m.session_triage(path, day=True)
+    short = m.session_triage(path)
+    add("inside freshness threshold", timedelta(minutes=15) - timedelta(milliseconds=1))
+    db.commit()
+    recent = m.session_triage(path, day=True)
+db.close()
+
+assert len(day["sessions"]) == 2
+check = (day["sessions"][-1]["last_activity"], day["sessions"][0]["quiet_seconds"], day["freshness"],
+         short["sessions"][0]["quiet_seconds"], short["freshness"], recent["freshness"])
+assert check == (day["window"]["start"], 900, "stale", 900, "stale", "recent"), check
+PY
+}
+
 _session_failure() {
-  python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" "${2:-session-counts}" <<'PY'
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" "${2:-session-counts}" "${3:-}" <<'PY'
 import json, os, pathlib, sqlite3, subprocess, sys, time
 
-binary, folder, case, command = sys.argv[1:]
+binary, folder, case, command, flag = sys.argv[1:]
 root = pathlib.Path(folder)
 path = root / "fixture.db"
 db = sqlite3.connect(path)
@@ -854,7 +1076,8 @@ sqlite3.connect = stalled
 else:
     assert all(pathlib.Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm"))
 start = time.monotonic()
-result = subprocess.run([binary, command, str(path)], env=env,
+args = [flag] if flag else []
+result = subprocess.run([binary, command, *args, str(path)], env=env,
                         capture_output=True, timeout=6)
 assert time.monotonic() - start < 5
 assert result.returncode == 1, result.returncode
@@ -862,6 +1085,8 @@ if command == "session-triage":
     assert not result.stderr
     data = json.loads(result.stdout)
     assert data["status"] == "unavailable" and data["freshness"] == "unknown" and "sessions" not in data
+    if flag == "--day":
+        assert data["scope"]["activity_hours"] == 24 and data["window"] is None
 else:
     assert result.stdout == b""
     assert result.stderr == b"session counts unavailable\n"
@@ -896,6 +1121,10 @@ PY
 
 @test "session triage kills a stalled database open and reports unknown" {
   _session_failure stall session-triage
+}
+
+@test "day triage keeps the deadline even when opening the snapshot stalls" {
+  _session_failure stall session-triage --day
 }
 
 @test "session counts hide open failures even with both sidecars present" {

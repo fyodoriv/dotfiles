@@ -697,6 +697,15 @@ that source and the reading stays absent. Disk I/O history has no fallback.
 Top program and queue readings have their own probes. `check` reports
 viewer health separately from snapshot coverage.
 
+The existing Netdata request also reads the last database sample time and
+the last complete bucket time. A chart is stale if its last database sample
+is older than 30 seconds or three collection intervals, whichever is longer.
+The complete bucket can be one bucket interval older to account for query
+alignment. A stale chart stays absent and reports `StaleChartError`. Native
+readings can still appear. A future timestamp beyond one collection interval
+for the database sample or one aligned bucket for the chart also fails.
+Disk I/O is unknown when its chart is old or lacks either direction.
+
 ## Session sync delays
 
 For the plan, run `dotfiles-mac-dashboard session-counts` every 30 minutes.
@@ -726,13 +735,24 @@ past two hours. It includes committed child, automated and one-shot sessions.
 It can miss work that has yet to sync, older quiet sessions, and rows beyond
 the cap. `truncated` signals that the cap excluded more matching rows.
 
+When triage needs a day of history, use `dotfiles-mac-dashboard session-triage
+--day`. The same deadline applies. One indexed query reads up to 2,048
+committed rows, ordered by last activity and then session ID for ties. The
+result gives millisecond UTC timestamps for the samples and `window.start`
+and `window.end` of the rolling 24-hour
+activity window. `truncated: true` means the oldest matches were omitted.
+A complete page of committed matches still has `status: partial` because
+sync can lag and sessions without usable activity timestamps are excluded.
+An unavailable day snapshot has `window: null`.
+
 The result has `status: partial` and `freshness: recent` when the newest
 returned activity is less than 15 minutes old. `stale` means the newest row
 is older. `empty` means no rows matched the window. A failed or incompatible
 snapshot exits 1 with `status: unavailable` and `freshness: unknown`.
 
 Only metadata leaves the reader. `stalled_candidate` means the archive
-recorded a pending tool call and at least 15 minutes without activity.
+recorded a pending tool call and at least 15 minutes without activity in
+the two-hour mode, or at least three hours in day mode.
 Compare with live Orca state and time before drawing a conclusion. For an
 exact worktree hint, compute the lowercase SHA-256 hex digest of the
 normalized absolute worktree path, using UTF-8 and no trailing newline.

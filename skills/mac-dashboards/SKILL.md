@@ -18,8 +18,9 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
   program names, heavy-run queue). `errors` lists what did not answer.
 - If a Netdata chart fails, use the matching `native` reading when present.
   Label it as a current macOS reading and report the chart error. `oslo` is
-  the native load. A missing chart with no native reading, such as disk I/O,
-  is unknown. Use `check` separately for viewer health.
+  the native load. `StaleChartError` means Netdata answered with old data.
+  A missing chart with no native reading, such as disk I/O, is unknown.
+  Use `check` separately for viewer health.
 
 ## Agent sessions
 
@@ -76,6 +77,12 @@ list_session_page() (
   fails, run `dotfiles-mac-dashboard session-triage`. It reads committed
   metadata from the past two hours and includes child, automated, and one-shot
   rows.
+- If triage needs a full day or may include helpers quiet for three hours,
+  use `dotfiles-mac-dashboard session-triage --day`. It reads up to 2,048
+  committed rows in one rolling 24-hour activity window. Report its UTC
+  window and `truncated` flag. The archive can still be behind, so describe
+  the result as partial even when it fits under the cap. Never describe it
+  as live.
 - Report its `status`, `freshness`, and `truncated` fields. Treat `recent` as
   evidence that the archive holds recent activity. It does not prove sync
   is current. Treat `stale`, `empty`, and `unavailable` as unknown for current

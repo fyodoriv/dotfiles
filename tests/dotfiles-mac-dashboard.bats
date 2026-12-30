@@ -40,6 +40,80 @@ assert jobs == [{"where": "queue 1", "project": "repo/tree", "state": "waiting",
 PY
 }
 
+@test "the JSON snapshot recovers native readings while keeping Netdata timeouts" {
+  python3 - "$BIN" <<'PY'
+import contextlib, importlib.machinery, io, json, subprocess, sys
+from unittest.mock import patch
+
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+commands = []
+fixtures = {
+    "top": "CPU usage: 0% user, 0% sys, 0% idle\nCPU usage: 25.5% user, 4.5% sys, 70% idle\n",
+    "vm_stat": """Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free: 100.
+Pages active: 200.
+Pages inactive: 300.
+Pages wired down: 400.
+Pages occupied by compressor: 50.
+""",
+    "sysctl": "total = 2.00G  used = 128.00M  free = 1920.00M  (encrypted)\n",
+    "df": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/example 1000 300 700 30% /\n",
+}
+
+def run(cmd, **kwargs):
+    tool = m.os.path.basename(cmd[0])
+    commands.append(tool)
+    if tool in fixtures:
+        assert 0 < kwargs["timeout"] <= 3 and kwargs["check"]
+        assert kwargs["env"]["LC_ALL"] == "C"
+        return subprocess.CompletedProcess(cmd, 0, fixtures[tool])
+    raise AssertionError(tool)
+
+def netdata_times_out(*args, **kwargs):
+    raise TimeoutError
+
+def snapshot():
+    with contextlib.redirect_stdout(io.StringIO()) as output:
+        assert m.main(["json"]) == 0
+    return json.loads(output.getvalue())
+
+with patch.object(m.subprocess, "run", side_effect=run), patch.object(m, "series", side_effect=netdata_times_out), \
+     patch.object(m.sys, "platform", "darwin"), patch.object(m.os, "getloadavg", return_value=(50, 20, 10)), \
+     patch.object(m, "run", side_effect=lambda cmd, *args: "7 1.5 2048 sleep\n" if cmd == "ps" else
+                  "queue 1: pid=2 cwd=/x/repo/tree cmd=make (waiting: behind)\n"):
+    data = snapshot()
+    metrics = {"cpu", "load", "ram", "swap", "io", "disk"}
+    assert not metrics.intersection(data), sorted(data)
+    assert set(data["errors"]) == {f"{key}: TimeoutError" for key in metrics}, data["errors"]
+    assert data["oslo"] == [50, 20, 10]
+    assert data["procs"]["cpu"][0]["name"] == "sleep"
+    assert data["heavy"]["jobs"][0]["where"] == "queue 1"
+    assert set(data.get("native", {})) == metrics - {"io"}, sorted(data.get("native", {}))
+    assert data["native"]["load"] == {"source": "os.getloadavg", "averages": [50, 20, 10]}
+    assert data["native"]["cpu"] == {"source": "top", "busy_percent": 30.0}
+    assert data["native"]["ram"] == {"source": "vm_stat", "free_bytes": 1638400, "active_bytes": 3276800,
+                                     "inactive_bytes": 4915200, "wired_bytes": 6553600, "compressed_bytes": 819200}
+    assert data["native"]["swap"] == {"source": "sysctl vm.swapusage", "used_bytes": 134217728}
+    assert data["native"]["disk"] == {"source": "df /", "available_bytes": 716800}
+    assert sorted(commands) == sorted(fixtures)
+
+    fixtures["df"] = "unrecognized output\n"
+    fixtures["top"] = fixtures["top"].splitlines()[0]
+    data = snapshot()
+    assert set(data["native"]) == {"load", "ram", "swap"}
+    assert "disk (native df /): ValueError" in data["errors"]
+    assert "cpu (native top): ValueError" in data["errors"]
+
+commands.clear()
+series = {"labels": ["fixture"], "rows": [[1, 0]]}
+with patch.object(m.subprocess, "run", side_effect=run), patch.object(m, "series", return_value=series), \
+     patch.object(m, "run", return_value=""):
+    data = snapshot()
+    assert all(data[key] == series for key in metrics)
+    assert data["errors"] == [] and "native" not in data and commands == []
+PY
+}
+
 @test "check names every viewer that does not answer" {
   run python3 - "$BIN" <<'PY'
 import importlib.machinery, sys

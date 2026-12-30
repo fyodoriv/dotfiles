@@ -380,8 +380,13 @@ create_test_repo() {
   check_log_trim morning "Good morning!" "$MORNING_CMD"
 }
 
-# Run morning the way the LaunchAgent does, through its wrapper.
-scheduled() { run "$BATS_TEST_DIRNAME/../launchagents/bin/dotfiles-morning" bash "$MORNING_CMD"; }
+# Run morning the way the LaunchAgent does: through its wrapper, with the
+# variable value from the job's plist. Without that value no notice appears.
+scheduled() {
+  local jobs="$BATS_TEST_DIRNAME/../launchagents" value
+  value="$(sed -n '/<key>DOTFILES_MORNING_SCHEDULED</{n;s/.*<string>\(.*\)<.*/\1/p;}' "$jobs/com.dotfiles.morning.plist.tmpl")"
+  run env DOTFILES_MORNING_SCHEDULED="$value" "$jobs/bin/dotfiles-morning" bash "$MORNING_CMD"
+}
 
 @test "the scheduled morning job shows one notification for a failed health check (#1771)" {
   printf '#!/bin/bash\nexit 2\n' > "$STUB_DIR/dotfiles-doctor"

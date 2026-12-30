@@ -232,3 +232,17 @@ _clone_agentbrew() {
   [ "$(git -C "$repo" rev-parse HEAD)" = "$before" ]
   [ "$status" -eq 1 ]
 }
+
+@test "tooling-sync fast-forwards past unrelated ignored notes (#1782)" {
+  _clone_agentbrew
+  local repo="$TOOLING_ROOT/agentbrew"
+  echo /notes.txt >> "$repo/.git/info/exclude"
+  echo personal > "$repo/notes.txt"
+  _commit "$TEST_DIR/origin" unrelated
+
+  run "$SCRIPT" --force
+  [ "$status" -eq 0 ]
+  [ "$(cat "$repo/notes.txt")" = personal ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$TEST_DIR/origin" rev-parse HEAD)" ]
+  grep -Fq 'OK   pull' "$log_file"
+}

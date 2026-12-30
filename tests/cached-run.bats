@@ -516,6 +516,22 @@ calls() {
   [ "$(calls)" = "bin/a " ]
 }
 
+check_spaced_source() {
+  per_file_setup
+  printf '%s\n' "$1" > check.sh
+  echo true > "lib/my rules.sh"
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 0 ]
+  echo false > "lib/my rules.sh"
+  run "$SCRIPT" --per-file bash -- check.sh
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"0 unchanged (passed before), 1 checked, 1 failed"* ]]
+}
+
+@test "--per-file tracks a double-quoted library after a space" {
+  check_spaced_source 'source "lib/my rules.sh"'
+}
+
 @test "--per-file follows sources two levels deep and from the file's folder" {
   per_file_setup
   # bin/a names its lib relative to its own folder; the lib sources a

@@ -1803,7 +1803,7 @@ These scripts are added to `PATH` via `bin/` and can be run directly. Scripts ma
 | `hotfix` | Branch from the default branch, stash current work, prep a quick hotfix |
 | `land` | Human-only: push feature branches of github.com checkouts whose push URL is `DISABLED`, and open their PRs |
 | `pr` | Commit tracked/staged changes, push, and open a draft GitHub PR |
-| `review` | Check out a PR, list changed files, optionally run tests |
+| `review` | Check out a PR and list changed files. Optional tests use the Makefile test target first, then a package test script with npm or, if unavailable, Yarn. A failed suite returns its exit code and skips the browser prompt. |
 
 `dotfiles sync` and `pr` never auto-stage untracked files. Stage a new file
 explicitly with `git add <path>` when you want those helpers to include it;

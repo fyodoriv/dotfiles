@@ -18,6 +18,8 @@ STUB
   chmod +x "$GH_STUB"
 
   export PATH="$TEST_DIR:$PATH"
+  export DOTFILES_REAL_GH="$GH_STUB"
+  [ "$(gh pr list)" = "[gh] pr list" ]
 }
 
 teardown() {
@@ -84,6 +86,84 @@ teardown() {
 }
 
 # ── Test runner detection ────────────────────────────────────────
+
+review_package() {
+  cd "$TEST_DIR"
+  # Only expose fixture runners and the utilities review needs. Tests can add a Yarn stub.
+  local tool
+  for tool in dirname grep jq mkdir date; do
+    ln -s "$(command -v "$tool")" "$TEST_DIR/$tool"
+  done
+  local runner="${1:-npm}"
+  cat > "$runner" <<'STUB'
+#!/bin/bash
+echo "${0##*/} $*" >> calls
+exit "${SUITE_STATUS:-1}"
+STUB
+  chmod +x "$runner"
+  run env PATH="$TEST_DIR" DOTFILES_STATS_LOG=1 DOTFILES_STATS_FILE="$TEST_DIR/stats" \
+    "$REVIEW_CMD" 123 <<< $'y\nn'
+}
+
+@test "review reports npm failure and stops before logging or offering the browser" {
+  echo '{"scripts":{"test":"exit 1"}}' > "$TEST_DIR/package.json"
+  review_package
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Tests failed (exit 1)"* ]]
+  [[ "$output" != *"No test script found"* ]]
+  [[ "$output" != *"Open in browser?"* ]]
+  [ "$(cat calls)" = "npm test" ]
+  [ ! -s stats ]
+}
+
+@test "review skips npm when there is no test script" {
+  echo '{"scripts":{"build":"exit 0"}}' > "$TEST_DIR/package.json"
+  review_package
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"No test script found"* ]]
+  [[ "$output" == *"Open in browser?"* ]]
+  [ ! -e calls ]
+}
+
+@test "review offers the browser after one passing suite" {
+  echo '{"scripts":{"test":"exit 0"}}' > "$TEST_DIR/package.json"
+  export SUITE_STATUS=0
+  review_package
+  [ "$status" -eq 0 ]
+  [ "$(cat calls)" = "npm test" ]
+  [[ "$output" == *"Run tests?"*"Open in browser?"* ]]
+  [[ "$output" != *"Tests failed"* ]]
+  [ -s stats ]
+}
+
+@test "review runs the Makefile test target before package scripts" {
+  echo '{"scripts":{"test":"exit 1"}}' > "$TEST_DIR/package.json"
+  printf 'test:\n\t@true\n' > "$TEST_DIR/Makefile"
+  printf '%s\n' '#!/bin/bash' 'echo "make $*" >> calls' > "$TEST_DIR/make"
+  chmod +x "$TEST_DIR/make"
+  review_package
+  [ "$status" -eq 0 ]
+  [ "$(cat calls)" = "make test" ]
+}
+
+@test "review preserves npm exit 7 even when Yarn could pass" {
+  echo '{"scripts":{"test":"exit 7"}}' > "$TEST_DIR/package.json"
+  printf '%s\n' '#!/bin/bash' 'echo "yarn $*" >> calls' > "$TEST_DIR/yarn"
+  chmod +x "$TEST_DIR/yarn"
+  export SUITE_STATUS=7
+  review_package
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"Tests failed (exit 7)"* ]]
+  [ "$(cat calls)" = "npm test" ]
+}
+
+@test "review uses Yarn when npm is absent" {
+  echo '{"scripts":{"test":"exit 0"}}' > "$TEST_DIR/package.json"
+  export SUITE_STATUS=0
+  review_package yarn
+  [ "$status" -eq 0 ]
+  [ "$(cat calls)" = "yarn test" ]
+}
 
 @test "review checks for package.json to detect test runner" {
   grep -q 'package.json' "$REVIEW_CMD"

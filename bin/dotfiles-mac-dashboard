@@ -388,7 +388,8 @@ def enable_friction_log():
     config = Path(folder).expanduser() / "config.toml"
     try:
         text = config.read_text()
-        if not re.search(r"^[ \t]*(\[[ \t]*)?friction\b", text, re.MULTILINE):
+        name = r"""(?:friction\b|"friction"|'friction')"""
+        if not re.search(r"^[ \t]*(?:\[[ \t]*)?" + name, text, re.MULTILINE):
             # Append only: the file holds the server token and keeps its mode.
             with config.open("a") as held:
                 held.write("\n\n[friction]\nenabled = true\n" if not text.endswith("\n")

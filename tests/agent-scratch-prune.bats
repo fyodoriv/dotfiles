@@ -644,6 +644,19 @@ age_built() {
   [[ "$output" != *"Kept build output:"* ]]
 }
 
+@test "the Codex build scan keeps idle output when the Git file is broken" {
+  local wt="$WT_ROOT/a/repo"
+  make_worktree a
+  mkdir -p "$wt/node_modules/x"
+  echo built > "$wt/node_modules/x/a.js"
+  echo 'gitdir: missing' > "$wt/.git"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/node_modules/x/a.js" ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
+}
+
 @test "keeps tracked folders with build names, and the main checkout" {
   local wt="$TEST_DIR/wt/tracked"
   make_built_worktree "$wt"

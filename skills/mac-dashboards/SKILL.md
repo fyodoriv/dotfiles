@@ -38,11 +38,14 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
   the returned `next_cursor`. Keep the same backend, date, filters and sort.
   Stop when you have enough rows, the cursor is absent, or a page fails.
   Report partial coverage on failure. Use `session-counts` for 24-hour totals.
-  Never fetch all session text to recover a history list.
-- For helper triage, bound the list request with `gtimeout 8s` and use all
-  three `--include-*` flags above. If even a small request is slow or fails,
-  run `dotfiles-mac-dashboard session-triage`. It reads committed metadata
-  from the past two hours and includes child, automated, and one-shot rows.
+  Keep only the needed metadata from the list response. Drop `first_message`,
+  paths, and names before reading it. Never fetch transcripts for a history list.
+- For helper triage, prefix the list command with
+  `AGENTSVIEW_NO_DAEMON=1 gtimeout --kill-after=1s 8s` and use all three
+  `--include-*` flags above. Keep that prefix on later pages. If even a small
+  request is slow or fails, run `dotfiles-mac-dashboard session-triage`. It
+  reads committed metadata from the past two hours and includes child,
+  automated, and one-shot rows.
 - Report its `status`, `freshness`, and `truncated` fields. Treat `recent` as
   evidence that the archive holds recent activity. It does not prove sync
   is current. Treat `stale`, `empty`, and `unavailable` as unknown for current

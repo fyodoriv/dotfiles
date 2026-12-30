@@ -569,6 +569,23 @@ check_expanded_source() {
   check_expanded_source bin/check.sh '. "$(cd "$(dirname "$0")/.." && pwd)/lib/my rules.sh"'
 }
 
+@test "--per-file follows quoted command substitutions and special parameters" {
+  per_file_setup
+  echo 'v="$(. lib/x.sh; echo ok)"' > a.sh
+  echo '. "$1/lib/x.sh"' > b.sh
+  echo '. "`pwd`/lib/x.sh"' > c.sh
+  echo true > lib/x.sh
+  run "$SCRIPT" --per-file "$CHECK" -- a.sh b.sh c.sh
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --per-file "$CHECK" -- a.sh b.sh c.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"3 unchanged (passed before), 0 checked"* ]]
+  echo false > lib/x.sh
+  run "$SCRIPT" --per-file "$CHECK" -- a.sh b.sh c.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0 unchanged (passed before), 3 checked"* ]]
+}
+
 @test "--per-file leaves other expansions to explicit dependencies" {
   per_file_setup
   printf '%s\n' '. "$D/$D/rules.sh"' '. "${D}lib/rules.sh"' > check.sh

@@ -615,6 +615,166 @@ age_built() {
   done
 }
 
+@test "the Codex build scan keeps a three-day-old edit in tracked node_modules" {
+  local wt="$WT_ROOT/a/repo"
+  make_worktree a
+  mkdir -p "$wt/node_modules/x"
+  echo original > "$wt/node_modules/x/a.js"
+  git -C "$wt" add -f node_modules/x/a.js
+  git -C "$wt" commit -qm vendored
+  git -C "$wt" push -q origin HEAD:refs/heads/vendored
+  echo edited > "$wt/node_modules/x/a.js"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$wt/node_modules/x/a.js")" = edited ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
+}
+
+@test "the Codex build scan still removes idle untracked node_modules" {
+  local wt="$WT_ROOT/a/repo"
+  make_worktree a
+  mkdir -p "$wt/node_modules/x"
+  echo built > "$wt/node_modules/x/a.js"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/f" ]
+  [ ! -e "$wt/node_modules" ]
+  [[ "$output" != *"Kept build output:"* ]]
+}
+
+@test "the Codex build scan keeps idle output when the Git file is broken" {
+  local wt="$WT_ROOT/a/repo"
+  make_worktree a
+  mkdir -p "$wt/node_modules/x"
+  echo built > "$wt/node_modules/x/a.js"
+  echo 'gitdir: missing' > "$wt/.git"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/node_modules/x/a.js" ]
+  [ "$(grep -Fxc 'Kept build output: Git could not check the folder' <<< "$output")" -eq 1 ]
+  [[ "$output" != *"tracked files present"* ]]
+}
+
+@test "an idle untracked build in a new repository without refs or index is removed" {
+  local repo="$WT_ROOT/a/repo"
+  git init -q -b main "$repo"
+  mkdir -p "$repo/node_modules/x"
+  echo built > "$repo/node_modules/x/a.js"
+  age "$repo" 10
+  [ ! -e "$repo/.git/index" ]
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -d "$repo/.git" ]
+  [ ! -e "$repo/node_modules" ]
+  [[ "$output" != *"Kept build output:"* ]]
+}
+
+@test "a missing index stays unsafe when Git cannot list refs" {
+  local repo="$WT_ROOT/a/repo"
+  git init -q -b main "$repo"
+  mkdir -p "$repo/node_modules/x"
+  age "$repo" 3
+  export REAL_GIT
+  REAL_GIT="$(command -v git)"
+  cat > "$TEST_DIR/stub/git" <<'SH'
+#!/bin/bash
+if [ "$1" = for-each-ref ]; then exit 1; fi
+exec "$REAL_GIT" "$@"
+SH
+  chmod +x "$TEST_DIR/stub/git"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -d "$repo/node_modules/x" ]
+  [ "$(grep -Fxc 'Kept build output: Git could not check the folder' <<< "$output")" -eq 1 ]
+}
+
+@test "a detached HEAD still protects edits without a named ref or index" {
+  local repo="$WT_ROOT/a/repo"
+  git init -q -b main "$repo"
+  mkdir -p "$repo/node_modules/x"
+  echo original > "$repo/node_modules/x/a.js"
+  git -C "$repo" add -f node_modules/x/a.js
+  git -C "$repo" commit -qm vendored
+  git -C "$repo" checkout -q --detach
+  git -C "$repo" branch -d main
+  mv "$repo/.git/index" "$TEST_DIR/saved-index"
+  echo edited > "$repo/node_modules/x/a.js"
+  age "$repo" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$repo/node_modules/x/a.js")" = edited ]
+  [ "$(grep -Fxc 'Kept build output: Git could not check the folder' <<< "$output")" -eq 1 ]
+}
+
+@test "the build scan finds a tracked file after a parent changes case" {
+  local wt="$WT_ROOT/a/repo"
+  make_worktree a
+  mkdir -p "$wt/Pkg/node_modules/x"
+  echo saved > "$wt/Pkg/node_modules/x/a.js"
+  git -C "$wt" add -f Pkg/node_modules/x/a.js
+  mv "$wt/Pkg" "$wt/intermediate"
+  mv "$wt/intermediate" "$wt/pkg"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/pkg/node_modules/x/a.js" ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
+}
+
+@test "the Codex build scan checks spaced Cargo folders once each" {
+  local wt="$WT_ROOT/a/repo" dir
+  make_worktree a
+  for dir in "first target" "second target" "free target"; do
+    mkdir -p "$wt/$dir"
+    touch "$wt/$dir/CACHEDIR.TAG" "$wt/$dir/.rustc_info.json"
+  done
+  git -C "$wt" add -f "first target" "second target"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/first target/CACHEDIR.TAG" ]
+  [ -f "$wt/second target/CACHEDIR.TAG" ]
+  [ ! -e "$wt/free target" ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 2 ]
+}
+
+@test "a relative build scan checks the checkout index even with an alternate index" {
+  local wt="$WT_ROOT/a/repo"
+  make_worktree a
+  mkdir -p "$wt/node_modules/x"
+  echo saved > "$wt/node_modules/x/a.js"
+  git -C "$wt" add -f node_modules/x/a.js
+  GIT_INDEX_FILE="$TEST_DIR/other-index" git -C "$wt" read-tree HEAD
+  [ "$(GIT_INDEX_FILE="$TEST_DIR/other-index" git -C "$wt" ls-files)" = f ]
+  age "$wt" 3
+  cd "$WT_ROOT/a"
+  run env AGENT_SCRATCH_WORKTREE_ROOTS=repo GIT_INDEX_FILE="$TEST_DIR/other-index" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/node_modules/x/a.js" ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
+}
+
+@test "the Codex build scan keeps an edit if the checkout index is missing" {
+  local wt="$WT_ROOT/a/repo" git_dir
+  make_worktree a
+  mkdir -p "$wt/node_modules/x"
+  echo original > "$wt/node_modules/x/a.js"
+  git -C "$wt" add -f node_modules/x/a.js
+  git -C "$wt" commit -qm vendored
+  echo edited > "$wt/node_modules/x/a.js"
+  git_dir="$(git -C "$wt" rev-parse --absolute-git-dir)"
+  mv "$git_dir/index" "$TEST_DIR/saved-index"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$wt/node_modules/x/a.js")" = edited ]
+  [ "$(grep -Fxc 'Kept build output: Git could not check the folder' <<< "$output")" -eq 1 ]
+  [[ "$output" != *"tracked files present"* ]]
+}
+
 @test "keeps tracked folders with build names, and the main checkout" {
   local wt="$TEST_DIR/wt/tracked"
   make_built_worktree "$wt"
@@ -1766,6 +1926,22 @@ PY
   [ "$status" -eq 0 ]
   [ -f "$TMPD/unpacked/f" ]
   [ -f "$TMPD/moved.txt" ]
+}
+
+@test "temp cleanup keeps an old edit under tracked node_modules" {
+  export CLEANUP_TMP_DIR="$TEST_DIR/slash-tmp"
+  local repo="$CLEANUP_TMP_DIR/repo"
+  git init -q -b main "$repo"
+  mkdir -p "$repo/node_modules/x"
+  echo original > "$repo/node_modules/x/a.js"
+  git -C "$repo" add -f node_modules/x/a.js
+  git -C "$repo" commit -qm vendored
+  echo edited > "$repo/node_modules/x/a.js"
+  age "$repo" 10
+  run "$SCRIPT" --tmp-node-modules
+  [ "$status" -eq 0 ]
+  [ "$(cat "$repo/node_modules/x/a.js")" = edited ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
 }
 
 @test "cleanup removes /tmp node_modules only when idle and unused" {

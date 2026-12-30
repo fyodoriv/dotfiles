@@ -35,7 +35,34 @@ case "${1:-}" in
   *) echo "usage: agent-browser-temp-route --needs-isolation|-- [args...]" >&2; exit 2 ;;
 esac
 
+# Follow agent-browser --help. Unknown options and optional values such as
+# --restore [name] make the command ambiguous, so leave the lease alone.
+is_close_command() {
+  while [ "$#" -gt 0 ]; do
+    case "${1%%=*}" in
+      --profile|--session-name|--session|--namespace|--state|--headers|\
+      --restore-save|--restore-check-url|--restore-check-text|--restore-check-fn|\
+      --executable-path|--extension|--init-script|--enable|--args|--user-agent|\
+      --proxy|--proxy-bypass|--ca-cert|--hide-scrollbars|-p|--provider|--device|\
+      --screenshot-dir|--screenshot-quality|--screenshot-format|--input-mode|\
+      --cdp|--cdp-headers|--color-scheme|--download-path|--max-output|\
+      --allowed-domains|--capture|--action-policy|--confirm-actions|--idle-timeout|\
+      --engine|--model|--config|-d|--depth|-s|--selector)
+        [[ "$1" == *=* ]] || shift ;;
+      --auto-connect|--ignore-https-errors|--no-ca-cert|--use-system-ca|\
+      --allow-file-access|--json|--annotate|--headed|--webgpu|--no-webmcp|\
+      --no-auto-connect|--pin-tab|--no-pin-tab|--content-boundaries|\
+      --confirm-interactive|--no-auto-dialog|--relaunch|--debug|-v|--verbose|\
+      -q|--quiet|-i|--interactive|-c|--compact) ;;
+      *) [ "$1" = close ]; return ;;
+    esac
+    shift || return 1
+  done
+  return 1
+}
+
 session="" is_close=0 args=() acquire=(acquire)
+is_close_command "$@" && is_close=1
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --session-name) session="${2:-}"; args+=("$1" "${2:-}"); shift 2 || shift ;;
@@ -43,7 +70,7 @@ while [ "$#" -gt 0 ]; do
     --headed) acquire+=("$1"); args+=("$1"); shift ;;
     --profile) shift 2 || shift ;;
     --profile=*) shift ;;
-    *) [ "$1" = close ] && is_close=1; args+=("$1"); shift ;;
+    *) args+=("$1"); shift ;;
   esac
 done
 

@@ -98,6 +98,25 @@ STUB
   [[ "$output" == *"AGENT_ID"* ]]
 }
 
+@test "close as a form value or option value keeps the session" {
+  run "$SCRIPT" -- --session-name demo fill '#title' close
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"<fill> <#title> <close>"* ]]
+  run "$SCRIPT" -- --session-name demo --extension close open about:blank
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" -- --session-name demo --unknown close
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" -- --session-name demo --restore close
+  [ "$status" -eq 0 ]
+  if grep -q '^release ' "$TEST_DIR/temp-browser.log"; then return 1; fi
+}
+
+@test "close releases the lock with options on both sides" {
+  run "$SCRIPT" -- --headed --extension addon --session-name=demo --session worker close --json
+  [ "$status" -eq 0 ]
+  grep -qx 'release --owner demo' "$TEST_DIR/temp-browser.log"
+}
+
 @test "close releases the lock" {
   run "$SCRIPT" -- --session-name sso-bot close
   [ "$status" -eq 0 ]

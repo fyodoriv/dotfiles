@@ -251,6 +251,43 @@ chrome_has() {
   [ "$status" -eq 3 ]
 }
 
+health_without_node() {
+  cdp_setup
+  unset AGENT_TAB_CDP
+  chrome_has OK1 https://example.com/
+  chrome_has OK2 https://example.com/
+  # Only the curl stub and its dependencies are visible to the script.
+  ln -s "$(command -v cat)" "$TEST_DIR/bin/cat"
+  ln -s "$(command -v jq)" "$TEST_DIR/bin/jq"
+}
+
+@test "health --fix leaves every tab alone when Node is missing" {
+  health_without_node
+  run env PATH="$TEST_DIR/bin" "$SCRIPT" health --fix
+  [ "$status" -eq 1 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "$output" == *"cannot check tabs"*"Node"*"not found"* ]]
+  [ ! -s "$CDP_LOG" ]
+}
+
+@test "health --fix checks WebSocket once and stops before touching tabs" {
+  health_without_node
+  cat > "$TEST_DIR/bin/node" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$CDP_CALLS"
+echo "runtime warning" >&2
+exit 1
+STUB
+  chmod +x "$TEST_DIR/bin/node"
+  run env PATH="$TEST_DIR/bin" "$SCRIPT" health --fix
+  [ "$status" -eq 1 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "$output" == *"cannot check tabs"*"WebSocket"* ]]
+  [ "$(wc -l < "$CDP_CALLS")" -eq 1 ]
+  grep -q 'typeof WebSocket' "$CDP_CALLS"
+  [ ! -s "$CDP_LOG" ]
+}
+
 @test "health lists tabs that do not answer" {
   cdp_setup
   chrome_has OK1 https://example.com/
@@ -264,12 +301,15 @@ chrome_has() {
 
 @test "health --fix reloads, and closes only tabs no live lease owns" {
   cdp_setup
+  chrome_has OK1 https://example.com/
   chrome_has dead1 https://example.com/
   chrome_has dead2 https://example.com/
   # dead2 has a live lease from agent-a.
   mkdir -p "$AGENT_TAB_STATE_DIR"
   jq -n --argjson e "$(( $(date +%s) + 600 ))" '{dead2: {owner: "agent-a", reason: "r", url: "u", expires: $e}}' > "$AGENT_TAB_STATE_DIR/tabs.json"
   run "$SCRIPT" health --fix
+  [ "$status" -eq 0 ]
+  if grep -q 'OK1 Page.reload' "$CDP_CALLS" || grep -q '/json/close/OK1' "$CDP_LOG"; then return 1; fi
   grep -q 'dead1 Page.reload' "$CDP_CALLS"
   grep -q '/json/close/dead1' "$CDP_LOG"
   ! grep -q '/json/close/dead2' "$CDP_LOG" || false

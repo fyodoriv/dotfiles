@@ -176,37 +176,6 @@ Pages occupied by compressor: 50.
     "df": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/example 1000 300 700 30% /\n",
 }
 
-@test "Netdata I/O needs both directions and chart clocks cannot run ahead" {
-  python3 - "$BIN" <<'PY'
-import importlib.machinery, io, json, sys
-from unittest.mock import patch
-
-m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
-now = 100000
-
-def check(chart, labels, values, source_delta, bucket_delta, error=None):
-    response = {"last_entry": now + source_delta, "update_every": 1, "view_update_every": 5,
-                "result": {"labels": labels, "data": [[now + bucket_delta, *values]]}}
-    with patch.object(m.time, "time", return_value=now), \
-         patch.object(m.urllib.request, "urlopen", return_value=io.StringIO(json.dumps(response))):
-        try:
-            m.series(chart)
-        except ValueError as result:
-            return type(result).__name__ == error
-        return error is None
-
-cases = {
-    "missing write": check("system.io", ["time", "in"], [1], -1, -5, "IncompleteIOChartError"),
-    "missing read": check("system.io", ["time", "out"], [1], -1, -5, "IncompleteIOChartError"),
-    "future source": check("system.cpu", ["time", "user"], [1], 1001, -5, "FutureChartError"),
-    "future bucket": check("system.cpu", ["time", "user"], [1], -1, 1001, "FutureChartError"),
-    "bounded skew": check("system.cpu", ["time", "user"], [1], 1, 5),
-    "both I/O directions": check("system.io", ["time", "in", "out"], [1, -1], -1, -5),
-}
-assert all(cases.values()), [case for case, passed in cases.items() if not passed]
-PY
-}
-
 def run(cmd, **kwargs):
     tool = m.os.path.basename(cmd[0])
     commands.append(tool)
@@ -262,6 +231,37 @@ with patch.object(m.subprocess, "run", side_effect=run), patch.object(m, "series
     data = snapshot()
     assert all(data[key] == series for key in metrics)
     assert data["errors"] == [] and "native" not in data and commands == []
+PY
+}
+
+@test "Netdata I/O needs both directions and chart clocks cannot run ahead" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, io, json, sys
+from unittest.mock import patch
+
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+now = 100000
+
+def check(chart, labels, values, source_delta, bucket_delta, error=None):
+    response = {"last_entry": now + source_delta, "update_every": 1, "view_update_every": 5,
+                "result": {"labels": labels, "data": [[now + bucket_delta, *values]]}}
+    with patch.object(m.time, "time", return_value=now), \
+         patch.object(m.urllib.request, "urlopen", return_value=io.StringIO(json.dumps(response))):
+        try:
+            m.series(chart)
+        except ValueError as result:
+            return type(result).__name__ == error
+        return error is None
+
+cases = {
+    "missing write": check("system.io", ["time", "in"], [1], -1, -5, "IncompleteIOChartError"),
+    "missing read": check("system.io", ["time", "out"], [1], -1, -5, "IncompleteIOChartError"),
+    "future source": check("system.cpu", ["time", "user"], [1], 1001, -5, "FutureChartError"),
+    "future bucket": check("system.cpu", ["time", "user"], [1], -1, 1001, "FutureChartError"),
+    "bounded skew": check("system.cpu", ["time", "user"], [1], 1, 5),
+    "both I/O directions": check("system.io", ["time", "in", "out"], [1, -1], -1, -5),
+}
+assert all(cases.values()), [case for case, passed in cases.items() if not passed]
 PY
 }
 

@@ -1249,6 +1249,12 @@ jobs by name, then exits with status 1.
 
 **Periodic tasks**
 
+Fast-forwards in `tooling-sync`, the applied checkout in `dotfiles-sync`,
+and `morning` stop if an incoming path would replace an ignored file or
+directory. Unrelated ignored files do not block updates. For a file collision,
+`tooling-sync` logs the first conflicting path and exits 1. Move the local
+copy to a safe place before retrying.
+
 | Agent | Script | Schedule | What it does |
 |-------|--------|----------|-------------|
 | `com.dotfiles.dotfiles-sync` | `dotfiles-sync` | Every 30 min | If automatic sync is enabled, update the applied checkout and reapply on changes, a failed prior apply, or drift. Skips Orca worktrees on every branch (`~/orca/workspaces/` by default, configurable with `DOTFILES_ORCA_WORKSPACES_DIR`), whatever letter case the path is typed in. Sync checks the remote default branch before auto-committing and repairs a stale or missing `origin/HEAD`. Offline, it keeps the recorded value and commits nothing. On any other branch, or when the default branch stays unknown, sync fetches and reports only. Stops without applying, committing or pushing when the checkout has unmerged paths or an unfinished merge |

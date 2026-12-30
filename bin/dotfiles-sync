@@ -323,7 +323,7 @@ if _is_applied_checkout; then
     exit 1
   fi
   _head_before="$(git rev-parse HEAD)"
-  if ! _merge_err=$(LC_ALL=C git merge --ff-only --quiet "$APPLIED_UPSTREAM" 2>&1); then
+  if ! _merge_err=$(LC_ALL=C git merge --ff-only --no-autostash --no-overwrite-ignore --quiet "$APPLIED_UPSTREAM" 2>&1); then
     if [[ "$_merge_err" == *"untracked working tree files"* ]]; then
       _sync_git_error "$_merge_err"
       warn "[sync] Move the listed untracked files outside the checkout and retry dotfiles sync."

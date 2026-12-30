@@ -129,7 +129,7 @@ create_test_repo() {
   # Verify it skips non-main branches
   grep -q 'continue' "$MORNING_CMD"
   # Verify it allows only a fast-forward, even with a configured rebase.
-  grep -q 'git pull --ff-only --no-rebase' "$MORNING_CMD"
+  grep -q 'git merge --ff-only' "$MORNING_CMD"
 }
 
 @test "morning keeps the briefing but reports a missing doctor (#1756)" {

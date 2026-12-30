@@ -176,6 +176,37 @@ Pages occupied by compressor: 50.
     "df": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/example 1000 300 700 30% /\n",
 }
 
+@test "Netdata I/O needs both directions and chart clocks cannot run ahead" {
+  python3 - "$BIN" <<'PY'
+import importlib.machinery, io, json, sys
+from unittest.mock import patch
+
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+now = 100000
+
+def check(chart, labels, values, source_delta, bucket_delta, error=None):
+    response = {"last_entry": now + source_delta, "update_every": 1, "view_update_every": 5,
+                "result": {"labels": labels, "data": [[now + bucket_delta, *values]]}}
+    with patch.object(m.time, "time", return_value=now), \
+         patch.object(m.urllib.request, "urlopen", return_value=io.StringIO(json.dumps(response))):
+        try:
+            m.series(chart)
+        except ValueError as result:
+            return type(result).__name__ == error
+        return error is None
+
+cases = {
+    "missing write": check("system.io", ["time", "in"], [1], -1, -5, "IncompleteIOChartError"),
+    "missing read": check("system.io", ["time", "out"], [1], -1, -5, "IncompleteIOChartError"),
+    "future source": check("system.cpu", ["time", "user"], [1], 1001, -5, "FutureChartError"),
+    "future bucket": check("system.cpu", ["time", "user"], [1], -1, 1001, "FutureChartError"),
+    "bounded skew": check("system.cpu", ["time", "user"], [1], 1, 5),
+    "both I/O directions": check("system.io", ["time", "in", "out"], [1, -1], -1, -5),
+}
+assert all(cases.values()), [case for case, passed in cases.items() if not passed]
+PY
+}
+
 def run(cmd, **kwargs):
     tool = m.os.path.basename(cmd[0])
     commands.append(tool)
@@ -963,6 +994,46 @@ assert not missing.exists() and "sessions" not in unknown
 assert unknown["status"] == "unavailable" and unknown["freshness"] == "unknown"
 assert unknown["scope"]["activity_hours"] == 24 and unknown["window"] is None
 db.close()
+PY
+}
+
+@test "day triage displays exact window precision and the exact freshness boundary" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+from datetime import datetime, timedelta, timezone
+import importlib.machinery, pathlib, sqlite3, sys
+from unittest.mock import patch
+
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+path = pathlib.Path(sys.argv[2]) / "fixture.db"
+db = sqlite3.connect(path)
+db.executescript("""
+    PRAGMA journal_mode=wal;
+    CREATE TABLE sessions(id TEXT PRIMARY KEY, agent, started_at, ended_at, is_automated, parent_session_id,
+                          user_message_count, termination_status, start_cwd, cwd, deleted_at);
+    CREATE INDEX idx_sessions_search_recency ON sessions(julianday(COALESCE(ended_at, started_at)) DESC, id);
+""")
+now = datetime(2026, 1, 2, 1, 2, 3, 123000, tzinfo=timezone.utc)
+def add(identifier, age):
+    db.execute("INSERT INTO sessions VALUES (?, 'codex', ?, NULL, 0, NULL, 1, NULL, NULL, NULL, NULL)",
+               (identifier, (now - age).isoformat()))
+
+add("outside", timedelta(hours=24, milliseconds=1))
+add("boundary", timedelta(hours=24))
+add("exact freshness threshold", timedelta(minutes=15))
+db.commit()
+with patch.object(m, "datetime", wraps=datetime) as clock:
+    clock.now.return_value = now
+    day = m.session_triage(path, day=True)
+    short = m.session_triage(path)
+    add("inside freshness threshold", timedelta(minutes=15) - timedelta(milliseconds=1))
+    db.commit()
+    recent = m.session_triage(path, day=True)
+db.close()
+
+assert len(day["sessions"]) == 2
+check = (day["sessions"][-1]["last_activity"], day["sessions"][0]["quiet_seconds"], day["freshness"],
+         short["sessions"][0]["quiet_seconds"], short["freshness"], recent["freshness"])
+assert check == (day["window"]["start"], 900, "stale", 900, "stale", "recent"), check
 PY
 }
 

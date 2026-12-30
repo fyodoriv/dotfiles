@@ -224,10 +224,19 @@ function read_path(s,   i, c, quote, path, invalid) {
   next
 }
 /^[[:space:]]*#/ { next }
-{
+/(source|\.)[[:space:]]/ {
   line = $0
-  while (match(line, /(^|[;&|({[:space:]])(source|\.)[[:space:]]+/)) {
-    line = read_path(substr(line, RSTART + RLENGTH))
+  # Skip comments and quoted prose before looking for the next command.
+  while (match(line, /(^|[;&|({[:space:]])((source|\.)[[:space:]]+|#)|"([^"\\]|\\.)*"|\047[^\047]*\047/)) {
+    token = substr(line, RSTART, RLENGTH)
+    line = substr(line, RSTART + RLENGTH)
+    if (token ~ /#$/) break
+    if (token ~ /^(["\047])/) {
+      # A double-quoted command substitution can still run a source.
+      if (token ~ /^"/ && token ~ /(\$\(|`).*(source|\.)[[:space:]]/) print FILENAME "\t*"
+      continue
+    }
+    line = read_path(line)
   }
 }
 '

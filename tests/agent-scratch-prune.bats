@@ -657,6 +657,23 @@ age_built() {
   [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
 }
 
+@test "the Codex build scan checks spaced Cargo folders once each" {
+  local wt="$WT_ROOT/a/repo" dir
+  make_worktree a
+  for dir in "first target" "second target" "free target"; do
+    mkdir -p "$wt/$dir"
+    touch "$wt/$dir/CACHEDIR.TAG" "$wt/$dir/.rustc_info.json"
+  done
+  git -C "$wt" add -f "first target" "second target"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ -f "$wt/first target/CACHEDIR.TAG" ]
+  [ -f "$wt/second target/CACHEDIR.TAG" ]
+  [ ! -e "$wt/free target" ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 2 ]
+}
+
 @test "keeps tracked folders with build names, and the main checkout" {
   local wt="$TEST_DIR/wt/tracked"
   make_built_worktree "$wt"

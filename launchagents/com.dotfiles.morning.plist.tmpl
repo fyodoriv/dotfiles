@@ -31,6 +31,9 @@
         <string>{{ template "launchagent-path" . }}</string>
         <key>HOME</key>
         <string>{{ .chezmoi.homeDir }}</string>
+        <!-- Tells bin/morning that nobody watches the screen output. -->
+        <key>DOTFILES_MORNING_SCHEDULED</key>
+        <string>1</string>
     </dict>
 </dict>
 </plist>

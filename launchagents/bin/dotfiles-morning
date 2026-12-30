@@ -1,4 +1,2 @@
 #!/bin/sh
-# Tells bin/morning that nobody watches the screen output.
-export DOTFILES_MORNING_SCHEDULED=1
 exec "$@"

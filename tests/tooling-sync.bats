@@ -217,3 +217,18 @@ _clone_agentbrew() {
   [ "$status" -eq 1 ]
   grep -Fq 'Sync stopped: incoming change would overwrite notes.txt' "$log_file"
 }
+
+@test "tooling-sync keeps an ignored directory when upstream adds a file there (#1782)" {
+  _clone_agentbrew
+  local repo="$TOOLING_ROOT/agentbrew" before
+  before=$(git -C "$repo" rev-parse HEAD)
+  echo /notes/ >> "$repo/.git/info/exclude"
+  mkdir "$repo/notes"
+  echo personal > "$repo/notes/local.txt"
+  _commit "$TEST_DIR/origin" notes
+
+  run "$SCRIPT" --force
+  [ "$(cat "$repo/notes/local.txt")" = personal ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$before" ]
+  [ "$status" -eq 1 ]
+}

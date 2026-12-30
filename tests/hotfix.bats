@@ -210,6 +210,21 @@ edit_tracked_file() {
   [[ "$output" == *'Make your fix, then run: pr "fix: crash"'* ]]
 }
 
+@test "hotfix returns tracked edits to the original branch when checkout fails" {
+  cd "$TEST_REPO"
+  edit_tracked_file
+  git checkout --quiet -b feature
+  git branch hotfix/fix-crash
+
+  run "$HOTFIX_CMD" "fix: crash"
+  [ "$status" -ne 0 ]
+  [ "$(git branch --show-current)" = feature ]
+  [ "$(cat tracked.txt)" = local ]
+  [ -z "$(git stash list)" ]
+  [[ "$output" != *"Restore conflict."* ]]
+  [[ "$output" != *"Make your fix, then run:"* ]]
+}
+
 @test "hotfix preserves uncommitted changes via stash" {
   cd "$TEST_REPO"
   echo "work in progress" > wip.txt

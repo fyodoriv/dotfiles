@@ -765,3 +765,27 @@ server.shutdown()
 PY
   "$REPO_ROOT/launchagents/bin/dotfiles-agent-board-web" "$BATS_TEST_TMPDIR/fake_board.py" "$BIN" "$BATS_TEST_TMPDIR"
 }
+
+@test "the Friction Log choice is seen under a quoted table name (#1777)" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+import importlib.machinery, os, sys
+m = importlib.machinery.SourceFileLoader("dash", sys.argv[1]).load_module()
+os.environ["AGENTSVIEW_DATA_DIR"] = sys.argv[2]
+path = sys.argv[2] + "/config.toml"
+def after(text):
+    with open(path, "w") as f:
+        f.write(text)
+    m.enable_friction_log()
+    with open(path) as f:
+        return f.read()
+
+for chosen in ('["friction"]\nenabled = false\n', "['friction']\nenabled = false\n",
+               '[ "friction" ]\nenabled = false\n', '["friction".x]\nauto_file = false\n',
+               '[friction.x]\nauto_file = false\n', '"friction".enabled = false\n'):
+    assert after(chosen) == chosen, chosen
+
+# A comment or a longer quoted name is no choice.
+for none in ('# friction\n', '# ["friction"]\n', '["friction-x"]\n'):
+    assert after(none) == none + "\n[friction]\nenabled = true\n", none
+PY
+}

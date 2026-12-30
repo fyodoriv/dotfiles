@@ -54,7 +54,11 @@ for dir in "$REPOS_DIR"/*/; do
   # A repo with no commits has no branch; skip it instead of exiting (set -e).
   branch=$(cd "$dir" && git rev-parse --abbrev-ref HEAD 2>/dev/null) || continue
   [ "$branch" = "main" ] || [ "$branch" = "master" ] || continue
-  if (cd "$dir" && _timeout 30 git pull --ff-only --no-rebase --quiet 2>/dev/null); then
+  # Only merge accepts --no-overwrite-ignore. Keep one timeout for both steps.
+  if (cd "$dir" && _timeout 30 sh -c '
+    git fetch --quiet &&
+      exec git merge --ff-only --no-autostash --no-overwrite-ignore --quiet "@{upstream}"
+  ' 2>/dev/null); then
     echo -e "  ${GREEN}✓${NC} $name"; repos_pulled=$((repos_pulled + 1))
   else
     printf '  %b⚠%b %s: refresh skipped. Review with git -C %q status --short --branch\n' "$YELLOW" "$NC" "$name" "$dir"

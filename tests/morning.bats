@@ -129,7 +129,7 @@ create_test_repo() {
   # Verify it skips non-main branches
   grep -q 'continue' "$MORNING_CMD"
   # Verify it allows only a fast-forward, even with a configured rebase.
-  grep -q 'git pull --ff-only --no-rebase' "$MORNING_CMD"
+  grep -q 'git merge --ff-only' "$MORNING_CMD"
 }
 
 @test "morning keeps the briefing but reports a missing doctor (#1756)" {
@@ -420,3 +420,41 @@ scheduled() {
   [ ! -s "$NOTICES" ]
 }
 
+
+@test "morning skips a refresh that would replace ignored notes (#1782)" {
+  create_test_repo notes
+  local repo="$TEST_REPOS/notes" upstream="$TEST_DIR/upstream" before
+  before=$(git -C "$repo" rev-parse HEAD)
+  echo /notes.txt >> "$repo/.git/info/exclude"
+  echo personal > "$repo/notes.txt"
+  git clone --quiet "$TEST_DIR/bare-notes.git" "$upstream"
+  echo incoming > "$upstream/notes.txt"
+  git -C "$upstream" add notes.txt
+  git -C "$upstream" commit --quiet -m incoming
+  git -C "$upstream" push --quiet
+
+  run bash "$MORNING_CMD"
+  [ "$(cat "$repo/notes.txt")" = personal ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$before" ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"notes: refresh skipped"* ]]
+}
+
+@test "morning reports a skipped refresh when main has no upstream (#1782)" {
+  local origin="$TEST_DIR/origin" repo="$TEST_REPOS/unconfigured" before
+  git init --quiet -b main "$origin"
+  echo original > "$origin/README.md"
+  git -C "$origin" add README.md
+  git -C "$origin" commit --quiet -m initial
+  git clone --quiet "$origin" "$repo"
+  git -C "$repo" branch --unset-upstream
+  before=$(git -C "$repo" rev-parse HEAD)
+  echo incoming > "$origin/README.md"
+  git -C "$origin" commit --quiet -m update -- README.md
+
+  run bash "$MORNING_CMD"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$before" ]
+  [ "$(cat "$repo/README.md")" = original ]
+  [[ "$output" == *"unconfigured: refresh skipped"* ]]
+}

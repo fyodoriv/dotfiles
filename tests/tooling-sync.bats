@@ -202,3 +202,47 @@ _clone_agentbrew() {
   [ "$status" -eq 0 ]
   ! grep -q 'FAIL' "$log_file"
 }
+
+@test "tooling-sync stops before overwriting locally ignored notes (#1782)" {
+  _clone_agentbrew
+  local repo="$TOOLING_ROOT/agentbrew" before
+  before=$(git -C "$repo" rev-parse HEAD)
+  echo /notes.txt >> "$repo/.git/info/exclude"
+  echo personal > "$repo/notes.txt"
+  _commit "$TEST_DIR/origin" notes.txt
+
+  run "$SCRIPT" --force
+  [ "$(cat "$repo/notes.txt")" = personal ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$before" ]
+  [ "$status" -eq 1 ]
+  grep -Fq 'Sync stopped: incoming change would overwrite notes.txt' "$log_file"
+}
+
+@test "tooling-sync keeps an ignored directory when upstream adds a file there (#1782)" {
+  _clone_agentbrew
+  local repo="$TOOLING_ROOT/agentbrew" before
+  before=$(git -C "$repo" rev-parse HEAD)
+  echo /notes/ >> "$repo/.git/info/exclude"
+  mkdir "$repo/notes"
+  echo personal > "$repo/notes/local.txt"
+  _commit "$TEST_DIR/origin" notes
+
+  run "$SCRIPT" --force
+  [ "$(cat "$repo/notes/local.txt")" = personal ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$before" ]
+  [ "$status" -eq 1 ]
+}
+
+@test "tooling-sync fast-forwards past unrelated ignored notes (#1782)" {
+  _clone_agentbrew
+  local repo="$TOOLING_ROOT/agentbrew"
+  echo /notes.txt >> "$repo/.git/info/exclude"
+  echo personal > "$repo/notes.txt"
+  _commit "$TEST_DIR/origin" unrelated
+
+  run "$SCRIPT" --force
+  [ "$status" -eq 0 ]
+  [ "$(cat "$repo/notes.txt")" = personal ]
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$TEST_DIR/origin" rev-parse HEAD)" ]
+  grep -Fq 'OK   pull' "$log_file"
+}

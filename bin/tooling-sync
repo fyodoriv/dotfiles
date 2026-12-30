@@ -81,7 +81,7 @@ sync_repo() {
     local dir="$1"
     [[ -d "$dir/.git" ]] || { log "SKIP $dir: not a git repo"; return 0; }
 
-    local branch
+    local branch merge_error="" collision
     branch=$(git -C "$dir" branch --show-current 2>/dev/null || echo "main")
 
     # Fetch (always safe — never modifies working tree)
@@ -100,14 +100,19 @@ sync_repo() {
         if [[ "$DRY_RUN" -eq 1 ]]; then
             log "would pull   $dir ($branch) — ff-only from origin/$branch"
         elif before=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null) \
-            && git -C "$dir" merge --ff-only "origin/$branch" --quiet 2>/dev/null; then
+            && merge_error=$(LC_ALL=C git -C "$dir" merge --ff-only --no-autostash \
+                --no-overwrite-ignore --quiet "origin/$branch" 2>&1); then
             log "OK   pull   $dir ($branch)"
             after=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null)
             # Tell the agent that the tooling moved (#301).
             [ "$before" = "$after" ] || updates_landed_record tooling-sync "$(basename "$dir"): $before..$after"
         else
             # Up to date and ahead both merge with status 0, so this is a real failure.
-            if [[ -z "$branch" ]]; then
+            # Report only the first path from Git's refusal, never raw stderr.
+            if [[ "$merge_error" == *"untracked working tree files would be overwritten by merge:"$'\n\t'* ]]; then
+                collision=${merge_error#*$'\n\t'}
+                log "Sync stopped: incoming change would overwrite ${collision%%$'\n'*}"
+            elif [[ -z "$branch" ]]; then
                 log "FAIL pull   $dir: no branch checked out. Run: git -C $dir switch <branch>"
             else
                 log "FAIL pull   $dir ($branch): cannot fast-forward from origin/$branch. Run: git -C $dir status"

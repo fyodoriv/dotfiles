@@ -7,6 +7,52 @@ REPO_ROOT="$BATS_TEST_DIRNAME/.."
 LA_TMPL="$REPO_ROOT/.chezmoiscripts/run_onchange_launchagents.sh.tmpl"
 BIN="$REPO_ROOT/bin/dotfiles-mac-dashboard"
 
+@test "the session-list example bounds local reads and publishes only allowed metadata" {
+  local skill="$REPO_ROOT/skills/mac-dashboards/SKILL.md"
+  local example="$BATS_TEST_TMPDIR/list-example.sh"
+  # Run the shipped shell function, so the fixture catches unsafe edits to the example.
+  sed -n '/^list_session_page() ($/,/^)/p' "$skill" > "$example"
+  [ -s "$example" ]
+  [ "$(grep -c 'agentsview session list' "$skill")" -eq 1 ]
+
+  cat > "$BATS_TEST_TMPDIR/gtimeout" <<'SH'
+#!/bin/bash
+[[ ${AGENTSVIEW_NO_DAEMON:-} == 1 && $1 == --kill-after=1s && $2 == 8s ]] || exit 91
+shift 2
+exec "$@"
+SH
+  cat > "$BATS_TEST_TMPDIR/agentsview" <<'SH'
+#!/bin/bash
+[[ $1 == session && $2 == list && $3 == --local && $4 == --json ]] || exit 92
+shift 4
+printf '%s\n' "$@" > "${0%/*}/args"
+case ${FIXTURE_MODE:-} in
+  malformed) printf '%s\n' '{"sessions":null,"first_message":"fixture private"}'; exit 0 ;;
+  bad-cursor) printf '%s\n' '{"sessions":[],"next_cursor":{}}'; exit 0 ;;
+esac
+printf '%s\n' '{"next_cursor":"fixture cursor","total":50,"sessions":[{"agent":"codex","started_at":"2026-01-01T01:02:03Z","ended_at":null,"is_automated":false,"user_message_count":1,"termination_status":"awaiting_user","id":"fixture private","first_message":"fixture private","cwd":"/example/private","file_path":"/example/private","future_field":"fixture private"}]}'
+if [[ ${FIXTURE_MODE:-} == timeout ]]; then
+  printf '%s\n' 'fixture private stderr' >&2
+  exit 124
+fi
+SH
+  chmod +x "$BATS_TEST_TMPDIR/gtimeout" "$BATS_TEST_TMPDIR/agentsview"
+  export PATH="$BATS_TEST_TMPDIR:$PATH"
+
+  run bash -c 'source "$1"; shift; list_session_page "$@"' _ "$example" \
+    --date 2026-01-01 --sort recent --limit 100 --cursor 'fixture previous cursor'
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | jq -e '. == {next_cursor:"fixture cursor",sessions:[{agent:"codex",started_at:"2026-01-01T01:02:03Z",ended_at:null,is_automated:false,user_message_count:1,termination_status:"awaiting_user"}]}'
+  [ "$(tail -n 1 "$BATS_TEST_TMPDIR/args")" = 'fixture previous cursor' ]
+
+  for mode in timeout malformed bad-cursor; do
+    FIXTURE_MODE="$mode" run bash -c 'source "$1"; list_session_page --since 1d --limit 20' _ "$example"
+    [ "$status" -ne 0 ]
+    [ "$mode" != timeout ] || [ "$status" -eq 124 ]
+    [ -z "$output" ]
+  done
+}
+
 _gate() {
   DASHBOARDS="$1"
   launchagent_preference_off() { return 1; }

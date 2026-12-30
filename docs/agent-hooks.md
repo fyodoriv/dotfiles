@@ -1342,6 +1342,10 @@ active runs from older versions finish before nesting the new version
 inside them. They do not pass a token, so the inner call could wait for
 the outer run to release its slot.
 
+If a waiter cannot open `sched.lock`, it removes its ticket and exits.
+Check the permissions on the file and its directory. A lock held by
+another scheduler is normal and the waiter stays in line.
+
 Each active run has a watcher that sleeps on a private pipe. If the
 controller dies, even from SIGKILL, the watcher holds the slot while it
 sends TERM and then CONT to the command and its descendants. This lets

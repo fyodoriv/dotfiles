@@ -850,6 +850,32 @@ queue_short_commands() {
   [ "$output" = "free: 0/1 slots busy" ]
 }
 
+@test "heavy-run: an inaccessible scheduler lock reports permissions and retires the ticket" {
+  local lock="$HEAVY_RUN_DIR/sched.lock"
+  mkdir -p "$HEAVY_RUN_DIR"
+  : > "$lock"
+  chmod 400 "$lock"
+  # Root can still write a read-only file. A directory also rejects O_RDWR.
+  if [ -w "$lock" ]; then rm "$lock"; mkdir "$lock"; fi
+  run timeout 10 "$SCRIPT" echo ran
+  [ "$status" -ne 0 ]
+  [ "$status" -ne 124 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "$output" == *"$lock"*permissions* ]]
+  ! compgen -G "$HEAVY_RUN_DIR/queue/*-[1-9]*" || false
+}
+
+@test "heavy-run: a held scheduler lock waits silently until admission" {
+  start_fifo_holder
+  wait_held
+  timeout 10 "$SCRIPT" echo ran > "$BATS_TEST_TMPDIR/result" 2>&1 &
+  local waiter=$!
+  wait_queued 1
+  release_fifo_holder
+  wait "$waiter"
+  [ "$(cat "$BATS_TEST_TMPDIR/result")" = ran ]
+}
+
 @test "heavy-run: an unusable queue folder warns once and falls back to the plain lock" {
   mkdir -p "$HEAVY_RUN_DIR"
   : >"$HEAVY_RUN_DIR/queue"

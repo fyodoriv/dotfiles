@@ -1377,7 +1377,14 @@ exec perl -e "$common_code"'
   my $lead;
   sub lead {
     return 1 if $lead;
-    sysopen(my $f, "$dir/sched.lock", O_RDWR | O_CREAT, 0600) or return 0;
+    sysopen(my $f, "$dir/sched.lock", O_RDWR | O_CREAT, 0600) or do {
+      # A running controller must keep supervising its command.
+      return 0 unless defined fileno($tfh);
+      my $error = "$!";
+      unlink $ticket, "$ticket.grant", "$ticket.why";
+      ungate();
+      die "heavy-run: cannot open $dir/sched.lock: $error. Check file and directory permissions.\n";
+    };
     return 0 unless flock($f, LOCK_EX | LOCK_NB);
     $lead = $f;
     return 1;

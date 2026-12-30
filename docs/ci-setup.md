@@ -313,11 +313,15 @@ macOS job restores `~/.cache/cached-run` across runs.
 
 In per-file mode, `source` and `.` can name libraries with spaces using
 single quotes, double quotes or a backslash before the space. The cache
-tracks edits to those libraries and their own dependencies. If the scanner
-cannot read a complete constant path (for example, it contains a variable
-or an unfinished quote), the script and its callers run every time.
-Unrelated files can still reuse their passes. Version 2 ignores passes
-created before the scanner tracked these paths.
+tracks edits to those libraries and their own dependencies. Like ShellCheck,
+it treats one leading expansion before a slash as `.`. For example,
+`"$D/lib/my rules.sh"` and `"$D"/lib/colors.sh` resolve from both the
+working directory and the script directory. The scanner skips other
+expanded words. Use `--deps` to list inputs that a command resolves at runtime.
+
+An unfinished quote, a `source-path=` directive or an interrupted scan
+prevents reuse for affected files and their callers. Version 2 ignores
+passes recorded under the original rules.
 
 ### Homebrew download cache (removed 2026-11-16)
 

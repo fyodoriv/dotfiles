@@ -560,6 +560,11 @@ check_expanded_source() {
   check_expanded_source check.sh '. "$D/lib/my rules.sh"'
 }
 
+@test "--per-file tracks a braced variable with the slash outside quotes" {
+  export D=.
+  check_expanded_source check.sh '. "${D}"/lib/"my rules.sh"'
+}
+
 @test "--per-file tracks a spaced library below a nested command substitution" {
   check_expanded_source bin/check.sh '. "$(cd "$(dirname "$0")/.." && pwd)/lib/my rules.sh"'
 }
@@ -574,6 +579,16 @@ check_expanded_source() {
   run "$SCRIPT" --per-file "$CHECK" -- check.sh
   [ "$status" -eq 0 ]
   [[ "$output" == *"1 unchanged (passed before), 0 checked"* ]]
+}
+
+@test "--per-file never reuses an unfinished source quote" {
+  per_file_setup
+  echo 'source "$D/lib/my rules.sh' > check.sh
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0 unchanged (passed before), 1 checked"* ]]
 }
 
 @test "--per-file reuses a quoted path until its nested library changes" {

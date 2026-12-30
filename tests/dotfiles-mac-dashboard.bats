@@ -628,6 +628,85 @@ PY
   [ ! -e "$BATS_TEST_TMPDIR/missing.db" ]
 }
 
+@test "session triage reads bounded committed helper metadata when the list service is unavailable" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+import hashlib, json, os, pathlib, sqlite3, subprocess, sys
+
+binary, folder = sys.argv[1:]
+root = pathlib.Path(folder)
+path = root / "fixture.db"
+db = sqlite3.connect(path)
+db.executescript("""
+    PRAGMA journal_mode=wal;
+    CREATE TABLE sessions(id, agent, started_at, ended_at, is_automated, parent_session_id,
+                          user_message_count, termination_status, start_cwd, cwd, deleted_at, first_message);
+    CREATE INDEX idx_sessions_search_recency ON sessions(julianday(COALESCE(ended_at, started_at)) DESC, id);
+""")
+def add(identifier, age, automated=0, parent=None, state="awaiting_user", deleted=None):
+    db.execute("""
+        INSERT INTO sessions VALUES (?, 'codex', datetime('now', ?), NULL, ?, ?, 1, ?,
+                                     '/example/private-worktree', '/example/another', ?, 'fixture transcript')
+    """, (identifier, age, automated, parent, state, deleted))
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def triage(target=path, extra_env=None):
+    return subprocess.run([binary, "session-triage", str(target)], env=extra_env,
+                          capture_output=True, text=True, timeout=5)
+
+add("fixture recent", "-2 minutes", 1, "fixture parent")
+add("fixture pending", "-20 minutes", state="tool_call_pending")
+add("fixture waiting", "-25 minutes")
+add("fixture deleted", "-1 minute", deleted=1)
+add("fixture too old", "-3 hours")
+db.commit()
+add("fixture uncommitted", "-3 minutes")
+
+# The command has no dependency on the service or its client.
+client = root / "agentsview"
+client.write_text("#!/bin/sh\nexit 69\n")
+client.chmod(0o700)
+env = {**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}"}
+assert subprocess.run([str(client), "session", "list"], env=env, timeout=2).returncode == 69
+result = triage(extra_env=env)
+assert result.returncode == 0 and not result.stderr, (result.returncode, result.stderr)
+data = json.loads(result.stdout)
+assert data["source"] == "agentsview_sqlite" and data["status"] == "partial"
+assert data["freshness"] == "recent" and not data["truncated"]
+assert data["scope"] == {"activity_hours": 2, "limit": 100, "quiet_minutes": 15}
+recent, pending, waiting = data["sessions"]
+assert recent["session_ref"] == digest("fixture recent")
+assert recent["worktree_ref"] == digest("/example/private-worktree")
+assert recent["agent"] == "codex" and recent["automated"] and recent["child"] and recent["user_messages"] == 1
+assert recent["last_activity"].endswith("Z")
+assert not recent["stalled_candidate"] and pending["stalled_candidate"] and not waiting["stalled_candidate"]
+assert "fixture" not in result.stdout and "/example/" not in result.stdout
+db.rollback()
+
+db.execute("DELETE FROM sessions WHERE id = 'fixture recent'")
+db.commit()
+data = json.loads(triage().stdout)
+assert data["status"] == "partial" and data["freshness"] == "stale"
+for i in range(101):
+    add(f"extra {i}", "-1 minute")
+db.commit()
+data = json.loads(triage().stdout)
+assert data["truncated"] and len(data["sessions"]) == 100
+db.execute("DELETE FROM sessions")
+db.commit()
+data = json.loads(triage().stdout)
+assert data["status"] == "partial" and data["freshness"] == "empty" and data["sessions"] == []
+
+missing = root / "missing.db"
+result = triage(missing)
+assert result.returncode == 1 and not result.stderr and not missing.exists()
+data = json.loads(result.stdout)
+assert data["status"] == "unavailable" and data["freshness"] == "unknown" and "sessions" not in data
+db.close()
+PY
+}
+
 _session_failure() {
   python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" <<'PY'
 import os, pathlib, sqlite3, subprocess, sys, time

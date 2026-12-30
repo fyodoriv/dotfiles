@@ -222,14 +222,18 @@ _build_dirs() {
 # An outer checkout can track files even under a nested repository.
 # Plain scratch folders have no Git marker and need no index check.
 _build_output_untracked() {
-  local parent relative="${1##*/}" tracked
+  local parent relative="${1##*/}" tracked index
   parent="$(CDPATH='' cd -P -- "${1%/*}" && pwd -P)" || return 1
   while [ -n "$parent" ] && [ "$parent" != / ]; do
     if [ -e "$parent/.git" ] || [ -L "$parent/.git" ]; then
       tracked="$(
         unset GIT_INDEX_FILE GIT_COMMON_DIR
-        git -C "$parent" --git-dir=.git --work-tree=. --literal-pathspecs \
-          ls-files -- "$relative" 2>/dev/null
+        CDPATH='' cd -- "$parent" || exit 1
+        export GIT_DIR=.git GIT_WORK_TREE=.
+        # ls-files treats a missing index as empty, even in a linked checkout.
+        index="$(git rev-parse --git-path index 2>/dev/null)" || exit 1
+        [ -f "$index" ] || exit 1
+        git --literal-pathspecs ls-files -- "$relative" 2>/dev/null
       )" || return 1
       [ -z "$tracked" ] || return 1
     fi

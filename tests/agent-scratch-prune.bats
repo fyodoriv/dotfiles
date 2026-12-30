@@ -688,6 +688,23 @@ age_built() {
   [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
 }
 
+@test "the Codex build scan keeps an edit if the checkout index is missing" {
+  local wt="$WT_ROOT/a/repo" git_dir
+  make_worktree a
+  mkdir -p "$wt/node_modules/x"
+  echo original > "$wt/node_modules/x/a.js"
+  git -C "$wt" add -f node_modules/x/a.js
+  git -C "$wt" commit -qm vendored
+  echo edited > "$wt/node_modules/x/a.js"
+  git_dir="$(git -C "$wt" rev-parse --absolute-git-dir)"
+  mv "$git_dir/index" "$TEST_DIR/saved-index"
+  age "$wt" 3
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$wt/node_modules/x/a.js")" = edited ]
+  [ "$(grep -Fxc 'Kept build output: tracked files present' <<< "$output")" -eq 1 ]
+}
+
 @test "keeps tracked folders with build names, and the main checkout" {
   local wt="$TEST_DIR/wt/tracked"
   make_built_worktree "$wt"

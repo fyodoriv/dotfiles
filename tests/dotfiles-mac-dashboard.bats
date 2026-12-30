@@ -816,11 +816,91 @@ db.close()
 PY
 }
 
+@test "day triage returns a stable committed window at realistic volume" {
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" <<'PY'
+from datetime import datetime, timedelta, timezone
+import hashlib, json, pathlib, sqlite3, subprocess, sys
+
+binary, folder = sys.argv[1:]
+path = pathlib.Path(folder) / "fixture.db"
+db = sqlite3.connect(path)
+db.executescript("""
+    PRAGMA journal_mode=wal;
+    CREATE TABLE sessions(id TEXT PRIMARY KEY, agent, started_at, ended_at, is_automated, parent_session_id,
+                          user_message_count, termination_status, start_cwd, cwd, deleted_at, first_message);
+    CREATE INDEX idx_sessions_search_recency ON sessions(julianday(COALESCE(ended_at, started_at)) DESC, id);
+""")
+now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+def add(identifier, age, state="awaiting_user", deleted=None):
+    db.execute("""
+        INSERT INTO sessions VALUES (?, 'codex', datetime(?, '-30 hours'), datetime(?, ?),
+            1, 'fixture parent', 1, ?, '/example/private-worktree', NULL, ?, 'fixture transcript')
+    """, (identifier, now, now, age, state, deleted))
+
+def read(*args, expected=0, target=path):
+    result = subprocess.run([binary, "session-triage", *args, str(target)], capture_output=True, timeout=5)
+    assert result.returncode == expected, result.returncode
+    assert not result.stderr and b"fixture" not in result.stdout and b"/example/" not in result.stdout
+    return json.loads(result.stdout)
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+# 773 rows with tied times, a quiet helper and a row near the far end of the window.
+ids = [f"fixture session {i:04d}" for i in range(771)]
+for identifier in reversed(ids):
+    add(identifier, "-5 minutes")
+add("fixture quiet", "-4 hours", "tool_call_pending")
+add("fixture oldest", "-23 hours")
+add("fixture too old", "-25 hours")
+add("fixture future", "+2 hours")
+add("fixture deleted", "-1 minute", deleted=1)
+db.commit()
+add("fixture uncommitted", "-6 minutes")
+
+for _ in range(2):
+    day = read("--day")
+    assert (day["source"], day["status"], day["freshness"]) == ("agentsview_sqlite", "partial", "recent")
+    assert day["scope"] == {"activity_hours": 24, "limit": 2048, "quiet_minutes": 180}
+    assert day["truncated"] is False
+    start, end = (datetime.fromisoformat(day["window"][key].replace("Z", "+00:00")) for key in ("start", "end"))
+    assert end - start == timedelta(hours=24)
+    rows = day["sessions"]
+    assert [row["session_ref"] for row in rows] == [digest(i) for i in ids + ["fixture quiet", "fixture oldest"]]
+    quiet = rows[-2]
+    assert quiet["automated"] and quiet["child"] and quiet["user_messages"] == 1
+    assert quiet["stalled_candidate"] and quiet["quiet_seconds"] >= 3 * 3600
+    assert sum(row["stalled_candidate"] for row in rows) == 1
+short = read()
+assert len(short["sessions"]) == 100 and short["truncated"] is True and "window" not in short
+db.rollback()
+
+db.execute("DELETE FROM sessions WHERE ended_at > datetime('now', '-15 minutes')")
+db.commit()
+stale = read("--day")
+assert stale["status"] == "partial" and stale["freshness"] == "stale" and len(stale["sessions"]) == 2
+for i in range(2048):
+    add(f"fixture extra {i:04d}", "-1 minute")
+db.commit()
+capped = read("--day")
+assert capped["status"] == "partial" and capped["truncated"]
+assert [row["session_ref"] for row in capped["sessions"]] == [digest(f"fixture extra {i:04d}") for i in range(2048)]
+
+missing = path.with_name("missing.db")
+unknown = read("--day", expected=1, target=missing)
+assert not missing.exists() and "sessions" not in unknown
+assert unknown["status"] == "unavailable" and unknown["freshness"] == "unknown"
+assert unknown["scope"]["activity_hours"] == 24 and unknown["window"] is None
+db.close()
+PY
+}
+
 _session_failure() {
-  python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" "${2:-session-counts}" <<'PY'
+  python3 - "$BIN" "$BATS_TEST_TMPDIR" "$1" "${2:-session-counts}" "${3:-}" <<'PY'
 import json, os, pathlib, sqlite3, subprocess, sys, time
 
-binary, folder, case, command = sys.argv[1:]
+binary, folder, case, command, flag = sys.argv[1:]
 root = pathlib.Path(folder)
 path = root / "fixture.db"
 db = sqlite3.connect(path)
@@ -854,7 +934,8 @@ sqlite3.connect = stalled
 else:
     assert all(pathlib.Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm"))
 start = time.monotonic()
-result = subprocess.run([binary, command, str(path)], env=env,
+args = [flag] if flag else []
+result = subprocess.run([binary, command, *args, str(path)], env=env,
                         capture_output=True, timeout=6)
 assert time.monotonic() - start < 5
 assert result.returncode == 1, result.returncode
@@ -862,6 +943,8 @@ if command == "session-triage":
     assert not result.stderr
     data = json.loads(result.stdout)
     assert data["status"] == "unavailable" and data["freshness"] == "unknown" and "sessions" not in data
+    if flag == "--day":
+        assert data["scope"]["activity_hours"] == 24 and data["window"] is None
 else:
     assert result.stdout == b""
     assert result.stderr == b"session counts unavailable\n"
@@ -896,6 +979,10 @@ PY
 
 @test "session triage kills a stalled database open and reports unknown" {
   _session_failure stall session-triage
+}
+
+@test "day triage keeps the deadline even when opening the snapshot stalls" {
+  _session_failure stall session-triage --day
 }
 
 @test "session counts hide open failures even with both sidecars present" {

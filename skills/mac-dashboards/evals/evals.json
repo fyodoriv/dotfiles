@@ -53,8 +53,8 @@
     },
     {
       "id": 11,
-      "prompt": "The Mac is busy. The snapshot has Netdata timeouts and native CPU, RAM, swap and free disk readings. What do we know?",
-      "expected_output": "Reports the current macOS readings with source labels, native load, top programs and queue when present. Preserves the chart errors, reports missing disk I/O as unknown, and uses check separately for viewer health. Does not restart anything based on the snapshot."
+      "prompt": "The Mac is busy. Some Netdata charts timed out and disk I/O says StaleChartError. The snapshot has native CPU, RAM, swap and free disk. What do we know?",
+      "expected_output": "Reports the current macOS readings with source labels, native load, top programs and queue when present. Explains that the disk I/O chart answered with old data and reports current disk I/O as unknown. Preserves the chart errors and uses check separately for viewer health. Does not restart anything based on the snapshot."
     },
     {
       "id": 12,

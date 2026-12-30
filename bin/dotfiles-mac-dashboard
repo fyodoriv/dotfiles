@@ -18,6 +18,7 @@ Usage: dotfiles-mac-dashboard [serve [port]]   serve the page (default 8765)
 import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import shutil
@@ -60,6 +61,8 @@ PROBES = {
 PROBE_TIMEOUT = 20
 DATA_TIMEOUT = 10
 NATIVE_TIMEOUT = 3
+# Give the local collectors six five-second viewer updates to catch up.
+CHART_FRESH_SECONDS = 30
 # A field that only the agentsview answer has: a server that answers every path
 # must not pass.
 AGENTSVIEW_FIELD = {"agentsview": "startup_pending", "agentsview-data": "session_count"}
@@ -72,14 +75,34 @@ SESSION_DAY_SCOPE = {"activity_hours": 24, "limit": 2048, "quiet_minutes": 180}
 SESSION_AGENTS = {"claude", "codex", "opencode", "gemini", "kimi", "pi"}
 
 
+class StaleChartError(ValueError):
+    """Netdata returned an old sample or an old complete bucket."""
+
+
 def series(chart, seconds=600, points=120):
-    url = f"{NETDATA}?chart={chart}&after=-{seconds}&points={points}&format=json"
+    url = f"{NETDATA}?chart={chart}&after=-{seconds}&points={points}&format=json&options=jsonwrap"
     with urllib.request.urlopen(url, timeout=5) as r:
-        d = json.load(r)
+        response = json.load(r)
+    d = response.get("result")
+    if not isinstance(d, dict) or not d.get("labels") or not d.get("data"):
+        raise ValueError("no samples")
     # Netdata returns null for missed samples. Drop them: a gap is not a zero.
-    rows = [r for r in d["data"][::-1] if None not in r]
+    rows = [r for r in d["data"][::-1] if len(r) == len(d["labels"]) and None not in r]
     if not rows:  # a failed part: the page needs at least one row per tile
         raise ValueError("no samples")
+    last_entry = response.get("last_entry")
+    interval = response.get("update_every")
+    bucket = response.get("view_update_every")
+    latest = rows[-1][0]
+    if not all(type(value) in (int, float) and math.isfinite(value) and value > 0
+               for value in (last_entry, interval, bucket, latest)):
+        raise ValueError("missing chart timing")
+    # last_entry is the last database sample. The returned bucket may lag it
+    # by up to a bucket interval because Netdata aligns the query window.
+    now = time.time()
+    max_age = max(CHART_FRESH_SECONDS, 3 * interval)
+    if now - last_entry > max_age or now - latest > max_age + bucket:
+        raise StaleChartError
     return {"labels": d["labels"][1:], "rows": rows}
 
 

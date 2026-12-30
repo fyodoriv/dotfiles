@@ -697,6 +697,13 @@ that source and the reading stays absent. Disk I/O history has no fallback.
 Top program and queue readings have their own probes. `check` reports
 viewer health separately from snapshot coverage.
 
+The existing Netdata request also reads the last database sample time and
+the last complete bucket time. A chart is stale if its last database sample
+is older than 30 seconds or three collection intervals, whichever is longer.
+The complete bucket can be one bucket interval older to account for query
+alignment. A stale chart stays absent and reports `StaleChartError`. Native
+readings can still appear. Stale disk I/O is unknown.
+
 ## Session sync delays
 
 For the plan, run `dotfiles-mac-dashboard session-counts` every 30 minutes.

@@ -850,6 +850,44 @@ queue_short_commands() {
   [ "$output" = "free: 0/1 slots busy" ]
 }
 
+@test "heavy-run: an inaccessible scheduler lock reports permissions and retires the ticket" {
+  local lock="$HEAVY_RUN_DIR/sched.lock"
+  mkdir -p "$HEAVY_RUN_DIR"
+  : > "$lock"
+  chmod 400 "$lock"
+  # Root can still write a read-only file. A directory also rejects O_RDWR.
+  if [ -w "$lock" ]; then rm "$lock"; mkdir "$lock"; fi
+  run timeout 10 "$SCRIPT" echo ran
+  [ "$status" -ne 0 ]
+  [ "$status" -ne 124 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "$output" == *"$lock"*permissions* ]]
+  ! compgen -G "$HEAVY_RUN_DIR/queue/*-[1-9]*" || false
+}
+
+@test "heavy-run: a one-second scheduler lock open failure recovers silently" {
+  local lock="$HEAVY_RUN_DIR/sched.lock"
+  mkdir -p "$lock"
+  timeout 10 "$SCRIPT" echo ran > "$BATS_TEST_TMPDIR/result" 2>&1 &
+  local waiter=$!
+  rt_probe_wait_path "$HEAVY_RUN_DIR/seq"
+  sleep 1
+  rmdir "$lock"
+  wait "$waiter"
+  [ "$(cat "$BATS_TEST_TMPDIR/result")" = ran ]
+}
+
+@test "heavy-run: a held scheduler lock waits silently until admission" {
+  start_fifo_holder
+  wait_held
+  timeout 10 "$SCRIPT" echo ran > "$BATS_TEST_TMPDIR/result" 2>&1 &
+  local waiter=$!
+  wait_queued 1
+  release_fifo_holder
+  wait "$waiter"
+  [ "$(cat "$BATS_TEST_TMPDIR/result")" = ran ]
+}
+
 @test "heavy-run: an unusable queue folder warns once and falls back to the plain lock" {
   mkdir -p "$HEAVY_RUN_DIR"
   : >"$HEAVY_RUN_DIR/queue"
@@ -1438,6 +1476,85 @@ wait_for_orphan_cleanup() {
     wait_for_orphan_cleanup "$root,$leaf"
     orphan_pids=""
   done
+}
+
+pause_shell_with_child() {
+  rt_probe_setup
+  export HEAVY_RUN_SLOTS=1
+  local dir="$BATS_RT_PROBE_ROOT"
+  if [ "${1:-}" = change-start ]; then
+    export TZ=EST5
+    cat > "$dir/bin/ps" <<'PROBE'
+#!/bin/sh
+case "$*" in
+  *lstart=*)
+    echo "$TZ" >> "$BATS_RT_PROBE_ROOT/zones"
+    if [ -e "$BATS_RT_PROBE_ROOT/release-workload" ]; then
+      /bin/ps "$@" | sed 's/$/ changed/'
+      exit
+    fi ;;
+esac
+exec /bin/ps "$@"
+PROBE
+    chmod 700 "$dir/bin/ps"
+  fi
+  local child='
+    $SIG{ALRM} = "DEFAULT"; alarm 30;
+    until (-e "release-workload") { select undef, undef, undef, 0.05 }
+    print "continued\n";
+  '
+  "$SCRIPT" sh -c '
+    cd "$BATS_RT_PROBE_ROOT" || exit 1
+    perl -e "$1" > child-output &
+    echo "$$ $!" > pids.tmp
+    mv pids.tmp pids
+    wait
+    exit 17
+  ' _ "$child" > "$dir/log" 2>&1 &
+  BATS_RT_PROBE_CHILDREN=$!
+  rt_probe_wait_path "$dir/pids"
+  read -r shell_pid orphan_pids < "$dir/pids"
+  rt_probe_mode present
+  timeout 8 bash -c '
+    until [[ $(ps -o stat= -p "$1") == *T* && $(ps -o stat= -p "$2") == *T* ]]; do
+      sleep 0.05
+    done
+  ' _ "$shell_pid" "$orphan_pids"
+  : > "$dir/release-workload"
+}
+
+@test "heavy-run: killing only the paused shell resumes its child and frees the slot" {
+  pause_shell_with_child
+  kill -KILL "$shell_pid"
+  local code=0
+  wait "$BATS_RT_PROBE_CHILDREN" || code=$?
+  [ "$code" -eq 137 ]
+  timeout 8 bash -c 'until grep -qx continued "$1"; do sleep 0.05; done' _ "$BATS_RT_PROBE_ROOT/child-output"
+  orphan_pids=""
+  rt_probe_mode clear
+  run timeout 10 "$SCRIPT" echo after
+  [ "$status" -eq 0 ]
+  [ "$output" = after ]
+}
+
+resume_shell_with_child() {
+  pause_shell_with_child "$@"
+  rt_probe_mode clear
+  timeout 8 bash -c 'until grep -qx continued "$1"; do sleep 0.05; done' _ "$BATS_RT_PROBE_ROOT/child-output"
+  local code=0
+  wait "$BATS_RT_PROBE_CHILDREN" || code=$?
+  [ "$code" -eq 17 ]
+  orphan_pids=""
+  grep -q "heavy-run: resumed" "$BATS_RT_PROBE_ROOT/log"
+}
+
+@test "heavy-run: normal resume lets the shell wait for its child and return its status" {
+  resume_shell_with_child
+}
+
+@test "heavy-run: live descendants resume despite changed start text and both scans use UTC" {
+  resume_shell_with_child change-start
+  [ "$(cat "$BATS_RT_PROBE_ROOT/zones")" = $'UTC0\nUTC0' ]
 }
 
 @test "heavy-run: slots: a SIGKILLed run frees its slot at once" {

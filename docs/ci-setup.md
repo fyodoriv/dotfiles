@@ -316,7 +316,10 @@ single quotes, double quotes or a backslash before the space. The cache
 tracks edits to those libraries and their own dependencies. Like ShellCheck,
 it treats one leading expansion before a slash as `.`. For example,
 `"$D/lib/my rules.sh"` and `"$D"/lib/colors.sh` resolve from both the
-working directory and the script directory. The scanner skips other
+working directory and the script directory. This rule also covers positional
+and special parameters and backtick substitutions. The scanner follows
+sources inside double-quoted command substitutions such as
+`v="$(. lib/x.sh; echo ok)"`. The scanner skips other
 expanded words. Use `--deps` to list inputs that a command resolves at runtime.
 
 An unfinished quote, a `source-path=` directive or an interrupted scan

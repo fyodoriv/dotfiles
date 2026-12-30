@@ -601,11 +601,13 @@ check_expanded_source() {
 @test "--per-file never reuses an unfinished source quote" {
   per_file_setup
   echo 'source "$D/lib/my rules.sh' > check.sh
-  run "$SCRIPT" --per-file "$CHECK" -- check.sh
+  # The inner single quote stays open when the scanner revisits the command.
+  printf 'v="$(. \047lib/x.sh; echo ok)"\n' > inner.sh
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh inner.sh
   [ "$status" -eq 0 ]
-  run "$SCRIPT" --per-file "$CHECK" -- check.sh
+  run "$SCRIPT" --per-file "$CHECK" -- check.sh inner.sh
   [ "$status" -eq 0 ]
-  [[ "$output" == *"0 unchanged (passed before), 1 checked"* ]]
+  [[ "$output" == *"0 unchanged (passed before), 2 checked"* ]]
 }
 
 @test "--per-file reuses a quoted path until its nested library changes" {

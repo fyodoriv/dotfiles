@@ -197,6 +197,19 @@ edit_tracked_file() {
   [ "$(git show stash@{0}:tracked.txt)" = local ]
 }
 
+@test "hotfix restores a tracked edit and prints the pr hint" {
+  cd "$TEST_REPO"
+  edit_tracked_file
+
+  run "$HOTFIX_CMD" "fix: crash"
+  [ "$status" -eq 0 ]
+  [ "$(git branch --show-current)" = "hotfix/fix-crash" ]
+  [ "$(cat tracked.txt)" = local ]
+  [ -z "$(git stash list)" ]
+  [[ "$output" == *"✓ On branch: hotfix/fix-crash"* ]]
+  [[ "$output" == *'Make your fix, then run: pr "fix: crash"'* ]]
+}
+
 @test "hotfix preserves uncommitted changes via stash" {
   cd "$TEST_REPO"
   echo "work in progress" > wip.txt

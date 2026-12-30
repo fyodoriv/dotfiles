@@ -971,38 +971,86 @@ viewer = sqlite3.connect(os.path.join(os.environ["AGENTSVIEW_DATA_DIR"], "sessio
 viewer.execute("select count(*) from sessions").fetchone()
 scan = os.scandir
 def deny(path):
-    if path == os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "-secret-project"):
+    if path == os.path.join(os.environ["CLAUDE_PROJECTS_DIR"], "gone"):
+        os.rmdir(path)
+    if os.path.basename(path) in ("-secret-project", "denied"):
         raise PermissionError(errno.EACCES, "denied", path)
     return scan(path)
 os.scandir = deny
 PY
 }
 
-@test "an unreadable project leaves the week open until the next complete scan" {
+@test "a partial scan recovers staging and packs readable chats, then retries the rest" {
   _weekly_fixture
+  local stage="$CLAUDE_PROJECTS_DIR/readable/.agent-history-stage-test"
+  mkdir -p "$CLAUDE_PROJECTS_DIR/readable"
+  mkdir -m 700 "$stage"
+  printf 'staged\n' > "$stage/recovered.jsonl"
+  _session ../readable/beta
+  rm "$AGENTSVIEW_DATA_DIR/sessions.db"
+  _index alpha ../readable/beta
   mkdir -p "$PACKS"
   printf 'existing\n' > "$PACKS/old.zst"
   _blocked_project
   [ "$status" -eq 1 ]
   [[ "$output" == *"history scan incomplete"* && "$output" != *secret-project* ]]
+  [[ "$output" == *"chats"*'1 folder'*'PermissionError'*'check access rights'*'next run tries again'* ]]
+  grep -qx staged "$CLAUDE_PROJECTS_DIR/readable/recovered.jsonl"
+  [ ! -e "$stage" ]
+  [ ! -e "$CLAUDE_PROJECTS_DIR/readable/beta.jsonl" ]
   [ ! -e "$PACKS/.last-weekly-success" ]
   [ -f "$PROJECT/alpha.jsonl" ]
   grep -qx existing "$PACKS/old.zst"
-  [ "$(_count .zst)" = 1 ]
+  [ "$(_count .zst)" = 2 ]
   _weekly_run
   [ "$status" -eq 0 ]
   [ -f "$PACKS/.last-weekly-success" ]
-  [ "$(_count .zst)" = 2 ]
+  [ "$(_count .zst)" = 3 ]
+  [ "$(_count .index.json)" = 2 ]
   [ ! -e "$PROJECT/alpha.jsonl" ]
 }
 
 @test "a dry run warns about incomplete totals and still reports them" {
   _weekly_fixture
   unset AGENT_HISTORY_WEEKLY
+  mkdir -p "$AGENTSVIEW_DATA_DIR/denied" "$PACKS/denied" "$CLAUDE_PROJECTS_DIR/denied"
   _blocked_project --days=7
   [ "$status" -eq 0 ]
   [[ "$output" == *"history scan incomplete"* && "$output" == *"total:"* ]]
+  [[ "$output" == *"chats"*"2 folders"*"viewer data"*"1 folder"*"packs"*"1 folder"* ]]
   [ -f "$PROJECT/alpha.jsonl" ]
+}
+
+@test "missing projects and viewer folders report exactly like empty folders" {
+  _index
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  local with_index="$output"
+  rmdir "$PROJECT" "$CLAUDE_PROJECTS_DIR"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$with_index" ]
+  mv "$AGENTSVIEW_DATA_DIR" "$TEST_DIR/saved"
+  mkdir "$AGENTSVIEW_DATA_DIR"
+  run "$SCRIPT"
+  [ "$status" -eq 2 ]
+  local without_index="$output"
+  [[ "$output" != *"history scan incomplete"* ]]
+  rmdir "$AGENTSVIEW_DATA_DIR"
+  run "$SCRIPT"
+  [ "$status" -eq 2 ]
+  [ "$output" = "$without_index" ]
+}
+
+@test "a folder gone during the walk does not block weekly success" {
+  _weekly_fixture
+  mv "$PROJECT" "$TEST_DIR/aside"
+  mkdir "$CLAUDE_PROJECTS_DIR/gone"
+  _blocked_project
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"history scan incomplete"* ]]
+  [ ! -e "$CLAUDE_PROJECTS_DIR/gone" ]
+  [ -f "$PACKS/.last-weekly-success" ]
 }
 
 @test "a file gone between listing and lstat does not block weekly success" {

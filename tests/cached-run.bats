@@ -536,6 +536,10 @@ check_spaced_source() {
   check_spaced_source "source 'lib/my rules.sh'"
 }
 
+@test "--per-file tracks a library with an escaped space" {
+  check_spaced_source '. lib/my\ rules.sh'
+}
+
 @test "--per-file follows sources two levels deep and from the file's folder" {
   per_file_setup
   # bin/a names its lib relative to its own folder; the lib sources a

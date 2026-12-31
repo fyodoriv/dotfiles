@@ -403,7 +403,7 @@ async function render(...snapshots) {
     { ...healthySnapshot, load: null, errors: ['load: TimeoutError'] },
     { ...common, disk: healthySnapshot.disk, errors: ['load: TimeoutError'] },
   );
-  assert.match(mixed.tiles, /6\.00.*from macOS.*load chart.*missing/i);
+  assert.match(mixed.tiles, /6\.00.*from macOS.*Load chart missing\. Retrying in 5 s\./);
   assert.doesNotMatch(mixed.tiles, /Netdata is not answering/);
   assert.match(mixed.tiles, /aria-label="CPU, last 10 minutes"/);
   assert.match(mixed.status, /charts show 10 min.*load: TimeoutError/);
@@ -417,7 +417,7 @@ async function render(...snapshots) {
     degradedSnapshot, new Error('fixture disconnected'), healthySnapshot,
   );
   assert.ok(degraded.tiles.includes('6.00') && degraded.tiles.includes('from macOS'));
-  assert.match(degraded.tiles, /Netdata is not answering/);
+  assert.match(degraded.tiles, /Netdata is not answering\. Retrying in 5 s\./);
   assert.doesNotMatch(degraded.status, /charts show/);
   assert.ok(!degraded.tiles.includes('<svg') && !degraded.tiles.includes('Disk traffic'));
   assert.ok(degraded.status.includes('FAILED: ' + errors.join(', ')));

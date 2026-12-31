@@ -47,9 +47,14 @@ async function tick(){
   try{
     const d=await (await fetch("/data")).json(), t=[], b=[];
     const native=d.native ?? {};
+    // Disk space answers with a single reading, without a history plot.
+    const hasHistory=Boolean(d.load || d.cpu || d.ram || d.swap || d.io);
     if(d.load){const l=col(d.load,"load1");
       t.push(tile("Load (1 min)",last(l).toFixed(2),`5 min ${last(col(d.load,"load5")).toFixed(2)} · 15 min ${last(col(d.load,"load15")).toFixed(2)} · ${d.cores} cores`,spark(l,0,"Load")));}
-    else t.push(tile("Load (1 min)",d.oslo[0].toFixed(2),`5 min ${d.oslo[1].toFixed(2)} · 15 min ${d.oslo[2].toFixed(2)} · ${d.cores} cores · from macOS, Netdata is not answering`));
+    else {
+      const reason=hasHistory || d.disk ? "Load chart missing" : "Netdata is not answering";
+      t.push(tile("Load (1 min)",d.oslo[0].toFixed(2),`5 min ${d.oslo[1].toFixed(2)} · 15 min ${d.oslo[2].toFixed(2)} · ${d.cores} cores · from macOS<br>${reason}. Retrying in 5 s.`));
+    }
     if(d.cpu){const c=d.cpu.rows.map(r=>r.slice(1).reduce((x,y)=>x+y,0));
       t.push(tile("CPU busy",last(c).toFixed(0)+"%","all cores",spark(c,100,"CPU")));}
     else addNativeTile(t,"CPU busy",native.cpu,"busy_percent",value=>value.toFixed(0)+"%");
@@ -73,7 +78,8 @@ async function tick(){
       b.push(table(`Heavy job queue (${d.heavy.jobs.length})`,["Place","Project","State","Why / age"],d.heavy.jobs.map(j=>[j.where,j.project,j.state,j.detail]))
         .replace("</table>",`</table><div class="sub">${d.heavy.notes.map(esc).join("<br>")}</div>`));}
     $("tiles").innerHTML=t.join("");$("tables").innerHTML=b.join("");
-    $("status").textContent=`Updated ${new Date().toLocaleTimeString()} · every 5 s · charts show 10 min`+(d.errors.length?` · FAILED: ${d.errors.join(", ")}`:"");
+    $("status").textContent=`Updated ${new Date().toLocaleTimeString()} · every 5 s`+
+      (hasHistory?" · charts show 10 min":"")+(d.errors.length?` · FAILED: ${d.errors.join(", ")}`:"");
   }catch(e){$("status").textContent=`No answer from the local server at ${new Date().toLocaleTimeString()}. Numbers below are old.`;}
   setTimeout(tick,5000);
 }

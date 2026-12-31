@@ -2,7 +2,7 @@
   "scope": "Embedded programs the static shell scanner confirmed in tracked shell sources, outside the five earlier boundary reviews. Not complete discovery: dynamic arguments and unparsed files stay unresolved.",
   "generator": "scripts/inventory-ledger.py",
   "unparsed_shell_files": 417,
-  "unresolved_findings": 19856,
+  "unresolved_findings": 19860,
   "entries": [
     {
       "path": ".chezmoiscripts/run_after_claude-settings-model.sh",
@@ -314,10 +314,10 @@
     },
     {
       "path": "agent-hooks/refuse.sh",
-      "source_object": "9680ea672073be559531267b3157d19b17d39609",
+      "source_object": "32360f0bc8c3e42bda27cbf17e99f2939141ed65",
       "language": "perl",
-      "start": 725,
-      "end": 992,
+      "start": 816,
+      "end": 1083,
       "owner": "dotfiles",
       "caller": "agent hook",
       "state": "exception",
@@ -1238,7 +1238,7 @@
     },
     {
       "path": "bin/dotfiles-memory-sync-projects",
-      "source_object": "4179617c8cbfe2d04543ac921a5da00f68ff5a07",
+      "source_object": "fc56536b1b88849aa9bf17d4114e4baa382cde72",
       "language": "perl",
       "start": 3016,
       "end": 3044,
@@ -1249,7 +1249,7 @@
     },
     {
       "path": "bin/dotfiles-memory-sync-projects",
-      "source_object": "4179617c8cbfe2d04543ac921a5da00f68ff5a07",
+      "source_object": "fc56536b1b88849aa9bf17d4114e4baa382cde72",
       "language": "perl",
       "start": 3636,
       "end": 8513,
@@ -1260,7 +1260,7 @@
     },
     {
       "path": "bin/dotfiles-memory-sync-projects",
-      "source_object": "4179617c8cbfe2d04543ac921a5da00f68ff5a07",
+      "source_object": "fc56536b1b88849aa9bf17d4114e4baa382cde72",
       "language": "perl",
       "start": 8879,
       "end": 8939,
@@ -1271,10 +1271,21 @@
     },
     {
       "path": "bin/dotfiles-memory-sync-projects",
-      "source_object": "4179617c8cbfe2d04543ac921a5da00f68ff5a07",
+      "source_object": "fc56536b1b88849aa9bf17d4114e4baa382cde72",
       "language": "perl",
-      "start": 9983,
-      "end": 10007,
+      "start": 9623,
+      "end": 11327,
+      "owner": "dotfiles",
+      "caller": "cli",
+      "state": "exception",
+      "reason": "Recorded local-ai-runtime exception in rust-migration.md."
+    },
+    {
+      "path": "bin/dotfiles-memory-sync-projects",
+      "source_object": "fc56536b1b88849aa9bf17d4114e4baa382cde72",
+      "language": "perl",
+      "start": 11878,
+      "end": 11902,
       "owner": "dotfiles",
       "caller": "cli",
       "state": "exception",

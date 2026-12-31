@@ -260,8 +260,8 @@ use Time::HiRes qw(time);
 my $dir = $ENV{BATS_TEST_TMPDIR};
 my $released;
 BEGIN { *CORE::GLOBAL::select = sub {
-  return CORE::select($_[0], $_[1], $_[2], $_[3])
-    unless defined $_[0] && $_[3] && !$released;
+  return CORE::select(undef, $_[1], undef, $_[3]) unless defined $_[0];
+  return CORE::select($_[0], undef, undef, $_[3]) if $released || !$_[3];
   # Drain every write before releasing the worker in the blocking call.
   while (1) {
     my $written = -e "$dir/written";
@@ -278,13 +278,10 @@ BEGIN { *CORE::GLOBAL::select = sub {
   print $go "\n";
   close $go or die;
   CORE::select(undef, undef, undef, 0.001) until $seen;
-  my $start = time;
-  my $n = CORE::select($_[0], undef, undef, $_[3]);
-  local $! = $!;
   open my $log, ">", "$dir/wait" or die;
-  print $log time() - $start;
+  print $log time();
   close $log or die;
-  return $n;
+  return CORE::select($_[0], undef, undef, $_[3]);
 }; }
 1;
 PERL
@@ -296,10 +293,11 @@ p = subprocess.run([root + "/agent-hooks/bash-hooks.sh"], timeout=5,
                    env=dict(os.environ, PERL5LIB=root, PERL5OPT="-MExitBeforeSelect"),
                    input=b'{"tool_input":{"command":"true"}}', capture_output=True)
 elapsed = time.monotonic() - start
+finished = time.time()
 with open(os.environ["BATS_TEST_TMPDIR"] + "/wait") as log:
-    print(f"exit={p.returncode} elapsed={elapsed:.4f} select={log.read()}")
-assert p.returncode == int(expected) and not p.stdout
-assert p.stderr == (b"BLOCKED: fixture refusal\n" if expected == "2" else b"")
+    print(f"exit={p.returncode} elapsed={elapsed:.4f} after_exit={finished - float(log.read()):.4f}")
+assert p.returncode == int(expected) and not p.stdout, (p.stdout, p.stderr)
+assert p.stderr == (b"BLOCKED: fixture refusal\n" if expected == "2" else b""), p.stderr
 assert elapsed < 0.5
 PY
   echo "# $output" >&3

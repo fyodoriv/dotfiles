@@ -564,6 +564,7 @@ echo ${REF}scripts/e2e.sh
 echo ${REF:-x}:scripts/check.sh
 ${REF}:scripts/check.sh
 bash ${REF}:scripts/e2e.sh
+find . -exec ${REF}:scripts/check.sh {} +
 cargo +nightly test^heavy-run cargo +nightly test
 cargo +nightly fmt && cargo +nightly build^cargo +nightly fmt && heavy-run cargo +nightly build
 cargo fmt-alias^heavy-run cargo fmt-alias

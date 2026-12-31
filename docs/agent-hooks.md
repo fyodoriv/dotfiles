@@ -195,8 +195,7 @@ the original exit status exactly once in a `done` record on descriptor 5.
   same process: `block-guard-limits-edit.sh`, `block-local-tests.sh`,
   `require-heavy-run.sh` and `block-dangerous-git.sh`. Each guard keeps its
   own fast exit and its own opt-out variable.
-- The queue guard passes eligible replacements to `prepend-endpoint-path.sh`.
-  Otherwise the dispatcher calls the PATH updater on the original input.
+- At the same time it runs `prepend-endpoint-path.sh` for the PATH update.
   The updater builds the PATH prefix only for commands that need it.
   Its JSON is the hook output, unless a guard blocks.
 - Exit 2 from any guard blocks the call with that guard's message. Other
@@ -719,19 +718,24 @@ scripts, `vitest`/`jest` with no file argument, `playwright test`, and `bats`
 on a folder or wildcard. Bats can run one named file or use `-f` or
 `--filter` with named files. It also blocks the other headless-browser entry points:
 `e2e*` and `ui*` package scripts, `npm exec`/`pnpm exec`/`yarn playwright test`,
-and `make e2e`, `make test-all`, or `make test-force` (`make -n` passes). It checks each part of a `&&`, `||`, `;`, or `|` chain.
+and `make e2e`, `make test-all`, or `make test-force` (`make -n` passes).
+Both test guards check each job in a chain and recognize quoted environment assignments.
 Single-file and single-test runs (`npx vitest run one.test.ts`, `bats tests/x.bats`,
 `pnpm ui -g login`, `playwright test tests/one.spec.ts`) pass. It also reads
 `pnpm --filter <pkg> e2e`, `pnpm dlx`, and `bunx playwright test`.
 Rust compilation (`cargo build`, `test`, `check`, `clippy`, `bench`, `run`,
 `rustc`, and direct `rustc`) must queue, including filtered Cargo tests.
-Unknown Rust tool invocations also refuse. Only the bounded version, help,
+The guard allows `cargo fmt` with its options and a literal toolchain selector.
+It still checks the rest of the chain. Unknown subcommands and aliases
+still refuse. The bounded version, help,
 metadata, project-location and sysroot inspection forms in the
 [caller coverage contract](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/queue-caller-coverage.md) pass unwrapped.
 The exact `verify` package script must queue even with a filename argument.
 Project gate scripts must queue too: `check.sh` (any mode but `inputs` and
 `--help`), `e2e.sh`, and `public-readiness.sh --first-run`, also through
 `bash`, `nice`, or `VAR=x` prefixes. `batch-gate.sh` queues itself and passes.
+The queue guard keeps a plain `${NAME}:` revision prefix in the same word
+as the path. Reading a revision with Git does not run the script.
 `pytest` (also as `uv run pytest`, `uvx pytest`, or `python -m pytest`) must
 queue when it runs in parallel (`-n N` with N above 0) or names no test file
 and no `-k` filter. One or more named `.py` files without `-n` pass. Added
@@ -740,9 +744,8 @@ beside another heavy job, and the Mac had to be forced off.
 Read-only discovery passes unwrapped: `command -v` or `command -V` (also with
 `-p`) followed only by literal names and output redirections such as
 `>/dev/null 2>&1`, and a lone `bats --version`, `-v`, `--help`, or `-h`.
-The guard checks each suite after a probe separately. A native call can
-queue the suite if the whole line meets the rules below. A probe with a
-command substitution and `command` without a lookup flag get no lookup exemption.
+The guard checks a suite after a probe separately. A probe with a command
+substitution and `command` without a lookup flag get no lookup exemption.
 The lookup allowance holds only for a top-level probe whose output feeds
 nothing. A probe inside `$(...)`, backticks, `sh -c`, or `eval` text refuses,
 and so does any probe when the command has a pipe (`|`, `|&`) or a process
@@ -760,11 +763,13 @@ inert documentation strings remain ignored. Each hook invocation owns only
 its input text and decision. This does not prove queue ownership or cover
 commands launched through other channels.
 
-Eligible native Bash calls use the exact retry directly. For example,
-`cd app && cargo build` becomes `cd app && heavy-run cargo build`.
+A refusal also prints the exact command to run instead, so the retry
+takes one step. The hook puts `heavy-run` in front of each heavy part
+and keeps the rest of the command as typed:
+`cd app && yarn test` becomes `cd app && heavy-run yarn test`.
 Shell keywords, `time`, `exec`, and `command` stay in front.
-When a retry needs a new call, the message tells Claude Code agents to
-set `run_in_background: true` because a queue wait can exceed the timeout.
+The message also tells Claude Code agents to set `run_in_background: true`,
+because a queued run can wait longer than the Bash timeout.
 The hook prints a suggestion only when it is sure that the suggestion is
 correct and safe to echo. It skips the suggestion when:
 
@@ -779,10 +784,10 @@ correct and safe to echo. It skips the suggestion when:
 - `block-local-tests.sh`, installed next to this hook, would refuse it
   (for example, `bats` or `make e2e` in a dotfiles checkout).
 
-For [#1206](https://github.com/fyodoriv/dotfiles/issues/1206), the
-[PATH and queue update](#path-hook-output) shares one response. A call
-without a recognized host envelope still gets the refusal and any safe
-retry on stderr. `HEAVY_RUN_HOOK=off` disables the queue guard alone.
+The hook refuses the call and prints any retry on stderr. The retry is a
+new Bash call, so the before-tool guards receive the wrapped command as
+input. This is the fallback in
+[#1206](https://github.com/fyodoriv/dotfiles/issues/1206).
 In the Claude Code and isolated Linux Codex controls, the before-tool
 observers saw the original command and the executor ran the replacement.
 See the [guard matrix and host results](#path-hook-output) for the Linux
@@ -948,38 +953,6 @@ for update fields. The matrix calls the rewriter and four guards directly.
 It passes five refused and five allowed strings as data only. Two of the
 strings name an explicit tool path that the hook replaces.
 
-Bash rewriter: `agent-hooks/require-heavy-run.sh`. The dispatcher runs
-all guards on the original. For an eligible queue update, the PATH
-updater returns the final command to the queue guard. It checks that
-command against the heavy command rules and the other three guards.
-A refusal on either input suppresses the update. Each proposal lasts
-only for that hook invocation.
-
-| Form | Result |
-| --- | --- |
-| Recognized simple commands joined by `&&` or `;` with an exact retry | Queue each heavy part. |
-| Optional final `2>&1`, output to a file, or one pipe to head, tail or tee | Keep the ending. |
-| Background suite without a fail-fast limit on that suite | Refuse. Suggest a limit when the runner is clear. |
-| Assignments, single background separators, escapes, substitutions, groups, ambiguous quotes or other syntax | Refuse a heavy call. |
-
-Both test guards check each job and recognize quoted environment assignments.
-Only arguments may contain quoted text in a rewrite. A suite limit belongs
-to its own command. The hook never inserts a limit into an automatic update.
-
-Claude Code receives no permission decision. The hook defaults a missing
-`run_in_background` to true. Only when it does so, it removes a timeout
-below 1,800,000 ms to keep the 30-minute default for queueing and execution.
-Explicit background and foreground calls keep their timeouts. A background
-task sends a completion notification. Auto mode still skips PATH changes.
-Codex receives allow and only the new command. If the wait yields a
-session handle, resume that session to get the result.
-
-Separate hook entries have no documented guarantee that both updates
-survive. Commands containing `sleep` or `ci-watch-fail-fast.sh` keep the
-refusal because Agentbrew can replace the input to adjust a wait.
-This conservative check also covers those words in arguments. Tabs and
-newlines stay on the printed retry path.
-
 | Host | Version | Case | Observed |
 | --- | --- | --- | --- |
 | Linux Bats | 43e2007d | Ten inputs including two managed paths | All 40 verdict pairs matched. |
@@ -1003,7 +976,7 @@ Claude. SessionStart writes the managed PATH to the Claude-provided
 `CLAUDE_ENV_FILE` for the Mac shell. The write preserves an active
 Agentbrew Git guard at the front of PATH. In accept-edits, don't-ask,
 and bypass-permissions modes, Bash skips the PATH prefix. Explicit shim
-changes and eligible queue updates still apply. Default,
+rewrites still apply. Default,
 auto, Codex, and legacy PreToolUse replies follow their existing routes.
 
 A shim rewrite changes a path only where the shell starts a program with it.

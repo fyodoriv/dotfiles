@@ -136,6 +136,14 @@ _strip_text() {
       return $s . join("", map { my $e = $_; $e =~ s/^(?!\x01)/\x01/mg; "\n$e\n" } @extra);
     }
     $_ = strip($_);
+    # Keep a plain revision prefix together before the queue guard splits
+    # brace groups. Preserve the basename so executable paths still match.
+    if ($ENV{HOOK_POLICY} eq "queue") {
+      my $revision = qr/\$\{([A-Za-z_]\w*)\}:/;
+      # A find action starts a program at its next word.
+      s/([ \t]-(?:exec|ok)(?:dir)?[ \t]+)(?=$revision)/$1;/g;
+      s/$revision/\$$1:/g;
+    }
     # Both guards split the masked text at semicolons. Keep redirections
     # and logical AND intact. The pipe in |& already separates commands.
     s/\|&/|/g;

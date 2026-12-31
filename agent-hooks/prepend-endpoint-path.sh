@@ -29,11 +29,6 @@ _resolve_dotfiles_dir() {
 
 # bash-hooks.sh has read the input already.
 input="${_dotfiles_hook_input-$(cat)}"
-_queue_candidate=
-if [ "${1-}" = --queue ]; then
-  _queue_candidate="${2:?missing queue command}"
-  _dotfiles_hook_command="$_queue_candidate"
-fi
 # One plutil call reads every top-level field below (#921). XML escapes <, >
 # and &, so no value can fake a key line. Input with a JSON null does not
 # convert; then each field costs its own plutil call.
@@ -65,10 +60,6 @@ if ! $_is_codex; then
 fi
 
 _emit_no_update() {
-  if [ "${_queue_candidate-}" ]; then
-    printf '%s' "$_queue_candidate"
-    return
-  fi
   if $_is_codex; then
     printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'
   elif $_is_claude; then
@@ -86,11 +77,6 @@ fi
 # plutil encodes the new command (one or two calls, no temp file: #921).
 _emit_updated_input() {
   local command="$1" updated slash="/"
-  # Inside the queue guard, return just the final command for validation.
-  if [ "${_queue_candidate-}" ]; then
-    printf '%s' "$command"
-    return
-  fi
   if $_is_claude; then
     # Claude replaces the whole tool input: keep its other fields.
     updated="$(printf '%s' "$input" \

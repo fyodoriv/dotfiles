@@ -175,12 +175,17 @@ _is_heavy() {
       return 1 ;;
     cargo)
       rest=(${raw[@]+"${raw[@]}"})
+      # Formatting stays light with a literal rustup toolchain selector.
+      if [[ "${rest[0]:-}" =~ ^\+[a-zA-Z0-9_.-]+$ && "${rest[1]:-}" = fmt ]]; then
+        return 1
+      fi
       # Toolchain selection does not make compilation a light command.
       case "${rest[0]:-}" in
         +stable) rest=("${rest[@]:1}") ;;
         +*) return 0 ;;
       esac
       case "${rest[*]-}" in
+        fmt|fmt\ *) return 1 ;;
         --version|-V|--help|help|"help build"|"build --help"|"test --help"|"metadata --no-deps --format-version 1"|"locate-project --message-format plain") return 1 ;;
       esac
       # Unknown subcommands, variable arguments and response files stay refused.
@@ -473,143 +478,10 @@ _suggest() {
 
 [ -n "$(_heavy_segments "$command")" ] || _tree_heavy "$command" || exit 0
 
-_check_siblings() {
-  local guard
-  for guard in block-guard-limits-edit.sh block-local-tests.sh block-dangerous-git.sh; do
-    (
-      # Native dispatch would read the already consumed stdin.
-      # shellcheck disable=SC2034
-      DOTFILES_NATIVE_GUARD_BYPASS=1
-      _dotfiles_hook_input="$1"
-      _dotfiles_hook_command="$2"
-      # shellcheck disable=SC1090
-      source "$_hook_dir/$guard"
-    ) >/dev/null || return 1
-  done
-}
-
-# Check the complete original before publishing any proposed replacement.
-_queue_update() {
-  local candidate="$1"
-  if [ "${_dotfiles_supervised-}" = 1 ]; then
-    candidate="$(
-      # shellcheck source=prepend-endpoint-path.sh
-      source "$_hook_dir/prepend-endpoint-path.sh" --queue "$candidate"
-    )" || return 1
-    [ -n "$candidate" ] || return 1
-  fi
-
-  # Emit only after both the original and the final command pass. Never
-  # ask for a second rewrite when the final command is still heavy.
-  if [ "$candidate" != "$1" ]; then
-    [ -z "$(_heavy_segments "$candidate")" ] || return 1
-    _tree_checks=0
-    ! _tree_heavy "$candidate" || return 1
-  fi
-  local result
-  result="$(printf '%s' "$input" | /usr/bin/perl -MJSON::PP -MEncode=decode_utf8 -e '
-    # A closed grammar. Separators cannot occur inside an accepted word.
-    # Keep the executable and launcher names literal. No shell evaluation.
-    sub eligible {
-      my ($text, $background) = @_;
-      return 1 if $text =~ /sleep|ci-watch-fail-fast\.sh/;
-      my $word = qr{[A-Za-z0-9_./:@%+,-]++};
-      my $arg = qr{(?:$word|--[\w-]+=$word|"[A-Za-z0-9_./:@%+, -]*+"|\x27[A-Za-z0-9_./:@%+, -]*+\x27)};
-      my $end = qr{(?: +2>&1)?(?: +> *$word| *\| *(?:(?:head|tail) +-[1-9][0-9]*|tee +$word))?};
-      my $needs_limit = 0;
-      for my $part (split /&&|;/, $text, -1) {
-        return 1 unless $part =~ /\A *($word(?: +$arg)*)$end *\z/;
-        my $cmd = $1;
-        # Mask argument text before looking for switches.
-        $cmd =~ s/"[^"]*"|\x27[^\x27]*\x27/Q/g;
-        $cmd =~ s/ +/ /g;
-        next if $cmd =~ m{\A(?:cd $word|pwd|git status|command -[vV] $word)\z};
-        $cmd =~ s{\A(?:time |exec |command )}{};
-        $cmd =~ s{\A(?:npx |bunx |(?:pnpm|npm) (?:exec|dlx) |uv run |python[0-9.]* -m )}{};
-        my ($tool, @args) = split / /, $cmd;
-        $tool =~ s{.*/}{};
-        my $sub = $args[0] // "";
-        next if $tool =~ /^(?:rustc|check\.sh|e2e\.sh|public-readiness\.sh)$/;
-        next if $tool eq "cargo" && $sub =~ /^(?:build|check|clippy|run|bench|doc|fmt|install)$/;
-        next if $cmd =~ /^(?:npm|pnpm|yarn) (?:run )?(?:build|lint)(?: |$)/;
-        next if $cmd =~ /^(?:make|gmake) (?:e2e|test-all|test-force)(?: |$)/;
-        return 1 unless $tool =~ /^(?:pytest|py\.test|bats|jest|vitest|playwright|npm|pnpm|yarn|go|bun)$/
-          || ($tool eq "cargo" && $sub =~ /^(?:test|nextest)$/);
-        next unless $background;
-        # Agentbrew checks the original foreground call. Require a limit
-        # on each suite before changing the call to a background task.
-        my ($options) = split / --(?: |$)/, $cmd, 2;
-        if ($tool eq "cargo" && $sub eq "nextest") {
-          next if $options !~ / (?:--nff|--no-fail-fast|--max-fail[ =]all)(?: |$)/
-            && ($options !~ / (?:--profile|-P)/ || $options =~ / (?:--fail-fast|--max-fail[ =][1-9][0-9]*)(?: |$)/);
-        } elsif ($tool =~ /^(?:pytest|py\.test)$/) {
-          next if $options =~ / (?:-x|--exitfirst|--maxfail[ =][1-9][0-9]*)(?: |$)/;
-        } elsif ($tool eq "bats") {
-          next if $options =~ / --abort(?: |$)/;
-        } elsif ($tool eq "go") {
-          next if $options =~ / -failfast(?:=true)?(?: |$)/;
-        } elsif ($tool eq "playwright") {
-          next if $options =~ / --max-failures[ =][1-9][0-9]*(?: |$)/;
-        } elsif ($options =~ / (?:--bail(?:=[1-9][0-9]*)?|--fail-fast)(?: |$)/) {
-          next;
-        }
-        $needs_limit = 1;
-      }
-      return $needs_limit ? 3 : 0;
-    }
-    my $d = decode_json(join "", <STDIN>);
-    exit 1 unless $d->{tool_name} eq "Bash" && $d->{hook_event_name} eq "PreToolUse";
-    my $args = $d->{tool_input};
-    exit 1 unless $args->{command} eq shift;
-    my $claude = !length($d->{turn_id}) && length($d->{permission_mode}) && length($d->{transcript_path});
-    my $status = eligible($args->{command}, $claude && ($args->{run_in_background} // 1));
-    $args->{command} = decode_utf8(shift);
-    my $o = {hookEventName => "PreToolUse", updatedInput => $args};
-    if (length $d->{turn_id}) {
-      $o->{permissionDecision} = "allow";
-      $o->{updatedInput} = {command => $args->{command}};
-      $o->{additionalContext} = "Command queued, wait for the tool result or resume the session if the wait yields.";
-    } elsif ($claude) {
-      my $default = !exists($args->{run_in_background}) && exists($args->{timeout}) && $args->{timeout} < 1800000;
-      delete $args->{timeout} if $default;
-      $args->{run_in_background} //= JSON::PP::true;
-      $o->{additionalContext} = $args->{run_in_background}
-        ? ($default ? "Command queued with 30 minutes by default, expect a background task notification."
-                    : "Command queued, the result arrives in a background task notification.")
-        : "Command queued, the result arrives in this tool call.";
-    } else { exit 1 }
-    print encode_json($d), "\n", $status, "\n", encode_json({hookSpecificOutput => $o});
-  ' "$command" "$candidate")" || return 1
-  if [ "${_dotfiles_supervised-}" != 1 ]; then
-    _check_siblings "$input" "$command" || return 2
-  fi
-  _check_siblings "${result%%$'\n'*}" "$candidate" || return 2
-  # A veto also suppresses a printed retry for a refused form.
-  result="${result#*$'\n'}"
-  case "${result%%$'\n'*}" in
-    0) ;;
-    3) return 3 ;;
-    *) return 1 ;;
-  esac
-  printf '%s\n' "${result#*$'\n'}"
-}
-
+# #1206: Refuse here so the retry gets its own before-tool guard checks (#883).
+# Keep the suggestion on stderr and leave stdout empty.
 reason='a full test suite or build must queue on the Mac-wide lock. Run this as `heavy-run <command>`.'
 if suggestion="$(_suggest "$command" 2>/dev/null)"; then
-  if _queue_update "$suggestion"; then
-    exit 0
-  else
-    case "$?" in
-      2) refuse "$reason" ;;
-      3)
-        case "$command" in
-          pytest|"uv run pytest"|"python -m pytest") suggestion+=" --maxfail=50" ;;
-          vitest|"vitest run"|jest|"npx vitest run"|"npx jest") suggestion+=" --bail=50" ;;
-          bats|"bats tests/"|"bats tests") suggestion="heavy-run bats --abort${command#bats}" ;;
-          *) refuse "$reason Add a fail-fast limit for each background suite or run in the foreground where permitted." ;;
-        esac ;;
-    esac
-  fi
   reason+="
 Run this exact command instead:
 $suggestion

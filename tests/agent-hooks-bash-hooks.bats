@@ -678,16 +678,22 @@ END" '.hookSpecificOutput.updatedInput.command | endswith($expected)'
   mkdir -p "$copy" "$TEST_DOTFILES/bin"
   cp -R agent-hooks lib "$copy/"
   for guard in block-guard-limits-edit.sh block-local-tests.sh block-dangerous-git.sh; do
+    # Keep the real guard for the original and the stdin check in _suggest.
+    # An early exit there can break the writer's pipe before final validation.
     cat > "$copy/agent-hooks/$guard" <<'GUARD'
 case "${_dotfiles_hook_command-}" in
   PATH=*"; heavy-run cargo test") echo "final refusal" >&2; exit 2 ;;
 esac
-exit 0
 GUARD
+    cat "agent-hooks/$guard" >> "$copy/agent-hooks/$guard"
     run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload 'cargo test' "$BATS_TEST_TMPDIR")"
     [ "$status" -eq 2 ]
     [ -z "$output" ]
-    grep -Fxq 'final refusal' "$BATS_TEST_TMPDIR/err"
+    grep -Fxq 'final refusal' "$BATS_TEST_TMPDIR/err" || {
+      echo "Missing final refusal from $guard"
+      cat "$BATS_TEST_TMPDIR/err"
+      return 1
+    }
     cp "agent-hooks/$guard" "$copy/agent-hooks/$guard"
   done
 }

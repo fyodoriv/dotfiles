@@ -236,6 +236,84 @@ PY
   done
 }
 
+# Pause the worker after its final write. The helper keeps both pipes open
+# until the supervisor kills the group, so EOF cannot mask a lost signal.
+exit_before_select() {
+  local copy="$BATS_TEST_TMPDIR/copy" guard
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  for guard in "${GUARDS[@]}" prepend-endpoint-path.sh; do
+    printf ':\n' > "$copy/agent-hooks/$guard"
+  done
+  printf 'sleep 4 &\nexit 0\n' > "$copy/agent-hooks/block-local-tests.sh"
+  if [ "$1" = 2 ]; then
+    printf 'refuse "fixture refusal"\n' > "$copy/agent-hooks/require-heavy-run.sh"
+  fi
+  sed -i.bak '/^printf .output\\n./a\
+: > "$BATS_TEST_TMPDIR/written"\
+read -r -t 3 _ < "$BATS_TEST_TMPDIR/release"
+' "$copy/agent-hooks/bash-hooks.sh"
+  mkfifo "$BATS_TEST_TMPDIR/release"
+  cat > "$copy/ExitBeforeSelect.pm" <<'PERL'
+package ExitBeforeSelect;
+use Time::HiRes qw(time);
+my $dir = $ENV{BATS_TEST_TMPDIR};
+my $released;
+BEGIN { *CORE::GLOBAL::select = sub {
+  return CORE::select($_[0], $_[1], $_[2], $_[3])
+    unless defined $_[0] && $_[3] && !$released;
+  # Drain every write before releasing the worker in the blocking call.
+  while (1) {
+    my $written = -e "$dir/written";
+    my $ready = $_[0];
+    my $n = CORE::select($ready, undef, undef, $written ? 0 : 0.005);
+    if ($n) { $_[0] = $ready; return $n }
+    last if $written;
+  }
+  $released = 1;
+  my $handler = $SIG{CHLD};
+  my $seen;
+  $SIG{CHLD} = sub { $handler->(@_); $seen = 1 };
+  open my $go, ">", "$dir/release" or die;
+  print $go "\n";
+  close $go or die;
+  CORE::select(undef, undef, undef, 0.001) until $seen;
+  my $start = time;
+  my $n = CORE::select($_[0], undef, undef, $_[3]);
+  local $! = $!;
+  open my $log, ">", "$dir/wait" or die;
+  print $log time() - $start;
+  close $log or die;
+  return $n;
+}; }
+1;
+PERL
+  run python3 - "$copy" "$1" <<'PY'
+import os, subprocess, sys, time
+root, expected = sys.argv[1:]
+start = time.monotonic()
+p = subprocess.run([root + "/agent-hooks/bash-hooks.sh"], timeout=5,
+                   env=dict(os.environ, PERL5LIB=root, PERL5OPT="-MExitBeforeSelect"),
+                   input=b'{"tool_input":{"command":"true"}}', capture_output=True)
+elapsed = time.monotonic() - start
+with open(os.environ["BATS_TEST_TMPDIR"] + "/wait") as log:
+    print(f"exit={p.returncode} elapsed={elapsed:.4f} select={log.read()}")
+assert p.returncode == int(expected) and not p.stdout
+assert p.stderr == (b"BLOCKED: fixture refusal\n" if expected == "2" else b"")
+assert elapsed < 0.5
+PY
+  echo "# $output" >&3
+  [ "$status" -eq 0 ]
+}
+
+@test "worker exit just before select wakes the supervisor" {
+  exit_before_select 0
+}
+
+@test "worker exit just before select preserves the refusal" {
+  exit_before_select 2
+}
+
 # Inject only in this hook invocation. Record the real backup PID before
 # denying the worker start so the parent can check cleanup.
 failed_start() {
@@ -676,6 +754,28 @@ PY
   p="$(payload "cat > a.txt <<'END'
 $body
 END" "$PWD")"
+  # Temporary PR measurement. Remove before handoff.
+  run perl scripts/bash-hooks-benchmark.pl --runs 20 --payload "$p" ./agent-hooks/bash-hooks.sh
+  echo "# 60 KB $output" >&3
+  [ "$status" -eq 0 ]
+  # The timer redirects stdout and stderr. Identify any process that still
+  # has the report pipe on fd 5 when the worker has exited.
+  mkdir "$BATS_TEST_TMPDIR/trace"
+  cp -R agent-hooks lib "$BATS_TEST_TMPDIR/trace/"
+  sed -i.bak '/^    my \$status = \$?;/a\
+    my $pipe = readlink "/proc/$$/fd/" . fileno($reports);\
+    open my $trace, ">", "$ENV{BATS_TEST_TMPDIR}/holders" or die;\
+    for (glob "/proc/[0-9]*/fd/5") {\
+      next unless defined $pipe && readlink($_) eq $pipe;\
+      s{fd/5$}{comm};\
+      open my $comm, "<", $_ or next;\
+      print $trace scalar <$comm>;\
+    }\
+    close $trace;
+' "$BATS_TEST_TMPDIR/trace/agent-hooks/bash-hooks.sh"
+  run hook "$BATS_TEST_TMPDIR/trace/agent-hooks/bash-hooks.sh" "$p"
+  [ "$status" -eq 0 ]
+  echo "# fd 5 holders: $(cat "$BATS_TEST_TMPDIR/holders")" >&3
   run perl -MTime::HiRes=time -e '
     my $start = time;
     $SIG{ALRM} = "DEFAULT";

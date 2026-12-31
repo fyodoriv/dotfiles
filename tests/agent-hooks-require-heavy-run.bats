@@ -304,7 +304,7 @@ CASES
   done
 }
 
-@test "#1206: native hook input keeps refusals on stderr and emits no update" {
+@test "#1206: native calls queue once unless local tests are forbidden" {
   local plain="$BATS_TEST_TMPDIR/plain" checkout="$BATS_TEST_TMPDIR/checkout"
   local err="$BATS_TEST_TMPDIR/stderr" host cwd command envelope json
   mkdir -p "$plain" "$checkout/agent-hooks" "$checkout/bin"
@@ -326,19 +326,22 @@ CASES
       '$envelope + {hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$cwd,tool_input:{command:$command}}')"
     run env -u DOTFILES_ALLOW_LOCAL_TESTS -u HEAVY_RUN_HOOK bash -c \
       'printf "%s" "$1" | "$2" 2>"$3"' _ "$json" "$HOOK" "$err"
-    [ "$status" -eq 2 ] && [ -z "$output" ] || {
-      echo "$host: expected exit 2 and empty stdout, got $status ($output)"
-      return 1
-    }
-    grep -Fq 'must queue on the Mac-wide lock' "$err"
     if [ "$host" = checkout ]; then
-      if grep -Fq 'Run this exact command instead:' "$err"; then
-        echo "checkout: got a retry for a forbidden local suite"
-        return 1
-      fi
+      [ "$status" -eq 2 ] && [ -z "$output" ]
+      grep -Fq 'must queue on the Mac-wide lock' "$err"
+      ! grep -Fq 'Run this exact command instead:' "$err"
+      continue
+    fi
+    [ "$status" -eq 0 ]
+    [ ! -s "$err" ]
+    jq -e '.hookSpecificOutput | .updatedInput.command == "heavy-run cargo test" and
+      (.additionalContext | contains("queued"))' <<<"$output"
+    if [ "$host" = codex ]; then
+      jq -e '.hookSpecificOutput | .permissionDecision == "allow" and
+        (.updatedInput | keys == ["command"])' <<<"$output"
     else
-      grep -Fxq 'heavy-run cargo test' "$err"
-      grep -Fq 'set run_in_background: true' "$err"
+      jq -e '.hookSpecificOutput | (has("permissionDecision") | not) and
+        .updatedInput.run_in_background == true' <<<"$output"
     fi
   done
 }

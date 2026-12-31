@@ -60,7 +60,46 @@ agentfile_hooks() {
   sources="$(git grep -lE 'updatedInput|updated_input|updatedCommand' -- Agentfile.yaml agent-hooks/)"
   rows="$(awk -F'`' '/^Bash rewriter: `agent-hooks\// {print $2}' docs/agent-hooks.md)"
   [ "$sources" = "$rows" ] || { printf 'sources=%s guide=%s\n' "$sources" "$rows"; return 1; }
-  [ "$rows" = "agent-hooks/prepend-endpoint-path.sh" ]
+  [ "$rows" = $'agent-hooks/prepend-endpoint-path.sh\nagent-hooks/require-heavy-run.sh' ]
+}
+
+@test "#1206: both native hosts get one PATH and queue replacement" {
+  local host json
+  mkdir -p "$TEST_DOTFILES/bin"
+  for host in claude codex; do
+    json="$(payload 'cargo test' "$BATS_TEST_TMPDIR")"
+    if [ "$host" = codex ]; then json="$(jq '.turn_id="fixture"' <<<"$json")"; fi
+    run hook ./agent-hooks/bash-hooks.sh "$json"
+    [ "$status" -eq 0 ]
+    [ ! -s "$BATS_TEST_TMPDIR/err" ]
+    jq -se 'length == 1 and (.[0].hookSpecificOutput.updatedInput.command |
+      startswith("PATH=") and endswith("; heavy-run cargo test"))' <<<"$output"
+  done
+}
+
+@test "#1206: a duplicate part must never leave a second test outside the queue" {
+  local copy="$BATS_TEST_TMPDIR/mutant"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  cat > "$copy/agent-hooks/require-heavy-run.sh" <<'FAULT'
+# Temporary mutation for the red test. Wrap only the first identical part.
+if [ "$_dotfiles_hook_command" = 'cargo test; cargo test' ]; then
+  printf '%s\n' '{"hookSpecificOutput":{"updatedInput":{"command":"heavy-run cargo test; cargo test"}}}'
+  exit 0
+fi
+
+FAULT
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload 'cargo test; cargo test' "$BATS_TEST_TMPDIR")"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/err")" = 'BLOCKED: a full test suite or build must queue on the Mac-wide lock. Run this as `heavy-run <command>`.' ]
+}
+
+@test "#1206: a Git refusal wins over a queue change" {
+  run hook ./agent-hooks/bash-hooks.sh "$(payload 'git reset --hard && cargo test' "$BATS_TEST_TMPDIR")"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  grep -Fq 'reset' "$BATS_TEST_TMPDIR/err"
 }
 
 @test "the PATH rewrite preserves all four guard verdicts on ten inert inputs" {

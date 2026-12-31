@@ -3,6 +3,19 @@
 load test_helper
 bats_require_minimum_version 1.5.0
 
+@test "#1206: a combined update preserves explicit Claude arguments" {
+  local json
+  mkdir -p "$TEST_DOTFILES/bin"
+  json="$(jq -cn --arg cwd "$BATS_TEST_TMPDIR" '{tool_name:"Bash",cwd:$cwd,
+    permission_mode:"default",hook_event_name:"PreToolUse",transcript_path:"fixture",
+    tool_input:{command:"cargo test",timeout:4000,description:"fixture",run_in_background:false}}')"
+  run bash -c 'printf "%s" "$1" | ./agent-hooks/bash-hooks.sh' _ "$json"
+  [ "$status" -eq 0 ]
+  jq -e '.hookSpecificOutput | (has("permissionDecision") | not) and
+    (.updatedInput | .timeout == 4000 and .description == "fixture" and
+      .run_in_background == false and (.command | endswith("; heavy-run cargo test")))' <<<"$output"
+}
+
 @test "prepend-endpoint-path: allows non-shell tools unchanged" {
   run bash -c 'echo "{\"tool_name\": \"Read\", \"tool_input\": {}}" | ./agent-hooks/prepend-endpoint-path.sh'
   [ "$status" -eq 0 ]

@@ -690,6 +690,13 @@ bytes, `sysctl vm.swapusage` gives swap used in bytes, and `df /` gives bytes
 available to the root filesystem. The memory fields name page categories.
 Free pages alone do not measure all available RAM.
 
+When a Netdata chart is missing, its viewer card can show a current macOS
+reading with the source and unit. The viewer shows CPU busy as a percent,
+free memory pages and swap used in byte units, and free space on `/` in
+byte units. These cards have no history plot. If the reading is missing,
+the card stays out of the layout. A recovered Netdata chart takes over on
+the next refresh.
+
 Each native command can run for up to three seconds. The commands can run
 in parallel and only run for failed charts. A failed chart stays absent and
 its error stays in `errors`. If a native command also fails, `errors` names

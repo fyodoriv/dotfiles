@@ -31,22 +31,39 @@ function spark(a,max,label){
 }
 const tile=(t,big,sub,chart="")=>`<div class="card"><h2>${t}</h2><div class="big">${big}</div><div class="sub">${sub}</div>${chart}</div>`;
 const table=(t,head,rows)=>`<div class="card"><h2>${t}</h2><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+function formatBytes(bytes){
+  for(const [unit,size] of [["GiB",1024**3],["MiB",1024**2],["KiB",1024]]){
+    if(bytes>=size) return `${(bytes/size).toFixed(1)} ${unit}`;
+  }
+  return `${bytes} B`;
+}
+function addNativeTile(tiles,title,reading,field,format){
+  const value=reading?.[field], source=reading?.source;
+  if(Number.isFinite(value) && value>=0 && typeof source==="string" && source.trim()){
+    tiles.push(tile(title,format(value),`Current · ${esc(source)}`));
+  }
+}
 async function tick(){
   try{
     const d=await (await fetch("/data")).json(), t=[], b=[];
+    const native=d.native ?? {};
     if(d.load){const l=col(d.load,"load1");
       t.push(tile("Load (1 min)",last(l).toFixed(2),`5 min ${last(col(d.load,"load5")).toFixed(2)} · 15 min ${last(col(d.load,"load15")).toFixed(2)} · ${d.cores} cores`,spark(l,0,"Load")));}
     else t.push(tile("Load (1 min)",d.oslo[0].toFixed(2),`5 min ${d.oslo[1].toFixed(2)} · 15 min ${d.oslo[2].toFixed(2)} · ${d.cores} cores · from macOS, Netdata is not answering`));
     if(d.cpu){const c=d.cpu.rows.map(r=>r.slice(1).reduce((x,y)=>x+y,0));
       t.push(tile("CPU busy",last(c).toFixed(0)+"%","all cores",spark(c,100,"CPU")));}
+    else addNativeTile(t,"CPU busy",native.cpu,"busy_percent",value=>value.toFixed(0)+"%");
     if(d.ram){const free=["free","inactive","purgeable","speculative"];
       const used=d.ram.rows.map(r=>d.ram.labels.reduce((s,n,i)=>free.includes(n)?s:s+r[i+1],0));
       const total=d.ram.rows.at(-1).slice(1).reduce((x,y)=>x+y,0);
       t.push(tile("Memory used",(last(used)/1024).toFixed(1)+" GiB",`of ${(total/1024).toFixed(0)} GiB · compressed ${(last(col(d.ram,"compressor"))/1024).toFixed(1)} GiB`,spark(used,total,"Memory")));}
+    else addNativeTile(t,"Free memory pages",native.ram,"free_bytes",formatBytes);
     if(d.swap){const u=col(d.swap,"used");
       t.push(tile("Swap used",(last(u)/1024).toFixed(1)+" GiB","",spark(u,0,"Swap")));}
+    else addNativeTile(t,"Swap used",native.swap,"used_bytes",formatBytes);
     if(d.disk){const r=d.disk.rows[0],v=n=>r[d.disk.labels.indexOf(n)+1];
       t.push(tile("Disk /",v("avail").toFixed(0)+" GiB free",`${v("used").toFixed(0)} GiB used on this volume`));}
+    else addNativeTile(t,"Disk /",native.disk,"available_bytes",value=>formatBytes(value)+" free");
     if(d.io){const rd=col(d.io,d.io.labels[0]).map(Math.abs),wr=col(d.io,d.io.labels[1]).map(Math.abs),sum=rd.map((v,i)=>v+wr[i]);
       t.push(tile("Disk traffic",(last(sum)/1024).toFixed(1)+" MiB/s",`read ${(last(rd)/1024).toFixed(1)} · write ${(last(wr)/1024).toFixed(1)}`,spark(sum,0,"Disk traffic")));}
     if(d.procs){

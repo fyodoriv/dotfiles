@@ -324,7 +324,7 @@ assert m.ask("mac-dashboard", m.MAC_PROBE.replace("8765", str(s.server_port))) i
 PY
 }
 
-@test "the Mac page keeps charts, and preserves native load and errors during a chart outage" {
+@test "the Mac page shows current native readings only while their Netdata charts are absent" {
   node - "$REPO_ROOT/lib/mac-dashboard.html" <<'JS'
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -339,21 +339,48 @@ const common = {
   heavy: { jobs: [], notes: ['fixture queue idle'] },
 };
 
-async function render(snapshot) {
+const native = {
+  load: { source: 'os.getloadavg', averages: common.oslo },
+  cpu: { source: 'iostat', busy_percent: 30 },
+  ram: { source: 'vm_stat', free_bytes: 512 * 1024 ** 2 },
+  swap: { source: 'sysctl vm.swapusage', used_bytes: 0 },
+  disk: { source: 'df /', available_bytes: 40 * 1024 ** 3 },
+};
+const card = (title, value, source) =>
+  `<h2>${title}</h2><div class="big">${value}</div><div class="sub">Current · ${source}</div>`;
+const nativeCards = [
+  card('CPU busy', '30%', 'iostat'),
+  card('Free memory pages', '512.0 MiB', 'vm_stat'),
+  card('Swap used', '0 B', 'sysctl vm.swapusage'),
+  card('Disk /', '40.0 GiB free', 'df /'),
+];
+
+async function render(...snapshots) {
+  let nextTick;
   const nodes = { tiles: {}, tables: {}, status: {} };
   await vm.runInNewContext(script, {
     document: { getElementById: id => nodes[id] },
     fetch: async url => {
       assert.equal(url, '/data');
+      const snapshot = snapshots.shift();
+      if (snapshot instanceof Error) throw snapshot;
       return { json: async () => snapshot };
     },
-    setTimeout: (callback, delay) => assert.equal(delay, 5000),
+    setTimeout: (callback, delay) => {
+      assert.equal(delay, 5000);
+      nextTick = callback;
+    },
   });
-  return { tiles: nodes.tiles.innerHTML, tables: nodes.tables.innerHTML, status: nodes.status.textContent };
+  const frames = [];
+  while (true) {
+    frames.push({ tiles: nodes.tiles.innerHTML, tables: nodes.tables.innerHTML, status: nodes.status.textContent });
+    if (!snapshots.length) return frames;
+    await nextTick();
+  }
 }
 
 (async () => {
-  const healthy = await render({
+  const healthySnapshot = {
     ...common,
     errors: [],
     load: series(['load1', 'load5', 'load15'], [2, 1, 0.5]),
@@ -362,23 +389,51 @@ async function render(snapshot) {
     swap: series(['used'], [1024]),
     disk: series(['avail', 'used'], [90, 10]),
     io: series(['read', 'write'], [1024, -512]),
-  });
+  };
+  const [healthy] = await render(healthySnapshot);
   for (const title of ['CPU busy', 'Memory used', 'Swap used', 'Disk /', 'Disk traffic']) {
     assert.ok(healthy.tiles.includes(title), title);
   }
   assert.ok(healthy.tiles.includes('aria-label="Load, last 10 minutes"'));
   assert.ok(!healthy.status.includes('FAILED'));
 
-  const degraded = await render({
-    ...common,
-    errors: ['load: TimeoutError', 'io: TimeoutError'],
-    native: { load: { source: 'os.getloadavg', averages: common.oslo }, cpu: { source: 'iostat', busy_percent: 30 } },
-  });
+  const errors = ['load: TimeoutError', 'cpu: TimeoutError', 'ram: StaleChartError',
+    'swap: TimeoutError', 'disk: StaleChartError', 'io: IncompleteIOChartError'];
+  const degradedSnapshot = { ...common, errors, native };
+  const [degraded, offline, recovered] = await render(
+    degradedSnapshot, new Error('fixture disconnected'), healthySnapshot,
+  );
   assert.ok(degraded.tiles.includes('6.00') && degraded.tiles.includes('from macOS'));
   assert.ok(!degraded.tiles.includes('<svg') && !degraded.tiles.includes('Disk traffic'));
-  assert.ok(degraded.status.includes('FAILED: load: TimeoutError, io: TimeoutError'));
+  assert.ok(degraded.status.includes('FAILED: ' + errors.join(', ')));
   assert.equal(degraded.tables, healthy.tables);
   assert.ok(degraded.tables.includes('fixture-program') && degraded.tables.includes('fixture queue idle'));
+  const rendered = nativeCards.filter(markup => degraded.tiles.includes(markup));
+  assert.equal(rendered.length, 4, 'expected 4 current native cards');
+  assert.ok(!degraded.tiles.includes('Memory used'));
+  assert.equal(offline.tiles, degraded.tiles);
+  assert.match(offline.status, /Numbers below are old/);
+  assert.equal(recovered.tiles, healthy.tiles);
+  assert.ok(!recovered.status.includes('FAILED'));
+
+  const [partial] = await render({
+    ...degradedSnapshot,
+    cpu: healthySnapshot.cpu,
+    native: {
+      ...native,
+      ram: { source: 'vm_stat', active_bytes: 1024 ** 3 },
+      swap: { source: 'sysctl vm.swapusage', used_bytes: null },
+      disk: { source: 'df /', available_bytes: 0 },
+    },
+  });
+  assert.match(partial.tiles, /aria-label="CPU, last 10 minutes"/);
+  assert.ok(!partial.tiles.includes('iostat'));
+  assert.ok(!partial.tiles.includes('Free memory pages') && !partial.tiles.includes('Swap used'));
+  assert.ok(partial.tiles.includes(card('Disk /', '0 B free', 'df /')));
+
+  const [missing] = await render({ ...common, errors });
+  assert.equal((missing.tiles.match(/<h2>/g) || []).length, 1);
+  assert.ok(missing.status.includes('FAILED: ' + errors.join(', ')));
 })().catch(error => { console.error(error); process.exitCode = 1; });
 JS
 }

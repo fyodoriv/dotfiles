@@ -152,6 +152,11 @@ Supervised Git checks use GNU timeout's `--foreground` option so that
 
 The dispatcher blocks with exit 2 if supervision fails, a signal kills
 the worker or an individual check, or the call exceeds 45 seconds.
+If the supervisor cannot fork its backup or worker, or Bash reports a
+failed guard launch, the message names the process limit as a possible
+cause. Wait one minute and send the same command again. The command was
+not checked. A timeout still gives the advice about long commands.
+Every failed start refuses.
 Standalone and supervised guards call `refuse` from `agent-hooks/refuse.sh`.
 It ignores SIGPIPE, uses the shell's printf without temporary storage and
 exits 2 even if the diagnostic fails. Call it without arguments to relay

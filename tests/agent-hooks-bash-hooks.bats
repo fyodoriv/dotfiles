@@ -227,7 +227,7 @@ PY
   local copy="$BATS_TEST_TMPDIR/copy" code
   mkdir -p "$copy"
   cp -R agent-hooks lib "$copy/"
-  for code in 141 255; do
+  for code in 75 128 141 254 255; do
     printf 'echo updated\nexit %s\n' "$code" > "$copy/agent-hooks/prepend-endpoint-path.sh"
     run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload "echo hello" /tmp)"
     [ "$status" -eq "$code" ]
@@ -243,7 +243,7 @@ failed_start() {
   mkdir -p "$copy"
   cp -R agent-hooks lib "$copy/"
   for guard in "${GUARDS[@]}"; do
-    printf '%s\n' 'touch "$BATS_TEST_TMPDIR/ran"' > "$copy/agent-hooks/$guard"
+    printf '%s\n' ': > "$BATS_TEST_TMPDIR/ran"' > "$copy/agent-hooks/$guard"
   done
   cat > "$copy/FailFork.pm" <<'PERL'
 package FailFork;
@@ -294,6 +294,20 @@ PERL
     refuse --timed test
   '
   [ "$status" -eq 2 ]
+}
+
+@test "a refused guard launch gives the process limit advice" {
+  [ "$EUID" -ne 0 ] || skip "root bypasses the process limit"
+  local copy="$BATS_TEST_TMPDIR/copy"
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  sed '/^for _dotfiles_guard in/i\
+ulimit -u 1 || exit 99
+' agent-hooks/bash-hooks.sh > "$copy/agent-hooks/bash-hooks.sh"
+  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload true /tmp)"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "BLOCKED: This computer cannot start another process now. Its process limit may be reached. The command was not checked. No step ran. Wait one minute, then send the same command again." ]
 }
 
 @test "a signal killing the worker blocks instead of returning a high exit code" {

@@ -5,7 +5,7 @@
 # This hook starts once: it reads the input once with bash builtins, reads the
 # command once, and runs each guard in a forked subshell (no new
 # program, no second PATH bootstrap). Each guard keeps its own fast exit.
-# The endpoint PATH update runs at the same time; its JSON is this hook's
+# The queue guard can supply the command to the PATH updater. Its JSON is this hook's
 # output, unless a guard blocks (exit 2) with its message on stderr.
 # Each guard still works as a standalone hook with the same verdicts.
 
@@ -195,12 +195,13 @@ unset _dotfiles_hook_cwd
 # shellcheck disable=SC2034 # read by native-dispatch.sh in the Git guard
 DOTFILES_NATIVE_GUARD_BYPASS=1
 
-_dotfiles_guards=(block-guard-limits-edit.sh block-local-tests.sh require-heavy-run.sh block-dangerous-git.sh)
+_dotfiles_guards=(block-guard-limits-edit.sh block-local-tests.sh block-dangerous-git.sh require-heavy-run.sh)
 _dotfiles_guard_pids=()
 set +e
 # Each guard runs in a forked subshell, side by side, like separate hooks did.
-# Both streams go to the private diagnostic pipe, separate from fd 5.
+# Capture the last guard's proposal separately from diagnostics and fd 5.
 for _dotfiles_guard in "${_dotfiles_guards[@]}"; do
+  if [ "$_dotfiles_guard" = require-heavy-run.sh ]; then break; fi
   (
     # The dispatcher owns EXIT here and in the updater. Sourced code must
     # preserve the original status and the single completion on fd 5.
@@ -210,8 +211,25 @@ for _dotfiles_guard in "${_dotfiles_guards[@]}"; do
   ) </dev/null >&2 &
   _dotfiles_guard_pids+=("$!")
 done
+_dotfiles_queue="$(
+  trap 'printf "done require-heavy-run.sh %d\n" "$?" >&5' EXIT
+  # shellcheck source=require-heavy-run.sh
+  source "$_dotfiles_hook_dir/require-heavy-run.sh" </dev/null
+)"
+_dotfiles_status=$?
+printf 'wait require-heavy-run.sh %d\n' "$_dotfiles_status"
+_dotfiles_blocked=0
+if [ "$_dotfiles_status" -ne 0 ]; then
+  [ -z "$_dotfiles_queue" ] || printf '%s\n' "$_dotfiles_queue" >&2
+  _dotfiles_queue=
+  if [ "$_dotfiles_status" -eq 2 ]; then _dotfiles_blocked=1; fi
+fi
 _dotfiles_output="$(
   trap 'printf "done updater %d\n" "$?" >&5' EXIT
+  if [ -n "$_dotfiles_queue" ]; then
+    printf '%s\n' "$_dotfiles_queue"
+    exit 0
+  fi
   # shellcheck source=prepend-endpoint-path.sh
   source "$_dotfiles_hook_dir/prepend-endpoint-path.sh" </dev/null
 )"
@@ -220,8 +238,7 @@ printf 'wait updater %d\n' "$_dotfiles_output_status"
 
 # Only the supervisor can tell an explicit exit from a signal. It checks
 # each wait against its EXIT record before publishing any PATH output.
-_dotfiles_blocked=0
-for _dotfiles_i in "${!_dotfiles_guards[@]}"; do
+for _dotfiles_i in "${!_dotfiles_guard_pids[@]}"; do
   wait "${_dotfiles_guard_pids[$_dotfiles_i]}" 2>/dev/null
   _dotfiles_status=$?
   printf 'wait %s %d\n' "${_dotfiles_guards[$_dotfiles_i]}" "$_dotfiles_status"

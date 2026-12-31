@@ -473,10 +473,77 @@ _suggest() {
 
 [ -n "$(_heavy_segments "$command")" ] || _tree_heavy "$command" || exit 0
 
-# #1206: Refuse here so the retry gets its own before-tool guard checks (#883).
-# Keep the suggestion on stderr and leave stdout empty.
+_check_siblings() {
+  local guard
+  for guard in block-guard-limits-edit.sh block-local-tests.sh block-dangerous-git.sh; do
+    (
+      # Native dispatch would read the already consumed stdin.
+      # shellcheck disable=SC2034
+      DOTFILES_NATIVE_GUARD_BYPASS=1
+      _dotfiles_hook_input="$1"
+      _dotfiles_hook_command="$2"
+      # shellcheck disable=SC1090
+      source "$_hook_dir/$guard"
+    ) >/dev/null || return 1
+  done
+}
+
+# A second entry could replace the whole call with its original command.
+# Match the prerequisites of Agentbrew's wait and CI watcher updates.
+_queue_update() {
+  local candidate="$1"
+  case "$command" in *sleep*|*ci-watch-fail-fast.sh*) return 1 ;; esac
+  # _suggest permits tabs and newlines for the printed retry only.
+  [[ "$command" != *$'\t'* && "$command" != *$'\n'* ]] || return 1
+  if [ "${_dotfiles_supervised-}" = 1 ]; then
+    candidate="$(
+      # shellcheck source=prepend-endpoint-path.sh
+      source "$_hook_dir/prepend-endpoint-path.sh" --queue "$candidate"
+    )" || return 1
+    [ -n "$candidate" ] || return 1
+  fi
+
+  # Emit only after both the original and the final command pass. Never
+  # ask for a second rewrite when the final command is still heavy.
+  if [ "$candidate" != "$1" ]; then
+    [ -z "$(_heavy_segments "$candidate")" ] || return 1
+    _tree_checks=0
+    ! _tree_heavy "$candidate" || return 1
+  fi
+  local result
+  result="$(printf '%s' "$input" | /usr/bin/perl -MJSON::PP -MEncode=decode_utf8 -e '
+    my $d = decode_json(join "", <STDIN>);
+    exit 1 unless $d->{tool_name} eq "Bash" && $d->{hook_event_name} eq "PreToolUse";
+    my $args = $d->{tool_input};
+    exit 1 unless $args->{command} eq shift;
+    $args->{command} = decode_utf8(shift);
+    my $o = {hookEventName => "PreToolUse", updatedInput => $args};
+    if (length $d->{turn_id}) {
+      $o->{permissionDecision} = "allow";
+      $o->{updatedInput} = {command => $args->{command}};
+      $o->{additionalContext} = "Command queued, wait for the tool result or resume the session if the wait yields.";
+    } elsif (length $d->{permission_mode} && length $d->{transcript_path}) {
+      $args->{run_in_background} //= JSON::PP::true;
+      $o->{additionalContext} = $args->{run_in_background}
+        ? "Command queued, the result arrives in a background task notification."
+        : "Command queued, the result arrives in this tool call.";
+    } else { exit 1 }
+    print encode_json($d), "\n", encode_json({hookSpecificOutput => $o});
+  ' "$command" "$candidate")" || return 1
+  if [ "${_dotfiles_supervised-}" != 1 ]; then
+    _check_siblings "$input" "$command" || return 2
+  fi
+  _check_siblings "${result%%$'\n'*}" "$candidate" || return 2
+  printf '%s\n' "${result#*$'\n'}"
+}
+
 reason='a full test suite or build must queue on the Mac-wide lock. Run this as `heavy-run <command>`.'
 if suggestion="$(_suggest "$command" 2>/dev/null)"; then
+  if _queue_update "$suggestion"; then
+    exit 0
+  elif [ "$?" -eq 2 ]; then
+    refuse "$reason"
+  fi
   reason+="
 Run this exact command instead:
 $suggestion

@@ -78,18 +78,7 @@ agentfile_hooks() {
 }
 
 @test "#1206: a duplicate part must never leave a second test outside the queue" {
-  local copy="$BATS_TEST_TMPDIR/mutant"
-  mkdir -p "$copy"
-  cp -R agent-hooks lib "$copy/"
-  cat > "$copy/agent-hooks/require-heavy-run.sh" <<'FAULT'
-# Temporary mutation for the red test. Wrap only the first identical part.
-if [ "$_dotfiles_hook_command" = 'cargo test; cargo test' ]; then
-  printf '%s\n' '{"hookSpecificOutput":{"updatedInput":{"command":"heavy-run cargo test; cargo test"}}}'
-  exit 0
-fi
-
-FAULT
-  run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload 'cargo test; cargo test' "$BATS_TEST_TMPDIR")"
+  run hook ./agent-hooks/bash-hooks.sh "$(payload 'cargo test; cargo test' "$BATS_TEST_TMPDIR")"
   [ "$status" -eq 2 ]
   [ -z "$output" ]
   [ "$(cat "$BATS_TEST_TMPDIR/err")" = 'BLOCKED: a full test suite or build must queue on the Mac-wide lock. Run this as `heavy-run <command>`.' ]
@@ -100,6 +89,7 @@ FAULT
   [ "$status" -eq 2 ]
   [ -z "$output" ]
   grep -Fq 'reset' "$BATS_TEST_TMPDIR/err"
+  ! grep -Fq 'Run this exact command instead:' "$BATS_TEST_TMPDIR/err"
 }
 
 @test "the PATH rewrite preserves all four guard verdicts on ten inert inputs" {
@@ -138,7 +128,7 @@ FAULT
 block-guard-limits-edit.sh|/usr/bin/grep -n a README.md > guard-limits.env
 block-guard-limits-edit.sh|echo x > guard-limits.env
 block-local-tests.sh|bats tests/x.bats
-require-heavy-run.sh|npm test
+require-heavy-run.sh|FOO=1 npm test
 block-dangerous-git.sh|git reset --hard
 CASES
 }
@@ -208,7 +198,7 @@ PY
   local repo c p want_status want_err got_out g
   repo="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   mkdir -p "$TEST_DOTFILES/bin"
-  for c in "git status --short" "git reset --hard" "git stash drop" "npm test" \
+  for c in "git status --short" "git reset --hard" "git stash drop" "FOO=1 npm test" \
     "bats tests/x.bats" "make lint" "echo x > ~/.config/dotfiles/guard-limits.env" \
     "cat ~/.config/dotfiles/guard-limits.env" "/usr/bin/grep -n a README.md" ""; do
     p="$(payload "$c" "$repo")"
@@ -238,7 +228,8 @@ PY
   mkdir -p "$TEST_DOTFILES/bin"
   p="$(payload "npm test" /tmp)"
   run hook ./agent-hooks/bash-hooks.sh "$p"
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 0 ]
+  jq -e '.hookSpecificOutput.updatedInput.command | endswith("; heavy-run npm test")' <<<"$output"
   HEAVY_RUN_HOOK=off run hook ./agent-hooks/bash-hooks.sh "$p"
   [ "$status" -eq 0 ]
   printf '%s' "$output" | jq -e '.hookSpecificOutput.updatedInput.command | endswith("; npm test")'
@@ -680,4 +671,35 @@ END"
   printf '%s' "$output" | jq -e --arg expected "$TEST_DOTFILES/bin/grep value <<'END'
 $body
 END" '.hookSpecificOutput.updatedInput.command | endswith($expected)'
+}
+
+@test "#1206: each guard can veto the final queue and PATH command" {
+  local copy="$BATS_TEST_TMPDIR/guards" guard
+  mkdir -p "$copy" "$TEST_DOTFILES/bin"
+  cp -R agent-hooks lib "$copy/"
+  for guard in block-guard-limits-edit.sh block-local-tests.sh block-dangerous-git.sh; do
+    cat > "$copy/agent-hooks/$guard" <<'GUARD'
+case "${_dotfiles_hook_command-}" in
+  PATH=*"; heavy-run cargo test") echo "final refusal" >&2; exit 2 ;;
+esac
+exit 0
+GUARD
+    run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload 'cargo test' "$BATS_TEST_TMPDIR")"
+    [ "$status" -eq 2 ]
+    [ -z "$output" ]
+    grep -Fxq 'final refusal' "$BATS_TEST_TMPDIR/err"
+    cp "agent-hooks/$guard" "$copy/agent-hooks/$guard"
+  done
+}
+
+@test "#1206: competing Agentbrew updates keep the refusal and retry" {
+  local command json
+  for command in 'sleep 90; cargo build' 'bash ci-watch-fail-fast.sh 1; cargo build'; do
+    json="$(payload "$command" "$BATS_TEST_TMPDIR")"
+    if [[ "$command" == bash* ]]; then json="$(jq '.tool_input.run_in_background=true' <<<"$json")"; fi
+    run hook ./agent-hooks/bash-hooks.sh "$json"
+    [ "$status" -eq 2 ]
+    [ -z "$output" ]
+    grep -Fxq "${command%cargo build}heavy-run cargo build" "$BATS_TEST_TMPDIR/err"
+  done
 }

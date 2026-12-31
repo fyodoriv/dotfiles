@@ -195,7 +195,8 @@ the original exit status exactly once in a `done` record on descriptor 5.
   same process: `block-guard-limits-edit.sh`, `block-local-tests.sh`,
   `require-heavy-run.sh` and `block-dangerous-git.sh`. Each guard keeps its
   own fast exit and its own opt-out variable.
-- At the same time it runs `prepend-endpoint-path.sh` for the PATH update.
+- The queue guard passes eligible replacements to `prepend-endpoint-path.sh`.
+  Otherwise the dispatcher calls the PATH updater on the original input.
   The updater builds the PATH prefix only for commands that need it.
   Its JSON is the hook output, unless a guard blocks.
 - Exit 2 from any guard blocks the call with that guard's message. Other
@@ -758,13 +759,12 @@ inert documentation strings remain ignored. Each hook invocation owns only
 its input text and decision. This does not prove queue ownership or cover
 commands launched through other channels.
 
-A refusal also prints the exact command to run instead, so the retry
-takes one step. The hook puts `heavy-run` in front of each heavy part
+Native Bash calls can use the exact retry directly. The hook puts `heavy-run` in front of each heavy part
 and keeps the rest of the command as typed:
 `cd app && yarn test` becomes `cd app && heavy-run yarn test`.
 Shell keywords, `time`, `exec`, and `command` stay in front.
-The message also tells Claude Code agents to set `run_in_background: true`,
-because a queued run can wait longer than the Bash timeout.
+When a retry needs a new call, the message tells Claude Code agents to
+set `run_in_background: true` because a queue wait can exceed the timeout.
 The hook prints a suggestion only when it is sure that the suggestion is
 correct and safe to echo. It skips the suggestion when:
 
@@ -779,10 +779,10 @@ correct and safe to echo. It skips the suggestion when:
 - `block-local-tests.sh`, installed next to this hook, would refuse it
   (for example, `bats` or `make e2e` in a dotfiles checkout).
 
-The hook refuses the call and prints any retry on stderr. The retry is a
-new Bash call, so the before-tool guards receive the wrapped command as
-input. This is the fallback in
-[#1206](https://github.com/fyodoriv/dotfiles/issues/1206).
+For [#1206](https://github.com/fyodoriv/dotfiles/issues/1206), the
+[PATH and queue update](#path-hook-output) shares one response. A call
+without a recognized host envelope still gets the refusal and any safe
+retry on stderr. `HEAVY_RUN_HOOK=off` disables the queue guard alone.
 In the Claude Code and isolated Linux Codex controls, the before-tool
 observers saw the original command and the executor ran the replacement.
 See the [guard matrix and host results](#path-hook-output) for the Linux
@@ -947,6 +947,25 @@ checks each configured command and scans the Agentfile and hook sources
 for update fields. The matrix calls the rewriter and four guards directly.
 It passes five refused and five allowed strings as data only. Two of the
 strings name an explicit tool path that the hook replaces.
+
+Bash rewriter: `agent-hooks/require-heavy-run.sh`. The dispatcher runs
+all guards on the original. For an eligible queue update, the PATH
+updater returns the final command to the queue guard. It checks that
+command against the heavy command rules and the other three guards.
+A refusal on either input suppresses the update. Each proposal lasts
+only for that hook invocation.
+
+Claude Code keeps its tool arguments and receives no permission decision.
+The hook defaults a missing `run_in_background` to true. A background
+task sends a completion notification. Auto mode still skips PATH changes.
+Codex receives allow and only the new command. If the wait yields a
+session handle, resume that session to get the result.
+
+Separate hook entries have no documented guarantee that both updates
+survive. Commands containing `sleep` or `ci-watch-fail-fast.sh` keep the
+refusal because Agentbrew can replace the input to adjust a wait.
+This conservative check also covers those words in arguments. Tabs and
+newlines stay on the printed retry path.
 
 | Host | Version | Case | Observed |
 | --- | --- | --- | --- |

@@ -490,3 +490,18 @@ CASES
     [ "$status" -eq 2 ] || { echo "not blocked: $c ($output)"; return 1; }
   done
 }
+
+@test "#1206: unsafe native commands keep the exact legacy diagnostic" {
+  local command expected json
+  for command in 'FOO=1 npm test' 'cargo test # HEAVY_RUN_HELD' $'cargo test \xc3\xa9' \
+    'cargo test; cargo test' 'cargo build; - cargo test' 'cargo test; bash -c "make e2e"'; do
+    run_hook_in "$BATS_TEST_TMPDIR" "$command"
+    [ "$status" -eq 2 ]
+    expected="$output"
+    json="$(jq -cn --arg c "$command" --arg cwd "$BATS_TEST_TMPDIR" \
+      '{tool_name:"Bash",hook_event_name:"PreToolUse",turn_id:"fixture",cwd:$cwd,tool_input:{command:$c}}')"
+    run bash -c 'printf "%s" "$1" | "$2"' _ "$json" "$HOOK"
+    [ "$status" -eq 2 ]
+    [ "$output" = "$expected" ]
+  done
+}

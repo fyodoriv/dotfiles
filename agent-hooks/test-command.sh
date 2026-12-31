@@ -107,6 +107,7 @@ _strip_text() {
         # later checks split commands on braces and parentheses.
         my $n = $in =~ s{\$\{(\w+)\}}{\$$1}gr;
         my $r = $in =~ m{^\.\*?$} ? $in
+          : $in =~ m{^[A-Za-z_]\w*=} ? "Q=Q"
           : $n =~ m{^[\w.\x2f\$-]+\.py::[^"\x27`\\]*$} ? $n =~ s{[\s(){};&|<>]}{_}gr
           : $n =~ m{^[\w.~\x2f\$-]+$} ? $n
           : length($in) ? "Q" : "";
@@ -135,6 +136,10 @@ _strip_text() {
       return $s . join("", map { my $e = $_; $e =~ s/^(?!\x01)/\x01/mg; "\n$e\n" } @extra);
     }
     $_ = strip($_);
+    # Both guards split the masked text at semicolons. Keep redirections
+    # and logical AND intact. The pipe in |& already separates commands.
+    s/\|&/|/g;
+    s/(?<![>&])&(?![>&])/;/g;
     s/^\x01//mg if $ENV{HOOK_POLICY} eq "local";
   '
 }

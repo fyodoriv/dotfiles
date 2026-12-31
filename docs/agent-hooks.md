@@ -740,8 +740,9 @@ beside another heavy job, and the Mac had to be forced off.
 Read-only discovery passes unwrapped: `command -v` or `command -V` (also with
 `-p`) followed only by literal names and output redirections such as
 `>/dev/null 2>&1`, and a lone `bats --version`, `-v`, `--help`, or `-h`.
-A probe chained to a suite (`command -v bats && bats tests/`), a probe with a
-command substitution, and `command` without a lookup flag still refuse.
+The guard checks each suite after a probe separately. A native call can
+queue the suite if the whole line meets the rules below. A probe with a
+command substitution and `command` without a lookup flag get no lookup exemption.
 The lookup allowance holds only for a top-level probe whose output feeds
 nothing. A probe inside `$(...)`, backticks, `sh -c`, or `eval` text refuses,
 and so does any probe when the command has a pipe (`|`, `|&`) or a process
@@ -759,9 +760,8 @@ inert documentation strings remain ignored. Each hook invocation owns only
 its input text and decision. This does not prove queue ownership or cover
 commands launched through other channels.
 
-Native Bash calls can use the exact retry directly. The hook puts `heavy-run` in front of each heavy part
-and keeps the rest of the command as typed:
-`cd app && yarn test` becomes `cd app && heavy-run yarn test`.
+Eligible native Bash calls use the exact retry directly. For example,
+`cd app && cargo build` becomes `cd app && heavy-run cargo build`.
 Shell keywords, `time`, `exec`, and `command` stay in front.
 When a retry needs a new call, the message tells Claude Code agents to
 set `run_in_background: true` because a queue wait can exceed the timeout.
@@ -955,8 +955,21 @@ command against the heavy command rules and the other three guards.
 A refusal on either input suppresses the update. Each proposal lasts
 only for that hook invocation.
 
-Claude Code keeps its tool arguments and receives no permission decision.
-The hook defaults a missing `run_in_background` to true. A background
+| Form | Result |
+| --- | --- |
+| Recognized simple commands joined by `&&` or `;` with an exact retry | Queue each heavy part. |
+| Optional final `2>&1`, output to a file, or one pipe to head, tail or tee | Keep the ending. |
+| Background suite without a fail-fast limit on that suite | Refuse. Suggest a limit when the runner is clear. |
+| Assignments, single background separators, escapes, substitutions, groups, ambiguous quotes or other syntax | Refuse a heavy call. |
+
+Both test guards check each job and recognize quoted environment assignments.
+Only arguments may contain quoted text in a rewrite. A suite limit belongs
+to its own command. The hook never inserts a limit into an automatic update.
+
+Claude Code receives no permission decision. The hook defaults a missing
+`run_in_background` to true. Only when it does so, it removes a timeout
+below 1,800,000 ms to keep the 30-minute default for queueing and execution.
+Explicit background and foreground calls keep their timeouts. A background
 task sends a completion notification. Auto mode still skips PATH changes.
 Codex receives allow and only the new command. If the wait yields a
 session handle, resume that session to get the result.
@@ -989,8 +1002,8 @@ retains Claude's other tool arguments and leaves the approval decision to
 Claude. SessionStart writes the managed PATH to the Claude-provided
 `CLAUDE_ENV_FILE` for the Mac shell. The write preserves an active
 Agentbrew Git guard at the front of PATH. In accept-edits, don't-ask,
-and bypass-permissions modes, Bash keeps its original command unless it names a tool with an
-explicit shim rewrite. Those rewrites still use the managed shim. Default,
+and bypass-permissions modes, Bash skips the PATH prefix. Explicit shim
+changes and eligible queue updates still apply. Default,
 auto, Codex, and legacy PreToolUse replies follow their existing routes.
 
 A shim rewrite changes a path only where the shell starts a program with it.

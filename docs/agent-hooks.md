@@ -144,8 +144,9 @@ a private group containing the worker, guards, long Git check, timer and
 their helpers. When the worker exits, the supervisor drains the buffered
 reports without waiting for helpers to close their copies of the pipe.
 The Git timer's `sleep` can still hold the report pipe on descriptor 5.
-The supervisor limits each blocking wait to 50 ms. It still drains
-buffered output without waiting once it sees the child exit.
+While the child runs, the supervisor looks at the output pipes again
+after at most 50 ms. It still drains buffered output without waiting
+once it sees the child exit.
 
 We first tried a wake-up pipe. Perl can defer the signal handler until
 the wait returns, so the handler can write the byte too late. In a

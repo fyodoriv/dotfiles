@@ -236,6 +236,82 @@ PY
   done
 }
 
+# Pause the worker after its final write. The helper keeps both pipes open
+# until the supervisor kills the group, so EOF cannot mask a lost signal.
+exit_before_select() {
+  local copy="$BATS_TEST_TMPDIR/copy" guard
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  for guard in "${GUARDS[@]}" prepend-endpoint-path.sh; do
+    printf ':\n' > "$copy/agent-hooks/$guard"
+  done
+  printf 'sleep 4 &\nexit 0\n' > "$copy/agent-hooks/block-local-tests.sh"
+  if [ "$1" = 2 ]; then
+    printf 'refuse "fixture refusal"\n' > "$copy/agent-hooks/require-heavy-run.sh"
+  fi
+  sed -i.bak '/^printf .output\\n./a\
+: > "$BATS_TEST_TMPDIR/written"\
+read -r -t 3 _ < "$BATS_TEST_TMPDIR/release"
+' "$copy/agent-hooks/bash-hooks.sh"
+  mkfifo "$BATS_TEST_TMPDIR/release"
+  cat > "$copy/ExitBeforeSelect.pm" <<'PERL'
+package ExitBeforeSelect;
+use Time::HiRes qw(time);
+my $dir = $ENV{BATS_TEST_TMPDIR};
+my $released;
+BEGIN { *CORE::GLOBAL::select = sub {
+  return CORE::select(undef, $_[1], undef, $_[3]) unless defined $_[0];
+  return CORE::select($_[0], undef, undef, $_[3]) if $released || !$_[3];
+  # Drain every write before releasing the worker in the blocking call.
+  while (1) {
+    my $written = -e "$dir/written";
+    my $ready = $_[0];
+    my $n = CORE::select($ready, undef, undef, $written ? 0 : 0.005);
+    if ($n) { $_[0] = $ready; return $n }
+    last if $written;
+  }
+  $released = 1;
+  my $handler = $SIG{CHLD};
+  my $seen;
+  $SIG{CHLD} = sub { $handler->(@_); $seen = 1 };
+  open my $go, ">", "$dir/release" or die;
+  print $go "\n";
+  close $go or die;
+  CORE::select(undef, undef, undef, 0.001) until $seen;
+  open my $log, ">", "$dir/wait" or die;
+  print $log time();
+  close $log or die;
+  return CORE::select($_[0], undef, undef, $_[3]);
+}; }
+1;
+PERL
+  run python3 - "$copy" "$1" <<'PY'
+import os, subprocess, sys, time
+root, expected = sys.argv[1:]
+start = time.monotonic()
+p = subprocess.run([root + "/agent-hooks/bash-hooks.sh"], timeout=5,
+                   env=dict(os.environ, PERL5LIB=root, PERL5OPT="-MExitBeforeSelect"),
+                   input=b'{"tool_input":{"command":"true"}}', capture_output=True)
+elapsed = time.monotonic() - start
+finished = time.time()
+with open(os.environ["BATS_TEST_TMPDIR"] + "/wait") as log:
+    print(f"exit={p.returncode} elapsed={elapsed:.4f} after_exit={finished - float(log.read()):.4f}")
+assert p.returncode == int(expected) and not p.stdout, (p.stdout, p.stderr)
+assert p.stderr == (b"BLOCKED: fixture refusal\n" if expected == "2" else b""), p.stderr
+assert elapsed < 0.5
+PY
+  echo "# $output" >&3
+  [ "$status" -eq 0 ]
+}
+
+@test "worker exit just before select avoids a one-second wait" {
+  exit_before_select 0
+}
+
+@test "worker exit just before select keeps the refusal" {
+  exit_before_select 2
+}
+
 # Inject only in this hook invocation. Record the real backup PID before
 # denying the worker start so the parent can check cleanup.
 failed_start() {
@@ -676,19 +752,44 @@ PY
   p="$(payload "cat > a.txt <<'END'
 $body
 END" "$PWD")"
+  # Time the same call that trips the limit. Only instrument a test copy.
+  local trace="$BATS_TEST_TMPDIR/trace"
+  mkdir "$trace"
+  cp -R agent-hooks lib "$trace/"
+  sed -i.bak '
+    /my \$deadline = clock_gettime/a\
+    my ($started, $spawned, $exited, $reaped) = clock_gettime(CLOCK_MONOTONIC);
+    /setpgrp(\$backup, \$backup)/a\
+    $spawned = clock_gettime(CLOCK_MONOTONIC);
+    s/\$child_exit = 1/$exited = clock_gettime(CLOCK_MONOTONIC); &/
+    /my \$status = \$?;/a\
+    $reaped = clock_gettime(CLOCK_MONOTONIC);
+    /^    alarm 0;/a\
+    my $end = clock_gettime(CLOCK_MONOTONIC);\
+    $exited //= $reaped;\
+    open my $log, ">", "$ENV{BATS_TEST_TMPDIR}/stages" or die;\
+    printf $log "setup=%.4f worker=%.4f drain=%.4f cleanup=%.4f\\n",\
+      $spawned-$started, $exited-$spawned, $reaped-$exited, $end-$reaped;
+  ' "$trace/agent-hooks/bash-hooks.sh"
+  # Fail if a hook edit silently removed any timing point.
+  local marker
+  for marker in 'my ($started, $spawned, $exited, $reaped)' '$spawned' '$exited' '$reaped' 'my $end'; do
+    grep -F "$marker = clock_gettime(CLOCK_MONOTONIC);" "$trace/agent-hooks/bash-hooks.sh" >/dev/null
+  done
   run perl -MTime::HiRes=time -e '
     my $start = time;
     $SIG{ALRM} = "DEFAULT";
     alarm 5;
-    open my $in, "|-", "./agent-hooks/bash-hooks.sh" or die $!;
+    open my $in, "|-", shift or die $!;
     print $in shift;
     close $in or die "hook failed";
     my $elapsed = time - $start;
     print "elapsed=$elapsed\n";
     exit($elapsed >= 1 ? 1 : 0);
-  ' "$p"
+  ' "$trace/agent-hooks/bash-hooks.sh" "$p"
   case "$output" in *elapsed=*) echo "${output##*elapsed=}" ;; esac
   if [ "$status" -ne 0 ]; then
+    if [ -s "$BATS_TEST_TMPDIR/stages" ]; then cat "$BATS_TEST_TMPDIR/stages"; fi
     local guard
     for guard in "${GUARDS[@]}" prepend-endpoint-path.sh; do
       printf '%s ' "$guard"
@@ -696,6 +797,7 @@ END" "$PWD")"
     done
     return 1
   fi
+  [ -s "$BATS_TEST_TMPDIR/stages" ]
   run hook ./agent-hooks/bash-hooks.sh "$(payload "cat > a.txt <<'END'
 $body
 END

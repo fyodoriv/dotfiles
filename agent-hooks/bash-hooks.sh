@@ -104,7 +104,9 @@ if [ "${1-}" != --supervised ]; then
     while ($mask =~ /[^\0]/) {
       my $ready = $mask;
       my $draining = $child_exit;
-      my $count = select($ready, undef, undef, $draining ? 0 : 1);
+      # A child exit just before select can be missed while Perl defers
+      # its signal handler. Check again after at most 50 ms.
+      my $count = select($ready, undef, undef, $draining ? 0 : 0.05);
       next if $count < 0 && $!{EINTR};
       stop_group() if $count < 0;
       next if !$count && !$draining;

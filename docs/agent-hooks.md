@@ -143,6 +143,18 @@ The launcher can exit after starting the dispatcher. A backup process leads
 a private group containing the worker, guards, long Git check, timer and
 their helpers. When the worker exits, the supervisor drains the buffered
 reports without waiting for helpers to close their copies of the pipe.
+The Git timer's `sleep` can still hold the report pipe on descriptor 5.
+While the child runs, the supervisor looks at the output pipes again
+after at most 50 ms. It still drains buffered output without waiting
+once it sees the child exit.
+
+We first tried a wake-up pipe. Perl can defer the signal handler until
+the wait returns, so the handler can write the byte too late. In a
+macOS timing test with Perl 5.44, the original loop waited the full
+second 27 times in 30,000 trials. The pipe reduced that to 7 in 30,000.
+With a 20 ms limit and no extra pipe, 18 of 15,000 trials reached the
+limit. Each took at most 30 ms.
+
 The backup must acknowledge a release byte before any verdict can pass.
 The supervisor then kills the group and verifies the leader's exit.
 If the backup dies early, the supervisor kills the group and refuses the

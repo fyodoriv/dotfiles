@@ -19,6 +19,17 @@ command="${_dotfiles_hook_command-$(printf '%s' "$input" \
   | /usr/bin/plutil -extract tool_input.command raw -o - -- - 2>/dev/null || true)}"
 [ -n "$command" ] || exit 0
 
+# Decide once per call, before masking quotes or splitting the command.
+# Only literal queued Cargo pairs and formatting may be discounted.
+_fmt_light=0
+if [[ "$command" == *fmt* && "$command" == *cargo* ]] && printf '%s' "$command" | /usr/bin/perl -0777 -ne '
+  s/\bheavy-run(?: --?[\w=-]+)* cargo(?: \+[\w.-]+)? [a-z]+//g;
+  exit 1 unless s/\bcargo(?: +\+[\w.-]+)? +fmt\b//g;
+  exit(/\b(?:cargo|rustc|g?make|vitest|jest|pytest|py\.test|bats|playwright|npm|npx|yarn|pnpm|bunx?|turbo|check\.sh|e2e\.sh|public-readiness\.sh)\b/ ? 1 : 0);
+'; then
+  _fmt_light=1
+fi
+
 # This exact search disables rg configuration and ends option parsing before
 # reading the resolved runner file. All other substitutions keep the guard.
 _read_only_runner_search=$'^[ \t]*(command[ \t]+-v[ \t]+bats[ \t]*&&[ \t]*)?rg[ \t]+--no-config[ \t]+(-(n|l)[ \t]+)?--[ \t]+\047[A-Za-z0-9_.-]+\047[ \t]+"\\$\\(command[ \t]+-v[ \t]+bats\\)"[ \t]*$'
@@ -175,9 +186,10 @@ _is_heavy() {
       return 1 ;;
     cargo)
       rest=(${raw[@]+"${raw[@]}"})
-      # Formatting stays light with a literal rustup toolchain selector.
-      if [[ "${rest[0]:-}" =~ ^\+[a-zA-Z0-9_.-]+$ && "${rest[1]:-}" = fmt ]]; then
-        return 1
+      if [ "$_fmt_light" = 1 ]; then
+        if [ "${rest[0]:-}" = fmt ] || [[ "${rest[0]:-}" =~ ^\+[a-zA-Z0-9_.-]+$ && "${rest[1]:-}" = fmt ]]; then
+          return 1
+        fi
       fi
       # Toolchain selection does not make compilation a light command.
       case "${rest[0]:-}" in
@@ -185,7 +197,6 @@ _is_heavy() {
         +*) return 0 ;;
       esac
       case "${rest[*]-}" in
-        fmt|fmt\ *) return 1 ;;
         --version|-V|--help|help|"help build"|"build --help"|"test --help"|"metadata --no-deps --format-version 1"|"locate-project --message-format plain") return 1 ;;
       esac
       # Unknown subcommands, variable arguments and response files stay refused.
@@ -264,8 +275,19 @@ _is_heavy() {
 
 # Print each heavy part of a command, one per line, without leading space.
 _heavy_segments() {
-  local stripped line seg piped=0 _lookup_ok
-  stripped="$(printf '%s\n' "$1" | _strip_text queue)"
+  local stripped line seg piped=0 _lookup_ok text="$1"
+  # Normalize only revision arguments in a read-only Git statement.
+  # Keep the original text for the refusal and any suggested retry.
+  if [[ "$text" == *'${'* && "$text" == *git* ]]; then
+    text="$(printf '%s' "$1" | /usr/bin/perl -0777 -pe '
+      s{((?:^|[;&|(\x60\n])[ \t]*git(?: -C [^\s;&|()\x60]+| --no-pager)* (?:show|cat-file|diff|grep|log|ls-tree|rev-parse|blame))(?=[ \t])([^;&|()\x60\n]*)}{
+        my ($head, $args) = ($1, $2);
+        $args =~ s/\$\{([A-Za-z_]\w*)\}:/\$$1:/g;
+        $head . $args
+      }ge;
+    ')" || text="$1"
+  fi
+  stripped="$(printf '%s\n' "$text" | _strip_text queue)"
   # The command -v lookup allowance holds only for a top-level probe whose
   # output feeds nothing: no pipe (| or |&) or process substitution anywhere in
   # the command, and not a line lifted out of $(...), backticks, sh -c, or eval

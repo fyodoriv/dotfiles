@@ -718,24 +718,35 @@ scripts, `vitest`/`jest` with no file argument, `playwright test`, and `bats`
 on a folder or wildcard. Bats can run one named file or use `-f` or
 `--filter` with named files. It also blocks the other headless-browser entry points:
 `e2e*` and `ui*` package scripts, `npm exec`/`pnpm exec`/`yarn playwright test`,
-and `make e2e`, `make test-all`, or `make test-force` (`make -n` passes).
-Both test guards check each job in a chain and recognize quoted environment assignments.
+and `make e2e`, `make test-all`, or `make test-force` (`make -n` passes). It checks each part of a `&&`, `||`, `;`, or `|` chain.
 Single-file and single-test runs (`npx vitest run one.test.ts`, `bats tests/x.bats`,
 `pnpm ui -g login`, `playwright test tests/one.spec.ts`) pass. It also reads
 `pnpm --filter <pkg> e2e`, `pnpm dlx`, and `bunx playwright test`.
 Rust compilation (`cargo build`, `test`, `check`, `clippy`, `bench`, `run`,
 `rustc`, and direct `rustc`) must queue, including filtered Cargo tests.
-The guard allows `cargo fmt` with its options and a literal toolchain selector.
-It still checks the rest of the chain. Unknown subcommands and aliases
-still refuse. The bounded version, help,
+Unknown Rust tool invocations also refuse. The bounded version, help,
 metadata, project-location and sysroot inspection forms in the
 [caller coverage contract](https://github.com/fyodoriv/dotfiles/blob/293cf8af88f4648020c9c2562d1eb855419a2874/docs/plans/queue-caller-coverage.md) pass unwrapped.
 The exact `verify` package script must queue even with a filename argument.
 Project gate scripts must queue too: `check.sh` (any mode but `inputs` and
 `--help`), `e2e.sh`, and `public-readiness.sh --first-run`, also through
 `bash`, `nice`, or `VAR=x` prefixes. `batch-gate.sh` queues itself and passes.
-The queue guard keeps a plain `${NAME}:` revision prefix in the same word
-as the path. Reading a revision with Git does not run the script.
+
+The queue guard allows two additional forms:
+
+- `cargo fmt` or `cargo +<toolchain> fmt` qualifies only if no heavy name
+  remains in the raw text, including quotes. The guard first sets aside
+  literal `heavy-run [flags] cargo [+toolchain] <word>` pairs and then
+  the formatting commands. It checks for `cargo`, `rustc`, `make`, `gmake`,
+  `vitest`, `jest`, `pytest`, `py.test`, `bats`, `playwright`, `npm`, `npx`,
+  `yarn`, `pnpm`, `bun`, `bunx`, `turbo`, `check.sh`, `e2e.sh` and
+  `public-readiness.sh`. If any remain, the usual queue rules apply.
+- Git revision arguments keep `${NAME}:` together only after `git` and
+  one of `show`, `cat-file`, `diff`, `grep`, `log`, `ls-tree`, `rev-parse`
+  or `blame`. Before the subcommand, Git may have any number of
+  `-C <one word>` or `--no-pager` options. The exception ends at the
+  next semicolon, ampersand, pipe, parenthesis, backtick or newline.
+
 `pytest` (also as `uv run pytest`, `uvx pytest`, or `python -m pytest`) must
 queue when it runs in parallel (`-n N` with N above 0) or names no test file
 and no `-k` filter. One or more named `.py` files without `-n` pass. Added
@@ -744,8 +755,8 @@ beside another heavy job, and the Mac had to be forced off.
 Read-only discovery passes unwrapped: `command -v` or `command -V` (also with
 `-p`) followed only by literal names and output redirections such as
 `>/dev/null 2>&1`, and a lone `bats --version`, `-v`, `--help`, or `-h`.
-The guard checks a suite after a probe separately. A probe with a command
-substitution and `command` without a lookup flag get no lookup exemption.
+A probe chained to a suite (`command -v bats && bats tests/`), a probe with a
+command substitution, and `command` without a lookup flag still refuse.
 The lookup allowance holds only for a top-level probe whose output feeds
 nothing. A probe inside `$(...)`, backticks, `sh -c`, or `eval` text refuses,
 and so does any probe when the command has a pipe (`|`, `|&`) or a process
@@ -778,8 +789,7 @@ correct and safe to echo. It skips the suggestion when:
 - the command names `HEAVY_RUN_`, so it never suggests a queue marker;
 - the command holds a character that is not printable ASCII, such as a
   terminal escape;
-- a heavy part is in quotes, `$(...)`, or `bash -c` text;
-- a heavy part shows up more than once;
+- the guard cannot locate a heavy part exactly once at a command boundary;
 - the hook itself would still refuse the result;
 - `block-local-tests.sh`, installed next to this hook, would refuse it
   (for example, `bats` or `make e2e` in a dotfiles checkout).
@@ -975,8 +985,8 @@ retains Claude's other tool arguments and leaves the approval decision to
 Claude. SessionStart writes the managed PATH to the Claude-provided
 `CLAUDE_ENV_FILE` for the Mac shell. The write preserves an active
 Agentbrew Git guard at the front of PATH. In accept-edits, don't-ask,
-and bypass-permissions modes, Bash skips the PATH prefix. Explicit shim
-rewrites still apply. Default,
+and bypass-permissions modes, Bash keeps its original command unless it names a tool with an
+explicit shim rewrite. Those rewrites still use the managed shim. Default,
 auto, Codex, and legacy PreToolUse replies follow their existing routes.
 
 A shim rewrite changes a path only where the shell starts a program with it.

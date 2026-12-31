@@ -752,20 +752,6 @@ PY
   p="$(payload "cat > a.txt <<'END'
 $body
 END" "$PWD")"
-  # Temporary PR measurement. Remove before handoff.
-  run perl scripts/bash-hooks-benchmark.pl --runs 20 --payload "$p" ./agent-hooks/bash-hooks.sh
-  echo "# 60 KB $output" >&3
-  [ "$status" -eq 0 ]
-  mkdir "$BATS_TEST_TMPDIR/base"
-  cp -R agent-hooks lib "$BATS_TEST_TMPDIR/base/"
-  git show fd4a67c5ea5b5a46a0ff971aae1b3cd122f9ab51:agent-hooks/bash-hooks.sh > "$BATS_TEST_TMPDIR/base/agent-hooks/bash-hooks.sh"
-  run perl scripts/bash-hooks-benchmark.pl --runs 20 "$BATS_TEST_TMPDIR/base/agent-hooks/bash-hooks.sh"
-  echo "# normal before $output" >&3
-  [ "$status" -eq 0 ]
-  run perl scripts/bash-hooks-benchmark.pl --runs 20 ./agent-hooks/bash-hooks.sh
-  echo "# normal after $output" >&3
-  [ "$status" -eq 0 ]
-  # End temporary PR measurement.
   # Time the same call that trips the limit. Only instrument a test copy.
   local trace="$BATS_TEST_TMPDIR/trace"
   mkdir "$trace"

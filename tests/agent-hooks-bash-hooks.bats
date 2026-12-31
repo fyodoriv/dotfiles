@@ -3,6 +3,82 @@
 
 load test_helper
 
+@test "#1206: both hosts keep the full refusal for uncertain forms" {
+  local c host json expected
+  for c in 'cargo build & cargo test' "cargo build && env 'MODE=ci' cargo test" \
+    'echo example\; cargo test' 'cargo build || cargo test' 'cargo build | cat' \
+    'cargo build; cargo build' 'cargo build $(date)' 'cargo build `date`' \
+    'cargo build &> log' 'cargo build |& tail -5' 'cargo build < input' \
+    'cargo build; (cargo test)' 'cargo build && { cargo test; }' 'cargo build # note' \
+    'MODE=ci cargo build' 'cargo build && "cargo" test' 'cargo build; env "X=1" cargo test' \
+    'cargo build; bash -c "cargo test"' 'cargo build >>log' 'cargo build | tee file | cat'; do
+    json="$(payload "$c" "$BATS_TEST_TMPDIR")"
+    run hook ./agent-hooks/require-heavy-run.sh "$(jq 'del(.permission_mode)' <<<"$json")"
+    [ "$status" -eq 2 ] || { echo "$c"; return 1; }
+    expected="$(cat "$BATS_TEST_TMPDIR/err")"
+    [ -n "$expected" ]
+    for host in claude codex; do
+      if [ "$host" = codex ]; then json="$(jq '.turn_id="fixture"' <<<"$json")"; fi
+      run hook ./agent-hooks/bash-hooks.sh "$json"
+      [ "$status" -eq 2 ] || { echo "$host $c"; return 1; }
+      [ -z "$output" ]
+      [ "$(cat "$BATS_TEST_TMPDIR/err")" = "$expected" ] || { echo "$host $c"; return 1; }
+    done
+  done
+}
+
+@test "#1206: only newly backgrounded calls drop short timeouts" {
+  local json flag
+  json="$(payload 'cargo build' "$BATS_TEST_TMPDIR" | jq '.tool_input.timeout=120000')"
+  run hook ./agent-hooks/bash-hooks.sh "$json"
+  [ "$status" -eq 0 ]
+  jq -e '.hookSpecificOutput | (.additionalContext | contains("30 minutes")) and
+    (.updatedInput | .run_in_background == true and (has("timeout")|not))' <<<"$output"
+  for flag in true false; do
+    run hook ./agent-hooks/bash-hooks.sh "$(jq ".tool_input.run_in_background=$flag" <<<"$json")"
+    [ "$status" -eq 0 ]
+    jq -e --argjson flag "$flag" '.hookSpecificOutput.updatedInput |
+      .timeout == 120000 and .run_in_background == $flag' <<<"$output"
+  done
+  run hook ./agent-hooks/bash-hooks.sh "$(jq '.turn_id="fixture"' <<<"$json")"
+  [ "$status" -eq 0 ]
+  jq -e '.hookSpecificOutput.updatedInput | keys == ["command"]' <<<"$output"
+}
+
+@test "#1206: background suites need a limit on the same command" {
+  local c json
+  for c in 'pytest' 'npx vitest run' 'bats tests/' 'cargo test' 'npm test' \
+    'cargo nextest run --no-fail-fast' 'pytest -x && pytest' 'pytest --maxfail=0'; do
+    run hook ./agent-hooks/bash-hooks.sh "$(payload "$c" "$BATS_TEST_TMPDIR")"
+    [ "$status" -eq 2 ] || { echo "$c"; return 1; }
+    [ -z "$output" ]
+    case "$c" in
+      pytest) grep -Fxq 'heavy-run pytest --maxfail=50' "$BATS_TEST_TMPDIR/err" ;;
+      'npx vitest run') grep -Fxq 'heavy-run npx vitest run --bail=50' "$BATS_TEST_TMPDIR/err" ;;
+      'bats tests/') grep -Fxq 'heavy-run bats --abort tests/' "$BATS_TEST_TMPDIR/err" ;;
+    esac
+  done
+  for c in 'pytest' 'cargo test'; do
+    json="$(payload "$c" "$BATS_TEST_TMPDIR")"
+    run hook ./agent-hooks/bash-hooks.sh "$(jq '.tool_input.run_in_background=false' <<<"$json")"
+    [ "$status" -eq 0 ]
+    jq -e '.hookSpecificOutput.updatedInput.run_in_background == false' <<<"$output"
+    run hook ./agent-hooks/bash-hooks.sh "$(jq '.turn_id="fixture"' <<<"$json")"
+    [ "$status" -eq 0 ]
+    jq -e --arg c "$c" '.hookSpecificOutput.updatedInput.command | endswith("heavy-run " + $c)' <<<"$output"
+  done
+}
+
+@test "#1206: closed forms preserve every argument and redirect" {
+  local c
+  for c in 'cargo build 2>&1 | tail -5' 'cargo build > file' 'pytest -x | head -5' \
+    'cargo nextest run' 'npx vitest run --bail=50 | tee file' 'bats --abort tests/'; do
+    run hook ./agent-hooks/bash-hooks.sh "$(payload "$c" "$BATS_TEST_TMPDIR")"
+    [ "$status" -eq 0 ] || { echo "$c"; cat "$BATS_TEST_TMPDIR/err"; return 1; }
+    jq -e --arg c "$c" '.hookSpecificOutput.updatedInput.command | endswith("heavy-run " + $c)' <<<"$output"
+  done
+}
+
 # Literal dependencies for bin/bats-affected.
 GUARD_PATHS=(
   agent-hooks/block-guard-limits-edit.sh
@@ -67,13 +143,13 @@ agentfile_hooks() {
   local host json
   mkdir -p "$TEST_DOTFILES/bin"
   for host in claude codex; do
-    json="$(payload 'cargo test' "$BATS_TEST_TMPDIR")"
+    json="$(payload 'cargo build' "$BATS_TEST_TMPDIR")"
     if [ "$host" = codex ]; then json="$(jq '.turn_id="fixture"' <<<"$json")"; fi
     run hook ./agent-hooks/bash-hooks.sh "$json"
     [ "$status" -eq 0 ]
     [ ! -s "$BATS_TEST_TMPDIR/err" ]
     jq -se 'length == 1 and (.[0].hookSpecificOutput.updatedInput.command |
-      startswith("PATH=") and endswith("; heavy-run cargo test"))' <<<"$output"
+      startswith("PATH=") and endswith("; heavy-run cargo build"))' <<<"$output"
   done
 }
 
@@ -89,7 +165,7 @@ agentfile_hooks() {
   [ "$status" -eq 2 ]
   [ -z "$output" ]
   grep -Fq 'reset' "$BATS_TEST_TMPDIR/err"
-  ! grep -Fq 'Run this exact command instead:' "$BATS_TEST_TMPDIR/err"
+  if grep -Fq 'Run this exact command instead:' "$BATS_TEST_TMPDIR/err"; then return 1; fi
 }
 
 @test "the PATH rewrite preserves all four guard verdicts on ten inert inputs" {
@@ -226,13 +302,13 @@ PY
 
 @test "bash-hooks.sh keeps the guard opt-outs" {
   mkdir -p "$TEST_DOTFILES/bin"
-  p="$(payload "npm test" /tmp)"
+  p="$(payload "npm run build" /tmp)"
   run hook ./agent-hooks/bash-hooks.sh "$p"
   [ "$status" -eq 0 ]
-  jq -e '.hookSpecificOutput.updatedInput.command | endswith("; heavy-run npm test")' <<<"$output"
+  jq -e '.hookSpecificOutput.updatedInput.command | endswith("; heavy-run npm run build")' <<<"$output"
   HEAVY_RUN_HOOK=off run hook ./agent-hooks/bash-hooks.sh "$p"
   [ "$status" -eq 0 ]
-  printf '%s' "$output" | jq -e '.hookSpecificOutput.updatedInput.command | endswith("; npm test")'
+  printf '%s' "$output" | jq -e '.hookSpecificOutput.updatedInput.command | endswith("; npm run build")'
 }
 
 @test "a guard that fails without blocking is reported and the call goes on" {
@@ -682,11 +758,11 @@ END" '.hookSpecificOutput.updatedInput.command | endswith($expected)'
     # An early exit there can break the writer's pipe before final validation.
     cat > "$copy/agent-hooks/$guard" <<'GUARD'
 case "${_dotfiles_hook_command-}" in
-  PATH=*"; heavy-run cargo test") echo "final refusal" >&2; exit 2 ;;
+  PATH=*"; heavy-run cargo build") echo "final refusal" >&2; exit 2 ;;
 esac
 GUARD
     cat "agent-hooks/$guard" >> "$copy/agent-hooks/$guard"
-    run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload 'cargo test' "$BATS_TEST_TMPDIR")"
+    run hook "$copy/agent-hooks/bash-hooks.sh" "$(payload 'cargo build' "$BATS_TEST_TMPDIR")"
     [ "$status" -eq 2 ]
     [ -z "$output" ]
     grep -Fxq 'final refusal' "$BATS_TEST_TMPDIR/err" || {

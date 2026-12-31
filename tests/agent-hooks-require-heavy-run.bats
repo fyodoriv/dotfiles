@@ -312,7 +312,7 @@ CASES
 
   for host in claude-default claude-auto codex checkout; do
     cwd="$plain"
-    command="cargo test"
+    command="cargo build"
     case "$host" in
       claude-auto) envelope='{"permission_mode":"auto","transcript_path":"/tmp/fixture.jsonl"}' ;;
       codex) envelope='{"turn_id":"fixture-turn"}' ;;
@@ -327,14 +327,15 @@ CASES
     run env -u DOTFILES_ALLOW_LOCAL_TESTS -u HEAVY_RUN_HOOK bash -c \
       'printf "%s" "$1" | "$2" 2>"$3"' _ "$json" "$HOOK" "$err"
     if [ "$host" = checkout ]; then
-      [ "$status" -eq 2 ] && [ -z "$output" ]
+      [ "$status" -eq 2 ]
+      [ -z "$output" ]
       grep -Fq 'must queue on the Mac-wide lock' "$err"
-      ! grep -Fq 'Run this exact command instead:' "$err"
+      if grep -Fq 'Run this exact command instead:' "$err"; then return 1; fi
       continue
     fi
     [ "$status" -eq 0 ]
     [ ! -s "$err" ]
-    jq -e '.hookSpecificOutput | .updatedInput.command == "heavy-run cargo test" and
+    jq -e '.hookSpecificOutput | .updatedInput.command == "heavy-run cargo build" and
       (.additionalContext | contains("queued"))' <<<"$output"
     if [ "$host" = codex ]; then
       jq -e '.hookSpecificOutput | .permissionDecision == "allow" and
@@ -503,5 +504,18 @@ CASES
     run bash -c 'printf "%s" "$1" | "$2"' _ "$json" "$HOOK"
     [ "$status" -eq 2 ]
     [ "$output" = "$expected" ]
+  done
+}
+
+@test "#1206: queue detection sees independent jobs and quoted env assignments" {
+  local c
+  for c in 'echo ready & cargo test' "env 'MODE=ci' cargo test" 'env "MODE=ci" cargo build' \
+           'echo ready |& cargo test' 'echo ready && cargo build'; do
+    run_hook "$c"
+    [ "$status" -eq 2 ] || { echo "$c"; return 1; }
+  done
+  for c in 'echo ready &>cargo' 'echo ready >&cargo' 'echo "one & cargo test"'; do
+    run_hook "$c"
+    [ "$status" -eq 0 ]
   done
 }

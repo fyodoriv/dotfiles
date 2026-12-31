@@ -160,3 +160,16 @@ run_hook() {
     [ "$status" -eq 0 ] || { echo "expected 0, got $status for $c"; return 1; }
   done
 }
+
+@test "#1206: local test detection separates jobs and reads quoted env assignments" {
+  local c
+  for c in 'echo ready & bats tests/' "env 'MODE=ci' bats tests/" 'env "X=a b" make check' \
+           'echo ready |& bats tests/' 'echo ready && make check'; do
+    run_hook "$c"
+    [ "$status" -eq 2 ] || { echo "$c"; return 1; }
+  done
+  for c in 'echo ready &>bats' 'echo ready >&bats' 'echo "one & bats tests/"'; do
+    run_hook "$c"
+    [ "$status" -eq 0 ]
+  done
+}

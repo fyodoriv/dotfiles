@@ -323,6 +323,7 @@ hook_owner() {
 #!/bin/bash
 case "$PS_CASE" in
   replace) mv "$MARKER" "$MARKER.new" ;;
+  unreadable) exit 1 ;;
   reused) echo "bash unrelated"; exit 0 ;;
 esac
 echo "bash memory-sync-projects-session-end.sh --run-background $MARKER receipt success time"
@@ -361,8 +362,12 @@ STUB
 
 @test "an unreadable owner stays unknown even after expiry" {
   hook_owner
-  : > "$MARKER"
   set_age 1000 "$LOCK_DIR"
+  PS_CASE=unreadable run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sync owner unknown; skipped"* ]]
+  [ "$(cat "$MARKER")" = "$$" ]
+  : > "$MARKER"
   run "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" == *"sync owner unknown; skipped"* ]]

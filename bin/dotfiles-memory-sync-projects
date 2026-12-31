@@ -276,9 +276,66 @@ cleanup() {
   return 0
 }
 
-# mkdir is atomic: exactly one run gets the lock. A lock older than 15
-# minutes belongs to a run that died, as in AgentBrew's hook. Returns 1 only
-# when another run holds the lock. When the lock cannot be created at all
+# Only SessionEnd can reclaim its owner.* markers under its guard. Inspect
+# them after losing mkdir, without using the observation to grant access.
+report_busy_lock() {
+  perl - "$lock_dir" "$lock_stale_seconds" 2>/dev/null <<'PERL' ||
+use strict;
+use warnings;
+use Errno qw(ESRCH);
+use Fcntl qw(O_RDONLY O_NONBLOCK O_NOFOLLOW);
+my ($dir, $lease) = @ARGV;
+
+sub owner_path {
+  opendir my $dh, $dir or exit 1;
+  my @owners = grep { /^owner\./ } readdir $dh;
+  exit 1 unless @owners == 1;
+  return "$dir/$owners[0]";
+}
+
+my $marker = owner_path();
+sysopen my $fh, $marker, O_RDONLY | O_NONBLOCK | O_NOFOLLOW or exit 1;
+exit 1 unless -f $fh;
+my $raw;
+sysread($fh, $raw, 12) or exit 1;
+exit 1 unless $raw =~ /\A([1-9][0-9]{0,9})\n?\z/ && $1 <= 2147483647;
+my $pid = $1;
+my $running = 0;
+if (kill 0, $pid) {
+  open my $ps, '-|', 'ps', '-ww', '-o', 'command=', '-p', $pid or exit 1;
+  my $cmd = <$ps>;
+  close $ps or exit 1;
+  exit 1 unless defined $cmd && $cmd =~ /\S/;
+  $running = $cmd =~ m{^\s*(?:\S*/)?bash (?:.*/)?memory-sync-projects-session-end\.sh --run-background \Q$marker\E };
+} else {
+  exit 1 unless $! == ESRCH;
+}
+
+# Keep the original inode open across ps. Reject a new name, a new file
+# at the same name, or a PID changed in place.
+my $mtime = (stat $dir)[9];
+exit 1 unless defined $mtime && owner_path() eq $marker;
+sysseek($fh, 0, 0) or exit 1;
+my $again;
+sysread($fh, $again, 12) or exit 1;
+my ($dev, $ino) = stat $fh;
+my ($current_dev, $current_ino) = lstat $marker;
+exit 1 unless $again eq $raw && defined $current_ino
+  && $dev == $current_dev && $ino == $current_ino;
+if ($running) {
+  print "memory-sync: an AgentBrew sync is already running; skipped\n";
+} else {
+  my $when = time - $mtime >= $lease
+    ? "$lease seconds elapsed, lease expired; SessionEnd can reclaim it now"
+    : "SessionEnd can reclaim it after $lease seconds from lock creation";
+  print "memory-sync: leftover sync marker ($when); skipped\n";
+}
+PERL
+    echo "memory-sync: sync owner unknown; skipped"
+}
+
+# mkdir is atomic. After 15 minutes rmdir can reclaim only an empty
+# directory. When the lock cannot be created at all
 # (an unwritable cache dir), the run goes on without it: the lock only
 # prevents duplicate work, and the stamp rules keep the result safe.
 acquire_lock() {
@@ -306,7 +363,7 @@ sync_and_stamp() {
   local started finished elapsed rc before after
   trap cleanup EXIT
   if ! acquire_lock; then
-    echo "memory-sync: an AgentBrew sync is already running; skipped"
+    report_busy_lock
     return 0
   fi
   stamp_candidate="$stamp.next.$$"

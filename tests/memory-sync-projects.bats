@@ -301,16 +301,87 @@ synced_stores() {
   [ -z "$(find "$HOME/.local/state/dotfiles" -name '*.next.*')" ]
 }
 
-@test "a sync already holding the lock makes a second run skip" {
+@test "an empty lock has no verified owner" {
   make_store "-Users-me-apps-travel" a.md
   mkdir -p "$LOCK_DIR"
 
   run "$SCRIPT"
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"an AgentBrew sync is already running; skipped"* ]]
+  [[ "$output" == *"sync owner unknown; skipped"* ]]
   [ ! -e "$AGENTBREW_LOG" ]
   [ -d "$LOCK_DIR" ]
+}
+
+hook_owner() {
+  make_store project a.md
+  mkdir -p "$LOCK_DIR"
+  export MARKER="$LOCK_DIR/owner.42.17"
+  echo "$$" > "$MARKER"
+  export PATH="$STUB_BIN:$PATH"
+  cat > "$STUB_BIN/ps" <<'STUB'
+#!/bin/bash
+case "$PS_CASE" in
+  replace) mv "$MARKER" "$MARKER.new" ;;
+  unreadable) exit 1 ;;
+  reused) echo "bash unrelated"; exit 0 ;;
+esac
+echo "bash memory-sync-projects-session-end.sh --run-background $MARKER receipt success time"
+STUB
+  chmod +x "$STUB_BIN/ps"
+}
+
+@test "only the live hook for this marker counts as a running sync" {
+  hook_owner
+  set_age 1000 "$LOCK_DIR"
+  PS_CASE=live run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"an AgentBrew sync is already running; skipped"* ]]
+  PS_CASE=reused run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"leftover sync marker"*"900 seconds"* ]]
+  [[ "$output" != *"already running"* ]]
+  [ -f "$MARKER" ]
+  [ ! -e "$AGENTBREW_LOG" ]
+}
+
+@test "a dead hook leaves its marker for SessionEnd before and after expiry" {
+  hook_owner
+  echo 2147483647 > "$MARKER"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"leftover sync marker"*"after 900 seconds"* ]]
+  set_age 1000 "$LOCK_DIR"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"leftover sync marker"*"900 seconds"*"expired"* ]]
+  [[ "$output" != *"already running"* ]]
+  [ "$(cat "$MARKER")" = 2147483647 ]
+  [ ! -e "$AGENTBREW_LOG" ]
+}
+
+@test "an unreadable owner stays unknown even after expiry" {
+  hook_owner
+  set_age 1000 "$LOCK_DIR"
+  PS_CASE=unreadable run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sync owner unknown; skipped"* ]]
+  [ "$(cat "$MARKER")" = "$$" ]
+  : > "$MARKER"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sync owner unknown; skipped"* ]]
+  [ -f "$MARKER" ]
+  [ ! -e "$AGENTBREW_LOG" ]
+}
+
+@test "a marker replaced during process inspection stays with the new owner" {
+  hook_owner
+  PS_CASE=replace run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sync owner unknown; skipped"* ]]
+  [ "$(cat "$MARKER.new")" = "$$" ]
+  [ ! -e "$AGENTBREW_LOG" ]
 }
 
 @test "an uncreatable lock does not stop the sync" {
@@ -475,11 +546,11 @@ synced_stores() {
   [ "$status" -eq 0 ]
 
   for _ in $(seq 100); do
-    [ -f "$STAMP" ] && [ ! -e "$LOCK_DIR" ] && grep -q "already running" "$LOG_FILE" && break
+    [ -f "$STAMP" ] && [ ! -e "$LOCK_DIR" ] && grep -q "sync owner unknown" "$LOG_FILE" && break
     sleep 0.1
   done
   [ -f "$STAMP" ]
-  grep -q "an AgentBrew sync is already running; skipped" "$LOG_FILE"
+  grep -q "sync owner unknown; skipped" "$LOG_FILE"
   [ "$(sync_calls)" -eq 1 ]
   [ ! -e "$LOCK_DIR" ]
 }

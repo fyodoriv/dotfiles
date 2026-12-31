@@ -1256,10 +1256,15 @@ run `agentbrew memory sync-projects`.
 
 **One sync at a time.** The full sync takes the lock that AgentBrew's
 `SessionEnd` sync hook uses (`~/.cache/agentbrew/memory-sync-projects.lock`).
-When another sync holds it, the command prints
-`an AgentBrew sync is already running; skipped` and exits 0. A lock older
-than 15 minutes is treated as left by a dead run and taken over. Options
-passed straight to AgentBrew (`--force`, `--json`, …) do not take the lock.
+If the lock is busy, the command skips the sync and exits 0. It reports a
+running sync only when the live SessionEnd process matches the owner marker.
+If the process is gone or its PID was reused, the wrapper reports a leftover
+marker. SessionEnd can reclaim it once the lock is 900 seconds old. The
+wrapper never removes hook markers, even after the lease expires.
+
+An absent, unreadable or changing marker gives `sync owner unknown`.
+The wrapper can reclaim an empty lock directory after 900 seconds.
+Options passed straight to AgentBrew (`--force`, `--json`, …) do not take the lock.
 
 **Background.** With `--background`, the fast check still runs in the
 foreground. If it finds work, the AgentBrew sync runs detached and the

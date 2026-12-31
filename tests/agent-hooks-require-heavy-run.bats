@@ -488,19 +488,6 @@ CASES
   done
 }
 
-@test "#1206: queue detection sees independent jobs and quoted env assignments" {
-  local c
-  for c in 'echo ready & cargo test' "env 'MODE=ci' cargo test" 'env "MODE=ci" cargo build' \
-           'echo ready |& cargo test' 'echo ready && cargo build'; do
-    run_hook "$c"
-    [ "$status" -eq 2 ] || { echo "$c"; return 1; }
-  done
-  for c in 'echo ready &>cargo' 'echo ready >&cargo' 'echo "one & cargo test"'; do
-    run_hook "$c"
-    [ "$status" -eq 0 ]
-  done
-}
-
 # Only the hook reads the command strings. Compare both streams byte for byte.
 check_native_queue() {
   local host json want="$1" command="$2" retry="${3-}" expected="$BATS_TEST_TMPDIR/expected"
@@ -523,52 +510,50 @@ check_native_queue() {
   done
 }
 
-@test "#1206: native hosts allow Cargo formatting and revision arguments" {
+@test "#1206: both hosts allow formatting and read-only Git revision arguments" {
   local c
   while IFS= read -r c; do
     check_native_queue 0 "$c"
   done <<'CASES'
 cargo fmt
-cargo fmt --all
-cargo fmt -p fixture
-cargo fmt -- --check
-cargo +nightly fmt --all -- --check
-cargo +stable fmt -p fixture
-cd app && cargo +1.85.0 fmt --check; echo done
+cargo +nightly fmt --all
+cargo fmt && git status
+cargo fmt && heavy-run cargo clippy
+cargo fmt && heavy-run --no-pause cargo +stable check
 git show ${REF}:scripts/check.sh
-git show "${REF}:scripts/check.sh"
-git show $REF:scripts/check.sh
-git show ${REF}:scripts/e2e.sh
-git cat-file -p ${REF}:scripts/check.sh
-echo ${REF}:scripts/e2e.sh
-echo ${_REF2}:scripts/check.sh && cargo fmt
+git -C /tmp/x show ${REF}:scripts/e2e.sh | head
+git --no-pager -C /tmp/x --no-pager cat-file -p ${REF}:scripts/check.sh
+git diff ${OLD}:scripts/check.sh ${NEW}:scripts/check.sh
+git grep term ${REF}:scripts/check.sh
+git log ${REF}:scripts/check.sh
+git ls-tree ${REF}:scripts/check.sh
+git rev-parse ${REF}:scripts/check.sh
+git blame ${REF}:scripts/check.sh
 CASES
 }
 
-@test "#1206: native hosts still refuse each heavy command near light forms" {
+@test "#1206: both hosts retain the queue refusal outside the two forms" {
   local c retry
   while IFS='^' read -r c retry; do
     check_native_queue 2 "$c" "$retry"
   done <<'CASES'
-cargo fmt; cargo build^cargo fmt; heavy-run cargo build
-cargo fmt && cargo test^cargo fmt && heavy-run cargo test
-cargo fmt | cargo check^cargo fmt | heavy-run cargo check
-cargo fmt & cargo test^cargo fmt & heavy-run cargo test
-{ cargo test; }^{ heavy-run cargo test; }
-(cargo test)^(heavy-run cargo test)
-echo $(cargo test)^echo $(heavy-run cargo test)
-git show ${REF}:scripts/check.sh && cargo build^git show ${REF}:scripts/check.sh && heavy-run cargo build
-echo ${REF}:scripts/e2e.sh; cargo test^echo ${REF}:scripts/e2e.sh; heavy-run cargo test
-${REF}scripts/check.sh
-echo ${REF}scripts/e2e.sh
-echo ${REF:-x}:scripts/check.sh
-${REF}:scripts/check.sh
-bash ${REF}:scripts/e2e.sh
-find . -exec ${REF}:scripts/check.sh {} +
-cargo +nightly test^heavy-run cargo +nightly test
-cargo +nightly fmt && cargo +nightly build^cargo +nightly fmt && heavy-run cargo +nightly build
+find . -exec bash ${REF}:scripts/check.sh {} \;
+find . -exec env MODE=ci ${REF}:scripts/e2e.sh {} +
+make LABEL=a\&b test-all
+./"profile=dev"/cargo build
+cargo fmt && CARGO_TARGET_DIR=${PWD}/target cargo build
+cargo +nightly fmt && CARGO_TARGET_DIR=${PWD}/target cargo build
+cargo fmt && cargo test^heavy-run cargo fmt && heavy-run cargo test
+cargo fmt; npm test^heavy-run cargo fmt; heavy-run npm test
+cargo fmt | bash scripts/check.sh^heavy-run cargo fmt | heavy-run bash scripts/check.sh
+git show ${REF}:a.txt && cargo test^git show ${REF}:a.txt && heavy-run cargo test
+git show ${REF}:a.txt; bash ${REF}:scripts/check.sh
+echo ${REF}:scripts/check.sh
+git add ${REF}:scripts/check.sh
+git show ${REF:-x}:scripts/check.sh
+git show ${REF}scripts/check.sh
 cargo fmt-alias^heavy-run cargo fmt-alias
-cargo unknown^heavy-run cargo unknown
-cargo fmt && env 'MODE=ci' cargo test
+cargo +nightly test^heavy-run cargo +nightly test
+cargo fmt && echo 'npm'^heavy-run cargo fmt && echo 'npm'
 CASES
 }

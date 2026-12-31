@@ -395,7 +395,20 @@ async function render(...snapshots) {
     assert.ok(healthy.tiles.includes(title), title);
   }
   assert.ok(healthy.tiles.includes('aria-label="Load, last 10 minutes"'));
+  assert.match(healthy.status, /charts show 10 min/);
+  assert.doesNotMatch(healthy.tiles, /missing|not answering/i);
   assert.ok(!healthy.status.includes('FAILED'));
+
+  const [mixed, diskOnly] = await render(
+    { ...healthySnapshot, load: null, errors: ['load: TimeoutError'] },
+    { ...common, disk: healthySnapshot.disk, errors: ['load: TimeoutError'] },
+  );
+  assert.match(mixed.tiles, /6\.00.*from macOS.*load chart.*missing/i);
+  assert.doesNotMatch(mixed.tiles, /Netdata is not answering/);
+  assert.match(mixed.tiles, /aria-label="CPU, last 10 minutes"/);
+  assert.match(mixed.status, /charts show 10 min.*load: TimeoutError/);
+  assert.doesNotMatch(diskOnly.tiles, /Netdata is not answering/);
+  assert.doesNotMatch(diskOnly.status, /charts show/);
 
   const errors = ['load: TimeoutError', 'cpu: TimeoutError', 'ram: StaleChartError',
     'swap: TimeoutError', 'disk: StaleChartError', 'io: IncompleteIOChartError'];
@@ -404,6 +417,8 @@ async function render(...snapshots) {
     degradedSnapshot, new Error('fixture disconnected'), healthySnapshot,
   );
   assert.ok(degraded.tiles.includes('6.00') && degraded.tiles.includes('from macOS'));
+  assert.match(degraded.tiles, /Netdata is not answering/);
+  assert.doesNotMatch(degraded.status, /charts show/);
   assert.ok(!degraded.tiles.includes('<svg') && !degraded.tiles.includes('Disk traffic'));
   assert.ok(degraded.status.includes('FAILED: ' + errors.join(', ')));
   assert.equal(degraded.tables, healthy.tables);

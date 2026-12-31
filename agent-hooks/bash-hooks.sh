@@ -25,6 +25,8 @@ if [ "${1-}" != --supervised ]; then
   # Only timed writers may use the original stderr. Bash itself can report
   # a child killed by a signal even when that child redirects its own stderr.
   exec 3>&1 4>&2 2>/dev/null || refuse
+  # Bash can terminate while starting the command substitution.
+  trap 'refuse' EXIT
   # shellcheck disable=SC2016 # Perl variables
   if _dotfiles_code="$(exec /usr/bin/perl -e '
     use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
@@ -32,9 +34,16 @@ if [ "${1-}" != --supervised ]; then
     my $deadline = clock_gettime(CLOCK_MONOTONIC) + $seconds;
     # The backup owns the group. Closing the pipe (including on supervisor
     # death) stops any remaining descendants without signalling a stale PID.
-    pipe(my $watch, my $release) or die;
-    pipe(my $reply, my $ack) or die;
-    defined(my $backup = fork) or die;
+    pipe(my $watch, my $release) or exit 1;
+    pipe(my $reply, my $ack) or exit 1;
+    # Only refused starts exit EX_TEMPFAIL (75). Other supervisor errors
+    # exit 1 explicitly because die can return errno. Worker statuses
+    # travel as digits on stdout, never as the supervisor exit code.
+    sub start_failed {
+      print "fork";
+      exit 75;
+    }
+    defined(my $backup = fork) or start_failed();
     if (!$backup) {
       close $release;
       close $reply;
@@ -50,7 +59,7 @@ if [ "${1-}" != --supervised ]; then
       exit 1;
     }
     # Establish the group once, before the worker can try to join it.
-    setpgrp($backup, $backup) or die;
+    setpgrp($backup, $backup) or exit 1;
     close $watch;
     close $ack;
     # Until waitpid reaps the leader its PID cannot be reused.
@@ -59,10 +68,10 @@ if [ "${1-}" != --supervised ]; then
       require POSIX;
       POSIX::_exit(1);
     }
-    pipe(my $reports, my $send) or die;
+    pipe(my $reports, my $send) or exit 1;
     # Guard scripts use errexit. An EAGAIN on runner stderr must never
     # replace a refusal with the status of the diagnostic command.
-    pipe(my $errors, my $diagnostic) or die;
+    pipe(my $errors, my $diagnostic) or exit 1;
     my $child_exit = 0;
     $SIG{CHLD} = sub { $child_exit = 1 };
     $SIG{ALRM} = sub {
@@ -70,7 +79,12 @@ if [ "${1-}" != --supervised ]; then
       alarm 1;
     };
     alarm 1;
-    defined(my $worker = fork) or die;
+    my $worker = fork;
+    unless (defined $worker) {
+      kill "KILL", -$backup;
+      while (waitpid($backup, 0) < 0 && $!{EINTR}) {}
+      start_failed();
+    }
     if (!$worker) {
       close $release;
       setpgrp(0, $backup) or exit 2;
@@ -127,9 +141,10 @@ if [ "${1-}" != --supervised ]; then
     # Each EXIT trap must agree with the status Bash actually observed.
     # The updater output starts only after the worker has waited for all.
     my ($header, $output) = split /^output\n/m, $data, 2;
+    start_failed() if !defined($output) && $status == (75 << 8) && $data =~ /^fork$/m;
     stop_group() unless defined $output;
     my %done;
-    open my $err, ">&4" or die;
+    open my $err, ">&4" or exit 1;
     # Forward only after cleanup. A closed or full pipe can drop the
     # message but cannot change the verdict or leave a helper running.
     if (length $messages) {
@@ -150,8 +165,8 @@ if [ "${1-}" != --supervised ]; then
       }
     }
     stop_group() if keys %done;
-    close $err or die;
-    open my $out, ">&3" or die;
+    close $err or exit 1;
+    open my $out, ">&3" or exit 1;
     # Avoid a buffered flush on exit if the reader stalls at the deadline.
     my $offset = 0;
     while ($offset < length $output) {
@@ -160,14 +175,17 @@ if [ "${1-}" != --supervised ]; then
       stop_group() unless $n;
       $offset += $n;
     }
-    close $out or die;
+    close $out or exit 1;
     stop_group() if clock_gettime(CLOCK_MONOTONIC) >= $deadline;
     alarm 0;
     print($status >> 8);
   ' "$$" "$_dotfiles_deadline" "$BASH" "${BASH_SOURCE[0]}" 2>/dev/null)" &&
     [[ "$_dotfiles_code" =~ ^[0-9]+$ ]]; then
+    trap - EXIT
     [ "$_dotfiles_code" != 2 ] || refuse
     exit "$_dotfiles_code"
+  elif [ "$?" -eq 75 ] && [ "$_dotfiles_code" = fork ]; then
+    refuse --timed "This computer cannot start another process now. Its process limit may be reached. The command was not checked. No step ran. Wait one minute, then send the same command again."
   fi
   refuse --timed "Bash checks stopped before completion (limit $_dotfiles_deadline seconds). No step ran. Save the long text with the Write tool, then run one short command that reads it: git commit -F <message-file> or gh pr create --body-file <body-file>."
 fi
@@ -200,6 +218,9 @@ _dotfiles_guard_pids=()
 set +e
 # Each guard runs in a forked subshell, side by side, like separate hooks did.
 # Both streams go to the private diagnostic pipe, separate from fd 5.
+# A fatal fork during launch exits Bash 3.2 with 128 and Bash 5 with
+# 254. Scope this trap to launches so updater statuses stay untouched.
+trap 'case $? in 128|254) printf "fork\n" >&5; exit 75 ;; esac' EXIT
 for _dotfiles_guard in "${_dotfiles_guards[@]}"; do
   (
     # The dispatcher owns EXIT here and in the updater. Sourced code must
@@ -210,6 +231,7 @@ for _dotfiles_guard in "${_dotfiles_guards[@]}"; do
   ) </dev/null >&2 &
   _dotfiles_guard_pids+=("$!")
 done
+trap - EXIT
 _dotfiles_output="$(
   trap 'printf "done updater %d\n" "$?" >&5' EXIT
   # shellcheck source=prepend-endpoint-path.sh

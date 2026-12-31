@@ -10,6 +10,8 @@ if [[ ! -e /dev/fd/2 ]]; then exec 2>/dev/null || exit 2; fi
 refuse() {
   trap '' PIPE || true
   if [ "${1-}" = --timed ]; then
+    # Keep the decision even if Bash exits during process creation.
+    trap 'exit 2' EXIT
     # The dispatcher has already stopped its watchdog. Bound this last
     # write to the runner even if its reader stopped draining the pipe.
     # shellcheck disable=SC2016

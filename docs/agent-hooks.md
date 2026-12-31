@@ -143,6 +143,11 @@ The launcher can exit after starting the dispatcher. A backup process leads
 a private group containing the worker, guards, long Git check, timer and
 their helpers. When the worker exits, the supervisor drains the buffered
 reports without waiting for helpers to close their copies of the pipe.
+The Git timer's `sleep` can still hold the report pipe on descriptor 5.
+The supervisor writes a byte to its own nonblocking pipe on `SIGCHLD`.
+This wakes the wait even if the child exited just before it began.
+The worker closes both ends before starting guards. Only blocking waits
+watch this pipe. It never counts as output during the final drain.
 The backup must acknowledge a release byte before any verdict can pass.
 The supervisor then kills the group and verifies the leader's exit.
 If the backup dies early, the supervisor kills the group and refuses the

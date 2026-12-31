@@ -72,8 +72,17 @@ if [ "${1-}" != --supervised ]; then
     # Guard scripts use errexit. An EAGAIN on runner stderr must never
     # replace a refusal with the status of the diagnostic command.
     pipe(my $errors, my $diagnostic) or exit 1;
+    # A child can exit between the draining check and select. Leave a
+    # readable byte even when a helper still holds the report pipe open.
+    use Fcntl qw(F_SETFL O_NONBLOCK);
+    pipe(my $wake, my $notify) or exit 1;
+    fcntl($notify, F_SETFL, O_NONBLOCK) or exit 1;
     my $child_exit = 0;
-    $SIG{CHLD} = sub { $child_exit = 1 };
+    $SIG{CHLD} = sub {
+      local $!;
+      $child_exit = 1;
+      syswrite($notify, "X");
+    };
     $SIG{ALRM} = sub {
       stop_group() if getppid() != $dispatcher || clock_gettime(CLOCK_MONOTONIC) >= $deadline;
       alarm 1;
@@ -86,6 +95,9 @@ if [ "${1-}" != --supervised ]; then
       start_failed();
     }
     if (!$worker) {
+      $SIG{CHLD} = "DEFAULT";
+      close $wake;
+      close $notify;
       close $release;
       setpgrp(0, $backup) or exit 2;
       open STDOUT, ">&", $send or exit 2;
@@ -104,6 +116,9 @@ if [ "${1-}" != --supervised ]; then
     while ($mask =~ /[^\0]/) {
       my $ready = $mask;
       my $draining = $child_exit;
+      # Watch only on blocking waits. Once draining, ignore the byte and
+      # let the two output streams alone determine when to stop.
+      vec($ready, fileno($wake), 1) = 1 unless $draining;
       my $count = select($ready, undef, undef, $draining ? 0 : 1);
       next if $count < 0 && $!{EINTR};
       stop_group() if $count < 0;

@@ -756,37 +756,50 @@ END" "$PWD")"
   run perl scripts/bash-hooks-benchmark.pl --runs 20 --payload "$p" ./agent-hooks/bash-hooks.sh
   echo "# 60 KB $output" >&3
   [ "$status" -eq 0 ]
-  # The timer redirects stdout and stderr. Identify any process that still
-  # has the report pipe on fd 5 when the worker has exited.
-  mkdir "$BATS_TEST_TMPDIR/trace"
-  cp -R agent-hooks lib "$BATS_TEST_TMPDIR/trace/"
-  sed -i.bak '/^    my \$status = \$?;/a\
-    my $pipe = readlink "/proc/$$/fd/" . fileno($reports);\
-    open my $trace, ">", "$ENV{BATS_TEST_TMPDIR}/holders" or die;\
-    for (glob "/proc/[0-9]*/fd/5") {\
-      next unless defined $pipe && readlink($_) eq $pipe;\
-      s{fd/5$}{comm};\
-      open my $comm, "<", $_ or next;\
-      print $trace scalar <$comm>;\
-    }\
-    close $trace;
-' "$BATS_TEST_TMPDIR/trace/agent-hooks/bash-hooks.sh"
-  run hook "$BATS_TEST_TMPDIR/trace/agent-hooks/bash-hooks.sh" "$p"
+  mkdir "$BATS_TEST_TMPDIR/base"
+  cp -R agent-hooks lib "$BATS_TEST_TMPDIR/base/"
+  git show 7a111ca0060d68053d29eb9d71f5af4037058d56:agent-hooks/bash-hooks.sh > "$BATS_TEST_TMPDIR/base/agent-hooks/bash-hooks.sh"
+  run perl scripts/bash-hooks-benchmark.pl --runs 20 "$BATS_TEST_TMPDIR/base/agent-hooks/bash-hooks.sh"
+  echo "# normal before $output" >&3
   [ "$status" -eq 0 ]
-  echo "# fd 5 holders: $(cat "$BATS_TEST_TMPDIR/holders")" >&3
+  run perl scripts/bash-hooks-benchmark.pl --runs 20 ./agent-hooks/bash-hooks.sh
+  echo "# normal after $output" >&3
+  [ "$status" -eq 0 ]
+  # End temporary PR measurement.
+  # Time the same call that trips the limit. Only instrument a test copy.
+  local trace="$BATS_TEST_TMPDIR/trace"
+  mkdir "$trace"
+  cp -R agent-hooks lib "$trace/"
+  sed -i.bak '
+    /my \$deadline = clock_gettime/a\
+    my ($started, $spawned, $exited, $reaped) = clock_gettime(CLOCK_MONOTONIC);
+    /setpgrp(\$backup, \$backup)/a\
+    $spawned = clock_gettime(CLOCK_MONOTONIC);
+    /\$child_exit = 1;/a\
+    $exited = clock_gettime(CLOCK_MONOTONIC);
+    /my \$status = \$?;/a\
+    $reaped = clock_gettime(CLOCK_MONOTONIC);
+    /^    alarm 0;/a\
+    my $end = clock_gettime(CLOCK_MONOTONIC);\
+    $exited //= $reaped;\
+    open my $log, ">", "$ENV{BATS_TEST_TMPDIR}/stages" or die;\
+    printf $log "setup=%.4f worker=%.4f drain=%.4f cleanup=%.4f\\n",\
+      $spawned-$started, $exited-$spawned, $reaped-$exited, $end-$reaped;
+  ' "$trace/agent-hooks/bash-hooks.sh"
   run perl -MTime::HiRes=time -e '
     my $start = time;
     $SIG{ALRM} = "DEFAULT";
     alarm 5;
-    open my $in, "|-", "./agent-hooks/bash-hooks.sh" or die $!;
+    open my $in, "|-", shift or die $!;
     print $in shift;
     close $in or die "hook failed";
     my $elapsed = time - $start;
     print "elapsed=$elapsed\n";
     exit($elapsed >= 1 ? 1 : 0);
-  ' "$p"
+  ' "$trace/agent-hooks/bash-hooks.sh" "$p"
   case "$output" in *elapsed=*) echo "${output##*elapsed=}" ;; esac
   if [ "$status" -ne 0 ]; then
+    if [ -s "$BATS_TEST_TMPDIR/stages" ]; then cat "$BATS_TEST_TMPDIR/stages"; fi
     local guard
     for guard in "${GUARDS[@]}" prepend-endpoint-path.sh; do
       printf '%s ' "$guard"

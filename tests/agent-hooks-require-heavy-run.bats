@@ -304,7 +304,7 @@ CASES
   done
 }
 
-@test "#1206: native calls queue once unless local tests are forbidden" {
+@test "#1206: native hook input keeps refusals on stderr and emits no update" {
   local plain="$BATS_TEST_TMPDIR/plain" checkout="$BATS_TEST_TMPDIR/checkout"
   local err="$BATS_TEST_TMPDIR/stderr" host cwd command envelope json
   mkdir -p "$plain" "$checkout/agent-hooks" "$checkout/bin"
@@ -312,7 +312,7 @@ CASES
 
   for host in claude-default claude-auto codex checkout; do
     cwd="$plain"
-    command="cargo build"
+    command="cargo test"
     case "$host" in
       claude-auto) envelope='{"permission_mode":"auto","transcript_path":"/tmp/fixture.jsonl"}' ;;
       codex) envelope='{"turn_id":"fixture-turn"}' ;;
@@ -326,23 +326,19 @@ CASES
       '$envelope + {hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$cwd,tool_input:{command:$command}}')"
     run env -u DOTFILES_ALLOW_LOCAL_TESTS -u HEAVY_RUN_HOOK bash -c \
       'printf "%s" "$1" | "$2" 2>"$3"' _ "$json" "$HOOK" "$err"
+    [ "$status" -eq 2 ] && [ -z "$output" ] || {
+      echo "$host: expected exit 2 and empty stdout, got $status ($output)"
+      return 1
+    }
+    grep -Fq 'must queue on the Mac-wide lock' "$err"
     if [ "$host" = checkout ]; then
-      [ "$status" -eq 2 ]
-      [ -z "$output" ]
-      grep -Fq 'must queue on the Mac-wide lock' "$err"
-      if grep -Fq 'Run this exact command instead:' "$err"; then return 1; fi
-      continue
-    fi
-    [ "$status" -eq 0 ]
-    [ ! -s "$err" ]
-    jq -e '.hookSpecificOutput | .updatedInput.command == "heavy-run cargo build" and
-      (.additionalContext | contains("queued"))' <<<"$output"
-    if [ "$host" = codex ]; then
-      jq -e '.hookSpecificOutput | .permissionDecision == "allow" and
-        (.updatedInput | keys == ["command"])' <<<"$output"
+      if grep -Fq 'Run this exact command instead:' "$err"; then
+        echo "checkout: got a retry for a forbidden local suite"
+        return 1
+      fi
     else
-      jq -e '.hookSpecificOutput | (has("permissionDecision") | not) and
-        .updatedInput.run_in_background == true' <<<"$output"
+      grep -Fxq 'heavy-run cargo test' "$err"
+      grep -Fq 'set run_in_background: true' "$err"
     fi
   done
 }
@@ -492,21 +488,6 @@ CASES
   done
 }
 
-@test "#1206: unsafe native commands keep the exact legacy diagnostic" {
-  local command expected json
-  for command in 'FOO=1 npm test' 'cargo test # HEAVY_RUN_HELD' $'cargo test \xc3\xa9' \
-    'cargo test; cargo test' 'cargo build; - cargo test' 'cargo test; bash -c "make e2e"'; do
-    run_hook_in "$BATS_TEST_TMPDIR" "$command"
-    [ "$status" -eq 2 ]
-    expected="$output"
-    json="$(jq -cn --arg c "$command" --arg cwd "$BATS_TEST_TMPDIR" \
-      '{tool_name:"Bash",hook_event_name:"PreToolUse",turn_id:"fixture",cwd:$cwd,tool_input:{command:$c}}')"
-    run bash -c 'printf "%s" "$1" | "$2"' _ "$json" "$HOOK"
-    [ "$status" -eq 2 ]
-    [ "$output" = "$expected" ]
-  done
-}
-
 @test "#1206: queue detection sees independent jobs and quoted env assignments" {
   local c
   for c in 'echo ready & cargo test' "env 'MODE=ci' cargo test" 'env "MODE=ci" cargo build' \
@@ -518,4 +499,75 @@ CASES
     run_hook "$c"
     [ "$status" -eq 0 ]
   done
+}
+
+# Only the hook reads the command strings. Compare both streams byte for byte.
+check_native_queue() {
+  local host json want="$1" command="$2" retry="${3-}" expected="$BATS_TEST_TMPDIR/expected"
+  : > "$expected"
+  if [ "$want" = 2 ]; then
+    printf '%s\n' 'BLOCKED: a full test suite or build must queue on the Mac-wide lock. Run this as `heavy-run <command>`.' > "$expected"
+    if [ -n "$retry" ]; then
+      printf '%s\n' 'Run this exact command instead:' "$retry" \
+        'In Claude Code, also set run_in_background: true. A queued run can wait longer than the Bash timeout.' >> "$expected"
+    fi
+  fi
+  for host in claude codex; do
+    json="$(jq -cn --arg host "$host" --arg cwd "$BATS_TEST_TMPDIR" --arg command "$command" '
+      {tool_name:"Bash",hook_event_name:"PreToolUse",cwd:$cwd,tool_input:{command:$command}} +
+      (if $host == "codex" then {turn_id:"fixture"} else {permission_mode:"default",transcript_path:"fixture"} end)')"
+    run env -u HEAVY_RUN_HOOK bash -c 'printf "%s" "$1" | "$2" >"$3/out" 2>"$3/err"' _ "$json" "$HOOK" "$BATS_TEST_TMPDIR"
+    [ "$status" -eq "$want" ] || { echo "$host: $command expected $want got $status"; return 1; }
+    [ ! -s "$BATS_TEST_TMPDIR/out" ] || return 1
+    diff -u "$expected" "$BATS_TEST_TMPDIR/err" || { echo "$host: $command"; return 1; }
+  done
+}
+
+@test "#1206: native hosts allow Cargo formatting and revision arguments" {
+  local c
+  while IFS= read -r c; do
+    check_native_queue 0 "$c"
+  done <<'CASES'
+cargo fmt
+cargo fmt --all
+cargo fmt -p fixture
+cargo fmt -- --check
+cargo +nightly fmt --all -- --check
+cargo +stable fmt -p fixture
+cd app && cargo +1.85.0 fmt --check; echo done
+git show ${REF}:scripts/check.sh
+git show "${REF}:scripts/check.sh"
+git show $REF:scripts/check.sh
+git show ${REF}:scripts/e2e.sh
+git cat-file -p ${REF}:scripts/check.sh
+echo ${REF}:scripts/e2e.sh
+echo ${_REF2}:scripts/check.sh && cargo fmt
+CASES
+}
+
+@test "#1206: native hosts still refuse each heavy command near light forms" {
+  local c retry
+  while IFS='^' read -r c retry; do
+    check_native_queue 2 "$c" "$retry"
+  done <<'CASES'
+cargo fmt; cargo build^cargo fmt; heavy-run cargo build
+cargo fmt && cargo test^cargo fmt && heavy-run cargo test
+cargo fmt | cargo check^cargo fmt | heavy-run cargo check
+cargo fmt & cargo test^cargo fmt & heavy-run cargo test
+{ cargo test; }^{ heavy-run cargo test; }
+(cargo test)^(heavy-run cargo test)
+echo $(cargo test)^echo $(heavy-run cargo test)
+git show ${REF}:scripts/check.sh && cargo build^git show ${REF}:scripts/check.sh && heavy-run cargo build
+echo ${REF}:scripts/e2e.sh; cargo test^echo ${REF}:scripts/e2e.sh; heavy-run cargo test
+${REF}scripts/check.sh
+echo ${REF}scripts/e2e.sh
+echo ${REF:-x}:scripts/check.sh
+${REF}:scripts/check.sh
+bash ${REF}:scripts/e2e.sh
+cargo +nightly test^heavy-run cargo +nightly test
+cargo +nightly fmt && cargo +nightly build^cargo +nightly fmt && heavy-run cargo +nightly build
+cargo fmt-alias^heavy-run cargo fmt-alias
+cargo unknown^heavy-run cargo unknown
+cargo fmt && env 'MODE=ci' cargo test
+CASES
 }

@@ -236,6 +236,66 @@ PY
   done
 }
 
+# Inject only in this hook invocation. Record the real backup PID before
+# denying the worker start so the parent can check cleanup.
+failed_start() {
+  local copy="$BATS_TEST_TMPDIR/copy" guard
+  mkdir -p "$copy"
+  cp -R agent-hooks lib "$copy/"
+  for guard in "${GUARDS[@]}"; do
+    printf '%s\n' 'touch "$BATS_TEST_TMPDIR/ran"' > "$copy/agent-hooks/$guard"
+  done
+  cat > "$copy/FailFork.pm" <<'PERL'
+package FailFork;
+use Errno qw(EAGAIN);
+my $calls;
+BEGIN { *CORE::GLOBAL::fork = sub () {
+  if (++$calls == $ENV{FAIL_AT}) {
+    $! = EAGAIN;
+    return undef;
+  }
+  my $pid = CORE::fork();
+  if ($pid) {
+    open my $file, ">", "$ENV{BATS_TEST_TMPDIR}/backup" or die;
+    print $file $pid;
+    close $file or die;
+  }
+  return $pid;
+}; }
+1;
+PERL
+  run env PERL5LIB="$copy" PERL5OPT=-MFailFork FAIL_AT="$1" \
+    "$copy/agent-hooks/bash-hooks.sh" <<< '{"tool_input":{"command":"true"}}'
+  [ "$status" -eq 2 ]
+  [ "$output" = "BLOCKED: This computer cannot start another process now. Its process limit may be reached. The command was not checked. No step ran. Wait one minute, then send the same command again." ]
+  [ ! -e "$BATS_TEST_TMPDIR/ran" ]
+}
+
+@test "a refused backup start blocks before any guard runs" {
+  failed_start 1
+  [ ! -e "$BATS_TEST_TMPDIR/backup" ]
+}
+
+@test "a refused worker start blocks and leaves no backup" {
+  failed_start 2
+  local backup
+  backup="$(cat "$BATS_TEST_TMPDIR/backup")"
+  [[ "$backup" =~ ^[1-9][0-9]*$ ]]
+  run kill -0 "$backup"
+  [ "$status" -ne 0 ]
+}
+
+@test "every failed start refuses even without a diagnostic writer" {
+  [ "$EUID" -ne 0 ] || skip "root bypasses the process limit"
+  run /bin/bash -c '
+    source agent-hooks/refuse.sh
+    exec 4>&2
+    ulimit -u 1 || exit 99
+    refuse --timed test
+  '
+  [ "$status" -eq 2 ]
+}
+
 @test "a signal killing the worker blocks instead of returning a high exit code" {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy"
@@ -588,7 +648,7 @@ PY
   [ "${#hooks[@]}" -eq 1 ]
   mkdir -p "$TEST_DOTFILES/bin"
   run /usr/bin/perl scripts/bash-hooks-benchmark.pl --runs 20 "${hooks[@]}"
-  echo "$output"
+  echo "# Bash hook benchmark $output" >&3
   [ "$status" -eq 0 ]
   p95="$(printf '%s\n' "$output" | sed -n 's/.* p95_ms=\([0-9]*\) .*/\1/p')"
   [ -n "$p95" ]

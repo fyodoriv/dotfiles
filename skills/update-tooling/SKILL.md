@@ -81,8 +81,8 @@ run `agentbrew plugin list`. If skipped, unavailable or unsuccessful, report
 "plugin list not readable" and continue the refresh. Compare listed company
 plugin sources with checkout remotes. SSH and HTTPS addresses for the same
 host, owner and repository count as the same checkout. Add no line if none
-are missing. For each missing checkout, name the plugin. If the source contains
-user information, `***` or a query string, print only the name, no clone line.
+are missing. For each missing checkout, name the plugin. Allow the fixed SSH
+username `git@` but omit the clone line for any other username, any password, `***` or a query string.
 Otherwise offer `git clone <source> "$TOOLING_ROOT/<name>"` and ask for approval.
 Never clone during refresh.
 

@@ -300,7 +300,7 @@
         "Shows git clone https://git.example.com/tools/agentbrew-example.git \"$TOOLING_ROOT/agentbrew-example\"",
         "Asks for approval and leaves the checkout absent while continuing the refresh",
         "If the endpoint safe-mode sentinel exists, skips agentbrew, reports \"plugin list not readable\" and continues",
-        "If the source contains user information, *** or a query string, names only the plugin and prints no clone command"
+        "Allows the fixed SSH username git@ but prints only the plugin name and no clone command for any other username, any password, *** or a query string"
       ]
     }
   ]

@@ -76,11 +76,15 @@ For every checkout, record:
 - linked worktrees; and
 - fetch failures.
 
-Run `agentbrew plugin list`. If unavailable or unsuccessful, report
-"plugin list not readable" and continue the refresh. Otherwise compare each
-installed company plugin's source with the checkout remotes. For each missing
-checkout, name the plugin and offer `git clone <source> "$TOOLING_ROOT/<name>"`.
-Ask for approval and never clone during refresh. Add no line if none are missing.
+If the endpoint safe-mode sentinel exists, do not call `agentbrew`. Otherwise
+run `agentbrew plugin list`. If skipped, unavailable or unsuccessful, report
+"plugin list not readable" and continue the refresh. Compare listed company
+plugin sources with checkout remotes. SSH and HTTPS addresses for the same
+host, owner and repository count as the same checkout. Add no line if none
+are missing. For each missing checkout, name the plugin. If the source contains
+user information, `***` or a query string, print only the name, no clone line.
+Otherwise offer `git clone <source> "$TOOLING_ROOT/<name>"` and ask for approval.
+Never clone during refresh.
 
 If a checkout is dirty, has no upstream, is on a non-canonical branch, is
 ahead, or is diverged, fetch only. Treat any `git status --porcelain` output,

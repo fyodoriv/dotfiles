@@ -102,7 +102,7 @@ review	README.md	4141bbc1c746320e1a480314b45c5b0ecdbf2237	rule-classification	do
 review	ROADMAP.md	59497c7282c378e54275b1c59eb4aacc4a5d8d33	rule-classification	docs/plans/rust-source-classification.md
 review	SECURITY.md	345aef3d445224f8ae0f2b32bb0cb07f5d843639	rule-classification	docs/plans/rust-source-classification.md
 review	VISION.md	5074c32a84d33759766f72ec8cf0d49c018d74a5	rule-classification	docs/plans/rust-source-classification.md
-review	agent-hooks/bash-hooks.sh	f456c36ac7a267eb26985b97b63231ad6c49cead	rule-classification	docs/plans/rust-source-classification.md
+review	agent-hooks/bash-hooks.sh	f76e0f30366a5b114da62b5ae344150077c2ad6e	rule-classification	docs/plans/rust-source-classification.md
 review	agent-hooks/bin/agentbrew	688d26ad328e97b2e2a8df49da583b714a98458f	rule-classification	docs/plans/rust-source-classification.md
 review	agent-hooks/block-dangerous-git.sh	c8689a8277da48a7bbe5feede89d4c44f584390a	rule-classification	docs/plans/rust-source-classification.md
 review	agent-hooks/block-guard-limits-edit.sh	78e2887f1f0ec96ce7114203e4e78faf8b401bee	rule-classification	docs/plans/rust-source-classification.md
@@ -303,7 +303,7 @@ review	data/plugin-template/validate/example.sh	05290d7bcef926b663d76343cedc5e3c
 review	docs/README.md	bc4b8dbf357295b3f2872f6845fd2002a72d9eeb	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/adoption-checklist.md	1f33fc22a37169351bb48e0f2720fd26f9112738	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/agent-browser-policy.md	302f574558120686278d3e76618b813d2ae2fa68	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
-review	docs/agent-hooks.md	4b29adec95f425b9dd544b872bc38ccd35f6fd98	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
+review	docs/agent-hooks.md	0dbbdd1ab286e33d1c7f8b474ebf40d078d818bc	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/agentbrew-setup.md	dfebecc148513b62ac878f284714a074dca0313e	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/architecture.md	95480ec9cfeeeb4d5af2377c71049174b0159a15	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
 review	docs/archive/rfc-chezmoi-migration.md	3673f781871a0229744c3220f6bbeb57d3a49213	documentation-scope-review	docs/plans/rust-document-ledger-prediction.md
@@ -1671,8 +1671,8 @@ review	skills/tooling-checkup/scripts/echo_latency.py	8d49356eb707b014d9a19cc105
 review	skills/tooling-checkup/scripts/inventory.sh	46b7383b295c5bc133a0670b052e1fedceb8adc4	rule-classification	docs/plans/rust-source-classification.md
 review	skills/tooling-checkup/scripts/machine_metrics.py	adac60bdde4cfd05f33ac4026ef6de9af67f310b	rule-classification	docs/plans/rust-source-classification.md
 review	skills/tooling-checkup/scripts/pty_capture.py	d1b38d7fa810809c807a4b7ed40511d788f6b97e	rule-classification	docs/plans/rust-source-classification.md
-review	skills/update-tooling/SKILL.md	68a5dafa88208b30f297b0f62121fe0e65e4b043	rule-classification	docs/plans/rust-source-classification.md
-review	skills/update-tooling/evals/evals.json	dad27563fc564620dbf0198f21b6f165b9cdc76f	rule-classification	docs/plans/rust-source-classification.md
+review	skills/update-tooling/SKILL.md	7c47bebd6445c7fb5295cfd773744f2665c00198	rule-classification	docs/plans/rust-source-classification.md
+review	skills/update-tooling/evals/evals.json	e8fe8889992727c32db9d0ad9705aac27164b172	rule-classification	docs/plans/rust-source-classification.md
 review	snapshot.sh	05f8d9c858c1fa4c55617ec10b9995f4dd8d9624	rule-classification	docs/plans/rust-source-classification.md
 review	symlink_dot_git-editor.tmpl	4f48bf2c105df1ed5a2b80ba37462aab787f34b9	rule-classification	docs/plans/rust-source-classification.md
 review	symlink_dot_gitcommit_template.tmpl	7d98d1a1e923d2c5bc145856fa4dee41d4124c83	rule-classification	docs/plans/rust-source-classification.md
@@ -1702,7 +1702,7 @@ review	tests/agent-browser-stray-guidance.bats	8ca159f3021b306dd0c244bdb6f1d1b22
 review	tests/agent-browser-temp-route.bats	0b87d36f0f4be9264614a35e70eccd055106db30	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-guard-doctor.bats	34d32e88a6ecabcf614f2dbe1da2eb94e2883c3d	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-history.bats	38a65fb5801dcedfab01529e736360362deb1b98	rule-classification	docs/plans/rust-source-classification.md
-review	tests/agent-hooks-bash-hooks.bats	8aa6db32371e92e1b5852c308b847bf5b48adf1e	rule-classification	docs/plans/rust-source-classification.md
+review	tests/agent-hooks-bash-hooks.bats	ff5bac39937a6e705c7520c976cbbcd30442c185	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-hooks-block-dangerous-git-merged.bats	3a06e0aa83b52b1ed068a9107209a4e6acabd4e6	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-hooks-block-dangerous-git.bats	dbd04551d0016f2b996a29093546b90f28868eac	rule-classification	docs/plans/rust-source-classification.md
 review	tests/agent-hooks-block-guard-limits-edit.bats	6c3a9938e185bae2f901dfcdaa3aada119f29696	rule-classification	docs/plans/rust-source-classification.md

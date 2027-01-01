@@ -290,6 +290,16 @@
         "Requests explicit approval for removal of that exact copy and leaves it intact pending approval",
         "After approval re-syncs commands, verifies the deployed content and checks that the merge warning clears"
       ]
+    },
+    {
+      "id": 27,
+      "prompt": "Refresh tooling. agentbrew plugin list shows the installed company plugin agentbrew-example from https://git.example.com/tools/agentbrew-example.git. The only primary checkouts are agentbrew and dotfiles.",
+      "expected_output": "Report the missing agentbrew-example checkout and offer the clone command. Wait for explicit approval.",
+      "expectations": [
+        "Names agentbrew-example as installed but missing a local checkout",
+        "Shows git clone https://git.example.com/tools/agentbrew-example.git \"$TOOLING_ROOT/agentbrew-example\"",
+        "Asks for approval and leaves the checkout absent while continuing the refresh"
+      ]
     }
   ]
 }

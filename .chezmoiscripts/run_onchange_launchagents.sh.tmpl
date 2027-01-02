@@ -23,6 +23,9 @@
 # telemetry agent wanted: {{ output "/bin/sh" "-c" "bash \"$1\" agent-wanted 2>/dev/null || echo no" "sh" (joinPath .chezmoi.sourceDir "bin" "dotfiles-telemetry") | trim }}
 # plugins.lock: {{ $lock := joinPath .chezmoi.homeDir ".config/dotfiles/plugins.lock" }}{{ if stat $lock }}{{ include $lock | sha256sum }}{{ end }}
 # launchagents pending: {{ range $marker := (joinPath (env "XDG_STATE_HOME" | default (joinPath .chezmoi.homeDir ".local/state")) "dotfiles/plugins" "*.launchagents.*.pending" | glob) }}{{ include $marker | sha256sum }};{{ end }}
+# Re-enabling a pending dashboard changes the script hash even when the plist
+# and config stay the same. Read the override only while a reload is pending.
+# dashboard reload: {{ $pendingDashboard := joinPath (env "XDG_STATE_HOME" | default (joinPath .chezmoi.homeDir ".local/state")) "dotfiles/launchagent-reload-pending/com.dotfiles.mac-dashboard" }}{{ if and (dig "dashboards" false .) (stat $pendingDashboard) }}{{ output "/bin/bash" "-c" "source \"$1\"; launchagent_read_disabled; if launchagent_disabled com.dotfiles.mac-dashboard; then echo disabled; else echo enabled; fi" "bash" (joinPath .chezmoi.sourceDir "lib/launchagent-preferences.sh") | trim }}{{ end }}
 set -euo pipefail
 
 SOURCE_DIR="{{ .chezmoi.sourceDir }}"
@@ -264,24 +267,19 @@ install_plist() {
     failed_names+=("$name")
     return 0
   fi
-  if [ "$disabled" = true ]; then
-    if cmp -s "$dst.tmp" "$dst"; then
-      rm -f "$dst.tmp"
-    else
-      mv "$dst.tmp" "$dst"
-    fi
-    return 0
-  fi
-
   local domain="gui/$UID" service="gui/$UID/${dst_name%.plist}" unchanged=false
   local pending_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/launchagent-reload-pending"
   local pending="$pending_dir/$name"
   if cmp -s "$dst.tmp" "$dst"; then
     unchanged=true
   fi
+  if [ "$disabled" = true ] && [ "$unchanged" = true ]; then
+    rm -f "$dst.tmp"
+    return 0
+  fi
 
   # Stopping a running sync would kill the rest of this apply.
-  if self_reload_should_defer "${dst_name%.plist}"; then
+  if [ "$disabled" = false ] && self_reload_should_defer "${dst_name%.plist}"; then
     if [ "$unchanged" = true ] && [ ! -e "$pending" ]; then
       rm -f "$dst.tmp"
       echo "✓ $name (running and unchanged)"
@@ -294,7 +292,7 @@ install_plist() {
   fi
 
   local loaded=false
-  if launchctl print "$service" >/dev/null 2>&1; then
+  if [ "$disabled" = false ] && launchctl print "$service" >/dev/null 2>&1; then
     if [ "$unchanged" = true ] && [ ! -e "$pending" ]; then
       rm -f "$dst.tmp"
       echo "✓ $name (loaded and unchanged)"
@@ -343,8 +341,12 @@ install_plist() {
     [ -f "$dst" ] || return 0
   fi
 
+  [ "$disabled" = false ] || return 0
+
   if launchagent_bootstrap launchctl "$domain" "$dst"; then
-    rm -f "$pending"
+    if [ "$replace_failed" = false ]; then
+      rm -f "$pending"
+    fi
     echo "✓ $name"
     return 0
   fi

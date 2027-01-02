@@ -1363,3 +1363,7 @@ for none in ('# friction\n', '# ["friction"]\n', '["friction-x"]\n'):
     assert after(none) == none + "\n[friction]\nenabled = true\n", none
 PY
 }
+
+@test "background services CLI and page share a sanitized read-only snapshot" {
+  python3 -B "$REPO_ROOT/tests/fixtures/mac-dashboard-background.py" "$BIN" "$BATS_TEST_TMPDIR"
+}

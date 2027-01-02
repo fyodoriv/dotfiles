@@ -1,0 +1,135 @@
+"""Exercise the real handler and CLI with synthetic launchd and receipt data."""
+
+import hashlib
+import importlib.machinery
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+import urllib.request
+
+binary, temp = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
+now = 1_760_000_000
+home = temp / "home"
+tools = temp / "tools"
+agents = home / "Library/LaunchAgents"
+state = home / ".local/state/dotfiles/maintenance"
+for folder in (tools, agents, state):
+    folder.mkdir(parents=True)
+state.joinpath("receipt.json").write_text(json.dumps({
+    "attempted": now - 691200,
+    "successful": now - 700000,
+    "next_eligible": now - 86400,
+    "status": "failed",
+    "private_field": "/example/private-receipt",
+}))
+agents.joinpath("com.dotfiles.telemetry.plist").write_text("/example/private-argument")
+agents.joinpath("com.dotfiles.agent-keepawake.plist").write_text("/example/private-manager")
+trap = temp / "write-trap"
+os.environ.update(HOME=str(home), XDG_STATE_HOME=str(home / ".local/state"),
+                  XDG_CONFIG_HOME=str(home / ".config"), DOTFILES_LAUNCHCTL=str(tools / "launchctl"),
+                  PATH=str(tools) + os.pathsep + os.environ["PATH"], WRITE_TRAP=str(trap),
+                  DOTFILES_PARITY_SETTINGS="owner_machine=true\nis_enterprise=false\nprofile=core\ngit_maintenance=false")
+launchctl = tools / "launchctl"
+launchctl.write_text("""#!/bin/bash
+case "$1" in
+  list)
+    [ "${FIXTURE_STATE:-}" != unavailable ] || exit 1
+    printf '%s\n' $'PID\tStatus\tLabel' $'42\t0\tcom.dotfiles.claude-remote-control' \\
+      $'-\t0\tcom.dotfiles.telemetry' $'7\t0\tcom.vendor.private-placeholder'
+    ;;
+  print-disabled)
+    printf '%s\n' 'disabled services = {' ' "com.dotfiles.claude-remote-control" => disabled' '}'
+    ;;
+  *) printf '%s\n' "$1" >> "$WRITE_TRAP"; exit 99 ;;
+esac
+""")
+launchctl.chmod(0o755)
+
+def files():
+    return {path.relative_to(home): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in home.rglob("*") if path.is_file()}
+
+def cli():
+    return json.loads(subprocess.check_output(
+        [sys.executable, "-B", str(binary), "json", "--background-services"], text=True))
+
+before = files()
+dash = importlib.machinery.SourceFileLoader("dash", str(binary)).load_module()
+browser_proof = os.environ.get("MAC_DASHBOARD_PROOF_DIR")
+dash.snapshot = lambda: {
+    "cores": 8, "oslo": [0.4, 0.6, 0.8], "errors": [],
+    "native": {
+        "cpu": {"busy_percent": 11, "source": "iostat"},
+        "ram": {"free_bytes": 4 * 1024**3, "source": "vm_stat"},
+        "disk": {"available_bytes": 133 * 1024**3, "source": "df"},
+    },
+}
+
+class FixtureHandler(dash.Handler):
+    def do_GET(self):
+        if browser_proof and self.path == "/baseline":
+            page = Path(os.environ["MAC_DASHBOARD_BASE_PAGE"]).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(page)
+        else:
+            super().do_GET()
+
+with dash.ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler) as server:
+    dash.PORT = server.server_port
+    base = f"http://127.0.0.1:{dash.PORT}"
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        for _ in range(2):
+            try:
+                with urllib.request.urlopen(base + "/background-services", timeout=15) as response:
+                    payload = json.load(response)
+            except urllib.error.HTTPError as error:
+                raise AssertionError(f"expected background services HTTP 200, got {error.code}") from error
+            direct = cli()
+            payload.pop("observed_at")
+            direct.pop("observed_at")
+            assert payload == direct, "page and CLI evidence diverged"
+            rows = payload["services"]
+            assert rows[0]["name"] == "Claude Remote Control", rows[0]
+            assert rows[0]["disabled"] is True and rows[0]["running"] is True
+            assert rows[0]["loaded"] is True and rows[0]["installed"] is False
+            assert rows[0]["attention"] == "Disabled but running"
+            assert any(row["attention"] == "Retired and absent" and row["loaded"] is False
+                       and row["installed"] is False for row in rows)
+            assert any(row["installed"] is True and row["loaded"] is False
+                       and row["attention"] == "Retired but present" for row in rows)
+            weekly = next(row for row in rows if row["name"] == "Weekly work-session maintenance")
+            for field, expected in {
+                "last_run": now - 691200, "last_success": now - 700000,
+                "next_eligible": now - 86400, "last_result": "Failed", "freshness": "Stale",
+            }.items():
+                assert weekly[field] == expected, weekly
+            assert "private-" not in json.dumps(payload), "private input in response"
+        if browser_proof:
+            browser_home = temp / "browser-home"
+            browser_home.mkdir()
+            subprocess.run(
+                ["node", str(Path(__file__).with_name("mac-dashboard-background-browser.cjs")),
+                 base, base + "/baseline", browser_proof],
+                check=True, timeout=75, cwd=temp,
+                env={**os.environ, "NODE_PATH": os.environ["DASHBOARD_NODE_PATH"],
+                     "HOME": str(browser_home), "XDG_CONFIG_HOME": str(browser_home / ".config"),
+                     "XDG_STATE_HOME": str(browser_home / ".local/state")},
+            )
+        os.environ["FIXTURE_STATE"] = "unavailable"
+        row = next(row for row in cli()["services"] if row["name"] == "Claude Remote Control")
+        assert row["loaded"] is None and row["running"] is None, row
+        os.environ["DOTFILES_PARITY_SETTINGS"] = "is_enterprise=true\nowner_machine=true"
+        assert cli()["services"] == [], "enterprise background evidence should stay off"
+    finally:
+        server.shutdown()
+        thread.join()
+assert files() == before, "refresh changed the scratch home"
+assert not trap.exists(), "refresh called a corrective launchctl verb"
+print("Background services: two matching CLI/HTTP snapshots, zero writes, zero private fixture values")

@@ -379,4 +379,14 @@ PLIST
     echo "Automatic repair changed the dashboard from the explicitly selected profile"
     return 1
   fi
+  [ "$(grep -cx com.dotfiles.gui-path "$HOME/.bootouts")" -eq 1 ]
+  run ! grep -qx com.dotfiles.mac-dashboard "$HOME/.bootouts"
+
+  local probe="$TEST_DIR/bin/dashboard-probe"
+  printf '#!/bin/bash\ntouch "$HOME/.dashboard-probed"\nexit 1\n' > "$probe"
+  chmod +x "$probe"
+  DOTFILES_LAUNCHCTL="$probe" run "$REPO/bin/dotfiles-mac-dashboard" json --background-services
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | jq -e '.status == "off" and .services == []'
+  [ ! -e "$HOME/.dashboard-probed" ]
 }

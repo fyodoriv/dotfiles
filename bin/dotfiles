@@ -228,6 +228,7 @@ check_options() {
       apply:--pull|apply:--no-fix|apply:--if-changed) continue ;;
       apply:--force|apply:-f|apply:--verbose|apply:-v|apply:--dry-run|apply:-n|apply:--no-tty) continue ;;
       apply:--exclude|apply:--exclude=*|apply:-x|apply:--include|apply:--include=*|apply:-i) continue ;;
+      apply:--config|apply:--config=*|apply:-c|apply:-c?*) continue ;;
       init:--yes|init:--dry-run|init:--force|init:--verbose) continue ;;
       start:--yes|start:-y|start:--health) continue ;;
       actions:--json|actions:--check) continue ;;

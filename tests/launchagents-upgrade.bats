@@ -371,7 +371,10 @@ CHEZMOI
 </dict></plist>
 PLIST
   run bash "$SRC/bin/dotfiles" apply --config "$selected"
-  grep -Fq "$HOME/synthetic/bin/gui-path" "$HOME/Library/LaunchAgents/com.dotfiles.gui-path.plist"
+  if ! grep -Fq "$HOME/synthetic/bin/gui-path" "$HOME/Library/LaunchAgents/com.dotfiles.gui-path.plist"; then
+    printf 'Automatic repair did not replace the stale fixture plist. Apply status %s\n%s\n' "$status" "$output"
+    return 1
+  fi
   if [ "$(dashboard_binding)" != "$selected" ]; then
     echo "Automatic repair changed the dashboard from the explicitly selected profile"
     return 1

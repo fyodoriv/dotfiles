@@ -88,6 +88,18 @@ if case == "success":
 source = binary.parent.parent
 config = temp / "chezmoi.yaml"
 config.write_text("data:\n  dotfiles_dir: apps/dotfiles\n")
+if case == "applied-profile":
+    del os.environ["DOTFILES_PARITY_SETTINGS"]
+    default_config = home / ".config/chezmoi/chezmoi.yaml"
+    default_config.parent.mkdir(parents=True)
+    personal = "data:\n  dotfiles_dir: apps/dotfiles\n  profile: core\n  is_enterprise: false\n"
+    default_config.write_text(personal)
+    # The applied config has both a distinct XDG root and a custom filename.
+    applied_root = home / "applied & config"
+    applied_root.mkdir()
+    os.environ["XDG_CONFIG_HOME"] = str(applied_root)
+    config = applied_root / "explicit & active.yaml"
+    config.write_text(personal.replace("is_enterprise: false", "is_enterprise: true"))
 template = source / "launchagents/com.dotfiles.mac-dashboard.plist.tmpl"
 rendered = subprocess.check_output(
     ["chezmoi", "execute-template", "--config", str(config), "--source", str(source)],
@@ -97,6 +109,10 @@ os.environ.pop("XDG_STATE_HOME")
 launchd_env = plistlib.loads(rendered)["EnvironmentVariables"]
 if "XDG_STATE_HOME" in launchd_env:
     os.environ["XDG_STATE_HOME"] = launchd_env["XDG_STATE_HOME"]
+if case == "applied-profile":
+    installed_plist = agents / "com.dotfiles.mac-dashboard.plist"
+    installed_plist.write_bytes(rendered)
+    os.environ.pop("XDG_CONFIG_HOME")
 
 before = files()
 dash = importlib.machinery.SourceFileLoader("dash", str(binary)).load_module()
@@ -127,6 +143,39 @@ with dash.ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler) as server:
     thread = threading.Thread(target=server.serve_forever)
     thread.start()
     try:
+        if case == "applied-profile":
+            profiles = (
+                ("off", config.read_text(), rendered),
+                ("unknown", None, rendered),
+                ("available", personal, rendered),
+                ("unknown", personal, b"invalid plist"),
+                ("unknown", personal, None),
+            )
+            for status, settings, plist in profiles:
+                for path, content in ((config, settings.encode() if settings else None),
+                                      (installed_plist, plist)):
+                    if content is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        path.write_bytes(content)
+                os.environ["FIXTURE_STATE"] = "" if status == "available" else "forbidden"
+                baseline = files()
+                for _ in range(2):
+                    with urllib.request.urlopen(base + "/background-services", timeout=15) as response:
+                        page = json.load(response)
+                    direct = cli()
+                    assert not probe_trap.exists(), "stale default profile probed launchd"
+                    for view in (page, direct):
+                        assert view["status"] == status, view
+                        assert bool(view["services"]) == (status == "available"), view
+                        assert "explicit & active" not in json.dumps(view), "profile path in response"
+                    page.pop("observed_at")
+                    direct.pop("observed_at")
+                    assert page == direct, "page and CLI used different profiles"
+                assert files() == baseline, "policy refresh changed the scratch home"
+            assert not trap.exists(), "refresh called a corrective launchctl verb"
+            print("Applied profile: CLI and HTTP agree with zero probes for enterprise or ambiguous policy")
+            sys.exit(0)
         for _ in range(2):
             try:
                 with urllib.request.urlopen(base + "/background-services", timeout=15) as response:

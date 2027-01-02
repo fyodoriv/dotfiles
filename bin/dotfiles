@@ -93,6 +93,7 @@ Common:
                               --pull also git-pulls latest first
                               --no-fix opts out of the auto-doctor pass
                               --dry-run previews changes without doctor or a pull
+                              --config PATH selects the config for apply and LaunchAgent repair
                               --if-changed skips both when nothing changed since
                               the last full apply and chezmoi status shows no drift
   update [--dry-run] [--verbose] [--yes]
@@ -228,6 +229,7 @@ check_options() {
       apply:--pull|apply:--no-fix|apply:--if-changed) continue ;;
       apply:--force|apply:-f|apply:--verbose|apply:-v|apply:--dry-run|apply:-n|apply:--no-tty) continue ;;
       apply:--exclude|apply:--exclude=*|apply:-x|apply:--include|apply:--include=*|apply:-i) continue ;;
+      apply:--config|apply:--config=*|apply:-c|apply:-c?*) continue ;;
       init:--yes|init:--dry-run|init:--force|init:--verbose) continue ;;
       start:--yes|start:-y|start:--health) continue ;;
       actions:--json|actions:--check) continue ;;
@@ -380,6 +382,7 @@ case "$cmd" in
     _do_fix=1
     _dry_run=0
     _if_changed=0
+    _apply_config=
     _chezmoi_args=()
     # Per-step timing (#338): each step appends "name Ns"; printed at the end.
     _apply_timing=()
@@ -395,6 +398,15 @@ case "$cmd" in
         --no-fix) _do_fix=0; shift ;;
         --dry-run|-n) _dry_run=1; _do_fix=0; _chezmoi_args+=("$1"); shift ;;
         --if-changed) _if_changed=1; shift ;;
+        --config|-c)
+          _chezmoi_args+=("$1")
+          shift
+          [ "$#" -gt 0 ] || break
+          _apply_config="$1"
+          _chezmoi_args+=("$1")
+          shift ;;
+        --config=*|-c=*) _apply_config="${1#*=}"; _chezmoi_args+=("$1"); shift ;;
+        -c?*) _apply_config="${1#-c}"; _chezmoi_args+=("$1"); shift ;;
         *) _chezmoi_args+=("$1"); shift ;;
       esac
     done
@@ -429,7 +441,8 @@ case "$cmd" in
       _repairs_pending="$(apply_state_file).repairs-pending"
     fi
     _repair_only=0
-    if [ "$_if_changed" -eq 1 ]; then
+    # The saved fingerprint describes the default config only.
+    if [ "$_if_changed" -eq 1 ] && [ -z "$_apply_config" ]; then
       if apply_state_current "$DOTFILES_DIR"; then
         _drift_rc=0
         _drift="$(apply_state_drift "$DOTFILES_DIR")" || _drift_rc=$?
@@ -480,7 +493,8 @@ case "$cmd" in
     _apply_rc=0
     if [ "$_do_fix" -eq 1 ] && [ -x "$DOTFILES_DIR/bin/dotfiles-doctor" ]; then
       _t=$SECONDS
-      DOTFILES_LOCK_HOLDER="$_apply_parent_lock" bash "$DOTFILES_DIR/bin/dotfiles-doctor" --fix --quiet || _apply_rc=$?
+      CHEZMOI_CONFIG_FILE="$_apply_config" DOTFILES_LOCK_HOLDER="$_apply_parent_lock" \
+        bash "$DOTFILES_DIR/bin/dotfiles-doctor" --fix --quiet || _apply_rc=$?
       _apply_time doctor "$_t"
       if [ "$_apply_rc" -ne 0 ]; then
         echo "Files applied, but some checks still fail. dotfiles doctor lists the repair for each." >&2

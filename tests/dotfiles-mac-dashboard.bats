@@ -357,10 +357,17 @@ const nativeCards = [
 
 async function render(...snapshots) {
   let nextTick;
-  const nodes = { tiles: {}, tables: {}, status: {} };
-  await vm.runInNewContext(script, {
+  let serviceReads = 0;
+  let firstTickDone;
+  const firstTick = new Promise(resolve => { firstTickDone = resolve; });
+  const nodes = { tiles: {}, tables: {}, status: {}, 'background-status': {} };
+  const startup = vm.runInNewContext(script, {
     document: { getElementById: id => nodes[id] },
     fetch: async url => {
+      if (url === '/background-services') {
+        serviceReads++;
+        return { ok: true, json: async () => ({ status: 'off', services: [] }) };
+      }
       assert.equal(url, '/data');
       const snapshot = snapshots.shift();
       if (snapshot instanceof Error) throw snapshot;
@@ -369,12 +376,17 @@ async function render(...snapshots) {
     setTimeout: (callback, delay) => {
       assert.equal(delay, 5000);
       nextTick = callback;
+      firstTickDone();
     },
   });
+  await Promise.all([startup, firstTick]);
   const frames = [];
   while (true) {
     frames.push({ tiles: nodes.tiles.innerHTML, tables: nodes.tables.innerHTML, status: nodes.status.textContent });
-    if (!snapshots.length) return frames;
+    if (!snapshots.length) {
+      assert.equal(serviceReads, 1, 'background services read once per page');
+      return frames;
+    }
     await nextTick();
   }
 }
@@ -1362,4 +1374,20 @@ for chosen in ('["friction"]\nenabled = false\n', "['friction']\nenabled = false
 for none in ('# friction\n', '# ["friction"]\n', '["friction-x"]\n'):
     assert after(none) == none + "\n[friction]\nenabled = true\n", none
 PY
+}
+
+@test "background services CLI and page share a sanitized read-only snapshot" {
+  python3 -B "$REPO_ROOT/tests/fixtures/mac-dashboard-background.py" "$BIN" "$BATS_TEST_TMPDIR"
+}
+
+@test "background services shows the receipt completion time after the start" {
+  python3 -B "$REPO_ROOT/tests/fixtures/mac-dashboard-background.py" "$BIN" "$BATS_TEST_TMPDIR" success
+}
+
+@test "background services leaves missing and invalid profiles unknown without probing launchd" {
+  python3 -B "$REPO_ROOT/tests/fixtures/mac-dashboard-background.py" "$BIN" "$BATS_TEST_TMPDIR" profile
+}
+
+@test "background services use the applied config instead of a stale personal default" {
+  python3 -B "$REPO_ROOT/tests/fixtures/mac-dashboard-background.py" "$BIN" "$BATS_TEST_TMPDIR" applied-profile
 }

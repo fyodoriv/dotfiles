@@ -713,6 +713,49 @@ readings can still appear. A future timestamp beyond one collection interval
 for the database sample or one aligned bucket for the chart also fails.
 Disk I/O is unknown when its chart is old or lacks either direction.
 
+### Background services
+
+Open **Background services** on the Mac workload page or run
+`dotfiles-mac-dashboard json --background-services`. The page reads the
+same snapshot as the command and groups jobs by project, with exceptions
+first. Reload the page for a new service snapshot. The five-second workload
+updates use their own endpoint.
+
+The service view checks the user's LaunchAgents directory for known plist
+names, reads `launchctl list` for the current login's loaded jobs and running
+state, and uses `launchctl print-disabled` for GUI-domain overrides. A
+disabled job can still be running. A missing override in a readable list
+means there is no explicit disable override. A failed or unrecognized probe
+yields **Unknown**. Use the command within the Mac's GUI login for comparable
+launchd evidence. The view covers the known user jobs and retired labels in
+the catalog. System domains and arbitrary jobs are outside that scope.
+
+Approved mode reflects readable settings. It stays **Unknown** for jobs
+whose prerequisites or consent are held elsewhere. An idle job may have a
+launchd exit status without an associated timestamp. On an owner Mac, the
+weekly row uses the [work-session receipt](what-gets-changed.md#work-session-maintenance)
+for the last attempt, last success and next eligible time. A receipt records
+an attempt or result. Live process state for that pass is **Unknown**.
+The page and CLI use the absolute `XDG_STATE_HOME` recorded by
+`dotfiles apply`, or `~/.local/state` by default. Use the same folder for
+work-session maintenance. Apply again when you move the state folder.
+
+The page and command use local read-only evidence. They omit plist contents,
+PIDs, arguments, unknown labels, and maintenance report text. Reversal is
+reference text. Both views read the config recorded in the installed
+dashboard definition. `dotfiles apply --config PATH` uses that file for
+apply and automatic LaunchAgent repair. Repair renders from the verified
+applied checkout, even when the selected config names another source directory.
+They read YAML, JSON, or TOML data directly, so a refresh never runs chezmoi
+hooks. Enterprise profiles leave the details off. A missing, invalid, or
+unreadable binding leaves the details unknown. Both cases skip launchd
+queries.
+
+If launchd disables an installed Mac dashboard, apply can update its saved
+definition while leaving the running process alone. After you re-enable the
+job, the next apply loads the new definition. If that load fails, a later
+apply retries it.
+
 ## Session sync delays
 
 For the plan, run `dotfiles-mac-dashboard session-counts` every 30 minutes.

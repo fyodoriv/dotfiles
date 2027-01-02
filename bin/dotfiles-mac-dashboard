@@ -5,6 +5,8 @@ Read only. Binds to 127.0.0.1. Sends nothing off this machine.
 
 Usage: dotfiles-mac-dashboard [serve [port]]   serve the page (default 8765)
        dotfiles-mac-dashboard json             print one snapshot
+       dotfiles-mac-dashboard json --background-services
+                                               print the background services snapshot
        dotfiles-mac-dashboard session-counts [database]
                                                count sessions in the last 24 hours
        dotfiles-mac-dashboard session-triage [--day] [database]
@@ -21,6 +23,7 @@ import json
 import math
 import os
 import re
+import runpy
 import shutil
 import signal
 import socketserver
@@ -42,6 +45,10 @@ PORT = 8765
 HERE = os.path.dirname(os.path.realpath(__file__))
 HEAVY = shutil.which("heavy-run") or os.path.join(HERE, "heavy-run")
 PAGE = os.path.join(HERE, "..", "lib", "mac-dashboard.html")
+BACKGROUND = os.path.join(HERE, "..", "lib", "mac-dashboard-background.py")
+# Load once before the HTTP handler can start threads. run_path leaves no
+# bytecode cache in the applied checkout.
+background_services = runpy.run_path(BACKGROUND)["background_services"]
 # Each probe proves that one viewer answers, not only that its port is open.
 # The Mac page is probed at "/", which reads one file and asks no other program
 # (/data waits for Netdata, ps and heavy-run). Any web server answers "/", so
@@ -247,6 +254,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         if self.path == "/data":
             body, kind = json.dumps(snapshot()).encode(), "application/json"
+        elif self.path == "/background-services":
+            body, kind = json.dumps(background_services()).encode(), "application/json"
         elif self.path == "/":
             with open(PAGE, "rb") as f:
                 body, kind = f.read(), "text/html; charset=utf-8"
@@ -602,7 +611,8 @@ def main(args):
     if day:
         database_args = database_args[1:]
     if command == "json":
-        print(json.dumps(snapshot()))
+        data = background_services() if database_args == ["--background-services"] else snapshot()
+        print(json.dumps(data))
     elif command in ("session-counts", "session-triage") and len(database_args) <= 1:
         try:
             # run kills and reaps a timed-out reader, even if open or close stalls.

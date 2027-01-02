@@ -106,18 +106,30 @@ jobs:
           DOTFILES_REPOS_DIR="$RUNNER_TEMP" ./bin/heavy-run bats --tap --filter '^Agentfile hook targets' tests/agentfile.bats |
             tee "$RUNNER_TEMP/hook-sync.tap"
           grep -Ex 'ok 1 Agentfile hook targets [^#]+' "$RUNNER_TEMP/hook-sync.tap"
-      - name: Install dashboard browser fixtures for chart changes
+      - name: Install browser fixtures for dashboard changes
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff --quiet "$BASE_SHA"...HEAD -- skills/tooling-checkup/dashboard/ skills/tooling-checkup/scripts/dashboard_* tests/tooling-checkup-dashboard*.bats; then
+          mac_dashboard=false
+          if ! git diff --quiet "$BASE_SHA"...HEAD -- bin/dotfiles-mac-dashboard lib/mac-dashboard* lib/background-parity.sh lib/launchagent-preferences.sh launchagents/com.dotfiles.mac-dashboard.plist.tmpl tests/dotfiles-mac-dashboard.bats tests/fixtures/mac-dashboard-background*; then
+            mac_dashboard=true
+          fi
+          if [[ "$mac_dashboard" == false ]] && git diff --quiet "$BASE_SHA"...HEAD -- skills/tooling-checkup/dashboard/ skills/tooling-checkup/scripts/dashboard_* tests/tooling-checkup-dashboard*.bats; then
             exit 0
           fi
           deps="$RUNNER_TEMP/dashboard-gate"
           npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund playwright@1.64.1 axe-core@4.14.0 d3@7.9.0
           "$deps/node_modules/.bin/playwright" install chromium --only-shell
           echo "DASHBOARD_NODE_PATH=$deps/node_modules" >> "$GITHUB_ENV"
+          if [[ "$mac_dashboard" == true ]]; then
+            git show "$BASE_SHA:lib/mac-dashboard.html" > "$RUNNER_TEMP/mac-dashboard-base.html"
+            {
+              echo "PLAYWRIGHT_BROWSERS_PATH=${HOME}/.cache/ms-playwright"
+              echo "MAC_DASHBOARD_BASE_PAGE=$RUNNER_TEMP/mac-dashboard-base.html"
+              echo "MAC_DASHBOARD_ARTIFACT_DIR=$RUNNER_TEMP/mac-dashboard-background-proof"
+            } >> "$GITHUB_ENV"
+          fi
       - name: Configure chezmoi
         run: chezmoi init --source "$PWD" --no-tty --promptDefaults
       - name: Check that production code does not throttle processes
@@ -137,6 +149,19 @@ jobs:
           fi
           git merge-base HEAD "$BATS_AFFECTED_BASE" >/dev/null
           make test
+      - name: Run the synthetic Mac dashboard browser case
+        if: env.MAC_DASHBOARD_ARTIFACT_DIR != ''
+        run: |
+          MAC_DASHBOARD_PROOF_DIR="$MAC_DASHBOARD_ARTIFACT_DIR" \
+            ./bin/heavy-run bats --filter '^background services CLI and page share a sanitized read-only snapshot$' tests/dotfiles-mac-dashboard.bats
+      - name: Attach synthetic Mac dashboard proof
+        if: success() && env.MAC_DASHBOARD_ARTIFACT_DIR != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
+        with:
+          name: mac-dashboard-background-proof
+          path: ${{ env.MAC_DASHBOARD_ARTIFACT_DIR }}
+          retention-days: 7
+          if-no-files-found: error
       - name: Restore file durations for full suite scheduling
         if: github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

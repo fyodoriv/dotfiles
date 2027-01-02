@@ -14,11 +14,31 @@ h1{font-size:18px;margin:0 0 4px}h2{font-size:13px;margin:0 0 6px;color:var(--di
 svg{width:100%;height:60px;border-bottom:1px solid var(--grid)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{text-align:left;padding:2px 6px 2px 0;white-space:nowrap}th{color:var(--dim);font-weight:500}
+#background-services{margin-top:12px;overflow:visible;overflow-wrap:anywhere}
+#background-services h2{color:var(--ink);font-size:16px}
+.service-group{min-width:0}
+.service-group h3{font-size:13px;color:var(--dim);margin:0 0 3px}
+.service-group details{border-top:1px solid var(--grid)}
+.service-group summary{box-sizing:border-box;min-height:44px;padding:12px 6px;cursor:pointer;border-radius:4px;transition:background-color 150ms}
+.service-group summary:hover,.service-group summary:active{background:var(--bg)}
+.service-group summary:focus-visible{outline:2px solid var(--line);outline-offset:-2px}
+.service-name{font-weight:600}
+.service-status{color:var(--dim);margin-inline-start:8px}
+.service-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 6px 12px}
+.service-details dt{color:var(--dim)}
+.service-details dd{margin:0}
+@media(max-width:420px){.service-details{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.service-group summary{transition:none}}
 </style>
 <h1>Mac workload</h1>
 <div class="sub" id="status" role="status">Loading…</div>
 <div class="grid" id="tiles"></div>
 <div class="grid" id="tables"></div>
+<section class="card" id="background-services" aria-labelledby="background-title">
+  <h2 id="background-title">Background services</h2>
+  <div class="sub" id="background-status" role="status">Reading local services…</div>
+  <div id="background-rows"></div>
+</section>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -31,6 +51,50 @@ function spark(a,max,label){
 }
 const tile=(t,big,sub,chart="")=>`<div class="card"><h2>${t}</h2><div class="big">${big}</div><div class="sub">${sub}</div>${chart}</div>`;
 const table=(t,head,rows)=>`<div class="card"><h2>${t}</h2><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+const unknown=value=>value ?? "Unknown";
+const yesNo=value=>value===true?"Yes":value===false?"No":"Unknown";
+const dateTime=value=>Number.isFinite(value)?new Date(value*1000).toLocaleString():"Unknown";
+function serviceRow(row){
+  const fields=[
+    ["Purpose",row.purpose],["Owner",row.owner],["Trigger",row.trigger],
+    ["Approved mode",row.approved_mode],["Installed",yesNo(row.installed)],
+    ["Disabled",yesNo(row.disabled)],["Loaded",yesNo(row.loaded)],["Running",yesNo(row.running)],
+    ["Side effects",row.side_effects],["Freshness",row.freshness],["Last result",row.last_result],
+    ["Last attempt",dateTime(row.last_run)],["Last success",dateTime(row.last_success)],
+    ["Next eligible",dateTime(row.next_eligible)],["Setting",row.setting],["Reversal",row.reversal],
+  ];
+  return `<details><summary><span class="service-name">${esc(row.name)}</span>
+    <span class="service-status">${esc(row.attention)}</span></summary>
+    <dl class="service-details">${fields.map(([term,value])=>
+      `<div><dt>${term}</dt><dd>${esc(unknown(value))}</dd></div>`).join("")}</dl></details>`;
+}
+function serviceGroups(rows){
+  const groups=new Map();
+  for(const row of rows){
+    if(!groups.has(row.project)) groups.set(row.project,[]);
+    groups.get(row.project).push(row);
+  }
+  return `<div class="grid">${Array.from(groups,([project,entries])=>
+    `<div class="service-group"><h3>${esc(project)}</h3>${entries.map(serviceRow).join("")}</div>`).join("")}</div>`;
+}
+async function readServices(){
+  const status=$("background-status");
+  try{
+    const response=await fetch("/background-services");
+    if(!response.ok) throw new Error("Services unavailable");
+    const data=await response.json();
+    if(data.status!=="available"){
+      status.textContent=data.status==="off"?"Background service details are off for this profile.":
+        "Unknown · the local profile could not be verified.";
+      return;
+    }
+    status.textContent=`Read ${dateTime(data.observed_at)} · reload the page to refresh`;
+    const exceptions=data.services.filter(row=>row.needs_attention);
+    const others=data.services.filter(row=>!row.needs_attention);
+    $("background-rows").innerHTML=(exceptions.length?`<div class="service-group"><h3>Needs attention</h3>${serviceGroups(exceptions)}</div>`:"")+
+      serviceGroups(others);
+  }catch(e){status.textContent="Unknown · the local services snapshot is unavailable.";}
+}
 function formatBytes(bytes){
   for(const [unit,size] of [["GiB",1024**3],["MiB",1024**2],["KiB",1024]]){
     if(bytes>=size) return `${(bytes/size).toFixed(1)} ${unit}`;
@@ -84,5 +148,6 @@ async function tick(){
   setTimeout(tick,5000);
 }
 tick();
+readServices();
 </script>
 </html>

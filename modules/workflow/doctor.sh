@@ -120,7 +120,7 @@ if [ -x "$DOTFILES_DIR/bin/dotfiles-background-parity" ]; then
   check "launchagents.no_stale_plists" \
     "no installed LaunchAgent is older than its template (next: dotfiles doctor --fix --module workflow)" \
     "bash '$DOTFILES_DIR/bin/dotfiles-background-parity' --stale" \
-    "source '$DOTFILES_DIR/lib/dotfiles-source-dir.sh' && dotfiles_is_applied_checkout '$DOTFILES_DIR' && chezmoi execute-template < '$DOTFILES_DIR/.chezmoiscripts/run_onchange_launchagents.sh.tmpl' | bash"
+    "source '$DOTFILES_DIR/lib/dotfiles-source-dir.sh' && dotfiles_is_applied_checkout '$DOTFILES_DIR' && chezmoi execute-template --source '$DOTFILES_DIR' < '$DOTFILES_DIR/.chezmoiscripts/run_onchange_launchagents.sh.tmpl' | bash"
 fi
 
 for plist in "$HOME"/Library/LaunchAgents/com.dotfiles.*.plist; do

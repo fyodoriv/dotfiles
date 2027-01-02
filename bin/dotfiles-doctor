@@ -29,6 +29,21 @@ set +e
 # inherited shell startup hook again for every check subprocess.
 unset BASH_ENV ENV
 
+# Automatic repair inherits the config selected by apply. Use it for template
+# reads in this doctor process and its Bash check and repair subprocesses. The
+# applied-checkout guard still uses the configured source from chezmoi.
+if [ -n "${CHEZMOI_CONFIG_FILE:-}" ]; then
+  chezmoi() {
+    if [ "${1:-}" = execute-template ]; then
+      shift
+      command chezmoi execute-template --config "$CHEZMOI_CONFIG_FILE" "$@"
+    else
+      command chezmoi "$@"
+    fi
+  }
+  export -f chezmoi
+fi
+
 DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 export DOTFILES_DIR
 OVERRIDES_FILE="$DOTFILES_DIR/.overrides"

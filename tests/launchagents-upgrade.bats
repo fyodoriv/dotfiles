@@ -371,11 +371,12 @@ fi
 CHEZMOI
   old_plist com.dotfiles.gui-path
   old_plist com.dotfiles.mac-dashboard
+  printf '/synthetic/bin/gui-path\n' > "$SRC/config/gui-path"
   cat > "$SRC/launchagents/com.dotfiles.gui-path.plist.tmpl" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>Label</key><string>com.dotfiles.gui-path</string>
-<key>Program</key><string>{{ .chezmoi.homeDir }}/synthetic/bin/gui-path</string>
+<key>Program</key><string>{{ .chezmoi.homeDir }}{{ include "config/gui-path" | trim }}</string>
 </dict></plist>
 PLIST
   run bash "$SRC/bin/dotfiles" apply --config "$selected"

@@ -236,7 +236,7 @@ install_plist() {
 
   if [[ "$src" == *.tmpl ]]; then
     set -- execute-template
-    if [ "$short" = mac-dashboard ] && [ -n "${CHEZMOI_CONFIG_FILE:-}" ]; then
+    if [ -n "${CHEZMOI_CONFIG_FILE:-}" ]; then
       set -- "$@" --config "$CHEZMOI_CONFIG_FILE" --source "$SOURCE_DIR"
     fi
     if ! chezmoi "$@" < "$src" > "$dst.tmp"; then

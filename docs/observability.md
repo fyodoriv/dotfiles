@@ -744,7 +744,8 @@ The page and command use local read-only evidence. They omit plist contents,
 PIDs, arguments, unknown labels, and maintenance report text. Reversal is
 reference text. Both views read the config recorded in the installed
 dashboard definition. `dotfiles apply --config PATH` uses that file for
-apply and automatic LaunchAgent repair.
+apply and automatic LaunchAgent repair. Repair renders from the verified
+applied checkout, even when the selected config names another source directory.
 They read YAML, JSON, or TOML data directly, so a refresh never runs chezmoi
 hooks. Enterprise profiles leave the details off. A missing, invalid, or
 unreadable binding leaves the details unknown. Both cases skip launchd

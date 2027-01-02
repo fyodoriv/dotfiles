@@ -300,7 +300,8 @@ boot_epoch() {
   if [ -n "${DOTFILES_NETDATA_BOOT_EPOCH:-}" ]; then
     printf '%s\n' "$DOTFILES_NETDATA_BOOT_EPOCH"
   elif [ "$(uname -s)" = Darwin ]; then
-    sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*sec = \([0-9][0-9]*\).*/\1/p'
+    sysctl -n kern.boottime 2>/dev/null |
+      sed -n 's/^{[[:space:]]*sec[[:space:]]*=[[:space:]]*\([0-9][0-9]*\)[[:space:]]*,.*/\1/p'
   else
     awk '/^btime / { print $2 }' /proc/stat 2>/dev/null
   fi

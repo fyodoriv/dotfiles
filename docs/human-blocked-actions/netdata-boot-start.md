@@ -95,8 +95,10 @@ You can print these steps any time with `dotfiles-netdata-setup --boot-steps`.
   and at least one `disk.*` / `disk_space.*` chart.
 - **Freshness**: the latest `system.cpu` sample is at most 15 seconds old.
 - **History**: `--verify` prints `history survived the last reboot` when the
-  oldest `system.cpu` point predates `kern.boottime`, and reports hours held
-  once 24h+ have elapsed. Tier 0 keeps 2 days at 1-second resolution on disk.
+  oldest `system.cpu` point predates the `sec` field in macOS `kern.boottime`.
+  If that field is missing or malformed, reboot survival stays unconfirmed.
+  The verifier can still report 24h+ of retained history. Tier 0 keeps 2 days
+  at 1-second resolution on disk.
 - **Overhead**: prints combined CPU % and RSS MB across Netdata and its
   plugin children (`apps.plugin`).
 

@@ -21,9 +21,13 @@ async function main() {
       await page.goto(url);
       await page.getByText(/^Updated .*every 5 s/).waitFor();
     }
-    await open(beforeUrl);
-    assert.equal(await page.locator("#background-services").count(), 0);
-    const before = await page.screenshot();
+    async function captureBaseline(url) {
+      await open(url);
+      assert.equal(await page.locator("#background-services").count(), 0, "dashboard baseline must be supported");
+      return page.screenshot();
+    }
+    const before = await captureBaseline(beforeUrl);
+    await captureBaseline(baseUrl);
     const serviceResponse = page.waitForResponse(baseUrl + "/background-services");
     await open(baseUrl);
     const serviceData = await (await serviceResponse).json();

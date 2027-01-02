@@ -8,6 +8,7 @@
 REPO="$BATS_TEST_DIRNAME/.."
 
 setup() {
+  REAL_CHEZMOI="$(command -v chezmoi)"
   TEST_DIR="$(mktemp -d)"
   SRC="$TEST_DIR/source"
   mkdir -p "$SRC/bin" "$SRC/lib" "$SRC/launchagents" "$SRC/.chezmoiscripts" "$TEST_DIR/bin"
@@ -26,7 +27,10 @@ case "$1" in
   print) grep -qx "${2##*/}" "$HOME/.loaded" || exit 113 ;;
   print-disabled) ;;
   list) printf 'PID\tStatus\tLabel\n'; awk '{ print "-\t0\t" $0 }' "$HOME/.loaded" ;;
-  bootout) { grep -vx "${2##*/}" "$HOME/.loaded" || true; } > "$HOME/.loaded.new"; mv "$HOME/.loaded.new" "$HOME/.loaded" ;;
+  bootout)
+    printf '%s\n' "${2##*/}" >> "$HOME/.bootouts"
+    { grep -vx "${2##*/}" "$HOME/.loaded" || true; } > "$HOME/.loaded.new"
+    mv "$HOME/.loaded.new" "$HOME/.loaded" ;;
   bootstrap) basename "$3" .plist >> "$HOME/.loaded" ;;
   unload) { grep -vx "$(basename "$2" .plist)" "$HOME/.loaded" || true; } > "$HOME/.loaded.new"; mv "$HOME/.loaded.new" "$HOME/.loaded" ;;
 esac
@@ -80,7 +84,7 @@ mac() {
 
 # apply: one run of the installer, as `dotfiles apply` runs it.
 apply() {
-  run env SOURCE_DIR="$SRC" PROFILE=full AUTO_SYNC=true AUTO_UPGRADE=false MORNING_SCHEDULE=false \
+  run env SOURCE_DIR="$SRC" PROFILE=full AUTO_SYNC=true AUTO_UPGRADE=false MORNING_SCHEDULE=false DASHBOARDS=true \
     GIT_MAINTENANCE=false CAPSLOCK_CONTROL=true ENDPOINT_HARDENING=true IS_ENTERPRISE=false \
     KEEP_AWAKE_TOOLS=false LOCAL_AI_AGENTS=false PODMAN_IDLE_ENABLED=false CHROME_DOCK_GUARD=true \
     LAUNCHAGENT_OPTOUT= bash -euo pipefail -c 'source "$1"' _ "$TEST_DIR/installer.sh"
@@ -153,6 +157,41 @@ PLIST
   [[ "$output" == *"✓ com.dotfiles.gui-path (loaded and unchanged)"* ]]
   run "$SRC/bin/dotfiles-background-parity" --compare "$TEST_DIR/after-first.snap"
   [ "$output" = "summary: 0 drift, 0 intended" ]
+}
+
+@test "upgrade: an already loaded Mac dashboard takes the apply state folder and reloads once" {
+  mac second
+  local label=com.dotfiles.mac-dashboard rendered installed config
+  rendered="$SRC/launchagents/$label.plist.tmpl"
+  installed="$HOME/Library/LaunchAgents/$label.plist"
+  config="$TEST_DIR/chezmoi.yaml"
+  printf 'data:\n  dotfiles_dir: apps/dotfiles\n' > "$config"
+  export XDG_STATE_HOME="$HOME/synthetic & state"
+  "$REAL_CHEZMOI" execute-template --config "$config" --source "$REPO" \
+    < "$REPO/launchagents/com.dotfiles.mac-dashboard.plist.tmpl" > "$rendered"
+  # The previous definition had the same program and no state folder.
+  awk '/<key>XDG_STATE_HOME<\/key>/{getline; next} {print}' "$rendered" > "$installed"
+  printf '%s\n' "$label" >> "$HOME/.loaded"
+
+  apply
+  [ "$status" -eq 0 ]
+  [ -f "$HOME/.bootouts" ]
+  [ "$(grep -cx "$label" "$HOME/.bootouts")" -eq 1 ]
+  grep -qx "$label" "$HOME/.loaded"
+  python3 -B - "$installed" <<'PY'
+import os
+import plistlib
+import sys
+
+with open(sys.argv[1], "rb") as plist:
+    env = plistlib.load(plist)["EnvironmentVariables"]
+assert env["XDG_STATE_HOME"] == os.environ["XDG_STATE_HOME"]
+PY
+
+  apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"✓ $label (loaded and unchanged)"* ]]
+  [ "$(grep -cx "$label" "$HOME/.bootouts")" -eq 1 ]
 }
 
 @test "doctor: a plist that an apply did not upgrade fails launchagents.no_stale_plists, and --fix upgrades it" {

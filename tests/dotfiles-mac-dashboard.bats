@@ -1375,3 +1375,11 @@ PY
 @test "background services CLI and page share a sanitized read-only snapshot" {
   python3 -B "$REPO_ROOT/tests/fixtures/mac-dashboard-background.py" "$BIN" "$BATS_TEST_TMPDIR"
 }
+
+@test "background services shows the receipt completion time after the start" {
+  python3 -B "$REPO_ROOT/tests/fixtures/mac-dashboard-background.py" "$BIN" "$BATS_TEST_TMPDIR" success
+}
+
+@test "background services leaves missing and invalid profiles unknown without probing launchd" {
+  python3 -B "$REPO_ROOT/tests/fixtures/mac-dashboard-background.py" "$BIN" "$BATS_TEST_TMPDIR" profile
+}

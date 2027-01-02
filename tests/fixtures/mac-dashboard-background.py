@@ -11,6 +11,7 @@ import threading
 import urllib.request
 
 binary, temp = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
+case = sys.argv[3] if len(sys.argv) > 3 else ""
 now = 1_760_000_000
 home = temp / "home"
 tools = temp / "tools"
@@ -59,6 +60,26 @@ def files():
 def cli():
     return json.loads(subprocess.check_output(
         [sys.executable, "-B", str(binary), "json", "--background-services"], text=True))
+
+if case == "profile":
+    os.environ["FIXTURE_STATE"] = "forbidden"
+    for tier in ("", "\nprofile=invalid"):
+        os.environ["DOTFILES_PARITY_SETTINGS"] = "is_enterprise=false\nowner_machine=true" + tier
+        snapshot = cli()
+        assert not probe_trap.exists(), "unverified profile probed launchd"
+        assert snapshot["status"] == "unknown" and snapshot["services"] == [], snapshot
+    sys.exit(0)
+
+if case == "success":
+    started = now - 200
+    state.joinpath("receipt.json").write_text(json.dumps({
+        "attempted": started, "successful": started + 4, "next_eligible": started + 604800,
+        "status": "succeeded",
+    }))
+    weekly = next(row for row in cli()["services"] if row["name"] == "Weekly work-session maintenance")
+    assert weekly["last_run"] == started and weekly["last_success"] == started + 4, weekly
+    assert weekly["last_result"] == "Succeeded", weekly
+    sys.exit(0)
 
 before = files()
 dash = importlib.machinery.SourceFileLoader("dash", str(binary)).load_module()

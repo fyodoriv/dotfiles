@@ -2,12 +2,14 @@
 
 import json
 import os
+import plistlib
 import re
 import stat
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 
 LIB = Path(__file__).resolve().parent
@@ -51,10 +53,11 @@ RETIRE_GUIDE = "Review LaunchAgents in the Dotfiles documentation."
 AGENTBREW_RETIRE_GUIDE = "Review macOS background jobs in the AgentBrew documentation."
 
 
-def output(*args):
+def output(*args, input_text=None):
     try:
         return subprocess.run(
-            args, check=True, timeout=3, stdin=subprocess.DEVNULL,
+            args, check=True, timeout=3, input=input_text,
+            stdin=subprocess.DEVNULL if input_text is None else None,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, encoding="utf-8", errors="replace",
         ).stdout
@@ -62,25 +65,75 @@ def output(*args):
         return None
 
 
-def policy():
+def read_regular(path, limit):
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, "rb") as file:
+            info = os.fstat(file.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+                return b""
+            contents = file.read(limit + 1)
+            return contents if len(contents) <= limit else b""
+    except (OSError, ValueError):
+        return b""
+
+
+def dashboard_environment(home):
+    path = home / "Library/LaunchAgents/com.dotfiles.mac-dashboard.plist"
+    try:
+        data = plistlib.loads(read_regular(path, 64 * 1024))
+    except (plistlib.InvalidFileException, ExpatError, ValueError, OverflowError, RecursionError):
+        return {}
+    if not isinstance(data, dict) or data.get("Label") != "com.dotfiles.mac-dashboard":
+        return {}
+    environment = data.get("EnvironmentVariables")
+    return environment if isinstance(environment, dict) else {}
+
+
+def policy(environment):
+    binding = environment.get("CHEZMOI_CONFIG_FILE")
+    if not isinstance(binding, str) or not Path(binding).is_absolute():
+        return {}
+    path = Path(binding)
+    formats = {".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".json": "json"}
+    file_format = formats.get(path.suffix.lower())
+    contents = read_regular(path, 256 * 1024)
+    if not file_format or not contents:
+        return {}
+    # Read the config data without running chezmoi, which can execute hooks.
+    # Keep entries as a list so conflicting policy keys can be rejected.
+    query = (
+        '. as $doc ireduce ([]; . + [$doc]) | select(length == 1) | .[0] | '
+        'to_entries | map(select(.key == "data")) | select(length == 1) | '
+        '.[0].value | select(tag == "!!map") | to_entries | '
+        'map(select(.key | test("^(profile|is_enterprise|owner_machine|launchagents_off|'
+        'git_maintenance|auto_sync|auto_upgrade|morning_schedule|capslock_control|'
+        'agent_history_days|podman_idle_machine|keep_awake_tools|local_ai_agents|dashboards)$")))'
+    )
+    try:
+        raw = output("yq", "eval-all", "-p", file_format, "-o", "json", "-M", query, "-",
+                     input_text=contents.decode("utf-8"))
+        entries = json.loads(raw or "null")
+    except (ValueError, RecursionError):
+        return {}
+    if not isinstance(entries, list):
+        return {}
+    settings = {}
+    for entry in entries:
+        key = entry["key"]
+        if not isinstance(key, str) or key in settings:
+            return {}
+        settings[key] = entry["value"]
+    return settings
+
+
+def retired_labels():
     raw = output(
         "/bin/bash", "-c",
-        'source "$1/background-parity.sh" && source "$1/launchagent-preferences.sh" && '
-        'BGP_SETTING_KEYS="profile owner_machine is_enterprise launchagents_off git_maintenance '
-        'auto_sync auto_upgrade morning_schedule capslock_control agent_history_days '
-        'podman_idle_machine keep_awake_tools local_ai_agents dashboards" && '
-        'bgp_settings && launchagent_retired_labels | while IFS= read -r label; do '
-        'printf "retired:%s\\n" "$label"; done',
+        'source "$1/launchagent-preferences.sh" && launchagent_retired_labels',
         "bash", str(LIB),
     )
-    settings, retired = {}, []
-    for line in (raw or "").splitlines():
-        if "=" in line:
-            key, _, value = line.partition("=")
-            settings[key] = value if key not in settings else ""
-        elif line.startswith("retired:"):
-            retired.append(line.removeprefix("retired:"))
-    return settings, retired
+    return (raw or "").splitlines()
 
 
 def loaded_jobs(raw):
@@ -142,31 +195,32 @@ def observe(entry, label, home, loaded, disabled):
 
 
 def dotfiles_mode(short, setting, settings):
-    if short in settings.get("launchagents_off", "").split(","):
+    opted_out = settings.get("launchagents_off")
+    if isinstance(opted_out, list) and short in opted_out:
         return "Off"
     value = settings.get(setting)
     if short in DEFAULT_ON:
         return "Automatic"
-    if short == "capslock-control" and value in ("", None):
+    if short == "capslock-control" and value is None:
         value = settings.get("owner_machine")
     if short == "agent-history":
-        days = value or ("7" if settings.get("owner_machine") == "true" else "0")
-        if re.fullmatch(r"[0-9]{1,3}", days):
-            return "Automatic" if 7 <= int(days) <= 365 else "Off"
+        days = settings.get(setting, 7 if settings.get("owner_machine") is True else 0)
+        if type(days) is int:
+            return "Automatic" if 7 <= days <= 365 else "Off"
     if short == "agent-browser-chrome":
         return {"core": "Off", "full": "Automatic"}.get(settings.get("profile"), UNKNOWN)
     if short == "morning" and settings.get("profile") == "core":
         return "Off"
     if short == "podman-idle-stop" and not settings.get(setting):
         return "Off"
-    if value == "false":
+    if value is False:
         return "Off"
-    if value == "true" and short in {
+    if value is True and short in {
         "capslock-control", "dotfiles-sync", "tooling-sync", "dotfiles-upgrade",
         "mac-dashboard", "agent-board-web",
     }:
         return "Automatic"
-    if value == "true" and short == "morning" and settings.get("profile") == "full":
+    if value is True and short == "morning" and settings.get("profile") == "full":
         return "Automatic"
     return UNKNOWN
 
@@ -183,22 +237,11 @@ def retired_row(label, project):
     return row(name, project, project, trigger, "Retired", effect, "Retired label", guide)
 
 
-def read_receipt(home, now):
-    root = Path(os.environ.get("XDG_STATE_HOME", ""))
-    if not root.is_absolute():
-        root = home / ".local/state"
+def read_receipt(root, now):
     path = root / "dotfiles/maintenance/receipt.json"
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(descriptor, "rb") as file:
-            info = os.fstat(file.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
-                return {}
-            contents = file.read(4097)
-            if len(contents) > 4096:
-                return {}
-            data = json.loads(contents)
-    except (OSError, ValueError, RecursionError):
+        data = json.loads(read_regular(path, 4096))
+    except (ValueError, RecursionError):
         return {}
     if not isinstance(data, dict):
         return {}
@@ -220,7 +263,7 @@ def read_receipt(home, now):
     }
 
 
-def weekly_row(home, now):
+def weekly_row(root, now):
     entry = row(
         "Weekly work-session maintenance", "Dotfiles", "Dotfiles",
         "First eligible work session each week", "Work-session only",
@@ -229,7 +272,7 @@ def weekly_row(home, now):
         "Set dotfiles.weeklyProtect to true to protect a Git repo. See Work-session maintenance in the Dotfiles documentation.",
         "Maintain the development setup during work sessions",
     )
-    entry.update(read_receipt(home, now))
+    entry.update(read_receipt(root, now))
     return entry
 
 
@@ -265,14 +308,15 @@ def attention(entry):
 def background_services():
     now = int(time.time())
     result = {"observed_at": now, "status": "unknown", "services": []}
-    settings, retired = policy()
-    if settings.get("is_enterprise") == "true":
+    home = Path.home()
+    environment = dashboard_environment(home)
+    settings = policy(environment)
+    if settings.get("is_enterprise") is True:
         result["status"] = "off"
         return result
-    if settings.get("is_enterprise") != "false" or settings.get("profile") not in ("core", "full"):
+    if settings.get("is_enterprise") is not False or settings.get("profile") not in ("core", "full"):
         return result
 
-    home = Path.home()
     launchctl = os.environ.get("DOTFILES_LAUNCHCTL", "/bin/launchctl")
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs = pool.submit(output, launchctl, "list")
@@ -288,13 +332,13 @@ def background_services():
     for short, (name, trigger, effects, setting, reversal, purpose) in AGENTBREW.items():
         entries.append(("com.agentbrew." + short, row(name, "AgentBrew", "AgentBrew", trigger, UNKNOWN, effects, setting, reversal, purpose)))
     for interval in ("hourly", "daily", "weekly"):
-        approved = "Off" if settings.get("git_maintenance") == "false" else "Automatic"
+        approved = "Off" if settings.get("git_maintenance") is False else "Automatic"
         entries.append((f"org.git-scm.git.{interval}", row(
             f"Git maintenance ({interval})", "Git", "Git via Dotfiles", interval.title(), approved,
             "Maintains registered Git repositories", "git_maintenance",
             "Turn off git_maintenance in the Dotfiles settings.", "Keep repository operations responsive",
         )))
-    for label in retired:
+    for label in retired_labels():
         entries.append((label, retired_row(label, "Dotfiles")))
     for short in ("quota-sprint", "watch", "drift"):
         label = "com.agentbrew." + short
@@ -304,8 +348,10 @@ def background_services():
     for label, entry in entries:
         observe(entry, label, home, loaded, disabled)
         rows.append(entry)
-    if settings.get("owner_machine") == "true":
-        rows.append(weekly_row(home, now))
+    if settings.get("owner_machine") is True:
+        binding = environment.get("XDG_STATE_HOME")
+        root = Path(binding) if isinstance(binding, str) else Path("")
+        rows.append(weekly_row(root if root.is_absolute() else home / ".local/state", now))
     for entry in rows:
         entry["attention"], rank = attention(entry)
         entry["needs_attention"] = rank < 5

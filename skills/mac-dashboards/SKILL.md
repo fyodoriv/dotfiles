@@ -21,6 +21,7 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
   Keep installed, disabled, loaded, and running separate. The personal owner
   profile includes the weekly work-session receipt. Treat null or unknown
   fields as missing evidence. Use the setting and reversal text as reference.
+  Both views use the config recorded when the dashboard was applied.
   The [service scope](../../docs/observability.md#background-services)
   describes which local sources the reader uses.
 - If a Netdata chart fails, use the matching `native` reading when present.

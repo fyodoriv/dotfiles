@@ -35,8 +35,7 @@ probe_trap = temp / "probe-trap"
 os.environ.update(HOME=str(home), XDG_STATE_HOME=str(state_root),
                   XDG_CONFIG_HOME=str(home / ".config"), DOTFILES_LAUNCHCTL=str(tools / "launchctl"),
                   PATH=str(tools) + os.pathsep + os.environ["PATH"], WRITE_TRAP=str(trap),
-                  PROBE_TRAP=str(probe_trap),
-                  DOTFILES_PARITY_SETTINGS="owner_machine=true\nis_enterprise=false\nprofile=core\ngit_maintenance=false")
+                  PROBE_TRAP=str(probe_trap))
 launchctl = tools / "launchctl"
 launchctl.write_text("""#!/bin/bash
 [ "${FIXTURE_STATE:-}" != forbidden ] || { touch "$PROBE_TRAP"; exit 1; }
@@ -62,15 +61,49 @@ def files():
 def cli():
     return json.loads(subprocess.check_output(
         [sys.executable, "-B", str(binary), "json", "--background-services"], text=True,
-        env={**os.environ, "XDG_STATE_HOME": str(state_root)}))
+        env={**os.environ, "XDG_STATE_HOME": str(home / "unrelated shell state")}))
+
+source = binary.parent.parent
+config = home / "chezmoi.yaml"
+personal = (
+    "data:\n  dotfiles_dir: apps/dotfiles\n  profile: core\n"
+    "  is_enterprise: false\n  owner_machine: true\n  git_maintenance: false\n"
+)
+enterprise = personal.replace("is_enterprise: false", "is_enterprise: true")
+config.write_text(personal)
+if case == "applied-profile":
+    default_config = home / ".config/chezmoi/chezmoi.yaml"
+    default_config.parent.mkdir(parents=True)
+    default_config.write_text(personal)
+    # The applied config has both a distinct XDG root and a custom filename.
+    applied_root = home / "applied & config"
+    applied_root.mkdir()
+    os.environ["XDG_CONFIG_HOME"] = str(applied_root)
+    config = applied_root / "explicit & active.yaml"
+    config.write_text(enterprise)
+template = source / "launchagents/com.dotfiles.mac-dashboard.plist.tmpl"
+rendered = subprocess.check_output(
+    ["chezmoi", "execute-template", "--config", str(config), "--source", str(source)],
+    input=template.read_bytes(), timeout=15,
+)
+assert plistlib.loads(rendered)["EnvironmentVariables"]["XDG_STATE_HOME"] == str(state_root)
+installed_plist = agents / "com.dotfiles.mac-dashboard.plist"
+installed_plist.write_bytes(rendered)
+os.environ.pop("XDG_CONFIG_HOME")
+
+# A refresh must read the applied file without running chezmoi or its hooks.
+chezmoi_trap = tools / "chezmoi"
+chezmoi_trap.write_text('#!/bin/bash\ntouch "$WRITE_TRAP"\nexit 1\n')
+chezmoi_trap.chmod(0o755)
 
 if case == "profile":
     os.environ["FIXTURE_STATE"] = "forbidden"
-    for tier in ("", "\nprofile=invalid", "\nprofile=core!"):
-        os.environ["DOTFILES_PARITY_SETTINGS"] = "is_enterprise=false\nowner_machine=true" + tier
+    for tier in ("", "  profile: invalid\n", "  profile: core!\n"):
+        config.write_text(personal.replace("  profile: core\n", tier))
         snapshot = cli()
         assert not probe_trap.exists(), "unverified profile probed launchd"
         assert snapshot["status"] == "unknown" and snapshot["services"] == [], snapshot
+    assert not trap.exists(), "refresh invoked chezmoi"
     sys.exit(0)
 
 if case == "success":
@@ -82,37 +115,8 @@ if case == "success":
     weekly = next(row for row in cli()["services"] if row["name"] == "Weekly work-session maintenance")
     assert weekly["last_run"] == started and weekly["last_success"] == started + 4, weekly
     assert weekly["last_result"] == "Succeeded", weekly
+    assert not trap.exists(), "refresh invoked chezmoi"
     sys.exit(0)
-
-# Launchd gets the rendered value, while the CLI gets the shell's value.
-source = binary.parent.parent
-config = temp / "chezmoi.yaml"
-config.write_text("data:\n  dotfiles_dir: apps/dotfiles\n")
-if case == "applied-profile":
-    del os.environ["DOTFILES_PARITY_SETTINGS"]
-    default_config = home / ".config/chezmoi/chezmoi.yaml"
-    default_config.parent.mkdir(parents=True)
-    personal = "data:\n  dotfiles_dir: apps/dotfiles\n  profile: core\n  is_enterprise: false\n"
-    default_config.write_text(personal)
-    # The applied config has both a distinct XDG root and a custom filename.
-    applied_root = home / "applied & config"
-    applied_root.mkdir()
-    os.environ["XDG_CONFIG_HOME"] = str(applied_root)
-    config = applied_root / "explicit & active.yaml"
-    config.write_text(personal.replace("is_enterprise: false", "is_enterprise: true"))
-template = source / "launchagents/com.dotfiles.mac-dashboard.plist.tmpl"
-rendered = subprocess.check_output(
-    ["chezmoi", "execute-template", "--config", str(config), "--source", str(source)],
-    input=template.read_bytes(), timeout=15,
-)
-os.environ.pop("XDG_STATE_HOME")
-launchd_env = plistlib.loads(rendered)["EnvironmentVariables"]
-if "XDG_STATE_HOME" in launchd_env:
-    os.environ["XDG_STATE_HOME"] = launchd_env["XDG_STATE_HOME"]
-if case == "applied-profile":
-    installed_plist = agents / "com.dotfiles.mac-dashboard.plist"
-    installed_plist.write_bytes(rendered)
-    os.environ.pop("XDG_CONFIG_HOME")
 
 before = files()
 dash = importlib.machinery.SourceFileLoader("dash", str(binary)).load_module()
@@ -147,6 +151,8 @@ with dash.ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler) as server:
             profiles = (
                 ("off", config.read_text(), rendered),
                 ("unknown", None, rendered),
+                ("unknown", enterprise + "  is_enterprise: false\n", rendered),
+                ("unknown", enterprise + "---\n" + personal, rendered),
                 ("available", personal, rendered),
                 ("unknown", personal, b"invalid plist"),
                 ("unknown", personal, None),
@@ -226,12 +232,15 @@ with dash.ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler) as server:
         finally:
             receipt_file.write_bytes(original_receipt)
         os.environ["FIXTURE_STATE"] = "forbidden"
-        os.environ["DOTFILES_PARITY_SETTINGS"] = "is_enterprise=true\nowner_machine=true"
-        enterprise = cli()
-        assert enterprise["status"] == "off" and enterprise["services"] == [], enterprise
-        os.environ["DOTFILES_PARITY_SETTINGS"] = "owner_machine=true\nprofile=core"
-        unknown = cli()
-        assert unknown["status"] == "unknown" and unknown["services"] == [], unknown
+        try:
+            config.write_text(enterprise)
+            gated = cli()
+            assert gated["status"] == "off" and gated["services"] == [], gated
+            config.write_text(personal.replace("  is_enterprise: false\n", ""))
+            unknown = cli()
+            assert unknown["status"] == "unknown" and unknown["services"] == [], unknown
+        finally:
+            config.write_text(personal)
         assert not probe_trap.exists(), "a closed profile probed launchd"
     finally:
         server.shutdown()

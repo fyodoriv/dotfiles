@@ -736,15 +736,18 @@ launchd exit status without an associated timestamp. On an owner Mac, the
 weekly row uses the [work-session receipt](what-gets-changed.md#work-session-maintenance)
 for the last attempt, last success and next eligible time. A receipt records
 an attempt or result. Live process state for that pass is **Unknown**.
-The dashboard LaunchAgent uses the absolute `XDG_STATE_HOME` from
-`dotfiles apply`, or `~/.local/state` by default. Use the same state folder
-for the CLI and work-session maintenance. Apply again with the new value
-when you move the state folder.
+The page and CLI use the absolute `XDG_STATE_HOME` recorded by
+`dotfiles apply`, or `~/.local/state` by default. Use the same folder for
+work-session maintenance. Apply again when you move the state folder.
 
 The page and command use local read-only evidence. They omit plist contents,
 PIDs, arguments, unknown labels, and maintenance report text. Reversal is
-reference text. Enterprise profiles leave the service details off, and an
-unreadable profile leaves them unknown.
+reference text. Both views read the same config file recorded in the
+installed dashboard definition, including a file selected with `--config`.
+They read YAML, JSON, or TOML data directly, so a refresh never runs chezmoi
+hooks. Enterprise profiles leave the details off. A missing, invalid, or
+unreadable binding leaves the details unknown. Both cases skip launchd
+queries.
 
 ## Session sync delays
 

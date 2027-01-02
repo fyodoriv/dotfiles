@@ -5,7 +5,7 @@
 # launchagents launchers: {{ range $path := (joinPath .chezmoi.sourceDir "launchagents" "bin" "*" | glob) }}{{ $rel := trimPrefix (print $.chezmoi.sourceDir "/") $path }}{{ $rel }}={{ include $rel | sha256sum }};{{ end }}
 # launchagents PATH: {{ include ".chezmoitemplates/launchagent-path" | sha256sum }}
 # launchagents settings: {{ pick . "dotfiles_dir" "morning_schedule" "morning_hour" "morning_minute" "agent_scratch_idle_days" "local_models_prune_days" "agent_history_days" "agent_history_owner_timezone" "use_ai_tools" "dashboards" | toJson | sha256sum }}
-# launchagents environment: {{ list .chezmoi.homeDir .chezmoi.arch (env "XDG_STATE_HOME") (not (empty (stat "/opt/homebrew/sbin/sleepwatcher"))) | toJson | sha256sum }}
+# launchagents environment: {{ list .chezmoi.homeDir .chezmoi.arch .chezmoi.configFile (env "XDG_STATE_HOME") (not (empty (stat "/opt/homebrew/sbin/sleepwatcher"))) | toJson | sha256sum }}
 # LaunchAgent preference rules: {{ include "lib/launchagent-preferences.sh" | sha256sum }}
 # podman settings: {{ $settings := (fromYaml (include "config/settings.yaml")).settings }}{{ dig "podman_idle_machine" $settings.podman_idle_machine.default . | toString | sha256sum }} {{ dig "podman_idle_minutes" $settings.podman_idle_minutes.default . | int }}
 # OpenCode version: {{ $ocbin := joinPath .chezmoi.homeDir ".opencode" "bin" "opencode" }}{{ if stat $ocbin }}{{ output "/bin/sh" "-c" "\"$1\" --version 2>/dev/null | tr -cd '[:alnum:]._-' || true" "sh" $ocbin | trim }}{{ end }}
@@ -222,14 +222,21 @@ install_plist() {
     return 0
   fi
 
+  local dst="$HOME/Library/LaunchAgents/$dst_name" disabled=false
   if launchagent_disabled "$name"; then
     echo "⊘ Skipping $short (disabled in launchd)"
-    return 0
+    # The disabled dashboard may still be running. Update its policy binding
+    # on apply without loading a missing job or reloading a running one.
+    [ "$short" = mac-dashboard ] && [ -f "$dst" ] || return 0
+    disabled=true
   fi
 
-  local dst="$HOME/Library/LaunchAgents/$dst_name"
   if [[ "$src" == *.tmpl ]]; then
-    if ! chezmoi execute-template < "$src" > "$dst.tmp"; then
+    set -- execute-template
+    if [ "$short" = mac-dashboard ] && [ -n "${CHEZMOI_CONFIG_FILE:-}" ]; then
+      set -- "$@" --config "$CHEZMOI_CONFIG_FILE" --source "$SOURCE_DIR"
+    fi
+    if ! chezmoi "$@" < "$src" > "$dst.tmp"; then
       echo "⚠ Could not render template for: $name" >&2
       rm -f "$dst.tmp" 2>/dev/null || true
       failed=$((failed + 1))
@@ -257,6 +264,15 @@ install_plist() {
     failed_names+=("$name")
     return 0
   fi
+  if [ "$disabled" = true ]; then
+    if cmp -s "$dst.tmp" "$dst"; then
+      rm -f "$dst.tmp"
+    else
+      mv "$dst.tmp" "$dst"
+    fi
+    return 0
+  fi
+
   local domain="gui/$UID" service="gui/$UID/${dst_name%.plist}" unchanged=false
   local pending_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/launchagent-reload-pending"
   local pending="$pending_dir/$name"

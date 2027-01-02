@@ -9,6 +9,7 @@ REPO="$BATS_TEST_DIRNAME/.."
 
 setup() {
   REAL_CHEZMOI="$(command -v chezmoi)"
+  export REAL_CHEZMOI
   TEST_DIR="$(mktemp -d)"
   SRC="$TEST_DIR/source"
   mkdir -p "$SRC/bin" "$SRC/lib" "$SRC/launchagents" "$SRC/.chezmoiscripts" "$TEST_DIR/bin"
@@ -25,7 +26,10 @@ MOCK
 touch "$HOME/.loaded"
 case "$1" in
   print) grep -qx "${2##*/}" "$HOME/.loaded" || exit 113 ;;
-  print-disabled) ;;
+  print-disabled)
+    if [ "${FIXTURE_DASHBOARD_DISABLED:-}" = true ]; then
+      printf '%s\n' '"com.dotfiles.mac-dashboard" => disabled'
+    fi ;;
   list) printf 'PID\tStatus\tLabel\n'; awk '{ print "-\t0\t" $0 }' "$HOME/.loaded" ;;
   bootout)
     printf '%s\n' "${2##*/}" >> "$HOME/.bootouts"
@@ -42,6 +46,7 @@ case "$1" in
   source-path) printf '%s\n' "$DOTFILES_DIR" ;;
   execute-template)
     case "$2" in
+      --config) exec "$REAL_CHEZMOI" "$@" ;;
       --source|"") sed "s|@HOME@|$HOME|g" ;;
       *git_maintenance*) echo "false false false full true" ;;
     esac ;;
@@ -159,19 +164,21 @@ PLIST
   [ "$output" = "summary: 0 drift, 0 intended" ]
 }
 
-@test "upgrade: an already loaded Mac dashboard takes the apply state folder and reloads once" {
+@test "upgrade: an already loaded Mac dashboard takes the applied config and state folder" {
   mac second
-  local label=com.dotfiles.mac-dashboard rendered installed config
-  rendered="$SRC/launchagents/$label.plist.tmpl"
+  local label=com.dotfiles.mac-dashboard template installed config
+  template="$REPO/launchagents/$label.plist.tmpl"
   installed="$HOME/Library/LaunchAgents/$label.plist"
-  config="$TEST_DIR/chezmoi.yaml"
-  printf 'data:\n  dotfiles_dir: apps/dotfiles\n' > "$config"
+  config="$TEST_DIR/applied & config.yaml"
+  printf 'data:\n  dotfiles_dir: apps/dotfiles\n  profile: full\n  is_enterprise: false\n' > "$config"
   export XDG_STATE_HOME="$HOME/synthetic & state"
-  "$REAL_CHEZMOI" execute-template --config "$config" --source "$REPO" \
-    < "$REPO/launchagents/com.dotfiles.mac-dashboard.plist.tmpl" > "$rendered"
-  # The previous definition had the same program and no state folder.
-  awk '/<key>XDG_STATE_HOME<\/key>/{getline; next} {print}' "$rendered" > "$installed"
-  printf '%s\n' "$label" >> "$HOME/.loaded"
+  export CHEZMOI_CONFIG_FILE="$config"
+  mkdir -p "$SRC/.chezmoitemplates" "$HOME/.config/chezmoi"
+  cp "$REPO/.chezmoitemplates/launchagent-path" "$SRC/.chezmoitemplates/"
+  cp "$template" "$SRC/launchagents/"
+  printf 'data:\n  dotfiles_dir: apps/dotfiles\n  profile: full\n  is_enterprise: false\n' \
+    > "$HOME/.config/chezmoi/chezmoi.yaml"
+  old_plist "$label"
 
   apply
   [ "$status" -eq 0 ]
@@ -186,12 +193,34 @@ import sys
 with open(sys.argv[1], "rb") as plist:
     env = plistlib.load(plist)["EnvironmentVariables"]
 assert env["XDG_STATE_HOME"] == os.environ["XDG_STATE_HOME"]
+assert env["CHEZMOI_CONFIG_FILE"] == os.environ["CHEZMOI_CONFIG_FILE"]
 PY
 
   apply
   [ "$status" -eq 0 ]
   [[ "$output" == *"✓ $label (loaded and unchanged)"* ]]
   [ "$(grep -cx "$label" "$HOME/.bootouts")" -eq 1 ]
+
+  # A dashboard can still be running with a launchd disable override.
+  # Applying another profile must update its binding without a reload.
+  export FIXTURE_DASHBOARD_DISABLED=true
+  export CHEZMOI_CONFIG_FILE="$TEST_DIR/enterprise.yaml"
+  printf 'data:\n  dotfiles_dir: apps/dotfiles\n  profile: full\n  is_enterprise: true\n' \
+    > "$CHEZMOI_CONFIG_FILE"
+  apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"⊘ Skipping mac-dashboard (disabled in launchd)"* ]]
+  [ "$(grep -cx "$label" "$HOME/.bootouts")" -eq 1 ]
+  [ "$(grep -cx "$label" "$HOME/.loaded")" -eq 1 ]
+  python3 -B - "$installed" <<'PY'
+import os
+import plistlib
+import sys
+
+with open(sys.argv[1], "rb") as plist:
+    env = plistlib.load(plist)["EnvironmentVariables"]
+assert env["CHEZMOI_CONFIG_FILE"] == os.environ["CHEZMOI_CONFIG_FILE"]
+PY
 }
 
 @test "doctor: a plist that an apply did not upgrade fails launchagents.no_stale_plists, and --fix upgrades it" {

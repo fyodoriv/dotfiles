@@ -41,22 +41,30 @@ launchagent_disabled() {
 }
 
 # Retired labels include earlier names of jobs that no longer have a template.
+# Shared by the sourced preference checks and the dashboard inventory.
+LAUNCHAGENT_RETIRED_LABELS=(
+  com.dotfiles.cursor-priority com.dotfiles.cursor-at-login com.dotfiles.heal-stuck-agents
+  com.dotfiles.chrome-debug com.dotfiles.debug-chrome com.dotfiles.tooling-chrome
+  com.dotfiles.git-maintain com.dotfiles.mcp-memory com.dotfiles.mcp-memory-maintain
+  com.dotfiles.ollama com.dotfiles.local-ai-warmup com.dotfiles.app-priority
+  com.dotfiles.memory-sync-projects com.dotfiles.dotfiles-doctor com.dotfiles.claude-remote-control
+  com.dotfiles.agent-keepawake com.dotfiles.cascade-caffeinate com.dotfiles.network-resilience
+  dev.mise.app-priority dev.mise.memory-sync-projects dev.mise.dotfiles-doctor
+  dev.mise.claude-remote-control dev.mise.morning dev.mise.dotfiles-sync
+  dev.mise.tooling-sync dev.mise.dotfiles-upgrade dev.mise.mise-heal
+  dev.mise.agent-keepawake dev.mise.network-resilience
+)
+
+launchagent_retired_labels() {
+  printf '%s\n' "${LAUNCHAGENT_RETIRED_LABELS[@]}"
+}
+
 launchagent_retired() {
-  case "$1" in
-    com.dotfiles.cursor-priority|\
-    com.dotfiles.cursor-at-login|com.dotfiles.heal-stuck-agents|\
-    com.dotfiles.chrome-debug|com.dotfiles.debug-chrome|com.dotfiles.tooling-chrome|\
-    com.dotfiles.git-maintain|com.dotfiles.mcp-memory|com.dotfiles.mcp-memory-maintain|\
-    com.dotfiles.ollama|com.dotfiles.local-ai-warmup|com.dotfiles.app-priority|\
-    com.dotfiles.memory-sync-projects|com.dotfiles.dotfiles-doctor|\
-    com.dotfiles.claude-remote-control|\
-    com.dotfiles.agent-keepawake|com.dotfiles.cascade-caffeinate|com.dotfiles.network-resilience|\
-    dev.mise.app-priority|dev.mise.memory-sync-projects|dev.mise.dotfiles-doctor|\
-    dev.mise.claude-remote-control|dev.mise.morning|dev.mise.dotfiles-sync|\
-    dev.mise.tooling-sync|dev.mise.dotfiles-upgrade|dev.mise.mise-heal|\
-    dev.mise.agent-keepawake|dev.mise.network-resilience) return 0 ;;
-    *) return 1 ;;
-  esac
+  local label
+  for label in "${LAUNCHAGENT_RETIRED_LABELS[@]}"; do
+    [ "$1" != "$label" ] || return 0
+  done
+  return 1
 }
 
 # These two jobs need their recorded assertions reconciled before removal.

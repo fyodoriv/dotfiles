@@ -16,6 +16,13 @@ Both viewers listen on 127.0.0.1 only. Read them; never publish their output.
 - Page: http://127.0.0.1:8765/
 - For agents: `dotfiles-mac-dashboard json` (load, CPU, memory, swap, disk, top
   program names, heavy-run queue). `errors` lists what did not answer.
+- For background jobs: `dotfiles-mac-dashboard json --background-services`.
+  It matches the **Background services** section. Report exceptions first.
+  Keep installed, disabled, loaded, and running separate. The personal owner
+  profile includes the weekly work-session receipt. Treat null or unknown
+  fields as missing evidence. Use the setting and reversal text as reference.
+  The [service scope](../../docs/observability.md#background-services)
+  describes which local sources the reader uses.
 - If a Netdata chart fails, use the matching `native` reading when present.
   Label it as a current macOS reading and report the chart error. `oslo` is
   the native load. `StaleChartError` means Netdata answered with old data.

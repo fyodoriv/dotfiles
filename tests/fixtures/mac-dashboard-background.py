@@ -28,12 +28,15 @@ state.joinpath("receipt.json").write_text(json.dumps({
 agents.joinpath("com.dotfiles.telemetry.plist").write_text("/example/private-argument")
 agents.joinpath("com.dotfiles.agent-keepawake.plist").write_text("/example/private-manager")
 trap = temp / "write-trap"
+probe_trap = temp / "probe-trap"
 os.environ.update(HOME=str(home), XDG_STATE_HOME=str(home / ".local/state"),
                   XDG_CONFIG_HOME=str(home / ".config"), DOTFILES_LAUNCHCTL=str(tools / "launchctl"),
                   PATH=str(tools) + os.pathsep + os.environ["PATH"], WRITE_TRAP=str(trap),
+                  PROBE_TRAP=str(probe_trap),
                   DOTFILES_PARITY_SETTINGS="owner_machine=true\nis_enterprise=false\nprofile=core\ngit_maintenance=false")
 launchctl = tools / "launchctl"
 launchctl.write_text("""#!/bin/bash
+[ "${FIXTURE_STATE:-}" != forbidden ] || { touch "$PROBE_TRAP"; exit 1; }
 case "$1" in
   list)
     [ "${FIXTURE_STATE:-}" != unavailable ] || exit 1
@@ -41,6 +44,7 @@ case "$1" in
       $'-\t0\tcom.dotfiles.telemetry' $'7\t0\tcom.vendor.private-placeholder'
     ;;
   print-disabled)
+    if [ "${FIXTURE_STATE:-}" = unavailable ]; then printf 'Unexpected output\n'; exit 0; fi
     printf '%s\n' 'disabled services = {' ' "com.dotfiles.claude-remote-control" => disabled' '}'
     ;;
   *) printf '%s\n' "$1" >> "$WRITE_TRAP"; exit 99 ;;
@@ -124,9 +128,24 @@ with dash.ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler) as server:
             )
         os.environ["FIXTURE_STATE"] = "unavailable"
         row = next(row for row in cli()["services"] if row["name"] == "Claude Remote Control")
-        assert row["loaded"] is None and row["running"] is None, row
+        assert all(row[key] is None for key in ("loaded", "running", "disabled")), row
+        # A JSON value outside the receipt schema must never become a date or result.
+        receipt_file = state / "receipt.json"
+        original_receipt = receipt_file.read_bytes()
+        try:
+            receipt_file.write_text('{"attempted":true,"successful":0,"next_eligible":604801,"status":"failed"}')
+            weekly = next(row for row in cli()["services"] if row["name"] == "Weekly work-session maintenance")
+            assert weekly["last_run"] is None and weekly["last_result"] == "Unknown", weekly
+        finally:
+            receipt_file.write_bytes(original_receipt)
+        os.environ["FIXTURE_STATE"] = "forbidden"
         os.environ["DOTFILES_PARITY_SETTINGS"] = "is_enterprise=true\nowner_machine=true"
-        assert cli()["services"] == [], "enterprise background evidence should stay off"
+        enterprise = cli()
+        assert enterprise["status"] == "off" and enterprise["services"] == [], enterprise
+        os.environ["DOTFILES_PARITY_SETTINGS"] = "owner_machine=true\nprofile=core"
+        unknown = cli()
+        assert unknown["status"] == "unknown" and unknown["services"] == [], unknown
+        assert not probe_trap.exists(), "a closed profile probed launchd"
     finally:
         server.shutdown()
         thread.join()

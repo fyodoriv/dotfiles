@@ -329,7 +329,8 @@ PYCODE
   [ "$(wc -l < "$HOME/.dashboard-loads")" -eq 2 ]
 }
 
-@test "doctor: automatic repair after apply preserves the selected dashboard config" {
+assert_dashboard_repair() {
+  local selected_source="$1"
   mac repair
   dashboard_source
   mkdir -p "$SRC/modules/workflow"
@@ -347,7 +348,12 @@ DOCTOR
   mkdir -p "$XDG_CONFIG_HOME/chezmoi"
   local selected="$TEST_DIR/selected & config.yaml"
   dashboard_config "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml" false
+  printf 'sourceDir: "%s"\n' "$SRC" >> "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml"
   dashboard_config "$selected" true
+  if [ -n "$selected_source" ]; then
+    mkdir -p "$selected_source"
+    printf 'sourceDir: "%s"\n' "$selected_source" >> "$selected"
+  fi
   unset DOTFILES_PARITY_SETTINGS
 
   cat > "$TEST_DIR/bin/chezmoi" <<'CHEZMOI'
@@ -356,9 +362,11 @@ if [ "$1" = apply ]; then
   # Model a partial apply: it installs the right dashboard and leaves a stale
   # gui-path plist so the real workflow check has an independent reason to fix.
   shift
-  "$REAL_CHEZMOI" execute-template "$@"     < "$DOTFILES_DIR/launchagents/com.dotfiles.mac-dashboard.plist.tmpl"     > "$HOME/Library/LaunchAgents/com.dotfiles.mac-dashboard.plist"
+  "$REAL_CHEZMOI" execute-template "$@" \
+    < "$DOTFILES_DIR/launchagents/com.dotfiles.mac-dashboard.plist.tmpl" \
+    > "$HOME/Library/LaunchAgents/com.dotfiles.mac-dashboard.plist"
 else
-  exec "$REAL_CHEZMOI" --source "$DOTFILES_DIR" "$@"
+  exec "$REAL_CHEZMOI" "$@"
 fi
 CHEZMOI
   old_plist com.dotfiles.gui-path
@@ -389,4 +397,16 @@ PLIST
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | jq -e '.status == "off" and .services == []'
   [ ! -e "$HOME/.dashboard-probed" ]
+}
+
+@test "doctor: automatic repair after apply preserves the selected dashboard config" {
+  assert_dashboard_repair "$SRC"
+}
+
+@test "doctor: automatic repair uses the applied checkout despite another configured source" {
+  assert_dashboard_repair "$TEST_DIR/other-source"
+}
+
+@test "doctor: automatic repair uses the applied checkout when the selected config omits the source" {
+  assert_dashboard_repair ""
 }

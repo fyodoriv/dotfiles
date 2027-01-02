@@ -94,6 +94,20 @@ EOF
   chmod +x "$TEST_DIR/bin/ps" "$TEST_DIR/bin/lsof" "$TEST_DIR/bin/curl" "$TEST_DIR/bin/sysctl"
 }
 
+stub_macos_boottime() {
+  stub_live_stack
+  unset DOTFILES_NETDATA_BOOT_EPOCH
+  cat > "$TEST_DIR/bin/uname" <<'EOF'
+#!/bin/bash
+[ "$*" = "-s" ] && printf 'Darwin\n'
+EOF
+  cat > "$TEST_DIR/bin/sysctl" <<'EOF'
+#!/bin/bash
+[ "$*" = "-n kern.boottime" ] && printf '%s\n' "$BOOTTIME_OUTPUT"
+EOF
+  chmod +x "$TEST_DIR/bin/uname" "$TEST_DIR/bin/sysctl"
+}
+
 @test "netdata is in both Brewfiles exactly once" {
   [ "$(grep -c '^brew "netdata"$' "$REPO_ROOT/Brewfile.core")" -eq 1 ]
   [ "$(grep -c '^brew "netdata"$' "$REPO_ROOT/Brewfile.full")" -eq 1 ]
@@ -337,6 +351,30 @@ EOF
   [[ "$output" == *"ok history is fresh"* ]]
   [[ "$output" == *"ok history survived the last reboot"* ]]
   [[ "$output" == *"netdata overhead: cpu=2.0% rss=150 MB"* ]]
+}
+
+@test "--verify uses macOS boot seconds to recognize retained pre-reboot history" {
+  write_charts 1700000000
+  stub_macos_boottime
+  export BOOTTIME_OUTPUT='{ sec = 1700000123, usec = 45678 } Tue Nov 14 22:15:23 2023'
+
+  run bash "$SETUP" --verify
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok history survived the last reboot (first_entry=1700000000 < boot=1700000123,"* ]]
+}
+
+@test "--verify leaves reboot survival unconfirmed when macOS boot seconds are absent or malformed" {
+  local seconds_field
+  write_charts 1700000000
+  stub_macos_boottime
+
+  for seconds_field in '' 'sec = unknown, ' 'sec = 1700000123bad, ' 'sec = -1700000123, '; do
+    export BOOTTIME_OUTPUT="{ ${seconds_field}usec = 45678 } Tue Nov 14 22:15:23 2023"
+    run bash "$SETUP" --verify
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok 24h+ history retained"* ]]
+    [[ "$output" != *"history survived the last reboot"* ]]
+  done
 }
 
 @test "--verify fails on a wildcard listener or a root process" {

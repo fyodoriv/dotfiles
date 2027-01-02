@@ -35,7 +35,15 @@ case "$1" in
     printf '%s\n' "${2##*/}" >> "$HOME/.bootouts"
     { grep -vx "${2##*/}" "$HOME/.loaded" || true; } > "$HOME/.loaded.new"
     mv "$HOME/.loaded.new" "$HOME/.loaded" ;;
-  bootstrap) basename "$3" .plist >> "$HOME/.loaded" ;;
+  bootstrap)
+    label="$(basename "$3" .plist)"
+    if [ "$label" = com.dotfiles.mac-dashboard ]; then
+      printf '%s\n' attempt >> "$HOME/.dashboard-loads"
+      [ "${FIXTURE_DASHBOARD_DISABLED:-}" != true ] || exit 17
+      [ "${FIXTURE_DASHBOARD_FAIL:-}" != true ] || exit 17
+      printf '%s\n' 200 > "$HOME/.dashboard-handler"
+    fi
+    printf '%s\n' "$label" >> "$HOME/.loaded" ;;
   unload) { grep -vx "$(basename "$2" .plist)" "$HOME/.loaded" || true; } > "$HOME/.loaded.new"; mv "$HOME/.loaded.new" "$HOME/.loaded" ;;
 esac
 exit 0
@@ -251,4 +259,121 @@ INSTALLER
 
   PATH="$fake:$PATH" run bash "$dotfiles/bin/dotfiles-doctor" --json --module workflow
   printf '%s\n' "$output" | jq -e '.[] | select(.id == "launchagents.no_stale_plists" and .status == "pass")' >/dev/null
+}
+
+# Supply every input the real onchange template includes, with only the two
+# fixture LaunchAgents and no executable maintenance or telemetry helpers.
+dashboard_source() {
+  mkdir -p "$SRC/.chezmoitemplates" "$SRC/config"
+  cp "$REPO/.chezmoitemplates/launchagent-path" "$SRC/.chezmoitemplates/"
+  cp "$REPO/config/settings.yaml" "$SRC/config/"
+  cp "$REPO/lib/chrome-purpose-options.sh" "$SRC/lib/"
+  cp "$REPO/launchagents/com.dotfiles.mac-dashboard.plist.tmpl" "$SRC/launchagents/"
+  : > "$SRC/bin/dotfiles-git-maintenance"
+}
+
+dashboard_config() {
+  printf 'data:\n  dotfiles_dir: apps/dotfiles\n  profile: full\n  dashboards: true\n  is_enterprise: %s\n' "$2" > "$1"
+}
+
+dashboard_binding() {
+  python3 -B - "$HOME/Library/LaunchAgents/com.dotfiles.mac-dashboard.plist" <<'PYCODE'
+import plistlib
+import sys
+
+with open(sys.argv[1], "rb") as plist:
+    print(plistlib.load(plist)["EnvironmentVariables"]["CHEZMOI_CONFIG_FILE"])
+PYCODE
+}
+
+@test "upgrade: re-enabling a dashboard replaces the old handler and retries a failed reload" {
+  mac migration
+  dashboard_source
+  export XDG_STATE_HOME="$HOME/.local/state"
+  local config="$TEST_DIR/migration.yaml" label=com.dotfiles.mac-dashboard
+  local marker="$XDG_STATE_HOME/dotfiles/launchagent-reload-pending/$label"
+  local args=(--config "$config" --source "$SRC" --persistent-state "$TEST_DIR/migration.boltdb" apply --include scripts)
+  dashboard_config "$config" false
+  old_plist "$label"
+  printf '%s\n' 404 > "$HOME/.dashboard-handler"
+
+  export FIXTURE_DASHBOARD_DISABLED=true
+  run "$REAL_CHEZMOI" "${args[@]}"
+  [ "$status" -eq 0 ]
+  [ "$(dashboard_binding)" = "$config" ]
+  [ "$(cat "$HOME/.dashboard-handler")" = 404 ]
+  [ ! -e "$HOME/.bootouts" ]
+  [ ! -e "$HOME/.dashboard-loads" ]
+  run "$REAL_CHEZMOI" "${args[@]}"
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.dashboard-loads" ]
+
+  unset FIXTURE_DASHBOARD_DISABLED
+  export FIXTURE_DASHBOARD_FAIL=true
+  run "$REAL_CHEZMOI" "${args[@]}"
+  if [ "$status" -eq 0 ]; then
+    echo "Enabled apply skipped the pending reload. Dashboard handler: $(cat "$HOME/.dashboard-handler")"
+    return 1
+  fi
+  [ -f "$marker" ]
+  [ "$(wc -l < "$HOME/.dashboard-loads")" -eq 1 ]
+
+  unset FIXTURE_DASHBOARD_FAIL
+  run "$REAL_CHEZMOI" "${args[@]}"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.dashboard-handler")" = 200 ]
+  [ ! -e "$marker" ]
+  [ "$(wc -l < "$HOME/.dashboard-loads")" -eq 2 ]
+  run "$REAL_CHEZMOI" "${args[@]}"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$HOME/.dashboard-loads")" -eq 2 ]
+}
+
+@test "doctor: automatic repair after apply preserves the selected dashboard config" {
+  mac repair
+  dashboard_source
+  mkdir -p "$SRC/modules/workflow"
+  cp -R "$REPO/lib/." "$SRC/lib/"
+  cp "$REPO/modules/workflow/doctor.sh" "$SRC/modules/workflow/"
+  cp "$REPO/bin/dotfiles" "$SRC/bin/"
+  cp "$REPO/bin/dotfiles-doctor" "$SRC/bin/dotfiles-doctor-fixture"
+  cat > "$SRC/bin/dotfiles-doctor" <<'DOCTOR'
+#!/bin/bash
+exec bash "${0%/*}/dotfiles-doctor-fixture" "$@" --module workflow
+DOCTOR
+  chmod +x "$SRC/bin/dotfiles-doctor"
+  export DOTFILES_DIR="$SRC" DOTFILES_LOCAL_OVERRIDES="$TEST_DIR/overrides" DOTFILES_DOCTOR_NOTIFY=0
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
+  mkdir -p "$XDG_CONFIG_HOME/chezmoi"
+  local selected="$TEST_DIR/selected & config.yaml"
+  dashboard_config "$XDG_CONFIG_HOME/chezmoi/chezmoi.yaml" false
+  dashboard_config "$selected" true
+  unset DOTFILES_PARITY_SETTINGS
+
+  cat > "$TEST_DIR/bin/chezmoi" <<'CHEZMOI'
+#!/bin/bash
+if [ "$1" = apply ]; then
+  # Model a partial apply: it installs the right dashboard and leaves a stale
+  # gui-path plist so the real workflow check has an independent reason to fix.
+  shift
+  "$REAL_CHEZMOI" execute-template "$@"     < "$DOTFILES_DIR/launchagents/com.dotfiles.mac-dashboard.plist.tmpl"     > "$HOME/Library/LaunchAgents/com.dotfiles.mac-dashboard.plist"
+else
+  exec "$REAL_CHEZMOI" --source "$DOTFILES_DIR" "$@"
+fi
+CHEZMOI
+  old_plist com.dotfiles.gui-path
+  old_plist com.dotfiles.mac-dashboard
+  cat > "$SRC/launchagents/com.dotfiles.gui-path.plist.tmpl" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>com.dotfiles.gui-path</string>
+<key>Program</key><string>{{ .chezmoi.homeDir }}/synthetic/bin/gui-path</string>
+</dict></plist>
+PLIST
+  run bash "$SRC/bin/dotfiles" apply --config "$selected"
+  grep -Fq "$HOME/synthetic/bin/gui-path" "$HOME/Library/LaunchAgents/com.dotfiles.gui-path.plist"
+  if [ "$(dashboard_binding)" != "$selected" ]; then
+    echo "Automatic repair changed the dashboard from the explicitly selected profile"
+    return 1
+  fi
 }

@@ -357,10 +357,15 @@ const nativeCards = [
 
 async function render(...snapshots) {
   let nextTick;
-  const nodes = { tiles: {}, tables: {}, status: {} };
+  let serviceReads = 0;
+  const nodes = { tiles: {}, tables: {}, status: {}, 'background-status': {} };
   await vm.runInNewContext(script, {
     document: { getElementById: id => nodes[id] },
     fetch: async url => {
+      if (url === '/background-services') {
+        serviceReads++;
+        return { ok: true, json: async () => ({ status: 'off', services: [] }) };
+      }
       assert.equal(url, '/data');
       const snapshot = snapshots.shift();
       if (snapshot instanceof Error) throw snapshot;
@@ -374,7 +379,10 @@ async function render(...snapshots) {
   const frames = [];
   while (true) {
     frames.push({ tiles: nodes.tiles.innerHTML, tables: nodes.tables.innerHTML, status: nodes.status.textContent });
-    if (!snapshots.length) return frames;
+    if (!snapshots.length) {
+      assert.equal(serviceReads, 1, 'background services read once per page');
+      return frames;
+    }
     await nextTick();
   }
 }

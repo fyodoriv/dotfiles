@@ -300,7 +300,8 @@ boot_epoch() {
   if [ -n "${DOTFILES_NETDATA_BOOT_EPOCH:-}" ]; then
     printf '%s\n' "$DOTFILES_NETDATA_BOOT_EPOCH"
   elif [ "$(uname -s)" = Darwin ]; then
-    sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*sec = \([0-9][0-9]*\).*/\1/p'
+    sysctl -n kern.boottime 2>/dev/null |
+      sed -n 's/^{[[:space:]]*sec[[:space:]]*=[[:space:]]*\([0-9][0-9]*\)[[:space:]]*,.*/\1/p'
   else
     awk '/^btime / { print $2 }' /proc/stat 2>/dev/null
   fi
@@ -377,12 +378,15 @@ cmd_verify() {
   boot="$(boot_epoch || true)"
   if [[ "$first_entry" =~ ^[0-9]+$ ]] && [ "$first_entry" -gt 0 ]; then
     local age_h=$(( (now - first_entry) / 3600 ))
-    if [[ "$boot" =~ ^[0-9]+$ ]] && [ "$boot" -gt 0 ] && [ "$first_entry" -lt "$boot" ]; then
-      ok_line "history survived the last reboot (first_entry=$first_entry < boot=$boot, ${age_h}h retained)"
-    elif [ "$age_h" -ge 24 ]; then
-      ok_line "24h+ history retained (${age_h}h; not yet rebooted since start)"
+    if [ "$age_h" -ge 24 ]; then
+      ok_line "24h+ history retained (${age_h}h)"
     else
-      info_line "history window ${age_h}h (dbengine keeps 2d at 1s; 24h/reboot proof pending uptime)"
+      info_line "history window ${age_h}h (dbengine keeps 2d at 1s)"
+    fi
+    if [[ "$boot" =~ ^[0-9]+$ ]] && [ "$boot" -gt 0 ] && [ "$boot" -le "$now" ] && [ "$first_entry" -lt "$boot" ]; then
+      ok_line "history survived the last reboot (first_entry=$first_entry < boot=$boot, ${age_h}h retained)"
+    else
+      info_line "reboot survival unconfirmed"
     fi
   fi
 

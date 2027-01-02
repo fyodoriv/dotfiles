@@ -5,6 +5,7 @@ import importlib.machinery
 import json
 import os
 from pathlib import Path
+import plistlib
 import subprocess
 import sys
 import threading
@@ -16,7 +17,8 @@ now = 1_760_000_000
 home = temp / "home"
 tools = temp / "tools"
 agents = home / "Library/LaunchAgents"
-state = home / ".local/state/dotfiles/maintenance"
+state_root = home / "synthetic & state"
+state = state_root / "dotfiles/maintenance"
 for folder in (tools, agents, state):
     folder.mkdir(parents=True)
 state.joinpath("receipt.json").write_text(json.dumps({
@@ -30,7 +32,7 @@ agents.joinpath("com.dotfiles.telemetry.plist").write_text("/example/private-arg
 agents.joinpath("com.dotfiles.agent-keepawake.plist").write_text("/example/private-manager")
 trap = temp / "write-trap"
 probe_trap = temp / "probe-trap"
-os.environ.update(HOME=str(home), XDG_STATE_HOME=str(home / ".local/state"),
+os.environ.update(HOME=str(home), XDG_STATE_HOME=str(state_root),
                   XDG_CONFIG_HOME=str(home / ".config"), DOTFILES_LAUNCHCTL=str(tools / "launchctl"),
                   PATH=str(tools) + os.pathsep + os.environ["PATH"], WRITE_TRAP=str(trap),
                   PROBE_TRAP=str(probe_trap),
@@ -59,11 +61,12 @@ def files():
 
 def cli():
     return json.loads(subprocess.check_output(
-        [sys.executable, "-B", str(binary), "json", "--background-services"], text=True))
+        [sys.executable, "-B", str(binary), "json", "--background-services"], text=True,
+        env={**os.environ, "XDG_STATE_HOME": str(state_root)}))
 
 if case == "profile":
     os.environ["FIXTURE_STATE"] = "forbidden"
-    for tier in ("", "\nprofile=invalid"):
+    for tier in ("", "\nprofile=invalid", "\nprofile=core!"):
         os.environ["DOTFILES_PARITY_SETTINGS"] = "is_enterprise=false\nowner_machine=true" + tier
         snapshot = cli()
         assert not probe_trap.exists(), "unverified profile probed launchd"
@@ -80,6 +83,20 @@ if case == "success":
     assert weekly["last_run"] == started and weekly["last_success"] == started + 4, weekly
     assert weekly["last_result"] == "Succeeded", weekly
     sys.exit(0)
+
+# Launchd gets the rendered value, while the CLI gets the shell's value.
+source = binary.parent.parent
+config = temp / "chezmoi.yaml"
+config.write_text("data:\n  dotfiles_dir: apps/dotfiles\n")
+template = source / "launchagents/com.dotfiles.mac-dashboard.plist.tmpl"
+rendered = subprocess.check_output(
+    ["chezmoi", "execute-template", "--config", str(config), "--source", str(source)],
+    input=template.read_bytes(), timeout=15,
+)
+os.environ.pop("XDG_STATE_HOME")
+launchd_env = plistlib.loads(rendered)["EnvironmentVariables"]
+if "XDG_STATE_HOME" in launchd_env:
+    os.environ["XDG_STATE_HOME"] = launchd_env["XDG_STATE_HOME"]
 
 before = files()
 dash = importlib.machinery.SourceFileLoader("dash", str(binary)).load_module()

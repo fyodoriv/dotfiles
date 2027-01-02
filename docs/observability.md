@@ -736,6 +736,10 @@ launchd exit status without an associated timestamp. On an owner Mac, the
 weekly row uses the [work-session receipt](what-gets-changed.md#work-session-maintenance)
 for the last attempt, last success and next eligible time. A receipt records
 an attempt or result. Live process state for that pass is **Unknown**.
+The dashboard LaunchAgent uses the absolute `XDG_STATE_HOME` from
+`dotfiles apply`, or `~/.local/state` by default. Use the same state folder
+for the CLI and work-session maintenance. Apply again with the new value
+when you move the state folder.
 
 The page and command use local read-only evidence. They omit plist contents,
 PIDs, arguments, unknown labels, and maintenance report text. Reversal is

@@ -206,9 +206,12 @@ def read_receipt(home, now):
     status = data.get("status")
     if not all(type(value) is int for value in (attempted, successful, next_eligible)):
         return {}
-    if not 0 <= successful <= attempted <= now or not attempted or next_eligible != attempted + WEEK:
+    if not 0 < attempted <= now or not 0 <= successful <= now or next_eligible != attempted + WEEK:
         return {}
-    if status not in ("running", "succeeded", "failed"):
+    if status == "succeeded":
+        if successful < attempted:
+            return {}
+    elif status not in ("running", "failed") or successful > attempted:
         return {}
     return {
         "last_run": attempted, "last_success": successful or None, "next_eligible": next_eligible,
@@ -266,7 +269,7 @@ def background_services():
     if settings.get("is_enterprise") == "true":
         result["status"] = "off"
         return result
-    if settings.get("is_enterprise") != "false":
+    if settings.get("is_enterprise") != "false" or settings.get("profile") not in ("core", "full"):
         return result
 
     home = Path.home()
@@ -301,7 +304,7 @@ def background_services():
     for label, entry in entries:
         observe(entry, label, home, loaded, disabled)
         rows.append(entry)
-    if settings.get("owner_machine") == "true" and settings.get("profile") in ("core", "full"):
+    if settings.get("owner_machine") == "true":
         rows.append(weekly_row(home, now))
     for entry in rows:
         entry["attention"], rank = attention(entry)

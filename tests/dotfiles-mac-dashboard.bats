@@ -358,8 +358,10 @@ const nativeCards = [
 async function render(...snapshots) {
   let nextTick;
   let serviceReads = 0;
+  let firstTickDone;
+  const firstTick = new Promise(resolve => { firstTickDone = resolve; });
   const nodes = { tiles: {}, tables: {}, status: {}, 'background-status': {} };
-  await vm.runInNewContext(script, {
+  const startup = vm.runInNewContext(script, {
     document: { getElementById: id => nodes[id] },
     fetch: async url => {
       if (url === '/background-services') {
@@ -374,8 +376,10 @@ async function render(...snapshots) {
     setTimeout: (callback, delay) => {
       assert.equal(delay, 5000);
       nextTick = callback;
+      firstTickDone();
     },
   });
+  await Promise.all([startup, firstTick]);
   const frames = [];
   while (true) {
     frames.push({ tiles: nodes.tiles.innerHTML, tables: nodes.tables.innerHTML, status: nodes.status.textContent });

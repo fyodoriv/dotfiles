@@ -57,7 +57,8 @@ bgp_job_name() {
 }
 
 # bgp_settings: key=value lines, sorted. A value keeps letters, digits and
-# _ , . / ~ - only. An unreadable chezmoi gives no lines.
+# _ , . / ~ - only. Clear invalid profile gates before removing characters.
+# An unreadable chezmoi gives no lines.
 bgp_settings() {
   local tmpl="" key out
   if [ -n "${DOTFILES_PARITY_SETTINGS+x}" ]; then
@@ -73,7 +74,11 @@ bgp_settings() {
   {
     printf '%s\n' "$out"
     printf 'arch=%s\n' "$(uname -m)"
-  } | tr -cd '[:alnum:]_=,./~\n-' | awk 'NF' | LC_ALL=C sort -u
+  } | awk '
+    /^profile=/ && !/^profile=(core|full)$/ { $0 = "profile=" }
+    /^is_enterprise=/ && !/^is_enterprise=(true|false)$/ { $0 = "is_enterprise=" }
+    { print }
+  ' | tr -cd '[:alnum:]_=,./~\n-' | awk 'NF' | LC_ALL=C sort -u
 }
 
 # bgp_setting <key> <default>: one value from BGP_SETTINGS.

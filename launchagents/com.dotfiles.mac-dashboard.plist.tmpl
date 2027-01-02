@@ -37,6 +37,8 @@
         <string>{{ template "launchagent-path" . }}</string>
         <key>HOME</key>
         <string>{{ .chezmoi.homeDir }}</string>
+        <key>XDG_STATE_HOME</key>
+        <string>{{ $state := env "XDG_STATE_HOME" }}{{ if hasPrefix "/" $state }}{{ $state | html }}{{ else }}{{ joinPath .chezmoi.homeDir ".local/state" | html }}{{ end }}</string>
     </dict>
 </dict>
 </plist>
